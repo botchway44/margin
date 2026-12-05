@@ -25,6 +25,7 @@ import {
 } from '#lib/enums/index.ts';
 import { ChatService } from '#lib/services/chat.service.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
+import { ensureLearningMemory } from '#lib/services/learning-memory.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
@@ -1008,6 +1009,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			if (!modelsStore.props.getModelProps(effectiveModel))
 				await modelsStore.props.fetchModelProps(effectiveModel);
 		}
+
+		await ensureLearningMemory();
 
 		// Every request path funnels through here, so the compaction boundary
 		// applied once covers the plain send, the agentic flow, and the

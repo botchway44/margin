@@ -1,5 +1,6 @@
 """HTTP API for the UI. Listens on 127.0.0.1 only. Standard library only.
 
+    GET  /api/memory                                the tutor notes (rules + progress) for the system message
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
     POST /api/<table>/put     {"docs": [...]}                    insert or replace
@@ -20,9 +21,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .db import Conflict, Store
+from .memory import load_memory
 
 
-def make_server(store: Store, port: int = 0, allowed_origins: set[str] | None = None) -> ThreadingHTTPServer:
+def make_server(
+    store: Store,
+    port: int = 0,
+    allowed_origins: set[str] | None = None,
+    memory_dir: Path | None = None,
+) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -52,6 +59,9 @@ def make_server(store: Store, port: int = 0, allowed_origins: set[str] | None = 
             parts = url.path.strip("/").split("/")
             if parts == ["health"]:
                 return self._send(200, {"ok": True})
+            if parts == ["api", "memory"]:
+                text, used = load_memory(memory_dir) if memory_dir else ("", [])
+                return self._send(200, {"text": text, "files": used})
             if len(parts) == 2 and parts[0] == "api":
                 query = parse_qs(url.query)
                 try:
@@ -125,6 +135,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="chatstore")
     parser.add_argument("--port", type=int, default=8124)
     parser.add_argument("--db", default=str(Path.home() / ".llama-ui-lab" / "chats.db"))
+    parser.add_argument("--memory-dir", default=str(Path.home() / ".llama-ui-lab" / "memory"))
     parser.add_argument(
         "--allow-origin",
         action="append",
@@ -133,7 +144,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
-    server = make_server(Store(args.db), args.port, set(args.allow_origin))
+    server = make_server(Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir))
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     server.serve_forever()
 

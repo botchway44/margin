@@ -230,6 +230,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.INPUT
 			},
 			{
+				defaultValue: true,
+				help: 'Add my rules for how to explain things, and my learning progress, to every chat. They come from the chat store (rules.md and progress.md) and are read when the page loads.',
+				key: SETTINGS_KEYS.LEARNING_MEMORY,
+				label: 'Load my learning notes',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
 				defaultValue: false,
 				help: 'When copying a message with text attachments, combine them into a single plain text string instead of a special format that can be pasted back as attachments.',
 				key: SETTINGS_KEYS.COPY_TEXT_ATTACHMENTS_AS_PLAIN_TEXT,

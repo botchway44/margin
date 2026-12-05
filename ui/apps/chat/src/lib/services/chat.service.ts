@@ -35,6 +35,7 @@ import {
 } from '#lib/enums/index.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
+import { learningMemoryText } from './learning-memory';
 import type {
 	ApiChatCompletionToolCall,
 	ApiChatMessageContentPart,
@@ -76,6 +77,30 @@ interface ResumableStreamState {
 
 function streamStorageKey(conversationId: string): string {
 	return STREAM_RESUME_LOCALSTORAGE_KEY_PREFIX + conversationId;
+}
+
+/**
+ * Puts the user's learning notes (rules + progress) at the start of the system message, or adds
+ * a system message when the chat has none. Every request is built here, so the notes are in all of
+ * them, and the text is the same each time (see learning-memory.ts), so the prompt start stays
+ * identical and the server's cache stays valid.
+ */
+export function withLearningNotes(messages: ApiChatMessageData[]): ApiChatMessageData[] {
+	const notes = settingsStore.config.learningMemory === false ? '' : learningMemoryText();
+
+	if (!notes) return messages;
+
+	const first = messages[0];
+
+	// A list can pass through here more than once (a request is rebuilt from its own output):
+	// the notes go in once.
+	if (typeof first?.content === 'string' && first.content.startsWith(notes)) return messages;
+
+	if (first?.role === MessageRole.SYSTEM && typeof first.content === 'string') {
+		return [{ ...first, content: `${notes}\n\n${first.content}` }, ...messages.slice(1)];
+	}
+
+	return [{ role: MessageRole.SYSTEM, content: notes } as ApiChatMessageData, ...messages];
 }
 
 export class ChatService {
@@ -925,7 +950,7 @@ export class ChatService {
 
 		// a tool call cut off by Stop can still sit on the message: the server
 		// would reject the whole request on its arguments
-		return dropIncompleteToolCalls(converted);
+		return withLearningNotes(dropIncompleteToolCalls(converted));
 	}
 
 	/**

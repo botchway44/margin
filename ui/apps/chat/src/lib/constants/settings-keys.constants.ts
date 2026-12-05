@@ -77,6 +77,7 @@ export const SETTINGS_KEYS = {
 	SINGLE_ROW_CHAT_FORM: 'singleRowChatForm',
 	SYMBOLIC_MATH_ENABLED: 'symbolicMathEnabled',
 	SYSTEM_MESSAGE: 'systemMessage',
+	LEARNING_MEMORY: 'learningMemory',
 	// Sampling
 	TEMPERATURE: 'temperature',
 	// General
