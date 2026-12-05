@@ -1,0 +1,8 @@
+ui/**/node_modules
+ui/apps/chat/dist
+ui/**/.svelte-kit
+__pycache__
+.venv
+.pytest_cache
+*.db
+*.db-*
