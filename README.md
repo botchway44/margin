@@ -1,5 +1,7 @@
 # llama-ui-lab
 
+The full picture (goals, findings, board, how to resume) is in [harness-lab/BOARD.md](https://github.com/botchway44/harness-lab/blob/main/BOARD.md).
+
 The llama.cpp chat UI, patched so conversations are stored in a local SQLite database on disk instead of inside the browser. Used as a learning chat, and later as a front end for tools (email, a better PDF reader).
 
 ## Layout
