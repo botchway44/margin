@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .db import Conflict, Store
 from .memory import load_memory
+from .ondemand import OnDemandServer
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
 
@@ -32,6 +33,7 @@ def make_server(
     allowed_origins: set[str] | None = None,
     memory_dir: Path | None = None,
     summary_url: str | None = None,
+    summary_server: OnDemandServer | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -124,7 +126,11 @@ def make_server(
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
             try:
-                result = summarize(summary_url, messages, prompt)
+                if summary_server is not None:  # load the small model now, unload it when idle
+                    with summary_server.use() as url:
+                        result = summarize(url, messages, prompt)
+                else:
+                    result = summarize(summary_url, messages, prompt)
             except SummaryUnavailable as error:
                 return self._send(503, {"error": str(error)})
             except SummaryTruncated as error:
@@ -162,6 +168,9 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8124)
     parser.add_argument("--db", default=str(Path.home() / ".llama-ui-lab" / "chats.db"))
     parser.add_argument("--summary-url", default=None, help="a llama-server that writes compaction summaries, e.g. http://127.0.0.1:8125")
+    parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
+    parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
+    parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
     parser.add_argument("--memory-dir", default=str(Path.home() / ".llama-ui-lab" / "memory"))
     parser.add_argument(
         "--allow-origin",
@@ -171,9 +180,25 @@ def main() -> None:
     )
     args = parser.parse_args()
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
-    server = make_server(Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url)
+    on_demand = (
+        OnDemandServer(
+            args.llama_server,
+            args.summary_model,
+            args.summary_idle,
+            log_path=Path(args.db).parent / "summary-model.log",
+        )
+        if args.summary_model
+        else None
+    )
+    server = make_server(
+        Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand
+    )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        if on_demand:
+            on_demand.close()  # never leave the summary model running after the store stops
 
 
 if __name__ == "__main__":

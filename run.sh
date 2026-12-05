@@ -12,9 +12,11 @@ MODELS="${MODELS:-$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF}"
 MODEL="${MODEL:-$MODELS/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf}"
 MMPROJ="${MMPROJ:-$MODELS/mmproj-Qwen4-35B-A3B-Q8_0.gguf}"      # vision
 MTP="${MTP:-$MODELS/mtp-Qwen4-35B-A3B-Q4_0.gguf}"               # speculative-decoding drafter
-# A small model writes compaction summaries (set SUMMARIZER=0 to turn off and use the main model).
+# A small model writes compaction summaries. The chat store loads it only when a summary is needed
+# and unloads it SUMMARY_IDLE seconds later, so it takes no memory the rest of the time.
+# SUMMARIZER=0 turns it off (summaries then use the main model).
 SUMMARY_MODEL="${SUMMARY_MODEL:-$HOME/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf}"
-SUMMARY_PORT="${SUMMARY_PORT:-8125}"
+SUMMARY_IDLE="${SUMMARY_IDLE:-120}"
 SUMMARIZER="${SUMMARIZER:-1}"
 CONTEXT="${CONTEXT:-32768}"
 PORT="${PORT:-8123}"
@@ -27,7 +29,7 @@ for f in "$LLAMA_SERVER" "$MODEL" "$MMPROJ" "$MTP"; do
 done
 [ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
 [ "$SUMMARIZER" = "1" ] && [ ! -e "$SUMMARY_MODEL" ] && { echo "no summary model at $SUMMARY_MODEL: summaries will use the main model" >&2; SUMMARIZER=0; }
-for p in "$PORT" "$STORE_PORT" $([ "$SUMMARIZER" = "1" ] && echo "$SUMMARY_PORT"); do
+for p in "$PORT" "$STORE_PORT"; do
   if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "port $p is already in use. Stop that first, or set PORT / STORE_PORT." >&2; exit 1
   fi
@@ -48,9 +50,7 @@ trap cleanup EXIT INT TERM
 
 summary_args=()
 if [ "$SUMMARIZER" = "1" ]; then
-  "$LLAMA_SERVER" -m "$SUMMARY_MODEL" -c 32768 -np 1 -ngl 99 -fa on --jinja --port "$SUMMARY_PORT" >/dev/null 2>&1 &
-  pids+=($!)
-  summary_args=(--summary-url "http://127.0.0.1:$SUMMARY_PORT")
+  summary_args=(--summary-model "$SUMMARY_MODEL" --llama-server "$LLAMA_SERVER" --summary-idle "$SUMMARY_IDLE")
 fi
 
 (cd "$HERE/store" && exec uv run -q chatstore --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
@@ -67,5 +67,5 @@ pids+=($!)
 echo "chat app:   http://127.0.0.1:$PORT   (loading the model takes a few minutes)"
 echo "chat store: http://127.0.0.1:$STORE_PORT   database: ~/.llama-ui-lab/chats.db"
 echo "tools:      $TOOLS"
-[ "$SUMMARIZER" = "1" ] && echo "summaries:  small model on :$SUMMARY_PORT" || echo "summaries:  main model"
+[ "$SUMMARIZER" = "1" ] && echo "summaries:  small model, loaded when needed, unloaded after ${SUMMARY_IDLE}s idle" || echo "summaries:  main model"
 wait
