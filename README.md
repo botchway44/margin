@@ -17,6 +17,18 @@ The llama.cpp chat UI, patched so conversations are stored in a local SQLite dat
 Then open http://127.0.0.1:8123. Chats live in `~/.llama-ui-lab/chats.db`, so they survive browser changes and restarts.
 `TOOLS=all` lets the model run shell commands and write files on this machine: use it only on work you are happy for it to change.
 
+## What we changed in the UI (all in `ui/apps/chat/src/lib`)
+
+- **Chats in SQLite:** `services/remote-db.ts` replaces the browser database. See above.
+- **Compaction keeps a token budget** (`utils/compaction.ts`, setting "Compaction preserved tokens", default 3000) and at most 5 steps (was 10 whole steps). On a real 12-step lecture chat, the old rule left about 14,800 tokens (45% of a 32k window) after compacting. The new one leaves about 2,200 (7%).
+- **Learning notes in every chat** (`services/learning-memory.ts`, `withLearningNotes` in `services/chat.service.ts`): the store serves `~/.llama-ui-lab/memory/rules.md` and `progress.md` at `/api/memory`. They go at the start of the system message once, with identical text on every request, so the server cache stays valid. Toggle: "Load my learning notes". Edit the files (they are links to `harness-lab/learning/`), then reload the page.
+
+Settings are still saved in the browser (localStorage), not in the store. Compaction settings and the notes toggle are per browser.
+
+## Why it got slow, and how to see it
+
+The 45-minute replies happened with Safari holding about 33 GB across 165 web processes and swap nearly full. Closing Safari brought it back to about 61 tokens/s. `./status.sh` shows reclaimable memory, swap use and web process count, and `./run.sh` warns before starting if memory is short.
+
 ## Import chats exported from the UI
 
     cd store && uv run chatstore import ~/Downloads/<export>.zip
