@@ -11,11 +11,13 @@ The llama.cpp chat UI, patched so conversations are stored in a local SQLite dat
 ## Run it
 
     cd ui/apps/chat && npm ci && npm run build      # once, Node 24
-    ./run.sh                                         # read-only tools
-    TOOLS=all ./run.sh                               # also write_file, edit_file, exec_shell_command
+    ./run.sh                                         # all 8 tools (the default)
+    TOOLS=readonly ./run.sh                          # only read_file, file_glob_search, grep_search, get_info
+    TOOLS=none ./run.sh                              # no tools
+    TOOLS_RUNTIME=docker:ubuntu ./run.sh             # run the tools in a container, not on this Mac
 
 Then open http://127.0.0.1:8123. Chats live in `~/.llama-ui-lab/chats.db`, so they survive browser changes and restarts.
-`TOOLS=all` lets the model run shell commands and write files on this machine: use it only on work you are happy for it to change.
+By default the model can write files and run shell commands on this machine (`write_file`, `edit_file`, `exec_shell_command`, `background_task`). The chat UI asks before running a tool until you choose "always allow" for it. That allow-list is saved per browser, like the other settings (localStorage), so it is empty in a new browser or after clearing site data.
 
 ## What we changed in the UI (all in `ui/apps/chat/src/lib`)
 

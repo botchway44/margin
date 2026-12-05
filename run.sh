@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Start everything for the chat app: the chat store (SQLite) and llama-server serving the UI.
-#   ./run.sh                 read-only tools (read_file, search, info)
-#   TOOLS=all ./run.sh       also write_file, edit_file, exec_shell_command  (runs on THIS machine)
-#   TOOLS=none ./run.sh      no tools
+#   ./run.sh                     ALL 8 tools: read_file, file_glob_search, grep_search, get_info,
+#                                write_file, edit_file, exec_shell_command, background_task
+#                                (they run on THIS machine)
+#   TOOLS=readonly ./run.sh      only the four that cannot change anything
+#   TOOLS=none ./run.sh          no tools
+#   TOOLS_RUNTIME=docker:ubuntu ./run.sh   run the tools inside a container instead of on this Mac
+#                                (then they see the container's files, not yours)
+# The chat UI asks before running a tool until you choose "always allow" for it.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export PATH="/opt/homebrew/opt/node@24/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
@@ -21,7 +26,8 @@ SUMMARIZER="${SUMMARIZER:-1}"
 CONTEXT="${CONTEXT:-32768}"
 PORT="${PORT:-8123}"
 STORE_PORT="${STORE_PORT:-8124}"
-TOOLS="${TOOLS:-read_file,file_glob_search,grep_search,get_info}"
+TOOLS="${TOOLS:-all}"
+TOOLS_RUNTIME="${TOOLS_RUNTIME:-}"
 DIST="$HERE/ui/apps/chat/dist"
 
 for f in "$LLAMA_SERVER" "$MODEL" "$MMPROJ" "$MTP"; do
@@ -41,8 +47,10 @@ bash "$HERE/scripts/memory.sh" || echo "Continuing anyway. Expect slow replies u
 tool_args=()
 case "$TOOLS" in
   none) ;;
+  readonly) tool_args=(--tools read_file,file_glob_search,grep_search,get_info) ;;
   *) tool_args=(--tools "$TOOLS") ;;
 esac
+[ -n "$TOOLS_RUNTIME" ] && [ "$TOOLS" != "none" ] && tool_args+=(--tools-runtime "$TOOLS_RUNTIME")
 
 pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; }
@@ -66,6 +74,7 @@ pids+=($!)
 
 echo "chat app:   http://127.0.0.1:$PORT   (loading the model takes a few minutes)"
 echo "chat store: http://127.0.0.1:$STORE_PORT   database: ~/.llama-ui-lab/chats.db"
-echo "tools:      $TOOLS"
+echo "tools:      $TOOLS${TOOLS_RUNTIME:+ (in $TOOLS_RUNTIME)}"
+[ "$TOOLS" = "all" ] && echo "            the model can write files and run shell commands here; the UI asks first"
 [ "$SUMMARIZER" = "1" ] && echo "summaries:  small model, loaded when needed, unloaded after ${SUMMARY_IDLE}s idle" || echo "summaries:  main model"
 wait
