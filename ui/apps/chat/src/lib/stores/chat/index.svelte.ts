@@ -52,6 +52,7 @@ import type {
 import {
 	canCompactMessages,
 	compactionCut,
+	preserveWithinBudget,
 	filterByLeafNodeId,
 	findMessageById,
 	formatCwdMessage,
@@ -254,7 +255,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	 * compaction preserves.
 	 */
 	canCompact(messages: DatabaseMessage[]): boolean {
-		return canCompactMessages(messages, this.compactionPreserve());
+		return canCompactMessages(messages, this.compactionPreserve(sliceAtLastCompaction(messages)));
 	}
 
 	/**
@@ -309,7 +310,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		// Snapshot of the reactive branch: the compaction node created below
 		// must not leak into the summarization request.
 		const source = sliceAtLastCompaction([...conversationsStore.activeMessages]);
-		const preserve = this.compactionPreserve();
+		const preserve = this.compactionPreserve(source);
 		const cut = compactionCut(source, preserve);
 
 		if (cut === null) return;
@@ -1449,8 +1450,12 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/** The steps a compaction keeps as written, as the settings set them. */
-	private compactionPreserve(): number {
-		return Number(settingsStore.config.compactionPreservedSteps);
+	private compactionPreserve(view: DatabaseMessage[]): number {
+		return preserveWithinBudget(
+			view,
+			Number(settingsStore.config.compactionPreservedSteps),
+			Number(settingsStore.config.compactionPreservedTokens ?? COMPACTION.DEFAULT_PRESERVED_TOKENS)
+		);
 	}
 
 	private async generateTitleWithLLM(
@@ -1673,7 +1678,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		// The steps the compaction keeps are part of the source the caller
 		// handed over; the summarization itself reads only what lies before
 		// them, so the summary describes the steps the model will still see.
-		const preserve = this.compactionPreserve();
+		const preserve = this.compactionPreserve(source);
 		const cut = compactionCut(source, preserve);
 
 		if (cut === null) {

@@ -221,6 +221,15 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.INPUT
 			},
 			{
+				defaultValue: COMPACTION.DEFAULT_PRESERVED_TOKENS,
+				help: 'Size limit for the steps a compaction keeps as written, in tokens (estimated). The compaction keeps as many of the last steps as fit, up to the step count above. Lower it if the context is still nearly full after compacting; 0 summarizes everything.',
+				isPositiveInteger: true,
+				min: 0,
+				key: SETTINGS_KEYS.COMPACTION_PRESERVED_TOKENS,
+				label: 'Compaction preserved tokens',
+				type: SettingsFieldType.INPUT
+			},
+			{
 				defaultValue: false,
 				help: 'When copying a message with text attachments, combine them into a single plain text string instead of a special format that can be pasted back as attachments.',
 				key: SETTINGS_KEYS.COPY_TEXT_ATTACHMENTS_AS_PLAIN_TEXT,

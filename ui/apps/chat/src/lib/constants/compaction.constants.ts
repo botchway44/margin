@@ -7,7 +7,14 @@ export const COMPACTION = {
 	CONTEXT_TEMPLATE: `This conversation was compacted. Summary of the earlier exchange:\n\n${SUMMARY_PLACEHOLDER}`,
 	// Steps a compaction keeps as written: a user message, or an assistant
 	// message with its tool results.
-	DEFAULT_PRESERVED_STEPS: 10,
+	DEFAULT_PRESERVED_STEPS: 5,
+	// Size cap on the steps kept as written. Ten steps can be most of the window
+	// (one answer or one attached PDF can be thousands of tokens), so a compaction
+	// keeps as many of the last steps as fit in this many tokens, up to the step count.
+	DEFAULT_PRESERVED_TOKENS: 3000,
+	// Rough sizes for the cap: real counts come from the server, this only decides what to keep.
+	CHARS_PER_TOKEN: 3.5,
+	TOKENS_PER_IMAGE: 1000,
 	DEFAULT_PROMPT:
 		'Summarize this conversation so it can seamlessly continue in a fresh context. Capture: the overall goal, key facts and decisions, the current state of any ongoing work (including code, file names, and data discussed), and what remains to be done. Write the summary as dense prose addressed to the assistant that will resume the conversation. Return ONLY the summary, nothing else.',
 	// Why the model stops once its output limit cut the answer.

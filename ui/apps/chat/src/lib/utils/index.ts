@@ -391,6 +391,8 @@ export {
 	canCompactMessages,
 	compactionCut,
 	compactionTokensBefore,
+	estimateMessageTokens,
+	preserveWithinBudget,
 	lastContextBearingMessage,
 	sliceAtLastCompaction
 } from './compaction';

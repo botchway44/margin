@@ -80,6 +80,51 @@ export function sliceAtLastCompaction(messages: DatabaseMessage[]): DatabaseMess
 }
 
 /**
+ * A rough token count for a message, enough to decide how much to keep. It counts the
+ * text, the text of attachments (a PDF's extracted text, a text file) and a fixed size per
+ * image. Real counts come from the server; this only has to be about right.
+ */
+export function estimateMessageTokens(message: DatabaseMessage): number {
+	let chars = (message.content ?? '').length + (message.toolCalls ?? '').length;
+	let images = 0;
+
+	for (const extra of message.extra ?? []) {
+		if ('content' in extra && typeof extra.content === 'string') chars += extra.content.length;
+		else if ('base64Url' in extra) images += 1;
+	}
+
+	return Math.ceil(chars / COMPACTION.CHARS_PER_TOKEN) + images * COMPACTION.TOKENS_PER_IMAGE;
+}
+
+/**
+ * How many of the last steps a compaction keeps as written: as many as fit in
+ * `budgetTokens`, never more than `maxSteps`. Steps are counted from the end, so the
+ * newest are kept first, and a step is never cut in half. Ten steps can be most of the
+ * window, so counting steps alone leaves the context nearly full after a compaction.
+ */
+export function preserveWithinBudget(
+	view: DatabaseMessage[],
+	maxSteps: number,
+	budgetTokens: number
+): number {
+	const starts = stepStarts(view);
+	let kept = 0;
+	let used = 0;
+
+	for (let i = starts.length - 1; i >= 0 && kept < maxSteps; i--) {
+		const end = i === starts.length - 1 ? view.length : starts[i + 1];
+		const tokens = view.slice(starts[i], end).reduce((sum, m) => sum + estimateMessageTokens(m), 0);
+
+		if (used + tokens > budgetTokens) break;
+
+		used += tokens;
+		kept += 1;
+	}
+
+	return kept;
+}
+
+/**
  * Where a compaction of the list the model reads cuts it: the summary
  * request sends what comes before the cut, the very prefix the model last
  * read, so the server reuses its cache, and the preserved steps after it

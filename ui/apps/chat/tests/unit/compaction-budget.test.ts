@@ -1,0 +1,71 @@
+import { MessageRole, MessageType } from '#lib/enums/index.ts';
+import type { DatabaseMessage } from '#lib/types/index.ts';
+import { estimateMessageTokens, preserveWithinBudget } from '#lib/utils/index.ts';
+import { describe, expect, it } from 'vitest';
+
+function msg(id: string, role: MessageRole, chars: number, extra?: unknown[]): DatabaseMessage {
+	return {
+		children: [],
+		content: 'x'.repeat(chars),
+		convId: 'conv',
+		extra,
+		id,
+		parent: null,
+		role,
+		timestamp: 0,
+		type: MessageType.TEXT
+	} as DatabaseMessage;
+}
+
+// 3.5 characters per token: 3500 characters is 1000 tokens.
+const K = 3500;
+
+describe('estimateMessageTokens', () => {
+	it('counts text, attachment text, and a fixed size per image', () => {
+		expect(estimateMessageTokens(msg('a', MessageRole.USER, K))).toBe(1000);
+		const pdf = { type: 'PDF', name: 'a.pdf', content: 'y'.repeat(K * 2) };
+		expect(estimateMessageTokens(msg('b', MessageRole.USER, 0, [pdf]))).toBe(2000);
+		const image = { type: 'IMAGE', name: 'p.png', base64Url: 'data:image/png;base64,AAAA' };
+		expect(estimateMessageTokens(msg('c', MessageRole.USER, 0, [image]))).toBe(1000);
+	});
+});
+
+describe('preserveWithinBudget', () => {
+	// The shape that filled the window: ten steps, each one a long answer.
+	const tenBigSteps = Array.from({ length: 10 }, (_, i) =>
+		msg(`m${i}`, i % 2 === 0 ? MessageRole.USER : MessageRole.ASSISTANT, i % 2 === 0 ? 100 : 4 * K)
+	);
+
+	it('keeps fewer than the step cap when the steps are big', () => {
+		// 5 users (~29 tokens each) and 5 assistants (4000 tokens each): 10 steps is ~20,000 tokens.
+		// The newest answer alone is ~4000 tokens, over a 3000 budget: nothing is kept as written.
+		expect(preserveWithinBudget(tenBigSteps, 10, 3000)).toBe(0);
+		// With room for one answer plus the question before it, two steps are kept, not ten.
+		expect(preserveWithinBudget(tenBigSteps, 10, 5000)).toBe(2);
+	});
+
+	it('keeps all steps up to the cap when they are small', () => {
+		const small = Array.from({ length: 6 }, (_, i) =>
+			msg(`s${i}`, i % 2 === 0 ? MessageRole.USER : MessageRole.ASSISTANT, 350)
+		);
+		expect(preserveWithinBudget(small, 10, 3000)).toBe(6);
+		expect(preserveWithinBudget(small, 4, 3000)).toBe(4); // the step cap still applies
+	});
+
+	it('keeps nothing when the newest step alone is over budget, or the budget is 0', () => {
+		expect(preserveWithinBudget([msg('a', MessageRole.ASSISTANT, 10 * K)], 10, 3000)).toBe(0);
+		expect(preserveWithinBudget(tenBigSteps, 10, 0)).toBe(0);
+	});
+
+	it('never splits an assistant message from the tool results that follow it', () => {
+		const view = [
+			msg('u', MessageRole.USER, 350),
+			msg('a', MessageRole.ASSISTANT, 350),
+			msg('t1', MessageRole.TOOL, 2 * K),
+			msg('t2', MessageRole.TOOL, 2 * K)
+		];
+		// The assistant step with its two tool results is ~4100 tokens: over a 3000 budget as a whole.
+		expect(preserveWithinBudget(view, 10, 3000)).toBe(0);
+		expect(preserveWithinBudget(view, 10, 4500)).toBe(2);
+	});
+});
