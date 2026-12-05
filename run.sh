@@ -28,6 +28,9 @@ for p in "$PORT" "$STORE_PORT"; do
   fi
 done
 
+# Memory is what makes the model slow (a 45-minute reply happened with swap full). Warn, never block.
+bash "$HERE/scripts/memory.sh" || echo "Continuing anyway. Expect slow replies until memory is freed." >&2
+
 tool_args=()
 case "$TOOLS" in
   none) ;;
