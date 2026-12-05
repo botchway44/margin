@@ -1,41 +1,37 @@
 /**
- * DatabaseService - IndexedDB persistence for conversations, messages and groups
+ * DatabaseService - persistence for conversations, messages and groups
  *
- * Thin Dexie layer over the conversations/messages/groups tables: CRUD, tree
+ * Thin layer (see remote-db.ts: a Dexie look-alike over the local chatstore SQLite server) over the conversations/messages/groups tables: CRUD, tree
  * navigation (descendants, reparenting) and cascading deletes. No reactive
  * state; consumed by conversationsStore, groupsStore and the chat flows.
  */
 
-import {
-	IDXDB_STORE_SCHEMAS,
-	IDXDB_STORES_V1,
-	IDXDB_TABLES,
-	IDXDB_VERSION,
-	STORAGE_APP_NAME
-} from '#lib/constants/index.ts';
+import { IDXDB_TABLES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { McpServerOverride } from '#lib/types/database.js';
 import type { ExportedConversation } from '#lib/types/database.js';
 import type { Group } from '#lib/types/groups.js';
 import { filterByLeafNodeId, findDescendantMessages, uuid } from '#lib/utils/index.ts';
-import Dexie, { type EntityTable } from 'dexie';
+import { RemoteDatabase } from './remote-db.ts';
 
-class LlamaUiDatabase extends Dexie {
-	[IDXDB_TABLES.conversations]!: EntityTable<DatabaseConversation, string>;
-	[IDXDB_TABLES.groups]!: EntityTable<Group, 'id'>;
-	[IDXDB_TABLES.messages]!: EntityTable<DatabaseMessage, string>;
+type Tables = {
+	[IDXDB_TABLES.conversations]: DatabaseConversation;
+	[IDXDB_TABLES.groups]: Group;
+	[IDXDB_TABLES.messages]: DatabaseMessage;
+};
 
-	constructor() {
-		super(STORAGE_APP_NAME);
+/** Chats are stored by the local chatstore server (SQLite), not in the browser. See remote-db.ts. */
+const remote = new RemoteDatabase<Tables>({
+	[IDXDB_TABLES.conversations]: IDXDB_TABLES.conversations,
+	[IDXDB_TABLES.groups]: IDXDB_TABLES.groups,
+	[IDXDB_TABLES.messages]: IDXDB_TABLES.messages
+});
 
-		this.version(1).stores(IDXDB_STORES_V1);
-		this.version(IDXDB_VERSION).stores({
-			[IDXDB_TABLES.groups]: IDXDB_STORE_SCHEMAS.groups
-		});
-	}
-}
-
-const db = new LlamaUiDatabase();
+/** Same shape the old Dexie database had: db.conversations, db.messages, db.groups, db.transaction(). */
+const db = Object.assign(remote.tables, {
+	transaction: remote.transaction.bind(remote)
+}) as RemoteDatabase<Tables>['tables'] & { transaction: RemoteDatabase<Tables>['transaction'] };
+type LlamaUiDatabase = typeof db;
 
 export class DatabaseService {
 	/**

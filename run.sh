@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Start everything for the chat app: the chat store (SQLite) and llama-server serving the UI.
+#   ./run.sh                 read-only tools (read_file, search, info)
+#   TOOLS=all ./run.sh       also write_file, edit_file, exec_shell_command  (runs on THIS machine)
+#   TOOLS=none ./run.sh      no tools
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+export PATH="/opt/homebrew/opt/node@24/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+
+LLAMA_SERVER="${LLAMA_SERVER:-$HOME/.local/share/llama.cpp/bin/llama-server}"
+MODELS="${MODELS:-$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF}"
+MODEL="${MODEL:-$MODELS/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf}"
+MMPROJ="${MMPROJ:-$MODELS/mmproj-Qwen4-35B-A3B-Q8_0.gguf}"      # vision
+MTP="${MTP:-$MODELS/mtp-Qwen4-35B-A3B-Q4_0.gguf}"               # speculative-decoding drafter
+CONTEXT="${CONTEXT:-32768}"
+PORT="${PORT:-8123}"
+STORE_PORT="${STORE_PORT:-8124}"
+TOOLS="${TOOLS:-read_file,file_glob_search,grep_search,get_info}"
+DIST="$HERE/ui/apps/chat/dist"
+
+for f in "$LLAMA_SERVER" "$MODEL" "$MMPROJ" "$MTP"; do
+  [ -e "$f" ] || { echo "missing: $f" >&2; exit 1; }
+done
+[ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
+for p in "$PORT" "$STORE_PORT"; do
+  if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "port $p is already in use. Stop that first, or set PORT / STORE_PORT." >&2; exit 1
+  fi
+done
+
+tool_args=()
+case "$TOOLS" in
+  none) ;;
+  *) tool_args=(--tools "$TOOLS") ;;
+esac
+
+pids=()
+cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; }
+trap cleanup EXIT INT TERM
+
+(cd "$HERE/store" && exec uv run -q chatstore --port "$STORE_PORT" \
+  --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT") &
+pids+=($!)
+
+"$LLAMA_SERVER" -m "$MODEL" --mmproj "$MMPROJ" \
+  --spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max 3 \
+  -ngl 99 -c "$CONTEXT" -np 1 -fa on --cache-type-k q8_0 --cache-type-v q8_0 \
+  --no-reasoning-preserve --slot-save-path "$HOME/.cache/llama-slots" \
+  --path "$DIST" --port "$PORT" ${tool_args[@]+"${tool_args[@]}"} &
+pids+=($!)
+
+echo "chat app:   http://127.0.0.1:$PORT   (loading the model takes a few minutes)"
+echo "chat store: http://127.0.0.1:$STORE_PORT   database: ~/.llama-ui-lab/chats.db"
+echo "tools:      $TOOLS"
+wait

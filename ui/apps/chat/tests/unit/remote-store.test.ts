@@ -1,0 +1,107 @@
+/**
+ * End-to-end: the real DatabaseService against the real chatstore server (SQLite on disk).
+ * Starts `chatstore` from ../../../store on a free port. Needs `uv` on PATH.
+ */
+import { type ChildProcess, spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+const STORE_DIR = resolve(__dirname, '../../../../../store');
+const dbFile = join(mkdtempSync(join(tmpdir(), 'chatstore-')), 'chats.db');
+
+let server: ChildProcess | null = null;
+let port = 0;
+
+function freePort(): Promise<number> {
+	return new Promise((done) => {
+		const probe = createServer().listen(0, '127.0.0.1', () => {
+			const { port: chosen } = probe.address() as { port: number };
+			probe.close(() => done(chosen));
+		});
+	});
+}
+
+async function startStore(): Promise<void> {
+	server = spawn(
+		'uv',
+		['run', '-q', 'chatstore', '--port', String(port), '--db', dbFile, '--allow-origin', 'http://localhost'],
+		{ cwd: STORE_DIR, stdio: 'ignore' }
+	);
+	for (let i = 0; i < 100; i++) {
+		try {
+			if ((await fetch(`http://127.0.0.1:${port}/health`)).ok) return;
+		} catch {
+			/* not up yet */
+		}
+		await new Promise((wait) => setTimeout(wait, 100));
+	}
+	throw new Error('chatstore did not start');
+}
+
+async function stopStore(): Promise<void> {
+	const child = server;
+	server = null;
+	if (!child) return;
+	await new Promise<void>((done) => {
+		child.once('exit', () => done());
+		child.kill();
+	});
+}
+
+beforeAll(async () => {
+	port = await freePort();
+	vi.stubEnv('VITE_STORE_URL', `http://127.0.0.1:${port}`);
+	await startStore();
+}, 30000);
+
+afterAll(stopStore);
+
+describe('DatabaseService over the chatstore server', () => {
+	it('stores a branching conversation and reads it back in order', async () => {
+		const { DatabaseService } = await import('#lib/services/database.service.ts');
+		const conv = await DatabaseService.createConversation('Learning temperature');
+		const root = await DatabaseService.createRootMessage(conv.id);
+		const later = Date.now() + 1000; // after the root message, like real chat turns
+		const first = await DatabaseService.createMessageBranch(
+			{ convId: conv.id, role: 'user', content: 'hello', type: 'text', timestamp: later + 100, parent: root, children: [] } as never,
+			root
+		);
+		const answer = await DatabaseService.createMessageBranch(
+			{ convId: conv.id, role: 'assistant', content: 'hi', type: 'text', timestamp: later + 200, parent: first.id, children: [] } as never,
+			first.id
+		);
+		const alternative = await DatabaseService.createMessageBranch(
+			{ convId: conv.id, role: 'assistant', content: 'hey', type: 'text', timestamp: later + 300, parent: first.id, children: [] } as never,
+			first.id
+		);
+
+		const messages = await DatabaseService.getConversationMessages(conv.id);
+		expect(messages.map((m) => m.content)).toEqual(['', 'hello', 'hi', 'hey']);
+		const parent = await DatabaseService.getConversationMessages(conv.id).then((all) => all.find((m) => m.id === first.id));
+		expect(parent?.children).toEqual([answer.id, alternative.id]);
+
+		const all = await DatabaseService.getAllConversations();
+		expect(all.some((c) => c.id === conv.id)).toBe(true);
+	}, 30000);
+
+	it('keeps everything after the store is stopped and started again', async () => {
+		const { DatabaseService } = await import('#lib/services/database.service.ts');
+		const conv = await DatabaseService.createConversation('Survives a restart');
+		await stopStore();
+		await expect(DatabaseService.getConversation(conv.id)).rejects.toThrow(/Cannot reach the chat store/);
+		await startStore();
+		expect((await DatabaseService.getConversation(conv.id))?.name).toBe('Survives a restart');
+	}, 30000);
+
+	it('deletes a conversation together with its messages', async () => {
+		const { DatabaseService } = await import('#lib/services/database.service.ts');
+		const conv = await DatabaseService.createConversation('Delete me');
+		await DatabaseService.createRootMessage(conv.id);
+		await DatabaseService.deleteConversation(conv.id);
+		expect(await DatabaseService.getConversation(conv.id)).toBeUndefined();
+		expect(await DatabaseService.getConversationMessages(conv.id)).toEqual([]);
+	});
+});

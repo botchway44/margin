@@ -1,0 +1,142 @@
+"""HTTP API for the UI. Listens on 127.0.0.1 only. Standard library only.
+
+    GET  /api/<table>?order=<field>&desc=1        every document
+    POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
+    POST /api/<table>/put     {"docs": [...]}                    insert or replace
+    POST /api/<table>/add     {"docs": [...]}                    insert only; 409 if an id exists
+    POST /api/<table>/delete  {"ids": [...]}
+    POST /api/<table>/query   {"field","op":"eq|in|gte|lt|between","value","sort"?}  -> [doc, ...]
+    POST /api/<table>/delete-where {"field","op","value"}        -> {"deleted": n}
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from .db import Conflict, Store
+
+
+def make_server(store: Store, port: int = 0, allowed_origins: set[str] | None = None) -> ThreadingHTTPServer:
+    """allowed_origins: browser origins that may call this API. None means any local page."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def _cors(self) -> None:
+            origin = self.headers.get("Origin")
+            if origin and (allowed_origins is None or origin in allowed_origins):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Access-Control-Allow-Headers", "content-type")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+
+        def _send(self, status: int, body: object) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self._cors()
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_OPTIONS(self) -> None:
+            self.send_response(204)
+            self._cors()
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            url = urlparse(self.path)
+            parts = url.path.strip("/").split("/")
+            if parts == ["health"]:
+                return self._send(200, {"ok": True})
+            if len(parts) == 2 and parts[0] == "api":
+                query = parse_qs(url.query)
+                try:
+                    return self._send(
+                        200,
+                        store.all(parts[1], query.get("order", [None])[0], query.get("desc") == ["1"]),
+                    )
+                except ValueError as error:
+                    return self._send(400, {"error": str(error)})
+            self._send(404, {"error": "not found"})
+
+        def do_POST(self) -> None:
+            parts = urlparse(self.path).path.strip("/").split("/")
+            if len(parts) != 3 or parts[0] != "api":
+                return self._send(404, {"error": "not found"})
+            # A web page on another site can send a "simple" POST without asking permission first.
+            # Requiring a JSON content type forces the browser to ask (and be refused) instead.
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            _, table, action = parts
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if action == "get":
+                    return self._send(200, store.get_many(table, body["ids"]))
+                if action == "put":
+                    store.put(table, body["docs"])
+                    return self._send(200, {"ok": True})
+                if action == "add":
+                    store.add(table, body["docs"])
+                    return self._send(200, {"ok": True})
+                if action == "delete":
+                    store.delete(table, body["ids"])
+                    return self._send(200, {"ok": True})
+                if action == "query":
+                    return self._send(
+                        200, store.query(table, body["field"], body["op"], body["value"], body.get("sort"))
+                    )
+                if action == "delete-where":
+                    n = store.delete_where(table, body["field"], body["op"], body["value"])
+                    return self._send(200, {"deleted": n})
+                return self._send(404, {"error": f"unknown action: {action}"})
+            except Conflict as error:
+                self._send(409, {"error": f"id already exists: {error}"})
+            except (ValueError, KeyError, json.JSONDecodeError) as error:
+                self._send(400, {"error": f"bad request: {error}"})
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def import_command(argv: list[str]) -> None:
+    """chatstore import FILE [--db PATH]: load a UI export (.zip or .jsonl) into the database."""
+    from .importer import import_file
+
+    parser = argparse.ArgumentParser(prog="chatstore import")
+    parser.add_argument("file")
+    parser.add_argument("--db", default=str(Path.home() / ".llama-ui-lab" / "chats.db"))
+    args = parser.parse_args(argv)
+    Path(args.db).parent.mkdir(parents=True, exist_ok=True)
+    store = Store(args.db)
+    result = import_file(store, Path(args.file))
+    store.close()
+    print(f"imported {result.imported} conversations ({result.messages} messages), skipped {result.skipped} already there")
+
+
+def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] == "import":
+        return import_command(sys.argv[2:])
+    parser = argparse.ArgumentParser(prog="chatstore")
+    parser.add_argument("--port", type=int, default=8124)
+    parser.add_argument("--db", default=str(Path.home() / ".llama-ui-lab" / "chats.db"))
+    parser.add_argument(
+        "--allow-origin",
+        action="append",
+        default=["http://127.0.0.1:8123", "http://localhost:8123"],
+        help="browser origin allowed to call the API (repeatable); default is the UI on :8123",
+    )
+    args = parser.parse_args()
+    Path(args.db).parent.mkdir(parents=True, exist_ok=True)
+    server = make_server(Store(args.db), args.port, set(args.allow_origin))
+    print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

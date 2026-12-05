@@ -1,0 +1,230 @@
+/**
+ * RemoteDatabase - the small slice of the Dexie API that DatabaseService uses, backed by the
+ * local chatstore server (SQLite on disk) instead of the browser's IndexedDB.
+ *
+ * Why a look-alike and not a rewrite: DatabaseService holds ~900 lines of tree logic (branching,
+ * reparenting, cascading deletes). Keeping its calls unchanged keeps that logic untouched.
+ *
+ * Difference from Dexie: transaction() runs its callback but is NOT atomic across calls. Each
+ * request is atomic on the server. One person using one UI does not hit the gap; if that
+ * changes, add a server-side batch endpoint.
+ */
+
+export const STORE_URL: string =
+	(import.meta.env.VITE_STORE_URL as string | undefined) ?? 'http://127.0.0.1:8124';
+
+type Doc = { id: string };
+type Operator = 'eq' | 'in' | 'gte' | 'lt' | 'between';
+
+async function post<R>(table: string, action: string, body: object): Promise<R> {
+	let response: Response;
+	try {
+		response = await fetch(`${STORE_URL}/api/${table}/${action}`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(body)
+		});
+	} catch {
+		throw new Error(
+			`Cannot reach the chat store at ${STORE_URL}. Is it running? (run: chatstore)`
+		);
+	}
+	if (response.status === 409) throw new Error('ConstraintError: id already exists');
+	if (!response.ok) throw new Error(`chat store said ${response.status}: ${await response.text()}`);
+	return (await response.json()) as R;
+}
+
+async function list<T>(table: string, order?: string): Promise<T[]> {
+	const query = order ? `?order=${encodeURIComponent(order)}` : '';
+	const response = await fetch(`${STORE_URL}/api/${table}${query}`).catch(() => {
+		throw new Error(`Cannot reach the chat store at ${STORE_URL}. Is it running? (run: chatstore)`);
+	});
+	if (!response.ok) throw new Error(`chat store said ${response.status}`);
+	return (await response.json()) as T[];
+}
+
+/** A lazy result set. Mirrors the parts of Dexie's Collection the UI calls. */
+class Collection<T extends Doc> {
+	constructor(
+		private readonly table: Table<T>,
+		private readonly load: () => Promise<T[]>,
+		private readonly bulkDelete: (() => Promise<void>) | null = null
+	) {}
+
+	toArray(): Promise<T[]> {
+		return this.load();
+	}
+
+	async each(visit: (row: T) => void): Promise<void> {
+		for (const row of await this.load()) visit(row);
+	}
+
+	async first(): Promise<T | undefined> {
+		return (await this.load())[0];
+	}
+
+	async count(): Promise<number> {
+		return (await this.load()).length;
+	}
+
+	async sortBy(field: keyof T & string): Promise<T[]> {
+		const rows = await this.load();
+		return rows.sort((a, b) => (a[field] > b[field] ? 1 : a[field] < b[field] ? -1 : 0));
+	}
+
+	reverse(): Collection<T> {
+		return new Collection(this.table, async () => (await this.load()).reverse());
+	}
+
+	filter(keep: (row: T) => boolean): Collection<T> {
+		return new Collection(this.table, async () => (await this.load()).filter(keep));
+	}
+
+	async delete(): Promise<number> {
+		if (this.bulkDelete) {
+			await this.bulkDelete();
+			return 0;
+		}
+		const rows = await this.load();
+		await this.table.bulkDelete(rows.map((r) => r.id));
+		return rows.length;
+	}
+
+	/** Change each row in place (function) or merge fields into it (object), then save them. */
+	modify(change: (row: T) => void): Promise<number>;
+	modify(change: Partial<T>): Promise<number>;
+	async modify(change: ((row: T) => void) | Partial<T>): Promise<number> {
+		const rows = await this.load();
+		for (const row of rows) {
+			if (typeof change === 'function') change(row);
+			else Object.assign(row, change);
+		}
+		await this.table.bulkPut(rows);
+		return rows.length;
+	}
+}
+
+class WhereClause<T extends Doc> {
+	constructor(
+		private readonly table: Table<T>,
+		private readonly field: string
+	) {}
+
+	private by(op: Operator, value: unknown): Collection<T> {
+		const body = { field: this.field, op, value };
+		return new Collection(
+			this.table,
+			() => post<T[]>(this.table.name, 'query', body),
+			async () => {
+				await post(this.table.name, 'delete-where', body);
+			}
+		);
+	}
+
+	equals(value: unknown): Collection<T> {
+		return this.by('eq', value);
+	}
+
+	anyOf(values: unknown[]): Collection<T> {
+		return this.by('in', values);
+	}
+
+	aboveOrEqual(value: unknown): Collection<T> {
+		return this.by('gte', value);
+	}
+
+	below(value: unknown): Collection<T> {
+		return this.by('lt', value);
+	}
+
+	between(from: unknown, to: unknown, includeFrom = true, includeTo = false): Collection<T> {
+		return this.by('between', { from, to, includeFrom, includeTo });
+	}
+}
+
+export class Table<T extends Doc> {
+	constructor(readonly name: string) {}
+
+	async get(id: string): Promise<T | undefined> {
+		return (await this.bulkGet([id]))[0];
+	}
+
+	async bulkGet(ids: string[]): Promise<(T | undefined)[]> {
+		if (ids.length === 0) return [];
+		const rows = await post<(T | null)[]>(this.name, 'get', { ids });
+		return rows.map((row) => row ?? undefined);
+	}
+
+	async add(doc: T): Promise<string> {
+		await post(this.name, 'add', { docs: [doc] });
+		return doc.id;
+	}
+
+	async bulkAdd(docs: T[]): Promise<void> {
+		if (docs.length) await post(this.name, 'add', { docs });
+	}
+
+	async put(doc: T): Promise<string> {
+		await post(this.name, 'put', { docs: [doc] });
+		return doc.id;
+	}
+
+	async bulkPut(docs: T[]): Promise<void> {
+		if (docs.length) await post(this.name, 'put', { docs });
+	}
+
+	/** Merge fields into an existing row. A value of undefined removes the field, like Dexie. Returns 1 if the row existed. */
+	async update(id: string, changes: Partial<T>): Promise<number> {
+		const row = await this.get(id);
+		if (!row) return 0;
+		for (const [key, value] of Object.entries(changes)) {
+			if (value === undefined) delete (row as Record<string, unknown>)[key];
+			else (row as Record<string, unknown>)[key] = value;
+		}
+		await this.put(row);
+		return 1;
+	}
+
+	async delete(id: string): Promise<void> {
+		await post(this.name, 'delete', { ids: [id] });
+	}
+
+	async bulkDelete(ids: string[]): Promise<void> {
+		if (ids.length) await post(this.name, 'delete', { ids });
+	}
+
+	toArray(): Promise<T[]> {
+		return list<T>(this.name);
+	}
+
+	toCollection(): Collection<T> {
+		return new Collection(this, () => list<T>(this.name));
+	}
+
+	orderBy(field: string): Collection<T> {
+		return new Collection(this, () => list<T>(this.name, field));
+	}
+
+	where(field: string): WhereClause<T> {
+		return new WhereClause(this, field);
+	}
+
+	filter(keep: (row: T) => boolean): Collection<T> {
+		return new Collection(this, () => this.toArray()).filter(keep);
+	}
+}
+
+export class RemoteDatabase<Tables extends Record<string, Doc>> {
+	readonly tables: { [K in keyof Tables]: Table<Tables[K]> };
+
+	constructor(names: { [K in keyof Tables]: string }) {
+		this.tables = Object.fromEntries(
+			Object.entries(names).map(([key, name]) => [key, new Table(name as string)])
+		) as { [K in keyof Tables]: Table<Tables[K]> };
+	}
+
+	/** Runs `fn`. The mode and table list are accepted only to keep Dexie-shaped call sites unchanged. */
+	transaction<R>(_mode: 'r' | 'rw', _tables: unknown, fn: () => Promise<R> | R): Promise<R> {
+		return Promise.resolve().then(fn);
+	}
+}
