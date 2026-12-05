@@ -11,6 +11,7 @@ import {
 	API_CHAT,
 	API_SLOTS,
 	API_STREAM,
+	COMPACTION,
 	CONTROL_ACTION,
 	HEADERS,
 	LEGACY_AGENTIC_REGEX,
@@ -34,7 +35,9 @@ import {
 	StreamConnectionState
 } from '#lib/enums/index.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
+import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
+import { fitToContext } from '#lib/utils/context-fit.ts';
 import { learningMemoryText, workspaceText } from './learning-memory';
 import type {
 	ApiChatCompletionToolCall,
@@ -953,7 +956,13 @@ export class ChatService {
 
 		// a tool call cut off by Stop can still sit on the message: the server
 		// would reject the whole request on its arguments
-		return withLearningNotes(dropIncompleteToolCalls(converted));
+		const request = withLearningNotes(dropIncompleteToolCalls(converted));
+		const contextSize = serverStore.contextSize;
+
+		// Last line of defence: a tool loop can outgrow the window between two compactions.
+		if (settingsStore.config.compactionAuto === false || !contextSize) return request;
+
+		return fitToContext(request, Math.floor(contextSize * COMPACTION.REQUEST_LIMIT));
 	}
 
 	/**

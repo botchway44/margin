@@ -12,11 +12,16 @@ export const COMPACTION = {
 	// (one answer or one attached PDF can be thousands of tokens), so a compaction
 	// keeps as many of the last steps as fit in this many tokens, up to the step count.
 	DEFAULT_PRESERVED_TOKENS: 3000,
+	// Compact by itself before a message is sent once the chat would use this share of the window.
+	AUTO_THRESHOLD: 0.7,
+	// Every request is shrunk (old tool output dropped) so it stays under this share of the window,
+	// leaving room for the answer.
+	REQUEST_LIMIT: 0.85,
 	// Rough sizes for the cap: real counts come from the server, this only decides what to keep.
 	CHARS_PER_TOKEN: 3.5,
 	TOKENS_PER_IMAGE: 1000,
 	DEFAULT_PROMPT:
-		'Summarize this conversation so it can seamlessly continue in a fresh context. Write dense prose addressed to the assistant that will resume. Include, in this order: (1) the goal, and how the user wants things done or explained, in their own words where possible; (2) what has been covered so far, keeping names, terms and key numbers specific; (3) what the user said they understood or did not understand; (4) the current state, including any code, files or exercises, and exactly where the conversation stopped; (5) what the user asked for next. Aim for 300 to 500 words. Return ONLY the summary, nothing else.',
+		'Summarize this conversation so it can continue in a fresh context. Write plain prose addressed to the assistant that will resume. Rules: state only what the messages actually say. Never write that the user understood, ran, finished or agreed to something unless they said so in their own words; if it is not clear, write "not confirmed". Do not decide the next step yourself: the next step is only what the assistant last proposed, and it has NOT been accepted unless the user said so. Include: (1) the goal, and how the user wants things explained, in their own words where possible; (2) the order of the stages, lessons or steps that were planned, saying which one the user is on NOW and which are not started; (3) what has been covered, keeping names, terms and key numbers specific; (4) where it stopped: quote the user\'s last message and the assistant\'s last question or instruction; (5) anything the user said they did not understand. If notes at the top of the conversation (rules, progress) disagree with the chat, say so instead of choosing. Aim for 300 to 500 words. Return ONLY the summary, nothing else.',
 	// Why the model stops once its output limit cut the answer.
 	FINISH_CUT: 'length',
 	// Server stream sessions are matched by exact id or by the id::* prefix,

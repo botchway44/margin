@@ -11,11 +11,12 @@ from __future__ import annotations
 from pathlib import Path
 
 FILES = ("rules.md", "progress.md")
-MAX_CHARS_PER_FILE = 6000
+MAX_CHARS_PER_FILE = 8000
 INTRO = (
     "The user keeps notes outside this chat. Follow the rules exactly. "
     "The progress notes say what they have already been taught, so do not repeat it and do not "
-    "assume they understood something unless the notes say so."
+    "assume they understood something unless the notes say so. When a summary of an earlier part of "
+    "the chat disagrees with these notes or with what the user says now, the notes and the user win."
 )
 
 

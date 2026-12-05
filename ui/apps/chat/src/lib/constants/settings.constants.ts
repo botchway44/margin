@@ -220,6 +220,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
+				defaultValue: true,
+				help: 'Compact the conversation by itself, before sending a message, when it would fill about 70% of the context window. Also drops old tool output from a request that would still not fit.',
+				key: SETTINGS_KEYS.COMPACTION_AUTO,
+				label: 'Compact automatically when the context is nearly full',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
 				defaultValue: COMPACTION.DEFAULT_PRESERVED_STEPS,
 				help: 'Last steps a compaction keeps as written after the summary: a user message, or an assistant message with its tool results.',
 				isPositiveInteger: true,

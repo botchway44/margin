@@ -25,7 +25,11 @@ import {
 } from '#lib/enums/index.ts';
 import { ChatService } from '#lib/services/chat.service.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
-import { ensureLearningMemory } from '#lib/services/learning-memory.ts';
+import {
+	ensureLearningMemory,
+	learningMemoryText,
+	workspaceText
+} from '#lib/services/learning-memory.ts';
 import { summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
@@ -54,6 +58,7 @@ import type {
 import {
 	canCompactMessages,
 	compactionCut,
+	estimateMessageTokens,
 	preserveWithinBudget,
 	filterByLeafNodeId,
 	findMessageById,
@@ -291,6 +296,37 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 	clearPendingMessage(convId: string): void {
 		this.pendingMessages.delete(convId);
+	}
+
+	/**
+	 * Whether sending `content` now would fill the window enough that the chat should be compacted
+	 * first. Uses the same rough sizes as the compaction itself (the server's real count only
+	 * arrives with the answer), the notes that go in every request, and the window the server
+	 * reports. False when the setting is off, the window is unknown, or there is nothing to cut.
+	 */
+	private async shouldAutoCompact(
+		content: string,
+		extras?: DatabaseMessageExtra[]
+	): Promise<boolean> {
+		if (settingsStore.config.compactionAuto === false) return false;
+
+		const contextSize = serverStore.contextSize;
+
+		if (!contextSize) return false;
+
+		await ensureLearningMemory();
+
+		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+
+		if (!this.canCompact(view)) return false;
+
+		const notes = learningMemoryText().length + workspaceText().length;
+		const next = content.length + (extras ?? []).reduce((n, e) => n + ('content' in e && typeof e.content === 'string' ? e.content.length : 0), 0);
+		const tokens =
+			view.reduce((sum, m) => sum + estimateMessageTokens(m), 0) +
+			Math.ceil((notes + next) / COMPACTION.CHARS_PER_TOKEN);
+
+		return tokens > contextSize * COMPACTION.AUTO_THRESHOLD;
 	}
 
 	/**
@@ -806,6 +842,12 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		// Cancel any in-flight pre-encode request
 		this.cancelPreEncode();
+
+		// Nearly full: compact first, so this message starts from a summary instead of failing with
+		// "request exceeds the available context size".
+		if (activeConv && (await this.shouldAutoCompact(content, extras))) {
+			await this.compactConversation();
+		}
 
 		// Consume MCP resource attachments - converts them to extras and clears the live store
 		const resourceExtras = mcpStore.consumeResourceAttachmentsAsExtras();
