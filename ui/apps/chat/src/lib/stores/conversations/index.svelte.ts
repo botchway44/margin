@@ -6,6 +6,7 @@
  * overrides, reasoning effort, cwd) live in ConversationPreferences,
  * composed as {@link ConversationsStore.preferences}.
  */
+import { ensureLearningMemory, workspacePath } from '#lib/services/learning-memory.ts';
 import { NEW_CHAT_TAB_ID, ROUTES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import { ConversationTransferService } from '#lib/services/conversation-transfer.service.ts';
@@ -324,13 +325,16 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		draft?: { message: string; files: ChatUploadedFile[] }
 	): Promise<string> {
 		const conversationName = name || `Chat ${new Date().toLocaleString()}`;
+		// The desktop app's opened folder is the default working directory of a new chat,
+		// so the file tools start in the project without a pick each time.
+		await ensureLearningMemory();
 		// The tool policy is seeded from the current defaults: edits made inside
 		// the conversation afterwards live on its row and do not flow back into
 		// the defaults. Working directory picked on the new-chat screen gets
 		// threaded in here too, then cleared so it doesn't bleed onto subsequent
 		// new chats.
 		const conversation = await DatabaseService.createConversation(conversationName, {
-			cwd: this.preferences.pendingCwd ?? undefined,
+			cwd: this.preferences.pendingCwd ?? workspacePath() ?? undefined,
 			groupId: this.preferences.pendingGroupId ?? undefined,
 			reasoningEffort: this.preferences.pendingReasoningEffort,
 			...this.preferences.getToolPolicySnapshot()

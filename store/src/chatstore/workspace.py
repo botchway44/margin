@@ -1,0 +1,155 @@
+"""The folder the user is working in, described for the model.
+
+The desktop app lets you pick a folder. The model then needs to know three things without being
+asked: where the folder is (so its file tools get real paths), what is in it (a short map), and what
+the project says about itself (AGENTS.md, CLAUDE.md, README.md). This builds that text.
+
+Rules that keep it safe and cheap:
+- Everything is size-capped, so a huge repo cannot flood the context.
+- Build and cache folders are skipped (node_modules, .git, ...), and secret-looking files are never
+  read (the map lists names only for them as "(not read)").
+- The text is the same on every call while the folder is unchanged, so the model server can reuse its cache.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+SKIP_DIRS = {
+    ".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", "target",
+    ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".gradle", "Pods",
+}
+GUIDE_FILES = ("AGENTS.md", "CLAUDE.md", "README.md")
+MAX_GUIDE_CHARS = 2500
+MAX_TOTAL_CHARS = 9000
+MAX_TREE_LINES = 70
+TREE_DEPTH = 2
+SECRET_NAMES = {".env", ".npmrc", ".pypirc", "id_rsa", "id_ed25519", "credentials.json"}
+
+
+def _looks_secret(name: str) -> bool:
+    lower = name.lower()
+    return (
+        lower in SECRET_NAMES
+        or lower.startswith(".env")
+        or lower.endswith((".pem", ".key", ".p12", ".pfx"))
+        or "secret" in lower
+    )
+
+
+def _tree(root: Path) -> list[str]:
+    lines: list[str] = []
+
+    def walk(folder: Path, depth: int) -> None:
+        try:
+            entries = sorted(folder.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+        except OSError:
+            return
+        for entry in entries:
+            if len(lines) >= MAX_TREE_LINES:
+                return
+            if entry.name == ".DS_Store" or (entry.is_dir() and entry.name in SKIP_DIRS):
+                continue
+            indent = "  " * depth
+            if entry.is_symlink():
+                lines.append(f"{indent}{entry.name} (link)")
+            elif entry.is_dir():
+                lines.append(f"{indent}{entry.name}/")
+                if depth + 1 < TREE_DEPTH:
+                    walk(entry, depth + 1)
+            else:
+                note = " (not read)" if _looks_secret(entry.name) else ""
+                lines.append(f"{indent}{entry.name}{note}")
+
+    walk(root, 0)
+    if len(lines) >= MAX_TREE_LINES:
+        lines.append("... (more files, use the file tools to look)")
+    return lines
+
+
+def _git(root: Path) -> str:
+    if not (root / ".git").exists():
+        return "not a git repository"
+
+    def run(*args: str) -> str:
+        try:
+            done = subprocess.run(
+                ["git", "-C", str(root), *args], capture_output=True, text=True, timeout=5, check=False
+            )
+            return done.stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    branch = run("symbolic-ref", "--short", "HEAD") or run("rev-parse", "--short", "HEAD") or "unknown branch"
+    changed = [line for line in run("status", "--short").splitlines() if line]
+    state = "clean" if not changed else f"{len(changed)} changed files"
+    return f"branch {branch}, {state}"
+
+
+def describe(root: Path) -> str:
+    """The text for the system message. Empty if the folder does not exist."""
+    root = root.expanduser()
+    if not root.is_dir():
+        return ""
+    root = root.resolve()
+    parts = [
+        f"## Working folder\n\nThe user opened this folder: {root}\n"
+        f"Git: {_git(root)}\n"
+        "Use this absolute path with your file tools. Read files before you change them. "
+        "Do not touch anything outside this folder unless the user asks.",
+        "## Map (two levels)\n\n" + "\n".join(_tree(root)),
+    ]
+    for name in GUIDE_FILES:
+        path = root / name
+        if path.is_file():
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace").strip()
+            except OSError:
+                continue
+            if len(text) > MAX_GUIDE_CHARS:
+                text = text[:MAX_GUIDE_CHARS] + f"\n[{name} cut off at {MAX_GUIDE_CHARS} characters]"
+            parts.append(f"## {name} (written by the project)\n\n{text}")
+    text = "\n\n".join(parts)
+    if len(text) > MAX_TOTAL_CHARS:
+        text = text[:MAX_TOTAL_CHARS] + "\n[working folder notes cut off]"
+    return text
+
+
+class WorkspaceFile:
+    """Remembers the chosen folder (and recent ones) in a small JSON file."""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def _read(self) -> dict:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            return {}
+
+    def current(self) -> str | None:
+        value = self._read().get("path")
+        return value if isinstance(value, str) and Path(value).is_dir() else None
+
+    def recent(self) -> list[str]:
+        items = self._read().get("recent", [])
+        return [p for p in items if isinstance(p, str) and Path(p).is_dir()][:8]
+
+    def set(self, folder: str) -> str:
+        resolved = Path(folder).expanduser()
+        if not resolved.is_absolute() or not resolved.is_dir():
+            raise ValueError(f"not an existing folder: {folder}")
+        value = str(resolved.resolve())
+        recent = [value] + [p for p in self.recent() if p != value]
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps({"path": value, "recent": recent[:8]}), encoding="utf-8")
+        return value
+
+    def clear(self) -> None:
+        data = self._read()
+        data.pop("path", None)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(data), encoding="utf-8")

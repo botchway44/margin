@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+function fakeStore(routes: Record<string, () => Response>) {
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (url: string) => {
+			const route = Object.entries(routes).find(([path]) => url.endsWith(path));
+
+			if (!route) throw new Error(`unexpected ${url}`);
+
+			return route[1]();
+		})
+	);
+}
+
+const json = (body: unknown, status = 200) => () =>
+	new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+async function freshModule() {
+	vi.resetModules();
+
+	return import('#lib/services/learning-memory.ts');
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('opened folder', () => {
+	it('is loaded next to the learning notes', async () => {
+		fakeStore({
+			'/api/memory': json({ text: 'RULES' }),
+			'/api/workspace': json({ path: '/Users/me/project', text: 'MAP OF PROJECT' })
+		});
+		const m = await freshModule();
+
+		await m.ensureLearningMemory();
+
+		expect(m.learningMemoryText()).toBe('RULES');
+		expect(m.workspaceText()).toBe('MAP OF PROJECT');
+		expect(m.workspacePath()).toBe('/Users/me/project');
+	});
+
+	it('is empty when none is open', async () => {
+		fakeStore({
+			'/api/memory': json({ text: '' }),
+			'/api/workspace': json({ path: null, text: '', recent: [] })
+		});
+		const m = await freshModule();
+
+		await m.ensureLearningMemory();
+
+		expect(m.workspacePath()).toBeNull();
+		expect(m.workspaceText()).toBe('');
+	});
+
+	it('does not break the notes when the store has no workspace endpoint', async () => {
+		fakeStore({
+			'/api/memory': json({ text: 'RULES' }),
+			'/api/workspace': json({ error: 'not found' }, 404)
+		});
+		const m = await freshModule();
+
+		await m.ensureLearningMemory();
+
+		expect(m.learningMemoryText()).toBe('RULES');
+		expect(m.workspacePath()).toBeNull();
+	});
+});

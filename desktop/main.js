@@ -1,0 +1,266 @@
+// Llama Chat desktop: a window around the chat app, plus "Open Folder" so the model's tools
+// (read_file, grep_search, edit_file, exec_shell_command, ...) work on a project.
+//
+// It does not run a model itself. It uses what ../run.sh starts (llama-server on :8123 and the
+// chat store on :8124). If they are not running it starts run.sh, and stops it again on quit.
+// If they were already running (you started run.sh in Terminal) it only attaches and leaves them.
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle } = require('./lib');
+
+const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
+const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
+const RUN_SH = process.env.LLAMA_RUN_SH || path.resolve(__dirname, '..', 'run.sh');
+const LOG = path.join(os.homedir(), '.llama-ui-lab', 'desktop.log');
+const READY_TIMEOUT_MS = Number(process.env.LLAMA_READY_TIMEOUT_MS || 15 * 60 * 1000);
+
+let win = null;
+let child = null; // run.sh, only when this app started it
+let workspace = null;
+let recent = [];
+let quitting = false;
+
+function log(line) {
+	fs.mkdirSync(path.dirname(LOG), { recursive: true });
+	fs.appendFileSync(LOG, `${new Date().toISOString()} ${line}\n`);
+}
+
+async function ok(url, timeout = 2000) {
+	try {
+		const r = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+
+		return r.ok;
+	} catch {
+		return false;
+	}
+}
+
+async function readState() {
+	try {
+		const r = await fetch(`${STORE_URL}/api/workspace`, { signal: AbortSignal.timeout(2000) });
+		const body = await r.json();
+
+		workspace = body.path ?? null;
+		recent = Array.isArray(body.recent) ? body.recent : [];
+	} catch {
+		/* the store is not up yet */
+	}
+}
+
+async function setWorkspace(folder) {
+	const r = await fetch(`${STORE_URL}/api/workspace`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ path: folder })
+	});
+	const body = await r.json();
+
+	if (!r.ok) throw new Error(body.error || `store said ${r.status}`);
+	await readState();
+	refresh();
+	log(`workspace: ${workspace}`);
+
+	// The page reads the folder once per load, so reload it to pick the new folder up.
+	if (win && !win.webContents.getURL().startsWith('data:') && !win.webContents.getURL().includes('loading.html')) {
+		win.loadURL(UI_URL);
+	}
+
+	return workspace;
+}
+
+async function chooseFolder() {
+	const result = await dialog.showOpenDialog(win ?? undefined, {
+		title: 'Open a folder for the model to work in',
+		properties: ['openDirectory', 'createDirectory'],
+		defaultPath: workspace || os.homedir()
+	});
+
+	if (result.canceled || !result.filePaths[0]) return workspace;
+
+	try {
+		return await setWorkspace(result.filePaths[0]);
+	} catch (error) {
+		dialog.showErrorBox('Could not open that folder', String(error.message || error));
+
+		return workspace;
+	}
+}
+
+function refresh() {
+	buildMenu();
+	if (win) win.setTitle(windowTitle(workspace));
+}
+
+function buildMenu() {
+	const recentItems = recent.length
+		? recent.map((folder) => ({ label: folder, click: () => setWorkspace(folder).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e))) }))
+		: [{ label: 'No recent folders', enabled: false }];
+
+	Menu.setApplicationMenu(
+		Menu.buildFromTemplate([
+			{ role: 'appMenu' },
+			{
+				label: 'File',
+				submenu: [
+					{ label: 'Open Folder…', accelerator: 'CmdOrCtrl+O', click: () => chooseFolder() },
+					{ label: 'Open Recent', submenu: recentItems },
+					{ label: 'Close Folder', enabled: Boolean(workspace), click: () => setWorkspace(null) },
+					{ type: 'separator' },
+					{ label: workspace ? `Folder: ${workspace}` : 'No folder open', enabled: false },
+					{ type: 'separator' },
+					{ role: 'close' }
+				]
+			},
+			{ role: 'editMenu' },
+			{
+				label: 'View',
+				submenu: [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }]
+			},
+			{ role: 'windowMenu' }
+		])
+	);
+}
+
+function startServers() {
+	if (!fs.existsSync(RUN_SH)) throw new Error(`run.sh not found at ${RUN_SH}`);
+	fs.mkdirSync(path.dirname(LOG), { recursive: true });
+	const out = fs.openSync(LOG, 'a');
+
+	child = spawn('bash', [RUN_SH], { cwd: path.dirname(RUN_SH), stdio: ['ignore', out, out], detached: true });
+	child.on('exit', (code) => {
+		log(`run.sh exited with ${code}`);
+		child = null;
+		if (!quitting && win) showStatus('The model server stopped', `run.sh exited (code ${code}). See ${LOG}.`);
+	});
+	log(`started ${RUN_SH} (pid ${child.pid})`);
+}
+
+function stopServers() {
+	if (!child) return;
+	try {
+		process.kill(-child.pid, 'SIGTERM'); // the whole group: run.sh, llama-server, the store
+	} catch {
+		/* already gone */
+	}
+	child = null;
+}
+
+function showStatus(title, detail) {
+	if (!win || win.isDestroyed()) return;
+	win.webContents
+		.executeJavaScript(
+			`document.getElementById('status') && (document.getElementById('status').textContent = ${JSON.stringify(title)}, document.getElementById('detail').textContent = ${JSON.stringify(detail)})`
+		)
+		.catch(() => {});
+}
+
+async function waitUntilReady() {
+	const started = Date.now();
+	let firstCheck = true;
+
+	while (!quitting && Date.now() - started < READY_TIMEOUT_MS) {
+		const model = await ok(`${UI_URL}/health`);
+		const store = await ok(`${STORE_URL}/health`);
+
+		if (model && store) return true;
+
+		if (firstCheck && !model && !child) {
+			firstCheck = false;
+			showStatus('Starting the model', 'Starting run.sh. Loading the model takes a few minutes the first time.');
+			try {
+				startServers();
+			} catch (error) {
+				showStatus('Could not start', String(error.message || error));
+
+				return false;
+			}
+		}
+		const seconds = Math.round((Date.now() - started) / 1000);
+
+		showStatus(model ? 'Waiting for the chat store' : 'Loading the model', `${seconds}s so far. This window opens the chat by itself.`);
+		await new Promise((resolve) => setTimeout(resolve, 2000));
+	}
+
+	if (!quitting) showStatus('The model did not start', `Waited ${Math.round(READY_TIMEOUT_MS / 1000)}s. See ${LOG}.`);
+
+	return false;
+}
+
+async function createWindow() {
+	win = new BrowserWindow({
+		width: 1280,
+		height: 860,
+		title: windowTitle(workspace),
+		backgroundColor: '#111111',
+		webPreferences: {
+			preload: path.join(__dirname, 'preload.js'),
+			contextIsolation: true,
+			nodeIntegration: false,
+			sandbox: true
+		}
+	});
+
+	// Only the chat app loads here. A link to anywhere else opens in the real browser.
+	win.webContents.setWindowOpenHandler(({ url }) => {
+		if (isOpenableExternally(url) && !isInternalUrl(url, UI_URL)) shell.openExternal(url);
+
+		return { action: 'deny' };
+	});
+	win.webContents.on('will-navigate', (event, url) => {
+		if (url.startsWith('file:') && url.endsWith('loading.html')) return;
+		if (!isInternalUrl(url, UI_URL)) {
+			event.preventDefault();
+			if (isOpenableExternally(url)) shell.openExternal(url);
+		}
+	});
+	// The chat page sets its own title; keep ours so the opened folder stays visible.
+	win.on('page-title-updated', (event) => event.preventDefault());
+	win.on('closed', () => (win = null));
+
+	await win.loadFile(path.join(__dirname, 'loading.html'));
+	if (await waitUntilReady()) {
+		await readState();
+		refresh();
+		if (win) await win.loadURL(UI_URL);
+	}
+}
+
+ipcMain.handle('desktop:open-folder', () => chooseFolder());
+ipcMain.handle('desktop:workspace', () => workspace);
+
+const single = app.requestSingleInstanceLock();
+
+if (!single) {
+	app.quit();
+} else {
+	app.on('second-instance', (_event, argv) => {
+		if (win) {
+			if (win.isMinimized()) win.restore();
+			win.focus();
+		}
+		const folder = folderFromArgv(argv);
+
+		if (folder) setWorkspace(folder).catch((e) => log(`open failed: ${e.message}`));
+	});
+
+	app.whenReady().then(async () => {
+		buildMenu();
+		await readState();
+		const requested = folderFromArgv(process.argv);
+
+		await createWindow();
+		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
+
+		// For the end-to-end test only: lets a script drive the same functions the menu uses.
+		global.__desktop = { setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
+	});
+
+	app.on('before-quit', () => {
+		quitting = true;
+		stopServers();
+	});
+	app.on('window-all-closed', () => app.quit());
+}

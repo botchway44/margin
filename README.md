@@ -8,6 +8,7 @@ The llama.cpp chat UI, patched so conversations are stored in a local SQLite dat
 
 - `ui/` - a copy of https://github.com/ggml-org/llama.cpp/tree/master/ui (MIT, see `ui/LICENSE.llama.cpp`) at commit c3e91d6 (2026-12-04).
 - `store/` - a small Python service (`chatstore`) that owns the SQLite database at `~/.llama-ui-lab/chats.db`. The UI talks to it instead of the browser database (`ui/apps/chat/src/lib/services/remote-db.ts`).
+- `desktop/` + `desktop.sh` - the Electron app (below).
 - `run.sh` - starts the store and llama-server (with vision, the MTP drafter and the UI) in one go.
 
 ## Run it
@@ -20,6 +21,24 @@ The llama.cpp chat UI, patched so conversations are stored in a local SQLite dat
 
 Then open http://127.0.0.1:8123. Chats live in `~/.llama-ui-lab/chats.db`, so they survive browser changes and restarts.
 By default the model can write files and run shell commands on this machine (`write_file`, `edit_file`, `exec_shell_command`, `background_task`). The chat UI asks before running a tool until you choose "always allow" for it. That allow-list is saved per browser, like the other settings (localStorage), so it is empty in a new browser or after clearing site data.
+
+## Desktop app (Electron): work on a folder or codebase
+
+    ./desktop.sh                      # open the app
+    ./desktop.sh ~/Documents/Github/some-project
+
+It is a window around the same chat app. It does not run a model: it starts `run.sh` if the model is not running (and stops it when you quit), or just attaches if you already started `run.sh`. While the model loads it shows a loading page.
+
+**File > Open Folder** (Cmd+O, also File > Open Recent / Close Folder) picks the project. Then:
+- every **new chat starts with that folder as its working directory** (the UI's own `/cwd`: the file tools resolve paths there, and the model is told);
+- the model also gets a short **map of the folder** (two levels, `node_modules`/`.git`/build folders skipped), the git branch and state, and the first part of `AGENTS.md`, `CLAUDE.md` and `README.md`, in the system message (`store/src/chatstore/workspace.py`, size-capped, secret-looking files such as `.env` are listed as "(not read)" and never read). The text is identical on every request, so the cache stays valid;
+- the tools are the ones from llama-server (`read_file`, `file_glob_search`, `grep_search`, `edit_file`, `write_file`, `exec_shell_command`, ...). The UI asks "Allow once / always" before the first use of each. The Electron app has its own browser profile, so this allow-list starts empty (separate from Chrome); chats are shared, because they live in the store.
+
+Honest limits: the tools are **not confined to the folder**. The folder is where they start and what the model is told; `exec_shell_command` can still reach anywhere your user can, which is why the prompt exists. A confining tool server would be a separate piece of work. Opening another folder reloads the page; old chats keep the folder they were made in. Only macOS was tried.
+
+Tests: `cd desktop && npm test` (helpers), `node test/lifecycle.mjs` (starts/stops servers with a fake `run.sh`, does not touch the real model), `node test/e2e.mjs` (needs `run.sh` up: opens a throw-away project, the real model reads a file in it through the tool and must give back a code word that exists only in that file; deletes its own chat).
+
+Related: [openai/mcpfs](https://github.com/openai/mcpfs) goes the other way (shows MCP servers as a read-only filesystem of tool scripts; Linux FUSE or virtio-fs, a demo). Not used here.
 
 ## What we changed in the UI (all in `ui/apps/chat/src/lib`)
 
@@ -44,7 +63,7 @@ Conversations that already exist are skipped, never overwritten. (Dropping the z
 
 ## Tests
 
-    cd store && uv run pytest                        # storage + importer
+    cd store && uv run pytest                        # storage, importer, workspace
     cd ui/apps/chat && npx vitest --project=unit --run tests/unit/remote-store.test.ts   # real UI code against the real store
 
 ## Known limits

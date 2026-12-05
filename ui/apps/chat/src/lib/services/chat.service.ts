@@ -35,7 +35,7 @@ import {
 } from '#lib/enums/index.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
-import { learningMemoryText } from './learning-memory';
+import { learningMemoryText, workspaceText } from './learning-memory';
 import type {
 	ApiChatCompletionToolCall,
 	ApiChatMessageContentPart,
@@ -86,7 +86,10 @@ function streamStorageKey(conversationId: string): string {
  * identical and the server's cache stays valid.
  */
 export function withLearningNotes(messages: ApiChatMessageData[]): ApiChatMessageData[] {
-	const notes = settingsStore.config.learningMemory === false ? '' : learningMemoryText();
+	const learning = settingsStore.config.learningMemory === false ? '' : learningMemoryText();
+	// Same text on every request, so the server's cache stays valid. It changes only when the
+	// desktop app opens another folder (it reloads the page then).
+	const notes = [learning, workspaceText()].filter(Boolean).join('\n\n');
 
 	if (!notes) return messages;
 

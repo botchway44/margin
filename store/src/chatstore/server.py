@@ -1,6 +1,7 @@
 """HTTP API for the UI. Listens on 127.0.0.1 only. Standard library only.
 
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
+    GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/memory                                the tutor notes (rules + progress) for the system message
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -23,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .db import Conflict, Store
 from .memory import load_memory
+from .workspace import WorkspaceFile, describe
 from .ondemand import OnDemandServer
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
@@ -34,8 +36,11 @@ def make_server(
     memory_dir: Path | None = None,
     summary_url: str | None = None,
     summary_server: OnDemandServer | None = None,
+    workspace_file: Path | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
+
+    workspace = WorkspaceFile(workspace_file) if workspace_file else None
 
     class Handler(BaseHTTPRequestHandler):
         def _cors(self) -> None:
@@ -67,6 +72,16 @@ def make_server(
             if parts == ["api", "memory"]:
                 text, used = load_memory(memory_dir) if memory_dir else ("", [])
                 return self._send(200, {"text": text, "files": used})
+            if parts == ["api", "workspace"]:
+                folder = workspace.current() if workspace else None
+                return self._send(
+                    200,
+                    {
+                        "path": folder,
+                        "text": describe(Path(folder)) if folder else "",
+                        "recent": workspace.recent() if workspace else [],
+                    },
+                )
             if len(parts) == 2 and parts[0] == "api":
                 query = parse_qs(url.query)
                 try:
@@ -82,6 +97,8 @@ def make_server(
             parts = urlparse(self.path).path.strip("/").split("/")
             if parts == ["api", "summarize"]:
                 return self._summarize()
+            if parts == ["api", "workspace"]:
+                return self._set_workspace()
             if len(parts) != 3 or parts[0] != "api":
                 return self._send(404, {"error": "not found"})
             # A web page on another site can send a "simple" POST without asking permission first.
@@ -113,6 +130,20 @@ def make_server(
             except Conflict as error:
                 self._send(409, {"error": f"id already exists: {error}"})
             except (ValueError, KeyError, json.JSONDecodeError) as error:
+                self._send(400, {"error": f"bad request: {error}"})
+
+        def _set_workspace(self) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if workspace is None:
+                return self._send(404, {"error": "workspace is not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if body.get("path") is None:
+                    workspace.clear()
+                    return self._send(200, {"path": None})
+                return self._send(200, {"path": workspace.set(str(body["path"]))})
+            except (ValueError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
 
         def _summarize(self) -> None:
@@ -171,6 +202,7 @@ def main() -> None:
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
+    parser.add_argument("--workspace-file", default=str(Path.home() / ".llama-ui-lab" / "workspace.json"))
     parser.add_argument("--memory-dir", default=str(Path.home() / ".llama-ui-lab" / "memory"))
     parser.add_argument(
         "--allow-origin",
@@ -191,7 +223,8 @@ def main() -> None:
         else None
     )
     server = make_server(
-        Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand
+        Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
+        Path(args.workspace_file),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     try:
