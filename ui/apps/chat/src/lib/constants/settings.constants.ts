@@ -213,6 +213,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.TEXTAREA
 			},
 			{
+				defaultValue: true,
+				help: "Write compaction summaries with the chat store's small summary model (faster, and the chat model stays free). Falls back to the chat model when the store has none.",
+				key: SETTINGS_KEYS.COMPACTION_USE_SUMMARY_MODEL,
+				label: 'Use the summary model for compaction',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
 				defaultValue: COMPACTION.DEFAULT_PRESERVED_STEPS,
 				help: 'Last steps a compaction keeps as written after the summary: a user message, or an assistant message with its tool results.',
 				isPositiveInteger: true,

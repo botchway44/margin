@@ -1,0 +1,83 @@
+"""Write a conversation summary with a small, fast model instead of the main one.
+
+Why: the main model thinks before it writes. Asked for a 1,500-token summary it spent all of them
+thinking and wrote nothing (measured 2026-12-05), and it takes the main model away from the chat.
+A small model with no thinking step gave a usable 283-word summary of a 28k-token chat in 19 s.
+
+The UI sends the messages it would have sent to the main model plus the instruction. This calls
+the small model's own server (llama-server, OpenAI-compatible) and returns the text.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+
+
+class SummaryUnavailable(Exception):
+    """No summary server is configured or it cannot be reached."""
+
+
+class SummaryTruncated(Exception):
+    """The summary hit the token limit, so it would end mid-sentence."""
+
+
+@dataclass(frozen=True)
+class Summary:
+    text: str
+    model: str
+    prompt_tokens: int
+    wall_ms: int
+
+
+def flatten(content: object) -> str:
+    """Message content can be a list of parts (text and images). A text-only model gets the text,
+    with a marker where an image was, so it knows something was there."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, dict) and part.get("type") == "text":
+                parts.append(str(part.get("text", "")))
+            elif isinstance(part, dict):
+                parts.append("[an image was attached here]")
+        return "\n".join(parts)
+    return ""
+
+
+def summarize(
+    summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int = 1500, timeout: float = 600
+) -> Summary:
+    if not summary_url:
+        raise SummaryUnavailable("no summary server is configured (start the store with --summary-url)")
+    wire = [
+        {"role": m["role"], "content": flatten(m.get("content"))}
+        for m in messages
+        if m.get("role") in ("system", "user", "assistant") and flatten(m.get("content")).strip()
+    ]
+    wire.append({"role": "user", "content": prompt})
+    request = urllib.request.Request(
+        summary_url.rstrip("/") + "/v1/chat/completions",
+        json.dumps({"messages": wire, "max_tokens": max_tokens, "stream": False}).encode(),
+        {"content-type": "application/json"},
+    )
+    started = time.monotonic()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = json.load(response)
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        raise SummaryUnavailable(f"summary server not reachable at {summary_url}: {error}") from error
+    choice = data["choices"][0]
+    text = (choice["message"].get("content") or "").strip()
+    if choice.get("finish_reason") == "length" or not text:
+        raise SummaryTruncated("the summary model ran out of tokens before finishing")
+    return Summary(
+        text=text,
+        model=str(data.get("model", "summary")).rsplit("/", 1)[-1],
+        prompt_tokens=int(data.get("usage", {}).get("prompt_tokens", 0)),
+        wall_ms=int((time.monotonic() - started) * 1000),
+    )

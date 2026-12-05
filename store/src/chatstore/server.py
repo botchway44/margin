@@ -1,5 +1,6 @@
 """HTTP API for the UI. Listens on 127.0.0.1 only. Standard library only.
 
+    POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
     GET  /api/memory                                the tutor notes (rules + progress) for the system message
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -22,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .db import Conflict, Store
 from .memory import load_memory
+from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
 
 def make_server(
@@ -29,6 +31,7 @@ def make_server(
     port: int = 0,
     allowed_origins: set[str] | None = None,
     memory_dir: Path | None = None,
+    summary_url: str | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -75,6 +78,8 @@ def make_server(
 
         def do_POST(self) -> None:
             parts = urlparse(self.path).path.strip("/").split("/")
+            if parts == ["api", "summarize"]:
+                return self._summarize()
             if len(parts) != 3 or parts[0] != "api":
                 return self._send(404, {"error": "not found"})
             # A web page on another site can send a "simple" POST without asking permission first.
@@ -108,6 +113,27 @@ def make_server(
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
 
+        def _summarize(self) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
+                messages, prompt = body["messages"], body["prompt"]
+                if not isinstance(messages, list) or not isinstance(prompt, str) or not prompt.strip():
+                    raise ValueError("need messages (a list) and prompt (text)")
+            except (ValueError, KeyError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+            try:
+                result = summarize(summary_url, messages, prompt)
+            except SummaryUnavailable as error:
+                return self._send(503, {"error": str(error)})
+            except SummaryTruncated as error:
+                return self._send(502, {"error": str(error)})
+            self._send(
+                200,
+                {"summary": result.text, "model": result.model, "prompt_tokens": result.prompt_tokens, "wall_ms": result.wall_ms},
+            )
+
         def log_message(self, format: str, *args: object) -> None:
             pass
 
@@ -135,6 +161,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="chatstore")
     parser.add_argument("--port", type=int, default=8124)
     parser.add_argument("--db", default=str(Path.home() / ".llama-ui-lab" / "chats.db"))
+    parser.add_argument("--summary-url", default=None, help="a llama-server that writes compaction summaries, e.g. http://127.0.0.1:8125")
     parser.add_argument("--memory-dir", default=str(Path.home() / ".llama-ui-lab" / "memory"))
     parser.add_argument(
         "--allow-origin",
@@ -144,7 +171,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
-    server = make_server(Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir))
+    server = make_server(Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url)
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     server.serve_forever()
 

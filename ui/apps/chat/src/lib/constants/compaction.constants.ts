@@ -16,7 +16,7 @@ export const COMPACTION = {
 	CHARS_PER_TOKEN: 3.5,
 	TOKENS_PER_IMAGE: 1000,
 	DEFAULT_PROMPT:
-		'Summarize this conversation so it can seamlessly continue in a fresh context. Capture: the overall goal, key facts and decisions, the current state of any ongoing work (including code, file names, and data discussed), and what remains to be done. Write the summary as dense prose addressed to the assistant that will resume the conversation. Return ONLY the summary, nothing else.',
+		'Summarize this conversation so it can seamlessly continue in a fresh context. Write dense prose addressed to the assistant that will resume. Include, in this order: (1) the goal, and how the user wants things done or explained, in their own words where possible; (2) what has been covered so far, keeping names, terms and key numbers specific; (3) what the user said they understood or did not understand; (4) the current state, including any code, files or exercises, and exactly where the conversation stopped; (5) what the user asked for next. Aim for 300 to 500 words. Return ONLY the summary, nothing else.',
 	// Why the model stops once its output limit cut the answer.
 	FINISH_CUT: 'length',
 	// Server stream sessions are matched by exact id or by the id::* prefix,

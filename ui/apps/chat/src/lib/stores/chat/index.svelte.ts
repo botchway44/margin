@@ -26,6 +26,7 @@ import {
 import { ChatService } from '#lib/services/chat.service.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
 import { ensureLearningMemory } from '#lib/services/learning-memory.ts';
+import { summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
@@ -1704,48 +1705,75 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					? configValue.compactionPrompt
 					: COMPACTION.DEFAULT_PROMPT;
 
-			await ChatService.sendMessage(
-				[...request.messages, { content: compactionPrompt, role: MessageRole.USER }],
-				{
-					...this.getApiOptions(),
-					model: effectiveModel,
-					onChunk: (chunk: string) => {
-						summary += chunk;
-						writeNode({ content: summary });
-					},
-					onComplete: (
-						_content: string,
-						_reasoning?: string,
-						_timings?: ChatMessageTimings,
-						_toolCalls?: string,
-						finishReason?: string
-					) => {
-						truncated = finishReason === COMPACTION.FINISH_CUT;
-					},
-					onModel: (modelName: string) => {
-						summaryModel = modelName;
-						writeNode({ model: modelName });
-					},
-					// The summary streams through the same pipe as a chat turn, which
-					// enables prompt progress on the wire; feeding it to the shared
-					// processing state lets the pending row show the percentage. The
-					// closing event carries the timings the row reports once done.
-					onTimings: (timings?: ChatMessageTimings, promptProgress?: ChatMessagePromptProgress) => {
-						if (timings) summaryTimings = timings;
+			// A small model writes the summary when the store has one: the chat model thinks first and
+			// can spend the whole limit on thinking. Any failure falls back to the chat model.
+			let viaSummaryModel = false;
 
-						this.processing.applyStreamTimings(timings, promptProgress, convId);
+			if (configValue.compactionUseSummaryModel !== false) {
+				try {
+					const result = await summarizeViaStore(
+						request.messages,
+						compactionPrompt,
+						abortController.signal
+					);
+
+					summary = result.summary;
+					summaryModel = result.model;
+					writeNode({ content: summary, model: result.model });
+					viaSummaryModel = true;
+				} catch (error) {
+					if (isAbortError(error)) throw error;
+
+					console.warn('Summary model unavailable, using the chat model:', error);
+				}
+			}
+
+			if (!viaSummaryModel)
+				await ChatService.sendMessage(
+					[...request.messages, { content: compactionPrompt, role: MessageRole.USER }],
+					{
+						...this.getApiOptions(),
+						model: effectiveModel,
+						onChunk: (chunk: string) => {
+							summary += chunk;
+							writeNode({ content: summary });
+						},
+						onComplete: (
+							_content: string,
+							_reasoning?: string,
+							_timings?: ChatMessageTimings,
+							_toolCalls?: string,
+							finishReason?: string
+						) => {
+							truncated = finishReason === COMPACTION.FINISH_CUT;
+						},
+						onModel: (modelName: string) => {
+							summaryModel = modelName;
+							writeNode({ model: modelName });
+						},
+						// The summary streams through the same pipe as a chat turn, which
+						// enables prompt progress on the wire; feeding it to the shared
+						// processing state lets the pending row show the percentage. The
+						// closing event carries the timings the row reports once done.
+						onTimings: (
+							timings?: ChatMessageTimings,
+							promptProgress?: ChatMessagePromptProgress
+						) => {
+							if (timings) summaryTimings = timings;
+
+							this.processing.applyStreamTimings(timings, promptProgress, convId);
+						},
+						stream: true,
+						timings_per_token: true,
+						tools: request.tools
 					},
-					stream: true,
-					timings_per_token: true,
-					tools: request.tools
-				},
-				// Registered under the prefixed identity: the visibility kick
-				// and byte-offset resume protect the summary through tab
-				// switches, while the reload probe for the bare conversation
-				// id never reattaches it as a chat turn.
-				compactionStreamId,
-				abortController.signal
-			);
+					// Registered under the prefixed identity: the visibility kick
+					// and byte-offset resume protect the summary through tab
+					// switches, while the reload probe for the bare conversation
+					// id never reattaches it as a chat turn.
+					compactionStreamId,
+					abortController.signal
+				);
 
 			if (truncated) throw new Error('The output limit cut the compaction summary');
 

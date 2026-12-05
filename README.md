@@ -21,7 +21,10 @@ Then open http://127.0.0.1:8123. Chats live in `~/.llama-ui-lab/chats.db`, so th
 
 - **Chats in SQLite:** `services/remote-db.ts` replaces the browser database. See above.
 - **Compaction keeps a token budget** (`utils/compaction.ts`, setting "Compaction preserved tokens", default 3000) and at most 5 steps (was 10 whole steps). On a real 12-step lecture chat, the old rule left about 14,800 tokens (45% of a 32k window) after compacting. The new one leaves about 2,200 (7%).
+- **A small model writes compaction summaries** (`store/src/chatstore/summarize.py`, `services/summary.ts`): the UI asks the store, the store asks a second llama-server (Gemma 4 E4B on :8125, started by `run.sh`). The main model thinks before it writes: given a 1,500-token limit it spent all of it thinking and wrote nothing. On the same real 28k-token lecture chat, Gemma took 19-23 s and wrote 283-403 words, and the UI's default compaction prompt is now richer (goal and how the user wants things explained, what was covered, what the user understood, where we stopped, what is next). Falls back to the main model if the store has no summary model. Switch off with `SUMMARIZER=0 ./run.sh` or the setting "Use the summary model for compaction".
 - **Learning notes in every chat** (`services/learning-memory.ts`, `withLearningNotes` in `services/chat.service.ts`): the store serves `~/.llama-ui-lab/memory/rules.md` and `progress.md` at `/api/memory`. They go at the start of the system message once, with identical text on every request, so the server cache stays valid. Toggle: "Load my learning notes". Edit the files (they are links to `harness-lab/learning/`), then reload the page.
+
+Gemma's summaries can contain small embellishments (one said you had noted the importance of 'the catch', which you had not). That is one reason progress lives in `progress.md`, which you edit, and not only in a summary.
 
 Settings are still saved in the browser (localStorage), not in the store. Compaction settings and the notes toggle are per browser.
 
