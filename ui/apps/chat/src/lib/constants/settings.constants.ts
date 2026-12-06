@@ -14,6 +14,9 @@ import Code from '@lucide/svelte/icons/code';
 import Database from '@lucide/svelte/icons/database';
 import Box from '@lucide/svelte/icons/box';
 import Funnel from '@lucide/svelte/icons/funnel';
+import FolderCheck from '@lucide/svelte/icons/folder-check';
+import ShieldCheck from '@lucide/svelte/icons/shield-check';
+import ShieldQuestion from '@lucide/svelte/icons/shield-question';
 import FoldVertical from '@lucide/svelte/icons/fold-vertical';
 import ListRestart from '@lucide/svelte/icons/list-restart';
 import Mic from '@lucide/svelte/icons/mic';
@@ -576,11 +579,16 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
-				defaultValue: true,
-				help: 'Ask every time before a file tool reaches outside the folder this chat was opened on (the shell tool is only checked for obvious paths). The assistant\'s own notes folder is always allowed.',
-				key: SETTINGS_KEYS.CONFINE_TO_FOLDER,
-				label: 'Ask before tools leave the opened folder',
-				type: SettingsFieldType.CHECKBOX
+				defaultValue: 'all',
+				help: "How much to ask before a tool runs. 'Ask' prompts before each tool and when a call leaves the opened folder. 'Inside the folder' runs tools in the opened folder without asking and still asks when a call leaves it. 'Everything' runs every tool without asking. At every level the chat app's private files stay blocked, a repeating model is stopped, and tools from MCP servers keep their own prompts.",
+				key: SETTINGS_KEYS.TOOL_APPROVAL,
+				label: 'Approve tool calls',
+				options: [
+					{ icon: ShieldQuestion, label: 'Ask before tools run', value: 'ask' },
+					{ icon: FolderCheck, label: 'Automatically inside the opened folder, ask when leaving it', value: 'folder' },
+					{ icon: ShieldCheck, label: 'Automatically, everything', value: 'all' }
+				],
+				type: SettingsFieldType.SELECT
 			},
 			{
 				defaultValue: '{}',

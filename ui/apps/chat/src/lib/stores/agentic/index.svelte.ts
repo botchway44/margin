@@ -26,6 +26,7 @@ import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import { fitForSummary, tokenScale } from '#lib/utils/index.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
+import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import {
 	AUDIO_MIME_TO_EXTENSION,
 	DATA_URI_BASE64_REGEX,
@@ -928,24 +929,37 @@ class AgenticStore {
 			};
 		}
 
-		// A call that reaches outside the opened folder is asked about every time.
+		// How much to ask is a setting (see tool-approval.ts). Only server and browser tools are covered:
+		// a tool from an MCP server keeps its own prompt.
 		const outside = await this.pathsOutsideFolder(conversationId, toolCall);
-		// Ask for permission before executing the tool
-		const permission = await this.gates.requestPermission(
-			conversationId,
-			toolName,
-			serverLabel,
-			toolCall.id,
-			context.signal,
-			outside ?? undefined
-		);
+		const covered = toolsStore.getToolSource(toolName) !== ToolSource.MCP;
+		const plan = covered
+			? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
+			: 'normal';
+		let permission: ToolPermissionDecision;
 
-		if (outside) {
-			logEvent(
-				permission === ToolPermissionDecision.DENY ? 'tool.outside_denied' : 'tool.outside_allowed',
+		if (plan === 'auto') {
+			permission = ToolPermissionDecision.ONCE;
+
+			// leaving the folder without asking is the one thing worth a line in the run log
+			if (outside) logEvent('tool.outside_auto', conversationId, { paths: outside.paths, tool: toolName });
+		} else {
+			permission = await this.gates.requestPermission(
 				conversationId,
-				{ paths: outside.paths, tool: toolName }
+				toolName,
+				serverLabel,
+				toolCall.id,
+				context.signal,
+				plan === 'outside-card' ? (outside ?? undefined) : undefined
 			);
+
+			if (plan === 'outside-card' && outside) {
+				logEvent(
+					permission === ToolPermissionDecision.DENY ? 'tool.outside_denied' : 'tool.outside_allowed',
+					conversationId,
+					{ paths: outside.paths, tool: toolName }
+				);
+			}
 		}
 
 		// Yield to allow Svelte to flush the UI update (hide permission dialog)

@@ -1,6 +1,7 @@
 // The agentic flow end to end, with the server and the tools mocked: what the
 // model is sent each turn, and the order the flow's callbacks fire in.
 
+import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/services/database.service.ts', () => ({
@@ -214,9 +215,10 @@ describe('agentic flow', () => {
 		expect(agenticStore.isRunning(CONV_ID)).toBe(false);
 	});
 
-	it('waits for permission and tells the model when it is denied', async () => {
+	it('waits for permission and tells the model when it is denied (at the "ask" level)', async () => {
 		mockTools(ToolSource.BROWSER, BuiltInTool.BROWSER_GET_DATETIME);
 		vi.mocked(permissionsStore.hasTool).mockReturnValue(false);
+		settingsStore.config.toolApproval = 'ask'; // the default level runs tools without asking
 
 		const requests = mockTurns(
 			(options) => options.onToolCallChunk?.(toolCalls(BuiltInTool.BROWSER_GET_DATETIME)),
@@ -244,6 +246,23 @@ describe('agentic flow', () => {
 		expect(named('onFlowComplete')[0][1]).toMatchObject({
 			agentic: { toolCalls: [{ success: false }] }
 		});
+	});
+
+	it('runs a tool without asking at the default level (everything approved automatically)', async () => {
+		mockTools(ToolSource.BROWSER, BuiltInTool.BROWSER_GET_DATETIME);
+		vi.mocked(permissionsStore.hasTool).mockReturnValue(false);
+		delete (settingsStore.config as Record<string, unknown>).toolApproval;
+
+		mockTurns(
+			(options) => options.onToolCallChunk?.(toolCalls(BuiltInTool.BROWSER_GET_DATETIME)),
+			(options) => options.onChunk?.('ok')
+		);
+		const { callbacks, named } = recorder();
+
+		await runFlow(callbacks); // nothing waits: if a prompt were needed this would hang
+
+		expect(agenticStore.getPendingPermissionRequest(CONV_ID)).toBeNull();
+		expect(named('createToolResultMessage')[0][2]).not.toBe('Tool execution was denied by the user.');
 	});
 
 	it('reports a failing tool to the model and goes on', async () => {

@@ -1,0 +1,91 @@
+// "Approve tool calls": the default runs everything without asking and the chat store's private files stay blocked;
+// the middle level still asks when a call leaves the folder. Only the model is scripted; the tool server is real.
+import { _electron as electron } from 'playwright-core';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const STORE = 'http://127.0.0.1:8124';
+const dir = path.resolve(import.meta.dirname, '..');
+const get = async (p) => (await fetch(STORE + p)).json();
+const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+const results = [];
+const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
+const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-proj-'));
+const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-outside-'));
+fs.writeFileSync(path.join(outside, 'OUTSIDE-MARKER.txt'), 'x');
+const db = path.join(os.homedir(), '.llama-ui-lab', 'chats.db');
+const previous = (await get('/api/workspace')).path;
+const wsBase = path.join(os.homedir(), '.llama-ui-lab', 'workspaces');
+const wsBefore = new Set(fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []);
+const existing = new Set((await get('/api/conversations')).map((c) => c.id));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
+const chunk = (obj) => `data: ${JSON.stringify({ id: 'chatcmpl-scripted', object: 'chat.completion.chunk', model: 'scripted', ...obj })}\n\n`;
+let turn = 0;
+const mine = async () => { const convs = (await get('/api/conversations')).filter((c) => !existing.has(c.id)); const all = await get('/api/messages'); return all.filter((m) => convs.some((c) => c.id === m.convId)); };
+async function scenario(page, level) {
+	turn = 0;
+	const sent = Date.now();
+	await page.evaluate((l) => { const k = Object.keys(localStorage).find((x) => x.endsWith('.config')); const c = JSON.parse(localStorage.getItem(k) || '{}'); if (l) c.toolApproval = l; else delete c.toolApproval; localStorage.setItem(k, JSON.stringify(c)); location.hash = '#/'; location.reload(); }, level);
+	await page.waitForTimeout(5000);
+	const box = page.getByRole('textbox');
+	await box.click();
+	await box.fill(`go ${level ?? 'default'}`);
+	await page.keyboard.press('Enter');
+	let cardSeen = false;
+	for (let i = 0; i < 40; i++) {
+		await page.waitForTimeout(1500);
+		if (await page.getByText('wants to reach outside the opened folder').count()) { cardSeen = true; await page.getByRole('button', { name: 'Allow once' }).first().click().catch(() => {}); }
+		const a = page.getByRole('button', { name: 'Allow once' });
+		if (await a.count()) await a.first().click().catch(() => {});
+		if (turn >= 3) { await page.waitForTimeout(3000); break; }
+	}
+	const tools = (await mine()).filter((m) => m.role === 'tool' && m.timestamp >= sent - 500).map((m) => m.content);
+	return { cardSeen, tools };
+}
+try {
+	const page = await app.firstWindow();
+	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
+	await page.waitForTimeout(5000);
+	await page.route('**/v1/chat/completions', async (route) => {
+		const req = route.request();
+		if (req.method() !== 'POST') return route.continue();
+		let body = {}; try { body = JSON.parse(req.postData() || '{}'); } catch { /* not json */ }
+		if (body.n_predict === 0) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+		turn++;
+		const calls = [
+			{ name: 'exec_shell_command', args: { command: `ls ${outside}`, description: 'list' } },
+			{ name: 'read_file', args: { path: db } }
+		];
+		const c = calls[turn - 1];
+		const done = !c;
+		const delta = done ? { role: 'assistant', content: 'finished' } : { role: 'assistant', content: '', tool_calls: [{ index: 0, id: `call_${turn}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } }] };
+		await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: chunk({ choices: [{ index: 0, delta, finish_reason: null }] }) + chunk({ choices: [{ index: 0, delta: {}, finish_reason: done ? 'stop' : 'tool_calls' }], timings: { prompt_n: 10, predicted_n: 5 } }) + 'data: [DONE]\n\n' });
+	});
+
+	const d = await scenario(page, undefined);
+	console.log('        default level, tool results:', d.tools.map((t) => t.slice(0, 60).replace(/\n/g, ' ')).join(' | '));
+	check('1: at the default level no card was shown', d.cardSeen === false);
+	check('2: the command that leaves the folder ran (its listing came back)', d.tools.some((t) => t.includes('OUTSIDE-MARKER.txt')));
+	check('3: the chat store\'s database stayed blocked even though everything is automatic', d.tools.some((t) => t.startsWith('Blocked:') && t.includes('chats.db')));
+	const log = (await get('/api/log?tail=50&kind=tool.')).map((e) => e.kind);
+	check('4: the run log shows the automatic approval of the outside command and the blocked read', log.includes('tool.outside_auto') && log.includes('tool.blocked_private'));
+
+	const f = await scenario(page, 'folder');
+	console.log('        "folder" level, card seen:', f.cardSeen);
+	check('5: at the middle level the card still appears when a call leaves the folder', f.cardSeen === true);
+} finally {
+	await app.close();
+	for (const c of (await get('/api/conversations')).filter((c) => !existing.has(c.id))) {
+		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
+		await post('/api/conversations/delete', { ids: [c.id] });
+		fs.rmSync(path.join(os.homedir(), '.llama-ui-lab', 'chats', c.id), { recursive: true, force: true });
+	}
+	await post('/api/workspace', { path: previous || null });
+	for (const n of fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []) if (!wsBefore.has(n)) fs.rmSync(path.join(wsBase, n), { recursive: true, force: true });
+	for (const x of [proj, outside, profile]) fs.rmSync(x, { recursive: true, force: true });
+}
+console.log('restored:', (await get('/api/conversations')).length, 'conversations');
+process.exit(results.every(Boolean) ? 0 : 1);
