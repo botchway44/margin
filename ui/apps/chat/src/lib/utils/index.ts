@@ -388,6 +388,8 @@ export { getToolArgNames, getToolDisplay, getToolUi } from './tool-ui';
 
 export { getChatCommands } from './chat-commands';
 export {
+	appendNotes,
+	canAppendNotes,
 	canCompactMessages,
 	compactionCut,
 	compactionTokensBefore,

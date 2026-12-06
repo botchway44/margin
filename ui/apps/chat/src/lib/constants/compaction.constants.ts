@@ -12,6 +12,11 @@ export const COMPACTION = {
 	// (one answer or one attached PDF can be thousands of tokens), so a compaction
 	// keeps as many of the last steps as fit in this many tokens, up to the step count.
 	DEFAULT_PRESERVED_TOKENS: 3000,
+	// Each compaction keeps the earlier notes word for word and adds a summary of only the new
+	// part, so details cannot fade by being summarized again. Past this many tokens of notes the
+	// whole thing is condensed again (lossy), so the notes never crowd out the chat.
+	MAX_NOTES_TOKENS: 5000,
+	NOTES_SEPARATOR: '\n\n---\n\nLater in the conversation:\n\n',
 	// Compact by itself before a message is sent once the chat would use this share of the window.
 	AUTO_THRESHOLD: 0.7,
 	// Every request is shrunk (old tool output dropped) so it stays under this share of the window,

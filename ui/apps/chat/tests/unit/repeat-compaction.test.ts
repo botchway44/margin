@@ -92,3 +92,26 @@ describe('compacting again and again', () => {
 		);
 	});
 });
+
+describe('keeping earlier notes', () => {
+	it('adds a part after the earlier notes and leaves the earlier notes untouched', async () => {
+		const { appendNotes } = await import('#lib/utils/index.ts');
+		const earlier = 'The secret word is BANANA-7731.';
+		const second = appendNotes(earlier, 'Then we talked about tides.');
+		const third = appendNotes(second, 'Then violins.');
+
+		expect(second.startsWith(earlier)).toBe(true);
+		expect(third.startsWith(second)).toBe(true);
+		expect(third).toContain('BANANA-7731');
+		expect(third.match(/Later in the conversation/g)).toHaveLength(2);
+	});
+
+	it('appends while the notes are small and falls back to a full summary when they are big', async () => {
+		const { canAppendNotes } = await import('#lib/utils/index.ts');
+
+		expect(canAppendNotes(null)).toBe(false);
+		expect(canAppendNotes('   ')).toBe(false);
+		expect(canAppendNotes('x'.repeat(3500 * 4))).toBe(true); // ~4,000 tokens
+		expect(canAppendNotes('x'.repeat(3500 * 6))).toBe(false); // ~6,000 tokens: over the cap
+	});
+});

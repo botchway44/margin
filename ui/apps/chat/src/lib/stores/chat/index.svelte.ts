@@ -56,6 +56,8 @@ import type {
 	ErrorDialogState
 } from '#lib/types/index.ts';
 import {
+	appendNotes,
+	canAppendNotes,
 	canCompactMessages,
 	compactionCut,
 	estimateMessageTokens,
@@ -1807,12 +1809,20 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			return;
 		}
 
+		// Earlier notes still have room: keep them word for word and summarize only what came
+		// after them, from the original messages. Summarizing a summary is what loses details.
+		const earlier = this.earlierNotes(node);
+		const append = canAppendNotes(earlier);
+		const toSummarize = append
+			? source.slice(0, cut).filter((m) => m.type !== MessageType.COMPACTION)
+			: source.slice(0, cut);
+
 		try {
 			// The request is the one the chat sends, its options, tools and
 			// message shaping, cut before the preserved steps: the server
 			// reuses the prefix it cached and only the instruction is new.
 			const request = await agenticStore.requestFor(
-				await ChatService.normalizeMessagesForApi(source.slice(0, cut), effectiveModel),
+				await ChatService.normalizeMessagesForApi(toSummarize, effectiveModel),
 				this.toolPolicy()
 			);
 			// The summary request has to fit the window with room for the summary itself.
@@ -1903,7 +1913,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				return;
 			}
 
-			const stored: Partial<DatabaseMessage> = { content: summary, kept: preserve };
+			const stored: Partial<DatabaseMessage> = {
+				content: append ? appendNotes(earlier, summary) : summary,
+				kept: preserve
+			};
 
 			if (summaryModel) stored.model = summaryModel;
 
@@ -1945,6 +1958,18 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			// turns from flashing their own indicator for a tick.
 			this.activity.endCompacting(convId);
 		}
+	}
+
+	/** The notes of the compaction before `node` in this branch, as written, or null. */
+	private earlierNotes(node: DatabaseMessage): string | null {
+		const all = conversationsStore.activeMessages;
+		const at = all.findIndex((m) => m.id === node.id);
+
+		for (let i = (at >= 0 ? at : all.length) - 1; i >= 0; i--) {
+			if (all[i].type === MessageType.COMPACTION && all[i].content.trim()) return all[i].content;
+		}
+
+		return null;
 	}
 
 	/** The tool policy of the active conversation, the one its requests run under. */

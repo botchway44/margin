@@ -194,3 +194,22 @@ export function lastContextBearingMessage(
 
 	return undefined;
 }
+
+/**
+ * Whether the notes kept so far still have room for another part: then a compaction adds a
+ * summary of only the new messages and keeps these notes untouched. Too long (or none yet): the
+ * whole conversation is summarized again.
+ */
+export function canAppendNotes(earlier: string | null): earlier is string {
+	if (!earlier?.trim()) return false;
+
+	return (
+		Math.ceil((earlier.length / COMPACTION.CHARS_PER_TOKEN) * tokenScale()) <=
+		COMPACTION.MAX_NOTES_TOKENS
+	);
+}
+
+/** The earlier notes, untouched, followed by the summary of the part after them. */
+export function appendNotes(earlier: string, segment: string): string {
+	return `${earlier.trimEnd()}${COMPACTION.NOTES_SEPARATOR}${segment.trim()}`;
+}
