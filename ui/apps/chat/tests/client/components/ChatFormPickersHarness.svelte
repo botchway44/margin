@@ -30,6 +30,7 @@
 		hasPrompts: () => true,
 		onPin: (text: string) => calls.push(`pin:${text}`),
 		onShowPins: () => calls.push('pins'),
+		onTransfer: (mode: 'move' | 'copy', argument: string) => calls.push(`${mode}:${argument}`),
 		onUnpin: (argument: string) => calls.push(`unpin:${argument}`),
 		onCompact: () => {
 			calls.push('onCompact');

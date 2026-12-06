@@ -35,6 +35,7 @@ from .sandbox import Sandbox, SandboxError
 from .workspace import WorkspaceFile, describe
 from .worknotes import ensure as ensure_notes, folder_dir, snapshot
 from .ondemand import OnDemandServer, exit_on_signals
+from .transfer import TransferError, find_folders, transfer
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
 
@@ -149,6 +150,8 @@ def make_server(
                 return self._log_event()
             if parts == ["api", "chatfolder"]:
                 return self._chat_folder()
+            if parts == ["api", "folder", "find"] or parts == ["api", "folder", "transfer"]:
+                return self._folders(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "sandbox"] and parts[2] in ("run", "check", "reset", "mode"):
                 return self._sandbox(parts[2])
             if len(parts) != 3 or parts[0] != "api":
@@ -183,6 +186,20 @@ def make_server(
                 self._send(409, {"error": f"id already exists: {error}"})
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
+
+        def _folders(self, action: str) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if action == "find":
+                    return self._send(200, {"folders": find_folders(str(body["text"]))})
+                return self._send(
+                    200,
+                    transfer(str(body["from"]), str(body["to"]), str(body["mode"]), [str(f) for f in body.get("files", [])], body.get("all") is True),
+                )
+            except (TransferError, ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as error:
+                self._send(400, {"error": str(error)})
 
         def _chat_folder(self) -> None:
             """A folder of its own for one chat, to work in when nothing else was chosen for it."""

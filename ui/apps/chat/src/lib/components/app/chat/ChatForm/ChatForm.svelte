@@ -217,6 +217,7 @@
 		onCompact: () => chatStore.compactConversation(),
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => chatStore.showPinnedFacts(),
+		onTransfer: (mode: 'move' | 'copy', argument: string) => void chatStore.transferFolder(mode, argument),
 		onUnpin: (argument: string) => void chatStore.unpinFact(argument),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
 		openModelSelector: () => chatFormActionsRef?.openModelSelector(),

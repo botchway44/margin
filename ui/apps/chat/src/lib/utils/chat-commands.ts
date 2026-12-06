@@ -41,6 +41,22 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 			name: 'compact'
 		},
 		{
+			action: ChatFormCommandAction.MOVE,
+			description: 'Move to another folder and bring this chat\'s files (add "all" for every file)',
+			disabled: false,
+			keywords: ['folder', 'directory', 'transfer'],
+			name: 'move',
+			takesArgument: true
+		},
+		{
+			action: ChatFormCommandAction.COPY,
+			description: 'Copy this chat\'s files to another folder and work there',
+			disabled: false,
+			keywords: ['folder', 'directory', 'transfer'],
+			name: 'copy',
+			takesArgument: true
+		},
+		{
 			action: ChatFormCommandAction.PIN,
 			description: 'Keep a fact word for word, even after compaction',
 			disabled: false,

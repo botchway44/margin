@@ -48,6 +48,8 @@ export interface UseChatFormPickersOptions {
 	onPin: (text: string) => void;
 	onUnpin: (argument: string) => void;
 	onShowPins: () => void;
+	/** /move <folder> [all], /copy <folder> [all] */
+	onTransfer: (mode: 'move' | 'copy', argument: string) => void;
 	/** Gates `/system-message`. */
 	canEditSystemMessage: () => boolean;
 	/** Runs `/system-message`: the form turns into the system message editor. */
@@ -152,6 +154,14 @@ export function useChatFormPickers(opts: UseChatFormPickersOptions) {
 		switch (command.action) {
 			case ChatFormCommandAction.COMPACT:
 				opts.onCompact();
+
+				break;
+			case ChatFormCommandAction.MOVE:
+				opts.onTransfer('move', token.args);
+
+				break;
+			case ChatFormCommandAction.COPY:
+				opts.onTransfer('copy', token.args);
 
 				break;
 			case ChatFormCommandAction.PIN:

@@ -88,8 +88,10 @@ export enum ConversationShareScope {
 
 export enum ChatFormCommandAction {
 	COMPACT = 'compact',
+	COPY = 'copy',
 	CWD = 'cwd',
 	MODEL = 'model',
+	MOVE = 'move',
 	PIN = 'pin',
 	PINS = 'pins',
 	PROMPT = 'prompt',

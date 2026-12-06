@@ -43,6 +43,9 @@ import {
 	setPinnedFacts
 } from '#lib/utils/pinned-facts.ts';
 import { toast } from 'svelte-sonner';
+import { chatFolderFor } from '#lib/services/chat-folder.ts';
+import { findFolders, transferFiles } from '#lib/services/folder-transfer.ts';
+import { describeTransfer, filesWrittenBy, parseTransferArgument } from '#lib/utils/folder-transfer.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
 import { SummaryError, summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
@@ -315,6 +318,53 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 	clearPendingMessage(convId: string): void {
 		this.pendingMessages.delete(convId);
+	}
+
+	/**
+	 * /move <folder> [all] and /copy <folder> [all]: work in another folder from now on and bring the files this chat
+	 * wrote (or every file with `all`). The folder can be a short name (`Github/CS329Z`): it is looked for, and if
+	 * more than one place matches, they are listed and nothing happens until a full path is given.
+	 */
+	async transferFolder(mode: 'move' | 'copy', argument: string): Promise<void> {
+		const conv = conversationsStore.activeConversation;
+
+		if (!conv) return void toast.warning('Open a chat first: /move works on the chat you are in.');
+
+		const { all, text } = parseTransferArgument(argument);
+
+		if (!text) return void toast.warning(`Say where: /${mode} Github/CS329Z   (add "all" to bring every file)`);
+
+		try {
+			const found = await findFolders(text);
+
+			if (found.length === 0) {
+				return void toast.warning(`No folder found for "${text}". Give the full path, like ~/Documents/Github/CS329Z.`);
+			}
+
+			if (found.length > 1) {
+				return void toast.warning(
+					`More than one folder matches "${text}": ${found.map((f, i) => `${i + 1}) ${f}`).join('   ')}. Run /${mode} again with the full path.`,
+					{ duration: 15000 }
+				);
+			}
+
+			const target = found[0];
+			const from = conv.cwd ?? (await chatFolderFor(conv.id));
+
+			if (!from) return void toast.error('This chat has no working folder to take files from.');
+
+			// a chat's own scratch folder is all its own: it always carries everything
+			const own = from.includes('/.llama-ui-lab/chats/');
+			const files = all || own ? [] : filesWrittenBy(conversationsStore.activeMessages, from);
+			const result = await transferFiles({ all: all || own, files, from, mode, to: target });
+
+			await conversationsStore.preferences.setCwd(target);
+			await this.recordCwdChange(target);
+			logEvent('folder.transfer', conv.id, { copied: result.done.length, mode, skipped: result.skipped.length });
+			toast.success(describeTransfer(mode, target, result.done, result.skipped), { duration: 12000 });
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : String(error));
+		}
 	}
 
 	/** /pin <fact>: keep a fact word for word in every request of this chat, whatever is compacted. */
