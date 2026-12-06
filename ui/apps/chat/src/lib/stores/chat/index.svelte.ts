@@ -334,14 +334,21 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		await ensureLearningMemory();
 
-		if (!this.canCompact(sliceAtLastCompaction([...conversationsStore.activeMessages]))) return false;
+		// canCompact trims the chat to the last summary itself: give it the whole branch, never an
+		// already trimmed one (trimming twice breaks it from the second compaction on).
+		if (!this.canCompact([...conversationsStore.activeMessages])) {
+
+			return false;
+		}
 
 		const attached = (extras ?? []).reduce(
 			(n, e) => n + ('content' in e && typeof e.content === 'string' ? e.content.length : 0),
 			0
 		);
 
-		return this.estimateBranchTokens(content.length + attached) > contextSize * COMPACTION.AUTO_THRESHOLD;
+		return (
+			this.estimateBranchTokens(content.length + attached) > contextSize * COMPACTION.AUTO_THRESHOLD
+		);
 	}
 
 	/**
