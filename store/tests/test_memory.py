@@ -29,7 +29,7 @@ def test_a_big_file_is_cut_with_a_marker(tmp_path: Path):
     (tmp_path / "rules.md").write_text("x" * (MAX_CHARS_PER_FILE * 3))
     text, _ = load_memory(tmp_path)
     assert "cut off at" in text
-    assert len(text) < MAX_CHARS_PER_FILE + 600
+    assert len(text) < MAX_CHARS_PER_FILE + 1000
 
 
 def test_the_text_is_identical_between_calls(tmp_path: Path):
@@ -47,3 +47,13 @@ def test_memory_over_http(tmp_path: Path):
         assert body["files"] == ["rules.md"] and "explain simply" in body["text"]
     finally:
         server.shutdown()
+
+
+def test_the_notes_say_where_the_files_are_and_not_to_look_in_the_project(tmp_path: Path):
+    (tmp_path / "rules.md").write_text("explain simply")
+    (tmp_path / "progress.md").write_text("on stage 3")
+    text, used = load_memory(tmp_path)
+    assert str(tmp_path / "rules.md") in text and str(tmp_path / "progress.md") in text
+    assert "Do not look for them in the project folder" in text
+    only, _ = load_memory(tmp_path / "missing")
+    assert only == ""  # nothing to point at when there are no notes

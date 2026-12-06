@@ -20,6 +20,15 @@ INTRO = (
 )
 
 
+def files_note(folder: Path, used: list[str]) -> str:
+    """Where the notes live, so the assistant edits them there and does not go looking in the project."""
+    paths = " and ".join(str(folder / name) for name in used)
+    return (
+        f"These notes are the files {paths}. To update them, edit exactly those files with your file tools. "
+        "Do not look for them in the project folder that may be open: they are not there."
+    )
+
+
 def load_memory(folder: Path) -> tuple[str, list[str]]:
     """-> (text for the system message, names of the files that were used). Empty if none exist."""
     parts: list[str] = []
@@ -37,4 +46,4 @@ def load_memory(folder: Path) -> tuple[str, list[str]]:
         used.append(name)
     if not parts:
         return "", []
-    return INTRO + "\n\n" + "\n\n".join(parts), used
+    return INTRO + "\n\n" + files_note(folder, used) + "\n\n" + "\n\n".join(parts), used

@@ -93,3 +93,61 @@ export function outsidePaths(toolName: string, argsJson: string, scope: FolderSc
 
 	return [...new Set(outside)];
 }
+
+
+/**
+ * The chat store keeps every chat (the database, the saved text of every chat, the working notes of every
+ * folder). A chat must only reach its own: this chat's saved episodes, its folder's working notes and the
+ * user's two notes files. Everything else under the store folder is blocked outright (no card, no "allow"),
+ * whether or not a folder is open. A search that starts above the store folder (the home folder, /) is
+ * blocked too, because it would walk into it. The shell is only scanned for obvious paths and for the
+ * store's local web address, so for the shell this is a warning and not a fence.
+ */
+export interface PrivateScope {
+	/** The chat store's folder (~/.llama-ui-lab). */
+	dataDir: string;
+	/** What this chat may touch inside it. */
+	allowed: string[];
+	/** The folder the chat was opened on, for relative paths (null: none). */
+	folder: string | null;
+	home: string | null;
+	/** The store's local web address as host:port, e.g. 127.0.0.1:8124. */
+	storeAddress: string;
+}
+
+const SEARCH_TOOLS = new Set(['file_glob_search', 'grep_search']);
+
+export function blockedPrivatePaths(toolName: string, argsJson: string, scope: PrivateScope): string[] {
+	let args: Record<string, unknown>;
+
+	try {
+		args = JSON.parse(argsJson || '{}') as Record<string, unknown>;
+	} catch {
+		return [];
+	}
+
+	const base = scope.folder ?? '/';
+	const blocked: string[] = [];
+	const check = (raw: string, isSearch: boolean) => {
+		const p = normalizePath(raw, base, scope.home);
+		const inside = isInside(p, scope.dataDir);
+		const above = isSearch && isInside(scope.dataDir, p);
+
+		if ((inside && !scope.allowed.some((root) => isInside(p, root))) || above) blocked.push(p);
+	};
+
+	if (FILE_TOOLS.has(toolName)) {
+		// a search with no path starts in the folder, which is not above the store folder
+		if (typeof args.path === 'string' && args.path.trim()) check(args.path, SEARCH_TOOLS.has(toolName));
+	} else if (SHELL_TOOLS.has(toolName) && typeof args.command === 'string') {
+		for (const token of shellPaths(args.command)) check(token, false);
+
+		const port = scope.storeAddress.split(':').pop() ?? '';
+
+		if (port && new RegExp(`(?:127\\.0\\.0\\.1|localhost|0\\.0\\.0\\.0|\\[::1\\]):${port}\\b`).test(args.command)) {
+			blocked.push(`the chat store at ${scope.storeAddress}`);
+		}
+	}
+
+	return [...new Set(blocked)];
+}

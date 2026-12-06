@@ -29,7 +29,8 @@ export const AGENTIC_TEXT_COPY_SEPARATOR = '\n\n';
 
 export const DEFAULT_AGENTIC_CONFIG: AgenticConfig = {
 	enabled: true,
-	maxTurns: 100
+	// A stuck model fills the context long before 100 turns: ask the user whether to go on sooner.
+	maxTurns: 30
 } as const;
 
 export const REASONING_TAGS = {

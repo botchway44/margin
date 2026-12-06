@@ -96,3 +96,66 @@ describe('everything else', () => {
 		expect(check('read_file', { path: 5 })).toEqual([]);
 	});
 });
+
+describe('private files of the chat store', async () => {
+	const { blockedPrivatePaths } = await import('#lib/utils/folder-scope.ts');
+	const priv = {
+		allowed: [
+			'/Users/me/.llama-ui-lab/episodes/conv-1',
+			'/Users/me/.llama-ui-lab/workspaces/proj-1234',
+			'/Users/me/.llama-ui-lab/memory/rules.md',
+			'/Users/me/.llama-ui-lab/memory/progress.md'
+		],
+		dataDir: '/Users/me/.llama-ui-lab',
+		folder: '/Users/me/code/proj' as string | null,
+		home: '/Users/me',
+		storeAddress: '127.0.0.1:8124'
+	};
+	const blocked = (tool: string, args: object, s = priv) => blockedPrivatePaths(tool, JSON.stringify(args), s);
+
+	it('lets this chat use its own episodes, its notes and the two notes files', () => {
+		expect(blocked('read_file', { path: '/Users/me/.llama-ui-lab/episodes/conv-1/episode-01.transcript.md' })).toEqual([]);
+		expect(blocked('write_file', { path: '/Users/me/.llama-ui-lab/workspaces/proj-1234/NOTES.md' })).toEqual([]);
+		expect(blocked('edit_file', { path: '/Users/me/.llama-ui-lab/memory/progress.md' })).toEqual([]);
+		expect(blocked('read_file', { path: '~/.llama-ui-lab/memory/rules.md' })).toEqual([]);
+	});
+
+	it("blocks another chat's episodes, the database, the other notes and the store's own files", () => {
+		expect(blocked('read_file', { path: '/Users/me/.llama-ui-lab/episodes/conv-2/episode-01.transcript.md' })).toHaveLength(1);
+		expect(blocked('read_file', { path: '~/.llama-ui-lab/chats.db' })).toEqual(['/Users/me/.llama-ui-lab/chats.db']);
+		expect(blocked('read_file', { path: '/Users/me/.llama-ui-lab/workspaces/other-9999/NOTES.md' })).toHaveLength(1);
+		expect(blocked('read_file', { path: '/Users/me/.llama-ui-lab/summarizer.json' })).toHaveLength(1);
+		expect(blocked('read_file', { path: '/Users/me/.llama-ui-lab/memory/secret.md' })).toHaveLength(1);
+	});
+
+	it('blocks the same with no folder open, and with ..', () => {
+		const none = { ...priv, folder: null };
+		expect(blocked('read_file', { path: '/Users/me/.llama-ui-lab/chats.db' }, none)).toHaveLength(1);
+		expect(blocked('read_file', { path: '/Users/me/.llama-ui-lab/episodes/conv-1/../conv-2/x.md' }, none)).toHaveLength(1);
+		expect(blocked('read_file', { path: '../../.llama-ui-lab/chats.db' }, { ...priv, folder: '/Users/me/code/proj' })).toEqual(['/Users/me/.llama-ui-lab/chats.db']);
+	});
+
+	it('blocks a search that starts above the store folder, not one inside a project', () => {
+		expect(blocked('grep_search', { pattern: 'x', path: '~' })).toEqual(['/Users/me']);
+		expect(blocked('file_glob_search', { path: '/' })).toEqual(['/']);
+		expect(blocked('grep_search', { pattern: 'x', path: '/Users/me/code' })).toEqual([]);
+		expect(blocked('grep_search', { pattern: 'x' })).toEqual([]);
+		// a read of a file in the home folder is not a search
+		expect(blocked('read_file', { path: '~/notes.txt' })).toEqual([]);
+	});
+
+	it('flags the shell reaching the store folder or its local web address', () => {
+		expect(blocked('exec_shell_command', { command: 'cat ~/.llama-ui-lab/chats.db | head' })).toEqual(['/Users/me/.llama-ui-lab/chats.db']);
+		expect(blocked('exec_shell_command', { command: 'sqlite3 $HOME/.llama-ui-lab/chats.db "select 1"' })).toEqual(['/Users/me/.llama-ui-lab/chats.db']);
+		expect(blocked('exec_shell_command', { command: 'curl -s http://127.0.0.1:8124/api/messages' })).toEqual(['the chat store at 127.0.0.1:8124']);
+		expect(blocked('exec_shell_command', { command: 'curl localhost:8124/api/conversations' })).toEqual(['the chat store at 127.0.0.1:8124']);
+		expect(blocked('exec_shell_command', { command: 'curl http://127.0.0.1:8123/props' })).toEqual([]);
+		expect(blocked('exec_shell_command', { command: 'ls && uv run pytest' })).toEqual([]);
+	});
+
+	it('does not look at other tools or bad input', () => {
+		expect(blocked('get_info', {})).toEqual([]);
+		expect(blocked('some_mcp_tool', { path: '~/.llama-ui-lab/chats.db' })).toEqual([]);
+		expect(blockedPrivatePaths('read_file', 'not json', priv)).toEqual([]);
+	});
+});

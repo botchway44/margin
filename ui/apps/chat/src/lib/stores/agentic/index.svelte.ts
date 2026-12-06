@@ -22,7 +22,8 @@ import {
 } from '@ggml-org/llama-harness';
 import { DEFAULT_AGENTIC_CONFIG, NEWLINE, SETTINGS_KEYS } from '#lib/constants/index.ts';
 import { episodesDir } from '#lib/utils/episodes-dir.ts';
-import { outsidePaths } from '#lib/utils/folder-scope.ts';
+import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
+import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import {
 	AUDIO_MIME_TO_EXTENSION,
 	DATA_URI_BASE64_REGEX,
@@ -42,7 +43,8 @@ import {
 	ToolCallType
 } from '#lib/enums/index.ts';
 import { ChatService } from '#lib/services/index.ts';
-import { workspaceNotesDir } from '#lib/services/learning-memory.ts';
+import { learningMemoryDir, workspaceNotesDir } from '#lib/services/learning-memory.ts';
+import { STORE_URL } from '#lib/services/remote-db.ts';
 import { ReadMediaService } from '#lib/services/read-media.service.ts';
 import { SandboxService } from '#lib/services/sandbox.service.ts';
 import { SearchChatsService } from '#lib/services/search-chats.service.ts';
@@ -85,6 +87,7 @@ import {
 } from '#lib/utils/index.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { SvelteMap } from 'svelte/reactivity';
+import { toast } from 'svelte-sonner';
 
 function createDefaultSession(): AgenticSession {
 	return {
@@ -158,6 +161,9 @@ function withTotalTime<T extends ChatMessageTimings | undefined>(timings: T, sta
 class AgenticStore {
 	// permission, continue and steering gates the loop waits on between turns
 	private gates = new AgenticGates();
+	/** The repeat guard of the run in each conversation, and the runs it stopped. */
+	private loopGuards = new Map<string, LoopGuard>();
+	private loopStopped = new Set<string>();
 	private sessions = new SvelteMap<string, AgenticSession>();
 
 	get isAnyRunning(): boolean {
@@ -581,8 +587,12 @@ class AgenticStore {
 		}));
 		// result messages of streaming tools, created while the tool runs, by tool call id
 		const streamedResults = new SvelteMap<string, { content: string; messageId: string }>();
+		// a fresh guard for this run: it watches for the same call going round and round
+		this.loopGuards.set(conversationId, new LoopGuard());
+		this.loopStopped.delete(conversationId);
 		const events = harness.run(toAgenticMessages(messages) as Message[], harnessTools, signal, {
-			interrupted: () => this.gates.hasPendingSteeringMessage(conversationId),
+			interrupted: () =>
+				this.gates.hasPendingSteeringMessage(conversationId) || this.loopStopped.has(conversationId),
 			maxTurns: agenticConfig.maxTurns,
 			onTurnLimit: async () => {
 				// Turn limit reached - ask user whether to continue
@@ -754,6 +764,38 @@ class AgenticStore {
 	}
 
 	/**
+	 * The private files of the chat store this server tool call would reach (empty: none). The chat's own
+	 * saved episodes, its folder's working notes and the two notes files are allowed.
+	 */
+	private async blockedPrivate(conversationId: string, toolCall: ToolCall): Promise<string[]> {
+		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return [];
+
+		const episodes = episodesDir();
+
+		if (!episodes) return [];
+
+		const dataDir = episodes.replace(/\/[^/]+\/?$/, '');
+		const memory = learningMemoryDir();
+		const notes = workspaceNotesDir();
+		const conversation =
+			conversationsStore.activeConversation?.id === conversationId
+				? conversationsStore.activeConversation
+				: conversationsStore.conversations.find((c) => c.id === conversationId);
+
+		return blockedPrivatePaths(toolCall.function.name, toolCall.function.arguments, {
+			allowed: [
+				`${episodes}/${conversationId}`,
+				...(notes ? [notes] : []),
+				...(memory ? [`${memory}/rules.md`, `${memory}/progress.md`] : [])
+			],
+			dataDir,
+			folder: conversation?.cwd ?? null,
+			home: await toolsStore.resolveServerHome(),
+			storeAddress: new URL(STORE_URL).host
+		});
+	}
+
+	/**
 	 * The paths a server tool call would reach outside the folder its chat was opened on, or null when
 	 * there is nothing to ask (no folder, the setting is off, not a server tool, or all paths inside).
 	 * The assistant's own working notes and the saved episodes of this chat count as inside.
@@ -799,6 +841,39 @@ class AgenticStore {
 		const { callbacks, context, conversationId, effectiveModel, toolCall } = params;
 		const toolName = toolCall.function.name;
 		const serverLabel = toolsStore.getToolServerLabel(toolName);
+		// The chat store's private files (other chats, the database) are never reachable: no card.
+		const blocked = await this.blockedPrivate(conversationId, toolCall);
+
+		if (blocked.length) {
+			return {
+				content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and your working notes, which your instructions name. Do not try another way around this.`,
+				details: [],
+				durationMs: 0,
+				isError: true,
+				parts: []
+			};
+		}
+
+		// The same call, giving the same answer, again and again: not asked about, not run.
+		const verdict = this.loopGuards
+			.get(conversationId)
+			?.check(toolName, toolCall.function.arguments) ?? { action: 'run' as const };
+
+		if (verdict.action !== 'run') {
+			if (verdict.action === 'stop') {
+				this.loopStopped.add(conversationId);
+				toast.warning('Stopped: the model kept repeating the same call. Send a message to steer it.');
+			}
+
+			return {
+				content: REPEAT_BLOCKED_MESSAGE(toolName, verdict.action === 'block' ? verdict.times : 3),
+				details: [],
+				durationMs: 0,
+				isError: true,
+				parts: []
+			};
+		}
+
 		// A call that reaches outside the opened folder is asked about every time.
 		const outside = await this.pathsOutsideFolder(conversationId, toolCall);
 		// Ask for permission before executing the tool
@@ -849,6 +924,7 @@ class AgenticStore {
 
 		const durationMs = performance.now() - toolStartTime;
 		const { attachments, cleanedResult } = this.extractBase64Attachments(execution.content);
+		this.loopGuards.get(conversationId)?.record(toolName, toolCall.function.arguments, cleanedResult);
 
 		return {
 			content: cleanedResult,

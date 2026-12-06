@@ -13,6 +13,7 @@ let text = '';
 let folderText = '';
 let folderPath: string | null = null;
 let folderNotesDir: string | null = null;
+let notesMemoryDir: string | null = null;
 
 /** Reads the opened folder's description (map, project notes, the assistant's working notes). */
 async function loadWorkspace(): Promise<void> {
@@ -51,10 +52,15 @@ export function ensureLearningMemory(): Promise<void> {
 		fetch(`${STORE_URL}/api/memory`).then(async (response) => {
 			if (!response.ok) throw new Error(`chat store said ${response.status}`);
 
-			const body = (await response.json()) as { text?: string; episodesDir?: string | null };
+			const body = (await response.json()) as {
+				text?: string;
+				episodesDir?: string | null;
+				memoryDir?: string | null;
+			};
 
 			text = typeof body.text === 'string' ? body.text : '';
 			setEpisodesDir(typeof body.episodesDir === 'string' ? body.episodesDir : null);
+			notesMemoryDir = typeof body.memoryDir === 'string' ? body.memoryDir : null;
 		}),
 		loadWorkspace()
 	])
@@ -85,4 +91,9 @@ export function workspacePath(): string | null {
 /** The assistant's own working-notes folder for the opened folder (it may write there freely). */
 export function workspaceNotesDir(): string | null {
 	return folderNotesDir;
+}
+
+/** The folder with the user's learning notes (rules.md, progress.md), or null. */
+export function learningMemoryDir(): string | null {
+	return notesMemoryDir;
 }

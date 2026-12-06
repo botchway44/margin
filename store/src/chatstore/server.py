@@ -83,7 +83,8 @@ def make_server(
                 text, used = load_memory(memory_dir) if memory_dir else ("", [])
                 return self._send(
                     200,
-                    {"text": text, "files": used, "episodesDir": str(episodes_dir) if episodes_dir else None},
+                    {"text": text, "files": used, "episodesDir": str(episodes_dir) if episodes_dir else None,
+                     "memoryDir": str(memory_dir) if memory_dir else None},
                 )
             if parts == ["api", "workspace"]:
                 folder = workspace.current() if workspace else None
