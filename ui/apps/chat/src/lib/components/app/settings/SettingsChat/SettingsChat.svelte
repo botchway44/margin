@@ -5,6 +5,7 @@
 		SettingsChatDesktopSidebar,
 		SettingsChatFields,
 		SettingsChatImportExportTab,
+		SettingsChatSandboxTab,
 		SettingsChatSummariesTab,
 		SettingsChatMobileHeader,
 		SettingsChatToolsTab,
@@ -213,6 +214,8 @@
 						<SettingsChatImportExportTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.SUMMARIES}
 						<SettingsChatSummariesTab />
+					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.SANDBOX}
+						<SettingsChatSandboxTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.VOICE && currentSection.fields}
 						<SettingsChatVoiceTab
 							fields={sectionFields}

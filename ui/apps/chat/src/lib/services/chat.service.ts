@@ -38,6 +38,7 @@ import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { fitToContext } from '#lib/utils/context-fit.ts';
+import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { describeTail, logEvent } from './runlog';
 import { learningMemoryText, workspaceText } from './learning-memory';
 import type {
@@ -957,7 +958,8 @@ export class ChatService {
 
 		// a tool call cut off by Stop can still sit on the message: the server
 		// would reject the whole request on its arguments
-		const request = withLearningNotes(dropIncompleteToolCalls(converted));
+		// the server refuses a request that ends in two assistant messages: repair it in the request only
+		const request = repairTrailingAssistants(withLearningNotes(dropIncompleteToolCalls(converted)));
 		const contextSize = serverStore.contextSize;
 
 		// Last line of defence: a tool loop can outgrow the window between two compactions.
@@ -1015,7 +1017,16 @@ export class ChatService {
 				signal
 			});
 
-			if (!response.ok) return null;
+			if (!response.ok) {
+				// silent for the user (it is only a cache warm-up), so say it in the run log with the request's shape
+				logEvent('preencode_failed', null, {
+					error: (await response.text().catch(() => '')).slice(0, 300),
+					status: response.status,
+					tail: describeTail(normalizedMessages)
+				});
+
+				return null;
+			}
 
 			const data = await response.json();
 
