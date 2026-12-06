@@ -17,19 +17,36 @@
 		 * show the model's own description of it, which is not what gets executed.
 		 */
 		command?: string;
+		/** The call reaches outside the opened folder: say where, offer only once or deny. */
+		outside?: { folder: string; paths: string[] };
 		onDecision: (decision: ToolPermissionDecision) => void;
 	}
 
-	let { command, onDecision, serverLabel, toolName }: Props = $props();
+	let { command, onDecision, outside, serverLabel, toolName }: Props = $props();
 </script>
 
 <ChatMessageActionCard icon={ShieldQuestion}>
 	{#snippet message()}
-		Allow use of <span class="font-semibold">{toolName}</span>{#if serverLabel}
-			&nbsp;from <span class="font-semibold">{serverLabel}</span>{/if}?
+		{#if outside}
+			<span class="font-semibold">{toolName}</span> wants to reach outside the opened folder. Allow it
+			this once?
+		{:else}
+			Allow use of <span class="font-semibold">{toolName}</span>{#if serverLabel}
+				&nbsp;from <span class="font-semibold">{serverLabel}</span>{/if}?
+		{/if}
 	{/snippet}
 
 	{#snippet detail()}
+		{#if outside}
+			<div class="mb-3 space-y-1 text-caption text-muted-foreground">
+				<p>Opened folder: <span class="font-mono">{outside.folder}</span></p>
+
+				{#each outside.paths as path (path)}
+					<p>Reaches: <span class="font-mono text-foreground">{path}</span></p>
+				{/each}
+			</div>
+		{/if}
+
 		{#if command}
 			<pre
 				class="mb-3 max-h-40 overflow-auto rounded-md bg-(--surface-code) px-3 py-2 font-mono text-caption whitespace-pre-wrap break-words">{command}</pre>
@@ -37,6 +54,11 @@
 	{/snippet}
 
 	{#snippet actions()}
+		{#if outside}
+			<Button onclick={() => onDecision(ToolPermissionDecision.ONCE)} size="sm" variant="outline">
+				Allow once
+			</Button>
+		{:else}
 		<DropdownMenu.Root>
 			<ButtonGroup.Root>
 				<Button onclick={() => onDecision(ToolPermissionDecision.ONCE)} size="sm" variant="outline">
@@ -80,6 +102,7 @@
 				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
+		{/if}
 
 		<Button onclick={() => onDecision(ToolPermissionDecision.DENY)} size="sm" variant="destructive">
 			Deny

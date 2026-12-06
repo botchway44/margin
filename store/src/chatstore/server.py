@@ -92,6 +92,7 @@ def make_server(
                     {
                         "path": folder,
                         "text": describe(Path(folder), notes_dir) if folder else "",
+                        "notesDir": str(folder_dir(notes_dir, Path(folder))) if folder and notes_dir else None,
                         "recent": workspace.recent() if workspace else [],
                     },
                 )

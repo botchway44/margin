@@ -21,6 +21,8 @@ import {
 	type ToolResult
 } from '@ggml-org/llama-harness';
 import { DEFAULT_AGENTIC_CONFIG, NEWLINE, SETTINGS_KEYS } from '#lib/constants/index.ts';
+import { episodesDir } from '#lib/utils/episodes-dir.ts';
+import { outsidePaths } from '#lib/utils/folder-scope.ts';
 import {
 	AUDIO_MIME_TO_EXTENSION,
 	DATA_URI_BASE64_REGEX,
@@ -40,6 +42,7 @@ import {
 	ToolCallType
 } from '#lib/enums/index.ts';
 import { ChatService } from '#lib/services/index.ts';
+import { workspaceNotesDir } from '#lib/services/learning-memory.ts';
 import { ReadMediaService } from '#lib/services/read-media.service.ts';
 import { SandboxService } from '#lib/services/sandbox.service.ts';
 import { SearchChatsService } from '#lib/services/search-chats.service.ts';
@@ -751,6 +754,38 @@ class AgenticStore {
 	}
 
 	/**
+	 * The paths a server tool call would reach outside the folder its chat was opened on, or null when
+	 * there is nothing to ask (no folder, the setting is off, not a server tool, or all paths inside).
+	 * The assistant's own working notes and the saved episodes of this chat count as inside.
+	 */
+	private async pathsOutsideFolder(
+		conversationId: string,
+		toolCall: ToolCall
+	): Promise<{ folder: string; paths: string[] } | null> {
+		if (settingsStore.config.confineToFolder === false) return null;
+
+		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return null;
+
+		const conversation =
+			conversationsStore.activeConversation?.id === conversationId
+				? conversationsStore.activeConversation
+				: conversationsStore.conversations.find((c) => c.id === conversationId);
+		const folder = conversation?.cwd;
+
+		if (!folder) return null;
+
+		const episodes = episodesDir();
+		const notes = workspaceNotesDir();
+		const paths = outsidePaths(toolCall.function.name, toolCall.function.arguments, {
+			extraRoots: [...(notes ? [notes] : []), ...(episodes ? [`${episodes}/${conversationId}`] : [])],
+			folder,
+			home: await toolsStore.resolveServerHome()
+		});
+
+		return paths.length ? { folder, paths } : null;
+	}
+
+	/**
 	 * A tool of the harness: the permission gate, then the call, then the
 	 * result with its media taken out of the text.
 	 */
@@ -764,13 +799,16 @@ class AgenticStore {
 		const { callbacks, context, conversationId, effectiveModel, toolCall } = params;
 		const toolName = toolCall.function.name;
 		const serverLabel = toolsStore.getToolServerLabel(toolName);
+		// A call that reaches outside the opened folder is asked about every time.
+		const outside = await this.pathsOutsideFolder(conversationId, toolCall);
 		// Ask for permission before executing the tool
 		const permission = await this.gates.requestPermission(
 			conversationId,
 			toolName,
 			serverLabel,
 			toolCall.id,
-			context.signal
+			context.signal,
+			outside ?? undefined
 		);
 
 		// Yield to allow Svelte to flush the UI update (hide permission dialog)

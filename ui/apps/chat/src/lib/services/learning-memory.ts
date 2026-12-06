@@ -12,6 +12,7 @@ let loaded: Promise<void> | null = null;
 let text = '';
 let folderText = '';
 let folderPath: string | null = null;
+let folderNotesDir: string | null = null;
 
 /** Reads the opened folder's description (map, project notes, the assistant's working notes). */
 async function loadWorkspace(): Promise<void> {
@@ -21,8 +22,13 @@ async function loadWorkspace(): Promise<void> {
 
 		if (!response.ok) return;
 
-		const body = (await response.json()) as { text?: string; path?: string | null };
+		const body = (await response.json()) as {
+			notesDir?: string | null;
+			path?: string | null;
+			text?: string;
+		};
 
+		folderNotesDir = typeof body.notesDir === 'string' ? body.notesDir : null;
 		folderText = typeof body.text === 'string' ? body.text : '';
 		folderPath = typeof body.path === 'string' ? body.path : null;
 	} catch {
@@ -74,4 +80,9 @@ export function workspaceText(): string {
 /** The opened folder's path, or null when none is open. */
 export function workspacePath(): string | null {
 	return folderPath;
+}
+
+/** The assistant's own working-notes folder for the opened folder (it may write there freely). */
+export function workspaceNotesDir(): string | null {
+	return folderNotesDir;
 }

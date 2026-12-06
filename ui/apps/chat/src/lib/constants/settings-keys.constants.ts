@@ -16,6 +16,7 @@ export const SETTINGS_KEYS = {
 	COMPACTION_USE_SUMMARY_MODEL: 'compactionUseSummaryModel',
 	COMPACTION_PRESERVED_TOKENS: 'compactionPreservedTokens',
 	COMPACTION_AUTO: 'compactionAuto',
+	CONFINE_TO_FOLDER: 'confineToFolder',
 	COMPACTION_PROMPT: 'compactionPrompt',
 	CONVERSATION_TABS: 'conversationTabs',
 	COPY_TEXT_ATTACHMENTS_AS_PLAIN_TEXT: 'copyTextAttachmentsAsPlainText',

@@ -97,7 +97,7 @@ def test_workspace_over_http(tmp_path: Path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}/api/workspace"
     try:
-        assert _call(base) == {"path": None, "text": "", "recent": []}
+        assert _call(base) == {"path": None, "text": "", "recent": [], "notesDir": None}
         assert _call(base, {"path": str(root)})["path"] == str(root.resolve())
         got = _call(base)
         assert got["path"] == str(root.resolve()) and "Always run the tests first." in got["text"]

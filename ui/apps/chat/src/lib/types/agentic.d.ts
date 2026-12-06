@@ -72,6 +72,8 @@ export type AgenticChatCompletionRequest = Omit<ApiChatCompletionRequest, 'messa
  * card can show what would run, not a same-named call sitting next to it.
  */
 export interface PendingPermissionRequest {
+	/** Set when the call reaches outside the opened folder: always asked, never remembered. */
+	outside?: { folder: string; paths: string[] };
 	serverLabel: string;
 	toolCallId: string;
 	toolName: string;

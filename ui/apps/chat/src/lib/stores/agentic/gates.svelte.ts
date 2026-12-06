@@ -133,15 +133,18 @@ export class AgenticGates {
 		toolName: string,
 		serverLabel: string,
 		toolCallId: string,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		outside?: { folder: string; paths: string[] }
 	): Promise<ToolPermissionDecision> {
 		const permissionKey = toolsStore.getPermissionKey(toolName);
 
-		if (permissionKey && permissionsStore.hasTool(permissionKey)) {
+		// A call that reaches outside the opened folder is asked every time, even for a tool that is
+		// always allowed, and the answer is never remembered.
+		if (!outside && permissionKey && permissionsStore.hasTool(permissionKey)) {
 			return ToolPermissionDecision.ONCE;
 		}
 
-		this.pendingPermissions.set(conversationId, { serverLabel, toolCallId, toolName });
+		this.pendingPermissions.set(conversationId, { outside, serverLabel, toolCallId, toolName });
 
 		return new Promise<ToolPermissionDecision>((resolve) => {
 			if (signal?.aborted) {
@@ -153,6 +156,13 @@ export class AgenticGates {
 
 			this.permissionResolvers.set(conversationId, (decision) => {
 				this.pendingPermissions.set(conversationId, null);
+
+				if (outside) {
+					// remembered by nobody: the next call outside the folder asks again
+					resolve(decision === ToolPermissionDecision.DENY ? decision : ToolPermissionDecision.ONCE);
+
+					return;
+				}
 
 				if (decision === ToolPermissionDecision.ALWAYS && permissionKey) {
 					permissionsStore.allowTool(permissionKey);

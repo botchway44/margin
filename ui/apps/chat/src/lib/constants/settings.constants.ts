@@ -565,6 +565,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.INPUT
 			},
 			{
+				defaultValue: true,
+				help: 'Ask every time before a file tool reaches outside the folder this chat was opened on (the shell tool is only checked for obvious paths). The assistant\'s own notes folder is always allowed.',
+				key: SETTINGS_KEYS.CONFINE_TO_FOLDER,
+				label: 'Ask before tools leave the opened folder',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
 				defaultValue: '{}',
 				help: 'Argument shown in the line of each tool, by tool name, as a JSON object. Use the Tools tab to edit.',
 				key: SETTINGS_KEYS.TOOL_CALL_SHOWN_ARG_OVERRIDES,
