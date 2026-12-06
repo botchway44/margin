@@ -44,6 +44,10 @@ export interface UseChatFormPickersOptions {
 	canCompact: () => boolean;
 	/** Runs `/compact`. */
 	onCompact: () => void;
+	/** /pin <fact>, /unpin <number|all>, /pins */
+	onPin: (text: string) => void;
+	onUnpin: (argument: string) => void;
+	onShowPins: () => void;
 	/** Gates `/system-message`. */
 	canEditSystemMessage: () => boolean;
 	/** Runs `/system-message`: the form turns into the system message editor. */
@@ -148,6 +152,18 @@ export function useChatFormPickers(opts: UseChatFormPickersOptions) {
 		switch (command.action) {
 			case ChatFormCommandAction.COMPACT:
 				opts.onCompact();
+
+				break;
+			case ChatFormCommandAction.PIN:
+				opts.onPin(token.args);
+
+				break;
+			case ChatFormCommandAction.UNPIN:
+				opts.onUnpin(token.args);
+
+				break;
+			case ChatFormCommandAction.PINS:
+				opts.onShowPins();
 
 				break;
 			case ChatFormCommandAction.PROMPT:

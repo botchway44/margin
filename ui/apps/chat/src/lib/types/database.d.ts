@@ -32,6 +32,8 @@ export interface DatabaseConversation {
 	/** Sidebar group the conversation is sorted into. */
 	groupId?: string;
 	pinned?: boolean;
+	/** Facts the user pinned with /pin: put into every request's system message, never compacted away. */
+	pinnedFacts?: string[];
 }
 
 export interface DatabaseMessageExtraAudioFile {

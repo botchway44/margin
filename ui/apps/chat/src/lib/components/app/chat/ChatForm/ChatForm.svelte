@@ -215,6 +215,9 @@
 				.some((s) => s.enabled && prefs.isServerToolsEnabled(s.id) && s.url.trim());
 		},
 		onCompact: () => chatStore.compactConversation(),
+		onPin: (text: string) => void chatStore.pinFact(text),
+		onShowPins: () => chatStore.showPinnedFacts(),
+		onUnpin: (argument: string) => void chatStore.unpinFact(argument),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
 		openModelSelector: () => chatFormActionsRef?.openModelSelector(),
 		// TODO: no typed pickers with an on-screen keyboard for now: each mobile browser moves

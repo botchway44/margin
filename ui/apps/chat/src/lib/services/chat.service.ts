@@ -38,6 +38,7 @@ import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { fitToContext } from '#lib/utils/context-fit.ts';
+import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { describeTail, logEvent } from './runlog';
 import { learningMemoryText, workspaceText } from './learning-memory';
@@ -90,11 +91,14 @@ function streamStorageKey(conversationId: string): string {
  * them, and the text is the same each time (see learning-memory.ts), so the prompt start stays
  * identical and the server's cache stays valid.
  */
-export function withLearningNotes(messages: ApiChatMessageData[]): ApiChatMessageData[] {
+export function withLearningNotes(
+	messages: ApiChatMessageData[],
+	pinned = ''
+): ApiChatMessageData[] {
 	const learning = settingsStore.config.learningMemory === false ? '' : learningMemoryText();
 	// Same text on every request, so the server's cache stays valid. It changes only when the
 	// desktop app opens another folder (it reloads the page then).
-	const notes = [learning, workspaceText()].filter(Boolean).join('\n\n');
+	const notes = [learning, workspaceText(), pinned].filter(Boolean).join('\n\n');
 
 	if (!notes) return messages;
 
@@ -959,7 +963,11 @@ export class ChatService {
 		// a tool call cut off by Stop can still sit on the message: the server
 		// would reject the whole request on its arguments
 		// the server refuses a request that ends in two assistant messages: repair it in the request only
-		const request = repairTrailingAssistants(withLearningNotes(dropIncompleteToolCalls(converted)));
+		// the facts the user pinned in THIS chat (from the stored messages' chat id) ride in the system message
+		const first = messages[0] as { convId?: string } | undefined;
+		const request = repairTrailingAssistants(
+			withLearningNotes(dropIncompleteToolCalls(converted), pinnedFactsBlock(first?.convId))
+		);
 		const contextSize = serverStore.contextSize;
 
 		// Last line of defence: a tool loop can outgrow the window between two compactions.

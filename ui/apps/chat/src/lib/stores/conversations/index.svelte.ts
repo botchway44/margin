@@ -7,6 +7,7 @@
  * composed as {@link ConversationsStore.preferences}.
  */
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
+import { setPinnedFacts, takePendingFacts } from '#lib/utils/pinned-facts.ts';
 import {
 	ensureLearningMemory,
 	refreshWorkspace,
@@ -106,6 +107,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 				if (target[key] !== value) target[key] = value;
 			}
 		}
+
+		if ('pinnedFacts' in updates) setPinnedFacts(id, updates.pinnedFacts);
 
 		if (this.activeConversation?.id === id) {
 			// field-wise, not object replacement: effects that track the active
@@ -357,6 +360,16 @@ class ConversationsStore implements ConversationsPreferencesHost {
 				await DatabaseService.updateConversation(conversation.id, { cwd: own });
 			}
 		}
+
+		// facts pinned before the first message belong to this chat
+		const early = takePendingFacts();
+
+		if (early.length) {
+			conversation.pinnedFacts = early;
+			await DatabaseService.updateConversation(conversation.id, { pinnedFacts: early });
+		}
+
+		setPinnedFacts(conversation.id, conversation.pinnedFacts);
 
 		this.preferences.pendingCwd = null;
 		this.preferences.pendingGroupId = null;
@@ -663,6 +676,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		const conversations = await DatabaseService.getAllConversations();
 
 		this.conversations = conversations;
+		// pinned facts reach every request through this map
+		for (const c of conversations) setPinnedFacts(c.id, c.pinnedFacts);
 	}
 
 	/**

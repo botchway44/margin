@@ -33,6 +33,16 @@ import {
 } from '#lib/services/learning-memory.ts';
 import { saveEpisode } from '#lib/services/episodes.ts';
 import { logEvent } from '#lib/services/runlog.ts';
+import {
+	addFact,
+	getPinnedFacts,
+	listFacts,
+	pendingFacts,
+	removeFact,
+	setPendingFacts,
+	setPinnedFacts
+} from '#lib/utils/pinned-facts.ts';
+import { toast } from 'svelte-sonner';
 import { getSummarizer } from '#lib/services/summarizer.ts';
 import { SummaryError, summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
@@ -318,6 +328,44 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 	clearPendingMessage(convId: string): void {
 		this.pendingMessages.delete(convId);
+	}
+
+	/** /pin <fact>: keep a fact word for word in every request of this chat, whatever is compacted. */
+	async pinFact(text: string): Promise<void> {
+		const conv = conversationsStore.activeConversation;
+		const result = addFact(conv ? getPinnedFacts(conv.id) : pendingFacts(), text);
+
+		if (!result.ok) return void toast.warning(result.reason);
+
+		await this.savePinnedFacts(conv?.id, result.facts);
+		toast.success(`Pinned (${result.facts.length}). It goes into every request and survives compaction.`);
+	}
+
+	/** /unpin <number|all> */
+	async unpinFact(argument: string): Promise<void> {
+		const conv = conversationsStore.activeConversation;
+		const result = removeFact(conv ? getPinnedFacts(conv.id) : pendingFacts(), argument);
+
+		if (!result.ok) return void toast.warning(result.reason);
+
+		await this.savePinnedFacts(conv?.id, result.facts);
+		toast.success(result.facts.length ? `Removed. ${result.facts.length} still pinned.` : 'Nothing is pinned now.');
+	}
+
+	/** /pins */
+	showPinnedFacts(): void {
+		const conv = conversationsStore.activeConversation;
+
+		toast.info(listFacts(conv ? getPinnedFacts(conv.id) : pendingFacts()), { duration: 12000 });
+	}
+
+	private async savePinnedFacts(convId: string | undefined, facts: string[]): Promise<void> {
+		if (!convId) return setPendingFacts(facts); // a new chat with no message yet: given to it when it is made
+
+		setPinnedFacts(convId, facts);
+		conversationsStore.applyConversationUpdate(convId, { pinnedFacts: facts });
+		await DatabaseService.updateConversation(convId, { pinnedFacts: facts });
+		logEvent('pin.changed', convId, { count: facts.length });
 	}
 
 	/**

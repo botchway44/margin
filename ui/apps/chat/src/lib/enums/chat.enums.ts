@@ -90,8 +90,11 @@ export enum ChatFormCommandAction {
 	COMPACT = 'compact',
 	CWD = 'cwd',
 	MODEL = 'model',
+	PIN = 'pin',
+	PINS = 'pins',
 	PROMPT = 'prompt',
-	SYSTEM_MESSAGE = 'system-message'
+	SYSTEM_MESSAGE = 'system-message',
+	UNPIN = 'unpin'
 }
 
 export enum FileMentionEntryType {

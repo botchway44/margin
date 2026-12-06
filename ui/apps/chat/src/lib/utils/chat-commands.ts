@@ -41,6 +41,28 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 			name: 'compact'
 		},
 		{
+			action: ChatFormCommandAction.PIN,
+			description: 'Keep a fact word for word, even after compaction',
+			disabled: false,
+			keywords: ['remember', 'fact', 'keep'],
+			name: 'pin',
+			takesArgument: true
+		},
+		{
+			action: ChatFormCommandAction.PINS,
+			description: 'Show the pinned facts',
+			disabled: false,
+			keywords: ['remembered', 'facts'],
+			name: 'pins'
+		},
+		{
+			action: ChatFormCommandAction.UNPIN,
+			description: 'Remove a pinned fact (its number, or all)',
+			disabled: false,
+			name: 'unpin',
+			takesArgument: true
+		},
+		{
 			action: ChatFormCommandAction.SYSTEM_MESSAGE,
 			description: 'Edit the system message',
 			disabled: !options.canEditSystemMessage(),
