@@ -43,7 +43,7 @@ import {
 	setPinnedFacts
 } from '#lib/utils/pinned-facts.ts';
 import { toast } from 'svelte-sonner';
-import { getSummarizer } from '#lib/services/summarizer.ts';
+import { summaryInputLimit } from '#lib/services/summary-limit.ts';
 import { SummaryError, summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
@@ -89,19 +89,6 @@ import {
 	sliceAtLastCompaction
 } from '#lib/utils/index.ts';
 import { SvelteMap } from 'svelte/reactivity';
-
-/** The most conversation the chosen summary writer can take (tokens), Infinity when the chat model writes. */
-async function summaryInputLimit(): Promise<number> {
-	if (settingsStore.config.compactionUseSummaryModel === false) return Infinity;
-
-	try {
-		const state = await getSummarizer();
-
-		return state.providers.find((p) => p.id === state.provider)?.inputTokens ?? Infinity;
-	} catch {
-		return Infinity;
-	}
-}
 
 class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	chatReasoningStates = new SvelteMap<string, boolean>();

@@ -28,6 +28,9 @@
 		getValue: () => value,
 		hasCwdTools: () => true,
 		hasPrompts: () => true,
+		onPin: (text: string) => calls.push(`pin:${text}`),
+		onShowPins: () => calls.push('pins'),
+		onUnpin: (argument: string) => calls.push(`unpin:${argument}`),
 		onCompact: () => {
 			calls.push('onCompact');
 		},

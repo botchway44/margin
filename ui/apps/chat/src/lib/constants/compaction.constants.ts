@@ -12,6 +12,9 @@ export const COMPACTION = {
 	// (one answer or one attached PDF can be thousands of tokens), so a compaction
 	// keeps as many of the last steps as fit in this many tokens, up to the step count.
 	DEFAULT_PRESERVED_TOKENS: 3000,
+	// The instruction for a summary written in the middle of a run that is still going on.
+	MIDRUN_PROMPT:
+		'Summarize the first part of a task that is still in progress, so that the work can continue from your summary alone. Write plain prose addressed to the assistant that will carry on. State only what the messages show. Include: (1) what the user asked for, in their own words where possible; (2) what has been done so far, step by step, with each result; (3) every file path, command, name and number that matters, exactly as they appeared; (4) problems that came up and how they were solved, so they are not repeated; (5) what still remains to be done. If an earlier summary is included, keep every concrete fact, path and number from it. Aim for 200 to 500 words. Return ONLY the summary.',
 	// Told to the model after the summary: where the original text of the summarized messages is.
 	EPISODES_HINT:
 		'\n\nThe original text of the earlier messages is saved word for word in files in {dir}/ (episode-01.transcript.md, episode-02.transcript.md, ...; the matching .summary.md files hold the summaries). If you need an exact detail the summary does not have, search those files with your file tools (grep_search, read_file) before you say you do not know.',

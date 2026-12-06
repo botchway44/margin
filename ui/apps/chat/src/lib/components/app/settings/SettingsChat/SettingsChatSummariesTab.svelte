@@ -19,7 +19,7 @@
 
 	let { inset = false }: Props = $props();
 
-	let state = $state<SummarizerState | null>(null);
+	let info = $state<SummarizerState | null>(null);
 	let loadError = $state('');
 	let provider = $state('');
 	let model = $state('');
@@ -28,10 +28,10 @@
 	let messageIsError = $state(false);
 	let busy = $state(false);
 
-	const chosen = $derived(state?.providers.find((p) => p.id === provider));
+	const chosen = $derived(info?.providers.find((p) => p.id === provider));
 	const changed = $derived(
-		state !== null &&
-			(provider !== state.provider || model !== state.model || allowExternal !== state.allowExternal)
+		info !== null &&
+			(provider !== info.provider || model !== info.model || allowExternal !== info.allowExternal)
 	);
 	const needsConsent = $derived(Boolean(chosen?.leavesMachine));
 	const canSave = $derived(
@@ -39,7 +39,7 @@
 	);
 
 	function load(next: SummarizerState) {
-		state = next;
+		info = next;
 		provider = next.provider;
 		model = next.model;
 		allowExternal = next.allowExternal;
@@ -107,11 +107,11 @@
 		<p class="text-body-sm text-destructive">
 			Cannot reach the chat store: {loadError}
 		</p>
-	{:else if !state}
+	{:else if !info}
 		<p class="text-body-sm text-muted-foreground">Loading...</p>
 	{:else}
 		<div class="space-y-2" role="radiogroup" aria-label="Summary writer">
-			{#each state.providers as p (p.id)}
+			{#each info.providers as p (p.id)}
 				<label
 					class="flex cursor-pointer gap-3 rounded-lg border p-3 {provider === p.id
 						? 'border-primary'

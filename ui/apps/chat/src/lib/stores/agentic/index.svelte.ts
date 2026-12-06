@@ -20,10 +20,12 @@ import {
 	type ToolContext,
 	type ToolResult
 } from '@ggml-org/llama-harness';
-import { DEFAULT_AGENTIC_CONFIG, NEWLINE, SETTINGS_KEYS } from '#lib/constants/index.ts';
+import { COMPACTION, DEFAULT_AGENTIC_CONFIG, NEWLINE, SETTINGS_KEYS } from '#lib/constants/index.ts';
 import { episodesDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
+import { fitForSummary, tokenScale } from '#lib/utils/index.ts';
+import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
 import {
 	AUDIO_MIME_TO_EXTENSION,
 	DATA_URI_BASE64_REGEX,
@@ -43,9 +45,16 @@ import {
 	ToolCallType
 } from '#lib/enums/index.ts';
 import { ChatService } from '#lib/services/index.ts';
-import { learningMemoryDir, workspaceNotesDir } from '#lib/services/learning-memory.ts';
+import {
+	learningMemoryDir,
+	learningMemoryText,
+	workspaceNotesDir,
+	workspaceText
+} from '#lib/services/learning-memory.ts';
 import { STORE_URL } from '#lib/services/remote-db.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
+import { summarizeViaStore } from '#lib/services/summary.ts';
+import { summaryInputLimit } from '#lib/services/summary-limit.ts';
 import { executeSandboxMachineTool } from '#lib/services/sandbox-machine.service.ts';
 import { logEvent } from '#lib/services/runlog.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
@@ -57,6 +66,7 @@ import { ToolsService } from '#lib/services/tools.service.ts';
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
+import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
@@ -168,6 +178,27 @@ class AgenticStore {
 	/** The repeat guard of the run in each conversation, and the runs it stopped. */
 	private loopGuards = new Map<string, LoopGuard>();
 	private loopStopped = new Set<string>();
+	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
+	private midRun = new MidRunCompactor({
+		enabled: () => settingsStore.config.compactionAuto !== false,
+		extraTokens: () =>
+			Math.ceil(((learningMemoryText().length + workspaceText().length) / 3.5) * tokenScale()) + 1500,
+		onEvent: (kind, data, convId) => {
+			logEvent(kind, convId, data);
+
+			if (kind === 'compaction.midrun_start') {
+				toast.info('This task is long: summarizing its earlier steps so it can keep going.');
+			}
+		},
+		summarize: async (messages) => {
+			const window = serverStore.contextSize;
+			const limit = Math.min(window ? Math.floor(window * 0.75) : Infinity, await summaryInputLimit());
+			const fitted = Number.isFinite(limit) ? fitForSummary(messages, limit) : messages;
+
+			return (await summarizeViaStore(fitted, COMPACTION.MIDRUN_PROMPT)).summary;
+		},
+		windowTokens: () => serverStore.contextSize
+	});
 	private sessions = new SvelteMap<string, AgenticSession>();
 
 	get isAnyRunning(): boolean {
@@ -597,6 +628,7 @@ class AgenticStore {
 		const streamedResults = new SvelteMap<string, { content: string; messageId: string }>();
 		// a fresh guard for this run: it watches for the same call going round and round
 		this.loopGuards.set(conversationId, new LoopGuard());
+		this.midRun.reset(conversationId);
 		this.loopStopped.delete(conversationId);
 		const events = harness.run(toAgenticMessages(messages) as Message[], harnessTools, signal, {
 			interrupted: () =>
@@ -1036,8 +1068,13 @@ class AgenticStore {
 			stream: ({ messages, signal, tools }) => {
 				const events = createAsyncQueue<InferenceEvent>();
 
+				// before each model call: if the run has filled the window, its older part is summarized
+				// (in this request only; the stored chat is untouched)
+				this.midRun
+					.prepare(conversationId, messages as ApiChatMessageData[])
+					.then((prepared) =>
 				ChatService.sendMessage(
-					messages as ApiChatMessageData[],
+					prepared,
 					{
 						...options,
 						onChunk: (chunk: string) =>
@@ -1070,10 +1107,11 @@ class AgenticStore {
 					},
 					conversationId,
 					signal
-				).then(
-					() => events.close(),
-					(error: unknown) => events.fail(error)
-				);
+				))
+					.then(
+						() => events.close(),
+						(error: unknown) => events.fail(error)
+					);
 
 				return events;
 			}
