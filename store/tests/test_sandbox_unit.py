@@ -59,12 +59,12 @@ def test_everything_the_sandbox_sends_out_goes_through_the_proxy(tmp_path: Path)
 def test_the_proxy_has_the_mode_a_read_only_script_and_no_other_mount(tmp_path: Path):
     sb = make(tmp_path)
     cmd = sb.proxy_command()
-    assert "PROXY_MODE=allowlist" in cmd
+    assert "PROXY_MODE=open" in cmd  # open internet is the default; private addresses are refused in every mode
     mounts = [cmd[i + 1] for i, x in enumerate(cmd) if x == "-v"]
     assert len(mounts) == 1 and mounts[0].endswith(":/proxy.py:ro")
     assert "--cap-drop" in cmd and "no-new-privileges" in cmd
-    sb.set_mode("open")
-    assert "PROXY_MODE=open" in sb.proxy_command()
+    sb.set_mode("allowlist")
+    assert "PROXY_MODE=allowlist" in sb.proxy_command()
     with pytest.raises(ValueError):
         sb.set_mode("everything")
 
@@ -154,8 +154,8 @@ def test_over_http_run_reset_mode_and_errors(tmp_path: Path):
         status, out = call(up, "POST", "/api/sandbox/run", {"command": "echo hi", "timeout": 20})
         assert status == 200 and out["exitCode"] == 0 and "hello from the sandbox" in out["output"]
         assert call(up, "POST", "/api/sandbox/reset", {})[1] == {"ok": True}
-        assert call(up, "POST", "/api/sandbox/mode", {"mode": "open"})[1] == {"mode": "open"}
-        assert call(up, "GET", "/api/sandbox")[1]["mode"] == "open"
+        assert call(up, "POST", "/api/sandbox/mode", {"mode": "allowlist"})[1] == {"mode": "allowlist"}
+        assert call(up, "GET", "/api/sandbox")[1]["mode"] == "allowlist"
         for path, body, code in (("/api/sandbox/mode", {"mode": "all"}, 400), ("/api/sandbox/run", {"command": ""}, 400), ("/api/sandbox/run", {}, 400)):
             with pytest.raises(urllib.error.HTTPError) as e:
                 call(up, "POST", path, body)

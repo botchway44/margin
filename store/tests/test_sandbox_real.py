@@ -66,6 +66,8 @@ def test_pip_install_works_through_the_proxy(sb: Sandbox):
 
 
 def test_the_proxy_refuses_the_mac_by_name_by_number_and_by_a_trick(sb: Sandbox):
+    sb.set_mode("allowlist")
+    sb.run("true")
     out = py(sb, """
 import urllib.request, urllib.error
 def get(url):
@@ -80,12 +82,16 @@ for url in ("http://0.250.250.254:8124/health", "http://host.docker.internal:812
             "https://0.250.250.254/", "http://pypi.org:8124/", "http://example.com/", "http://127.0.0.1:8124/health"):
     print(url, "->", get(url))
 """)["output"]
+    sb.set_mode("open")
+    sb.run("true")
     assert "OPENED" not in out, out
-    assert out.count("REFUSED 403") >= 4, out
+    assert out.count("REFUSED 403") >= 4, out  # in allowlist mode every one of these is refused, example.com too
 
 
 def test_the_proxy_logged_what_it_refused(sb: Sandbox):
-    assert any("DENY" in line for line in sb.denied())
+    # (switching the mode starts a new proxy with a fresh log, so make a refusal and then read it)
+    py(sb, "import urllib.request\ntry:\n    urllib.request.urlopen('http://0.250.250.254:8124/health', timeout=6)\nexcept Exception:\n    pass")
+    assert any("DENY" in line for line in sb.denied()), sb.denied()
 
 
 def test_a_runaway_command_is_stopped_at_the_time_limit(sb: Sandbox):
@@ -120,7 +126,8 @@ def test_it_cannot_use_the_docker_socket_or_gain_privileges(sb: Sandbox):
     assert capeff & (1 << 21) == 0 and capeff & (1 << 12) == 0  # no SYS_ADMIN, no NET_ADMIN
 
 
-def test_open_mode_reaches_public_sites_but_still_never_the_mac(sb: Sandbox):
+def test_open_mode_is_the_default_and_reaches_public_sites_but_still_never_the_mac(sb: Sandbox):
+    assert sb.mode() == "open"
     sb.set_mode("open")
     sb.run("true")  # starts the proxy again with the new mode
     out = py(sb, """
@@ -136,7 +143,6 @@ print("public", get("http://example.com/"))
 print("mac", get("http://0.250.250.254:8124/health"))
 print("name", get("http://host.docker.internal:8124/health"))
 """, timeout=90)["output"]
-    sb.set_mode("allowlist")
     assert "public OPENED 200" in out and "mac REFUSED 403" in out and "name REFUSED 403" in out, out
 
 

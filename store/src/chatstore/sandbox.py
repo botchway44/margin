@@ -3,8 +3,8 @@
     [ sandbox ] --(internal network: no route out, not to the internet, not to this Mac)--> [ proxy ] --> internet
     the sandbox runs `pip install`, `git clone`, python, node, anything. It can only talk through the proxy.
 
-The proxy (egress_proxy.py) refuses every destination that is not a public internet address, and by default
-every site that is not a package source. It runs in its own container on the internal network AND a normal
+The proxy (egress_proxy.py) refuses every destination that is not a public internet address. In "open" mode
+(the default, the user's choice) any public site is reachable; in "allowlist" mode only package sources are. It runs in its own container on the internal network AND a normal
 one; the sandbox is only on the internal one. Measured on OrbStack (docs/probes in the README): a container on
 a normal network reaches this Mac's chat store at 0.250.250.254:8124; on an internal network it cannot.
 
@@ -93,7 +93,7 @@ class Sandbox:
             mode = json.loads(self.config_path.read_text(encoding="utf-8")).get("mode")
         except (OSError, json.JSONDecodeError):
             mode = None
-        return mode if mode in MODES else "allowlist"
+        return mode if mode in MODES else "open"  # the user chose open internet; private addresses stay refused
 
     def set_mode(self, mode: str) -> str:
         if mode not in MODES:
