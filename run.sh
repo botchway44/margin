@@ -23,7 +23,12 @@ MTP="${MTP:-$MODELS/mtp-Qwen4-35B-A3B-Q4_0.gguf}"               # speculative-de
 SUMMARY_MODEL="${SUMMARY_MODEL:-$HOME/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf}"
 SUMMARY_IDLE="${SUMMARY_IDLE:-120}"
 SUMMARIZER="${SUMMARIZER:-1}"
-CONTEXT="${CONTEXT:-32768}"
+# The chat model's window in tokens. Qwen4 was trained for 1,048,576. Only 10 of its 40 layers keep a growing
+# cache (about 11-21 KB per token at q8_0), so the cache itself is cheap: 65,536 is about 0.7-1.3 GB,
+# 131,072 about 1.4-2.7 GB. The real costs are time (re-reading a long chat after a cache miss) and
+# memory pressure on a Mac that is already swapping. Check ./status.sh after a restart before going higher:
+#   CONTEXT=131072 ./run.sh
+CONTEXT="${CONTEXT:-65536}"
 PORT="${PORT:-8123}"
 STORE_PORT="${STORE_PORT:-8124}"
 TOOLS="${TOOLS:-all}"

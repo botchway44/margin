@@ -12,6 +12,8 @@ export interface SummarizerProvider {
 	models: string[];
 	choosesModel: boolean;
 	note: string;
+	/** How much conversation one summary request may carry (tokens), null: the chat model's window. */
+	inputTokens: number | null;
 }
 
 export interface SummarizerState {

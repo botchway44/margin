@@ -32,6 +32,7 @@ import {
 	workspaceText
 } from '#lib/services/learning-memory.ts';
 import { saveEpisode } from '#lib/services/episodes.ts';
+import { getSummarizer } from '#lib/services/summarizer.ts';
 import { SummaryError, summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
@@ -77,6 +78,19 @@ import {
 	sliceAtLastCompaction
 } from '#lib/utils/index.ts';
 import { SvelteMap } from 'svelte/reactivity';
+
+/** The most conversation the chosen summary writer can take (tokens), Infinity when the chat model writes. */
+async function summaryInputLimit(): Promise<number> {
+	if (settingsStore.config.compactionUseSummaryModel === false) return Infinity;
+
+	try {
+		const state = await getSummarizer();
+
+		return state.providers.find((p) => p.id === state.provider)?.inputTokens ?? Infinity;
+	} catch {
+		return Infinity;
+	}
+}
 
 class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	chatReasoningStates = new SvelteMap<string, boolean>();
@@ -1828,8 +1842,15 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				this.toolPolicy()
 			);
 			// The summary request has to fit the window with room for the summary itself.
-			const summaryMessages = serverStore.contextSize
-				? fitForSummary(request.messages, Math.floor(serverStore.contextSize * 0.75))
+			// ... and the writer's own window: the small local model has a fixed one, however big the
+			// chat model's window is.
+			const writerLimit = await summaryInputLimit();
+			const summaryLimit = Math.min(
+				serverStore.contextSize ? Math.floor(serverStore.contextSize * 0.75) : Infinity,
+				writerLimit
+			);
+			const summaryMessages = Number.isFinite(summaryLimit)
+				? fitForSummary(request.messages, summaryLimit)
 				: request.messages;
 			const configValue = settingsStore.config;
 			const compactionPrompt =

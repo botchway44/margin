@@ -36,6 +36,8 @@ class OnDemandServer:
         idle_seconds: float = 120,
         start_timeout: float = 180,
         log_path: Path | None = None,
+        # The small model's window. providers.py limits one summary request to 24,000 tokens, about 75% of it:
+        # change both together.
         extra_args: tuple[str, ...] = ("-c", "32768", "-np", "1", "-ngl", "99", "-fa", "on", "--jinja"),
     ) -> None:
         self.binary, self.model = binary, model

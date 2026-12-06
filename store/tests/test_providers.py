@@ -147,3 +147,11 @@ def test_over_http_the_choice_decides_who_writes_the_summary(tmp_path: Path):
         assert e.value.code == 415
     finally:
         server.shutdown()
+
+
+def test_each_writer_says_how_much_conversation_one_summary_request_may_carry(tmp_path: Path):
+    """The small local model has its own fixed window, so a bigger chat window must not raise its limit."""
+    described = {p["id"]: p["inputTokens"] for p in make(tmp_path).describe()["providers"]}
+    assert described["chat-model"] is None  # the page uses the chat model's own window
+    assert described["local-small"] == 24_000  # about 75% of the small model's 32,768-token window
+    assert described["claude"] > described["local-small"] and described["codex"] > described["local-small"]

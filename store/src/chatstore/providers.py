@@ -37,17 +37,20 @@ class Provider:
     binary: str | None = None
     models: tuple[str, ...] = ()
     note: str = ""
+    # How much conversation (in tokens, estimated) one summary request may carry. None: the chat model's own
+    # window decides. The small local model has its own fixed window, whatever the chat model's is.
+    input_tokens: int | None = None
 
 
 PROVIDERS = {
     p.id: p
     for p in (
-        Provider("local-small", "Small local model (loaded when needed)", False, note="Nothing leaves this Mac."),
+        Provider("local-small", "Small local model (loaded when needed)", False, note="Nothing leaves this Mac.", input_tokens=24_000),
         Provider("chat-model", "The chat model", False, note="Blocks the chat while it writes. Slow when memory is tight."),
         Provider("claude", "Claude (Anthropic), through Claude Code", True, "claude", ("haiku", "sonnet", "opus"),
-                 "Uses your Claude login. The conversation text is sent to Anthropic."),
+                 "Uses your Claude login. The conversation text is sent to Anthropic.", input_tokens=150_000),
         Provider("codex", "Codex (OpenAI), through Codex CLI", True, "codex", (),
-                 "Uses your Codex login. The conversation text is sent to OpenAI. Leave the model empty for its default."),
+                 "Uses your Codex login. The conversation text is sent to OpenAI. Leave the model empty for its default.", input_tokens=100_000),
     )
 }
 
@@ -122,7 +125,7 @@ class Providers:
             **self.current(),
             "providers": [
                 {"id": p.id, "label": p.label, "available": self.available(p.id), "leavesMachine": p.leaves_machine,
-                 "models": list(p.models), "choosesModel": bool(p.binary), "note": p.note}
+                 "models": list(p.models), "choosesModel": bool(p.binary), "note": p.note, "inputTokens": p.input_tokens}
                 for p in PROVIDERS.values()
             ],
         }
