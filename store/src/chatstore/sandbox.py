@@ -33,6 +33,8 @@ PROXY_URL = "http://proxy:3128"
 DEFAULT_TIMEOUT = 120
 MAX_TIMEOUT = 900
 MAX_OUTPUT_CHARS = 20_000
+MAX_LOG_BYTES = 5_000_000
+RUNS = "/work/.runs"  # every run's full output is kept here, as NNN.log (and NNN.exit for background jobs)
 CAPS_FOR_APT = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID")
 MODES = ("allowlist", "open")
 
@@ -59,6 +61,7 @@ class Sandbox:
         self.docker = docker or shutil.which("docker") or "docker"
         self.proxy_script = proxy_script or Path(__file__).with_name("egress_proxy.py")
         self._lock = threading.Lock()
+        self._ids = threading.Lock()  # job numbers are handed out one at a time
         self.last_used = 0.0
 
     # -- docker --------------------------------------------------------------------------------------
@@ -146,25 +149,90 @@ class Sandbox:
             self.last_used = time.time()
 
     # -- use it --------------------------------------------------------------------------------------
-    def run(self, command: str, timeout: int = DEFAULT_TIMEOUT) -> dict:
+    def _next_id(self) -> int:
+        runs = self.work / ".runs"
+        runs.mkdir(parents=True, exist_ok=True)
+        return max((int(p.stem) for p in runs.glob("*.cmd") if p.stem.isdigit()), default=0) + 1
+
+    def run(self, command: str, timeout: int = DEFAULT_TIMEOUT, background: bool = False) -> dict:
+        """Run a command. The full output is always saved to /work/.runs/NNN.log. A foreground run waits and
+        returns the output; a background run returns at once with the job number (see check())."""
         if not isinstance(command, str) or not command.strip():
             raise ValueError("command is empty")
         timeout = max(1, min(int(timeout), MAX_TIMEOUT))
         self.ensure_up()
+        with self._ids:
+            job = self._next_id()
+            name = f"{job:03d}"
+            # reserved on the Mac side before anything starts: the number is taken and the job is listed at once.
+            # What was run is kept next to its output, so a job can be found again without remembering its number.
+            (self.work / ".runs" / f"{name}.cmd").write_text(command[:2000], encoding="utf-8")
+            (self.work / ".runs" / f"{name}.log").write_text("", encoding="utf-8")
+        log_file = f"{RUNS}/{name}.log"
         started = time.monotonic()
+        if background:
+            self._docker(
+                "exec", "-d", "-w", "/work", "-e", f"SB_CMD={command}", "-e", f"SB_T={timeout}",
+                "-e", f"SB_LOG={log_file}", "-e", f"SB_EXIT={RUNS}/{name}.exit", self.sandbox_name,
+                "sh", "-c", 'timeout -s KILL "$SB_T" sh -c "$SB_CMD" > "$SB_LOG" 2>&1; echo $? > "$SB_EXIT"',
+            )
+            self.last_used = time.time()
+            return {"job": job, "background": True, "logFile": log_file, "timeoutSeconds": timeout}
         try:
             done = subprocess.run(
                 [self.docker, "exec", "-w", "/work", self.sandbox_name, "timeout", "-s", "KILL", str(timeout), "sh", "-c", command],
                 capture_output=True, text=True, timeout=timeout + 15, check=False,
             )
         except subprocess.TimeoutExpired:
-            return {"exitCode": None, "timedOut": True, "output": f"[the command did not finish in {timeout} seconds and was stopped]", "seconds": timeout}
+            (self.work / ".runs" / f"{name}.log").write_text(f"[the command did not finish in {timeout} seconds and was stopped]", encoding="utf-8")
+            (self.work / ".runs" / f"{name}.exit").write_text("137\n")
+            return {"job": job, "exitCode": None, "timedOut": True, "output": f"[the command did not finish in {timeout} seconds and was stopped]", "seconds": timeout, "logFile": log_file}
         self.last_used = time.time()
         output = (done.stdout or "") + (("\n" if done.stdout and done.stderr else "") + done.stderr if done.stderr else "")
         timed_out = done.returncode in (137, 124) and time.monotonic() - started >= timeout - 1
         if timed_out:
             output += f"\n[stopped after {timeout} seconds]"
-        return {"exitCode": done.returncode, "timedOut": timed_out, "output": cut_output(output) or "(no output)", "seconds": round(time.monotonic() - started, 1)}
+        (self.work / ".runs").mkdir(parents=True, exist_ok=True)
+        (self.work / ".runs" / f"{name}.log").write_text(output[:MAX_LOG_BYTES], encoding="utf-8", errors="replace")
+        (self.work / ".runs" / f"{name}.exit").write_text(f"{done.returncode}\n")
+        return {"job": job, "exitCode": done.returncode, "timedOut": timed_out, "output": cut_output(output) or "(no output)",
+                "seconds": round(time.monotonic() - started, 1), "logFile": log_file, "totalChars": len(output)}
+
+    def jobs(self, limit: int = 10) -> dict:
+        """The newest jobs with their state and what was run: how the model finds a job it no longer remembers
+        (a compaction may have summarized the number away). Reads files only."""
+        runs = self.work / ".runs"
+        rows = []
+        for log in sorted((p for p in runs.glob("*.log") if p.stem.isdigit()), key=lambda p: int(p.stem), reverse=True)[: max(1, min(int(limit), 30))]:
+            name = log.stem
+            exit_file = runs / f"{name}.exit"
+            command = (runs / f"{name}.cmd").read_text(encoding="utf-8", errors="replace")[:120] if (runs / f"{name}.cmd").is_file() else ""
+            if exit_file.is_file():
+                code = int(exit_file.read_text().strip() or -1)
+                state = "finished" if code == 0 else "timed out or killed" if code in (137, 124) else "failed"
+            else:
+                code, state = None, "running"
+            rows.append({"job": int(name), "status": state, "exitCode": code, "command": command, "ageSeconds": int(time.time() - log.stat().st_mtime), "logFile": f"{RUNS}/{name}.log"})
+        return {"jobs": rows}
+
+    def check(self, job: int, tail: int = 40) -> dict:
+        """How a background job is doing, read from the files it writes: no command is run in the sandbox."""
+        if not isinstance(job, int) or job < 1:
+            raise ValueError("job must be a number from sandbox_run")
+        name = f"{job:03d}"
+        log = self.work / ".runs" / f"{name}.log"
+        if not log.is_file():
+            raise ValueError(f"there is no job {job}")
+        text = log.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()[-max(1, min(int(tail), 400)):]
+        exit_file = self.work / ".runs" / f"{name}.exit"
+        if exit_file.is_file():
+            code = int(exit_file.read_text().strip() or -1)
+            status = "finished" if code == 0 else "timed out or killed" if code in (137, 124) else "failed"
+        else:
+            status, code = ("running" if self.docker_up() and self._state(self.sandbox_name) == "running" else "stopped (the machine was reset or stopped)"), None
+        return {"job": job, "status": status, "exitCode": code, "output": cut_output("\n".join(lines), 6000) or "(no output yet)",
+                "totalChars": len(text), "logFile": f"{RUNS}/{name}.log"}
 
     def reset(self) -> None:
         """A fresh machine. Files in /work stay."""

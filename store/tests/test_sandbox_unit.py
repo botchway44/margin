@@ -128,3 +128,132 @@ def test_reset_removes_only_the_sandbox_not_the_shared_folder_or_the_proxy(tmp_p
     sb.reset()
     last = (tmp_path / "calls.log").read_text().splitlines()[-1]
     assert last == f"rm -f {SANDBOX}" and (sb.work / "keep.txt").read_text() == "mine"
+
+
+def test_over_http_run_reset_mode_and_errors(tmp_path: Path):
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from chatstore.db import Store
+    from chatstore.server import make_server
+
+    def call(server, method, path, body=None, content_type="application/json"):
+        req = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=None if body is None else json.dumps(body).encode(),
+                                     headers={"content-type": content_type} if body is not None else {}, method=method)
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.load(r)
+
+    up = make_server(Store(":memory:"), sandbox=make(tmp_path))
+    (tmp_path / "d").mkdir()
+    down = make_server(Store(":memory:"), sandbox=make(tmp_path / "d", "down"))
+    off = make_server(Store(":memory:"))
+    for s in (up, down, off):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        status, out = call(up, "POST", "/api/sandbox/run", {"command": "echo hi", "timeout": 20})
+        assert status == 200 and out["exitCode"] == 0 and "hello from the sandbox" in out["output"]
+        assert call(up, "POST", "/api/sandbox/reset", {})[1] == {"ok": True}
+        assert call(up, "POST", "/api/sandbox/mode", {"mode": "open"})[1] == {"mode": "open"}
+        assert call(up, "GET", "/api/sandbox")[1]["mode"] == "open"
+        for path, body, code in (("/api/sandbox/mode", {"mode": "all"}, 400), ("/api/sandbox/run", {"command": ""}, 400), ("/api/sandbox/run", {}, 400)):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                call(up, "POST", path, body)
+            assert e.value.code == code
+        with pytest.raises(urllib.error.HTTPError) as e:  # Docker is not running: a clear 503 with the reason
+            call(down, "POST", "/api/sandbox/run", {"command": "echo hi"})
+        assert e.value.code == 503 and "OrbStack" in json.load(e.value)["error"]
+        with pytest.raises(urllib.error.HTTPError) as e:  # a web page cannot run commands with a simple POST
+            call(up, "POST", "/api/sandbox/run", {"command": "echo hi"}, content_type="text/plain")
+        assert e.value.code == 415
+        with pytest.raises(urllib.error.HTTPError) as e:
+            call(off, "POST", "/api/sandbox/run", {"command": "echo hi"})
+        assert e.value.code == 404
+    finally:
+        for s in (up, down, off):
+            s.shutdown()
+
+
+def test_every_run_keeps_its_full_output_in_a_numbered_log_and_returns_a_short_cut(tmp_path: Path):
+    sb = make(tmp_path)
+    first = sb.run("echo hi")
+    second = sb.run("echo again")
+    assert (first["job"], second["job"]) == (1, 2)
+    assert first["logFile"] == "/work/.runs/001.log"
+    assert "hello from the sandbox" in (sb.work / ".runs" / "001.log").read_text()
+    assert first["totalChars"] == len((sb.work / ".runs" / "001.log").read_text())  # the count is of the saved file
+
+
+def test_a_background_job_returns_at_once_with_a_job_number_and_writes_its_own_files(tmp_path: Path):
+    sb = make(tmp_path)
+    started = sb.run("sleep 100; echo done", timeout=300, background=True)
+    assert started == {"job": 1, "background": True, "logFile": "/work/.runs/001.log", "timeoutSeconds": 300}
+    last = (tmp_path / "calls.log").read_text().splitlines()[-1]
+    assert last.startswith("exec -d -w /work") and "SB_CMD=sleep 100; echo done" in last and "SB_T=300" in last
+    assert "SB_EXIT=/work/.runs/001.exit" in last
+
+
+def test_checking_a_job_reads_files_and_shows_only_the_end_and_the_state(tmp_path: Path):
+    sb = make(tmp_path)
+    runs = sb.work / ".runs"
+    runs.mkdir(parents=True)
+    (runs / "007.log").write_text("\n".join(f"line {i}" for i in range(1000)))
+    running = sb.check(7, tail=3)
+    assert running["status"] == "stopped (the machine was reset or stopped)"  # the fake says no container is running
+    assert running["output"].splitlines() == ["line 997", "line 998", "line 999"] and running["totalChars"] > 5000
+    (runs / "007.exit").write_text("0\n")
+    assert sb.check(7)["status"] == "finished" and sb.check(7)["exitCode"] == 0
+    (runs / "007.exit").write_text("137\n")
+    assert sb.check(7)["status"] == "timed out or killed"
+    (runs / "007.exit").write_text("2\n")
+    assert sb.check(7)["status"] == "failed"
+    for bad in (0, -1, "x", 99):
+        with pytest.raises(ValueError):
+            sb.check(bad)  # type: ignore[arg-type]
+
+
+def test_the_check_endpoint_cannot_read_anything_but_run_logs(tmp_path: Path):
+    sb = make(tmp_path)
+    (sb.work / ".runs").mkdir(parents=True)
+    (tmp_path / "secret.txt").write_text("nope")
+    with pytest.raises(ValueError):
+        sb.check("../../secret")  # type: ignore[arg-type]
+
+
+def test_jobs_can_be_listed_with_their_command_and_state_without_remembering_a_number(tmp_path: Path):
+    sb = make(tmp_path)
+    sb.run("echo first")
+    sb.run("python3 train.py --epochs 50", timeout=300, background=True)
+    sb.run("echo third")
+    rows = sb.jobs()["jobs"]
+    assert [r["job"] for r in rows] == [3, 2, 1]  # newest first
+    assert rows[0]["command"] == "echo third" and rows[0]["status"] == "finished"
+    assert rows[1]["command"] == "python3 train.py --epochs 50" and rows[1]["status"] == "running"  # a background job has no exit file yet
+    assert all(r["logFile"].startswith("/work/.runs/") for r in rows)
+    (sb.work / ".runs" / "002.exit").write_text("0\n")
+    assert sb.jobs()["jobs"][1]["status"] == "finished"
+    assert len(sb.jobs(limit=1)["jobs"]) == 1
+
+
+def test_a_foreground_run_also_leaves_an_exit_file_so_listing_never_calls_it_running(tmp_path: Path):
+    sb = make(tmp_path)
+    sb.run("echo hi")
+    assert (sb.work / ".runs" / "001.exit").read_text().strip() == "0"
+    assert sb.jobs()["jobs"][0]["status"] == "finished"
+
+
+def test_two_jobs_started_at_the_same_moment_never_get_the_same_number(tmp_path: Path):
+    import threading
+
+    sb = make(tmp_path)
+    got: list[int] = []
+
+    def start():
+        got.append(sb.run("sleep 1", background=True)["job"])
+
+    threads = [threading.Thread(target=start) for _ in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(got) == list(range(1, 13))

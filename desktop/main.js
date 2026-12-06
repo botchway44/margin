@@ -251,6 +251,10 @@ if (!single) {
 		await readState();
 		const requested = folderFromArgv(process.argv);
 
+		// Opening the app without a folder starts with none. A folder left over from the last time is never
+		// carried silently into new chats (that is how every chat ended up working in the program's own source).
+		if (!requested && workspace) await setWorkspace(null).catch(() => {});
+
 		await createWindow();
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 

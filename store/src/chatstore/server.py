@@ -1,6 +1,7 @@
 """HTTP API for the UI. Listens on 127.0.0.1 only. Standard library only.
 
     POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files
+    POST /api/sandbox/run {command, timeout} | /reset | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/memory                                the tutor notes (rules + progress) for the system message
@@ -30,6 +31,7 @@ from .consolidate import Consolidator, notes_for
 from .episodes import SAFE_ID, save_episode
 from . import runlog
 from .providers import PROVIDERS, ProviderError, Providers
+from .sandbox import Sandbox, SandboxError
 from .workspace import WorkspaceFile, describe
 from .worknotes import ensure as ensure_notes, folder_dir, snapshot
 from .ondemand import OnDemandServer
@@ -49,6 +51,8 @@ def make_server(
     providers: Providers | None = None,
     notes_dir: Path | None = None,
     log_dir: Path | None = None,
+    sandbox: Sandbox | None = None,
+    chats_dir: Path | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -101,6 +105,10 @@ def make_server(
                 )
             if parts == ["api", "episodes"]:
                 return self._episode_notes(url.query)
+            if parts == ["api", "sandbox"]:
+                if sandbox is None:
+                    return self._send(404, {"error": "the sandbox is not enabled"})
+                return self._send(200, {**sandbox.status(), "denied": sandbox.denied(20)})
             if parts == ["api", "log"]:
                 if log_dir is None:
                     return self._send(404, {"error": "not enabled"})
@@ -139,6 +147,10 @@ def make_server(
                 return self._choose_summarizer()
             if parts == ["api", "log"]:
                 return self._log_event()
+            if parts == ["api", "chatfolder"]:
+                return self._chat_folder()
+            if len(parts) == 3 and parts[:2] == ["api", "sandbox"] and parts[2] in ("run", "check", "reset", "mode"):
+                return self._sandbox(parts[2])
             if len(parts) != 3 or parts[0] != "api":
                 return self._send(404, {"error": "not found"})
             # A web page on another site can send a "simple" POST without asking permission first.
@@ -171,6 +183,45 @@ def make_server(
                 self._send(409, {"error": f"id already exists: {error}"})
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
+
+        def _chat_folder(self) -> None:
+            """A folder of its own for one chat, to work in when nothing else was chosen for it."""
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if chats_dir is None:
+                return self._send(404, {"error": "not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                conv_id = str(body["convId"])
+                if not SAFE_ID.match(conv_id):
+                    raise ValueError("bad conversation id")
+                folder = chats_dir / conv_id
+                folder.mkdir(parents=True, exist_ok=True)
+            except (ValueError, KeyError, OSError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+            self._send(200, {"path": str(folder.resolve())})
+
+        def _sandbox(self, action: str) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if sandbox is None:
+                return self._send(404, {"error": "the sandbox is not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if action == "run":
+                    return self._send(200, sandbox.run(body["command"], int(body.get("timeout", 120)), body.get("background") is True))
+                if action == "check":
+                    if body.get("job") is None:
+                        return self._send(200, sandbox.jobs(int(body.get("limit", 10))))
+                    return self._send(200, sandbox.check(int(body["job"]), int(body.get("tail", 40))))
+                if action == "reset":
+                    sandbox.reset()
+                    return self._send(200, {"ok": True})
+                return self._send(200, {"mode": sandbox.set_mode(str(body["mode"]))})
+            except SandboxError as error:
+                return self._send(503, {"error": str(error)})
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
 
         def _log_event(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -328,6 +379,8 @@ def main() -> None:
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
+    parser.add_argument("--chats-dir", default=str(Path.home() / ".llama-ui-lab" / "chats"))
+    parser.add_argument("--no-sandbox", action="store_true", help="do not offer the sandbox machine")
     parser.add_argument("--log-dir", default=str(Path.home() / ".llama-ui-lab" / "logs"))
     parser.add_argument("--notes-dir", default=str(Path.home() / ".llama-ui-lab" / "workspaces"))
     parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
@@ -353,6 +406,20 @@ def main() -> None:
         if args.summary_model
         else None
     )
+    sandbox = None if args.no_sandbox else Sandbox(Path.home() / ".llama-ui-lab" / "sandbox")
+    if sandbox is not None:
+        import threading
+        import time
+
+        def stop_when_idle() -> None:
+            while True:
+                time.sleep(60)
+                try:
+                    sandbox.stop_idle(1800)  # nobody used it for 30 minutes: stop it (it is not removed)
+                except Exception:  # noqa: BLE001  never let housekeeping kill the store
+                    pass
+
+        threading.Thread(target=stop_when_idle, daemon=True).start()
     server = make_server(
         Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
         Path(args.workspace_file),
@@ -361,6 +428,8 @@ def main() -> None:
         Providers(Path(args.summarizer_file), Path(args.episodes_dir).parent / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
         Path(args.notes_dir),
         Path(args.log_dir),
+        sandbox,
+        Path(args.chats_dir),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     try:

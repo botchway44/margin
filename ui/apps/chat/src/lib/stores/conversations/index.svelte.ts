@@ -6,6 +6,7 @@
  * overrides, reasoning effort, cwd) live in ConversationPreferences,
  * composed as {@link ConversationsStore.preferences}.
  */
+import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import {
 	ensureLearningMemory,
 	refreshWorkspace,
@@ -345,6 +346,17 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			reasoningEffort: this.preferences.pendingReasoningEffort,
 			...this.preferences.getToolPolicySnapshot()
 		});
+
+		// Nothing chosen for this chat: give it a folder of its own, recorded like any other, so the first
+		// message tells the model where it works (and its tools never fall back to llama-server's folder).
+		if (!conversation.cwd) {
+			const own = await chatFolderFor(conversation.id);
+
+			if (own) {
+				conversation.cwd = own;
+				await DatabaseService.updateConversation(conversation.id, { cwd: own });
+			}
+		}
 
 		this.preferences.pendingCwd = null;
 		this.preferences.pendingGroupId = null;

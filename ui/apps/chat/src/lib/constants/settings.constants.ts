@@ -566,6 +566,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: true,
+				help: 'Give the model a disposable Linux machine to install packages and run code in (needs OrbStack or Docker running). It cannot see your files or your Mac. Its results are kept short: long output is saved to a log file, and slow work runs in the background.',
+				key: SETTINGS_KEYS.SANDBOX_MACHINE,
+				label: 'Offer the model a sandbox machine',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
+				defaultValue: true,
 				help: 'Ask every time before a file tool reaches outside the folder this chat was opened on (the shell tool is only checked for obvious paths). The assistant\'s own notes folder is always allowed.',
 				key: SETTINGS_KEYS.CONFINE_TO_FOLDER,
 				label: 'Ask before tools leave the opened folder',

@@ -45,7 +45,10 @@ import {
 import { ChatService } from '#lib/services/index.ts';
 import { learningMemoryDir, workspaceNotesDir } from '#lib/services/learning-memory.ts';
 import { STORE_URL } from '#lib/services/remote-db.ts';
+import { chatFolderFor } from '#lib/services/chat-folder.ts';
+import { executeSandboxMachineTool } from '#lib/services/sandbox-machine.service.ts';
 import { logEvent } from '#lib/services/runlog.ts';
+import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { ReadMediaService } from '#lib/services/read-media.service.ts';
 import { SandboxService } from '#lib/services/sandbox.service.ts';
 import { SearchChatsService } from '#lib/services/search-chats.service.ts';
@@ -461,7 +464,7 @@ class AgenticStore {
 			callbacks.updateToolResultMessage
 		) {
 			const args = this.parseToolArguments(toolCall.function.arguments);
-			const cwd = conversationsStore.activeConversation?.cwd;
+			const cwd = await this.cwdFor(conversationId);
 
 			// the first update creates the result message, so the output shows live
 			context.update('');
@@ -509,7 +512,7 @@ class AgenticStore {
 
 		if (toolSource === ToolSource.SERVER) {
 			const args = this.parseToolArguments(toolCall.function.arguments);
-			const cwd = conversationsStore.activeConversation?.cwd;
+			const cwd = await this.cwdFor(conversationId);
 
 			return ToolsService.executeTool(toolName, args, signal, cwd, conversationId);
 		}
@@ -535,6 +538,10 @@ class AgenticStore {
 					signal,
 					conversationsStore.activeConversation?.cwd
 				);
+			}
+
+			if (SANDBOX_MACHINE_TOOLS.includes(toolName)) {
+				return executeSandboxMachineTool(toolName, args, conversationId, signal);
 			}
 
 			return SandboxService.executeTool(toolName, args, signal);
@@ -765,6 +772,19 @@ class AgenticStore {
 	}
 
 	/**
+	 * Where this chat's tools work: the folder chosen for it, else a folder of its own. Never the folder
+	 * llama-server happens to run in.
+	 */
+	private async cwdFor(conversationId: string): Promise<string | undefined> {
+		const conversation =
+			conversationsStore.activeConversation?.id === conversationId
+				? conversationsStore.activeConversation
+				: conversationsStore.conversations.find((c) => c.id === conversationId);
+
+		return conversation?.cwd ?? (await chatFolderFor(conversationId)) ?? undefined;
+	}
+
+	/**
 	 * The private files of the chat store this server tool call would reach (empty: none). The chat's own
 	 * saved episodes, its folder's working notes and the two notes files are allowed.
 	 */
@@ -778,19 +798,17 @@ class AgenticStore {
 		const dataDir = episodes.replace(/\/[^/]+\/?$/, '');
 		const memory = learningMemoryDir();
 		const notes = workspaceNotesDir();
-		const conversation =
-			conversationsStore.activeConversation?.id === conversationId
-				? conversationsStore.activeConversation
-				: conversationsStore.conversations.find((c) => c.id === conversationId);
+		const folder = await this.cwdFor(conversationId);
 
 		return blockedPrivatePaths(toolCall.function.name, toolCall.function.arguments, {
 			allowed: [
 				`${episodes}/${conversationId}`,
+				`${dataDir}/chats/${conversationId}`, // this chat's own folder
 				...(notes ? [notes] : []),
 				...(memory ? [`${memory}/rules.md`, `${memory}/progress.md`] : [])
 			],
 			dataDir,
-			folder: conversation?.cwd ?? null,
+			folder: folder ?? null,
 			home: await toolsStore.resolveServerHome(),
 			storeAddress: new URL(STORE_URL).host
 		});
@@ -809,11 +827,7 @@ class AgenticStore {
 
 		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return null;
 
-		const conversation =
-			conversationsStore.activeConversation?.id === conversationId
-				? conversationsStore.activeConversation
-				: conversationsStore.conversations.find((c) => c.id === conversationId);
-		const folder = conversation?.cwd;
+		const folder = await this.cwdFor(conversationId);
 
 		if (!folder) return null;
 

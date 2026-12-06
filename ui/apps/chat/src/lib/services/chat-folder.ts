@@ -1,0 +1,37 @@
+/**
+ * A folder of its own for every chat (~/.llama-ui-lab/chats/<chat id>), made by the chat store.
+ *
+ * A chat with no folder chosen used to run its file tools in whatever folder llama-server was started from,
+ * which for this app is the program's own source. Now it works in its own folder instead. A folder chosen on
+ * purpose (the folder picker, /cwd, the desktop app's Open Folder) always wins.
+ */
+import { STORE_URL } from './remote-db';
+
+const known = new Map<string, string>();
+
+/** The chat's own folder, or null if the store cannot make one (then the old behaviour stays). */
+export async function chatFolderFor(convId: string): Promise<string | null> {
+	const cached = known.get(convId);
+
+	if (cached) return cached;
+
+	try {
+		const response = await fetch(`${STORE_URL}/api/chatfolder`, {
+			body: JSON.stringify({ convId }),
+			headers: { 'content-type': 'application/json' },
+			method: 'POST'
+		});
+
+		if (!response.ok) return null;
+
+		const body = (await response.json()) as { path?: string };
+
+		if (typeof body.path !== 'string') return null;
+
+		known.set(convId, body.path);
+
+		return body.path;
+	} catch {
+		return null;
+	}
+}

@@ -34,7 +34,11 @@ import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '#lib/types/index.ts';
-import { ApiError, buildSandboxToolDefinition } from '#lib/utils/index.ts';
+import {
+	ApiError,
+	buildSandboxMachineToolDefinitions,
+	buildSandboxToolDefinition
+} from '#lib/utils/index.ts';
 import { browser } from '$app/env';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
@@ -127,6 +131,9 @@ class ToolsStore {
 		const readMedia = this.readMediaTool();
 
 		if (readMedia) tools.push(readMedia);
+
+		// the sandbox machine (needs Docker/OrbStack on the Mac; the tool says so when it is not running)
+		if (settingsStore.config.sandboxMachine !== false) tools.push(...buildSandboxMachineToolDefinitions());
 
 		// provide browser's get_info tool if server doesn't provide one
 		if (!this.hasServerTool(BuiltInTool.SERVER_GET_INFO)) {

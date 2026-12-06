@@ -145,3 +145,26 @@ def test_reset_gives_a_fresh_machine_and_keeps_the_shared_folder(sb: Sandbox):
     sb.reset()
     assert sb.run("cat /root/inside-only.txt 2>&1")["output"].startswith("cat:")
     assert (sb.work / "out.txt").exists()
+
+
+def test_a_background_job_returns_at_once_and_is_checked_later_by_reading_its_files(sb: Sandbox):
+    import time
+
+    sb.reset()
+    started = sb.run("for i in 1 2 3; do echo step $i; sleep 2; done; echo finished-ok", timeout=60, background=True)
+    assert started["background"] is True and started["job"] >= 1
+    first = sb.check(started["job"])
+    assert first["status"] == "running" and first["exitCode"] is None
+    for _ in range(30):
+        time.sleep(1)
+        last = sb.check(started["job"])
+        if last["status"] != "running":
+            break
+    assert last["status"] == "finished" and last["exitCode"] == 0 and "finished-ok" in last["output"]
+
+
+def test_a_noisy_run_returns_a_short_cut_but_keeps_everything_in_the_log(sb: Sandbox):
+    r = sb.run("python3 -c \"[print('line', i) for i in range(30000)]\"")
+    assert r["exitCode"] == 0 and len(r["output"]) < 21_000 and "left out" in r["output"]
+    saved = (sb.work / ".runs" / f"{r['job']:03d}.log").read_text()
+    assert "line 29999" in saved and "line 0" in saved and r["totalChars"] == len(saved)

@@ -410,6 +410,17 @@ export {
 export { episodesDir, setEpisodesDir } from './episodes-dir';
 export { observeRealTokens, resetTokenScale, tokenScale } from './token-scale';
 
+export {
+	SANDBOX_CHECK,
+	SANDBOX_MACHINE_TOOLS,
+	SANDBOX_RESET,
+	SANDBOX_RUN,
+	buildSandboxMachineToolDefinitions,
+	formatCheckResult,
+	formatRunResult,
+	shorten
+} from './sandbox-machine-tool';
+
 // Sandbox tool definition
 // SANDBOX_TOOL_DEFINITION is deprecated; kept for backward compatibility.
 export { buildSandboxToolDefinition, SANDBOX_TOOL_DEFINITION } from './sandbox-tool';
