@@ -30,6 +30,7 @@ from .consolidate import Consolidator, notes_for
 from .episodes import SAFE_ID, save_episode
 from .providers import PROVIDERS, ProviderError, Providers
 from .workspace import WorkspaceFile, describe
+from .worknotes import ensure as ensure_notes, folder_dir, snapshot
 from .ondemand import OnDemandServer
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
@@ -45,6 +46,7 @@ def make_server(
     episodes_dir: Path | None = None,
     consolidator: Consolidator | None = None,
     providers: Providers | None = None,
+    notes_dir: Path | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -89,7 +91,7 @@ def make_server(
                     200,
                     {
                         "path": folder,
-                        "text": describe(Path(folder)) if folder else "",
+                        "text": describe(Path(folder), notes_dir) if folder else "",
                         "recent": workspace.recent() if workspace else [],
                     },
                 )
@@ -207,6 +209,9 @@ def make_server(
                 )
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
+            if notes_dir is not None and workspace is not None and (current := workspace.current()):
+                # Keep a copy of the working notes as they were at this compaction.
+                snapshot(folder_dir(notes_dir, Path(current)), f"episode-{body['index']:02d}")
             self._send(200, paths)
 
         def _set_workspace(self) -> None:
@@ -219,7 +224,10 @@ def make_server(
                 if body.get("path") is None:
                     workspace.clear()
                     return self._send(200, {"path": None})
-                return self._send(200, {"path": workspace.set(str(body["path"]))})
+                chosen = workspace.set(str(body["path"]))
+                if notes_dir is not None:
+                    ensure_notes(notes_dir, Path(chosen))  # the notes folder exists as soon as a folder is opened
+                return self._send(200, {"path": chosen})
             except (ValueError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
 
@@ -293,6 +301,7 @@ def main() -> None:
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
+    parser.add_argument("--notes-dir", default=str(Path.home() / ".llama-ui-lab" / "workspaces"))
     parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
     parser.add_argument("--summarizer-file", default=str(Path.home() / ".llama-ui-lab" / "summarizer.json"))
     parser.add_argument("--claude-consolidate", action="store_true", help="merge saved summaries in the background with `claude -p` (the summary text leaves this machine)")
@@ -322,6 +331,7 @@ def main() -> None:
         Path(args.episodes_dir),
         Consolidator(Path(args.episodes_dir)) if args.claude_consolidate else None,
         Providers(Path(args.summarizer_file), Path(args.episodes_dir).parent / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
+        Path(args.notes_dir),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     try:

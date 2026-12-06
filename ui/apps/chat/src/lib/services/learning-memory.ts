@@ -13,6 +13,32 @@ let text = '';
 let folderText = '';
 let folderPath: string | null = null;
 
+/** Reads the opened folder's description (map, project notes, the assistant's working notes). */
+async function loadWorkspace(): Promise<void> {
+	try {
+		// A store without this endpoint just means no folder.
+		const response = await fetch(`${STORE_URL}/api/workspace`);
+
+		if (!response.ok) return;
+
+		const body = (await response.json()) as { text?: string; path?: string | null };
+
+		folderText = typeof body.text === 'string' ? body.text : '';
+		folderPath = typeof body.path === 'string' ? body.path : null;
+	} catch {
+		/* keep what we had */
+	}
+}
+
+/**
+ * Reads the folder description again. The assistant edits its working notes while it works, so a
+ * new chat and a compaction start from the current notes. Called only at those moments: within a
+ * chat the text stays the same from one request to the next, which keeps the server's cache valid.
+ */
+export function refreshWorkspace(): Promise<void> {
+	return loadWorkspace();
+}
+
 /** Resolves once the notes are loaded. A failed load is retried on the next call. */
 export function ensureLearningMemory(): Promise<void> {
 	loaded ??= Promise.all([
@@ -24,17 +50,7 @@ export function ensureLearningMemory(): Promise<void> {
 			text = typeof body.text === 'string' ? body.text : '';
 			setEpisodesDir(typeof body.episodesDir === 'string' ? body.episodesDir : null);
 		}),
-		// The folder the desktop app opened. A store without this endpoint just means no folder.
-		fetch(`${STORE_URL}/api/workspace`)
-			.then(async (response) => {
-				if (!response.ok) return;
-
-				const body = (await response.json()) as { text?: string; path?: string | null };
-
-				folderText = typeof body.text === 'string' ? body.text : '';
-				folderPath = typeof body.path === 'string' ? body.path : null;
-			})
-			.catch(() => {})
+		loadWorkspace()
 	])
 		.then(() => undefined)
 		.catch((error) => {

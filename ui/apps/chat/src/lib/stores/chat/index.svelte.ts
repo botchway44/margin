@@ -28,6 +28,7 @@ import { DatabaseService } from '#lib/services/database.service.ts';
 import {
 	ensureLearningMemory,
 	learningMemoryText,
+	refreshWorkspace,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
 import { saveEpisode } from '#lib/services/episodes.ts';
@@ -1962,7 +1963,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 							.join('\n\n')
 					})),
 				summary
-			);
+			).then(() => refreshWorkspace());
 
 			// Re-encoding the reduced prefix is part of the compaction
 			// itself: it rebuilds the server KV cache on the summary and

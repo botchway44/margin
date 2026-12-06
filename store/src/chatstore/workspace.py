@@ -88,8 +88,11 @@ def _git(root: Path) -> str:
     return f"branch {branch}, {state}"
 
 
-def describe(root: Path) -> str:
-    """The text for the system message. Empty if the folder does not exist."""
+def describe(root: Path, notes_base: Path | None = None) -> str:
+    """The text for the system message. Empty if the folder does not exist.
+
+    With notes_base, the assistant's working notes for this folder (worknotes.py) are added after the
+    size limit is applied, so a long project README can never crowd them out."""
     root = root.expanduser()
     if not root.is_dir():
         return ""
@@ -114,6 +117,10 @@ def describe(root: Path) -> str:
     text = "\n\n".join(parts)
     if len(text) > MAX_TOTAL_CHARS:
         text = text[:MAX_TOTAL_CHARS] + "\n[working folder notes cut off]"
+    if notes_base is not None:
+        from .worknotes import prompt_block
+
+        text += "\n\n" + prompt_block(notes_base, root)
     return text
 
 

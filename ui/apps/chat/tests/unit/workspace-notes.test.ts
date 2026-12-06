@@ -65,3 +65,38 @@ describe('opened folder', () => {
 		expect(m.workspacePath()).toBeNull();
 	});
 });
+
+describe('refreshing the folder description', () => {
+	it('picks up changed working notes without reloading the page', async () => {
+		let text = 'NOTES: first';
+
+		fakeStore({
+			'/api/memory': json({ text: '' }),
+			'/api/workspace': () =>
+				new Response(JSON.stringify({ path: '/p', text }), { status: 200 })
+		});
+		const m = await freshModule();
+
+		await m.ensureLearningMemory();
+		expect(m.workspaceText()).toBe('NOTES: first');
+
+		text = 'NOTES: second';
+		await m.refreshWorkspace();
+
+		expect(m.workspaceText()).toBe('NOTES: second');
+	});
+
+	it('keeps the old text when the store cannot be reached', async () => {
+		fakeStore({
+			'/api/memory': json({ text: '' }),
+			'/api/workspace': json({ path: '/p', text: 'KEEP ME' })
+		});
+		const m = await freshModule();
+
+		await m.ensureLearningMemory();
+		vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('down'))));
+		await m.refreshWorkspace();
+
+		expect(m.workspaceText()).toBe('KEEP ME');
+	});
+});

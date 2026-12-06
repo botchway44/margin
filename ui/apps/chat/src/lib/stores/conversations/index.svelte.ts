@@ -6,7 +6,11 @@
  * overrides, reasoning effort, cwd) live in ConversationPreferences,
  * composed as {@link ConversationsStore.preferences}.
  */
-import { ensureLearningMemory, workspacePath } from '#lib/services/learning-memory.ts';
+import {
+	ensureLearningMemory,
+	refreshWorkspace,
+	workspacePath
+} from '#lib/services/learning-memory.ts';
 import { NEW_CHAT_TAB_ID, ROUTES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import { ConversationTransferService } from '#lib/services/conversation-transfer.service.ts';
@@ -328,6 +332,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		// The desktop app's opened folder is the default working directory of a new chat,
 		// so the file tools start in the project without a pick each time.
 		await ensureLearningMemory();
+		// The assistant's working notes may have changed since the page loaded.
+		await refreshWorkspace();
 		// The tool policy is seeded from the current defaults: edits made inside
 		// the conversation afterwards live on its row and do not flow back into
 		// the defaults. Working directory picked on the new-chat screen gets
