@@ -163,7 +163,11 @@ def make_server(
                 else:
                     result = summarize(summary_url, messages, prompt)
             except SummaryUnavailable as error:
-                return self._send(503, {"error": str(error)})
+                # "fallback" is true only when no summary model is set up at all. If one is set up
+                # and failed, the chat must not quietly switch to the big model: it would block the
+                # user's chat for minutes.
+                no_model = summary_server is None and summary_url is None
+                return self._send(503, {"error": str(error), "fallback": no_model})
             except SummaryTruncated as error:
                 return self._send(502, {"error": str(error)})
             self._send(

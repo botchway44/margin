@@ -8,6 +8,19 @@
  */
 import { STORE_URL } from './remote-db';
 
+/** The store refused or failed. `fallback` is true only when no summary model is set up at all. */
+export class SummaryError extends Error {
+	fallback: boolean;
+	status: number;
+
+	constructor(message: string, status: number, fallback: boolean) {
+		super(message);
+		this.name = 'SummaryError';
+		this.status = status;
+		this.fallback = fallback;
+	}
+}
+
 export interface StoreSummary {
 	summary: string;
 	model: string;
@@ -26,9 +39,16 @@ export async function summarizeViaStore(
 	});
 
 	if (!response.ok) {
-		const detail = (await response.json().catch(() => ({}))) as { error?: string };
+		const detail = (await response.json().catch(() => ({}))) as {
+			error?: string;
+			fallback?: boolean;
+		};
 
-		throw new Error(detail.error ?? `chat store said ${response.status}`);
+		throw new SummaryError(
+			detail.error ?? `chat store said ${response.status}`,
+			response.status,
+			detail.fallback === true
+		);
 	}
 
 	const body = (await response.json()) as Partial<StoreSummary>;

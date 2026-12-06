@@ -106,3 +106,35 @@ def test_the_endpoint_returns_the_summary_and_maps_failures_to_status_codes():
         assert call(f"http://127.0.0.1:{none.server_port}/api/summarize", {"messages": [], "prompt": "x"})[0] == 503
     finally:
         none.shutdown()
+
+
+def test_the_summary_limit_is_big_enough_for_a_real_summary():
+    model, seen, url = fake_model("A summary.")
+    try:
+        summarize(url, [{"role": "user", "content": "hi"}], "Summarize.")
+        assert seen[0]["max_tokens"] >= 4096  # 1,500 ran out on real chats and the app fell back to the chat model
+    finally:
+        model.shutdown()
+
+
+def test_fallback_to_the_chat_model_is_allowed_only_when_no_summary_model_exists(tmp_path):
+    def post(server):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{server.server_port}/api/summarize",
+            data=json.dumps({"messages": [{"role": "user", "content": "hi"}], "prompt": "Summarize."}).encode(),
+            headers={"content-type": "application/json"},
+        )
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)
+        return e.value.code, json.load(e.value)
+
+    none_configured = make_server(Store(":memory:"))
+    broken = make_server(Store(":memory:"), summary_url="http://127.0.0.1:9")  # nothing listens there
+    for s in (none_configured, broken):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        assert post(none_configured) == (503, {"error": "no summary server is configured (start the store with --summary-url)", "fallback": True})
+        code, body = post(broken)
+        assert code == 503 and body["fallback"] is False  # a model is set up and failed: no quiet switch
+    finally:
+        none_configured.shutdown(); broken.shutdown()

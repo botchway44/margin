@@ -30,7 +30,7 @@ import {
 	learningMemoryText,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
-import { summarizeViaStore } from '#lib/services/summary.ts';
+import { SummaryError, summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
@@ -1853,6 +1853,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					viaSummaryModel = true;
 				} catch (error) {
 					if (isAbortError(error)) throw error;
+
+					// A summary model is set up but failed: say so. Switching to the chat model here
+					// would block the user's chat for minutes.
+					if (error instanceof SummaryError && !error.fallback) throw error;
 
 					console.warn('Summary model unavailable, using the chat model:', error);
 				}

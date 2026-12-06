@@ -50,7 +50,7 @@ def flatten(content: object) -> str:
 
 
 def summarize(
-    summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int = 1500, timeout: float = 600
+    summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int = 4096, timeout: float = 600
 ) -> Summary:
     if not summary_url:
         raise SummaryUnavailable("no summary server is configured (start the store with --summary-url)")
