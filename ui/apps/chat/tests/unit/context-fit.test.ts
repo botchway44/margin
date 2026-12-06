@@ -83,3 +83,31 @@ describe('fitToContext', () => {
 		expect(fitToContext(list, 1000)).toEqual(list);
 	});
 });
+
+describe('fitForSummary', () => {
+	it('keeps only the start and end of the longest older messages, never the last two or the system message', async () => {
+		const { fitForSummary } = await import('#lib/utils/context-fit.ts');
+		const list = [
+			m(MessageRole.SYSTEM, 3500),
+			m(MessageRole.USER, 4 * K),
+			m(MessageRole.ASSISTANT, 4 * K),
+			m(MessageRole.USER, 4 * K),
+			m(MessageRole.ASSISTANT, 4 * K)
+		];
+		const out = fitForSummary(list, 12_000); // about 17,000 tokens in
+
+		expect(estimateRequestTokens(out)).toBeLessThanOrEqual(12_000);
+		expect(text(out[0])).toHaveLength(3500);
+		expect(text(out[3])).toHaveLength(4 * K); // second to last: untouched
+		expect(text(out[4])).toHaveLength(4 * K); // last: untouched
+		expect(text(out[1])).toContain('left out');
+		expect(out.map((x) => x.role)).toEqual(list.map((x) => x.role));
+	});
+
+	it('returns the same array when it already fits', async () => {
+		const { fitForSummary } = await import('#lib/utils/context-fit.ts');
+		const list = [m(MessageRole.USER, 350)];
+
+		expect(fitForSummary(list, 25_000)).toBe(list);
+	});
+});

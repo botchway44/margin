@@ -397,7 +397,14 @@ export {
 	sliceAtLastCompaction
 } from './compaction';
 
-export { estimateApiMessageTokens, estimateRequestTokens, fitToContext } from './context-fit';
+export {
+	estimateApiMessageTokens,
+	estimateRequestTokens,
+	fitForSummary,
+	fitToContext
+} from './context-fit';
+
+export { observeRealTokens, resetTokenScale, tokenScale } from './token-scale';
 
 // Sandbox tool definition
 // SANDBOX_TOOL_DEFINITION is deprecated; kept for backward compatibility.

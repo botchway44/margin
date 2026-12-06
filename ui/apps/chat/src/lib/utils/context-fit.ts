@@ -12,6 +12,7 @@
 import { COMPACTION } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
+import { tokenScale } from './token-scale';
 
 const MIN_STUBBABLE_CHARS = 300;
 const KEEP_NEWEST_TOOL_RESULTS = 2;
@@ -39,7 +40,7 @@ export function estimateApiMessageTokens(message: ApiChatMessageData): number {
 		chars += (call.function?.name ?? '').length + (call.function?.arguments ?? '').length;
 	}
 
-	return Math.ceil(chars / COMPACTION.CHARS_PER_TOKEN) + images * COMPACTION.TOKENS_PER_IMAGE;
+	return Math.ceil((chars / COMPACTION.CHARS_PER_TOKEN) * tokenScale()) + images * COMPACTION.TOKENS_PER_IMAGE;
 }
 
 export function estimateRequestTokens(messages: ApiChatMessageData[]): number {
@@ -100,12 +101,63 @@ export function fitToContext(
 		if (biggest === -1) break;
 
 		const text = out[biggest].content as string;
-		const excess = Math.ceil((total - limitTokens) * COMPACTION.CHARS_PER_TOKEN);
+		const excess = Math.ceil(((total - limitTokens) * COMPACTION.CHARS_PER_TOKEN) / tokenScale());
 		const kept = Math.max(MIN_KEPT_CHARS / 2, text.length - excess - 200);
 
 		replace(biggest, text.slice(0, kept) + CUT_NOTE(Math.floor(kept), text.length));
 		// A result cut once is not cut again to nothing: it now carries the note and is small.
 		if (kept <= MIN_KEPT_CHARS / 2) tools.splice(tools.indexOf(biggest), 1);
+	}
+
+	return out;
+}
+
+const SUMMARY_HEAD_CHARS = 1000;
+const SUMMARY_TAIL_CHARS = 500;
+export const MIDDLE_NOTE = (removed: number) =>
+	`\n[... ${removed} characters from the middle of this message were left out so the conversation fits the summarizer ...]\n`;
+
+/**
+ * The messages for a summary request when the conversation to summarize does not fit the window
+ * (a chat that already overflowed, or a model that counts more tokens than we estimate).
+ * Tool results are shrunk first (see fitToContext); then the longest older messages keep only
+ * their beginning and end. The newest two messages and the system message are never cut. The
+ * summary then misses some detail of those long messages, which beats having no summary at all.
+ */
+export function fitForSummary(
+	messages: ApiChatMessageData[],
+	limitTokens: number
+): ApiChatMessageData[] {
+	let out = fitToContext(messages, limitTokens);
+	let total = estimateRequestTokens(out);
+
+	if (total <= limitTokens) return out;
+
+	out = [...out];
+	const cuttable = out
+		.map((m, i) => ({ i, m }))
+		.filter(
+			({ i, m }) =>
+				m.role !== MessageRole.SYSTEM && i < out.length - 2 && typeof m.content === 'string'
+		)
+		.sort((a, b) => (b.m.content as string).length - (a.m.content as string).length);
+
+	for (const { i, m } of cuttable) {
+		if (total <= limitTokens) break;
+
+		const text = m.content as string;
+
+		if (text.length <= SUMMARY_HEAD_CHARS + SUMMARY_TAIL_CHARS + 200) break; // the rest are short
+
+		const removed = text.length - SUMMARY_HEAD_CHARS - SUMMARY_TAIL_CHARS;
+		const before = estimateApiMessageTokens(m);
+
+		out[i] = {
+			...m,
+			content:
+				text.slice(0, SUMMARY_HEAD_CHARS) + MIDDLE_NOTE(removed) + text.slice(-SUMMARY_TAIL_CHARS)
+		};
+		total += estimateApiMessageTokens(out[i]) - before;
 	}
 
 	return out;

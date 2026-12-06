@@ -14,11 +14,17 @@
 	let { contextInfo, message, onOpenChange, open = $bindable(), type }: Props = $props();
 
 	const isTimeout = $derived(type === ErrorDialogType.TIMEOUT);
-	const title = $derived(isTimeout ? 'TCP Timeout' : 'Server Error');
+	// The chat no longer fits in the model's window: say so, and offer a fresh chat.
+	const tooLong = $derived(Boolean(contextInfo) && !isTimeout);
+	const title = $derived(
+		isTimeout ? 'TCP Timeout' : tooLong ? 'This chat is too long' : 'Server Error'
+	);
 	const description = $derived(
 		isTimeout
 			? 'The request did not receive a response from the server before timing out.'
-			: 'The server responded with an error message. Review the details below.'
+			: tooLong
+				? 'It no longer fits in the memory window of the model. This chat stays saved. Start a new chat: your notes and opened folder carry over.'
+				: 'The server responded with an error message. Review the details below.'
 	);
 	const iconClass = $derived(isTimeout ? 'text-destructive' : 'text-amber-500');
 	const badgeClass = $derived(
@@ -26,6 +32,11 @@
 			? 'border-destructive/40 bg-destructive/10 text-destructive'
 			: 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
 	);
+
+	function startNewChat() {
+		handleOpenChange(false);
+		window.location.hash = '#/';
+	}
 
 	function handleOpenChange(newOpen: boolean) {
 		open = newOpen;
@@ -74,7 +85,12 @@
 		</div>
 
 		<AlertDialog.Footer>
-			<AlertDialog.Action onclick={() => handleOpenChange(false)}>Close</AlertDialog.Action>
+			{#if tooLong}
+				<AlertDialog.Cancel onclick={() => handleOpenChange(false)}>Close</AlertDialog.Cancel>
+				<AlertDialog.Action onclick={startNewChat}>Start a new chat</AlertDialog.Action>
+			{:else}
+				<AlertDialog.Action onclick={() => handleOpenChange(false)}>Close</AlertDialog.Action>
+			{/if}
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

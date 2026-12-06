@@ -1,6 +1,7 @@
 import { COMPACTION } from '#lib/constants/index.ts';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
+import { tokenScale } from './token-scale';
 
 /** Whether a message belongs to the prefix every request keeps first. */
 function isPrefix(message: DatabaseMessage): boolean {
@@ -93,7 +94,7 @@ export function estimateMessageTokens(message: DatabaseMessage): number {
 		else if ('base64Url' in extra) images += 1;
 	}
 
-	return Math.ceil(chars / COMPACTION.CHARS_PER_TOKEN) + images * COMPACTION.TOKENS_PER_IMAGE;
+	return Math.ceil((chars / COMPACTION.CHARS_PER_TOKEN) * tokenScale()) + images * COMPACTION.TOKENS_PER_IMAGE;
 }
 
 /**

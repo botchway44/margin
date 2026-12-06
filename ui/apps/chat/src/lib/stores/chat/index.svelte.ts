@@ -59,6 +59,9 @@ import {
 	canCompactMessages,
 	compactionCut,
 	estimateMessageTokens,
+	fitForSummary,
+	observeRealTokens,
+	tokenScale,
 	preserveWithinBudget,
 	filterByLeafNodeId,
 	findMessageById,
@@ -299,10 +302,25 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/**
+	 * Rough size of the next request: the branch since the last compaction, the notes that go in
+	 * every request, and text about to be sent. Scaled by what the server has told us about how
+	 * far our estimates are off (see token-scale.ts).
+	 */
+	private estimateBranchTokens(extraChars = 0): number {
+		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+		const notes = learningMemoryText().length + workspaceText().length;
+
+		return (
+			view.reduce((sum, m) => sum + estimateMessageTokens(m), 0) +
+			Math.ceil(((notes + extraChars) / COMPACTION.CHARS_PER_TOKEN) * tokenScale())
+		);
+	}
+
+	/**
 	 * Whether sending `content` now would fill the window enough that the chat should be compacted
-	 * first. Uses the same rough sizes as the compaction itself (the server's real count only
-	 * arrives with the answer), the notes that go in every request, and the window the server
-	 * reports. False when the setting is off, the window is unknown, or there is nothing to cut.
+	 * first. Uses rough sizes (the server's real count only arrives with the answer) and the
+	 * window the server reports. False when the setting is off, the window is unknown, or there
+	 * is nothing to cut.
 	 */
 	private async shouldAutoCompact(
 		content: string,
@@ -316,17 +334,14 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		await ensureLearningMemory();
 
-		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+		if (!this.canCompact(sliceAtLastCompaction([...conversationsStore.activeMessages]))) return false;
 
-		if (!this.canCompact(view)) return false;
+		const attached = (extras ?? []).reduce(
+			(n, e) => n + ('content' in e && typeof e.content === 'string' ? e.content.length : 0),
+			0
+		);
 
-		const notes = learningMemoryText().length + workspaceText().length;
-		const next = content.length + (extras ?? []).reduce((n, e) => n + ('content' in e && typeof e.content === 'string' ? e.content.length : 0), 0);
-		const tokens =
-			view.reduce((sum, m) => sum + estimateMessageTokens(m), 0) +
-			Math.ceil((notes + next) / COMPACTION.CHARS_PER_TOKEN);
-
-		return tokens > contextSize * COMPACTION.AUTO_THRESHOLD;
+		return this.estimateBranchTokens(content.length + attached) > contextSize * COMPACTION.AUTO_THRESHOLD;
 	}
 
 	/**
@@ -347,11 +362,32 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		// Snapshot of the reactive branch: the compaction node created below
 		// must not leak into the summarization request.
-		const source = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+		let source = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+
+		// A message that never got an answer (the request was too big and failed) is taken out
+		// of the way first and sent again after the compaction, so it is answered from the
+		// summary. Nothing is lost: it is sent again from its own text and attachments.
+		const unanswered = this.unansweredUserMessage(source);
+		const withoutIt = unanswered ? source.slice(0, source.indexOf(unanswered)) : source;
+
+		if (compactionCut(withoutIt, this.compactionPreserve(withoutIt)) === null) return;
+
+		let resend: { content: string; extras?: DatabaseMessageExtra[] } | null = null;
+
+		if (unanswered) {
+			resend = { content: unanswered.content, extras: unanswered.extra };
+			await this.deleteMessage(unanswered.id);
+			source = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+		}
+
 		const preserve = this.compactionPreserve(source);
 		const cut = compactionCut(source, preserve);
 
-		if (cut === null) return;
+		if (cut === null) {
+			if (resend) await this.sendMessage(resend.content, resend.extras);
+
+			return;
+		}
 
 		this.showErrorDialog(null);
 		this.setChatLoading(convId, true);
@@ -377,9 +413,31 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			if (node.parent) await conversationsStore.updateCurrentNode(node.parent);
 		});
 
+		if (resend) await this.sendMessage(resend.content, resend.extras);
+
 		const pending = this.consumePendingMessage(convId);
 
 		if (pending) await this.sendQueuedMessage(convId, pending);
+	}
+
+	/**
+	 * The last user message of a branch when nothing answered it: it is the last message, or only
+	 * an empty assistant message (a failed request) follows it. Null otherwise.
+	 */
+	private unansweredUserMessage(messages: DatabaseMessage[]): DatabaseMessage | null {
+		const real = messages.filter(
+			(m) =>
+				m.type !== MessageType.COMPACTION &&
+				m.type !== MessageType.ROOT &&
+				m.role !== MessageRole.SYSTEM
+		);
+		let last = real[real.length - 1];
+
+		if (last?.role === MessageRole.ASSISTANT && !last.content.trim() && !last.toolCalls) {
+			last = real[real.length - 2];
+		}
+
+		return last?.role === MessageRole.USER && last.type === MessageType.TEXT ? last : null;
 	}
 
 	consumePendingMessage(
@@ -943,6 +1001,15 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			console.error('Failed to send message:', error);
 			this.setChatLoading(currentConv.id, false);
+
+			// "Request exceeds the available context size": compact, then send it again, once.
+			const overflow = (
+				error as Error & { contextInfo?: { n_prompt_tokens: number; n_ctx: number } }
+			).contextInfo;
+
+			// The server says how big the request really was: learn how far off our estimate was.
+			if (overflow) observeRealTokens(overflow.n_prompt_tokens, this.estimateBranchTokens());
+
 			const dialogType =
 				error instanceof Error && error.name === 'TimeoutError'
 					? ErrorDialogType.TIMEOUT
@@ -1741,6 +1808,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				await ChatService.normalizeMessagesForApi(source.slice(0, cut), effectiveModel),
 				this.toolPolicy()
 			);
+			// The summary request has to fit the window with room for the summary itself.
+			const summaryMessages = serverStore.contextSize
+				? fitForSummary(request.messages, Math.floor(serverStore.contextSize * 0.75))
+				: request.messages;
 			const configValue = settingsStore.config;
 			const compactionPrompt =
 				typeof configValue.compactionPrompt === 'string' && configValue.compactionPrompt.trim()
@@ -1754,7 +1825,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			if (configValue.compactionUseSummaryModel !== false) {
 				try {
 					const result = await summarizeViaStore(
-						request.messages,
+						summaryMessages,
 						compactionPrompt,
 						abortController.signal
 					);
@@ -1772,7 +1843,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			if (!viaSummaryModel)
 				await ChatService.sendMessage(
-					[...request.messages, { content: compactionPrompt, role: MessageRole.USER }],
+					[...summaryMessages, { content: compactionPrompt, role: MessageRole.USER }],
 					{
 						...this.getApiOptions(),
 						model: effectiveModel,
@@ -1845,6 +1916,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				void ChatService.cancelServerStream(compactionStreamId, effectiveModel);
 			} else {
 				console.error('Failed to compact conversation:', error);
+
+				// Too big for the window: learn the real size, so trying again cuts it down enough.
+				const info = (error as Error & { contextInfo?: { n_prompt_tokens: number } }).contextInfo;
+
+				if (info) observeRealTokens(info.n_prompt_tokens, this.estimateBranchTokens());
 				this.showErrorDialog({
 					message: error instanceof Error ? error.message : 'Unknown error',
 					type: ErrorDialogType.SERVER
