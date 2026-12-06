@@ -19,6 +19,7 @@
 	import {
 		SettingsChatFieldsInset,
 		SettingsChatImportExportTab,
+		SettingsChatSummariesTab,
 		SettingsChatVoiceTab,
 		SettingsHuggingFaceAccount,
 		SettingsMcpServers
@@ -340,6 +341,8 @@
 {#snippet sectionPage(slug: string)}
 	{#if slug === SETTINGS_SECTION_SLUGS.IMPORT_EXPORT}
 		<SettingsChatImportExportTab inset />
+	{:else if slug === SETTINGS_SECTION_SLUGS.SUMMARIES}
+		<SettingsChatSummariesTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.VOICE}
 		<SettingsChatVoiceTab
 			fields={sectionFields}

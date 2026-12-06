@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,7 @@ from .db import Conflict, Store
 from .memory import load_memory
 from .consolidate import Consolidator, notes_for
 from .episodes import SAFE_ID, save_episode
+from .providers import PROVIDERS, ProviderError, Providers
 from .workspace import WorkspaceFile, describe
 from .ondemand import OnDemandServer
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
@@ -42,6 +44,7 @@ def make_server(
     workspace_file: Path | None = None,
     episodes_dir: Path | None = None,
     consolidator: Consolidator | None = None,
+    providers: Providers | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -92,6 +95,10 @@ def make_server(
                 )
             if parts == ["api", "episodes"]:
                 return self._episode_notes(url.query)
+            if parts == ["api", "summarizer"]:
+                if providers is None:
+                    return self._send(404, {"error": "not enabled"})
+                return self._send(200, providers.describe())
             if len(parts) == 2 and parts[0] == "api":
                 query = parse_qs(url.query)
                 try:
@@ -113,6 +120,8 @@ def make_server(
                 return self._save_episode()
             if parts == ["api", "episodes", "consolidate"]:
                 return self._consolidate()
+            if parts == ["api", "summarizer"]:
+                return self._choose_summarizer()
             if len(parts) != 3 or parts[0] != "api":
                 return self._send(404, {"error": "not found"})
             # A web page on another site can send a "simple" POST without asking permission first.
@@ -145,6 +154,18 @@ def make_server(
                 self._send(409, {"error": f"id already exists: {error}"})
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
+
+        def _choose_summarizer(self) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if providers is None:
+                return self._send(404, {"error": "not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                providers.choose(str(body["provider"]), str(body.get("model") or ""), body.get("allowExternal") is True)
+            except (ValueError, KeyError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+            self._send(200, providers.describe())
 
         def _episode_notes(self, query_string: str) -> None:
             query = parse_qs(query_string)
@@ -212,6 +233,16 @@ def make_server(
                     raise ValueError("need messages (a list) and prompt (text)")
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
+            chosen = providers.current() if providers is not None else {"provider": "local-small", "model": ""}
+            if chosen["provider"] == "chat-model":
+                return self._send(503, {"error": "the chat model is chosen to write summaries", "fallback": True})
+            if chosen["provider"] in PROVIDERS and PROVIDERS[chosen["provider"]].binary:
+                try:
+                    started = time.monotonic()
+                    text, who = providers.summarize(chosen["provider"], chosen["model"], messages, prompt)  # type: ignore[union-attr]
+                except ProviderError as error:
+                    return self._send(502, {"error": str(error), "fallback": False})
+                return self._send(200, {"summary": text, "model": who, "prompt_tokens": 0, "wall_ms": int((time.monotonic() - started) * 1000)})
             try:
                 if summary_server is not None:  # load the small model now, unload it when idle
                     with summary_server.use() as url:
@@ -263,6 +294,7 @@ def main() -> None:
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
     parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
+    parser.add_argument("--summarizer-file", default=str(Path.home() / ".llama-ui-lab" / "summarizer.json"))
     parser.add_argument("--claude-consolidate", action="store_true", help="merge saved summaries in the background with `claude -p` (the summary text leaves this machine)")
     parser.add_argument("--workspace-file", default=str(Path.home() / ".llama-ui-lab" / "workspace.json"))
     parser.add_argument("--memory-dir", default=str(Path.home() / ".llama-ui-lab" / "memory"))
@@ -289,6 +321,7 @@ def main() -> None:
         Path(args.workspace_file),
         Path(args.episodes_dir),
         Consolidator(Path(args.episodes_dir)) if args.claude_consolidate else None,
+        Providers(Path(args.summarizer_file), Path(args.episodes_dir).parent / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     try:

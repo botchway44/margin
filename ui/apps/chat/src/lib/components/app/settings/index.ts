@@ -57,6 +57,7 @@ export { default as SettingsResetButton } from './SettingsResetButton.svelte';
  * Provides UI for importing and exporting chat conversations.
  */
 export { default as SettingsChatImportExportTab } from './SettingsChat/SettingsChatImportExportTab.svelte';
+export { default as SettingsChatSummariesTab } from './SettingsChat/SettingsChatSummariesTab.svelte';
 
 /**
  * **SettingsChatVoiceTab** - Voice section of the settings
