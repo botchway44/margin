@@ -115,3 +115,23 @@ describe('keeping earlier notes', () => {
 		expect(canAppendNotes('x'.repeat(3500 * 6))).toBe(false); // ~6,000 tokens: over the cap
 	});
 });
+
+describe('saved files are mentioned to the model', () => {
+	it('adds where the original text lives when a folder is set, and nothing when it is not', async () => {
+		const { setEpisodesDir } = await import('#lib/utils/index.ts');
+		const node = msg(MessageRole.USER, 300, { type: MessageType.COMPACTION, kept: 0, convId: 'conv-1' } as Partial<DatabaseMessage>);
+		const branch = [msg(MessageRole.SYSTEM, 0, { type: MessageType.ROOT }), ...pairs(2, 100), node, ...pairs(2, 100)];
+		const framed = () => sliceAtLastCompaction(branch).find((m) => m.type === MessageType.COMPACTION)!.content;
+
+		setEpisodesDir(null);
+		expect(framed()).not.toContain('saved word for word');
+
+		setEpisodesDir('/home/me/.llama-ui-lab/episodes');
+		expect(framed()).toContain('/home/me/.llama-ui-lab/episodes/conv-1/');
+		expect(framed()).toContain('grep_search');
+		// cutting an already cut list again does not add it twice
+		expect(sliceAtLastCompaction(sliceAtLastCompaction(branch)).find((m) => m.type === MessageType.COMPACTION)!.content).toBe(framed());
+
+		setEpisodesDir(null);
+	});
+});

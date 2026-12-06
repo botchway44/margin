@@ -1,7 +1,17 @@
 import { COMPACTION } from '#lib/constants/index.ts';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
+import { episodesDir } from './episodes-dir';
 import { tokenScale } from './token-scale';
+
+/** What the model is told about the saved files, appended to the summary it reads. */
+export function episodesHint(convId: string): string {
+	const dir = episodesDir();
+
+	if (!dir) return '';
+
+	return COMPACTION.EPISODES_HINT.replace('{dir}', `${dir}/${convId}`);
+}
 
 /** Whether a message belongs to the prefix every request keeps first. */
 function isPrefix(message: DatabaseMessage): boolean {
@@ -68,10 +78,11 @@ export function sliceAtLastCompaction(messages: DatabaseMessage[]): DatabaseMess
 				...compactionNode,
 				// a replacement function keeps the summary literal: a string would read
 				// $& or $$ in it as patterns
-				content: COMPACTION.CONTEXT_TEMPLATE.replace(
-					COMPACTION.SUMMARY_PLACEHOLDER,
-					() => compactionNode.content
-				)
+				content:
+					COMPACTION.CONTEXT_TEMPLATE.replace(
+						COMPACTION.SUMMARY_PLACEHOLDER,
+						() => compactionNode.content
+					) + episodesHint(compactionNode.convId)
 			};
 	const steps = before.filter((m) => !isPrefix(m) && m.type !== MessageType.COMPACTION);
 	const starts = stepStarts(steps);

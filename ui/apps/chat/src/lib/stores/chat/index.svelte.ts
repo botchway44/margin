@@ -30,6 +30,7 @@ import {
 	learningMemoryText,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
+import { saveEpisode } from '#lib/services/episodes.ts';
 import { SummaryError, summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
@@ -1926,6 +1927,42 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			writeNode(stored);
 			await DatabaseService.updateMessage(node.id, stored);
+
+			// Keep the original text of what was just summarized as files, so an exact detail the
+			// summary missed can still be found later. Not waited for: it must never block or fail.
+			const allNow = conversationsStore.activeMessages;
+			const at = allNow.findIndex((m) => m.id === node.id);
+			const episodeNumber =
+				allNow
+					.slice(0, at >= 0 ? at : allNow.length)
+					.filter((m) => m.type === MessageType.COMPACTION && m.content.trim()).length + 1;
+
+			void saveEpisode(
+				convId,
+				conversationsStore.activeConversation?.name ?? '',
+				episodeNumber,
+				toSummarize
+					.filter(
+						(m) =>
+							m.type !== MessageType.COMPACTION &&
+							m.type !== MessageType.ROOT &&
+							m.role !== MessageRole.SYSTEM
+					)
+					.map((m) => ({
+						role: m.role,
+						content: [
+							m.content,
+							...(m.extra ?? []).map((e) =>
+								'content' in e && typeof e.content === 'string'
+									? `[attached: ${'name' in e ? e.name : 'file'}]\n${e.content}`
+									: ''
+							)
+						]
+							.filter(Boolean)
+							.join('\n\n')
+					})),
+				summary
+			);
 
 			// Re-encoding the reduced prefix is part of the compaction
 			// itself: it rebuilds the server KV cache on the summary and

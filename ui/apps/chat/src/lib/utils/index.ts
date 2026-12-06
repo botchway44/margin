@@ -389,6 +389,7 @@ export { getToolArgNames, getToolDisplay, getToolUi } from './tool-ui';
 export { getChatCommands } from './chat-commands';
 export {
 	appendNotes,
+	episodesHint,
 	canAppendNotes,
 	canCompactMessages,
 	compactionCut,
@@ -406,6 +407,7 @@ export {
 	fitToContext
 } from './context-fit';
 
+export { episodesDir, setEpisodesDir } from './episodes-dir';
 export { observeRealTokens, resetTokenScale, tokenScale } from './token-scale';
 
 // Sandbox tool definition

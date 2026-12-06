@@ -5,6 +5,7 @@
  * identical from one request to the next: that keeps the start of the prompt the same, which is
  * what lets the model server reuse its cache. Changing the notes takes effect after a page reload.
  */
+import { setEpisodesDir } from '#lib/utils/episodes-dir.ts';
 import { STORE_URL } from './remote-db';
 
 let loaded: Promise<void> | null = null;
@@ -18,9 +19,10 @@ export function ensureLearningMemory(): Promise<void> {
 		fetch(`${STORE_URL}/api/memory`).then(async (response) => {
 			if (!response.ok) throw new Error(`chat store said ${response.status}`);
 
-			const body = (await response.json()) as { text?: string };
+			const body = (await response.json()) as { text?: string; episodesDir?: string | null };
 
 			text = typeof body.text === 'string' ? body.text : '';
+			setEpisodesDir(typeof body.episodesDir === 'string' ? body.episodesDir : null);
 		}),
 		// The folder the desktop app opened. A store without this endpoint just means no folder.
 		fetch(`${STORE_URL}/api/workspace`)

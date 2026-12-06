@@ -1,5 +1,6 @@
 """HTTP API for the UI. Listens on 127.0.0.1 only. Standard library only.
 
+    POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/memory                                the tutor notes (rules + progress) for the system message
@@ -24,6 +25,8 @@ from urllib.parse import parse_qs, urlparse
 
 from .db import Conflict, Store
 from .memory import load_memory
+from .consolidate import Consolidator, notes_for
+from .episodes import SAFE_ID, save_episode
 from .workspace import WorkspaceFile, describe
 from .ondemand import OnDemandServer
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
@@ -37,6 +40,8 @@ def make_server(
     summary_url: str | None = None,
     summary_server: OnDemandServer | None = None,
     workspace_file: Path | None = None,
+    episodes_dir: Path | None = None,
+    consolidator: Consolidator | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -71,7 +76,10 @@ def make_server(
                 return self._send(200, {"ok": True})
             if parts == ["api", "memory"]:
                 text, used = load_memory(memory_dir) if memory_dir else ("", [])
-                return self._send(200, {"text": text, "files": used})
+                return self._send(
+                    200,
+                    {"text": text, "files": used, "episodesDir": str(episodes_dir) if episodes_dir else None},
+                )
             if parts == ["api", "workspace"]:
                 folder = workspace.current() if workspace else None
                 return self._send(
@@ -82,6 +90,8 @@ def make_server(
                         "recent": workspace.recent() if workspace else [],
                     },
                 )
+            if parts == ["api", "episodes"]:
+                return self._episode_notes(url.query)
             if len(parts) == 2 and parts[0] == "api":
                 query = parse_qs(url.query)
                 try:
@@ -99,6 +109,10 @@ def make_server(
                 return self._summarize()
             if parts == ["api", "workspace"]:
                 return self._set_workspace()
+            if parts == ["api", "episodes"]:
+                return self._save_episode()
+            if parts == ["api", "episodes", "consolidate"]:
+                return self._consolidate()
             if len(parts) != 3 or parts[0] != "api":
                 return self._send(404, {"error": "not found"})
             # A web page on another site can send a "simple" POST without asking permission first.
@@ -131,6 +145,48 @@ def make_server(
                 self._send(409, {"error": f"id already exists: {error}"})
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
+
+        def _episode_notes(self, query_string: str) -> None:
+            query = parse_qs(query_string)
+            conv_id = query.get("convId", [""])[0]
+            try:
+                expect = int(query.get("expect", ["0"])[0])
+            except ValueError:
+                expect = 0
+            if episodes_dir is None or not SAFE_ID.match(conv_id):
+                return self._send(200, {"usable": False})
+            self._send(200, notes_for(episodes_dir / conv_id, expect))
+
+        def _consolidate(self) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if consolidator is None or episodes_dir is None:
+                return self._send(404, {"error": "consolidation is not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                conv_id = str(body["convId"])
+                if not SAFE_ID.match(conv_id):
+                    raise ValueError("bad conversation id")
+            except (ValueError, KeyError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+            self._send(202, {"started": consolidator.start(conv_id)})
+
+        def _save_episode(self) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if episodes_dir is None:
+                return self._send(404, {"error": "episodes are not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                messages = body["messages"]
+                if not isinstance(messages, list):
+                    raise ValueError("messages must be a list")
+                paths = save_episode(
+                    episodes_dir, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", ""))
+                )
+            except (ValueError, KeyError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+            self._send(200, paths)
 
         def _set_workspace(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -206,6 +262,8 @@ def main() -> None:
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
+    parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
+    parser.add_argument("--claude-consolidate", action="store_true", help="merge saved summaries in the background with `claude -p` (the summary text leaves this machine)")
     parser.add_argument("--workspace-file", default=str(Path.home() / ".llama-ui-lab" / "workspace.json"))
     parser.add_argument("--memory-dir", default=str(Path.home() / ".llama-ui-lab" / "memory"))
     parser.add_argument(
@@ -229,6 +287,8 @@ def main() -> None:
     server = make_server(
         Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
         Path(args.workspace_file),
+        Path(args.episodes_dir),
+        Consolidator(Path(args.episodes_dir)) if args.claude_consolidate else None,
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     try:

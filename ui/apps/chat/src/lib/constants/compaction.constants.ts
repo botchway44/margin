@@ -12,6 +12,9 @@ export const COMPACTION = {
 	// (one answer or one attached PDF can be thousands of tokens), so a compaction
 	// keeps as many of the last steps as fit in this many tokens, up to the step count.
 	DEFAULT_PRESERVED_TOKENS: 3000,
+	// Told to the model after the summary: where the original text of the summarized messages is.
+	EPISODES_HINT:
+		'\n\nThe original text of the earlier messages is saved word for word in files in {dir}/ (episode-01.transcript.md, episode-02.transcript.md, ...; the matching .summary.md files hold the summaries). If you need an exact detail the summary does not have, search those files with your file tools (grep_search, read_file) before you say you do not know.',
 	// Each compaction keeps the earlier notes word for word and adds a summary of only the new
 	// part, so details cannot fade by being summarized again. Past this many tokens of notes the
 	// whole thing is condensed again (lossy), so the notes never crowd out the chat.
