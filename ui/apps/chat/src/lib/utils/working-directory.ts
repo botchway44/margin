@@ -246,6 +246,20 @@ export function joinPath(base: string, rel: string): string {
 	return base.replace(TRAILING_SLASHES_REGEX, '') + PATH_SEPARATOR + rel;
 }
 
+/**
+ * Every folder whose last name is exactly `name` (any case), as absolute paths, each once. The browser's
+ * folder dialog tells the page only the folder's NAME, so a name shared by two folders is two answers:
+ * taking the first would silently pick the wrong one. The caller shows all of them.
+ */
+export function directoriesNamed(base: string, entries: GlobEntry[], name: string): string[] {
+	const wanted = name.toLowerCase();
+	const found = entries
+		.filter((entry) => lastPathSegment(entry.path).toLowerCase() === wanted)
+		.map((entry) => joinPath(base, entry.path));
+
+	return [...new Set(found)];
+}
+
 export function highlightMatch(text: string, query: string): { text: string; match: boolean }[] {
 	if (!query) return [{ match: false, text }];
 

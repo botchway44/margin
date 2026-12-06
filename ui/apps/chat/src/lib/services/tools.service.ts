@@ -9,7 +9,13 @@ import { API_TOOLS, HEADERS, HOME_TILDE, SEARCH } from '#lib/constants/index.ts'
 import { BuiltInTool, GlobSearchType, ToolResponseField } from '#lib/enums/index.ts';
 import type { GlobEntry, ServerToolInfo, ToolExecutionResult } from '#lib/types/index.ts';
 import { getJsonHeaders } from '#lib/utils/api-headers.ts';
-import { apiFetch, buildCaseInsensitiveGlob, joinPath, lastPathSegment } from '#lib/utils/index.ts';
+import {
+	apiFetch,
+	buildCaseInsensitiveGlob,
+	directoriesNamed,
+	joinPath,
+	lastPathSegment
+} from '#lib/utils/index.ts';
 import { serverUrl } from '#lib/utils/server-config.ts';
 import { parseSseJsonStream, type SseJsonEvent } from '#lib/utils/sse.ts';
 
@@ -89,13 +95,13 @@ export class ToolsService {
 
 	/**
 	 * Resolve a folder name picked in the browser (a native directory picker
-	 * exposes only the leaf name) to a server-side absolute path. Returns null
-	 * when the server cannot find it.
+	 * exposes only the leaf name) to a server-side absolute path. Returns every match
+	 * (several folders can share a name), none when the server cannot find it.
 	 */
-	static async resolveDirectoryPath(
+	static async resolveDirectoryPaths(
 		name: string,
 		homeBase: string | null = null
-	): Promise<string | null> {
+	): Promise<string[]> {
 		try {
 			const res = await ToolsService.executeToolRaw(BuiltInTool.SERVER_FILE_GLOB_SEARCH, {
 				include: buildCaseInsensitiveGlob(name),
@@ -106,13 +112,10 @@ export class ToolsService {
 			});
 			const base = typeof res.base === 'string' ? res.base : '';
 			const entries = Array.isArray(res.entries) ? (res.entries as GlobEntry[]) : [];
-			const match = entries.find(
-				(entry) => lastPathSegment(entry.path).toLowerCase() === name.toLowerCase()
-			);
 
-			return match ? joinPath(base, match.path) : null;
+			return directoriesNamed(base, entries, name);
 		} catch {
-			return null;
+			return [];
 		}
 	}
 

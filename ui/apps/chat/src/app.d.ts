@@ -131,6 +131,9 @@ declare global {
 	interface Window {
 		idxCodeBlock?: number;
 
+		// Only in the desktop app (desktop/preload.js)
+		desktop?: { pickFolder?: () => Promise<string | null> };
+
 		// File System Access API - not in the DOM lib and unavailable in some browsers
 		showDirectoryPicker?: (options?: {
 			id?: string;

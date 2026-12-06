@@ -4,5 +4,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktop', {
 	isDesktop: true,
 	openFolder: () => ipcRenderer.invoke('desktop:open-folder'),
+	pickFolder: () => ipcRenderer.invoke('desktop:pick-folder'),
 	workspace: () => ipcRenderer.invoke('desktop:workspace')
 });

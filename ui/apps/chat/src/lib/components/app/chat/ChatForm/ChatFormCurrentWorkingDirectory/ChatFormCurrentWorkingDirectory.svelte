@@ -73,7 +73,8 @@
 	// File System Access API is opt-in (Chrome / Edge / Opera): the popover
 	// exposes a "Browse" button only when available.
 	const pickerSupported =
-		typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
+		typeof window !== 'undefined' &&
+		(typeof window.showDirectoryPicker === 'function' || typeof window.desktop?.pickFolder === 'function');
 
 	// When the server does not serve file_glob_search or the user disabled
 	// it, the picker still opens for manual entry but explains why search is
@@ -213,22 +214,44 @@
 		onChange?.(trimmed);
 	}
 
-	// The browser picker exposes only the leaf name, so the folder is resolved
-	// to a server-side path first. A folder the server cannot locate keeps the
-	// previous cwd and fails visibly instead of committing a bare leaf name.
+	// The desktop app has a real folder dialog: it returns the exact path that was clicked, nothing is guessed.
+	// The browser's picker exposes only the leaf name, so the folder is looked up by name. Several folders can
+	// share a name: then all of them are listed to choose from (never the first one silently), and none found
+	// keeps the previous cwd and fails visibly instead of committing a bare leaf name.
 	async function browseNative() {
-		if (disabled || !window.showDirectoryPicker) return;
+		if (disabled) return;
+
+		const pickNative = window.desktop?.pickFolder;
+
+		if (pickNative) {
+			try {
+				const chosen = await pickNative();
+
+				if (chosen) {
+					setDirectory(chosen);
+					closePicker();
+				}
+			} catch (err) {
+				console.error('[ChatFormCurrentWorkingDirectory] desktop folder dialog failed:', err);
+			}
+
+			return;
+		}
+
+		if (!window.showDirectoryPicker) return;
 
 		try {
 			const handle = await window.showDirectoryPicker();
-			const path = await ToolsService.resolveDirectoryPath(handle.name, homeBase);
+			const paths = await ToolsService.resolveDirectoryPaths(handle.name, homeBase);
 
-			if (path) {
-				setDirectory(path);
+			if (paths.length === 1) {
+				setDirectory(paths[0]);
 				closePicker();
+			} else if (paths.length > 1) {
+				searchError = `Several folders are named "${handle.name}". Pick the one you chose:`;
+				queryResults = paths;
+				nav.reset(-1);
 			} else {
-				// keep the previous cwd and fail visibly instead of committing a
-				// bare leaf name that would resolve against the server cwd
 				searchError = `Could not resolve "${handle.name}" to a server path`;
 			}
 		} catch (err) {

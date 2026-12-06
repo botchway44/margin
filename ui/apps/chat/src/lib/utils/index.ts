@@ -253,6 +253,7 @@ export {
 	rankEntries,
 	isHiddenPath,
 	joinPath,
+	directoriesNamed,
 	highlightMatch,
 	type PathQuery
 } from './working-directory';

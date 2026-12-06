@@ -228,7 +228,20 @@ async function createWindow() {
 	}
 }
 
+// The folder picker of the chat's "working directory" box: returns the real path of the folder the person
+// clicked (the browser's own dialog tells the page only the folder's name), and changes nothing else.
+async function pickFolder() {
+	const result = await dialog.showOpenDialog(win ?? undefined, {
+		title: 'Choose the working folder for this chat',
+		properties: ['openDirectory', 'createDirectory'],
+		defaultPath: workspace || os.homedir()
+	});
+
+	return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
+}
+
 ipcMain.handle('desktop:open-folder', () => chooseFolder());
+ipcMain.handle('desktop:pick-folder', () => pickFolder());
 ipcMain.handle('desktop:workspace', () => workspace);
 
 const single = app.requestSingleInstanceLock();
