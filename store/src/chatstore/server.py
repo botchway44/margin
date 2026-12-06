@@ -34,7 +34,7 @@ from .providers import PROVIDERS, ProviderError, Providers
 from .sandbox import Sandbox, SandboxError
 from .workspace import WorkspaceFile, describe
 from .worknotes import ensure as ensure_notes, folder_dir, snapshot
-from .ondemand import OnDemandServer
+from .ondemand import OnDemandServer, exit_on_signals
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
 
@@ -402,6 +402,7 @@ def main() -> None:
             args.summary_model,
             args.summary_idle,
             log_path=Path(args.db).parent / "summary-model.log",
+            pid_path=Path(args.db).parent / "summary-model.pid",
         )
         if args.summary_model
         else None
@@ -432,6 +433,7 @@ def main() -> None:
         Path(args.chats_dir),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
+    exit_on_signals()  # `kill` and a closed Terminal run the cleanup below
     try:
         server.serve_forever()
     finally:

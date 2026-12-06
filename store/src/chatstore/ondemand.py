@@ -11,6 +11,8 @@ shares one process between overlapping requests, and stops it `idle_seconds` aft
 from __future__ import annotations
 
 import contextlib
+import os
+import signal
 import socket
 import subprocess
 import threading
@@ -28,6 +30,49 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
+def exit_on_signals() -> None:
+    """Make `kill` (SIGTERM) and a closed Terminal (SIGHUP) end the program the normal way, so `finally`
+    blocks run. Python's default is to die at once, which skipped the cleanup and left the summary model
+    running with nobody to stop it (two of them sat in memory for hours)."""
+
+    def leave(signum: int, frame: object) -> None:
+        raise SystemExit(0)
+
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), leave)
+
+
+def sweep_orphan(pid_path: Path, binary: str) -> int | None:
+    """Stop a summary model that an earlier store left behind (it was killed without cleaning up).
+    Only a process that is still named like the server and has no parent any more (its store is gone) is touched.
+    Returns the pid that was stopped."""
+    try:
+        pid = int(pid_path.read_text().strip())
+    except (OSError, ValueError):
+        return None
+    pid_path.unlink(missing_ok=True)
+    try:
+        info = subprocess.run(["ps", "-o", "ppid=,args=", "-p", str(pid)], capture_output=True, text=True, check=False).stdout.strip()
+    except OSError:
+        return None
+    if not info:
+        return None
+    parent, _, args = info.partition(" ")
+    if parent.strip() != "1" or os.path.basename(binary) not in args:
+        return None
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.kill(pid, sig)
+        except ProcessLookupError:
+            break
+        for _ in range(30):
+            time.sleep(0.1)
+            if subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode != 0:
+                return pid
+    return pid
+
+
 class OnDemandServer:
     def __init__(
         self,
@@ -36,6 +81,7 @@ class OnDemandServer:
         idle_seconds: float = 120,
         start_timeout: float = 180,
         log_path: Path | None = None,
+        pid_path: Path | None = None,
         # The small model's window. providers.py limits one summary request to 24,000 tokens, about 75% of it:
         # change both together.
         extra_args: tuple[str, ...] = ("-c", "32768", "-np", "1", "-ngl", "99", "-fa", "on", "--jinja"),
@@ -43,6 +89,9 @@ class OnDemandServer:
         self.binary, self.model = binary, model
         self.idle_seconds, self.start_timeout = idle_seconds, start_timeout
         self.log_path = log_path
+        self.pid_path = pid_path
+        if pid_path is not None:
+            sweep_orphan(pid_path, binary)  # a model left behind by a store that was killed
         self.extra_args = extra_args
         self._lock = threading.Lock()
         self._process: subprocess.Popen[bytes] | None = None
@@ -69,6 +118,9 @@ class OnDemandServer:
         except OSError as error:
             raise SummaryUnavailable(f"could not start the summary model: {error}") from error
         self.starts += 1
+        if self.pid_path is not None:
+            self.pid_path.parent.mkdir(parents=True, exist_ok=True)
+            self.pid_path.write_text(str(self._process.pid))
         deadline = time.monotonic() + self.start_timeout
         while time.monotonic() < deadline:
             if self._process.poll() is not None:
@@ -86,6 +138,8 @@ class OnDemandServer:
 
     def _stop_process(self) -> None:
         process, self._process = self._process, None
+        if self.pid_path is not None:
+            self.pid_path.unlink(missing_ok=True)
         if process is None or process.poll() is not None:
             return
         process.terminate()

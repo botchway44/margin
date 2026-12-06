@@ -150,3 +150,89 @@ def test_the_summary_endpoint_loads_the_model_for_the_request_and_unloads_it_aft
     finally:
         store_server.shutdown()
         server_model.close()
+
+
+HELPER = '''
+import sys, os, time
+sys.path.insert(0, {src!r})
+from pathlib import Path
+from chatstore.ondemand import OnDemandServer, exit_on_signals
+od = OnDemandServer({binary!r}, {model!r}, idle_seconds=999, pid_path=Path({pid!r}))
+{signals}
+try:
+    with od.use():
+        print(od._process.pid, flush=True)
+        {after}
+finally:
+    od.close()
+'''
+
+
+def alive(pid: int) -> bool:
+    import subprocess
+    return subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
+
+
+def run_helper(tmp_path: Path, fake, signals: str, after: str):
+    import subprocess
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    code = HELPER.format(src=src, binary=fake[0], model=fake[1], pid=str(tmp_path / "pid"), signals=signals, after=after)
+    proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    return proc, int(proc.stdout.readline())
+
+
+def test_sigterm_stops_the_summary_model_too(tmp_path: Path, fake):
+    import os, signal as sig
+    proc, child = run_helper(tmp_path, fake, "exit_on_signals()", "time.sleep(60)")
+    assert alive(child)
+    os.kill(proc.pid, sig.SIGTERM)
+    proc.wait(timeout=20)
+    for _ in range(30):
+        if not alive(child):
+            break
+        time.sleep(0.2)
+    assert not alive(child), "the summary model was left running after the store was told to stop"
+    assert not (tmp_path / "pid").exists()
+
+
+def test_without_the_handler_sigterm_leaves_it_behind_which_is_what_used_to_happen(tmp_path: Path, fake):
+    import os, signal as sig
+    proc, child = run_helper(tmp_path, fake, "", "time.sleep(60)")
+    try:
+        os.kill(proc.pid, sig.SIGTERM)
+        proc.wait(timeout=20)
+        time.sleep(0.5)
+        assert alive(child)  # the control: this is the leak
+    finally:
+        os.kill(child, sig.SIGKILL)
+
+
+def test_a_model_left_behind_by_a_killed_store_is_stopped_when_the_next_store_starts(tmp_path: Path, fake):
+    import os, signal as sig
+    proc, child = run_helper(tmp_path, fake, "", "time.sleep(60)")
+    os.kill(proc.pid, sig.SIGKILL)  # a crash: nothing runs, the child is orphaned
+    proc.wait(timeout=20)
+    time.sleep(0.5)
+    assert alive(child) and (tmp_path / "pid").read_text().strip() == str(child)
+    OnDemandServer(fake[0], fake[1], pid_path=tmp_path / "pid")  # the next store starting
+    for _ in range(30):
+        if not alive(child):
+            break
+        time.sleep(0.2)
+    assert not alive(child)
+    assert not (tmp_path / "pid").exists()
+
+
+def test_the_sweep_never_touches_a_process_that_is_not_an_orphan_or_not_the_server(tmp_path: Path, fake):
+    import subprocess
+    from chatstore.ondemand import sweep_orphan
+    sleeper = subprocess.Popen(["sleep", "30"])  # alive, but its parent (this test) is not init, and it is not the server
+    try:
+        (tmp_path / "pid").write_text(str(sleeper.pid))
+        assert sweep_orphan(tmp_path / "pid", fake[0]) is None
+        assert alive(sleeper.pid)
+        (tmp_path / "pid").write_text("not a number")
+        assert sweep_orphan(tmp_path / "pid", fake[0]) is None
+        assert sweep_orphan(tmp_path / "missing", fake[0]) is None
+    finally:
+        sleeper.kill()
