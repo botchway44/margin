@@ -43,7 +43,10 @@ class Store:
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
-        self._lock = threading.Lock()  # one writer at a time; the UI is single-user
+        # One connection is shared by every request thread, and SQLite does not allow two
+        # statements on it at once: reads take this lock too, or an overlapping read and write
+        # fails with 'bad parameter or other API misuse'.
+        self._lock = threading.Lock()
 
     def _check(self, table: str, field: str | None = None) -> None:
         if table not in TABLES:
@@ -63,7 +66,8 @@ class Store:
         sql = "SELECT data FROM docs WHERE tbl = ?"
         if order:
             sql += f" ORDER BY json_extract(data, '$.{order}') {'DESC' if descending else 'ASC'}"
-        return [json.loads(r[0]) for r in self._db.execute(sql, (table,))]
+        with self._lock:
+            return [json.loads(r[0]) for r in self._db.execute(sql, (table,))]
 
     def get_many(self, table: str, ids: Iterable[str]) -> list[dict | None]:
         self._check(table)
@@ -72,9 +76,11 @@ class Store:
         for start in range(0, len(ids), 500):  # SQLite has a limit on bound parameters
             chunk = ids[start : start + 500]
             marks = ",".join("?" * len(chunk))
-            for row in self._db.execute(
-                f"SELECT id, data FROM docs WHERE tbl = ? AND id IN ({marks})", (table, *chunk)
-            ):
+            with self._lock:
+                rows = self._db.execute(
+                    f"SELECT id, data FROM docs WHERE tbl = ? AND id IN ({marks})", (table, *chunk)
+                ).fetchall()
+            for row in rows:
                 found[row[0]] = json.loads(row[1])
         return [found.get(i) for i in ids]
 
@@ -131,7 +137,8 @@ class Store:
         if sort:
             self._check(table, sort)
             sql += f" ORDER BY json_extract(data, '$.{sort}')"
-        return [json.loads(r[0]) for r in self._db.execute(sql, (table, *params))]
+        with self._lock:
+            return [json.loads(r[0]) for r in self._db.execute(sql, (table, *params))]
 
     def delete_where(self, table: str, field: str, op: str, value: object) -> int:
         where, params = self._where(table, field, op, value)

@@ -102,3 +102,44 @@ def test_http_round_trip_conflict_and_cors():
         assert other["Access-Control-Allow-Origin"] is None
     finally:
         server.shutdown()
+
+
+def test_reads_and_writes_at_the_same_time_do_not_break_the_store():
+    """The server answers each request on its own thread. A UI window plus a test script polling
+    gave 'bad parameter or other API misuse' because reads shared the connection without the lock."""
+    import threading
+
+    from chatstore.db import Store
+
+    store = Store(":memory:")
+    ids = [f"m{i}" for i in range(300)]
+    store.put("messages", [{"id": i, "convId": "c", "timestamp": n} for n, i in enumerate(ids)])
+    errors: list[BaseException] = []
+    stop = threading.Event()
+
+    def guarded(fn):
+        def run():
+            try:
+                while not stop.is_set():
+                    fn()
+            except BaseException as error:  # noqa: BLE001
+                errors.append(error)
+                stop.set()
+
+        return run
+
+    workers = [
+        guarded(lambda: store.all("messages")),
+        guarded(lambda: store.get_many("messages", ids)),
+        guarded(lambda: store.query("messages", "convId", "eq", "c", "timestamp")),
+        guarded(lambda: store.put("messages", [{"id": "w", "convId": "c", "timestamp": 1}])),
+        guarded(lambda: store.delete_where("messages", "id", "eq", "nothing")),
+    ]
+    threads = [threading.Thread(target=w) for w in workers * 2]
+    for t in threads:
+        t.start()
+    threading.Event().wait(3)
+    stop.set()
+    for t in threads:
+        t.join()
+    assert errors == []
