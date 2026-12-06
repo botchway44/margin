@@ -142,16 +142,24 @@ def test_over_http_enabled_and_disabled(tmp_path: Path):
         with pytest.raises(urllib.error.HTTPError) as e:
             _http(off, "POST", "/api/episodes/consolidate", {"convId": CONV})
         assert e.value.code == 404  # off by default: nothing leaves the machine
-        assert _http(on, "POST", "/api/episodes/consolidate", {"convId": CONV})[0] == 202
+        # nothing is sent to Claude unless the request says the person agreed
+        for refused in ({"convId": CONV}, {"convId": CONV, "allowExternal": "yes"}, {"convId": CONV, "allowExternal": False}):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                _http(on, "POST", "/api/episodes/consolidate", refused)
+            assert e.value.code == 403
+        assert not (base / CONV / "consolidated.md").exists()
+        assert _http(on, "POST", "/api/episodes/consolidate", {"convId": CONV, "allowExternal": True})[0] == 202
         for _ in range(50):
             if (base / CONV / "consolidated.md").exists():
                 break
             time.sleep(0.1)
         status, body = _http(on, "GET", f"/api/episodes?convId={CONV}&expect=2")
         assert body["usable"] and body["covers"] == 2 and "MERGED NOTES" in body["consolidated"]
+        assert _http(on, "GET", f"/api/episodes/consolidate?convId={CONV}")[1]["error"] is None
+        assert _http(off, "GET", f"/api/episodes/consolidate?convId={CONV}")[1]["available"] is False
         assert _http(on, "GET", "/api/episodes?convId=../x&expect=2")[1] == {"usable": False}
         with pytest.raises(urllib.error.HTTPError) as e:
-            _http(on, "POST", "/api/episodes/consolidate", {"convId": "../x"})
+            _http(on, "POST", "/api/episodes/consolidate", {"convId": "../x", "allowExternal": True})
         assert e.value.code == 400
         with pytest.raises(urllib.error.HTTPError) as e:
             _http(on, "POST", "/api/episodes/consolidate", {"convId": CONV}, content_type="text/plain")

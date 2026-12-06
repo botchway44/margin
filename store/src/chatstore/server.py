@@ -20,6 +20,7 @@ import argparse
 import json
 import time
 import os
+import shutil
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -106,6 +107,8 @@ def make_server(
                 )
             if parts == ["api", "episodes"]:
                 return self._episode_notes(url.query)
+            if parts == ["api", "episodes", "consolidate"]:
+                return self._merge_status(url.query)
             if parts == ["api", "sandbox"]:
                 if sandbox is None:
                     return self._send(404, {"error": "the sandbox is not enabled"})
@@ -275,6 +278,19 @@ def make_server(
                 return self._send(200, {"usable": False})
             self._send(200, notes_for(episodes_dir / conv_id, expect))
 
+        def _merge_status(self, query_string: str) -> None:
+            conv_id = parse_qs(query_string).get("convId", [""])[0]
+            if consolidator is None or not SAFE_ID.match(conv_id):
+                return self._send(200, {"available": False, "running": False, "error": None})
+            self._send(
+                200,
+                {
+                    "available": shutil.which("claude") is not None,
+                    "running": consolidator.running(conv_id),
+                    "error": consolidator.last_error.get(conv_id),
+                },
+            )
+
         def _consolidate(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
@@ -287,6 +303,11 @@ def make_server(
                     raise ValueError("bad conversation id")
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
+            # The summary text leaves this machine: only when the request says the person agreed.
+            if body.get("allowExternal") is not True:
+                return self._send(403, {"error": "this sends your chat text to Claude: the request must say allowExternal"})
+            if shutil.which("claude") is None and consolidator.command is None:
+                return self._send(404, {"error": "the claude command is not installed"})
             self._send(202, {"started": consolidator.start(conv_id)})
 
         def _save_episode(self) -> None:
@@ -402,7 +423,6 @@ def main() -> None:
     parser.add_argument("--notes-dir", default=str(Path.home() / ".llama-ui-lab" / "workspaces"))
     parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
     parser.add_argument("--summarizer-file", default=str(Path.home() / ".llama-ui-lab" / "summarizer.json"))
-    parser.add_argument("--claude-consolidate", action="store_true", help="merge saved summaries in the background with `claude -p` (the summary text leaves this machine)")
     parser.add_argument("--workspace-file", default=str(Path.home() / ".llama-ui-lab" / "workspace.json"))
     parser.add_argument("--memory-dir", default=str(Path.home() / ".llama-ui-lab" / "memory"))
     parser.add_argument(
@@ -442,7 +462,7 @@ def main() -> None:
         Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
         Path(args.workspace_file),
         Path(args.episodes_dir),
-        Consolidator(Path(args.episodes_dir)) if args.claude_consolidate else None,
+        Consolidator(Path(args.episodes_dir)),
         Providers(Path(args.summarizer_file), Path(args.episodes_dir).parent / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
         Path(args.notes_dir),
         Path(args.log_dir),

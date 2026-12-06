@@ -1,3 +1,4 @@
+import { FakeChatStore } from './fake-chat-store';
 import { MODEL_NAME, modelServerProps, seedStores } from '../form/fixtures';
 import { MessageRole, MessageType, ServerRole } from '#lib/enums/index.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
@@ -124,9 +125,13 @@ export function installFakeServer(options: FakeServerOptions = {}): () => void {
 	const { chunkDelayMs = 30, errorMessage = 'Internal server error', reply = REPLY_TEXT } = options;
 	const status = options.status ?? 200;
 	const realFetch = window.fetch;
+	const store = new FakeChatStore();
 
 	window.fetch = async (input, init) => {
 		const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+
+		const stored = store.handle(url, init);
+		if (stored) return stored;
 
 		if (url.includes('/v1/chat/completions') && !url.includes('/control')) {
 			if (status !== 200) return json({ error: { code: status, message: errorMessage } }, status);

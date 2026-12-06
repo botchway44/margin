@@ -16,6 +16,7 @@ export const SETTINGS_KEYS = {
 	COMPACTION_USE_SUMMARY_MODEL: 'compactionUseSummaryModel',
 	COMPACTION_PRESERVED_TOKENS: 'compactionPreservedTokens',
 	COMPACTION_AUTO: 'compactionAuto',
+	COMPACTION_MERGE_WITH_CLAUDE: 'compactionMergeWithClaude',
 	CONFINE_TO_FOLDER: 'confineToFolder',
 	TOOL_APPROVAL: 'toolApproval',
 	SANDBOX_MACHINE: 'sandboxMachine',

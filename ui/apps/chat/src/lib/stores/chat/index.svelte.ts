@@ -32,6 +32,7 @@ import {
 	workspaceText
 } from '#lib/services/learning-memory.ts';
 import { saveEpisode } from '#lib/services/episodes.ts';
+import { mergedEarlierNotes, requestMerge } from '#lib/services/episode-merge.ts';
 import { logEvent } from '#lib/services/runlog.ts';
 import {
 	addFact,
@@ -1917,7 +1918,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		// Earlier notes still have room: keep them word for word and summarize only what came
 		// after them, from the original messages. Summarizing a summary is what loses details.
-		const earlier = this.earlierNotes(node);
+		const earlier = await this.startingNotes(convId, node);
 		const append = canAppendNotes(earlier);
 		const toSummarize = append
 			? source.slice(0, cut).filter((m) => m.type !== MessageType.COMPACTION)
@@ -2056,12 +2057,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			// Keep the original text of what was just summarized as files, so an exact detail the
 			// summary missed can still be found later. Not waited for: it must never block or fail.
-			const allNow = conversationsStore.activeMessages;
-			const at = allNow.findIndex((m) => m.id === node.id);
-			const episodeNumber =
-				allNow
-					.slice(0, at >= 0 ? at : allNow.length)
-					.filter((m) => m.type === MessageType.COMPACTION && m.content.trim()).length + 1;
+			const episodeNumber = this.episodesBefore(node) + 1;
 
 			void saveEpisode(
 				convId,
@@ -2088,7 +2084,16 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 							.join('\n\n')
 					})),
 				summary
-			).then(() => refreshWorkspace());
+			).then(async () => {
+				await refreshWorkspace();
+
+				// One episode has nothing to merge with.
+				if (episodeNumber >= 2 && settingsStore.config.compactionMergeWithClaude === true) {
+					const started = await requestMerge(convId);
+
+					logEvent('compaction.merge_requested', convId, { episodeNumber, started });
+				}
+			});
 
 			// Re-encoding the reduced prefix is part of the compaction
 			// itself: it rebuilds the server KV cache on the summary and
@@ -2128,6 +2133,35 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			// turns from flashing their own indicator for a tick.
 			this.activity.endCompacting(convId);
 		}
+	}
+
+	/**
+	 * The notes the next compaction starts from. Claude's merge of the saved summaries, when it is
+	 * on and one exists, is cleaner than the notes grown by appending, so it is used instead, but
+	 * only if it still leaves room to append.
+	 */
+	private async startingNotes(convId: string, node: DatabaseMessage): Promise<string | null> {
+		const own = this.earlierNotes(node);
+
+		if (!own || settingsStore.config.compactionMergeWithClaude !== true) return own;
+
+		const merged = await mergedEarlierNotes(convId, this.episodesBefore(node));
+
+		if (!merged || !canAppendNotes(merged)) return own;
+
+		logEvent('compaction.merged_notes', convId, { chars: merged.length });
+
+		return merged;
+	}
+
+	/** How many compactions with notes come before `node` in this branch: the episodes already saved. */
+	private episodesBefore(node: DatabaseMessage): number {
+		const all = conversationsStore.activeMessages;
+		const at = all.findIndex((m) => m.id === node.id);
+
+		return all
+			.slice(0, at >= 0 ? at : all.length)
+			.filter((m) => m.type === MessageType.COMPACTION && m.content.trim()).length;
 	}
 
 	/** The notes of the compaction before `node` in this branch, as written, or null. */

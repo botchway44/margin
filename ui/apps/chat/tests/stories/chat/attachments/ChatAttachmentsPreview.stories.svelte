@@ -120,8 +120,10 @@
 	asChild
 	name="PdfConversionError"
 	play={async ({ canvas }) => {
+		// the first PDF of a run loads pdf.js and its worker: under a loaded machine (the whole suite at
+		// once) that alone takes longer than 5 s. The checks after it are unchanged.
 		await waitFor(() => expect(canvas.getByText('Failed to load PDF images')).toBeInTheDocument(), {
-			timeout: 5000
+			timeout: 20000
 		});
 
 		// a retry loop would flip back to the loading state

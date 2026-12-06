@@ -231,6 +231,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
+				defaultValue: false,
+				help: 'After each compaction, Claude (your own Claude login, through `claude -p`, no tools) merges all the saved summaries and original messages of this chat into one clean set of notes, in the background. The next compaction starts from those notes. Needs the `claude` command. The text of your chats is sent to Claude when this runs: ticking this box allows it.',
+				key: SETTINGS_KEYS.COMPACTION_MERGE_WITH_CLAUDE,
+				label: 'Merge the saved summaries with Claude (sends chat text to Claude)',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
 				defaultValue: true,
 				help: 'Compact the conversation by itself, before sending a message, when it would fill about 70% of the context window. Also drops old tool output from a request that would still not fit.',
 				key: SETTINGS_KEYS.COMPACTION_AUTO,

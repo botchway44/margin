@@ -8,7 +8,13 @@
  * Repaired in the request only, never in the stored chat:
  *   - an empty assistant message at the end (no text, no tool calls) is dropped;
  *   - two assistant messages with text at the end become one (their texts joined).
- * An assistant message that carries tool calls is never merged or dropped: its results must follow it.
+ * The server also refuses a request whose LAST message is an assistant message with tool calls ("Cannot
+ * continue an assistant message that contains tool calls"): it takes a trailing assistant message as
+ * text to continue, and tool calls cannot be continued. That is a run that stopped right after the model
+ * asked for a tool (a denied or never-run call, a stop, a loop guard), and the warm-up that follows
+ * every turn hit it. The call has no result to wait for, so it is dropped from the request.
+ *   - a last assistant message with tool calls (no results after it) is dropped.
+ * An assistant message with tool calls that has its results after it is never merged or dropped.
  */
 import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
@@ -19,6 +25,10 @@ function isEmptyAssistant(m: ApiChatMessageData): boolean {
 	return m.role === MessageRole.ASSISTANT && !text && !m.tool_calls?.length && !m.reasoning_content?.trim();
 }
 
+function isUnansweredToolCall(m: ApiChatMessageData): boolean {
+	return m.role === MessageRole.ASSISTANT && Boolean(m.tool_calls?.length);
+}
+
 function plainAssistant(m: ApiChatMessageData | undefined): m is ApiChatMessageData {
 	return m?.role === MessageRole.ASSISTANT && !m.tool_calls?.length && typeof m.content === 'string';
 }
@@ -27,7 +37,7 @@ export function repairTrailingAssistants(messages: ApiChatMessageData[]): ApiCha
 	const out = [...messages];
 	let changed = false;
 
-	while (out.length > 1 && isEmptyAssistant(out[out.length - 1])) {
+	while (out.length > 1 && (isEmptyAssistant(out[out.length - 1]) || isUnansweredToolCall(out[out.length - 1]))) {
 		out.pop();
 		changed = true;
 	}
