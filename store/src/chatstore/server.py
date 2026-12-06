@@ -28,6 +28,7 @@ from .db import Conflict, Store
 from .memory import load_memory
 from .consolidate import Consolidator, notes_for
 from .episodes import SAFE_ID, save_episode
+from . import runlog
 from .providers import PROVIDERS, ProviderError, Providers
 from .workspace import WorkspaceFile, describe
 from .worknotes import ensure as ensure_notes, folder_dir, snapshot
@@ -47,6 +48,7 @@ def make_server(
     consolidator: Consolidator | None = None,
     providers: Providers | None = None,
     notes_dir: Path | None = None,
+    log_dir: Path | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -99,6 +101,15 @@ def make_server(
                 )
             if parts == ["api", "episodes"]:
                 return self._episode_notes(url.query)
+            if parts == ["api", "log"]:
+                if log_dir is None:
+                    return self._send(404, {"error": "not enabled"})
+                query = parse_qs(url.query)
+                try:
+                    count = max(1, min(500, int(query.get("tail", ["100"])[0])))
+                except ValueError:
+                    count = 100
+                return self._send(200, runlog.tail(log_dir, count, query.get("kind", [None])[0], query.get("conv", [None])[0]))
             if parts == ["api", "summarizer"]:
                 if providers is None:
                     return self._send(404, {"error": "not enabled"})
@@ -126,6 +137,8 @@ def make_server(
                 return self._consolidate()
             if parts == ["api", "summarizer"]:
                 return self._choose_summarizer()
+            if parts == ["api", "log"]:
+                return self._log_event()
             if len(parts) != 3 or parts[0] != "api":
                 return self._send(404, {"error": "not found"})
             # A web page on another site can send a "simple" POST without asking permission first.
@@ -158,6 +171,18 @@ def make_server(
                 self._send(409, {"error": f"id already exists: {error}"})
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
+
+        def _log_event(self) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if log_dir is None:
+                return self._send(404, {"error": "not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                event = runlog.append(log_dir, body["kind"], body.get("convId"), body.get("data"))
+            except (ValueError, KeyError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+            self._send(200, {"ok": True, "t": event["t"]})
 
         def _choose_summarizer(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -303,6 +328,7 @@ def main() -> None:
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
+    parser.add_argument("--log-dir", default=str(Path.home() / ".llama-ui-lab" / "logs"))
     parser.add_argument("--notes-dir", default=str(Path.home() / ".llama-ui-lab" / "workspaces"))
     parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
     parser.add_argument("--summarizer-file", default=str(Path.home() / ".llama-ui-lab" / "summarizer.json"))
@@ -334,6 +360,7 @@ def main() -> None:
         Consolidator(Path(args.episodes_dir)) if args.claude_consolidate else None,
         Providers(Path(args.summarizer_file), Path(args.episodes_dir).parent / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
         Path(args.notes_dir),
+        Path(args.log_dir),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     try:

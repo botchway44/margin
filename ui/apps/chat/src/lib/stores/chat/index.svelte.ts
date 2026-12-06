@@ -32,6 +32,7 @@ import {
 	workspaceText
 } from '#lib/services/learning-memory.ts';
 import { saveEpisode } from '#lib/services/episodes.ts';
+import { logEvent } from '#lib/services/runlog.ts';
 import { getSummarizer } from '#lib/services/summarizer.ts';
 import { SummaryError, summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
@@ -929,6 +930,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		// Nearly full: compact first, so this message starts from a summary instead of failing with
 		// "request exceeds the available context size".
 		if (activeConv && (await this.shouldAutoCompact(content, extras))) {
+			logEvent('compaction.auto', activeConv.id, {
+				estimatedTokens: this.estimateBranchTokens(),
+				window: serverStore.contextSize
+			});
 			await this.compactConversation();
 		}
 
@@ -1833,6 +1838,14 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			? source.slice(0, cut).filter((m) => m.type !== MessageType.COMPACTION)
 			: source.slice(0, cut);
 
+		const compactionStartedAt = Date.now();
+
+		logEvent('compaction.start', convId, {
+			appendedToEarlierNotes: append,
+			estimatedTokens: this.estimateBranchTokens(),
+			messagesSummarized: toSummarize.length
+		});
+
 		try {
 			// The request is the one the chat sends, its options, tools and
 			// message shaping, cut before the preserved steps: the server
@@ -1949,6 +1962,12 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			writeNode(stored);
 			await DatabaseService.updateMessage(node.id, stored);
+			logEvent('compaction.ok', convId, {
+				appended: append,
+				ms: Date.now() - compactionStartedAt,
+				summaryChars: summary.length,
+				writer: summaryModel
+			});
 
 			// Keep the original text of what was just summarized as files, so an exact detail the
 			// summary missed can still be found later. Not waited for: it must never block or fail.
@@ -1999,6 +2018,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				void ChatService.cancelServerStream(compactionStreamId, effectiveModel);
 			} else {
 				console.error('Failed to compact conversation:', error);
+				logEvent('compaction.failed', convId, {
+					error: error instanceof Error ? error.message : String(error)
+				});
 
 				// Too big for the window: learn the real size, so trying again cuts it down enough.
 				const info = (error as Error & { contextInfo?: { n_prompt_tokens: number } }).contextInfo;
@@ -2044,6 +2066,37 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/**
+	 * The size the context has after a compaction, when the real one could not be read (the model was
+	 * busy, so the branch was not re-encoded): an estimate from the same rough sizes the compaction uses.
+	 * Without it the gauge keeps showing the size from before the compaction, as if nothing was freed.
+	 * The real number replaces it at the next turn.
+	 */
+	private async stampEstimatedSize(
+		convId: string,
+		nodeId: string,
+		summaryTimings?: ChatMessageCompactionTimings
+	): Promise<void> {
+		if (conversationsStore.activeConversation?.id !== convId) return;
+
+		const estimate = this.estimateBranchTokens();
+		const stamped = {
+			cache_n: 0,
+			predicted_n: 0,
+			prompt_n: estimate,
+			...(summaryTimings ? { compaction: summaryTimings } : {})
+		} as ChatMessageTimings;
+
+		await DatabaseService.updateMessage(nodeId, { timings: stamped });
+
+		const idx = conversationsStore.findMessageIndex(nodeId);
+
+		if (idx >= 0) conversationsStore.updateMessageAtIndex(idx, { timings: stamped });
+
+		this.processing.setState(convId, null);
+		logEvent('compaction.size_estimated', convId, { estimatedTokens: estimate });
+	}
+
+	/**
 	 * Pre-encodes the compacted branch and stamps the returned prompt
 	 * timings on the compaction node, so the context gauge reflects the
 	 * reduced context as soon as the compaction finishes instead of after
@@ -2066,6 +2119,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			if (!allIdle || signal.aborted) {
 				if (!signal.aborted) {
 					console.warn('[ChatStore] Compaction pre-encode skipped: slots busy');
+					await this.stampEstimatedSize(convId, nodeId, summaryTimings);
 				}
 
 				return;
@@ -2076,6 +2130,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			if (!timings || signal.aborted) {
 				if (!signal.aborted) {
 					console.warn('[ChatStore] Compaction pre-encode returned no timings');
+					await this.stampEstimatedSize(convId, nodeId, summaryTimings);
 				}
 
 				return;

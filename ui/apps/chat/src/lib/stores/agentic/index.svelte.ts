@@ -45,6 +45,7 @@ import {
 import { ChatService } from '#lib/services/index.ts';
 import { learningMemoryDir, workspaceNotesDir } from '#lib/services/learning-memory.ts';
 import { STORE_URL } from '#lib/services/remote-db.ts';
+import { logEvent } from '#lib/services/runlog.ts';
 import { ReadMediaService } from '#lib/services/read-media.service.ts';
 import { SandboxService } from '#lib/services/sandbox.service.ts';
 import { SearchChatsService } from '#lib/services/search-chats.service.ts';
@@ -845,6 +846,8 @@ class AgenticStore {
 		const blocked = await this.blockedPrivate(conversationId, toolCall);
 
 		if (blocked.length) {
+			logEvent('tool.blocked_private', conversationId, { paths: blocked, tool: toolName });
+
 			return {
 				content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and your working notes, which your instructions name. Do not try another way around this.`,
 				details: [],
@@ -860,6 +863,11 @@ class AgenticStore {
 			?.check(toolName, toolCall.function.arguments) ?? { action: 'run' as const };
 
 		if (verdict.action !== 'run') {
+			logEvent(verdict.action === 'stop' ? 'loop.stopped' : 'loop.blocked', conversationId, {
+				tool: toolName,
+				...(verdict.action === 'block' ? { times: verdict.times } : {})
+			});
+
 			if (verdict.action === 'stop') {
 				this.loopStopped.add(conversationId);
 				toast.warning('Stopped: the model kept repeating the same call. Send a message to steer it.');
@@ -885,6 +893,14 @@ class AgenticStore {
 			context.signal,
 			outside ?? undefined
 		);
+
+		if (outside) {
+			logEvent(
+				permission === ToolPermissionDecision.DENY ? 'tool.outside_denied' : 'tool.outside_allowed',
+				conversationId,
+				{ paths: outside.paths, tool: toolName }
+			);
+		}
 
 		// Yield to allow Svelte to flush the UI update (hide permission dialog)
 		await new Promise((r) => setTimeout(r, 0));

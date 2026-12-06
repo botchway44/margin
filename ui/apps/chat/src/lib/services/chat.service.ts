@@ -38,6 +38,7 @@ import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { fitToContext } from '#lib/utils/context-fit.ts';
+import { describeTail, logEvent } from './runlog';
 import { learningMemoryText, workspaceText } from './learning-memory';
 import type {
 	ApiChatCompletionToolCall,
@@ -1408,6 +1409,14 @@ export class ChatService {
 				}
 
 				const error = await ChatService.parseErrorResponse(response);
+
+				// what the server refused, and the shape of the request that it refused
+				logEvent('request_failed', conversationId, {
+					error: error.message,
+					nMessages: (requestBody.messages as unknown[] | undefined)?.length,
+					status: response.status,
+					tail: describeTail(requestBody.messages as Parameters<typeof describeTail>[0])
+				});
 
 				if (onError) {
 					onError(error);

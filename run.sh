@@ -57,6 +57,14 @@ case "$TOOLS" in
 esac
 [ -n "$TOOLS_RUNTIME" ] && [ "$TOOLS" != "none" ] && tool_args+=(--tools-runtime "$TOOLS_RUNTIME")
 
+# Keep a copy of what both servers print, so an error can be looked at after the fact (./logs.sh follows them).
+LOGDIR="$HOME/.llama-ui-lab/logs"
+mkdir -p "$LOGDIR"
+# A new file when it passes 20 MB: the old one is kept once as .1 (llama-server is chatty).
+for f in llama-server.log store.log; do
+  if [ -f "$LOGDIR/$f" ] && [ "$(stat -f%z "$LOGDIR/$f" 2>/dev/null || echo 0)" -gt 20971520 ]; then mv "$LOGDIR/$f" "$LOGDIR/$f.1"; fi
+done
+
 pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; }
 trap cleanup EXIT INT TERM
@@ -67,18 +75,19 @@ if [ "$SUMMARIZER" = "1" ]; then
 fi
 
 (cd "$HERE/store" && exec uv run -q chatstore --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
-  --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT") &
+  --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT") > >(tee -a "$LOGDIR/store.log") 2>&1 &
 pids+=($!)
 
 "$LLAMA_SERVER" -m "$MODEL" --mmproj "$MMPROJ" \
   --spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max 3 \
   -ngl 99 -c "$CONTEXT" -np 1 -fa on --cache-type-k q8_0 --cache-type-v q8_0 \
   --no-reasoning-preserve --slot-save-path "$HOME/.cache/llama-slots" \
-  --path "$DIST" --port "$PORT" ${tool_args[@]+"${tool_args[@]}"} &
+  --path "$DIST" --port "$PORT" ${tool_args[@]+"${tool_args[@]}"} > >(tee -a "$LOGDIR/llama-server.log") 2>&1 &
 pids+=($!)
 
 echo "chat app:   http://127.0.0.1:$PORT   (loading the model takes a few minutes)"
 echo "chat store: http://127.0.0.1:$STORE_PORT   database: ~/.llama-ui-lab/chats.db"
+echo "logs:       ./logs.sh follows ~/.llama-ui-lab/logs (errors and what the app did)"
 echo "tools:      $TOOLS${TOOLS_RUNTIME:+ (in $TOOLS_RUNTIME)}"
 [ "$TOOLS" = "all" ] && echo "            the model can write files and run shell commands here; the UI asks first"
 [ "$SUMMARIZER" = "1" ] && echo "summaries:  small model, loaded when needed, unloaded after ${SUMMARY_IDLE}s idle" || echo "summaries:  main model"
