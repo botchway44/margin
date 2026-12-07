@@ -66,8 +66,11 @@ Runner = Callable[[dict, Callable[[], bool]], RunResult]
 
 
 def fingerprint(job: dict) -> str:
-    """What the person approves: the name, the prompt and the schedule. Change any of them and the approval is void."""
+    """What the person approves: the name, the prompt, the schedule and whether it uses their signed-in browser. Change any
+    of them and the approval is void. The signed-in part is added ONLY when it is on, so every older job keeps its fingerprint."""
     parts = [str(job.get(key, "")).encode() for key in ("name", "prompt", "schedule")]
+    if job.get("signedIn") is True:
+        parts.append(b"signedIn:1")
     # each part is length-prefixed (4 bytes, big-endian), so no text can run into the next; all 256 bits are kept.
     # The desktop app computes the same thing itself from what it shows (desktop/schedule/controller.js).
     return hashlib.sha256(b"".join(len(p).to_bytes(4, "big") + p for p in parts)).hexdigest()
@@ -224,9 +227,18 @@ class Scheduler:
         label = name.strip() if isinstance(name, str) and name.strip() else " ".join(prompt.split())[:60]
         return label[:MAX_NAME], prompt
 
-    def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None) -> dict:
+    @staticmethod
+    def _signed_in(value: object) -> bool:
+        if value is None:
+            return False
+        if not isinstance(value, bool):
+            raise JobError("signedIn must be true or false")
+        return value
+
+    def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None, signed_in: object = None) -> dict:
         label, prompt = self._check_text(name, prompt)
         mode = self._report_mode(report)
+        uses_login = self._signed_in(signed_in)
         if len(self.book.list()) >= MAX_JOBS:
             raise JobError(f"there are already {MAX_JOBS} jobs: delete one first")
         now = self.clock()
@@ -242,6 +254,7 @@ class Scheduler:
             "enabled": True,
             "approved": False,
             "report": mode,
+            "signedIn": uses_login,
             "task": task,
             "pausedByFailure": False,
             "created": now,
@@ -280,9 +293,12 @@ class Scheduler:
             return self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
                                     pausedByFailure=False, nextRun=upcoming)
 
-    def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None) -> dict:
+    def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None, signed_in: object = None) -> dict:
         job = self.book.get(job_id)
         changes: dict[str, object] = {}
+        if signed_in is not None and self._signed_in(signed_in) != (job.get("signedIn") is True):
+            changes["signedIn"] = self._signed_in(signed_in)
+            changes["approved"] = False  # turning the signed-in browser on or off is a different job: a new yes
         if name is not None or prompt is not None:
             label, text = self._check_text(name if name is not None else job["name"], prompt if prompt is not None else job["prompt"])
             changes["name"] = label

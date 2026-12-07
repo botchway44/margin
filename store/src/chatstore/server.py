@@ -46,6 +46,7 @@ from .episodes import SAFE_ID, save_episode
 from . import runlog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
+from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
 from .schedule import JobError, Scheduler
 from .approval import ApprovalError
 from .tasks import TaskError
@@ -79,6 +80,7 @@ def make_server(
     prefs: Prefs | None = None,
     notebook: Notebook | None = None,
     activity: ModelActivity | None = None,
+    bridge: SignedInBrowser | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -230,6 +232,8 @@ def make_server(
                 if scheduler is None or scheduler.tasks is None:
                     return self._send(404, {"error": "tasks are not enabled"})
                 return self._send(200, {"tasks": scheduler.tasks.list()})
+            if parts == ["api", "bridge", "next"]:
+                return self._bridge_next(parse_qs(url.query))
             if parts == ["api", "schedule", "approver"]:
                 return self._send(200, {"public": scheduler.approver.public() if scheduler else None})
             if parts[:2] == ["api", "schedule"] and len(parts) <= 3:
@@ -269,6 +273,8 @@ def make_server(
                 return self._sandbox(parts[2])
             if parts == ["api", "browser", "run"]:
                 return self._headless()
+            if parts == ["api", "bridge", "hello"] or parts == ["api", "bridge", "result"]:
+                return self._bridge_post(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "schedule"]:
                 return self._schedule_post(parts[2])
             if parts == ["api", "notebook", "sync"]:
@@ -501,7 +507,7 @@ def make_server(
                 if action == "create":
                     task_id = body.get("task")
                     if task_id is None:
-                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"))})
+                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), signed_in=body.get("signedIn"))})
                     # a task scheduled to be done later: one run (its report comes back as the task's review note)
                     if scheduler.tasks is None:
                         raise JobError("tasks are not enabled")
@@ -517,7 +523,7 @@ def make_server(
                     return self._send(200, {"public": scheduler.approver.register(body.get("public"), body.get("signature"))})
                 job_id = str(body["id"])
                 if action == "update":
-                    return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"))})
+                    return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"), body.get("signedIn"))})
                 if action == "approve":
                     return self._send(200, {"job": scheduler.approve(job_id, body.get("fingerprint"), body.get("signature"))})
                 if action == "run":
@@ -532,6 +538,35 @@ def make_server(
                 self._send(400, {"error": str(error)})
             except (ValueError, KeyError, TypeError, OverflowError, OSError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
+
+        def _bridge_next(self, query: dict[str, list[str]]) -> None:
+            """The desktop app asks for the next signed-in browser request (waits up to ~25 s). Needs its token."""
+            if bridge is None:
+                return self._send(404, {"error": "the signed-in browser is not enabled"})
+            try:
+                wait = max(0.0, min(float(query.get("wait", [str(POLL_SECONDS)])[0]), POLL_SECONDS))
+                return self._send(200, {"request": bridge.next(self.headers.get("x-bridge-token"), wait)})
+            except BridgeError as error:
+                return self._send(403, {"error": str(error)})
+            except ValueError as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+
+        def _bridge_post(self, action: str) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if bridge is None:
+                return self._send(404, {"error": "the signed-in browser is not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if action == "hello":
+                    bridge.hello(body.get("token"))
+                else:
+                    bridge.result(body.get("token"), body.get("id"), body.get("reply"))
+                return self._send(200, {"ok": True})
+            except BridgeError as error:
+                return self._send(403 if "token" in str(error) else 400, {"error": str(error)})
+            except (ValueError, TypeError, AttributeError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
 
         def _headless(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -783,6 +818,7 @@ def main() -> None:
         threading.Thread(target=stop_when_idle, daemon=True).start()
     traces.configure(args.traces_url)
     scheduler = None
+    bridge = SignedInBrowser()
     if not args.no_schedule:
         from .agent_run import AgentRunner
         from .schedule import JobBook
@@ -792,7 +828,7 @@ def main() -> None:
         home = Path(args.schedule_dir)
         from .tasks import TaskBook
 
-        scheduler = Scheduler(JobBook(home), AgentRunner(args.agent_url, sandbox, headless), Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"))
+        scheduler = Scheduler(JobBook(home), AgentRunner(args.agent_url, sandbox, headless, signed_in=bridge), Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"))
         scheduler.start()
     activity = ModelActivity(args.agent_url)
     activity.start()
@@ -811,6 +847,7 @@ def main() -> None:
         Prefs(Path(args.prefs_file)),
         Notebook(Path(args.notebook_dir)),
         activity,
+        bridge,
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below

@@ -13,10 +13,15 @@ const path = require('node:path');
 
 const KEY_FILE = 'schedule-approver.key';
 
-/** The same fingerprint the store computes (schedule.py): length-prefixed name, prompt and schedule, all 256 bits.
+/** The same fingerprint the store computes (schedule.py): length-prefixed name, prompt and schedule, all 256 bits. When the job
+ *  uses the signed-in browser a fourth part is added (only then, so older jobs keep their fingerprint). Shared test vectors:
+ *  store/tests/fingerprint-vectors.json (both sides are tested against them).
  *  Computed HERE from the text the dialog shows, so the app never signs a fingerprint the store merely claims. */
 function fingerprintOf(job) {
-	const parts = [job.name, job.prompt, job.schedule].map((text) => Buffer.from(String(text), 'utf8'));
+	const texts = [job.name, job.prompt, job.schedule];
+
+	if (job.signedIn === true) texts.push('signedIn:1');
+	const parts = texts.map((text) => Buffer.from(String(text), 'utf8'));
 	const prefix = (n) => Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 
 	return crypto.createHash('sha256').update(Buffer.concat(parts.flatMap((p) => [prefix(p.length), p]))).digest('hex');
@@ -110,7 +115,9 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 
 		if (!job) return { ok: false, error: 'no such job' };
 
+		const signedIn = job.signedIn === true;
 		const detail = [
+			...(signedIn ? ['Uses your signed-in browser: it can act as you on sites you are logged in to.', ''] : []),
 			`Name: ${job.name}`,
 			`Schedule: ${job.schedule}`,
 			`Report: ${job.report}`,
@@ -118,7 +125,9 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 			// a run of blank lines could push text out of sight: show it as a marker instead
 			job.prompt.replace(/\n{3,}/g, '\n\n[... blank lines ...]\n\n'),
 			'',
-			'It will run on its own when it is due, using only a sandbox machine and a hidden browser (never your files or your Mac). Approve it only if you agree with this text.'
+			signedIn
+				? "It will run on its own when it is due, using a sandbox machine and the browser you signed in with here, only while this app is open (never your files or your Mac). Approve it only if you agree with this text."
+				: 'It will run on its own when it is due, using only a sandbox machine and a hidden browser (never your files or your Mac). Approve it only if you agree with this text.'
 		].join('\n');
 		if (job.prompt.length > MAX_DETAIL || job.name.length > 200) return { ok: false, error: 'this job is longer than the dialog can show in full, so it cannot be approved' };
 
@@ -210,4 +219,4 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	return { start, dispose, run, poll, register, approve, notifications, state, setConfirm: (fn) => { confirm = fn; } };
 }
 
-module.exports = { createScheduleController };
+module.exports = { createScheduleController, fingerprintOf };

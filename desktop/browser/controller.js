@@ -282,17 +282,17 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		if (!dock) win.show(); // docked: the pages show in the side panel, the window stays out of the way
 	}
 
-	function addTab({ background = false } = {}) {
+	function addTab({ background = false, hidden = false } = {}) {
 		if (tabs.size >= MAX_TABS) throw new Error(`${MAX_TABS} tabs are open: close some first`);
-		ensureWindow();
+		if (!hidden) ensureWindow(); // a job's tab needs no window: it must not pop one up
 		const id = nextId++;
-		const view = new WebContentsView({ webPreferences: { session: ses(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+		const view = new WebContentsView({ webPreferences: { session: ses(), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !hidden } });
 		const wc = view.webContents;
 
 		// a link that wants a new window becomes a new tab here
 		// (never while the person has the browser, at most one a second, and it opens behind the tab you are looking at)
 		wc.setWindowOpenHandler(({ url }) => {
-			if (paused || Date.now() - lastPopup < 1000) return { action: 'deny' };
+			if (paused || hidden || Date.now() - lastPopup < 1000) return { action: 'deny' }; // (a job's tab opens no popups)
 			lastPopup = Date.now();
 			urlAllowed(url).then((ok) => ok && openUrl(url, { background: true }).catch(() => {}));
 
@@ -322,7 +322,8 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		});
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
 		tabs.set(id, { id, view });
-		if (background && active) push();
+		if (hidden) push(); // a scheduled job's tab: never shown, never focused, never docked unless the person picks it
+		else if (background && active) push();
 		else showTab(id);
 
 		return id;
@@ -372,10 +373,10 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		return { url: wc.getURL(), title: wc.getTitle() };
 	}
 
-	async function openUrl(url, { background = false } = {}) {
+	async function openUrl(url, { background = false, hidden = false } = {}) {
 		if (!(await urlAllowed(url))) throw new Error(`blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)`);
 		await guardSession();
-		const id = addTab({ background });
+		const id = addTab({ background, hidden });
 		const wc = tabs.get(id).view.webContents;
 		let status = null;
 
@@ -521,7 +522,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 			return { ok: false, error: 'The person has taken over this browser. Tell them what you need and wait until they hand it back.' };
 		}
 		try {
-			if (action === 'open') return { ok: true, ...(await openUrl(String(args.url))) };
+			if (action === 'open') return { ok: true, ...(await openUrl(String(args.url), { hidden: args.hidden === true })) };
 			const wc = tab(args.tab);
 
 			if (action === 'snapshot') return { ok: true, ...(await script(wc, 'snapshot')) };
@@ -539,6 +540,11 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 				return { ok: true, ...(await where(wc)) };
 			}
 			if (action === 'type') {
+				if (args.noPassword === true) { // a scheduled job never types a password: logging in is the person's job
+					const at = await script(wc, 'rect', args.ref);
+
+					if (at && at.type === 'password') return { ok: false, error: 'a password field: never type a password. Use hand_over with needs="input" and ask the person to log in.' };
+				}
 				if (!(await script(wc, 'focus', args.ref))) return gone(args.ref);
 				live();
 				wc.focus();
