@@ -67,6 +67,7 @@ export function toScheduleRequest(
 		const schedule = text(args.schedule);
 
 		if (!prompt) return { error: 'schedule_create needs a prompt: what the job should do, written so it makes sense with no chat around it.' };
+
 		if (!schedule) return { error: 'schedule_create needs a schedule, e.g. "0 9 * * 1-5", "every 2h", "in 30m" or "at 2026-12-07 09:00".' };
 
 		return { body: { name: text(args.name), prompt, report: text(args.report), schedule, signedIn: typeof args.signedIn === 'boolean' ? args.signedIn : undefined, task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
@@ -79,9 +80,13 @@ export function toScheduleRequest(
 			const body: Record<string, unknown> = { id };
 
 			for (const key of ['name', 'prompt', 'schedule'] as const) if (text(args[key])) body[key] = text(args[key]);
+
 			if (text(args.report)) body.report = text(args.report);
+
 			if (typeof args.enabled === 'boolean') body.enabled = args.enabled;
+
 			if (typeof args.signedIn === 'boolean') body.signedIn = args.signedIn;
+
 			if (Object.keys(body).length === 1) return { error: 'schedule_update needs something to change: name, prompt, schedule, signedIn or enabled.' };
 
 			return { body, method: 'POST', path: '/api/schedule/update' };
@@ -106,8 +111,11 @@ export function when(epochSeconds: number | null | undefined): string {
 
 export function jobState(job: Pick<JobRow, 'approved' | 'enabled' | 'running' | 'pausedByFailure'>): string {
 	if (job.running) return 'running now';
+
 	if (!job.approved) return 'WAITING FOR THE PERSON TO APPROVE (it will not run until they do, in Settings > Scheduled tasks)';
+
 	if (job.pausedByFailure) return 'paused after repeated failures (only the person can resume it, in Settings > Scheduled tasks)';
+
 	if (!job.enabled) return 'paused';
 
 	return 'active';
@@ -171,7 +179,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 	return [
 		tool(
 			'schedule_create',
-			'Set up a job that runs later on its own, once or repeatedly. The schedule is ONE text: a cron expression (minute hour day-of-month month day-of-week, e.g. "0 9 * * 1-5" = 9:00 on weekdays, "*/30 * * * *" = every 30 minutes), a shortcut (@hourly, @daily, @weekly, @monthly), "every 2h" / "every 1d", "in 30m" (once, from now), or "at 2026-12-07 09:00" (once, local time; check the date and time first with get_datetime). Never more often than every 5 minutes. The prompt is what a model will be told to do when the time comes: write it fully, because it runs with no chat history and nobody to ask. When it runs it can only use the sandbox machine and the headless browser (not the person\'s files, screen or apps), and it saves a short report. The person sees updates in the app, as a notification and on the Dock icon: for "tell me when X happens" jobs use report="when_noticed" and tell the run to call notify_me only when it sees X. The job does NOT run until the person approves it in Settings > Scheduled tasks: after creating, tell them so.',
+			'Set up a job that runs later on its own, once or repeatedly. The schedule is ONE text: a cron expression (minute hour day-of-month month day-of-week, e.g. "0 9 * * 1-5" = 9:00 on weekdays, "*/30 * * * *" = every 30 minutes), a shortcut (@hourly, @daily, @weekly, @monthly), "every 2h" / "every 1d", "in 30m" (once, from now), or "at 2026-12-07 09:00" (once, local time; check the date and time first with get_datetime). Never more often than every 5 minutes. The prompt is what a model will be told to do when the time comes: write it fully, because it runs with no chat history and nobody to ask. When it runs it can use the sandbox machine and a hidden browser (not the person\'s files, screen or apps). For anything on the person\'s accounts (their email, calendar, any site they log in to) set signedIn=true: the run then works in the browser they signed in to in the app, and it asks them (hand_over) if a login is needed. Email watches are therefore jobs with signedIn=true and report="when_noticed", and it saves a short report. The person sees updates in the app, as a notification and on the Dock icon: for "tell me when X happens" jobs use report="when_noticed" and tell the run to call notify_me only when it sees X. The job does NOT run until the person approves it in Settings > Scheduled tasks: after creating, tell them so.',
 			{
 				name: { description: 'A short title, e.g. "Morning headlines"', type: JsonSchemaType.STRING },
 				prompt: { description: 'Everything the unattended run needs to know to do the job and what to put in its report. For a WATCH job ("tell me when..."), say what to look for and that it must call notify_me only when it sees it.', type: JsonSchemaType.STRING },
