@@ -21,12 +21,6 @@ import {
 	type ToolResult
 } from '@ggml-org/llama-harness';
 import { COMPACTION, DEFAULT_AGENTIC_CONFIG, NEWLINE, SETTINGS_KEYS } from '#lib/constants/index.ts';
-import { episodesDir } from '#lib/utils/episodes-dir.ts';
-import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
-import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
-import { fitForSummary, tokenScale } from '#lib/utils/index.ts';
-import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
-import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import {
 	AUDIO_MIME_TO_EXTENSION,
 	DATA_URI_BASE64_REGEX,
@@ -45,6 +39,9 @@ import {
 	MimeTypePrefix,
 	ToolCallType
 } from '#lib/enums/index.ts';
+import { executeBrowserTool } from '#lib/services/browser.service.ts';
+import { chatFolderFor } from '#lib/services/chat-folder.ts';
+import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { ChatService } from '#lib/services/index.ts';
 import {
 	learningMemoryDir,
@@ -52,24 +49,17 @@ import {
 	workspaceNotesDir,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
+import { executeNotebookTool } from '#lib/services/notebook.service.ts';
+import { ReadMediaService } from '#lib/services/read-media.service.ts';
 import { STORE_URL } from '#lib/services/remote-db.ts';
-import { chatFolderFor } from '#lib/services/chat-folder.ts';
+import { logEvent } from '#lib/services/runlog.ts';
+import { SandboxService } from '#lib/services/sandbox.service.ts';
+import { executeSandboxMachineTool } from '#lib/services/sandbox-machine.service.ts';
+import { executeScheduleTool } from '#lib/services/schedule.service.ts';
+import { SearchChatsService } from '#lib/services/search-chats.service.ts';
 import { summarizeViaStore } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
-import { executeComputerTool } from '#lib/services/computer.service.ts';
-import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
-import { executeBrowserTool } from '#lib/services/browser.service.ts';
-import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts';
 import { executeTaskTool } from '#lib/services/tasks.service.ts';
-import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
-import { executeScheduleTool } from '#lib/services/schedule.service.ts';
-import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
-import { executeSandboxMachineTool } from '#lib/services/sandbox-machine.service.ts';
-import { logEvent } from '#lib/services/runlog.ts';
-import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
-import { ReadMediaService } from '#lib/services/read-media.service.ts';
-import { SandboxService } from '#lib/services/sandbox.service.ts';
-import { SearchChatsService } from '#lib/services/search-chats.service.ts';
 import { ToolsService } from '#lib/services/tools.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
@@ -102,13 +92,25 @@ import type {
 } from '#lib/types/index.ts';
 import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
 import { createAsyncQueue } from '#lib/utils/async-queue.ts';
+import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts';
+import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
+import { episodesDir } from '#lib/utils/episodes-dir.ts';
+import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
+import { fitForSummary, tokenScale } from '#lib/utils/index.ts';
 import {
 	executeBrowserInfoTool,
 	executeGetDatetimeTool,
 	isAbortError,
 	throwIfAborted
 } from '#lib/utils/index.ts';
+import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
+import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
+import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
+import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
+import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
+import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
+import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 
@@ -473,12 +475,55 @@ class AgenticStore {
 		}
 	}
 
+	/**
+	 * The private files of the chat store this server tool call would reach (empty: none). The chat's own
+	 * saved episodes, its folder's working notes and the two notes files are allowed.
+	 */
+	private async blockedPrivate(conversationId: string, toolCall: ToolCall): Promise<string[]> {
+		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return [];
+
+		const episodes = episodesDir();
+
+		if (!episodes) return [];
+
+		const dataDir = episodes.replace(/\/[^/]+\/?$/, '');
+		const memory = learningMemoryDir();
+		const notes = workspaceNotesDir();
+		const folder = await this.cwdFor(conversationId);
+
+		return blockedPrivatePaths(toolCall.function.name, toolCall.function.arguments, {
+			allowed: [
+				`${episodes}/${conversationId}`,
+				`${dataDir}/chats/${conversationId}`, // this chat's own folder
+				...(notes ? [notes] : []),
+				...(memory ? [`${memory}/rules.md`, `${memory}/progress.md`] : [])
+			],
+			dataDir,
+			folder: folder ?? null,
+			home: await toolsStore.resolveServerHome(),
+			storeAddress: new URL(STORE_URL).host
+		});
+	}
+
 	private buildAttachmentName(mimeType: string, index: number): string {
 		const extension = mimeType.startsWith(MimeTypePrefix.AUDIO)
 			? (AUDIO_MIME_TO_EXTENSION[mimeType] ?? DEFAULT_AUDIO_EXTENSION)
 			: (IMAGE_MIME_TO_EXTENSION[mimeType] ?? DEFAULT_IMAGE_EXTENSION);
 
 		return `${MCP_ATTACHMENT_NAME_PREFIX}-${Date.now()}-${index}.${extension}`;
+	}
+
+	/**
+	 * Where this chat's tools work: the folder chosen for it, else a folder of its own. Never the folder
+	 * llama-server happens to run in.
+	 */
+	private async cwdFor(conversationId: string): Promise<string | undefined> {
+		const conversation =
+			conversationsStore.activeConversation?.id === conversationId
+				? conversationsStore.activeConversation
+				: conversationsStore.conversations.find((c) => c.id === conversationId);
+
+		return conversation?.cwd ?? (await chatFolderFor(conversationId)) ?? undefined;
 	}
 
 	/**
@@ -584,6 +629,10 @@ class AgenticStore {
 				return executeComputerTool(toolName as ComputerToolName, args, conversationId);
 			}
 
+			if ((NOTEBOOK_TOOLS as readonly string[]).includes(toolName)) {
+				return executeNotebookTool(toolName as NotebookToolName, args, conversationId, signal);
+			}
+
 			if ((TASK_TOOLS as readonly string[]).includes(toolName)) {
 				return executeTaskTool(toolName as TaskToolName, args, conversationId, signal);
 			}
@@ -651,6 +700,7 @@ class AgenticStore {
 		}));
 		// result messages of streaming tools, created while the tool runs, by tool call id
 		const streamedResults = new SvelteMap<string, { content: string; messageId: string }>();
+
 		// a fresh guard for this run: it watches for the same call going round and round
 		this.loopGuards.set(conversationId, new LoopGuard());
 		this.midRun.reset(conversationId);
@@ -829,77 +879,6 @@ class AgenticStore {
 	}
 
 	/**
-	 * Where this chat's tools work: the folder chosen for it, else a folder of its own. Never the folder
-	 * llama-server happens to run in.
-	 */
-	private async cwdFor(conversationId: string): Promise<string | undefined> {
-		const conversation =
-			conversationsStore.activeConversation?.id === conversationId
-				? conversationsStore.activeConversation
-				: conversationsStore.conversations.find((c) => c.id === conversationId);
-
-		return conversation?.cwd ?? (await chatFolderFor(conversationId)) ?? undefined;
-	}
-
-	/**
-	 * The private files of the chat store this server tool call would reach (empty: none). The chat's own
-	 * saved episodes, its folder's working notes and the two notes files are allowed.
-	 */
-	private async blockedPrivate(conversationId: string, toolCall: ToolCall): Promise<string[]> {
-		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return [];
-
-		const episodes = episodesDir();
-
-		if (!episodes) return [];
-
-		const dataDir = episodes.replace(/\/[^/]+\/?$/, '');
-		const memory = learningMemoryDir();
-		const notes = workspaceNotesDir();
-		const folder = await this.cwdFor(conversationId);
-
-		return blockedPrivatePaths(toolCall.function.name, toolCall.function.arguments, {
-			allowed: [
-				`${episodes}/${conversationId}`,
-				`${dataDir}/chats/${conversationId}`, // this chat's own folder
-				...(notes ? [notes] : []),
-				...(memory ? [`${memory}/rules.md`, `${memory}/progress.md`] : [])
-			],
-			dataDir,
-			folder: folder ?? null,
-			home: await toolsStore.resolveServerHome(),
-			storeAddress: new URL(STORE_URL).host
-		});
-	}
-
-	/**
-	 * The paths a server tool call would reach outside the folder its chat was opened on, or null when
-	 * there is nothing to ask (no folder, the setting is off, not a server tool, or all paths inside).
-	 * The assistant's own working notes and the saved episodes of this chat count as inside.
-	 */
-	private async pathsOutsideFolder(
-		conversationId: string,
-		toolCall: ToolCall
-	): Promise<{ folder: string; paths: string[] } | null> {
-		if (settingsStore.config.confineToFolder === false) return null;
-
-		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return null;
-
-		const folder = await this.cwdFor(conversationId);
-
-		if (!folder) return null;
-
-		const episodes = episodesDir();
-		const notes = workspaceNotesDir();
-		const paths = outsidePaths(toolCall.function.name, toolCall.function.arguments, {
-			extraRoots: [...(notes ? [notes] : []), ...(episodes ? [`${episodes}/${conversationId}`] : [])],
-			folder,
-			home: await toolsStore.resolveServerHome()
-		});
-
-		return paths.length ? { folder, paths } : null;
-	}
-
-	/**
 	 * A tool of the harness: the permission gate, then the call, then the
 	 * result with its media taken out of the text.
 	 */
@@ -960,6 +939,7 @@ class AgenticStore {
 		const plan = covered
 			? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
 			: 'normal';
+
 		let permission: ToolPermissionDecision;
 
 		if (plan === 'auto') {
@@ -1024,6 +1004,7 @@ class AgenticStore {
 
 		const durationMs = performance.now() - toolStartTime;
 		const { attachments, cleanedResult } = this.extractBase64Attachments(execution.content);
+
 		this.loopGuards.get(conversationId)?.record(toolName, toolCall.function.arguments, cleanedResult);
 
 		return {
@@ -1164,6 +1145,34 @@ class AgenticStore {
 		if (trimmed === '') return {};
 
 		return JSON.parse(trimmed) as Record<string, unknown>;
+	}
+
+	/**
+	 * The paths a server tool call would reach outside the folder its chat was opened on, or null when
+	 * there is nothing to ask (no folder, the setting is off, not a server tool, or all paths inside).
+	 * The assistant's own working notes and the saved episodes of this chat count as inside.
+	 */
+	private async pathsOutsideFolder(
+		conversationId: string,
+		toolCall: ToolCall
+	): Promise<{ folder: string; paths: string[] } | null> {
+		if (settingsStore.config.confineToFolder === false) return null;
+
+		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return null;
+
+		const folder = await this.cwdFor(conversationId);
+
+		if (!folder) return null;
+
+		const episodes = episodesDir();
+		const notes = workspaceNotesDir();
+		const paths = outsidePaths(toolCall.function.name, toolCall.function.arguments, {
+			extraRoots: [...(notes ? [notes] : []), ...(episodes ? [`${episodes}/${conversationId}`] : [])],
+			folder,
+			home: await toolsStore.resolveServerHome()
+		});
+
+		return paths.length ? { folder, paths } : null;
 	}
 
 	/**

@@ -96,6 +96,19 @@ Related: [openai/mcpfs](https://github.com/openai/mcpfs) goes the other way (sho
   - The sandbox was stopped and started from its row, and the store was restarted from its row (a new process answered).
   - **The one failure:** clicking Home in a collapsed sidebar in a brand-new profile. The page itself opens by address and from the cards.
 
+### The notebook (context as a notebook)
+
+How it works (`store/src/chatstore/notebook.py`, `services/notebook.service.ts`, tools `notebook_index`, `notebook_search`, `notebook_read`; setting "Keep a notebook of each chat"):
+- Every chat is written down as it happens, in `~/.llama-ui-lab/notebooks/<chat id>/`:
+  - `log.jsonl` is append-only, with every message once: your words, the model's thinking, its answers, tool calls and results.
+  - There is one page per turn (`pages/0001.md`).
+  - `index.md` has one line per page: time, what was asked, tools used.
+- After each answer the app sends the chat's messages, and the store writes down only the new ones.
+- When something is no longer in the context window (after a compaction, or long ago), the model reads the index, searches, and opens only the pages it needs. Summaries and the other notes stay as they are.
+- Retrieval is deliberately plain (an index line per page and a word search). It is the part to improve next.
+
+Real-model check (`desktop/test/notebook-model.mjs`, 6/6): a long chat was compacted, and the summary dropped the planted code. The notebook had every turn as a page and the code on page 1. Asked later, the model used `notebook_search` and answered with the code. (It also ran one `grep_search` on the older episode files.)
+
 ## What we changed in the UI (all in `ui/apps/chat/src/lib`)
 
 - **Chats in SQLite:** `services/remote-db.ts` replaces the browser database. See above.

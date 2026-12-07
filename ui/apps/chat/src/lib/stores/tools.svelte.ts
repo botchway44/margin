@@ -7,7 +7,6 @@
  * the chat flows.
  */
 
-import { appStorage } from '#lib/services/app-storage.ts';
 import { AGENTIC_ENABLED } from '#lib/constants/app.constants.ts';
 import {
 	buildBrowserInfoToolDefinition,
@@ -28,6 +27,7 @@ import {
 	ToolCallType,
 	ToolSource
 } from '#lib/enums/index.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { ToolsService } from '#lib/services/tools.service.ts';
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
@@ -39,11 +39,11 @@ import {
 	ApiError,
 	buildBrowserToolDefinitions,
 	buildComputerToolDefinitions,
-	buildScheduleToolDefinitions,
-	buildTaskToolDefinitions,
 	buildSandboxMachineToolDefinitions,
-	buildSandboxToolDefinition
-} from '#lib/utils/index.ts';
+	buildSandboxToolDefinition,
+	buildScheduleToolDefinitions,
+	buildTaskToolDefinitions} from '#lib/utils/index.ts';
+import { buildNotebookToolDefinitions } from '#lib/utils/notebook-tool.ts';
 import { browser } from '$app/env';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
@@ -145,6 +145,9 @@ class ToolsStore {
 
 		// the task list: what the model is doing for the person, and what waits for their review
 		if (settingsStore.config.taskTools !== false) tools.push(...buildTaskToolDefinitions());
+
+		// the chat written down page by page: look back at what is no longer in the context window
+		if (settingsStore.config.notebookTools !== false) tools.push(...buildNotebookToolDefinitions());
 
 		// scheduled jobs: the model sets them up, the person approves them in Settings, the chat store runs them
 		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions());

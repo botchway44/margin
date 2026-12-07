@@ -24,31 +24,21 @@ import {
 	StreamConnectionState
 } from '#lib/enums/index.ts';
 import { ChatService } from '#lib/services/chat.service.ts';
+import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
+import { mergedEarlierNotes, requestMerge } from '#lib/services/episode-merge.ts';
+import { saveEpisode } from '#lib/services/episodes.ts';
+import { findFolders, transferFiles } from '#lib/services/folder-transfer.ts';
 import {
 	ensureLearningMemory,
 	learningMemoryText,
 	refreshWorkspace,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
-import { saveEpisode } from '#lib/services/episodes.ts';
-import { mergedEarlierNotes, requestMerge } from '#lib/services/episode-merge.ts';
+import { syncNotebook } from '#lib/services/notebook.service.ts';
 import { logEvent } from '#lib/services/runlog.ts';
-import {
-	addFact,
-	getPinnedFacts,
-	listFacts,
-	pendingFacts,
-	removeFact,
-	setPendingFacts,
-	setPinnedFacts
-} from '#lib/utils/pinned-facts.ts';
-import { toast } from 'svelte-sonner';
-import { chatFolderFor } from '#lib/services/chat-folder.ts';
-import { findFolders, transferFiles } from '#lib/services/folder-transfer.ts';
-import { describeTransfer, filesWrittenBy, parseTransferArgument } from '#lib/utils/folder-transfer.ts';
+import { summarizeViaStore,SummaryError } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
-import { SummaryError, summarizeViaStore } from '#lib/services/summary.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
@@ -73,26 +63,36 @@ import type {
 	DatabaseMessageExtra,
 	ErrorDialogState
 } from '#lib/types/index.ts';
+import { describeTransfer, filesWrittenBy, parseTransferArgument } from '#lib/utils/folder-transfer.ts';
 import {
 	appendNotes,
 	canAppendNotes,
 	canCompactMessages,
 	compactionCut,
 	estimateMessageTokens,
-	fitForSummary,
-	observeRealTokens,
-	tokenScale,
-	preserveWithinBudget,
 	filterByLeafNodeId,
 	findMessageById,
+	fitForSummary,
 	formatCwdMessage,
 	generateConversationTitle,
 	getConversationModel,
 	isAbortError,
 	normalizeModelName,
-	sliceAtLastCompaction
-} from '#lib/utils/index.ts';
+	observeRealTokens,
+	preserveWithinBudget,
+	sliceAtLastCompaction,
+	tokenScale} from '#lib/utils/index.ts';
+import {
+	addFact,
+	getPinnedFacts,
+	listFacts,
+	pendingFacts,
+	removeFact,
+	setPendingFacts,
+	setPinnedFacts
+} from '#lib/utils/pinned-facts.ts';
 import { SvelteMap } from 'svelte/reactivity';
+import { toast } from 'svelte-sonner';
 
 class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	chatReasoningStates = new SvelteMap<string, boolean>();
@@ -322,141 +322,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/**
-	 * /move <folder> [all] and /copy <folder> [all]: work in another folder from now on and bring the files this chat
-	 * wrote (or every file with `all`). The folder can be a short name (`Github/CS329Z`): it is looked for, and if
-	 * more than one place matches, they are listed and nothing happens until a full path is given.
-	 */
-	async transferFolder(mode: 'move' | 'copy', argument: string): Promise<void> {
-		const conv = conversationsStore.activeConversation;
-
-		if (!conv) return void toast.warning('Open a chat first: /move works on the chat you are in.');
-
-		const { all, text } = parseTransferArgument(argument);
-
-		if (!text) return void toast.warning(`Say where: /${mode} Github/CS329Z   (add "all" to bring every file)`);
-
-		try {
-			const found = await findFolders(text);
-
-			if (found.length === 0) {
-				return void toast.warning(`No folder found for "${text}". Give the full path, like ~/Documents/Github/CS329Z.`);
-			}
-
-			if (found.length > 1) {
-				return void toast.warning(
-					`More than one folder matches "${text}": ${found.map((f, i) => `${i + 1}) ${f}`).join('   ')}. Run /${mode} again with the full path.`,
-					{ duration: 15000 }
-				);
-			}
-
-			const target = found[0];
-			const from = conv.cwd ?? (await chatFolderFor(conv.id));
-
-			if (!from) return void toast.error('This chat has no working folder to take files from.');
-
-			// a chat's own scratch folder is all its own: it always carries everything
-			const own = from.includes('/.llama-ui-lab/chats/');
-			const files = all || own ? [] : filesWrittenBy(conversationsStore.activeMessages, from);
-			const result = await transferFiles({ all: all || own, files, from, mode, to: target });
-
-			await conversationsStore.preferences.setCwd(target);
-			await this.recordCwdChange(target);
-			logEvent('folder.transfer', conv.id, { copied: result.done.length, mode, skipped: result.skipped.length });
-			toast.success(describeTransfer(mode, target, result.done, result.skipped), { duration: 12000 });
-		} catch (error) {
-			toast.error(error instanceof Error ? error.message : String(error));
-		}
-	}
-
-	/** /pin <fact>: keep a fact word for word in every request of this chat, whatever is compacted. */
-	async pinFact(text: string): Promise<void> {
-		const conv = conversationsStore.activeConversation;
-		const result = addFact(conv ? getPinnedFacts(conv.id) : pendingFacts(), text);
-
-		if (!result.ok) return void toast.warning(result.reason);
-
-		await this.savePinnedFacts(conv?.id, result.facts);
-		toast.success(`Pinned (${result.facts.length}). It goes into every request and survives compaction.`);
-	}
-
-	/** /unpin <number|all> */
-	async unpinFact(argument: string): Promise<void> {
-		const conv = conversationsStore.activeConversation;
-		const result = removeFact(conv ? getPinnedFacts(conv.id) : pendingFacts(), argument);
-
-		if (!result.ok) return void toast.warning(result.reason);
-
-		await this.savePinnedFacts(conv?.id, result.facts);
-		toast.success(result.facts.length ? `Removed. ${result.facts.length} still pinned.` : 'Nothing is pinned now.');
-	}
-
-	/** /pins */
-	showPinnedFacts(): void {
-		const conv = conversationsStore.activeConversation;
-
-		toast.info(listFacts(conv ? getPinnedFacts(conv.id) : pendingFacts()), { duration: 12000 });
-	}
-
-	private async savePinnedFacts(convId: string | undefined, facts: string[]): Promise<void> {
-		if (!convId) return setPendingFacts(facts); // a new chat with no message yet: given to it when it is made
-
-		setPinnedFacts(convId, facts);
-		conversationsStore.applyConversationUpdate(convId, { pinnedFacts: facts });
-		await DatabaseService.updateConversation(convId, { pinnedFacts: facts });
-		logEvent('pin.changed', convId, { count: facts.length });
-	}
-
-	/**
-	 * Rough size of the next request: the branch since the last compaction, the notes that go in
-	 * every request, and text about to be sent. Scaled by what the server has told us about how
-	 * far our estimates are off (see token-scale.ts).
-	 */
-	private estimateBranchTokens(extraChars = 0): number {
-		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
-		const notes = learningMemoryText().length + workspaceText().length;
-
-		return (
-			view.reduce((sum, m) => sum + estimateMessageTokens(m), 0) +
-			Math.ceil(((notes + extraChars) / COMPACTION.CHARS_PER_TOKEN) * tokenScale())
-		);
-	}
-
-	/**
-	 * Whether sending `content` now would fill the window enough that the chat should be compacted
-	 * first. Uses rough sizes (the server's real count only arrives with the answer) and the
-	 * window the server reports. False when the setting is off, the window is unknown, or there
-	 * is nothing to cut.
-	 */
-	private async shouldAutoCompact(
-		content: string,
-		extras?: DatabaseMessageExtra[]
-	): Promise<boolean> {
-		if (settingsStore.config.compactionAuto === false) return false;
-
-		const contextSize = serverStore.contextSize;
-
-		if (!contextSize) return false;
-
-		await ensureLearningMemory();
-
-		// canCompact trims the chat to the last summary itself: give it the whole branch, never an
-		// already trimmed one (trimming twice breaks it from the second compaction on).
-		if (!this.canCompact([...conversationsStore.activeMessages])) {
-
-			return false;
-		}
-
-		const attached = (extras ?? []).reduce(
-			(n, e) => n + ('content' in e && typeof e.content === 'string' ? e.content.length : 0),
-			0
-		);
-
-		return (
-			this.estimateBranchTokens(content.length + attached) > contextSize * COMPACTION.AUTO_THRESHOLD
-		);
-	}
-
-	/**
 	 * Compacts the active branch: the model summarizes every turn since the
 	 * last compaction boundary and the summary is stored in a new compaction
 	 * node appended to the branch. Later requests slice the branch at that
@@ -530,26 +395,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		const pending = this.consumePendingMessage(convId);
 
 		if (pending) await this.sendQueuedMessage(convId, pending);
-	}
-
-	/**
-	 * The last user message of a branch when nothing answered it: it is the last message, or only
-	 * an empty assistant message (a failed request) follows it. Null otherwise.
-	 */
-	private unansweredUserMessage(messages: DatabaseMessage[]): DatabaseMessage | null {
-		const real = messages.filter(
-			(m) =>
-				m.type !== MessageType.COMPACTION &&
-				m.type !== MessageType.ROOT &&
-				m.role !== MessageRole.SYSTEM
-		);
-		let last = real[real.length - 1];
-
-		if (last?.role === MessageRole.ASSISTANT && !last.content.trim() && !last.toolCalls) {
-			last = real[real.length - 2];
-		}
-
-		return last?.role === MessageRole.USER && last.type === MessageType.TEXT ? last : null;
 	}
 
 	consumePendingMessage(
@@ -819,6 +664,17 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	/** True while the active conversation has a live streaming pipe. */
 	isStreaming(): boolean {
 		return this.chatStreamingStates.has(conversationsStore.activeConversation?.id ?? '');
+	}
+
+	/** /pin <fact>: keep a fact word for word in every request of this chat, whatever is compacted. */
+	async pinFact(text: string): Promise<void> {
+		const conv = conversationsStore.activeConversation;
+		const result = addFact(conv ? getPinnedFacts(conv.id) : pendingFacts(), text);
+
+		if (!result.ok) return void toast.warning(result.reason);
+
+		await this.savePinnedFacts(conv?.id, result.facts);
+		toast.success(`Pinned (${result.facts.length}). It goes into every request and survives compaction.`);
 	}
 
 	/**
@@ -1141,6 +997,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			});
 		}
 	}
+
 	setChatLoading(convId: string, loading: boolean): void {
 		if (loading) {
 			this.activity.markLocal(convId);
@@ -1177,6 +1034,13 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		this.errorDialogState = state;
 	}
 
+	/** /pins */
+	showPinnedFacts(): void {
+		const conv = conversationsStore.activeConversation;
+
+		toast.info(listFacts(conv ? getPinnedFacts(conv.id) : pendingFacts()), { duration: 12000 });
+	}
+
 	async stopGeneration(): Promise<void> {
 		const activeConv = conversationsStore.activeConversation;
 
@@ -1184,7 +1048,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		await this.stopGenerationForChat(activeConv.id);
 	}
-
 	async stopGenerationForChat(convId: string): Promise<void> {
 		await this.savePartialResponseIfNeeded(convId);
 		// tell the server to stop the generation, not just drop the HTTP socket. without this the
@@ -1462,6 +1325,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 				if (onComplete) onComplete(streamedContent);
 
+				// write the chat down in its notebook (only the new messages are added)
+				if (settingsStore.config.notebookTools !== false && conversationsStore.activeConversation?.id === convId) {
+					void syncNotebook(convId, conversationsStore.activeMessages);
+				}
+
 				if (serverStore.isRouterMode) modelsStore.fetchRouterModels().catch(console.error);
 
 				// Pre-encode conversation in KV cache for faster next turn
@@ -1657,6 +1525,64 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/**
+	 * /move <folder> [all] and /copy <folder> [all]: work in another folder from now on and bring the files this chat
+	 * wrote (or every file with `all`). The folder can be a short name (`Github/CS329Z`): it is looked for, and if
+	 * more than one place matches, they are listed and nothing happens until a full path is given.
+	 */
+	async transferFolder(mode: 'move' | 'copy', argument: string): Promise<void> {
+		const conv = conversationsStore.activeConversation;
+
+		if (!conv) return void toast.warning('Open a chat first: /move works on the chat you are in.');
+
+		const { all, text } = parseTransferArgument(argument);
+
+		if (!text) return void toast.warning(`Say where: /${mode} Github/CS329Z   (add "all" to bring every file)`);
+
+		try {
+			const found = await findFolders(text);
+
+			if (found.length === 0) {
+				return void toast.warning(`No folder found for "${text}". Give the full path, like ~/Documents/Github/CS329Z.`);
+			}
+
+			if (found.length > 1) {
+				return void toast.warning(
+					`More than one folder matches "${text}": ${found.map((f, i) => `${i + 1}) ${f}`).join('   ')}. Run /${mode} again with the full path.`,
+					{ duration: 15000 }
+				);
+			}
+
+			const target = found[0];
+			const from = conv.cwd ?? (await chatFolderFor(conv.id));
+
+			if (!from) return void toast.error('This chat has no working folder to take files from.');
+
+			// a chat's own scratch folder is all its own: it always carries everything
+			const own = from.includes('/.llama-ui-lab/chats/');
+			const files = all || own ? [] : filesWrittenBy(conversationsStore.activeMessages, from);
+			const result = await transferFiles({ all: all || own, files, from, mode, to: target });
+
+			await conversationsStore.preferences.setCwd(target);
+			await this.recordCwdChange(target);
+			logEvent('folder.transfer', conv.id, { copied: result.done.length, mode, skipped: result.skipped.length });
+			toast.success(describeTransfer(mode, target, result.done, result.skipped), { duration: 12000 });
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	/** /unpin <number|all> */
+	async unpinFact(argument: string): Promise<void> {
+		const conv = conversationsStore.activeConversation;
+		const result = removeFact(conv ? getPinnedFacts(conv.id) : pendingFacts(), argument);
+
+		if (!result.ok) return void toast.warning(result.reason);
+
+		await this.savePinnedFacts(conv?.id, result.facts);
+		toast.success(result.facts.length ? `Removed. ${result.facts.length} still pinned.` : 'Nothing is pinned now.');
+	}
+
+	/**
 	 * Message flows (edit / regenerate / continue / delete) live in
 	 * ChatMessageFlows; these delegate so consumers keep a single entry point.
 	 */
@@ -1684,6 +1610,43 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			view,
 			Number(settingsStore.config.compactionPreservedSteps),
 			Number(settingsStore.config.compactionPreservedTokens ?? COMPACTION.DEFAULT_PRESERVED_TOKENS)
+		);
+	}
+
+	/** The notes of the compaction before `node` in this branch, as written, or null. */
+	private earlierNotes(node: DatabaseMessage): string | null {
+		const all = conversationsStore.activeMessages;
+		const at = all.findIndex((m) => m.id === node.id);
+
+		for (let i = (at >= 0 ? at : all.length) - 1; i >= 0; i--) {
+			if (all[i].type === MessageType.COMPACTION && all[i].content.trim()) return all[i].content;
+		}
+
+		return null;
+	}
+
+	/** How many compactions with notes come before `node` in this branch: the episodes already saved. */
+	private episodesBefore(node: DatabaseMessage): number {
+		const all = conversationsStore.activeMessages;
+		const at = all.findIndex((m) => m.id === node.id);
+
+		return all
+			.slice(0, at >= 0 ? at : all.length)
+			.filter((m) => m.type === MessageType.COMPACTION && m.content.trim()).length;
+	}
+
+	/**
+	 * Rough size of the next request: the branch since the last compaction, the notes that go in
+	 * every request, and text about to be sent. Scaled by what the server has told us about how
+	 * far our estimates are off (see token-scale.ts).
+	 */
+	private estimateBranchTokens(extraChars = 0): number {
+		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+		const notes = learningMemoryText().length + workspaceText().length;
+
+		return (
+			view.reduce((sum, m) => sum + estimateMessageTokens(m), 0) +
+			Math.ceil(((notes + extraChars) / COMPACTION.CHARS_PER_TOKEN) * tokenScale())
 		);
 	}
 
@@ -1844,6 +1807,15 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		}
 	}
 
+	private async savePinnedFacts(convId: string | undefined, facts: string[]): Promise<void> {
+		if (!convId) return setPendingFacts(facts); // a new chat with no message yet: given to it when it is made
+
+		setPinnedFacts(convId, facts);
+		conversationsStore.applyConversationUpdate(convId, { pinnedFacts: facts });
+		await DatabaseService.updateConversation(convId, { pinnedFacts: facts });
+		logEvent('pin.changed', convId, { count: facts.length });
+	}
+
 	/**
 	 * Re-send a message queued while `convId` was busy. sendMessage targets the
 	 * active conversation, so if the user navigated away the message stays
@@ -1860,6 +1832,91 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		}
 
 		await this.sendMessage(msg.content, msg.extras);
+	}
+
+	/**
+	 * Whether sending `content` now would fill the window enough that the chat should be compacted
+	 * first. Uses rough sizes (the server's real count only arrives with the answer) and the
+	 * window the server reports. False when the setting is off, the window is unknown, or there
+	 * is nothing to cut.
+	 */
+	private async shouldAutoCompact(
+		content: string,
+		extras?: DatabaseMessageExtra[]
+	): Promise<boolean> {
+		if (settingsStore.config.compactionAuto === false) return false;
+
+		const contextSize = serverStore.contextSize;
+
+		if (!contextSize) return false;
+
+		await ensureLearningMemory();
+
+		// canCompact trims the chat to the last summary itself: give it the whole branch, never an
+		// already trimmed one (trimming twice breaks it from the second compaction on).
+		if (!this.canCompact([...conversationsStore.activeMessages])) {
+
+			return false;
+		}
+
+		const attached = (extras ?? []).reduce(
+			(n, e) => n + ('content' in e && typeof e.content === 'string' ? e.content.length : 0),
+			0
+		);
+
+		return (
+			this.estimateBranchTokens(content.length + attached) > contextSize * COMPACTION.AUTO_THRESHOLD
+		);
+	}
+
+	/**
+	 * The size the context has after a compaction, when the real one could not be read (the model was
+	 * busy, so the branch was not re-encoded): an estimate from the same rough sizes the compaction uses.
+	 * Without it the gauge keeps showing the size from before the compaction, as if nothing was freed.
+	 * The real number replaces it at the next turn.
+	 */
+	private async stampEstimatedSize(
+		convId: string,
+		nodeId: string,
+		summaryTimings?: ChatMessageCompactionTimings
+	): Promise<void> {
+		if (conversationsStore.activeConversation?.id !== convId) return;
+
+		const estimate = this.estimateBranchTokens();
+		const stamped = {
+			cache_n: 0,
+			predicted_n: 0,
+			prompt_n: estimate,
+			...(summaryTimings ? { compaction: summaryTimings } : {})
+		} as ChatMessageTimings;
+
+		await DatabaseService.updateMessage(nodeId, { timings: stamped });
+
+		const idx = conversationsStore.findMessageIndex(nodeId);
+
+		if (idx >= 0) conversationsStore.updateMessageAtIndex(idx, { timings: stamped });
+
+		this.processing.setState(convId, null);
+		logEvent('compaction.size_estimated', convId, { estimatedTokens: estimate });
+	}
+
+	/**
+	 * The notes the next compaction starts from. Claude's merge of the saved summaries, when it is
+	 * on and one exists, is cleaner than the notes grown by appending, so it is used instead, but
+	 * only if it still leaves room to append.
+	 */
+	private async startingNotes(convId: string, node: DatabaseMessage): Promise<string | null> {
+		const own = this.earlierNotes(node);
+
+		if (!own || settingsStore.config.compactionMergeWithClaude !== true) return own;
+
+		const merged = await mergedEarlierNotes(convId, this.episodesBefore(node));
+
+		if (!merged || !canAppendNotes(merged)) return own;
+
+		logEvent('compaction.merged_notes', convId, { chars: merged.length });
+
+		return merged;
 	}
 
 	/**
@@ -1923,7 +1980,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		const toSummarize = append
 			? source.slice(0, cut).filter((m) => m.type !== MessageType.COMPACTION)
 			: source.slice(0, cut);
-
 		const compactionStartedAt = Date.now();
 
 		logEvent('compaction.start', convId, {
@@ -2071,7 +2127,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 							m.role !== MessageRole.SYSTEM
 					)
 					.map((m) => ({
-						role: m.role,
 						content: [
 							m.content,
 							...(m.extra ?? []).map((e) =>
@@ -2081,7 +2136,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 							)
 						]
 							.filter(Boolean)
-							.join('\n\n')
+							.join('\n\n'),
+						role: m.role
 					})),
 				summary
 			).then(async () => {
@@ -2116,6 +2172,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				const info = (error as Error & { contextInfo?: { n_prompt_tokens: number } }).contextInfo;
 
 				if (info) observeRealTokens(info.n_prompt_tokens, this.estimateBranchTokens());
+
 				this.showErrorDialog({
 					message: error instanceof Error ? error.message : 'Unknown error',
 					type: ErrorDialogType.SERVER
@@ -2135,84 +2192,12 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		}
 	}
 
-	/**
-	 * The notes the next compaction starts from. Claude's merge of the saved summaries, when it is
-	 * on and one exists, is cleaner than the notes grown by appending, so it is used instead, but
-	 * only if it still leaves room to append.
-	 */
-	private async startingNotes(convId: string, node: DatabaseMessage): Promise<string | null> {
-		const own = this.earlierNotes(node);
-
-		if (!own || settingsStore.config.compactionMergeWithClaude !== true) return own;
-
-		const merged = await mergedEarlierNotes(convId, this.episodesBefore(node));
-
-		if (!merged || !canAppendNotes(merged)) return own;
-
-		logEvent('compaction.merged_notes', convId, { chars: merged.length });
-
-		return merged;
-	}
-
-	/** How many compactions with notes come before `node` in this branch: the episodes already saved. */
-	private episodesBefore(node: DatabaseMessage): number {
-		const all = conversationsStore.activeMessages;
-		const at = all.findIndex((m) => m.id === node.id);
-
-		return all
-			.slice(0, at >= 0 ? at : all.length)
-			.filter((m) => m.type === MessageType.COMPACTION && m.content.trim()).length;
-	}
-
-	/** The notes of the compaction before `node` in this branch, as written, or null. */
-	private earlierNotes(node: DatabaseMessage): string | null {
-		const all = conversationsStore.activeMessages;
-		const at = all.findIndex((m) => m.id === node.id);
-
-		for (let i = (at >= 0 ? at : all.length) - 1; i >= 0; i--) {
-			if (all[i].type === MessageType.COMPACTION && all[i].content.trim()) return all[i].content;
-		}
-
-		return null;
-	}
-
 	/** The tool policy of the active conversation, the one its requests run under. */
 	private toolPolicy(): AgenticToolPolicy {
 		return {
 			disabledToolCategories: conversationsStore.preferences.getDisabledToolCategories(),
 			disabledTools: conversationsStore.preferences.getDisabledTools()
 		};
-	}
-
-	/**
-	 * The size the context has after a compaction, when the real one could not be read (the model was
-	 * busy, so the branch was not re-encoded): an estimate from the same rough sizes the compaction uses.
-	 * Without it the gauge keeps showing the size from before the compaction, as if nothing was freed.
-	 * The real number replaces it at the next turn.
-	 */
-	private async stampEstimatedSize(
-		convId: string,
-		nodeId: string,
-		summaryTimings?: ChatMessageCompactionTimings
-	): Promise<void> {
-		if (conversationsStore.activeConversation?.id !== convId) return;
-
-		const estimate = this.estimateBranchTokens();
-		const stamped = {
-			cache_n: 0,
-			predicted_n: 0,
-			prompt_n: estimate,
-			...(summaryTimings ? { compaction: summaryTimings } : {})
-		} as ChatMessageTimings;
-
-		await DatabaseService.updateMessage(nodeId, { timings: stamped });
-
-		const idx = conversationsStore.findMessageIndex(nodeId);
-
-		if (idx >= 0) conversationsStore.updateMessageAtIndex(idx, { timings: stamped });
-
-		this.processing.setState(convId, null);
-		logEvent('compaction.size_estimated', convId, { estimatedTokens: estimate });
 	}
 
 	/**
@@ -2304,6 +2289,27 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				console.warn('[ChatStore] Pre-encode failed:', err);
 			}
 		}
+	}
+
+	/**
+	 * The last user message of a branch when nothing answered it: it is the last message, or only
+	 * an empty assistant message (a failed request) follows it. Null otherwise.
+	 */
+	private unansweredUserMessage(messages: DatabaseMessage[]): DatabaseMessage | null {
+		const real = messages.filter(
+			(m) =>
+				m.type !== MessageType.COMPACTION &&
+				m.type !== MessageType.ROOT &&
+				m.role !== MessageRole.SYSTEM
+		);
+
+		let last = real[real.length - 1];
+
+		if (last?.role === MessageRole.ASSISTANT && !last.content.trim() && !last.toolCalls) {
+			last = real[real.length - 2];
+		}
+
+		return last?.role === MessageRole.USER && last.type === MessageType.TEXT ? last : null;
 	}
 }
 

@@ -10,21 +10,21 @@ import { FILE_GLOB_SEARCH_PICKERS } from './working-directory.constants';
 import { TOOL_CALL_SHOWN_ARG_DEFAULT } from '@ggml-org/llama-harness';
 import { VOICE_MICROPHONE_AUTO } from '@ggml-org/llama-voice';
 import AudioLines from '@lucide/svelte/icons/audio-lines';
+import Bell from '@lucide/svelte/icons/bell';
+import Box from '@lucide/svelte/icons/box';
+import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import Code from '@lucide/svelte/icons/code';
 import Database from '@lucide/svelte/icons/database';
-import Box from '@lucide/svelte/icons/box';
-import Bell from '@lucide/svelte/icons/bell';
-import CalendarClock from '@lucide/svelte/icons/calendar-clock';
-import Funnel from '@lucide/svelte/icons/funnel';
-import FolderCheck from '@lucide/svelte/icons/folder-check';
-import ShieldCheck from '@lucide/svelte/icons/shield-check';
-import ShieldQuestion from '@lucide/svelte/icons/shield-question';
 import FoldVertical from '@lucide/svelte/icons/fold-vertical';
+import FolderCheck from '@lucide/svelte/icons/folder-check';
+import Funnel from '@lucide/svelte/icons/funnel';
 import ListRestart from '@lucide/svelte/icons/list-restart';
 import Mic from '@lucide/svelte/icons/mic';
 import Monitor from '@lucide/svelte/icons/monitor';
 import Moon from '@lucide/svelte/icons/moon';
 import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
+import ShieldCheck from '@lucide/svelte/icons/shield-check';
+import ShieldQuestion from '@lucide/svelte/icons/shield-question';
 import SlidersVertical from '@lucide/svelte/icons/sliders-vertical';
 import Sun from '@lucide/svelte/icons/sun';
 import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
@@ -49,9 +49,9 @@ export const SETTINGS_SECTIONS = {
 	SAMPLING_PENALTIES: { slug: 'sampling-penalties', title: 'Sampling & Penalties' },
 	SANDBOX: { slug: 'sandbox', title: 'Sandbox' },
 	SCHEDULE: { slug: 'schedule', title: 'Scheduled tasks' },
-	UPDATES: { slug: 'updates', title: 'Updates' },
 	SUMMARIES: { slug: 'summaries', title: 'Summaries' },
 	TOOLS: { slug: 'tools', title: 'Tools' },
+	UPDATES: { slug: 'updates', title: 'Updates' },
 	VOICE: { slug: 'voice', title: 'Voice' }
 } as const;
 
@@ -64,9 +64,9 @@ export const SETTINGS_SECTION_SLUGS = {
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.slug,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.slug,
 	SCHEDULE: SETTINGS_SECTIONS.SCHEDULE.slug,
-	UPDATES: SETTINGS_SECTIONS.UPDATES.slug,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.slug,
 	TOOLS: SETTINGS_SECTIONS.TOOLS.slug,
+	UPDATES: SETTINGS_SECTIONS.UPDATES.slug,
 	VOICE: SETTINGS_SECTIONS.VOICE.slug
 } as const;
 
@@ -79,9 +79,9 @@ export const SETTINGS_SECTION_TITLES = {
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.title,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.title,
 	SCHEDULE: SETTINGS_SECTIONS.SCHEDULE.title,
-	UPDATES: SETTINGS_SECTIONS.UPDATES.title,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.title,
 	TOOLS: SETTINGS_SECTIONS.TOOLS.title,
+	UPDATES: SETTINGS_SECTIONS.UPDATES.title,
 	VOICE: SETTINGS_SECTIONS.VOICE.title
 } as const;
 
@@ -264,9 +264,9 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				defaultValue: COMPACTION.DEFAULT_PRESERVED_TOKENS,
 				help: 'Size limit for the steps a compaction keeps as written, in tokens (estimated). The compaction keeps as many of the last steps as fit, up to the step count above. Lower it if the context is still nearly full after compacting; 0 summarizes everything.',
 				isPositiveInteger: true,
-				min: 0,
 				key: SETTINGS_KEYS.COMPACTION_PRESERVED_TOKENS,
 				label: 'Compaction preserved tokens',
+				min: 0,
 				type: SettingsFieldType.INPUT
 			},
 			{
@@ -605,6 +605,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				help: 'Let the model keep a task list for you: what it is working on, and what it has finished and wants you to review. You see it on the Home page. A task the model hands you for review can only be closed or sent back by you.',
 				key: SETTINGS_KEYS.TASK_TOOLS,
 				label: 'Let the model keep a task list',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
+				defaultValue: true,
+				help: 'Every chat is written down as it goes, one page per turn. The model can look back through it when something is no longer in front of it.',
+				key: SETTINGS_KEYS.NOTEBOOK_TOOLS,
+				label: 'Keep a notebook of each chat',
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
