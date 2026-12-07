@@ -2,7 +2,7 @@
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import { Settings, X } from '@lucide/svelte';
 	import { SettingsChat } from '#lib/components/app/settings/index.ts';
-	import { PANEL_CLOSE_MOBILE_CLASS } from '#lib/constants/index.ts';
+	import { DIALOG_CLOSE_CLASS } from '@ggml-org/llama-ui';
 	import { deviceStore } from '#lib/stores/index.ts';
 
 	interface Props {
@@ -24,7 +24,7 @@
 		class="md:h-[calc(100vh-4rem)]! md:max-h-240! md:w-[calc(100vw-4rem)]! md:max-w-6xl! flex flex-col p-0 md:p-6 gap-0"
 		onOpenAutoFocus={(event) => deviceStore.isMobile && event.preventDefault()}
 	>
-		<Dialog.Header class="md:p-0 p-4" showCloseButton={false}>
+		<Dialog.Header class="md:p-0 p-4 [&_[data-slot=dialog-title]]:pr-12" showCloseButton={false}>
 			<Dialog.Title class="flex items-center gap-2">
 				<Settings class="size-icon-lg" />
 
@@ -33,9 +33,9 @@
 
 			<!-- the body is flush with the dialog, so the corner close needs its own inset -->
 			<Dialog.Close
-				class="absolute top-0 right-0 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden max-md:top-1 max-md:right-1 {PANEL_CLOSE_MOBILE_CLASS}"
+				class="{DIALOG_CLOSE_CLASS} md:-top-2 md:-right-2"
 			>
-				<X class="size-4" />
+				<X />
 
 				<span class="sr-only">Close</span>
 			</Dialog.Close>
