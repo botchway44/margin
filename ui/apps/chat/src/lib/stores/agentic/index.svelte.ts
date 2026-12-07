@@ -51,6 +51,7 @@ import {
 } from '#lib/services/learning-memory.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { executeNotebookTool } from '#lib/services/notebook.service.ts';
+import { executeWebTool } from '#lib/services/web.service.ts';
 import { ReadMediaService } from '#lib/services/read-media.service.ts';
 import { STORE_URL } from '#lib/services/remote-db.ts';
 import { logEvent } from '#lib/services/runlog.ts';
@@ -109,6 +110,7 @@ import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
+import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
 import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
@@ -633,6 +635,10 @@ class AgenticStore {
 
 			if ((GOOGLE_TOOLS as readonly string[]).includes(toolName)) {
 				return executeGoogleTool(toolName as GoogleToolName, args, conversationId, signal);
+			}
+
+			if ((WEB_TOOLS as readonly string[]).includes(toolName)) {
+				return executeWebTool(toolName as WebToolName, args, conversationId, signal);
 			}
 
 			if ((NOTEBOOK_TOOLS as readonly string[]).includes(toolName)) {

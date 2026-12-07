@@ -45,6 +45,7 @@ import {
 	buildTaskToolDefinitions} from '#lib/utils/index.ts';
 import { buildGoogleToolDefinitions } from '#lib/utils/google-tool.ts';
 import { buildNotebookToolDefinitions } from '#lib/utils/notebook-tool.ts';
+import { buildWebToolDefinitions } from '#lib/utils/web-tool.ts';
 import { browser } from '$app/env';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
@@ -146,6 +147,9 @@ class ToolsStore {
 
 		// the task list: what the model is doing for the person, and what waits for their review
 		if (settingsStore.config.taskTools !== false) tools.push(...buildTaskToolDefinitions());
+
+		// read a page and search the web as text (no browser)
+		if (settingsStore.config.webTools !== false) tools.push(...buildWebToolDefinitions());
 
 		// the chat written down page by page: look back at what is no longer in the context window
 		if (settingsStore.config.notebookTools !== false) tools.push(...buildNotebookToolDefinitions());
@@ -776,6 +780,7 @@ const APP_TOOL_PARTS: [RegExp, string][] = [
 	[/^notebook_/, 'Notebook'],
 	[/^(google_|gmail_|calendar_)/, 'Google (read-only)'],
 	[/^sandbox/, 'Sandbox machine'],
+	[/^web_/, 'Web search and pages'],
 	[/^browser_/, 'Web browser'],
 	[/^computer_/, 'Computer control']
 ];

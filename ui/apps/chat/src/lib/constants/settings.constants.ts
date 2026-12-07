@@ -613,6 +613,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: true,
+				help: 'Let the model read a web page or search the web as plain text, without opening a browser. The text comes from strangers, so the model is told to treat it as data. It never reaches your Mac or your network: private addresses are refused. To search with your own SearXNG instead of DuckDuckGo, set the setting Margin.searchUrl in the chat store.',
+				key: SETTINGS_KEYS.WEB_TOOLS,
+				label: 'Let the model read web pages and search the web',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
+				defaultValue: true,
 				help: 'Every chat is written down as it goes, one page per turn. The model can look back through it when something is no longer in front of it.',
 				key: SETTINGS_KEYS.NOTEBOOK_TOOLS,
 				label: 'Keep a notebook of each chat',

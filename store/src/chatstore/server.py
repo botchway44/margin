@@ -2,6 +2,7 @@
 
     POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files
     POST /api/browser/run {action, ...}   the headless browser (browser.py)
+    POST /api/web/fetch {url, maxChars} | /api/web/search {query, count}   read a page / search the web as text (webtools.py)
     GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
@@ -39,6 +40,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .model_activity import ModelActivity
 from .notebook import Notebook, NotebookError
+from . import webtools
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
@@ -302,6 +304,8 @@ def make_server(
                 return self._schedule_post(parts[2])
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts == ["api", "web", "fetch"] or parts == ["api", "web", "search"]:
+                return self._web_post(parts[2])
             if parts == ["api", "prefs"] or parts == ["api", "prefs", "import"]:
                 return self._prefs_post(len(parts) == 3)
             if len(parts) == 3 and parts[:2] == ["api", "updates"]:
@@ -440,6 +444,21 @@ def make_server(
                 return self._send(200, notebook.sync(body.get("conv"), body.get("messages")))
             except (NotebookError, ValueError, AttributeError) as error:
                 return self._send(400, {"error": str(error)})
+
+        def _web_post(self, action: str) -> None:
+            """Read a page or search the web as text (webtools.py); the answer is a plain string, failures included."""
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("send an object")
+                if action == "fetch":
+                    return self._send(200, {"content": webtools.fetch(str(body.get("url", "")), int(body.get("maxChars") or 12000))})
+                engine_url = prefs.all().get(webtools.SEARCH_URL_PREF, "") if prefs else ""
+                return self._send(200, {"content": webtools.search(str(body.get("query", "")), int(body.get("count") or 8), engine_url)})
+            except (ValueError, TypeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
 
         def _prefs_post(self, importing: bool) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":

@@ -1,0 +1,428 @@
+"""Cheap text-only web tools for the model: read a page, search the web. No browser.
+
+Page text is written by strangers, so every answer starts with UNTRUSTED (the same marker the browser tools use).
+
+fetch() and search() go out through Fetcher, which applies the same rules as the sandbox's egress proxy and
+REUSES its address check (egress_proxy.is_public / PORTS):
+  - http and https only, port 80 and 443 only, no user:password@ in the address;
+  - the name is looked up HERE and every address must be public (one bad address among several refuses);
+  - the connection goes to the address that was checked, never to the name again (https still verifies the
+    certificate against the name);
+  - at most 3 redirects, each one checked again; 10 s for the whole request; 2 MB read at most;
+  - only text/html, text/plain, JSON and XML/RSS/Atom come back.
+The checks are injectable (Fetcher(public=..., ports=...)) so a test can reach a fake server on 127.0.0.1; the
+module-level fetch() and search() always use the strict production Fetcher.
+The one exception is a search engine the person set up themselves (pref Margin.searchUrl, e.g. a SearXNG on
+their own machine): that URL alone is allowed to be private, because they chose it.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import socket
+import ssl
+import time
+from collections.abc import Callable
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, quote, urlencode, urljoin, urlparse
+
+from .agent_run import UNTRUSTED
+from .egress_proxy import PORTS, is_public
+
+USER_AGENT = "Margin/1.0 (+local assistant)"
+MAX_REDIRECTS = 3
+TIMEOUT = 10.0
+MAX_BYTES = 2 * 1024 * 1024
+MAX_LINKS = 30
+TEXT_TYPES = ("text/html", "text/plain", "application/json", "application/xml", "text/xml", "application/rss+xml", "application/atom+xml")
+SEARCH_URL_PREF = "Margin.searchUrl"
+
+
+class WebError(Exception):
+    """A refusal or a failure, in words the model (and the person) can read."""
+
+
+Resolver = Callable[[str, int], list[str]]
+
+
+def system_resolve(host: str, port: int) -> list[str]:
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as error:
+        raise WebError(f"{host} could not be found ({error})") from error
+    return list(dict.fromkeys(i[4][0] for i in infos))
+
+
+EXTRA_CA_FILES = ("/opt/homebrew/etc/ca-certificates/cert.pem", "/usr/local/etc/ca-certificates/cert.pem", "/etc/ssl/cert.pem")
+
+
+def tls_context() -> ssl.SSLContext:
+    """The normal verifying context, plus the system bundles that exist: a Python built without the Mac's own
+    certificates (some uv builds) otherwise fails every https site with "unable to get local issuer certificate"."""
+    context = ssl.create_default_context()
+    for path in EXTRA_CA_FILES:
+        if os.path.isfile(path):
+            try:
+                context.load_verify_locations(cafile=path)
+            except (OSError, ssl.SSLError):
+                pass
+    return context
+
+
+class Page:
+    def __init__(self, url: str, content_type: str, body: bytes, charset: str | None) -> None:
+        self.url, self.content_type, self.body, self.charset = url, content_type, body, charset
+
+    @property
+    def text(self) -> str:
+        for encoding in (self.charset, "utf-8"):
+            if encoding:
+                try:
+                    return self.body.decode(encoding)
+                except (LookupError, UnicodeDecodeError):
+                    continue
+        return self.body.decode("latin-1")
+
+
+class Fetcher:
+    def __init__(
+        self,
+        public: Callable[[str], bool] = is_public,
+        ports: frozenset[int] | set[int] | None = None,
+        resolve: Resolver = system_resolve,
+        trusted: bool = False,
+    ) -> None:
+        """trusted=True skips the address and port rules (only for the person's own search engine)."""
+        self.public, self.resolve, self.trusted = public, resolve, trusted
+        self.ports = frozenset(PORTS if ports is None else ports)
+
+    def check(self, url: str) -> tuple[str, str, int, str, str]:
+        """(scheme, host, port, address to connect to, path) or WebError."""
+        parts = urlparse(url)
+        if parts.scheme not in ("http", "https"):
+            raise WebError("only http and https addresses can be read")
+        if parts.username is not None or parts.password is not None:
+            raise WebError("addresses with a user name or password are refused")
+        host = (parts.hostname or "").rstrip(".")
+        if not host:
+            raise WebError("that address has no host")
+        try:
+            port = parts.port or (443 if parts.scheme == "https" else 80)
+        except ValueError as error:
+            raise WebError("that address has a bad port") from error
+        if not self.trusted and port not in self.ports:
+            raise WebError(f"port {port} is not allowed (only 80 and 443)")
+        addresses = [host] if self._is_literal(host) else self.resolve(host, port)
+        if not addresses:
+            raise WebError(f"{host} did not resolve")
+        if not self.trusted:
+            for a in addresses:
+                if not self.public(a):
+                    raise WebError(f"{host} points at {a}, which is not a public internet address")
+        path = parts.path or "/"
+        if parts.query:
+            path += "?" + parts.query
+        return parts.scheme, host, port, addresses[0], path
+
+    @staticmethod
+    def _is_literal(host: str) -> bool:
+        import ipaddress
+
+        try:
+            ipaddress.ip_address(host.split("%")[0])
+            return True
+        except ValueError:
+            return False
+
+    def get(self, url: str, accept: str = "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.1") -> Page:
+        deadline = time.monotonic() + TIMEOUT
+        for _hop in range(MAX_REDIRECTS + 1):
+            scheme, host, port, address, path = self.check(url)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise WebError("the request took longer than 10 seconds")
+            response, connection = self._request(scheme, host, port, address, path, accept, left)
+            try:
+                if response.status in (301, 302, 303, 307, 308):
+                    location = response.getheader("location")
+                    if not location:
+                        raise WebError(f"redirect with no destination ({response.status})")
+                    url = urljoin(url, location)
+                    continue
+                if response.status >= 400:
+                    raise WebError(f"the site answered {response.status} {response.reason}")
+                content_type = (response.getheader("content-type") or "text/plain").split(";")[0].strip().lower()
+                if content_type not in TEXT_TYPES and not content_type.endswith(("+xml", "+json")):
+                    raise WebError(f"that is {content_type}, not text (only web pages, text, JSON and feeds can be read)")
+                charset = response.msg.get_content_charset() if response.msg else None
+                body = response.read(MAX_BYTES + 1)[:MAX_BYTES]
+                return Page(url, content_type, body, charset)
+            finally:
+                connection.close()
+        raise WebError(f"more than {MAX_REDIRECTS} redirects")
+
+    def _request(
+        self, scheme: str, host: str, port: int, address: str, path: str, accept: str, timeout: float
+    ) -> tuple[http.client.HTTPResponse, http.client.HTTPConnection]:
+        pinned = address
+
+        class Pinned(http.client.HTTPConnection):
+            def connect(self) -> None:
+                self.sock = socket.create_connection((pinned, self.port), self.timeout)
+
+        class PinnedTLS(http.client.HTTPSConnection):
+            def connect(self) -> None:
+                raw = socket.create_connection((pinned, self.port), self.timeout)
+                self.sock = tls_context().wrap_socket(raw, server_hostname=host)
+
+        connection: http.client.HTTPConnection = (PinnedTLS if scheme == "https" else Pinned)(host, port, timeout=timeout)
+        try:
+            connection.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept": accept, "Accept-Encoding": "identity"})
+            return connection.getresponse(), connection
+        except (OSError, http.client.HTTPException, ssl.SSLError) as error:
+            connection.close()
+            raise WebError(f"could not reach {host}: {error}") from error
+
+
+# ---------------------------------------------------------------- HTML to text
+
+SKIP = {"script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg", "iframe", "template", "head"}
+BLOCK = {"p", "div", "section", "article", "main", "br", "tr", "table", "ul", "ol", "blockquote", "pre", "figure", "dl", "dt", "dd"}
+VOID = {"br", "hr", "img", "input", "meta", "link", "area", "base", "col", "embed", "source", "track", "wbr"}
+
+
+class Readable(HTMLParser):
+    def __init__(self, base: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.base = base
+        self.title = ""
+        self.parts: list[str] = []
+        self.skipping: list[str] = []
+        self.in_title = False
+        self.links: list[str] = []
+        self.href: str | None = None
+        self.heading = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "title":
+            self.in_title = True
+            return
+        if self.skipping:
+            if tag in SKIP and tag not in VOID:
+                self.skipping.append(tag)
+            return
+        if tag in SKIP:
+            if tag not in VOID:
+                self.skipping.append(tag)
+            return
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.heading = int(tag[1])
+            self.parts.append("\n\n" + "#" * self.heading + " ")
+        elif tag == "li":
+            self.parts.append("\n- ")
+        elif tag in BLOCK:
+            self.parts.append("\n")
+        elif tag == "a":
+            self.href = dict(attrs).get("href") or None
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "title":
+            self.in_title = False
+            return
+        if self.skipping:
+            if tag == self.skipping[-1]:
+                self.skipping.pop()
+            return
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.heading = 0
+            self.parts.append("\n")
+        elif tag in BLOCK:
+            self.parts.append("\n")
+        elif tag == "a":
+            if self.href and len(self.links) < MAX_LINKS and not self.href.startswith(("#", "javascript:", "mailto:")):
+                self.links.append(urljoin(self.base, self.href))
+                self.parts.append(f" [{self.links[-1]}]")
+            self.href = None
+
+    def handle_data(self, data: str) -> None:
+        if self.in_title:
+            self.title += data
+        elif not self.skipping:
+            self.parts.append(data)
+
+    def result(self) -> tuple[str, str]:
+        raw = "".join(self.parts)
+        lines = [" ".join(line.split()) for line in raw.split("\n")]
+        out: list[str] = []
+        for line in lines:
+            if line or (out and out[-1]):
+                out.append(line)
+        return " ".join(self.title.split()), "\n".join(out).strip()
+
+
+def html_to_text(html: str, base: str) -> tuple[str, str]:
+    """(title, readable text)"""
+    parser = Readable(base)
+    parser.feed(html)
+    parser.close()
+    return parser.result()
+
+
+def clip(text: str, limit: int) -> tuple[str, bool]:
+    return (text, False) if len(text) <= limit else (text[:limit].rstrip(), True)
+
+
+STRICT = Fetcher()
+
+
+def fetch(url: str, max_chars: int = 12000, fetcher: Fetcher | None = None) -> str:
+    """The page as readable text (with the UNTRUSTED marker), or a plain-words failure."""
+    max_chars = max(500, min(int(max_chars), 60000))
+    try:
+        page = (fetcher or STRICT).get(str(url).strip())
+    except WebError as error:
+        return f"Could not read that page: {error}."
+    if page.content_type == "text/html":
+        title, text = html_to_text(page.text, page.url)
+    else:
+        title, text = "", page.text.strip()
+    text, clipped = clip(text, max_chars)
+    lines = [UNTRUSTED, f"URL: {page.url}"]
+    if title:
+        lines.append(f"Title: {title}")
+    lines += ["", text or "(the page has no readable text)"]
+    if clipped:
+        lines.append(f"\n[Clipped at {max_chars} characters. The page is longer; ask for a larger max_chars or follow a link.]")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- search
+
+
+class Result:
+    def __init__(self, title: str, url: str, snippet: str) -> None:
+        self.title, self.url, self.snippet = title, url, snippet
+
+
+class Engine:
+    name = "engine"
+
+    def search(self, query: str, count: int) -> list[Result]:
+        raise NotImplementedError
+
+
+def real_url(href: str) -> str:
+    """DuckDuckGo wraps each result in a redirect (//duckduckgo.com/l/?uddg=<real url>)."""
+    absolute = urljoin("https://duckduckgo.com/", href)
+    parts = urlparse(absolute)
+    if parts.netloc.endswith("duckduckgo.com") and parts.path.startswith("/l/"):
+        target = parse_qs(parts.query).get("uddg")
+        return target[0] if target else ""
+    if parts.netloc.endswith("duckduckgo.com"):
+        return ""  # an advertisement or an internal link, not a result
+    return absolute
+
+
+class DuckParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.results: list[Result] = []
+        self.field: str | None = None
+        self.title = ""
+        self.url = ""
+        self.snippet = ""
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = dict(attrs)
+        classes = (a.get("class") or "").split()
+        if tag == "a" and "result__a" in classes:
+            self._flush()
+            self.url, self.field = real_url(a.get("href") or ""), "title"
+        elif tag == "a" and "result__snippet" in classes:
+            self.field = "snippet"
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self.field:
+            self.field = None
+
+    def handle_data(self, data: str) -> None:
+        if self.field == "title":
+            self.title += data
+        elif self.field == "snippet":
+            self.snippet += data
+
+    def _flush(self) -> None:
+        if self.title.strip() and self.url.startswith(("http://", "https://")):
+            self.results.append(Result(" ".join(self.title.split()), self.url, " ".join(self.snippet.split())))
+        self.title = self.url = self.snippet = ""
+
+    def close(self) -> None:
+        super().close()
+        self._flush()
+
+
+class DuckDuckGo(Engine):
+    name = "DuckDuckGo"
+
+    def __init__(self, fetcher: Fetcher, base: str = "https://html.duckduckgo.com/html/") -> None:
+        self.fetcher, self.base = fetcher, base
+
+    def search(self, query: str, count: int) -> list[Result]:
+        page = self.fetcher.get(f"{self.base}?q={quote(query)}")
+        parser = DuckParser()
+        parser.feed(page.text)
+        parser.close()
+        if not parser.results and ("anomaly-modal" in page.text or "bots use DuckDuckGo" in page.text):
+            raise WebError("DuckDuckGo asked for a human check (its bot challenge) instead of giving results; set Margin.searchUrl to a SearXNG address to search reliably")
+        return parser.results[:count]
+
+
+class SearxJson(Engine):
+    """A SearXNG-style endpoint: <url>/search?q=...&format=json"""
+
+    name = "your search engine"
+
+    def __init__(self, fetcher: Fetcher, url: str) -> None:
+        self.fetcher, self.url = fetcher, url.rstrip("/")
+
+    def search(self, query: str, count: int) -> list[Result]:
+        page = self.fetcher.get(f"{self.url}/search?{urlencode({'q': query, 'format': 'json'})}", accept="application/json")
+        try:
+            data = json.loads(page.text)
+        except ValueError as error:
+            raise WebError("the search engine did not answer with JSON (is format=json switched on?)") from error
+        found = data.get("results") if isinstance(data, dict) else None
+        out: list[Result] = []
+        for item in found if isinstance(found, list) else []:
+            if isinstance(item, dict) and isinstance(item.get("url"), str):
+                title, snippet = item.get("title"), item.get("content")
+                out.append(Result(str(title or item["url"]), item["url"], str(snippet or "")))
+        return out[:count]
+
+
+def search(query: str, count: int = 8, engine_url: str = "", engine: Engine | None = None) -> str:
+    """Results as text (with the UNTRUSTED marker), or a plain statement that nothing came back."""
+    query = str(query).strip()
+    if not query:
+        return "Search needs some words to look for."
+    count = max(1, min(int(count), 20))
+    if engine is None:
+        engine_url = engine_url.strip()
+        if engine_url:
+            if not engine_url.startswith(("http://", "https://")):
+                return "Search failed: the search engine address in settings must start with http:// or https://."
+            engine = SearxJson(Fetcher(trusted=True), engine_url)
+        else:
+            engine = DuckDuckGo(STRICT)
+    try:
+        results = engine.search(query, count)
+    except WebError as error:
+        return f"Search failed ({engine.name}): {error}. Try again later, or read a known page with web_fetch."
+    if not results:
+        return f"Search returned no results from {engine.name} (it may have refused the request, or nothing matched). Try other words."
+    lines = [UNTRUSTED, f"Results for: {query}", ""]
+    for i, r in enumerate(results, 1):
+        lines.append(f"{i}. {r.title}\n   {r.url}" + (f"\n   {r.snippet}" if r.snippet else ""))
+    return "\n".join(lines)
