@@ -1,3 +1,4 @@
+import { appStorage } from '#lib/services/app-storage.ts';
 import { CONFIG_LOCALSTORAGE_KEY, USER_OVERRIDES_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
 import { browser } from '$app/env';
 
@@ -27,11 +28,11 @@ export class SettingsService {
 		}
 
 		try {
-			const storedConfigRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+			const storedConfigRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 			const isFirstVisit = storedConfigRaw === null;
 			const config = JSON.parse(storedConfigRaw || '{}') as Record<string, unknown>;
 			const userOverrides = JSON.parse(
-				localStorage.getItem(USER_OVERRIDES_LOCALSTORAGE_KEY) || '[]'
+				appStorage.getItem(USER_OVERRIDES_LOCALSTORAGE_KEY) || '[]'
 			) as string[];
 
 			return { config, isFirstVisit, userOverrides };
@@ -49,10 +50,10 @@ export class SettingsService {
 	static migrateLegacyTheme(): string | null {
 		if (!browser) return null;
 
-		const legacyTheme = localStorage.getItem('theme');
+		const legacyTheme = appStorage.getItem('theme');
 
 		if (legacyTheme) {
-			localStorage.removeItem('theme');
+			appStorage.removeItem('theme');
 
 			return legacyTheme;
 		}
@@ -67,10 +68,10 @@ export class SettingsService {
 		if (!browser) return;
 
 		try {
-			localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
-			localStorage.setItem(USER_OVERRIDES_LOCALSTORAGE_KEY, JSON.stringify(userOverrides));
+			appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+			appStorage.setItem(USER_OVERRIDES_LOCALSTORAGE_KEY, JSON.stringify(userOverrides));
 		} catch (error) {
-			console.error('Failed to save config to localStorage:', error);
+			console.error('Failed to save config to the settings file:', error);
 		}
 	}
 }

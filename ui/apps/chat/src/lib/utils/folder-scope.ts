@@ -142,6 +142,11 @@ export function blockedPrivatePaths(toolName: string, argsJson: string, scope: P
 	} else if (SHELL_TOOLS.has(toolName) && typeof args.command === 'string') {
 		for (const token of shellPaths(args.command)) check(token, false);
 
+		// the approval key and the desktop app's own program: a shell has no business starting or reading them
+		if (/\belectron\b|Electron\.app|--inspect|--remote-debugging|\bsecurity\s+(?:find|dump|delete|add)-|schedule-approver|approver\.json/i.test(args.command)) {
+			blocked.push('the desktop app, its key store or the approval key');
+		}
+
 		const port = scope.storeAddress.split(':').pop() ?? '';
 
 		if (port && new RegExp(`(?:127\\.0\\.0\\.1|localhost|0\\.0\\.0\\.0|\\[::1\\]):${port}\\b`).test(args.command)) {

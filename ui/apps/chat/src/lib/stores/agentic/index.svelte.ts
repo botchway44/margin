@@ -56,6 +56,14 @@ import { STORE_URL } from '#lib/services/remote-db.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { summarizeViaStore } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
+import { executeComputerTool } from '#lib/services/computer.service.ts';
+import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
+import { executeBrowserTool } from '#lib/services/browser.service.ts';
+import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts';
+import { executeTaskTool } from '#lib/services/tasks.service.ts';
+import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
+import { executeScheduleTool } from '#lib/services/schedule.service.ts';
+import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
 import { executeSandboxMachineTool } from '#lib/services/sandbox-machine.service.ts';
 import { logEvent } from '#lib/services/runlog.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
@@ -570,6 +578,22 @@ class AgenticStore {
 					signal,
 					conversationsStore.activeConversation?.cwd
 				);
+			}
+
+			if ((COMPUTER_TOOLS as readonly string[]).includes(toolName)) {
+				return executeComputerTool(toolName as ComputerToolName, args, conversationId);
+			}
+
+			if ((TASK_TOOLS as readonly string[]).includes(toolName)) {
+				return executeTaskTool(toolName as TaskToolName, args, conversationId, signal);
+			}
+
+			if ((SCHEDULE_TOOLS as readonly string[]).includes(toolName)) {
+				return executeScheduleTool(toolName as ScheduleToolName, args, conversationId, signal);
+			}
+
+			if ((BROWSER_TOOLS as readonly string[]).includes(toolName)) {
+				return executeBrowserTool(toolName as BrowserToolName, args, conversationId, signal);
 			}
 
 			if (SANDBOX_MACHINE_TOOLS.includes(toolName)) {

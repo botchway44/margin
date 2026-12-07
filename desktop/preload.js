@@ -5,5 +5,13 @@ contextBridge.exposeInMainWorld('desktop', {
 	isDesktop: true,
 	openFolder: () => ipcRenderer.invoke('desktop:open-folder'),
 	pickFolder: () => ipcRenderer.invoke('desktop:pick-folder'),
-	workspace: () => ipcRenderer.invoke('desktop:workspace')
+	workspace: () => ipcRenderer.invoke('desktop:workspace'),
+	// the visible browser window the model drives: run('open', { url }) and so on (see desktop/browser/controller.js)
+	// the model operating apps on this Mac (desktop/computer/controller.js): every action is checked in the main process
+	computer: { run: (action, args) => ipcRenderer.invoke('desktop:computer', action, args) },
+	// scheduled jobs (desktop/schedule/controller.js): approve (a native dialog, signed here), status, poll
+	schedule: { run: (action, args) => ipcRenderer.invoke('desktop:schedule', action, args) },
+	browser: { run: (action, args) => ipcRenderer.invoke('desktop:browser', action, args) },
+	// the control panel (desktop/services/controller.js): status, and start/stop/restart of the store, model, sandbox
+	services: { run: (action, args) => ipcRenderer.invoke('desktop:services', action, args) }
 });

@@ -8,6 +8,7 @@
  * migration. All migrations are non-destructive for downgrade compatibility.
  */
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	CONFIG_LOCALSTORAGE_KEY,
 	DB_APP_NAME_DEPRECATED,
@@ -55,7 +56,7 @@ const MIGRATION_STATE_VERSION = 1;
 
 function getMigrationState(): MigrationState {
 	try {
-		const raw = localStorage.getItem(MIGRATION_STATE_KEY);
+		const raw = appStorage.getItem(MIGRATION_STATE_KEY);
 
 		if (!raw) return { completed: [], failed: [], lastRun: '' };
 
@@ -76,7 +77,7 @@ function getMigrationState(): MigrationState {
 }
 
 function saveMigrationState(state: MigrationState): void {
-	localStorage.setItem(
+	appStorage.setItem(
 		MIGRATION_STATE_KEY,
 		JSON.stringify({
 			version: MIGRATION_STATE_VERSION,
@@ -124,7 +125,7 @@ const localStorageMigration: Migration = {
 		// Non-destructive: copy to new key, but KEEP the old key
 		for (const [newKey, deprecatedKey] of Object.entries(NEW_TO_DEPRECATED_MAP)) {
 			// Only migrate if new key doesn't already exist
-			const newValue = localStorage.getItem(newKey);
+			const newValue = appStorage.getItem(newKey);
 
 			if (newValue !== null) {
 				if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
@@ -133,10 +134,10 @@ const localStorageMigration: Migration = {
 				continue;
 			}
 
-			const oldValue = localStorage.getItem(deprecatedKey);
+			const oldValue = appStorage.getItem(deprecatedKey);
 
 			if (oldValue !== null) {
-				localStorage.setItem(newKey, oldValue);
+				appStorage.setItem(newKey, oldValue);
 
 				// Keep old key for downgrade compatibility - DO NOT DELETE
 				if (import.meta.env.DEV && import.meta.env.VITE_DEBUG) {
@@ -478,7 +479,7 @@ const themeMigration: Migration = {
 	id: THEME_MIGRATION_ID,
 
 	async run(): Promise<void> {
-		const legacyTheme = localStorage.getItem('theme');
+		const legacyTheme = appStorage.getItem('theme');
 
 		if (legacyTheme === null) {
 			if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
@@ -488,7 +489,7 @@ const themeMigration: Migration = {
 		}
 
 		// Check if config already has theme
-		const configRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+		const configRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 		const config = configRaw ? JSON.parse(configRaw) : {};
 
 		if (SETTINGS_KEYS.THEME in config) {
@@ -499,7 +500,7 @@ const themeMigration: Migration = {
 		}
 
 		config[SETTINGS_KEYS.THEME] = legacyTheme;
-		localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+		appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
 
 		// Non-destructive: DO NOT delete legacy theme key - keep for downgrade compatibility
 		if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
@@ -516,7 +517,7 @@ const customJsonKeyMigration: Migration = {
 	id: CUSTOM_JSON_MIGRATION_ID,
 
 	async run(): Promise<void> {
-		const configRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+		const configRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 
 		if (configRaw === null) return;
 
@@ -527,7 +528,7 @@ const customJsonKeyMigration: Migration = {
 		if (SETTINGS_KEYS.CUSTOM_JSON in config) return;
 
 		config[SETTINGS_KEYS.CUSTOM_JSON] = config.custom;
-		localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+		appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
 
 		// Non-destructive: keep the legacy custom key for downgrade compatibility
 		if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
@@ -544,8 +545,8 @@ const mcpDefaultEnabledMigration: Migration = {
 
 	async run(): Promise<void> {
 		const raw =
-			localStorage.getItem(LEGACY_MCP_DEFAULT_ENABLED_KEY) ??
-			localStorage.getItem(DEPRECATED_LEGACY_MCP_DEFAULT_ENABLED_KEY);
+			appStorage.getItem(LEGACY_MCP_DEFAULT_ENABLED_KEY) ??
+			appStorage.getItem(DEPRECATED_LEGACY_MCP_DEFAULT_ENABLED_KEY);
 
 		// Legacy keys intentionally left in place so a downgrade keeps reading them.
 
@@ -556,7 +557,7 @@ const mcpDefaultEnabledMigration: Migration = {
 			return;
 		}
 
-		const configRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+		const configRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 		const config = configRaw ? JSON.parse(configRaw) : {};
 
 		// Don't overwrite an existing config entry — current data wins.
@@ -586,7 +587,7 @@ const mcpDefaultEnabledMigration: Migration = {
 		}
 
 		config[MCP_DEFAULT_OVERRIDES_LEGACY_KEY] = raw;
-		localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+		appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
 
 		if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
 			console.log('[Migration] MCP default enabled: moved legacy key into config');
@@ -598,7 +599,7 @@ const configTypesMigration: Migration = {
 	id: CONFIG_TYPES_MIGRATION_ID,
 
 	async run(): Promise<void> {
-		const configRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+		const configRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 
 		if (configRaw === null) return;
 
@@ -620,7 +621,7 @@ const configTypesMigration: Migration = {
 		}
 
 		if (changed) {
-			localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+			appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
 		}
 
 		if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
@@ -634,7 +635,7 @@ const renderKeysMigration: Migration = {
 	id: RENDER_KEYS_MIGRATION_ID,
 
 	async run(): Promise<void> {
-		const configRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+		const configRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 
 		if (configRaw === null) return;
 
@@ -652,7 +653,7 @@ const renderKeysMigration: Migration = {
 		// Dropped rather than preserved: the two render keys and the toggle describe the same
 		// surfaces, so leaving it behind would let a stale value fight the restored one.
 		delete config[LEGACY_RENDER_RAW_TEXT_KEY];
-		localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+		appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
 
 		if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
 			console.log('[Migration] Render keys: unfolded the raw text toggle');
@@ -670,7 +671,7 @@ const modelOrgNameKeyMigration: Migration = {
 	id: MODEL_ORG_NAME_KEY_MIGRATION_ID,
 
 	async run(): Promise<void> {
-		const configRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+		const configRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 
 		if (configRaw === null) return;
 
@@ -685,7 +686,7 @@ const modelOrgNameKeyMigration: Migration = {
 		// Dropped rather than preserved: the new key covers the trigger too, so leaving the
 		// old one behind would let a stale value fight the restored one.
 		delete config[LEGACY_MODEL_ORG_NAME_KEY];
-		localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+		appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
 
 		if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
 			console.log('[Migration] Model org name: renamed the trigger key');
@@ -706,7 +707,7 @@ const mcpDefaultOverridesMergeMigration: Migration = {
 	id: MCP_DEFAULT_OVERRIDES_MERGE_MIGRATION_ID,
 
 	async run(): Promise<void> {
-		const configRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+		const configRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 
 		if (configRaw === null) return;
 
@@ -767,7 +768,7 @@ const mcpDefaultOverridesMergeMigration: Migration = {
 
 		if (serversChanged) {
 			config[SETTINGS_KEYS.MCP_SERVERS] = JSON.stringify(servers);
-			localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+			appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
 		}
 
 		if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
@@ -789,7 +790,7 @@ const mcpServerOverridesToToolPolicyMigration: Migration = {
 		let defaults: string[] = [];
 
 		try {
-			const raw = localStorage.getItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
+			const raw = appStorage.getItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
 
 			if (raw) {
 				const parsed: unknown = JSON.parse(raw);
@@ -841,7 +842,7 @@ const searchChatsDefaultDisabledMigration: Migration = {
 		let defaults: string[] = [];
 
 		try {
-			const raw = localStorage.getItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
+			const raw = appStorage.getItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
 			const parsed: unknown = raw ? JSON.parse(raw) : [];
 
 			if (Array.isArray(parsed))
@@ -850,7 +851,7 @@ const searchChatsDefaultDisabledMigration: Migration = {
 			// unreadable defaults are replaced below
 		}
 
-		localStorage.setItem(
+		appStorage.setItem(
 			DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY,
 			JSON.stringify(withSearchChatsDisabled(defaults))
 		);
@@ -880,7 +881,7 @@ const inProgressCollapsedMigration: Migration = {
 	id: IN_PROGRESS_COLLAPSED_MIGRATION_ID,
 
 	async run(): Promise<void> {
-		const configRaw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+		const configRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 
 		if (configRaw === null) return;
 
@@ -898,7 +899,7 @@ const inProgressCollapsedMigration: Migration = {
 
 		delete config[SETTINGS_KEYS.SHOW_THOUGHT_IN_PROGRESS];
 		delete config[SETTINGS_KEYS.SHOW_TOOL_CALL_IN_PROGRESS];
-		localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+		appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
 	}
 };
 const migrations: Migration[] = [
@@ -943,7 +944,7 @@ export const MigrationService = {
 	 * Reset migration state (use with caution - migrations will run again)
 	 */
 	resetState(): void {
-		localStorage.removeItem(MIGRATION_STATE_KEY);
+		appStorage.removeItem(MIGRATION_STATE_KEY);
 
 		if (import.meta.env.DEV && import.meta.env.VITE_DEBUG)
 			console.log('[Migration] State reset - all migrations will run again');

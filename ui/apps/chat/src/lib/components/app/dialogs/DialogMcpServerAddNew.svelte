@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appStorage } from '#lib/services/app-storage.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import { McpServerCardCompact, McpServerForm } from '#lib/components/app/mcp/index.ts';
@@ -91,7 +92,7 @@
 	function readRecommendationsDismissed(): boolean {
 		if (!browser) return false;
 
-		const raw = localStorage.getItem(DISMISSED_RECOMMENDED_MCP_SERVERS_LOCALSTORAGE_KEY);
+		const raw = appStorage.getItem(DISMISSED_RECOMMENDED_MCP_SERVERS_LOCALSTORAGE_KEY);
 
 		if (!raw) return false;
 
@@ -112,7 +113,7 @@
 		recommendationsDismissed = dismissed;
 
 		if (browser) {
-			localStorage.setItem(
+			appStorage.setItem(
 				DISMISSED_RECOMMENDED_MCP_SERVERS_LOCALSTORAGE_KEY,
 				dismissed ? BooleanString.TRUE : BooleanString.FALSE
 			);

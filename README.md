@@ -38,7 +38,63 @@ Honest limits: the tools are **not confined to the folder**. The folder is where
 
 Tests: `cd desktop && npm test` (helpers), `node test/lifecycle.mjs` (starts/stops servers with a fake `run.sh`, does not touch the real model), `node test/e2e.mjs` (needs `run.sh` up: opens a throw-away project, the real model reads a file in it through the tool and must give back a code word that exists only in that file; deletes its own chat).
 
+### Browsers and computer control (the model's hands)
+
+Three things the model can use, all started on demand and all enforced outside the chat page:
+
+| | Where it runs | For | Code |
+|---|---|---|---|
+| **Hidden browser** (`browser_*`, `where="background"`) | Chromium in a container next to the sandbox, same internal network and the same egress proxy (public sites only, private addresses refused) | reading, scraping, forms, anything nobody needs to watch | `browser/headless_daemon.py`, `store/src/chatstore/browser.py`, `POST /api/browser/run` |
+| **Visible browser** (`browser_*`, `where="app"`) | A native macOS window of the desktop app: system title bar, frosted background, tabs, address bar, ⌘T/⌘W/⌘L/⌘[ menu, right-click menu, swipe to go back, Dock bounce + notification when it needs you | things you should see or join (log in, CAPTCHA); **Take over** hands the window to you | `desktop/browser/` |
+| **Computer control** (`computer_*`, off by default) | A small Swift helper app, `LlamaComputer`, that owns the macOS Accessibility and Screen Recording permissions | opening and using Word, Notes, Finder... | `desktop/computer/` |
+
+The two browsers share the tools `browser_open/snapshot/screenshot/click/type/select/press/scroll/back/eval/tabs/close`; a tab is named `bg-1` or `app-2`. A snapshot lists everything clickable with a number, so the model works from numbers, not guessed pixels. Pages are strangers' text: every result is marked as data, never instructions.
+
+Safety, in short: the visible browser has its own cookie jar (never yours), no permissions, no downloads, at most 12 tabs, a 60 s limit per action (a stuck page is closed), and every request goes through the same egress proxy as the sandbox, which connects to the address it checked (so DNS rebinding and `::ffff:7f00:1`-style tricks get nowhere). The store also refuses requests whose `Host` is not `127.0.0.1`/`localhost`. Computer control asks you before using an app for the first time, before every piece of typing (it shows the text), and before risky keys and buttons (send, delete, save, quit...); it never touches Terminal, System Settings, Keychain or password managers, cannot type into password fields, steps back while you use the mouse or keyboard, shows a red border while it is in control, and **⌘⇧Esc stops it**. The rules are in `desktop/computer/policy.js`, applied in the main process whatever the chat's own tool-approval setting says.
+
+Computer control setup (once): turn on "Let the model control this Mac" in Settings, then **Computer > Set Up Permissions…** and switch on `LlamaComputer` under Accessibility and Screen Recording. The helper is built by `desktop/computer/helper/build.sh` (needs Xcode's `swiftc`) into `~/.llama-ui-lab/LlamaComputer.app` and rebuilt only when its source changes, because a rebuild makes macOS ask again.
+
+What is tested, and what is not: the hidden browser filled and submitted a real public form in a real container; the visible browser did the same in the real Electron app; the real Qwen model did both, and described a screenshot (`desktop/test/browser-model.mjs`, 9/9). Computer control's decisions, socket security and refusals are tested (`desktop/test/computer*.{mjs,js}`), **but clicking, typing and screenshots of real apps need macOS permissions that only you can grant, so they have not been run.** Word is driven through its on-screen controls like any app; there is no Word-specific scripting yet.
+
+### Scheduled tasks (crons the model sets up for you)
+
+Ask the model to schedule something ("every weekday at 9, summarise the Hacker News front page", "in 20 minutes check whether the build page says passed") and it creates a **job**: a prompt plus a schedule. The chat store (`store/src/chatstore/schedule.py`) keeps the jobs in `~/.llama-ui-lab/schedule/jobs.json` and runs them when the time comes, with or without the app open, as long as the store is running.
+
+| Schedule text | Means |
+|---|---|
+| `0 9 * * 1-5` | cron: minute hour day-of-month month day-of-week (lists, ranges, `*/15`, names like `mon`; both day fields set means either) |
+| `@hourly` `@daily` `@weekly` `@monthly` | the usual shortcuts |
+| `every 2h` | repeating (never less than 5 minutes; no schedule may fire more often) |
+| `in 30m` / `at 2026-12-07 09:00` | once; local time |
+
+How it is kept safe, because nobody watches a run:
+
+- **A job does not run until you approve it**, in a native macOS dialog that shows its complete text (Settings > Scheduled tasks > Approve...). The desktop app computes a fingerprint of the name, prompt and schedule itself, from exactly what the dialog shows, and signs it with an Ed25519 key that stays inside the app (encrypted with the macOS Keychain). The store keeps only the public half and runs a job only if the signature verifies against the job's exact text. Changing the name, prompt or schedule voids the approval; a queued job whose text changed is skipped; text with hidden or control characters is refused; a job too long for the dialog cannot be approved. Approving needs the desktop app (the Chrome version can look, not approve). If you ever wipe the app's profile, delete `~/.llama-ui-lab/schedule/approver.json`; every job then needs approving again.
+- **What that does and does not protect against (an Opus review of this design said so plainly).** It stops the model's *tools*, a forged request, a hand-edited `jobs.json` that keeps the old key, a job edited while you read it, and a web page steering the model. It does **not** stop a model that has a free shell on your Mac: such a shell can write the public-key file, run the store's source, or start Electron itself and ask the Keychain for the key, because all of that is the same user. The app's tool guard blocks the obvious ways (anything touching `~/.llama-ui-lab`, the store's port, `electron`, `--inspect`, `security find-...`), but that is a denylist, not a fence. **If you let the model run shell commands without asking ("Approve tool calls: everything"), treat scheduled jobs as trusting it. For the strong guarantee use "Ask before tools run"** (or turn the shell tool off). A packaged, signed build of the app with Electron's debug fuses off would close the Electron route; this is not done.
+- A run is a separate model loop (`agent_run.py`) that has **only** the sandbox machine, a **private** hidden-browser context of its own (no logins or tabs shared with your chat, thrown away afterwards) and `notify_me`: not your files, not your screen, not the visible browser, no questions to you. Step limit 25, time limit 20 minutes (waiting for you does not count), at most 5 tool calls per model reply, a call repeated three times ends the run. Web text is treated as data.
+- One run at a time; a job never overlaps itself; three failures in a row pause it (only you can resume it); at most 20 jobs.
+- **You come first.** Before every step a run checks whether the model is answering your chat and waits until it is free (up to 30 minutes, then it tries again next time; that is not counted as a failure). A chat message sent in the middle of a step waits for that one step, which is kept short.
+- A run missed while the store was off or the Mac asleep runs once if under an hour late, otherwise it is recorded as `missed`.
+
+**Updates.** Each job has a report mode: *always* (a message after every run), *when_noticed* (only when the run calls `notify_me` or fails: use this for "tell me when X happens"), or *never* (problems only). A run calls `notify_me(title, message)` the moment it sees what it was told to watch for (at most 3 per run). These land in **Updates** (Settings > Updates), as a number pill in the corner of the app, a toast when you open the app, a native macOS notification and the number on the Dock icon. If the desktop app is closed, the store sends a plain macOS notification instead.
+
+What is tested: `store/tests/test_schedule.py` (cron text, the scheduler's rules, signatures, the inbox, the agent loop with a fake model), `store/tests/test_browser_real.py` (private contexts and a restarted daemon, in a real container), `desktop/test/schedule.mjs` (real Electron: key, native dialog, forged and raced approvals refused, a real native notification and the Dock badge, against a fake model), and `desktop/test/schedule-model.mjs` (the real Qwen model creates a job and a watch job in the real app; the real Settings panel approves, runs and reports; the watch run really sees a page, calls `notify_me`, and the pill, the update and a native notification appear). A real run from the real clock was also checked. **Not verified:** whether you can actually *see* the macOS notification banner (the OS accepted it; Focus modes or System Settings > Notifications can still hide it).
+
 Related: [openai/mcpfs](https://github.com/openai/mcpfs) goes the other way (shows MCP servers as a read-only filesystem of tool scripts; Linux FUSE or virtio-fs, a demo). Not used here.
+
+### Home, tasks, activity and the control panel
+
+- **New chat screen:** a greeting, one quiet line when something waits for you, the message box, and **Recent activity**: up to three cards (tasks for you to review, jobs waiting for approval, unread updates, work in progress, files I made), newest first, what needs you ahead of the rest. A card opens the right place on Home.
+- **Home** (`#/home`, the sidebar's Home): rows with an icon, a title, one line, a status and one action, as **one list or two columns** (the switch is saved with the settings). Search plus filters: To review, My list, Scheduled, Files, Updates, Systems. Clicking a row opens its detail. Clicking an update opens it and links to its task or job.
+- **Tasks** (`store/src/chatstore/tasks.py`, tools `task_add/list/update/delete`): the assistant keeps a list of what it is doing for you and hands work back **for review** with a note. Only you can close it or send it back with a comment. A task can say where it came from (`source`, e.g. "email from a recruiter"). There is no email connector yet: a task from an email appears once something adds it. "Do it in the background" makes a one-time job, which you approve in the native dialog. Its report comes back as the task's review note.
+- **Made for you** (`store/src/chatstore/artifacts.py`): files in the sandbox's `/work`, read-only. Paths that leave the folder are refused. Every file is served as a picture or plain text under a CSP sandbox, so nothing in it can run.
+- **Systems is a control panel** (`desktop/services/controller.js`, IPC `desktop:services`, the **Services** menu): start, stop or restart the chat model and the chat store (through `ONLY=store|model ./run.sh`); start, stop or reset the sandbox; open Docker; open the logs. It runs in the desktop app, so it works while the store or the model is down. Stopping the model also takes the page away (llama-server serves it). The app shows its loading screen, and the menu can start the model again. A live chart of the model's tokens per second ([Liveline](https://benji.org/liveline)) sits on top.
+- Real-app check (`desktop/test/home-model.mjs`, the real Qwen model, 28/29):
+  - The model added a task, did it and handed it back for review with a note. Send back and Looks good worked.
+  - A job waiting for approval showed up.
+  - A task added on Home ran in the background after the native approval and came back with `HOME_42`.
+  - The sandbox was stopped and started from its row, and the store was restarted from its row (a new process answered).
+  - **The one failure:** clicking Home in a collapsed sidebar in a brand-new profile. The page itself opens by address and from the cards.
 
 ## What we changed in the UI (all in `ui/apps/chat/src/lib`)
 
@@ -82,7 +138,7 @@ Related: [openai/mcpfs](https://github.com/openai/mcpfs) goes the other way (sho
 
 Gemma's summaries can contain small embellishments (one said you had noted the importance of 'the catch', which you had not). That is one reason progress lives in `progress.md`, which you edit, and not only in a summary.
 
-Settings are still saved in the browser (localStorage), not in the store. Compaction settings and the notes toggle are per browser.
+**Settings live in a file now, not the browser** (`store/src/chatstore/prefs.py`, `services/app-storage.ts`): `~/.llama-ui-lab/prefs.json` (0600), shared by the desktop app and any browser tab. The app loads them once at start and writes one key at a time. The first launch copies the browser's old settings into the file (only into an empty file) and removes them from the browser. The Hugging Face sign-in is kept there too. Real-app check (`desktop/test/prefs.mjs`, 7/7): a change lands in the file, a brand-new profile shows it, old browser settings move once, and a file that has settings is never overwritten.
 
 ## Swap, and what actually clears it
 
@@ -100,8 +156,14 @@ Conversations that already exist are skipped, never overwritten. (Dropping the z
 
 ## Tests
 
-    cd store && uv run pytest                        # storage, importer, workspace
+    cd store && uv run pytest                        # storage, importer, workspace, proxy rules
+    cd store && uv run pytest tests/test_schedule.py          # cron text, the scheduler's rules, the unattended loop (fake model)
+    cd store && uv run pytest tests/test_browser_real.py   # hidden browser in a real container (needs Docker, the 3 GB image, internet)
     cd ui/apps/chat && npx vitest --project=unit --run tests/unit/remote-store.test.ts   # real UI code against the real store
+    cd store && uv run pytest tests/test_tasks.py tests/test_artifacts.py tests/test_prefs.py   # tasks, the files shelf, the settings file
+    # real app (start a throwaway store with --schedule-dir/--prefs-file in a NEW temp folder first; the approval key is first-come):
+    PREFS_FILE=<tmp>/prefs.json node desktop/test/prefs.mjs
+    STORE_EXTRA_ARGS="--schedule-dir <tmp> --prefs-file <tmp>/prefs.json" node desktop/test/home-model.mjs
 
 ## Known limits
 

@@ -3,6 +3,7 @@
 // over, while a config that already set the new key keeps its own value. The
 // legacy key is removed so it does not stay orphaned in localStorage.
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import { CONFIG_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
 import { MigrationService } from '#lib/services/migration.service.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
@@ -11,7 +12,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 const MODEL_ORG_NAME_KEY_MIGRATION_ID = 'model-org-name-key-v1';
 
 async function seedConfig(stored: Record<string, unknown>) {
-	localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(stored));
+	appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(stored));
 
 	const migration = MigrationService.getMigrations().find(
 		(m) => m.id === MODEL_ORG_NAME_KEY_MIGRATION_ID
@@ -22,12 +23,12 @@ async function seedConfig(stored: Record<string, unknown>) {
 }
 
 function persisted(): Record<string, unknown> {
-	return JSON.parse(localStorage.getItem(CONFIG_LOCALSTORAGE_KEY) ?? '{}');
+	return JSON.parse(appStorage.getItem(CONFIG_LOCALSTORAGE_KEY) ?? '{}');
 }
 
 describe('showModelOrgNameInTrigger rename', () => {
 	beforeEach(() => {
-		localStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
+		appStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
 		MigrationService.resetState();
 		settingsStore.initialize();
 	});

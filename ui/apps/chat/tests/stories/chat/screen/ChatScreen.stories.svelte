@@ -90,7 +90,7 @@
 	play={async (context) => {
 		const { canvas } = context;
 
-		await expect(await canvas.findByText('Hello there')).toBeInTheDocument();
+		await expect(await canvas.findByTestId('home-glance')).toBeInTheDocument();
 		await expect(canvas.getByRole('textbox')).toHaveFocus();
 		await expect(canvas.getByRole('button', { name: 'Send' })).toBeDisabled();
 	}}
@@ -140,7 +140,7 @@
 		).toBeInTheDocument();
 		await expect(canvas.getByText('How do I run one with llama-server?')).toBeInTheDocument();
 		await expect(canvas.getByRole('table')).toBeInTheDocument();
-		await expect(canvas.queryByText('Hello there')).not.toBeVisible();
+		await expect(canvas.queryByTestId('home-glance')).not.toBeVisible();
 	}}
 />
 

@@ -563,6 +563,10 @@
 	/** Runs a sidebar action, whether picked from the icon strip, the search dialog or a shortcut. */
 	function handleSidebarAction(action: SidebarAction): void {
 		switch (action) {
+			case SidebarAction.HOME:
+				navigateBehind(() => goto(resolve(ROUTES.HOME)));
+
+				break;
 			case SidebarAction.NEW_CHAT:
 				navigateBehind(() => conversationsStore.openNewChat({ inNewTab: true }));
 

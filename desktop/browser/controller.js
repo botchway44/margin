@@ -1,0 +1,593 @@
+// The in-app browser: a real, visible browser window with tabs that the model can drive and the person can
+// watch, click in, or take over. (The headless one, for work that needs no watching, is a container: store/src/chatstore/browser.py.)
+//
+// It is a window of its own beside the chat. It has a toolbar (tabs, address bar, "take over") and one page view
+// per tab. Pages run in their own session (`persist:agent-browser`): the person's real browser's cookies and logins
+// are never there; a login done here stays here. Pages get no Node, no preload, and no permissions (camera, location...).
+//
+// What a page may reach is limited like the sandbox's proxy limits it: only http(s), and every address the name
+// resolves to must be a public internet address. localhost, the LAN, cloud metadata and file: are refused.
+//
+// Every action answers in the same shape as browser/headless_daemon.py, so the model's tools do not care which one ran.
+const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeTheme, session, shell } = require('electron');
+const { spawn } = require('node:child_process');
+const dns = require('node:dns').promises;
+const fs = require('node:fs');
+const net = require('node:net');
+const path = require('node:path');
+
+const PARTITION = 'persist:agent-browser';
+const PAGE_SCRIPT = fs.readFileSync(path.resolve(__dirname, '..', '..', 'browser', 'page_script.js'), 'utf8');
+const BAR_HEIGHT = 84;
+const MAX_EVAL_CHARS = 4000;
+const MAX_TABS = 12;
+const ACTION_TIMEOUT_MS = Number(process.env.LLAMA_BROWSER_ACTION_TIMEOUT_MS) || 60_000; // (the env override is for the test)
+const PROXY_SCRIPT = path.resolve(__dirname, '..', '..', 'store', 'src', 'chatstore', 'egress_proxy.py');
+const NAV_WAIT_MS = 8000;
+
+// ---- what pages may reach ----------------------------------------------------------------------------
+
+/** The 16 bytes of an IPv6 address, or null. Handles "::" and a trailing dotted IPv4 part. */
+function ipv6Bytes(address) {
+	let text = address.toLowerCase().split('%')[0];
+	const dotted = text.match(/(\d+\.\d+\.\d+\.\d+)$/);
+
+	if (dotted) {
+		const o = dotted[1].split('.').map(Number);
+
+		text = text.slice(0, -dotted[1].length) + ((o[0] << 8) | o[1]).toString(16) + ':' + ((o[2] << 8) | o[3]).toString(16);
+	}
+	const [head, tail, extra] = text.split('::');
+
+	if (extra !== undefined) return null;
+	const left = head ? head.split(':') : [];
+	const right = tail ? tail.split(':') : [];
+	const missing = 8 - left.length - right.length;
+
+	if ((tail === undefined && left.length !== 8) || missing < (tail === undefined ? 0 : 1)) return null;
+	const groups = tail === undefined ? left : [...left, ...Array(missing).fill('0'), ...right];
+	const bytes = [];
+
+	for (const g of groups) {
+		const v = parseInt(g, 16);
+
+		if (!/^[0-9a-f]{1,4}$/.test(g) || Number.isNaN(v)) return null;
+		bytes.push(v >> 8, v & 255);
+	}
+
+	return bytes.length === 16 ? bytes : null;
+}
+
+/** Is this address NOT on the public internet? An address that cannot be read counts as private. */
+function isPrivateAddress(address) {
+	if (!net.isIP(address)) return true; // not an address at all: refuse
+	if (net.isIPv6(address)) {
+		const b = ipv6Bytes(address);
+
+		if (!b) return true;
+		const zeros = (n) => b.slice(0, n).every((x) => x === 0);
+		// IPv4 hidden in IPv6: mapped ::ffff:a.b.c.d, compatible ::a.b.c.d, NAT64 64:ff9b::a.b.c.d, 6to4 2002:aabb:ccdd::
+		if (zeros(10) && b[10] === 255 && b[11] === 255) return isPrivateAddress(b.slice(12).join('.'));
+		if (zeros(12)) return b.slice(12).join('.') === '0.0.0.1' || isPrivateAddress(b.slice(12).join('.'));
+		if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && b.slice(4, 12).every((x) => x === 0)) return isPrivateAddress(b.slice(12).join('.'));
+		if (b[0] === 0x20 && b[1] === 0x02) return isPrivateAddress(b.slice(2, 6).join('.'));
+		if (b[0] === 0xff) return true; // multicast
+		if (b[0] === 0xfe && (b[1] & 0xc0) >= 0x80) return true; // link-local fe80::/10 and site-local fec0::/10
+		if ((b[0] & 0xfe) === 0xfc) return true; // unique local fc00::/7
+
+		return false;
+	}
+	const [a, b] = address.split('.').map(Number);
+
+	return (
+		a === 0 || a === 10 || a === 127 ||
+		(a === 100 && b >= 64 && b <= 127) ||
+		(a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && (b === 168 || b === 0)) ||
+		(a === 198 && (b === 18 || b === 19)) ||
+		a >= 224
+	);
+}
+
+const hostCache = new Map(); // host -> { ok, until }
+
+/** Is this host a public internet address (every address it resolves to)? */
+async function hostAllowed(host) {
+	if (!host) return false;
+	const cached = hostCache.get(host);
+
+	if (cached && cached.until > Date.now()) return cached.ok;
+	let ok;
+
+	try {
+		if (net.isIP(host)) ok = !isPrivateAddress(host);
+		else if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) ok = false;
+		else {
+			const all = await dns.lookup(host, { all: true });
+
+			ok = all.length > 0 && all.every((r) => !isPrivateAddress(r.address));
+		}
+	} catch {
+		ok = false;
+	}
+	hostCache.set(host, { ok, until: Date.now() + 60_000 });
+
+	return ok;
+}
+
+async function urlAllowed(raw) {
+	let u;
+
+	try {
+		u = new URL(raw);
+	} catch {
+		return false;
+	}
+	if (raw === 'about:blank') return true;
+	if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+
+	return hostAllowed(u.hostname.replace(/^\[|\]$/g, ''));
+}
+
+// ---- the controller ----------------------------------------------------------------------------------
+
+function createBrowserController({ parent = () => null, onLog = () => {} } = {}) {
+	let win = null;
+	let bar = null;
+	const tabs = new Map(); // id -> { id, view }
+	let nextId = 1;
+	let active = null;
+	let paused = false; // the person has taken over: the model's actions are refused
+	let lastPopup = 0;
+
+	const ses = () => session.fromPartition(PARTITION);
+	let guarded = null; // a promise: the guard is ready when it resolves
+	let proxy = null; // the egress proxy process
+
+	/**
+	 * Starts the same egress proxy the sandbox uses, on 127.0.0.1, and sends every request of this browser through
+	 * it (loopback included). The proxy connects to the address it checked, so a name that changes its answer between
+	 * our check and Chromium's own lookup (DNS rebinding) gets nowhere. If it cannot start, nothing opens.
+	 */
+	async function startProxy() {
+		const port = await new Promise((resolve, reject) => {
+			const probe = net.createServer().listen(0, '127.0.0.1', () => {
+				const { port: p } = probe.address();
+
+				probe.close(() => resolve(p));
+			});
+
+			probe.on('error', reject);
+		});
+
+		proxy = spawn('python3', [PROXY_SCRIPT], { env: { ...process.env, PROXY_MODE: 'open', PROXY_PORT: String(port), PROXY_BIND: '127.0.0.1' }, stdio: ['ignore', 'ignore', 'ignore'] });
+		proxy.on('exit', () => (proxy = null));
+		for (let i = 0; i < 50; i++) {
+			const up = await new Promise((resolve) => net.connect(port, '127.0.0.1').on('connect', function () { this.end(); resolve(true); }).on('error', () => resolve(false)));
+
+			if (up) {
+				await ses().setProxy({ mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${port}`, proxyBypassRules: '<-loopback>' });
+
+				return;
+			}
+			await new Promise((r) => setTimeout(r, 100));
+		}
+		throw new Error('the safe-internet proxy for the browser did not start (is python3 installed?)');
+	}
+
+	function guardSession() {
+		if (!guarded) {
+			guarded = startProxy().then(installGuards);
+			guarded.catch(() => (guarded = null)); // try again next time
+		}
+
+		return guarded;
+	}
+
+	function installGuards() {
+		const s = ses();
+
+		s.webRequest.onBeforeRequest(async (details, callback) => {
+			const allowed = await urlAllowed(details.url);
+
+			if (!allowed) onLog(`blocked ${details.url}`);
+			callback({ cancel: !allowed });
+		});
+		s.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+		s.on('will-download', (event) => event.preventDefault());
+	}
+
+	function state() {
+		return {
+			tabs: [...tabs.values()].map((t) => ({ id: t.id, title: t.view.webContents.getTitle() || t.view.webContents.getURL() || 'New tab', url: t.view.webContents.getURL() })),
+			active,
+			paused,
+			url: active && tabs.get(active) ? tabs.get(active).view.webContents.getURL() : ''
+		};
+	}
+
+	function push() {
+		if (bar && !bar.webContents.isDestroyed()) bar.webContents.send('bar:state', state());
+	}
+
+	function layout() {
+		if (!win || win.isDestroyed()) return;
+		const [w, h] = win.getContentSize();
+
+		bar.setBounds({ x: 0, y: 0, width: w, height: BAR_HEIGHT });
+		for (const t of tabs.values()) t.view.setBounds({ x: 0, y: BAR_HEIGHT, width: w, height: Math.max(0, h - BAR_HEIGHT) });
+	}
+
+	function ensureWindow() {
+		if (win && !win.isDestroyed()) return;
+		const main = parent();
+		const where = main && !main.isDestroyed() ? main.getBounds() : null;
+
+		// A native macOS window: the system title bar with its traffic lights inset into our toolbar, the
+		// system's frosted "sidebar" material behind it (it follows light and dark mode by itself).
+		win = new BrowserWindow({
+			width: 980, height: 800, title: 'Agent browser',
+			titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 },
+			vibrancy: 'sidebar', visualEffectState: 'followWindow', backgroundColor: '#00000000',
+			...(where ? { x: where.x + Math.min(80, where.width / 10), y: where.y + 40 } : {}),
+			show: false
+		});
+		bar = new WebContentsView({
+			webPreferences: { preload: path.join(__dirname, 'bar-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+		});
+		win.contentView.addChildView(bar);
+		bar.webContents.loadFile(path.join(__dirname, 'bar.html'));
+		win.on('resize', layout);
+		// a two-finger swipe on the trackpad goes back and forward, like every Mac browser
+		win.on('swipe', (_event, direction) => {
+			if (direction === 'left') bar_.back();
+			if (direction === 'right' && active) tabs.get(active).view.webContents.navigationHistory.goForward();
+		});
+		win.on('closed', () => {
+			for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) t.view.webContents.close();
+			tabs.clear();
+			active = null;
+			win = null;
+			bar = null;
+		});
+		layout();
+		win.show();
+	}
+
+	function addTab({ background = false } = {}) {
+		if (tabs.size >= MAX_TABS) throw new Error(`${MAX_TABS} tabs are open: close some first`);
+		ensureWindow();
+		const id = nextId++;
+		const view = new WebContentsView({ webPreferences: { session: ses(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+		const wc = view.webContents;
+
+		// a link that wants a new window becomes a new tab here
+		// (never while the person has the browser, at most one a second, and it opens behind the tab you are looking at)
+		wc.setWindowOpenHandler(({ url }) => {
+			if (paused || Date.now() - lastPopup < 1000) return { action: 'deny' };
+			lastPopup = Date.now();
+			urlAllowed(url).then((ok) => ok && openUrl(url, { background: true }).catch(() => {}));
+
+			return { action: 'deny' };
+		});
+		// the system's own right-click menu, with the page's own actions in it
+		wc.on('context-menu', (_event, params) => {
+			const menu = new Menu();
+			const add = (item) => menu.append(new MenuItem(item));
+
+			if (params.linkURL) {
+				add({ label: 'Open Link in New Tab', click: () => urlAllowed(params.linkURL).then((ok) => ok && openUrl(params.linkURL).catch(() => {})) });
+				add({ label: 'Open Link in Default Browser', click: () => /^https?:/.test(params.linkURL) && shell.openExternal(params.linkURL) });
+				add({ label: 'Copy Link Address', click: () => clipboard.writeText(params.linkURL) });
+				add({ type: 'separator' });
+			}
+			if (params.selectionText) add({ role: 'copy' });
+			if (params.isEditable) add({ role: 'paste' });
+			if (params.mediaType === 'image') add({ label: 'Copy Image Address', click: () => clipboard.writeText(params.srcURL) });
+			if (menu.items.length) add({ type: 'separator' });
+			add({ label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() });
+			add({ label: 'Forward', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() });
+			add({ label: 'Reload', click: () => wc.reload() });
+			add({ type: 'separator' });
+			add({ label: 'Inspect Element', click: () => wc.inspectElement(params.x, params.y) });
+			menu.popup({ window: win });
+		});
+		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
+		tabs.set(id, { id, view });
+		if (background && active) push();
+		else showTab(id);
+
+		return id;
+	}
+
+	function showTab(id) {
+		for (const t of tabs.values()) if (win.contentView.children.includes(t.view)) win.contentView.removeChildView(t.view);
+		active = id;
+		win.contentView.addChildView(tabs.get(id).view);
+		layout();
+		push();
+	}
+
+	function closeTab(id) {
+		const tab = tabs.get(id);
+
+		if (!tab) return;
+		if (win && win.contentView.children.includes(tab.view)) win.contentView.removeChildView(tab.view);
+		tab.view.webContents.close();
+		tabs.delete(id);
+		if (active === id) {
+			const rest = [...tabs.keys()];
+
+			active = rest.length ? rest[rest.length - 1] : null;
+			if (active) showTab(active);
+		}
+		push();
+	}
+
+	function tab(id) {
+		const t = tabs.get(Number(id));
+
+		if (!t) throw new Error(`there is no tab ${id}; open one with action open`);
+		if (t.view.webContents.isDestroyed()) throw new Error(`tab ${id} was closed`);
+
+		return t.view.webContents;
+	}
+
+	async function settle(wc) {
+		const until = Date.now() + NAV_WAIT_MS;
+
+		await new Promise((r) => setTimeout(r, 150)); // let a click that navigates start before asking
+		while (wc.isLoading() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+	}
+
+	async function where(wc) {
+		await settle(wc);
+
+		return { url: wc.getURL(), title: wc.getTitle() };
+	}
+
+	async function openUrl(url, { background = false } = {}) {
+		if (!(await urlAllowed(url))) throw new Error(`blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)`);
+		await guardSession();
+		const id = addTab({ background });
+		const wc = tabs.get(id).view.webContents;
+		let status = null;
+
+		wc.once('did-navigate', (_event, _url, code) => (status = code));
+		try {
+			await Promise.race([
+				wc.loadURL(url),
+				new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 30_000))
+			]);
+		} catch (error) {
+			if (String(error.message).includes('ERR_ABORTED') === false && wc.getURL() === '') {
+				closeTab(id);
+				throw new Error(`could not open ${url}: ${String(error.message).split('\n')[0].slice(0, 200)}`);
+			}
+		}
+		await settle(wc);
+
+		return { tab: id, url: wc.getURL(), title: wc.getTitle(), status };
+	}
+
+	async function script(wc, action, arg) {
+		const raw = await wc.executeJavaScript(`(${PAGE_SCRIPT})(${JSON.stringify(action)}, ${JSON.stringify(arg ?? null)})`);
+
+		return JSON.parse(raw);
+	}
+
+	/** Checked right before every input event: the person may take over while an action is under way. */
+	function live() {
+		if (paused) throw new Error('The person took over the browser: nothing more was done.');
+	}
+
+	function click(wc, x, y) {
+		live();
+		wc.focus();
+		const at = { x: Math.round(x), y: Math.round(y) };
+
+		wc.sendInputEvent({ type: 'mouseMove', ...at });
+		wc.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 });
+		wc.sendInputEvent({ type: 'mouseUp', ...at, button: 'left', clickCount: 1 });
+	}
+
+	// The names the model uses -> the key names Electron's sendInputEvent takes
+	const KEYS = { arrowup: 'Up', arrowdown: 'Down', arrowleft: 'Left', arrowright: 'Right', escape: 'Esc', esc: 'Esc', return: 'Enter', enter: 'Enter', tab: 'Tab', backspace: 'Backspace', delete: 'Delete', space: 'Space', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown' };
+
+	function key(wc, name) {
+		live();
+		const lower = String(name).toLowerCase();
+		const code = KEYS[lower] ?? (name.length === 1 ? name : /^f\d{1,2}$/i.test(name) ? name.toUpperCase() : null);
+
+		if (!code) throw new Error(`unknown key "${name}"`);
+		wc.sendInputEvent({ type: 'keyDown', keyCode: code });
+		if (code === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+		else if (code === 'Space') wc.sendInputEvent({ type: 'char', keyCode: ' ' });
+		else if (code.length === 1) wc.sendInputEvent({ type: 'char', keyCode: code });
+		wc.sendInputEvent({ type: 'keyUp', keyCode: code });
+	}
+
+	let lastTold = 0;
+
+	/** The Mac's own ways of saying "come back": a Dock bounce and a notification (at most one a minute). */
+	function needPerson(message) {
+		if (Date.now() - lastTold < 60_000) return;
+		lastTold = Date.now();
+		if (process.platform === 'darwin' && app.dock) app.dock.bounce('informational');
+		if (Notification.isSupported()) new Notification({ title: 'Agent browser', body: message }).show();
+	}
+
+	const gone = (ref) => ({ ok: false, error: `there is no element ${ref} on this page: take a new snapshot` });
+
+	async function run(action, args = {}) {
+		let timer;
+		const limit = new Promise((resolve) => {
+			timer = setTimeout(() => {
+				const wc = tabs.get(Number(args.tab))?.view.webContents;
+
+				// a page stuck in an endless loop is closed, so the next action does not wait behind it
+				if (wc && !wc.isDestroyed()) {
+					wc.forcefullyCrashRenderer();
+					closeTab(Number(args.tab));
+				}
+				resolve({ ok: false, error: `${action} took more than ${ACTION_TIMEOUT_MS / 1000} seconds (the page may be stuck): its tab was closed` });
+			}, ACTION_TIMEOUT_MS);
+		});
+
+		try {
+			return await Promise.race([act(action, args), limit]);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	async function act(action, args) {
+		if (action === 'tabs') {
+			return { ok: true, tabs: [...tabs.values()].map((t) => ({ tab: t.id, url: t.view.webContents.getURL(), title: t.view.webContents.getTitle() })), paused };
+		}
+		if (paused) {
+			needPerson('The agent is waiting for you to hand the browser back.');
+
+			return { ok: false, error: 'The person has taken over this browser. Tell them what you need and wait until they hand it back.' };
+		}
+		try {
+			if (action === 'open') return { ok: true, ...(await openUrl(String(args.url))) };
+			const wc = tab(args.tab);
+
+			if (action === 'snapshot') return { ok: true, ...(await script(wc, 'snapshot')) };
+			if (action === 'screenshot') {
+				const image = await wc.capturePage();
+
+				return { ok: true, png: image.toPNG().toString('base64') };
+			}
+			if (action === 'click') {
+				const at = await script(wc, 'rect', args.ref);
+
+				if (!at) return gone(args.ref);
+				click(wc, at.x, at.y);
+
+				return { ok: true, ...(await where(wc)) };
+			}
+			if (action === 'type') {
+				if (!(await script(wc, 'focus', args.ref))) return gone(args.ref);
+				live();
+				wc.focus();
+				await wc.insertText(String(args.text ?? '')); // focus() selected what was there, so this replaces it
+				if (args.submit === true) key(wc, 'Enter');
+
+				return { ok: true, ...(await where(wc)) };
+			}
+			if (action === 'select') {
+				const done = await wc.executeJavaScript(`(function(n, wanted){
+					var el = document.querySelector('[data-agent-ref="' + n + '"]');
+					if (!el || el.tagName !== 'SELECT') return false;
+					for (var i = 0; i < el.options.length; i++) {
+						if (el.options[i].text.trim() === wanted || el.options[i].value === wanted) {
+							el.selectedIndex = i;
+							el.dispatchEvent(new Event('input', { bubbles: true }));
+							el.dispatchEvent(new Event('change', { bubbles: true }));
+							return true;
+						}
+					}
+					return false;
+				})(${Number(args.ref) || 0}, ${JSON.stringify(String(args.option ?? ''))})`);
+
+				return done ? { ok: true } : { ok: false, error: `could not choose "${args.option}" in element ${args.ref}: is it a select with that option?` };
+			}
+			if (action === 'press') {
+				key(wc, String(args.key));
+
+				return { ok: true, ...(await where(wc)) };
+			}
+			if (action === 'scroll') {
+				await wc.executeJavaScript(`window.scrollBy(0, ${args.direction === 'up' ? -700 : 700})`);
+
+				return { ok: true };
+			}
+			if (action === 'back') {
+				if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+
+				return { ok: true, ...(await where(wc)) };
+			}
+			if (action === 'eval') {
+				const value = await wc.executeJavaScript(String(args.js));
+				const text = typeof value === 'string' ? value : JSON.stringify(value) ?? 'undefined';
+
+				return { ok: true, result: text.slice(0, MAX_EVAL_CHARS) };
+			}
+			if (action === 'close') {
+				closeTab(Number(args.tab));
+
+				return { ok: true };
+			}
+
+			return { ok: false, error: `unknown action ${action}` };
+		} catch (error) {
+			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300) };
+		}
+	}
+
+	// what the person does in the toolbar
+	const bar_ = {
+		navigate: async (raw) => {
+			let url = String(raw).trim();
+
+			if (!url) return;
+			await guardSession();
+			if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
+			if (!(await urlAllowed(url))) return onLog(`address bar refused ${url}`);
+			if (active) tabs.get(active).view.webContents.loadURL(url).catch(() => {});
+			else openUrl(url).catch(() => {});
+		},
+		newTab: () => {
+			try {
+				const id = addTab();
+
+				tabs.get(id).view.webContents.loadURL('about:blank').catch(() => {});
+			} catch (error) {
+				onLog(String(error.message));
+			}
+		},
+		switchTab: (id) => tabs.has(id) && showTab(id),
+		closeTab: (id) => closeTab(id),
+		back: () => active && tabs.get(active).view.webContents.navigationHistory.canGoBack() && tabs.get(active).view.webContents.navigationHistory.goBack(),
+		reload: () => active && tabs.get(active).view.webContents.reload(),
+		setPaused: (value) => {
+			paused = value === true;
+			push();
+		},
+		state
+	};
+
+	// Menu commands (desktop/main.js builds the Browser menu and calls these)
+	const menu = {
+		newTab: () => bar_.newTab(),
+		closeTab: () => active && closeTab(active),
+		address: () => {
+			ensureWindow();
+			bar.webContents.focus();
+			bar.webContents.executeJavaScript("document.getElementById('url').focus(); document.getElementById('url').select();").catch(() => {});
+		},
+		back: () => bar_.back(),
+		forward: () => active && tabs.get(active).view.webContents.navigationHistory.goForward(),
+		reload: () => bar_.reload(),
+		toggleControl: () => bar_.setPaused(!paused),
+		show: () => {
+			ensureWindow();
+			win.show();
+		},
+		focused: () => Boolean(win && !win.isDestroyed() && win.isFocused())
+	};
+
+	nativeTheme.themeSource = 'system';
+
+	function dispose() {
+		if (proxy) proxy.kill();
+		proxy = null;
+	}
+
+	return { run, bar: bar_, menu, needPerson, state, dispose, isBar: (sender) => Boolean(bar && !bar.webContents.isDestroyed() && sender === bar.webContents), isOpen: () => Boolean(win && !win.isDestroyed()), close: () => win && !win.isDestroyed() && win.close() };
+}
+
+module.exports = { createBrowserController, isPrivateAddress, urlAllowed };

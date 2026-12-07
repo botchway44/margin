@@ -1,0 +1,71 @@
+/**
+ * Runs the scheduling tools and drives the Scheduled tasks panel. Everything lives in the chat store (schedule.py):
+ * this page only asks it. A failure comes back as a tool error the model can read, never as a crash.
+ */
+import { STORE_URL } from './remote-db';
+import { logEvent } from './runlog';
+import type { ToolExecutionResult } from '#lib/types/index.ts';
+import {
+	formatScheduleReply,
+	toScheduleRequest,
+	type JobRow,
+	type RunRow,
+	type ScheduleToolName
+} from '#lib/utils/schedule-tool.ts';
+
+async function ask(method: 'GET' | 'POST', path: string, body?: object, signal?: AbortSignal): Promise<Record<string, unknown>> {
+	const response = await fetch(`${STORE_URL}${path}`, {
+		body: body ? JSON.stringify(body) : undefined,
+		headers: body ? { 'content-type': 'application/json' } : undefined,
+		method,
+		signal
+	});
+	const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+
+	if (!response.ok) throw new Error(String(data.error ?? `the chat store said ${response.status}`));
+
+	return data;
+}
+
+export async function executeScheduleTool(
+	toolName: ScheduleToolName,
+	args: Record<string, unknown>,
+	conversationId: string | null,
+	signal?: AbortSignal
+): Promise<ToolExecutionResult> {
+	const built = toScheduleRequest(toolName, args);
+
+	if ('error' in built) return { content: built.error, isError: true };
+
+	try {
+		const reply = await ask(built.method, built.path, built.body, signal);
+
+		logEvent('schedule.tool', conversationId, { action: toolName });
+
+		return { content: formatScheduleReply(toolName, reply), isError: false };
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') throw error;
+
+		return { content: `Schedule error: ${error instanceof Error ? error.message : String(error)}`, isError: true };
+	}
+}
+
+// ---- the panel ----
+export const listJobs = async () => ((await ask('GET', '/api/schedule')).jobs ?? []) as (JobRow & { lastRuns?: RunRow[] })[];
+export const jobRuns = async (id: string) => ((await ask('GET', `/api/schedule/runs?job=${encodeURIComponent(id)}&limit=10&full=1`)).runs ?? []) as RunRow[];
+/**
+ * Approving is done by the desktop app, never here: it shows a native dialog with the job's real text and signs the
+ * approval with a key that stays inside the app. The page only asks for it.
+ */
+export async function approveJob(id: string): Promise<{ ok: boolean; cancelled?: boolean; error?: string }> {
+	const bridge = typeof window === 'undefined' ? undefined : window.desktop?.schedule;
+
+	if (!bridge) return { error: 'Approving a job needs the desktop app: it asks you in a native macOS dialog.', ok: false };
+
+	return (await bridge.run('approve', { id })) as { ok: boolean; cancelled?: boolean; error?: string };
+}
+export const setJobReport = (id: string, report: string) => ask('POST', '/api/schedule/update', { id, report });
+export const runJob = (id: string) => ask('POST', '/api/schedule/run', { id });
+export const stopJob = (id: string) => ask('POST', '/api/schedule/stop', { id });
+export const deleteJob = (id: string) => ask('POST', '/api/schedule/delete', { id });
+export const setJobEnabled = (id: string, enabled: boolean) => ask('POST', '/api/schedule/update', { enabled, id });

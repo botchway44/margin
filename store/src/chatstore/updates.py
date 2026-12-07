@@ -1,0 +1,102 @@
+"""The Updates inbox: what scheduled jobs want the person to know. Shown when the app opens and sent as notifications.
+
+    ~/.llama-ui-lab/schedule/updates.json    the newest MAX_ITEMS items (0600)
+
+An item comes from two places: the report at the end of a run (depending on the job's `report` setting) and a
+notify_me call the job's model makes DURING a run when it sees what it was told to watch for. Each item has:
+read (the person has seen it) and notified (a notification was sent, so it is not sent twice).
+
+The desktop app polls GET /api/updates and sends the native notification and Dock badge itself. When it has not
+polled for ACTIVE_SECONDS (the app is closed), the store sends a plain macOS notification instead.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+MAX_ITEMS = 200
+ACTIVE_SECONDS = 90
+UPDATE_ID = re.compile(r"^u-[0-9a-f]{8}$")
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def clean(text: object, limit: int) -> str:
+    """Plain text only, shortened: an update is written by a model that may have read a stranger's page."""
+    return CONTROL.sub("", str(text)).strip()[:limit]
+
+
+class Updates:
+    def __init__(self, file: Path, fallback: Callable[[str, str], None] | None = None, clock: Callable[[], float] = time.time) -> None:
+        self.file = file
+        self.fallback = fallback
+        self.clock = clock
+        self._lock = threading.RLock()
+        self._last_poll = 0.0
+
+    def _read(self) -> list[dict]:
+        try:
+            data = json.loads(self.file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        return [i for i in data if isinstance(i, dict) and UPDATE_ID.match(str(i.get("id", "")))] if isinstance(data, list) else []
+
+    def _write(self, items: list[dict]) -> None:
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        temp = self.file.with_suffix(".tmp")
+        temp.write_text(json.dumps(items[-MAX_ITEMS:], indent=1), encoding="utf-8")
+        os.chmod(temp, 0o600)
+        os.replace(temp, self.file)
+
+    def desktop_active(self) -> bool:
+        return self.clock() - self._last_poll < ACTIVE_SECONDS
+
+    def add(self, job_id: str, job_name: str, title: object, body: object, kind: str = "report", urgent: bool = False) -> dict:
+        item = {"id": "u-" + secrets.token_hex(4), "time": self.clock(), "job": job_id, "jobName": clean(job_name, 80),
+                "kind": kind, "urgent": bool(urgent), "title": clean(title, 100) or "Update", "body": clean(body, 800), "read": False, "notified": False}
+        with self._lock:
+            self._write(self._read() + [item])
+        if not self.desktop_active() and self.fallback:
+            try:
+                self.fallback(item["title"], item["body"])
+                self.mark(item["id"], notified=True)
+            except Exception:  # noqa: BLE001  a failed notification must never fail the run
+                pass
+        return item
+
+    def list(self, unread_only: bool = False, limit: int = 100, from_desktop: bool = False) -> dict:
+        if from_desktop:
+            self._last_poll = self.clock()
+        items = self._read()
+        unread = sum(1 for i in items if not i["read"])
+        shown = [i for i in items if not (unread_only and i["read"])]
+        return {"items": list(reversed(shown))[:limit], "unread": unread}
+
+    def mark(self, ids: object = None, read: bool | None = None, notified: bool | None = None, everything: bool = False) -> int:
+        wanted = {ids} if isinstance(ids, str) else set(ids) if isinstance(ids, list) else set()
+        count = 0
+        with self._lock:
+            items = self._read()
+            for item in items:
+                if everything or item["id"] in wanted:
+                    if read is not None:
+                        item["read"] = read
+                    if notified is not None:
+                        item["notified"] = notified
+                    count += 1
+            self._write(items)
+        return count
+
+    def clear(self, ids: object = None, everything: bool = False) -> int:
+        wanted = set(ids) if isinstance(ids, list) else set()
+        with self._lock:
+            items = self._read()
+            keep = [] if everything else [i for i in items if i["id"] not in wanted]
+            self._write(keep)
+        return len(items) - len(keep)

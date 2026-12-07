@@ -4,6 +4,7 @@
 // returns to its own default. The toggle is removed from the persisted
 // config so it does not stay orphaned in localStorage.
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import { CONFIG_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
 import { MigrationService } from '#lib/services/migration.service.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
@@ -12,7 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 const RENDER_KEYS_MIGRATION_ID = 'render-keys-unfold-v1';
 
 async function seedConfig(stored: Record<string, unknown>) {
-	localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(stored));
+	appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(stored));
 
 	const migration = MigrationService.getMigrations().find((m) => m.id === RENDER_KEYS_MIGRATION_ID);
 
@@ -21,12 +22,12 @@ async function seedConfig(stored: Record<string, unknown>) {
 }
 
 function persisted(): Record<string, unknown> {
-	return JSON.parse(localStorage.getItem(CONFIG_LOCALSTORAGE_KEY) ?? '{}');
+	return JSON.parse(appStorage.getItem(CONFIG_LOCALSTORAGE_KEY) ?? '{}');
 }
 
 describe('renderContentAsRawText unfolding', () => {
 	beforeEach(() => {
-		localStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
+		appStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
 		MigrationService.resetState();
 		settingsStore.initialize();
 	});

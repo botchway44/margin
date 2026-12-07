@@ -6,6 +6,7 @@ import {
 	SHORTCUT_SETTINGS
 } from './keyboard-shortcuts.constants';
 import { ROUTES } from './routes.constants';
+import House from '@lucide/svelte/icons/house';
 import Search from '@lucide/svelte/icons/search';
 import Settings from '@lucide/svelte/icons/settings';
 import SquarePen from '@lucide/svelte/icons/square-pen';
@@ -169,6 +170,7 @@ export const MAX_HEIGHT_CODE_BLOCK = '22rem';
 
 /** The sidebar's actions at its top: starting, finding and organizing chats. */
 export const SIDEBAR_ACTIONS_ITEMS: DesktopIconStripItem[] = [
+	{ action: SidebarAction.HOME, activeRouteId: ROUTES.HOME, icon: House, tooltip: 'Home' },
 	{
 		action: SidebarAction.NEW_CHAT,
 		icon: SquarePen,

@@ -13,6 +13,8 @@ import AudioLines from '@lucide/svelte/icons/audio-lines';
 import Code from '@lucide/svelte/icons/code';
 import Database from '@lucide/svelte/icons/database';
 import Box from '@lucide/svelte/icons/box';
+import Bell from '@lucide/svelte/icons/bell';
+import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import Funnel from '@lucide/svelte/icons/funnel';
 import FolderCheck from '@lucide/svelte/icons/folder-check';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -46,6 +48,8 @@ export const SETTINGS_SECTIONS = {
 	IMPORT_EXPORT: { slug: 'import-export', title: 'Import/Export' },
 	SAMPLING_PENALTIES: { slug: 'sampling-penalties', title: 'Sampling & Penalties' },
 	SANDBOX: { slug: 'sandbox', title: 'Sandbox' },
+	SCHEDULE: { slug: 'schedule', title: 'Scheduled tasks' },
+	UPDATES: { slug: 'updates', title: 'Updates' },
 	SUMMARIES: { slug: 'summaries', title: 'Summaries' },
 	TOOLS: { slug: 'tools', title: 'Tools' },
 	VOICE: { slug: 'voice', title: 'Voice' }
@@ -59,6 +63,8 @@ export const SETTINGS_SECTION_SLUGS = {
 	IMPORT_EXPORT: SETTINGS_SECTIONS.IMPORT_EXPORT.slug,
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.slug,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.slug,
+	SCHEDULE: SETTINGS_SECTIONS.SCHEDULE.slug,
+	UPDATES: SETTINGS_SECTIONS.UPDATES.slug,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.slug,
 	TOOLS: SETTINGS_SECTIONS.TOOLS.slug,
 	VOICE: SETTINGS_SECTIONS.VOICE.slug
@@ -72,6 +78,8 @@ export const SETTINGS_SECTION_TITLES = {
 	IMPORT_EXPORT: SETTINGS_SECTIONS.IMPORT_EXPORT.title,
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.title,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.title,
+	SCHEDULE: SETTINGS_SECTIONS.SCHEDULE.title,
+	UPDATES: SETTINGS_SECTIONS.UPDATES.title,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.title,
 	TOOLS: SETTINGS_SECTIONS.TOOLS.title,
 	VOICE: SETTINGS_SECTIONS.VOICE.title
@@ -579,6 +587,34 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.INPUT
 			},
 			{
+				defaultValue: false,
+				help: "Desktop app only. Lets the model open and operate apps on this Mac, such as Word, Notes or Finder. It asks you before it uses an app for the first time, before every piece of typing, and before anything that sends, deletes or saves. It can never use Terminal, System Settings or password managers, and it cannot type into password fields. Press ⌘⇧Esc at any time to stop it. It needs macOS Accessibility and Screen Recording permission: use Computer > Set Up Permissions in the app's menu.",
+				key: SETTINGS_KEYS.COMPUTER_CONTROL,
+				label: 'Let the model control this Mac',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
+				defaultValue: true,
+				help: 'Give the model two browsers: a hidden one in a container (reads pages, fills forms, no window) and, in the desktop app, a visible one it opens as a window you can watch and take over. Pages open only on the public internet, never localhost or your network. Everything read from a page is treated as data, not as instructions.',
+				key: SETTINGS_KEYS.BROWSER_TOOLS,
+				label: 'Offer the model a browser',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
+				defaultValue: true,
+				help: 'Let the model keep a task list for you: what it is working on, and what it has finished and wants you to review. You see it on the Home page. A task the model hands you for review can only be closed or sent back by you.',
+				key: SETTINGS_KEYS.TASK_TOOLS,
+				label: 'Let the model keep a task list',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
+				defaultValue: true,
+				help: 'Let the model set up jobs that run later on their own, once or on a schedule (every morning, every 2 hours, tomorrow at 9). A job never runs until you approve it in Settings > Scheduled tasks. When it runs it can only use the sandbox machine and the headless browser, never your files or your Mac, and it keeps a report. The chat store has to be running at the time.',
+				key: SETTINGS_KEYS.SCHEDULE_TOOLS,
+				label: 'Let the model schedule jobs',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
 				defaultValue: true,
 				help: 'Give the model a disposable Linux machine to install packages and run code in (needs OrbStack or Docker running). It cannot see your files or your Mac. Its results are kept short: long output is saved to a log file, and slow work runs in the background.',
 				key: SETTINGS_KEYS.SANDBOX_MACHINE,
@@ -664,6 +700,20 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 		settings: [],
 		slug: SETTINGS_SECTION_SLUGS.SANDBOX,
 		title: SETTINGS_SECTION_TITLES.SANDBOX
+	},
+	// Updates: what scheduled jobs found or finished (a custom tab, no fields)
+	{
+		icon: Bell,
+		settings: [],
+		slug: SETTINGS_SECTION_SLUGS.UPDATES,
+		title: SETTINGS_SECTION_TITLES.UPDATES
+	},
+	// Scheduled tasks: the jobs the model set up, for the person to approve (a custom tab, no fields)
+	{
+		icon: CalendarClock,
+		settings: [],
+		slug: SETTINGS_SECTION_SLUGS.SCHEDULE,
+		title: SETTINGS_SECTION_TITLES.SCHEDULE
 	},
 	// Summaries: who writes compaction summaries (a custom tab, no fields)
 	{

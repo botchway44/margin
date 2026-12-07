@@ -103,6 +103,8 @@
 		"@tailwindcss/vite": "4.3.5",
 		"@types/mdast": "4.0.4",
 		"@types/node": "24.13.0",
+		"@types/react": "^19.3.3",
+		"@types/react-dom": "^19.3.0",
 		"@vite-pwa/assets-generator": "1.0.4",
 		"@vitest/browser": "4.1.12",
 		"@vitest/browser-playwright": "4.1.12",
@@ -172,5 +174,11 @@
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*"
+	},
+	"dependencies": {
+		"liveline": "^0.0.7",
+		"phosphor-svelte": "^3.1.1",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
 	}
 }

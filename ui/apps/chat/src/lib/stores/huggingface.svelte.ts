@@ -6,7 +6,9 @@
  * starts in the share dialog, and Settings > General shows the account once there is one.
  */
 
+import { setStorageBackend } from '@ggml-org/llama-huggingface';
 import { HfAccount } from '@ggml-org/llama-huggingface/svelte';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { HUGGING_FACE_ENABLED } from '#lib/constants/app.constants.ts';
 import {
 	HUGGING_FACE_CLIENT_NAME,
@@ -20,6 +22,9 @@ import {
 import { STORAGE_APP_NAME } from '#lib/constants/storage.constants.ts';
 import { withBase } from '#lib/utils/base-path.ts';
 import { toast } from 'svelte-sonner';
+
+// the sign-in's tokens are kept with the other settings, in the store's settings file (0600), not the browser
+setStorageBackend(appStorage);
 
 export const huggingFace = new HfAccount({
 	callbackUrl: () => `${window.location.origin}${withBase('/')}`,

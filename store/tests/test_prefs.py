@@ -1,0 +1,61 @@
+"""Settings live in one file the store owns; one key is written at a time and old browser settings come over once."""
+
+import json
+import os
+import threading
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from chatstore.db import Store
+from chatstore.prefs import Prefs, PrefsError
+from chatstore.server import make_server
+
+
+def test_set_get_remove_and_mode(tmp_path: Path) -> None:
+    p = Prefs(tmp_path / "prefs.json")
+    p.set("LlamaUi.config", '{"theme":"dark"}')
+    p.set("LlamaUi.recentModels", "[]")
+    p.set("LlamaUi.recentModels", None)
+    assert p.all() == {"LlamaUi.config": '{"theme":"dark"}'}
+    assert oct(os.stat(tmp_path / "prefs.json").st_mode & 0o777) == "0o600"
+
+
+@pytest.mark.parametrize("key,value", [("../x", "1"), ("", "1"), ("a b", "1"), ("ok", 5), ("ok", "x" * (256 * 1024 + 1))])
+def test_refuses_bad_keys_and_values(tmp_path: Path, key: str, value: object) -> None:
+    with pytest.raises(PrefsError):
+        Prefs(tmp_path / "prefs.json").set(key, value)
+
+
+def test_import_only_into_an_empty_file(tmp_path: Path) -> None:
+    p = Prefs(tmp_path / "prefs.json")
+    assert p.import_once({"LlamaUi.config": "{}", "bad key": "x", "n": 3}) == 1
+    assert p.import_once({"LlamaUi.config": "OVERWRITE"}) == 0
+    assert p.all() == {"LlamaUi.config": "{}"}
+
+
+def test_a_broken_file_is_kept_aside(tmp_path: Path) -> None:
+    (tmp_path / "prefs.json").write_text("{not json")
+    p = Prefs(tmp_path / "prefs.json")
+    assert p.all() == {}
+    assert list(tmp_path.glob("prefs.corrupt-*.json"))
+
+
+def test_over_http(tmp_path: Path) -> None:
+    server = make_server(Store(str(tmp_path / "c.db")), 0, prefs=Prefs(tmp_path / "prefs.json"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+
+    def post(path: str, body: object) -> dict:
+        req = urllib.request.Request(base + path, json.dumps(body).encode(), {"content-type": "application/json"})
+        with urllib.request.urlopen(req) as r:
+            return json.load(r)
+
+    try:
+        assert post("/api/prefs/import", {"items": {"LlamaUi.config": "{}"}}) == {"imported": 1}
+        post("/api/prefs", {"key": "LlamaUi.theme", "value": "dark"})
+        with urllib.request.urlopen(base + "/api/prefs") as r:
+            assert json.load(r)["items"] == {"LlamaUi.config": "{}", "LlamaUi.theme": "dark"}
+    finally:
+        server.shutdown()

@@ -1,6 +1,7 @@
 <script lang="ts">
+	import HomeGreeting from '#lib/components/app/home/HomeGreeting.svelte';
 	import { CHAT_FORM_RESIZE_MS, CHAT_GREETING_ENTER_DELAY_MS } from '#lib/constants/index.ts';
-	import { serverStore } from '#lib/stores/index.ts';
+	import { deviceStore } from '#lib/stores/index.ts';
 
 	interface Props {
 		/** Transparent but still in place, e.g. behind the expanded chat form. */
@@ -60,11 +61,13 @@
 	]}
 >
 	<div style:transition-delay="{CHAT_GREETING_ENTER_DELAY_MS}ms" class={enterClass}>
-		<h1 class="mb-2 text-heading tracking-tight md:text-display">Hello there</h1>
+		{#if deviceStore.isMobile}
+			<h1 class="mb-2 text-heading tracking-tight">Hello there</h1>
 
-		<p class="text-muted-foreground md:text-title md:font-normal">
-			{serverStore.props?.modalities?.audio ? 'Record audio, type a message ' : 'Type a message'} or upload
-			files to get started
-		</p>
+			<p class="text-muted-foreground">Type a message or upload files to get started</p>
+		{:else}
+			<!-- the wrapper above is click-through for the form; the glance itself takes clicks unless it is faded out -->
+			<div class={faded ? "pointer-events-none" : "pointer-events-auto"}><HomeGreeting /></div>
+		{/if}
 	</div>
 </div>

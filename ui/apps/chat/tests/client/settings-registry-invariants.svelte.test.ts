@@ -1,3 +1,4 @@
+import { appStorage } from '#lib/services/app-storage.ts';
 import { CONFIG_LOCALSTORAGE_KEY, SETTING_CONFIG_DEFAULT } from '#lib/constants/index.ts';
 import { ParameterSyncService } from '#lib/services/parameter-sync.service.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
@@ -44,7 +45,7 @@ const current = (key: string) => (settingsStore.config as Record<string, unknown
 
 describe('registry-wide invariants', () => {
 	beforeEach(() => {
-		localStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
+		appStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
 	});
 
 	it('I1: no load ever modifies a stored user value, for any key of any type', () => {

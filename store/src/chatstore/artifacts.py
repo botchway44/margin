@@ -1,0 +1,128 @@
+"""Artifacts: the files the assistant made for you, as a shelf on Home.
+
+They live in the sandbox's work folder (~/.llama-ui-lab/sandbox/work, which the sandbox sees as /work), because
+that is the only place the assistant can write. This module only READS that folder:
+
+- `listing(root)` gives the newest files first (hidden folders such as .runs are skipped), each with its kind
+  (image, code, document, data, web, other), size, time and, for a text file, its first lines as a preview.
+- `open_file(root, rel)` gives one file's bytes and the content type to serve them with. A path that leaves the
+  folder (`..`, an absolute path, a link pointing outside) is refused, and so is anything that is not a plain file
+  or is over 10 MB.
+
+Serving rules (the server applies them): images are served as images; SVG as an image but under a CSP that runs
+no script; everything else, HTML included, as plain text. So a file the model wrote can never run code at the
+store's address, which would let it call the store's API.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+MAX_FILES = 60
+MAX_SCAN = 2000
+MAX_DEPTH = 4
+MAX_SERVE = 10 * 1024 * 1024
+PREVIEW_CHARS = 400
+
+KINDS = {
+    "image": {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"},
+    "code": {".py", ".js", ".ts", ".tsx", ".jsx", ".sh", ".go", ".rs", ".c", ".cpp", ".h", ".java", ".rb", ".swift", ".sql", ".css"},
+    "document": {".md", ".txt", ".rst", ".pdf", ".log"},
+    "data": {".csv", ".tsv", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".xml"},
+    "web": {".html", ".htm"},
+}
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
+TEXT_KINDS = {"code", "document", "data", "web"}
+
+
+class ArtifactError(ValueError):
+    pass
+
+
+def kind_of(name: str) -> str:
+    ext = Path(name).suffix.lower()
+    for kind, exts in KINDS.items():
+        if ext in exts:
+            return kind
+    return "other"
+
+
+def _preview(path: Path, kind: str) -> str:
+    if kind not in TEXT_KINDS or path.suffix.lower() == ".pdf":
+        return ""
+    try:
+        with path.open("rb") as f:
+            raw = f.read(PREVIEW_CHARS * 2)
+    except OSError:
+        return ""
+    if b"\x00" in raw:
+        return ""
+    text = raw.decode("utf-8", errors="replace")[:PREVIEW_CHARS]
+    return "".join(c for c in text if c in "\n\t" or c.isprintable())
+
+
+def listing(root: Path) -> list[dict[str, object]]:
+    """The newest files first. Links are not followed and hidden files and folders are skipped."""
+    if not root.is_dir():
+        return []
+    found: list[tuple[float, Path, int]] = []
+    base = len(root.parts)
+    scanned = 0
+    for current, dirs, files in os.walk(root, followlinks=False):
+        here = Path(current)
+        dirs[:] = [d for d in dirs if not d.startswith(".") and len(here.parts) - base < MAX_DEPTH]
+        for name in files:
+            scanned += 1
+            if scanned > MAX_SCAN:
+                break
+            if name.startswith("."):
+                continue
+            path = here / name
+            try:
+                st = path.lstat()
+            except OSError:
+                continue
+            if not path.is_file() or path.is_symlink():
+                continue
+            found.append((st.st_mtime, path, st.st_size))
+        if scanned > MAX_SCAN:
+            break
+    found.sort(key=lambda item: item[0], reverse=True)
+    rows: list[dict[str, object]] = []
+    for mtime, path, size in found[:MAX_FILES]:
+        kind = kind_of(path.name)
+        rows.append({
+            "path": path.relative_to(root).as_posix(),
+            "name": path.name,
+            "kind": kind,
+            "size": size,
+            "modified": mtime,
+            "preview": _preview(path, kind),
+        })
+    return rows
+
+
+def resolve(root: Path, rel: str) -> Path:
+    if not rel or "\x00" in rel or rel.startswith(("/", "\\")):
+        raise ArtifactError("give a path inside the work folder")
+    real_root = root.resolve()
+    target = (root / rel).resolve()
+    if target != real_root and real_root not in target.parents:
+        raise ArtifactError("that path is outside the work folder")
+    if any(part.startswith(".") for part in target.relative_to(real_root).parts):
+        raise ArtifactError("hidden files are not shown")
+    if not target.is_file():
+        raise ArtifactError("no such file")
+    if target.stat().st_size > MAX_SERVE:
+        raise ArtifactError("that file is over 10 MB")
+    return target
+
+
+def open_file(root: Path, rel: str) -> tuple[bytes, str]:
+    """The file's bytes and the content type to serve them with (never one a browser would run as a page)."""
+    target = resolve(root, rel)
+    content_type = IMAGE_TYPES.get(target.suffix.lower())
+    if content_type is None:
+        content_type = "application/pdf" if target.suffix.lower() == ".pdf" else "text/plain; charset=utf-8"
+    return target.read_bytes(), content_type

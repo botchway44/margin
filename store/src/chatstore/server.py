@@ -1,7 +1,14 @@
 """HTTP API for the UI. Listens on 127.0.0.1 only. Standard library only.
 
     POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files
-    POST /api/sandbox/run {command, timeout} | /reset | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
+    POST /api/browser/run {action, ...}   the headless browser (browser.py)
+    GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
+    GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
+    GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
+                          create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
+    GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
+    GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
+    POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/memory                                the tutor notes (rules + progress) for the system message
@@ -26,12 +33,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .prefs import Prefs, PrefsError
+from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
 from .memory import load_memory
 from .consolidate import Consolidator, notes_for
 from .episodes import SAFE_ID, save_episode
 from . import runlog
 from .providers import PROVIDERS, ProviderError, Providers
+from .browser import HeadlessBrowser
+from .schedule import JobError, Scheduler
+from .approval import ApprovalError
+from .tasks import TaskError
+from .approval import ApprovalError
+from .updates import Updates
 from .sandbox import Sandbox, SandboxError
 from .workspace import WorkspaceFile, describe
 from .worknotes import ensure as ensure_notes, folder_dir, snapshot
@@ -55,6 +70,9 @@ def make_server(
     log_dir: Path | None = None,
     sandbox: Sandbox | None = None,
     chats_dir: Path | None = None,
+    headless: HeadlessBrowser | None = None,
+    scheduler: Scheduler | None = None,
+    prefs: Prefs | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -77,12 +95,45 @@ def make_server(
             self.end_headers()
             self.wfile.write(data)
 
+        def _artifact_file(self, query: str) -> None:
+            """One artifact's bytes. Served under a CSP sandbox and nosniff, so even a file the model wrote to look
+            like a page cannot run script at this address (see artifacts.py)."""
+            if sandbox is None:
+                return self._send(404, {"error": "the sandbox is not enabled"})
+            try:
+                data, content_type = artifact_open(sandbox.work, parse_qs(query).get("path", [""])[0])
+            except ArtifactError as error:
+                return self._send(404, {"error": str(error)})
+            self.send_response(200)
+            self._cors()
+            self.send_header("content-type", content_type)
+            self.send_header("content-length", str(len(data)))
+            self.send_header("x-content-type-options", "nosniff")
+            self.send_header("content-security-policy", "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'")
+            self.send_header("cache-control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _own_name(self) -> bool:
+            """Only a request addressed to this server by its own name (127.0.0.1 or localhost) is answered. A web page
+            on another name that was made to point at 127.0.0.1 (DNS rebinding) sends its own name in Host and gets 403,
+            so it cannot read or change chats, the folder or the sandbox, whatever address it was reached at."""
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+            if host in ("127.0.0.1", "localhost", "::1"):
+                return True
+            self._send(403, {"error": "this server only answers requests addressed to 127.0.0.1 or localhost"})
+            return False
+
         def do_OPTIONS(self) -> None:
+            if not self._own_name():
+                return
             self.send_response(204)
             self._cors()
             self.end_headers()
 
         def do_GET(self) -> None:
+            if not self._own_name():
+                return
             url = urlparse(self.path)
             parts = url.path.strip("/").split("/")
             if parts == ["health"]:
@@ -109,6 +160,16 @@ def make_server(
                 return self._episode_notes(url.query)
             if parts == ["api", "episodes", "consolidate"]:
                 return self._merge_status(url.query)
+            if parts == ["api", "prefs"]:
+                if prefs is None:
+                    return self._send(404, {"error": "settings are not kept here"})
+                return self._send(200, {"items": prefs.all()})
+            if parts == ["api", "artifacts"]:
+                if sandbox is None:
+                    return self._send(200, {"files": [], "root": None})
+                return self._send(200, {"files": artifact_listing(sandbox.work), "root": str(sandbox.work)})
+            if parts == ["api", "artifacts", "file"]:
+                return self._artifact_file(url.query)
             if parts == ["api", "sandbox"]:
                 if sandbox is None:
                     return self._send(404, {"error": "the sandbox is not enabled"})
@@ -126,6 +187,19 @@ def make_server(
                 if providers is None:
                     return self._send(404, {"error": "not enabled"})
                 return self._send(200, providers.describe())
+            if parts == ["api", "updates"]:
+                if scheduler is None or scheduler.updates is None:
+                    return self._send(404, {"error": "updates are not enabled"})
+                query = parse_qs(url.query)
+                return self._send(200, scheduler.updates.list(query.get("unread") == ["1"], 100, query.get("client") == ["desktop"]))
+            if parts == ["api", "tasks"]:
+                if scheduler is None or scheduler.tasks is None:
+                    return self._send(404, {"error": "tasks are not enabled"})
+                return self._send(200, {"tasks": scheduler.tasks.list()})
+            if parts == ["api", "schedule", "approver"]:
+                return self._send(200, {"public": scheduler.approver.public() if scheduler else None})
+            if parts[:2] == ["api", "schedule"] and len(parts) <= 3:
+                return self._schedule_get(parts[2] if len(parts) == 3 else "", parse_qs(url.query))
             if len(parts) == 2 and parts[0] == "api":
                 query = parse_qs(url.query)
                 try:
@@ -138,6 +212,8 @@ def make_server(
             self._send(404, {"error": "not found"})
 
         def do_POST(self) -> None:
+            if not self._own_name():
+                return
             parts = urlparse(self.path).path.strip("/").split("/")
             if parts == ["api", "summarize"]:
                 return self._summarize()
@@ -155,8 +231,18 @@ def make_server(
                 return self._chat_folder()
             if parts == ["api", "folder", "find"] or parts == ["api", "folder", "transfer"]:
                 return self._folders(parts[2])
-            if len(parts) == 3 and parts[:2] == ["api", "sandbox"] and parts[2] in ("run", "check", "reset", "mode"):
+            if len(parts) == 3 and parts[:2] == ["api", "sandbox"] and parts[2] in ("run", "check", "reset", "mode", "stop", "start"):
                 return self._sandbox(parts[2])
+            if parts == ["api", "browser", "run"]:
+                return self._headless()
+            if len(parts) == 3 and parts[:2] == ["api", "schedule"]:
+                return self._schedule_post(parts[2])
+            if parts == ["api", "prefs"] or parts == ["api", "prefs", "import"]:
+                return self._prefs_post(len(parts) == 3)
+            if len(parts) == 3 and parts[:2] == ["api", "updates"]:
+                return self._updates_post(parts[2])
+            if len(parts) == 3 and parts[:2] == ["api", "tasks"]:
+                return self._tasks_post(parts[2])
             if len(parts) != 3 or parts[0] != "api":
                 return self._send(404, {"error": "not found"})
             # A web page on another site can send a "simple" POST without asking permission first.
@@ -237,7 +323,148 @@ def make_server(
                 if action == "reset":
                     sandbox.reset()
                     return self._send(200, {"ok": True})
+                if action in ("stop", "start"):
+                    sandbox.stop() if action == "stop" else sandbox.start()
+                    return self._send(200, {"ok": True, **sandbox.status()})
                 return self._send(200, {"mode": sandbox.set_mode(str(body["mode"]))})
+            except SandboxError as error:
+                return self._send(503, {"error": str(error)})
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+
+        def _schedule_get(self, what: str, query: dict[str, list[str]]) -> None:
+            if scheduler is None:
+                return self._send(404, {"error": "scheduled jobs are not enabled"})
+            running = set(scheduler.running())
+            if what == "":
+                jobs = [{**j, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3)} for j in scheduler.book.list()]
+                return self._send(200, {"jobs": jobs, "now": scheduler.clock()})
+            if what == "runs":
+                try:
+                    job_id = query.get("job", [""])[0]
+                    scheduler.book.get(job_id)
+                    limit = max(1, min(30, int(query.get("limit", ["10"])[0])))
+                except (JobError, ValueError) as error:
+                    return self._send(400, {"error": str(error)})
+                return self._send(200, {"runs": scheduler.book.runs(job_id, limit, query.get("full") == ["1"])})
+            self._send(404, {"error": "not found"})
+
+        def _prefs_post(self, importing: bool) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if prefs is None:
+                return self._send(404, {"error": "settings are not kept here"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if not isinstance(body, dict):
+                    raise PrefsError("send an object")
+                if importing:
+                    return self._send(200, {"imported": prefs.import_once(body.get("items"))})
+                prefs.set(body.get("key"), body.get("value"))
+                return self._send(200, {"ok": True})
+            except (PrefsError, ValueError) as error:
+                return self._send(400, {"error": str(error)})
+
+        def _tasks_post(self, action: str) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if scheduler is None or scheduler.tasks is None:
+                return self._send(404, {"error": "tasks are not enabled"})
+            tasks = scheduler.tasks
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                who = "person" if body.get("who") == "person" else "assistant"
+                if action == "create":
+                    return self._send(200, {"task": tasks.create(body.get("title"), body.get("details", ""), who, body.get("source"))})
+                task_id = str(body["id"])
+                if action == "update":
+                    before = tasks.get(task_id)["status"]
+                    task = tasks.update(task_id, who, body.get("title"), body.get("details"), body.get("status"), body.get("note"), body.get("comment"))
+                    if who == "assistant" and task["status"] == "review" and before != "review" and scheduler.updates is not None:
+                        scheduler.updates.add("task", "Tasks", f"Ready for your review: {task['title']}", task["note"], "report")
+                    return self._send(200, {"task": task})
+                if action == "delete":
+                    tasks.delete(task_id, who)
+                    return self._send(200, {"ok": True})
+                if action == "run":  # have it done in the background: a one-time job, which the person must still approve
+                    task = tasks.get(task_id)
+                    if task["status"] not in ("todo", "review") or task.get("job"):
+                        raise TaskError("this task is already being worked on or is closed")
+                    prompt = f"Do this task: {task['title']}\n\n{task['details']}\n\nWhen you are finished, reply with a short report: what you did, what you found or made, and what the person should check." if task["details"] else f"Do this task: {task['title']}\n\nWhen you are finished, reply with a short report: what you did, what you found or made, and what the person should check."
+                    job = scheduler.create(task["title"], prompt, "in 30m", "never", task=task_id)
+                    tasks.link_job(task_id, job["id"])
+                    return self._send(200, {"job": job, "task": tasks.get(task_id)})
+                if action == "cancel-run":  # the person did not approve: undo
+                    task = tasks.get(task_id)
+                    if task.get("job"):
+                        try:
+                            scheduler.delete(task["job"])
+                        except JobError:
+                            pass
+                    return self._send(200, {"task": tasks.unlink_job(task_id)})
+                return self._send(404, {"error": f"unknown action: {action}"})
+            except (TaskError, JobError) as error:
+                self._send(400, {"error": str(error)})
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+                self._send(400, {"error": f"bad request: {error}"})
+
+        def _updates_post(self, action: str) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if scheduler is None or scheduler.updates is None:
+                return self._send(404, {"error": "updates are not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                everything = body.get("all") is True
+                if action == "read":
+                    return self._send(200, {"changed": scheduler.updates.mark(body.get("ids"), read=body.get("read") is not False, everything=everything)})
+                if action == "notified":
+                    return self._send(200, {"changed": scheduler.updates.mark(body.get("ids"), notified=True, everything=everything)})
+                if action == "clear":
+                    return self._send(200, {"cleared": scheduler.updates.clear(body.get("ids"), everything)})
+                return self._send(404, {"error": f"unknown action: {action}"})
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+                self._send(400, {"error": f"bad request: {error}"})
+
+        def _schedule_post(self, action: str) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if scheduler is None:
+                return self._send(404, {"error": "scheduled jobs are not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if action == "create":
+                    return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"))})
+                if action == "approver":
+                    return self._send(200, {"public": scheduler.approver.register(body.get("public"), body.get("signature"))})
+                job_id = str(body["id"])
+                if action == "update":
+                    return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"))})
+                if action == "approve":
+                    return self._send(200, {"job": scheduler.approve(job_id, body.get("fingerprint"), body.get("signature"))})
+                if action == "run":
+                    return self._send(200, {"job": scheduler.run_now(job_id)})
+                if action == "stop":
+                    return self._send(200, {"stopped": scheduler.stop(job_id)})
+                if action == "delete":
+                    scheduler.delete(job_id)
+                    return self._send(200, {"ok": True})
+                return self._send(404, {"error": f"unknown action: {action}"})
+            except (JobError, ApprovalError) as error:
+                self._send(400, {"error": str(error)})
+            except (ValueError, KeyError, TypeError, OverflowError, OSError, json.JSONDecodeError) as error:
+                self._send(400, {"error": f"bad request: {error}"})
+
+        def _headless(self) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if headless is None:
+                return self._send(404, {"error": "the headless browser is not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if "private" in body:  # a scheduled run's private browser is reachable only from inside the store
+                    return self._send(400, {"error": "private is not allowed here"})
+                return self._send(200, headless.run(body))
             except SandboxError as error:
                 return self._send(503, {"error": str(error)})
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
@@ -407,6 +634,16 @@ def import_command(argv: list[str]) -> None:
     print(f"imported {result.imported} conversations ({result.messages} messages), skipped {result.skipped} already there")
 
 
+def mac_notification(title: str, body: str) -> None:
+    """A notification when a scheduled job finishes. The text goes in as arguments, never into the script."""
+    import subprocess
+
+    if sys.platform != "darwin":
+        return
+    script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
+    subprocess.run(["osascript", "-e", script, title[:100], body[:200] or "(no report)"], capture_output=True, timeout=10, check=False)
+
+
 def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "import":
         return import_command(sys.argv[2:])
@@ -419,6 +656,10 @@ def main() -> None:
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
     parser.add_argument("--chats-dir", default=str(Path.home() / ".llama-ui-lab" / "chats"))
     parser.add_argument("--no-sandbox", action="store_true", help="do not offer the sandbox machine")
+    parser.add_argument("--agent-url", default="http://127.0.0.1:8123", help="the chat model's llama-server, used by scheduled jobs")
+    parser.add_argument("--no-schedule", action="store_true", help="do not offer scheduled jobs")
+    parser.add_argument("--schedule-dir", default=str(Path.home() / ".llama-ui-lab" / "schedule"))
+    parser.add_argument("--prefs-file", default=str(Path.home() / ".llama-ui-lab" / "prefs.json"), help="the app's settings")
     parser.add_argument("--log-dir", default=str(Path.home() / ".llama-ui-lab" / "logs"))
     parser.add_argument("--notes-dir", default=str(Path.home() / ".llama-ui-lab" / "workspaces"))
     parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
@@ -445,6 +686,7 @@ def main() -> None:
         else None
     )
     sandbox = None if args.no_sandbox else Sandbox(Path.home() / ".llama-ui-lab" / "sandbox")
+    headless = None if sandbox is None else HeadlessBrowser(sandbox)
     if sandbox is not None:
         import threading
         import time
@@ -453,11 +695,24 @@ def main() -> None:
             while True:
                 time.sleep(60)
                 try:
+                    headless.stop_idle(1800)  # the browser first: it needs the proxy the sandbox's stop would also stop
                     sandbox.stop_idle(1800)  # nobody used it for 30 minutes: stop it (it is not removed)
                 except Exception:  # noqa: BLE001  never let housekeeping kill the store
                     pass
 
         threading.Thread(target=stop_when_idle, daemon=True).start()
+    scheduler = None
+    if not args.no_schedule:
+        from .agent_run import AgentRunner
+        from .schedule import JobBook
+
+        from .updates import Updates
+
+        home = Path(args.schedule_dir)
+        from .tasks import TaskBook
+
+        scheduler = Scheduler(JobBook(home), AgentRunner(args.agent_url, sandbox, headless), Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"))
+        scheduler.start()
     server = make_server(
         Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
         Path(args.workspace_file),
@@ -468,12 +723,17 @@ def main() -> None:
         Path(args.log_dir),
         sandbox,
         Path(args.chats_dir),
+        headless,
+        scheduler,
+        Prefs(Path(args.prefs_file)),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below
     try:
         server.serve_forever()
     finally:
+        if scheduler:
+            scheduler.close()
         if on_demand:
             on_demand.close()  # never leave the summary model running after the store stops
 

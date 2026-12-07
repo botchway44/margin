@@ -34,6 +34,10 @@ def run(coro):
     ("169.254.169.254", False), ("0.250.250.254", False), ("100.64.1.1", False), ("198.19.249.3", False),
     ("fd07:b51a:cc66:f0::fe", False), ("fe80::1", False), ("::ffff:127.0.0.1", False), ("0.0.0.0", False),
     ("not an ip", False),
+    # IPv4 addresses hidden inside IPv6 ones, and IPv6 ranges that are not the public internet
+    ("::ffff:7f00:1", False), ("::ffff:c0a8:101", False), ("::7f00:1", False), ("::a00:1", False), ("64:ff9b::7f00:1", False),
+    ("64:ff9b::a9fe:a9fe", False), ("2002:7f00:1::", False), ("fec0::1", False), ("ff02::1", False), ("::", False),
+    ("::ffff:808:808", True), ("64:ff9b::808:808", True), ("2606:4700::1111", True),
 ])
 def test_what_counts_as_a_public_address(ip, public):
     assert is_public(ip) is public

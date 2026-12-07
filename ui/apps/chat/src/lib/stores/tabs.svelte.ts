@@ -16,6 +16,7 @@
  * - Tab order persists to localStorage and is pruned against the loaded
  *   conversation list on init. The new-chat tab is kept across reloads.
  */
+import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	CONVERSATION_TABS_LOCALSTORAGE_KEY,
 	NEW_CHAT_TAB_ID,
@@ -207,7 +208,7 @@ export class TabsStore {
 
 	private load(): string[] {
 		try {
-			const raw = localStorage.getItem(CONVERSATION_TABS_LOCALSTORAGE_KEY);
+			const raw = appStorage.getItem(CONVERSATION_TABS_LOCALSTORAGE_KEY);
 			const parsed: unknown = raw ? JSON.parse(raw) : [];
 
 			return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : [];
@@ -221,7 +222,7 @@ export class TabsStore {
 		// write would clobber them
 		if (!browser || !this.initialized) return;
 
-		localStorage.setItem(CONVERSATION_TABS_LOCALSTORAGE_KEY, JSON.stringify(this.openTabs));
+		appStorage.setItem(CONVERSATION_TABS_LOCALSTORAGE_KEY, JSON.stringify(this.openTabs));
 	}
 }
 

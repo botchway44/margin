@@ -120,6 +120,21 @@ describe('private files of the chat store', async () => {
 		expect(blocked('read_file', { path: '~/.llama-ui-lab/memory/rules.md' })).toEqual([]);
 	});
 
+	it('blocks a shell from starting the desktop app, reading its key store or the approval key', () => {
+		for (const command of [
+			'node_modules/.bin/electron evil.js',
+			'/Applications/Electron.app/Contents/MacOS/Electron --inspect=9229',
+			'security find-generic-password -s "Electron Safe Storage" -w',
+			'cat ~/Library/Application\\ Support/x/schedule-approver.key',
+			'echo {} > approver.json'
+		]) {
+			expect(blocked('exec_shell_command', { command }), command).toContain('the desktop app, its key store or the approval key');
+		}
+
+		expect(blocked('exec_shell_command', { command: 'ls -la && echo electronics are fun' })).toEqual([]);
+		expect(blocked('exec_shell_command', { command: 'python3 -m http.server' })).toEqual([]);
+	});
+
 	it("blocks another chat's episodes, the database, the other notes and the store's own files", () => {
 		expect(blocked('read_file', { path: '/Users/me/.llama-ui-lab/episodes/conv-2/episode-01.transcript.md' })).toHaveLength(1);
 		expect(blocked('read_file', { path: '~/.llama-ui-lab/chats.db' })).toEqual(['/Users/me/.llama-ui-lab/chats.db']);

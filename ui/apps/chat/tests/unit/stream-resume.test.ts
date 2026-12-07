@@ -1,3 +1,4 @@
+import { appStorage } from '#lib/services/app-storage.ts';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 // node env unit project has no DOM, install a minimal localStorage backed by a Map
@@ -26,10 +27,10 @@ import { ChatService } from '#lib/services/chat.service.ts';
 
 describe('ChatService stream resume', () => {
 	beforeEach(() => {
-		localStorage.clear();
+		appStorage.resetForTests();
 	});
 	afterEach(() => {
-		localStorage.clear();
+		appStorage.resetForTests();
 	});
 
 	it('returns null when no state exists for the conversation', () => {
@@ -72,7 +73,7 @@ describe('ChatService stream resume', () => {
 	});
 
 	it('returns null on corrupted storage payload', () => {
-		localStorage.setItem(`${STREAM_RESUME_LOCALSTORAGE_KEY_PREFIX}conv-a`, '{not-json');
+		appStorage.setItem(`${STREAM_RESUME_LOCALSTORAGE_KEY_PREFIX}conv-a`, '{not-json');
 		expect(ChatService.getStreamState('conv-a')).toBeNull();
 	});
 
@@ -94,7 +95,7 @@ describe('ChatService stream resume', () => {
 
 	describe('throttled saves (per-chunk path)', () => {
 		// unique conversation ids: the throttle tracker is module state and
-		// outlives beforeEach's localStorage.clear()
+		// outlives beforeEach's appStorage.resetForTests()
 		let counter = 0;
 
 		const freshConv = () => `conv-throttle-${++counter}`;
@@ -180,7 +181,7 @@ describe('ChatService stream resume', () => {
 		});
 
 		it('falls back when a legacy state has no model field', () => {
-			localStorage.setItem(
+			appStorage.setItem(
 				`${STREAM_RESUME_LOCALSTORAGE_KEY_PREFIX}conv-a`,
 				JSON.stringify({ bytesReceived: 10, updatedAt: 1 })
 			);

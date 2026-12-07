@@ -1,3 +1,4 @@
+import { appStorage } from '#lib/services/app-storage.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/utils/navigation.ts', () => ({ goto: vi.fn() }));
@@ -9,10 +10,10 @@ import { goto } from '#lib/utils/navigation.ts';
 const gotoMock = vi.mocked(goto);
 
 function freshStore(persisted?: unknown, validIds: string[] = []) {
-	localStorage.removeItem(CONVERSATION_TABS_LOCALSTORAGE_KEY);
+	appStorage.removeItem(CONVERSATION_TABS_LOCALSTORAGE_KEY);
 
 	if (persisted !== undefined) {
-		localStorage.setItem(CONVERSATION_TABS_LOCALSTORAGE_KEY, JSON.stringify(persisted));
+		appStorage.setItem(CONVERSATION_TABS_LOCALSTORAGE_KEY, JSON.stringify(persisted));
 	}
 
 	const tabs = new TabsStore();
@@ -62,7 +63,7 @@ describe('tabsStore route sync', () => {
 	});
 
 	it('waits for init before applying the route', () => {
-		localStorage.setItem(CONVERSATION_TABS_LOCALSTORAGE_KEY, JSON.stringify(['a', 'b']));
+		appStorage.setItem(CONVERSATION_TABS_LOCALSTORAGE_KEY, JSON.stringify(['a', 'b']));
 
 		const tabs = new TabsStore();
 

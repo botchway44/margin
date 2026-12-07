@@ -5,6 +5,7 @@
  * Created and owned by modelsStore, which also owns the router rows it updates.
  */
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	CLI_FLAGS,
 	HF_UD_QUANT_PREFIX_REGEX,
@@ -289,7 +290,7 @@ export class ModelStatusManager {
 	constructor(private host: ModelStatusHost) {
 		// the paused-ids registry moved to the server's unfinished-downloads record;
 		// drop the key this store used to persist
-		if (browser) localStorage.removeItem(`${STORAGE_APP_NAME}.pausedModelDownloads`);
+		if (browser) appStorage.removeItem(`${STORAGE_APP_NAME}.pausedModelDownloads`);
 	}
 
 	/**

@@ -1,3 +1,4 @@
+import { appStorage } from '#lib/services/app-storage.ts';
 import { CONFIG_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { validateApiKey } from '#lib/utils/api-key-validation.ts';
@@ -16,7 +17,7 @@ const is401 = (err: unknown) =>
 
 describe('api key validation surfaces the splash', () => {
 	beforeEach(() => {
-		localStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
+		appStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
 		settingsStore.initialize();
 	});
 

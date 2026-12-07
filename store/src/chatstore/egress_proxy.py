@@ -12,7 +12,7 @@ The rules (decide()), applied to every request, before anything is connected:
     checked, not to the name again (so the answer cannot change between the check and the connection);
   - in "allowlist" mode (the default) the name must also be a listed site or a sub-domain of one.
 It speaks CONNECT (https) and plain http. It is a standalone file with no imports from this package, so it
-can be copied into a container: python3 egress_proxy.py   (PROXY_MODE, PROXY_ALLOW, PROXY_PORT from the environment)
+can be copied into a container: python3 egress_proxy.py   (PROXY_MODE, PROXY_ALLOW, PROXY_PORT, PROXY_BIND from the environment; the desktop app runs it on 127.0.0.1 for its visible browser)
 """
 
 from __future__ import annotations
@@ -29,6 +29,8 @@ DEFAULT_ALLOW = (
     "raw.githubusercontent.com", "objects.githubusercontent.com", "deb.debian.org", "security.debian.org",
     "crates.io", "static.crates.io", "index.crates.io", "proxy.golang.org", "sum.golang.org",
 )
+# IPv6 ranges that are not the public internet (the standard library calls some of them global)
+DENIED_V6 = [ipaddress.ip_network(n) for n in ("::/128", "::1/128", "fe80::/10", "fec0::/10", "fc00::/7", "ff00::/8", "100::/64")]
 PORTS = {80, 443}
 MAX_CONNECTIONS = 64
 IDLE_SECONDS = 300
@@ -45,9 +47,28 @@ def is_public(ip: str) -> bool:
         address = ipaddress.ip_address(ip.split("%")[0])
     except ValueError:
         return False
-    if address.version == 6 and address.ipv4_mapped is not None:
-        address = address.ipv4_mapped
+    if address.version == 6:
+        embedded = embedded_ipv4(address)
+        if embedded is not None:
+            address = embedded  # judge the IPv4 address that is hidden inside
+        elif any(address in net for net in DENIED_V6):
+            return False
     return address.is_global and not any(address in net for net in EXTRA_DENIED)
+
+
+def embedded_ipv4(address: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
+    """The IPv4 address an IPv6 one carries: ::ffff:a.b.c.d (mapped), ::a.b.c.d (compatible), 64:ff9b::a.b.c.d (NAT64),
+    2002:aabb:ccdd:: (6to4). A name that resolves to one of these must be judged by the IPv4 address inside."""
+    if address.ipv4_mapped is not None:
+        return address.ipv4_mapped
+    value = int(address)
+    if value >> 32 == 0 and value > 1:
+        return ipaddress.IPv4Address(value & 0xFFFFFFFF)
+    if value >> 32 == 0x0064FF9B0000000000000000:
+        return ipaddress.IPv4Address(value & 0xFFFFFFFF)
+    if value >> 112 == 0x2002:
+        return ipaddress.IPv4Address((value >> 80) & 0xFFFFFFFF)
+    return None
 
 
 def allowed_name(host: str, allow: tuple[str, ...]) -> bool:
@@ -163,9 +184,9 @@ class Proxy:
                 pass
 
 
-async def serve(port: int, mode: str, allow: tuple[str, ...]) -> None:
+async def serve(port: int, mode: str, allow: tuple[str, ...], bind: str = "0.0.0.0") -> None:
     proxy = Proxy(mode, allow)
-    server = await asyncio.start_server(proxy.handle, "0.0.0.0", port)
+    server = await asyncio.start_server(proxy.handle, bind, port)
     print(f"sandbox proxy on :{port} mode={mode} allow={len(allow)} sites", flush=True)
     async with server:
         await server.serve_forever()
@@ -176,4 +197,4 @@ if __name__ == "__main__":
     mode = os.environ.get("PROXY_MODE", "allowlist")
     if mode not in ("allowlist", "open"):
         sys.exit("PROXY_MODE must be allowlist or open")
-    asyncio.run(serve(int(os.environ.get("PROXY_PORT", "3128")), mode, allow))
+    asyncio.run(serve(int(os.environ.get("PROXY_PORT", "3128")), mode, allow, os.environ.get("PROXY_BIND", "0.0.0.0")))

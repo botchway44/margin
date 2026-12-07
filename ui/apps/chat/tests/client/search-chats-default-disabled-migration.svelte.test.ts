@@ -1,5 +1,6 @@
 // search_chats starts disabled: tool policy is a deny-list, so the key must be added to the global defaults and to every existing conversation
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY,
 	SEARCH_CHATS_TOOL_KEY
@@ -25,23 +26,23 @@ const conversation = (id: string, disabledTools?: string[]) =>
 	}) as unknown as ExportedConversation;
 
 function storedDefaults(): unknown {
-	return JSON.parse(localStorage.getItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY) ?? 'null');
+	return JSON.parse(appStorage.getItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY) ?? 'null');
 }
 
 describe('search_chats default-disabled migration', () => {
 	beforeEach(() => {
-		localStorage.removeItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
+		appStorage.removeItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
 	});
 
 	afterEach(async () => {
 		const conversations = await DatabaseService.getAllConversations();
 
 		await DatabaseService.bulkDeleteConversations(conversations.map((c) => c.id));
-		localStorage.removeItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
+		appStorage.removeItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
 	});
 
 	it('adds the tool to the global defaults, keeping existing entries', async () => {
-		localStorage.setItem(
+		appStorage.setItem(
 			DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY,
 			JSON.stringify(['server:exec_shell_command'])
 		);

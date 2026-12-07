@@ -130,18 +130,24 @@ class Sandbox:
         ]
 
     # -- bring it up ---------------------------------------------------------------------------------
+    def ensure_network_and_proxy(self) -> None:
+        """The part every container here needs: the internal network and the one proxy that leads out of it.
+        The headless browser (browser.py) shares it, so it has exactly the sandbox's internet and no more."""
+        if not self.docker_up():
+            raise SandboxError("Docker is not running. Start OrbStack (open -a OrbStack) and try again.")
+        if self._docker("network", "inspect", self.network_name, check=False).returncode != 0:
+            self._docker(*self.network_command())
+        if self._state(self.proxy_name) is None:
+            self._docker(*self.proxy_command(), timeout=300)  # may pull the image the first time
+            self._docker("network", "connect", "--alias", "proxy", self.network_name, self.proxy_name)
+        elif self._state(self.proxy_name) != "running":
+            self._docker("start", self.proxy_name)
+        self.last_used = time.time()
+
     def ensure_up(self) -> None:
         with self._lock:
-            if not self.docker_up():
-                raise SandboxError("Docker is not running. Start OrbStack (open -a OrbStack) and try again.")
+            self.ensure_network_and_proxy()
             self.work.mkdir(parents=True, exist_ok=True)
-            if self._docker("network", "inspect", self.network_name, check=False).returncode != 0:
-                self._docker(*self.network_command())
-            if self._state(self.proxy_name) is None:
-                self._docker(*self.proxy_command(), timeout=300)  # may pull the image the first time
-                self._docker("network", "connect", "--alias", "proxy", self.network_name, self.proxy_name)
-            elif self._state(self.proxy_name) != "running":
-                self._docker("start", self.proxy_name)
             if self._state(self.sandbox_name) is None:
                 self._docker(*self.sandbox_command(), timeout=300)
             elif self._state(self.sandbox_name) != "running":
@@ -238,6 +244,18 @@ class Sandbox:
         """A fresh machine. Files in /work stay."""
         if self.docker_up():
             self._docker("rm", "-f", self.sandbox_name, check=False)
+
+    def stop(self) -> None:
+        """Stop (not remove) the machine and its proxy now. Files in /work stay; the next run starts it again."""
+        if self.docker_up():
+            for name in (self.sandbox_name, self.proxy_name):
+                if self._state(name) == "running":
+                    self._docker("stop", "-t", "3", name, check=False)
+        self.last_used = 0.0
+
+    def start(self) -> None:
+        """Start the machine and its proxy now (they also start by themselves on the first command)."""
+        self.ensure_up()
 
     def stop_idle(self, idle_seconds: float) -> bool:
         """Stop (not remove) the machine and its proxy when nobody has used them for a while."""

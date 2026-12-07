@@ -12,6 +12,7 @@
 		MenuIcon,
 		SidebarNavigation
 	} from '#lib/components/app/index.ts';
+	import UpdatesPill from '#lib/components/app/misc/UpdatesPill.svelte';
 	import { PwaMetaTags, PwaRefreshAlert } from '#lib/components/pwa/index.ts';
 	import {
 		BOX_BORDER,
@@ -363,6 +364,8 @@
 		 or iOS pans it sideways and leaves it stuck there -->
 	<div class="flex flex-col overflow-x-clip md:flex-row">
 		<SidebarNavigation />
+
+		<UpdatesPill />
 
 		<!-- min-w-0 lets the chat column shrink below its content width, so wide
 		     code blocks and tables scroll inside their own containers instead of

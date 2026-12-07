@@ -1,3 +1,4 @@
+import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	HF_STORAGE_KEY_OAUTH,
 	HF_STORAGE_KEY_SEPARATOR,
@@ -86,7 +87,7 @@ async function signInWithHuggingFace() {
 }
 
 beforeEach(() => {
-	localStorage.removeItem(HF_OAUTH_LOCALSTORAGE_KEY);
+	appStorage.removeItem(HF_OAUTH_LOCALSTORAGE_KEY);
 	huggingFace.signOut();
 	huggingFace.oauthError = null;
 	// the callback clears its parameters from the address; leave the test page's own alone
@@ -138,14 +139,14 @@ describe('the Hugging Face account of Llama Chat', () => {
 	it('signs in with a pasted token and refuses one the Hub rejects', async () => {
 		mockHub({ whoami: () => json({ error: 'Invalid credentials' }, 401) });
 		await expect(huggingFace.signIn('hf_bad')).rejects.toThrow('did not accept this token');
-		expect(localStorage.getItem(HF_TOKEN_LOCALSTORAGE_KEY)).toBeNull();
+		expect(appStorage.getItem(HF_TOKEN_LOCALSTORAGE_KEY)).toBeNull();
 
 		vi.restoreAllMocks();
 		mockHub();
 		await huggingFace.signIn(' hf_good ');
 
 		expect(huggingFace.user?.name).toBe('me');
-		expect(localStorage.getItem(HF_TOKEN_LOCALSTORAGE_KEY)).toBe('hf_good');
+		expect(appStorage.getItem(HF_TOKEN_LOCALSTORAGE_KEY)).toBe('hf_good');
 	});
 
 	it('keeps a remembered token when the Hub cannot be reached, forgets one it rejects', async () => {
@@ -157,13 +158,13 @@ describe('the Hugging Face account of Llama Chat', () => {
 		mockHub({ whoami: () => json({ error: 'Down' }, 503) });
 		await huggingFace.restoreSession();
 
-		expect(localStorage.getItem(HF_TOKEN_LOCALSTORAGE_KEY)).toBe('hf_good');
+		expect(appStorage.getItem(HF_TOKEN_LOCALSTORAGE_KEY)).toBe('hf_good');
 
 		vi.restoreAllMocks();
 		mockHub({ whoami: () => json({ error: 'Invalid credentials' }, 401) });
 		await huggingFace.restoreSession();
 
-		expect(localStorage.getItem(HF_TOKEN_LOCALSTORAGE_KEY)).toBeNull();
+		expect(appStorage.getItem(HF_TOKEN_LOCALSTORAGE_KEY)).toBeNull();
 	});
 
 	it('forgets the account and its last dataset on sign-out', async () => {
@@ -176,7 +177,7 @@ describe('the Hugging Face account of Llama Chat', () => {
 		expect(huggingFace.user).toBeNull();
 		expect(huggingFace.suggestedDataset).toBe('');
 		expect(
-			JSON.parse(localStorage.getItem(HF_OAUTH_LOCALSTORAGE_KEY) ?? '{}').tokens
+			JSON.parse(appStorage.getItem(HF_OAUTH_LOCALSTORAGE_KEY) ?? '{}').tokens
 		).toBeUndefined();
 	});
 

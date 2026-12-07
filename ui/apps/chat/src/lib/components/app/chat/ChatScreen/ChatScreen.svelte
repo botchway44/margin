@@ -3,6 +3,7 @@
 	import ChatScreenDialogsAndAlerts from './ChatScreenDialogsAndAlerts.svelte';
 	import ChatScreenGreeting from './ChatScreenGreeting.svelte';
 	import ChatScreenMobileHeader from './ChatScreenMobileHeader.svelte';
+	import HomeRecentActivity from '#lib/components/app/home/HomeRecentActivity.svelte';
 	import {
 		ChatFormContextGauge,
 		ChatMessages,
@@ -385,6 +386,13 @@
 				onSend={handleSendMessage}
 				onStop={() => chatStore.stopGeneration()}
 			/>
+
+			{#if isFormLifted && !deviceStore.isMobile}
+				<!-- hangs under the lifted form without changing its place; fades with the greeting when the editor expands -->
+				<div class={['absolute inset-x-0 top-full transition-opacity duration-300', uiStore.isComposerExpanded ? 'pointer-events-none opacity-0' : 'pointer-events-auto']}>
+					<HomeRecentActivity />
+				</div>
+			{/if}
 		</div>
 	</div>
 {/if}

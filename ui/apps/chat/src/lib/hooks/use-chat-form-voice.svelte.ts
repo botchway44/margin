@@ -11,6 +11,7 @@
  * the clip (edited, as its transcript).
  */
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	createDictation,
 	describeMicrophoneError,
@@ -72,7 +73,7 @@ interface UseChatFormVoiceOptions {
 
 function readHintSeen(): boolean {
 	try {
-		return localStorage.getItem(VOICE_SEPARATE_MODEL_HINT_LOCALSTORAGE_KEY) === BooleanString.TRUE;
+		return appStorage.getItem(VOICE_SEPARATE_MODEL_HINT_LOCALSTORAGE_KEY) === BooleanString.TRUE;
 	} catch {
 		return false;
 	}
@@ -80,7 +81,7 @@ function readHintSeen(): boolean {
 
 function writeHintSeen(): void {
 	try {
-		localStorage.setItem(VOICE_SEPARATE_MODEL_HINT_LOCALSTORAGE_KEY, BooleanString.TRUE);
+		appStorage.setItem(VOICE_SEPARATE_MODEL_HINT_LOCALSTORAGE_KEY, BooleanString.TRUE);
 	} catch {
 		// private mode: the hint shows again next time
 	}

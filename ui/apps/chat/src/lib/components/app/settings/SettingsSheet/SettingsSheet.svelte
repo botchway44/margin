@@ -20,6 +20,8 @@
 		SettingsChatFieldsInset,
 		SettingsChatImportExportTab,
 		SettingsChatSandboxTab,
+		SettingsChatScheduleTab,
+		SettingsChatUpdatesTab,
 		SettingsChatSummariesTab,
 		SettingsChatVoiceTab,
 		SettingsHuggingFaceAccount,
@@ -346,6 +348,10 @@
 		<SettingsChatSummariesTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.SANDBOX}
 		<SettingsChatSandboxTab inset />
+	{:else if slug === SETTINGS_SECTION_SLUGS.SCHEDULE}
+		<SettingsChatScheduleTab inset />
+	{:else if slug === SETTINGS_SECTION_SLUGS.UPDATES}
+		<SettingsChatUpdatesTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.VOICE}
 		<SettingsChatVoiceTab
 			fields={sectionFields}

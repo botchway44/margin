@@ -1,0 +1,131 @@
+/**
+ * The task tools: the model keeps a list of what it is doing for the person and hands work back for review
+ * (store/src/chatstore/tasks.py). The person sees the list on the Home page in two parts: what the assistant is
+ * working on, and what waits for the person to review. A task the model has put in review can only be closed,
+ * sent back or deleted by the person.
+ */
+import { JsonSchemaType, ToolCallType } from '#lib/enums/index.ts';
+import type { OpenAIToolDefinition } from '#lib/types/index.ts';
+
+export const TASK_TOOLS = ['task_add', 'task_list', 'task_update', 'task_delete'] as const;
+
+export type TaskToolName = (typeof TASK_TOOLS)[number];
+
+export type TaskStatus = 'todo' | 'doing' | 'review' | 'done';
+
+export interface TaskRow {
+	id: string;
+	title: string;
+	details: string;
+	status: TaskStatus;
+	note: string;
+	created: number;
+	updated: number;
+	createdBy: 'assistant' | 'person';
+	job: string | null;
+	/** where the task came from, e.g. "email from a recruiter" */
+	source?: string | null;
+	log: { t: number; who: 'assistant' | 'person'; text: string }[];
+}
+
+export function toTaskRequest(
+	tool: TaskToolName,
+	args: Record<string, unknown>
+): { method: 'GET' | 'POST'; path: string; body?: Record<string, unknown> } | { error: string } {
+	const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+	const id = text(args.id);
+
+	if (tool === 'task_list') return { method: 'GET', path: '/api/tasks' };
+
+	if (tool === 'task_add') {
+		const title = text(args.title);
+
+		if (!title) return { error: 'task_add needs a title: what is to be done, in a few words.' };
+
+		return { body: { details: text(args.details) ?? '', source: text(args.source), title }, method: 'POST', path: '/api/tasks/create' };
+	}
+
+	if (!id) return { error: `${tool} needs the task id (like t-1a2b3c4d). List the tasks with task_list.` };
+
+	if (tool === 'task_delete') return { body: { id }, method: 'POST', path: '/api/tasks/delete' };
+
+	const body: Record<string, unknown> = { id };
+
+	for (const key of ['title', 'details', 'note'] as const) if (text(args[key])) body[key] = text(args[key]);
+
+	if (text(args.status)) body.status = text(args.status);
+
+	if (Object.keys(body).length === 1) return { error: 'task_update needs something to change: status, note, title or details.' };
+
+	return { body, method: 'POST', path: '/api/tasks/update' };
+}
+
+export const STATUS_TEXT: Record<TaskStatus, string> = {
+	doing: 'being worked on',
+	done: 'done',
+	review: 'WAITING FOR THE PERSON TO REVIEW',
+	todo: 'to do'
+};
+
+export function formatTask(task: TaskRow): string {
+	return [`${task.id} "${task.title}": ${STATUS_TEXT[task.status]}`, task.details ? `  details: ${task.details}` : '', task.note ? `  note: ${task.note}` : '', task.log.length > 1 ? `  last said: ${task.log[task.log.length - 1].who}: ${task.log[task.log.length - 1].text}` : '']
+		.filter(Boolean)
+		.join('\n');
+}
+
+export function formatTaskReply(tool: TaskToolName, reply: Record<string, unknown>): string {
+	switch (tool) {
+		case 'task_list': {
+			const tasks = ((reply.tasks ?? []) as TaskRow[]).filter((t) => t.status !== 'done');
+
+			return tasks.length ? tasks.map(formatTask).join('\n') : 'The task list is empty.';
+		}
+		case 'task_add':
+			return `Added.\n${formatTask(reply.task as TaskRow)}`;
+		case 'task_update': {
+			const task = reply.task as TaskRow;
+
+			return `Updated.\n${formatTask(task)}${task.status === 'review' ? '\nThe person has been told. Only they can close it or send it back.' : ''}`;
+		}
+		default:
+			return 'Deleted.';
+	}
+}
+
+function tool(name: TaskToolName, description: string, properties: Record<string, object>, required: string[]): OpenAIToolDefinition {
+	return {
+		function: { description, name, parameters: { properties, required, type: JsonSchemaType.OBJECT } },
+		type: ToolCallType.FUNCTION
+	} as OpenAIToolDefinition;
+}
+
+const idProperty = { description: 'The task id from task_list or task_add, like t-1a2b3c4d', type: JsonSchemaType.STRING };
+
+export function buildTaskToolDefinitions(): OpenAIToolDefinition[] {
+	return [
+		tool(
+			'task_add',
+			'Add something you are going to do for the person to their task list (shown on their Home page). Use it for work that takes more than a moment or several steps, or when they ask you to remember to do something. Starts as "to do".',
+			{
+				details: { description: 'What exactly is wanted, so it can be picked up later with no chat around it', type: JsonSchemaType.STRING },
+				source: { description: 'Where it came from, in a few words, if not this chat (e.g. "email from a recruiter at Acme", "Slack message from Ama")', type: JsonSchemaType.STRING },
+				title: { description: 'What is to be done, in a few words', type: JsonSchemaType.STRING }
+			},
+			['title']
+		),
+		tool('task_list', 'See the task list: what is to do, being worked on, and waiting for the person to review.', {}, []),
+		tool(
+			'task_update',
+			'Change a task. Set status "doing" when you start it. When you have finished, or you need the person to decide or check something, set status "review" AND a note saying exactly what to check: it then appears in their "For you to review" list and you cannot close it yourself (only they can close it or send it back). Use "done" only for a task that needs no review.',
+			{
+				details: { type: JsonSchemaType.STRING },
+				id: idProperty,
+				note: { description: 'For review: what you did and what they should check', type: JsonSchemaType.STRING },
+				status: { description: 'todo, doing, review or done', type: JsonSchemaType.STRING },
+				title: { type: JsonSchemaType.STRING }
+			},
+			['id']
+		),
+		tool('task_delete', 'Delete a task that is to do or being worked on (not one waiting for review).', { id: idProperty }, ['id'])
+	];
+}

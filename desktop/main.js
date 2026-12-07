@@ -9,6 +9,10 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { createBrowserController } = require('./browser/controller');
+const { createComputerController } = require('./computer/controller');
+const { createScheduleController } = require('./schedule/controller');
+const { createServicesController } = require('./services/controller');
 const { folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle } = require('./lib');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
@@ -22,6 +26,12 @@ let child = null; // run.sh, only when this app started it
 let workspace = null;
 let recent = [];
 let quitting = false;
+
+// The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
+const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`) });
+let services = null; // the control panel behind Home > Systems (desktop/services/controller.js)
+let scheduleJobs = null; // scheduled jobs: approvals and updates (desktop/schedule/controller.js)
+let computerControl = null; // created when the app is ready (it registers a global shortcut)
 
 function log(line) {
 	fs.mkdirSync(path.dirname(LOG), { recursive: true });
@@ -115,6 +125,43 @@ function buildMenu() {
 				]
 			},
 			{ role: 'editMenu' },
+				{
+					label: 'Computer',
+					submenu: [
+						{ label: 'Set Up Permissions…', click: () => computerControl?.menu.setUpPermissions().catch((e) => dialog.showErrorBox('Computer control', String(e.message || e))) },
+						{ type: 'separator' },
+						{ label: 'Stop Computer Control', accelerator: 'CmdOrCtrl+Shift+Escape', click: () => computerControl?.stop() },
+						{ label: 'Allow Computer Control Again', click: () => computerControl?.allowAgain() }
+					]
+				},
+				{
+					label: 'Browser',
+					submenu: [
+						{ label: 'Show Agent Browser', accelerator: 'CmdOrCtrl+Shift+B', click: () => agentBrowser.menu.show() },
+						{ type: 'separator' },
+						{ label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: () => agentBrowser.menu.newTab() },
+						{ label: 'Close Tab', accelerator: 'CmdOrCtrl+W', enabled: agentBrowser.isOpen(), click: () => (agentBrowser.menu.focused() ? agentBrowser.menu.closeTab() : win?.close()) },
+						{ label: 'Open Address…', accelerator: 'CmdOrCtrl+L', click: () => agentBrowser.menu.address() },
+						{ type: 'separator' },
+						{ label: 'Back', accelerator: 'CmdOrCtrl+[', click: () => agentBrowser.menu.back() },
+						{ label: 'Forward', accelerator: 'CmdOrCtrl+]', click: () => agentBrowser.menu.forward() },
+						{ label: 'Reload Page', accelerator: 'CmdOrCtrl+Shift+R', click: () => agentBrowser.menu.reload() },
+						{ type: 'separator' },
+						{ label: 'Take Over / Hand Back to Agent', accelerator: 'CmdOrCtrl+Shift+T', click: () => agentBrowser.menu.toggleControl() }
+					]
+				},
+			{
+				// the page goes away when the model is stopped, so these also live here
+				label: 'Services',
+				submenu: [
+					{ label: 'Start the model', click: () => services?.run('start', { name: 'model' }) },
+					{ label: 'Restart the model', click: () => services?.run('restart', { name: 'model' }) },
+					{ type: 'separator' },
+					{ label: 'Restart the chat store', click: () => services?.run('restart', { name: 'store' }) },
+					{ type: 'separator' },
+					{ label: 'Open the logs folder', click: () => shell.openPath(path.join(os.homedir(), '.llama-ui-lab', 'logs')) }
+				]
+			},
 			{
 				label: 'View',
 				submenu: [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }]
@@ -189,6 +236,20 @@ async function waitUntilReady() {
 	return false;
 }
 
+/** After the control panel restarted the model: wait for it, then bring the chat back. */
+async function waitForModel() {
+	const begun = Date.now();
+	while (!quitting && Date.now() - begun < READY_TIMEOUT_MS) {
+		if (await ok(`${UI_URL}/health`)) {
+			if (win) await win.loadURL(`${UI_URL}/#/home`);
+			return;
+		}
+		showStatus('Loading the model', `${Math.round((Date.now() - begun) / 1000)}s so far. The chat comes back by itself.`);
+		await new Promise((resolve) => setTimeout(resolve, 2000));
+	}
+	showStatus('The model did not start', `See ${path.join(os.homedir(), '.llama-ui-lab', 'logs', 'desktop-services.log')}.`);
+}
+
 async function createWindow() {
 	win = new BrowserWindow({
 		width: 1280,
@@ -244,6 +305,33 @@ ipcMain.handle('desktop:open-folder', () => chooseFolder());
 ipcMain.handle('desktop:pick-folder', () => pickFolder());
 ipcMain.handle('desktop:workspace', () => workspace);
 
+const fromChat = (event) => win && !win.isDestroyed() && event.sender === win.webContents;
+const fromBar = (event) => agentBrowser.isBar(event.sender);
+
+ipcMain.handle('desktop:computer', (event, action, args) => (fromChat(event) && computerControl ? computerControl.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
+ipcMain.handle('desktop:services', async (event, action, args) => {
+	if (!fromChat(event) || !services) return { ok: false, error: 'not allowed' };
+	const result = await services.run(String(action), args ?? {});
+	if (result.ok && args?.name === 'logs') shell.openPath(result.path);
+	return result;
+});
+ipcMain.handle('desktop:schedule', (event, action, args) => (fromChat(event) && scheduleJobs ? scheduleJobs.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
+ipcMain.handle('desktop:browser', (event, action, args) => (fromChat(event) ? agentBrowser.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
+ipcMain.handle('bar:get-state', (event) => (fromBar(event) ? agentBrowser.state() : null));
+for (const [channel, act] of [
+	['bar:navigate', (url) => agentBrowser.bar.navigate(url)],
+	['bar:new-tab', () => agentBrowser.bar.newTab()],
+	['bar:switch-tab', (id) => agentBrowser.bar.switchTab(Number(id))],
+	['bar:close-tab', (id) => agentBrowser.bar.closeTab(Number(id))],
+	['bar:back', () => agentBrowser.bar.back()],
+	['bar:reload', () => agentBrowser.bar.reload()],
+	['bar:paused', (value) => agentBrowser.bar.setPaused(value)]
+]) {
+	ipcMain.on(channel, (event, arg) => fromBar(event) && act(arg));
+}
+
+
+
 const single = app.requestSingleInstanceLock();
 
 if (!single) {
@@ -260,6 +348,21 @@ if (!single) {
 	});
 
 	app.whenReady().then(async () => {
+		computerControl = createComputerController({ parent: () => win, onLog: (line) => log(line) });
+		scheduleJobs = createScheduleController({ keyDir: app.getPath('userData'), storeUrl: STORE_URL, parent: () => win, onLog: (line) => log(line) });
+		scheduleJobs.start();
+		services = createServicesController({
+			runSh: RUN_SH,
+			logDir: path.join(os.homedir(), '.llama-ui-lab', 'logs'),
+			uiUrl: UI_URL,
+			storeUrl: STORE_URL,
+			log,
+			// llama-server also serves the page: show the loading screen while it is away, and come back by itself
+			onModelGone: (action) => {
+				if (win) void win.loadFile(path.join(__dirname, 'loading.html')).then(() => showStatus(action === 'stop' ? 'The model is stopped' : 'Restarting the model', action === 'stop' ? 'Start it again from the menu: Services > Start the model.' : 'Loading the model takes a minute or two.'));
+			},
+			onModelBack: () => void waitForModel()
+		});
 		buildMenu();
 		await readState();
 		const requested = folderFromArgv(process.argv);
@@ -272,11 +375,15 @@ if (!single) {
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 
 		// For the end-to-end test only: lets a script drive the same functions the menu uses.
-		global.__desktop = { setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
+		global.__desktop = { agentBrowser, computerControl, scheduleJobs, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 	});
 
 	app.on('before-quit', () => {
 		quitting = true;
+		agentBrowser.dispose();
+		computerControl?.dispose();
+		scheduleJobs?.dispose();
+		if (child) services?.dispose(); // parts restarted from the control panel go with the app only if the app started them
 		stopServers();
 	});
 	app.on('window-all-closed', () => app.quit());

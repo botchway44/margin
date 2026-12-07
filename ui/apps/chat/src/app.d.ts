@@ -132,7 +132,13 @@ declare global {
 		idxCodeBlock?: number;
 
 		// Only in the desktop app (desktop/preload.js)
-		desktop?: { pickFolder?: () => Promise<string | null> };
+		desktop?: {
+			computer?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
+			schedule?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
+			services?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
+			browser?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
+			pickFolder?: () => Promise<string | null>;
+		};
 
 		// File System Access API - not in the DOM lib and unavailable in some browsers
 		showDirectoryPicker?: (options?: {

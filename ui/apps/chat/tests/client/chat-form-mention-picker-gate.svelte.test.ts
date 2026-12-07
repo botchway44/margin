@@ -3,6 +3,7 @@
 // it, the picker still opens but explains why instead of firing searches
 // that would only fail with "Search failed".
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import ChatFormPickerMention from '#lib/components/app/chat/ChatForm/ChatFormPickers/ChatFormPickerMention.svelte';
 import { DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
 import { BuiltInTool } from '#lib/enums/index.ts';
@@ -36,7 +37,7 @@ function renderPicker() {
 afterEach(() => {
 	setServerTools([]);
 	toolsStore.setToolEnabled(FILE_SEARCH_KEY, true);
-	localStorage.removeItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
+	appStorage.removeItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
 });
 
 describe('ChatFormPickerMention file_glob_search gate', () => {

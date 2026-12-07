@@ -18,6 +18,8 @@ export const URL_PARAMS = {
 export const ROUTES = {
 	/** A conversation. */
 	CHAT: '/(chat)/chat/[id]',
+	/** Home: what is going on (tasks, updates, chats, systems). */
+	HOME: '/home',
 	/** Models manager. */
 	MODELS: '/models',
 	/** Search — mobile-only full-page conversation search. */

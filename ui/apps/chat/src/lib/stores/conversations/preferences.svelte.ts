@@ -11,6 +11,7 @@
  * rows these options persist onto.
  */
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import { REASONING_EFFORT_DEFAULT_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
 import { ReasoningEffort, ToolSource } from '#lib/enums/index.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
@@ -21,10 +22,8 @@ import type { DatabaseConversation, ToolEntry, ToolGroup } from '#lib/types/inde
 
 /** Load reasoning effort default from localStorage, DEFAULT defers to the server */
 function loadReasoningEffortDefault(): ReasoningEffort {
-	if (typeof globalThis.localStorage === 'undefined') return ReasoningEffort.DEFAULT;
-
 	try {
-		const raw = localStorage.getItem(REASONING_EFFORT_DEFAULT_LOCALSTORAGE_KEY);
+		const raw = appStorage.getItem(REASONING_EFFORT_DEFAULT_LOCALSTORAGE_KEY);
 
 		return (raw as ReasoningEffort) || ReasoningEffort.DEFAULT;
 	} catch {
@@ -34,9 +33,7 @@ function loadReasoningEffortDefault(): ReasoningEffort {
 
 /** Persist reasoning effort default to localStorage */
 function saveReasoningEffortDefault(effort: ReasoningEffort): void {
-	if (typeof globalThis.localStorage === 'undefined') return;
-
-	localStorage.setItem(REASONING_EFFORT_DEFAULT_LOCALSTORAGE_KEY, effort);
+	appStorage.setItem(REASONING_EFFORT_DEFAULT_LOCALSTORAGE_KEY, effort);
 }
 
 /**

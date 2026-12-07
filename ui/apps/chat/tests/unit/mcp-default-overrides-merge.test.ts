@@ -1,3 +1,4 @@
+import { appStorage } from '#lib/services/app-storage.ts';
 import { CONFIG_LOCALSTORAGE_KEY, STORAGE_APP_NAME } from '#lib/constants/index.ts';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -33,7 +34,7 @@ describe('mcp-default-overrides-merge-v1 migration', () => {
 	const MCP_DEFAULT_OVERRIDES_KEY = `${STORAGE_APP_NAME}.mcpDefaultServerOverrides`;
 
 	beforeEach(async () => {
-		localStorage.clear();
+		appStorage.resetForTests();
 		// Reset the migration run counter so `runAllMigrations` is guaranteed to execute.
 		await import('#lib/services/migration.service.ts').then((mod) =>
 			mod.MigrationService.resetState()
@@ -41,7 +42,7 @@ describe('mcp-default-overrides-merge-v1 migration', () => {
 	});
 
 	afterEach(() => {
-		localStorage.clear();
+		appStorage.resetForTests();
 	});
 
 	async function runMigrations() {
@@ -51,13 +52,13 @@ describe('mcp-default-overrides-merge-v1 migration', () => {
 	}
 
 	function readConfig(): Record<string, unknown> {
-		const raw = localStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
+		const raw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
 
 		return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
 	}
 
 	function writeConfig(config: Record<string, unknown>) {
-		localStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+		appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
 	}
 
 	it('applies matching overrides onto mcpServers[i].enabled and preserves the legacy key', async () => {
@@ -152,7 +153,7 @@ describe('mcp-default-overrides-merge-v1 migration', () => {
 
 		await MigrationService.runAllMigrations();
 
-		const stateRaw = localStorage.getItem(MIGRATION_STATE_KEY);
+		const stateRaw = appStorage.getItem(MIGRATION_STATE_KEY);
 
 		expect(stateRaw).not.toBeNull();
 		const state = JSON.parse(stateRaw!) as { completed: string[]; failed: string[] };

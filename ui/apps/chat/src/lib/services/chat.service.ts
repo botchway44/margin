@@ -6,6 +6,7 @@
  * warming. No reactive state; consumed by chatStore and its managers.
  */
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
 import {
 	API_CHAT,
@@ -179,7 +180,7 @@ export class ChatService {
 		ChatService.streamStateSaveTrackers.delete(conversationId);
 
 		try {
-			localStorage.removeItem(streamStorageKey(conversationId));
+			appStorage.removeItem(streamStorageKey(conversationId));
 		} catch {
 			// nothing to do
 		}
@@ -485,7 +486,7 @@ export class ChatService {
 		if (!conversationId) return null;
 
 		try {
-			const raw = localStorage.getItem(streamStorageKey(conversationId));
+			const raw = appStorage.getItem(streamStorageKey(conversationId));
 
 			if (!raw) return null;
 
@@ -1898,7 +1899,7 @@ export class ChatService {
 				updatedAt: Date.now()
 			};
 
-			localStorage.setItem(streamStorageKey(conversationId), JSON.stringify(state));
+			appStorage.setItem(streamStorageKey(conversationId), JSON.stringify(state));
 		} catch {
 			// localStorage may be full or disabled, silently ignore
 		}

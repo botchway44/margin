@@ -143,3 +143,22 @@ def test_reads_and_writes_at_the_same_time_do_not_break_the_store():
     for t in threads:
         t.join()
     assert errors == []
+
+
+def test_a_request_addressed_to_another_name_is_refused_even_though_it_reached_this_server():
+    """DNS rebinding: a page on evil.example whose name now points at 127.0.0.1 sends Host: evil.example."""
+    import http.client
+
+    server = make_server(Store(":memory:"), 0, None)
+    port = server.server_port
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for host, status in ((f"127.0.0.1:{port}", 200), (f"localhost:{port}", 200), (f"evil.example:{port}", 403), ("192.168.1.5", 403), ("", 403)):
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.putrequest("GET", "/health", skip_host=True)
+            if host:
+                conn.putheader("Host", host)
+            conn.endheaders()
+            assert conn.getresponse().status == status, host
+    finally:
+        server.shutdown()

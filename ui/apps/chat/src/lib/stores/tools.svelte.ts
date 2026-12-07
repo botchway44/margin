@@ -7,6 +7,7 @@
  * the chat flows.
  */
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import { AGENTIC_ENABLED } from '#lib/constants/app.constants.ts';
 import {
 	buildBrowserInfoToolDefinition,
@@ -36,6 +37,10 @@ import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '#lib/types/index.ts';
 import {
 	ApiError,
+	buildBrowserToolDefinitions,
+	buildComputerToolDefinitions,
+	buildScheduleToolDefinitions,
+	buildTaskToolDefinitions,
 	buildSandboxMachineToolDefinitions,
 	buildSandboxToolDefinition
 } from '#lib/utils/index.ts';
@@ -134,6 +139,18 @@ class ToolsStore {
 
 		// the sandbox machine (needs Docker/OrbStack on the Mac; the tool says so when it is not running)
 		if (settingsStore.config.sandboxMachine !== false) tools.push(...buildSandboxMachineToolDefinitions());
+
+		// the two browsers (headless in a container, visible in the desktop app); each says so when it cannot run
+		if (settingsStore.config.browserTools !== false) tools.push(...buildBrowserToolDefinitions());
+
+		// the task list: what the model is doing for the person, and what waits for their review
+		if (settingsStore.config.taskTools !== false) tools.push(...buildTaskToolDefinitions());
+
+		// scheduled jobs: the model sets them up, the person approves them in Settings, the chat store runs them
+		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions());
+
+		// computer control: off until the person turns it on, and only in the desktop app (which asks before every risky step)
+		if (settingsStore.config.computerControl === true && browser && window.desktop?.computer) tools.push(...buildComputerToolDefinitions());
 
 		// provide browser's get_info tool if server doesn't provide one
 		if (!this.hasServerTool(BuiltInTool.SERVER_GET_INFO)) {
@@ -380,7 +397,7 @@ class ToolsStore {
 		if (!browser) return;
 
 		try {
-			const stored = localStorage.getItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
+			const stored = appStorage.getItem(DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY);
 
 			if (stored) {
 				const parsed = JSON.parse(stored);
@@ -392,11 +409,11 @@ class ToolsStore {
 				}
 			}
 		} catch (err) {
-			console.error('[ToolsStore] Failed to load disabled tools from localStorage:', err);
+			console.error('[ToolsStore] Failed to load disabled tools from the settings file:', err);
 		}
 
 		try {
-			const stored = localStorage.getItem(DISABLED_TOOL_CATEGORIES_LOCALSTORAGE_KEY);
+			const stored = appStorage.getItem(DISABLED_TOOL_CATEGORIES_LOCALSTORAGE_KEY);
 
 			if (stored) {
 				const parsed = JSON.parse(stored);
@@ -410,7 +427,7 @@ class ToolsStore {
 				}
 			}
 		} catch (err) {
-			console.error('[ToolsStore] Failed to load disabled tool categories from localStorage:', err);
+			console.error('[ToolsStore] Failed to load disabled tool categories from the settings file:', err);
 		}
 
 		this.fetchServerTools();
@@ -665,7 +682,7 @@ class ToolsStore {
 
 	private persistDisabledToolCategories(): void {
 		try {
-			localStorage.setItem(
+			appStorage.setItem(
 				DISABLED_TOOL_CATEGORIES_LOCALSTORAGE_KEY,
 				JSON.stringify([...this._disabledToolCategories])
 			);
@@ -676,7 +693,7 @@ class ToolsStore {
 
 	private persistDisabledTools(): void {
 		try {
-			localStorage.setItem(
+			appStorage.setItem(
 				DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY,
 				JSON.stringify([...this._disabledTools])
 			);

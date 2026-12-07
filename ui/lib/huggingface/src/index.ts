@@ -60,3 +60,4 @@ export type {
 	HfTraceUpload,
 	HfUser
 } from './types.js';
+export { setStorageBackend, type StorageBackend } from './storage.js';

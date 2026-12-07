@@ -7,6 +7,7 @@
  * {@link ModelsStore.status}; tracks which conversations use which models.
  */
 
+import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	FAVORITE_MODELS_LOCALSTORAGE_KEY,
 	HIDDEN_MODELS_LOCALSTORAGE_KEY,
@@ -46,7 +47,7 @@ function loadHiddenModels(): Set<string> {
 	if (!browser) return new SvelteSet<string>();
 
 	try {
-		const raw = localStorage.getItem(HIDDEN_MODELS_LOCALSTORAGE_KEY);
+		const raw = appStorage.getItem(HIDDEN_MODELS_LOCALSTORAGE_KEY);
 
 		return raw ? new SvelteSet(JSON.parse(raw) as string[]) : new SvelteSet<string>();
 	} catch {
@@ -59,7 +60,7 @@ function loadGroupOpenState(): SvelteMap<string, boolean> {
 	if (!browser) return new SvelteMap<string, boolean>();
 
 	try {
-		const raw = localStorage.getItem(MODEL_GROUP_OPEN_LOCALSTORAGE_KEY);
+		const raw = appStorage.getItem(MODEL_GROUP_OPEN_LOCALSTORAGE_KEY);
 		const parsed = raw ? (JSON.parse(raw) as unknown) : null;
 		const entries =
 			parsed && typeof parsed === 'object' ? Object.entries(parsed as Record<string, unknown>) : [];
@@ -77,7 +78,7 @@ function loadRecentModels(): string[] {
 	if (!browser) return [];
 
 	try {
-		const raw = localStorage.getItem(RECENT_MODELS_LOCALSTORAGE_KEY);
+		const raw = appStorage.getItem(RECENT_MODELS_LOCALSTORAGE_KEY);
 
 		if (!raw) return [];
 
@@ -544,7 +545,7 @@ class ModelsStore implements ModelPropsHost, ModelStatusHost {
 		this.favoriteModelIds = next;
 
 		try {
-			localStorage.setItem(FAVORITE_MODELS_LOCALSTORAGE_KEY, JSON.stringify([...next]));
+			appStorage.setItem(FAVORITE_MODELS_LOCALSTORAGE_KEY, JSON.stringify([...next]));
 		} catch {
 			toast.error('Failed to save favorite models to local storage');
 		}
@@ -573,7 +574,7 @@ class ModelsStore implements ModelPropsHost, ModelStatusHost {
 		this.groupOpenState = next;
 
 		try {
-			localStorage.setItem(
+			appStorage.setItem(
 				MODEL_GROUP_OPEN_LOCALSTORAGE_KEY,
 				JSON.stringify(Object.fromEntries(next))
 			);
@@ -606,7 +607,7 @@ class ModelsStore implements ModelPropsHost, ModelStatusHost {
 		this.hiddenModelIds = next;
 
 		try {
-			localStorage.setItem(HIDDEN_MODELS_LOCALSTORAGE_KEY, JSON.stringify([...next]));
+			appStorage.setItem(HIDDEN_MODELS_LOCALSTORAGE_KEY, JSON.stringify([...next]));
 		} catch {
 			toast.error('Failed to save hidden models to local storage');
 		}
@@ -704,7 +705,7 @@ class ModelsStore implements ModelPropsHost, ModelStatusHost {
 
 	private loadFavoritesFromStorage(): Set<string> {
 		try {
-			const raw = localStorage.getItem(FAVORITE_MODELS_LOCALSTORAGE_KEY);
+			const raw = appStorage.getItem(FAVORITE_MODELS_LOCALSTORAGE_KEY);
 
 			return raw ? new Set(JSON.parse(raw) as string[]) : new Set();
 		} catch {
@@ -724,7 +725,7 @@ class ModelsStore implements ModelPropsHost, ModelStatusHost {
 		if (!browser) return;
 
 		try {
-			localStorage.setItem(RECENT_MODELS_LOCALSTORAGE_KEY, JSON.stringify(this.recentModelIds));
+			appStorage.setItem(RECENT_MODELS_LOCALSTORAGE_KEY, JSON.stringify(this.recentModelIds));
 		} catch {
 			console.warn('[ModelsStore] Failed to persist the recently used models');
 		}

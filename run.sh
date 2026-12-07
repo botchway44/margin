@@ -6,6 +6,9 @@
 #   TOOLS=readonly ./run.sh      only the four that cannot change anything
 #   TOOLS=none ./run.sh          no tools
 #   TOOLS_RUNTIME=docker:ubuntu ./run.sh   run the tools inside a container instead of on this Mac
+#   ONLY=store ./run.sh          start just the chat store (ONLY=model: just llama-server); the desktop
+#                                app's control panel uses this to start or restart one part
+#   STORE_EXTRA_ARGS="--schedule-dir /tmp/x --prefs-file /tmp/x/prefs.json"   more chatstore flags (tests)
 #                                (then they see the container's files, not yours)
 # The chat UI asks before running a tool until you choose "always allow" for it.
 set -euo pipefail
@@ -32,6 +35,8 @@ CONTEXT="${CONTEXT:-65536}"
 PORT="${PORT:-8123}"
 STORE_PORT="${STORE_PORT:-8124}"
 TOOLS="${TOOLS:-all}"
+ONLY="${ONLY:-}"
+case "$ONLY" in ""|store|model) ;; *) echo "ONLY is store or model" >&2; exit 1 ;; esac
 TOOLS_RUNTIME="${TOOLS_RUNTIME:-}"
 DIST="$HERE/ui/apps/chat/dist"
 
@@ -40,7 +45,10 @@ for f in "$LLAMA_SERVER" "$MODEL" "$MMPROJ" "$MTP"; do
 done
 [ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
 [ "$SUMMARIZER" = "1" ] && [ ! -e "$SUMMARY_MODEL" ] && { echo "no summary model at $SUMMARY_MODEL: summaries will use the main model" >&2; SUMMARIZER=0; }
-for p in "$PORT" "$STORE_PORT"; do
+check_ports=("$PORT" "$STORE_PORT")
+[ "$ONLY" = "store" ] && check_ports=("$STORE_PORT")
+[ "$ONLY" = "model" ] && check_ports=("$PORT")
+for p in "${check_ports[@]}"; do
   if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "port $p is already in use. Stop that first, or set PORT / STORE_PORT." >&2; exit 1
   fi
@@ -74,16 +82,20 @@ if [ "$SUMMARIZER" = "1" ]; then
   summary_args=(--summary-model "$SUMMARY_MODEL" --llama-server "$LLAMA_SERVER" --summary-idle "$SUMMARY_IDLE")
 fi
 
+if [ "$ONLY" != "model" ]; then
 (cd "$HERE/store" && exec uv run -q chatstore --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
-  --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT") > >(tee -a "$LOGDIR/store.log") 2>&1 &
+  --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT" ${STORE_EXTRA_ARGS:-}) > >(tee -a "$LOGDIR/store.log") 2>&1 &
 pids+=($!)
+fi
 
+if [ "$ONLY" != "store" ]; then
 "$LLAMA_SERVER" -m "$MODEL" --mmproj "$MMPROJ" \
   --spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max 3 \
   -ngl 99 -c "$CONTEXT" -np 1 -fa on --cache-type-k q8_0 --cache-type-v q8_0 \
   --no-reasoning-preserve --slot-save-path "$HOME/.cache/llama-slots" \
   --path "$DIST" --port "$PORT" ${tool_args[@]+"${tool_args[@]}"} > >(tee -a "$LOGDIR/llama-server.log") 2>&1 &
 pids+=($!)
+fi
 
 echo "chat app:   http://127.0.0.1:$PORT   (loading the model takes a few minutes)"
 echo "chat store: http://127.0.0.1:$STORE_PORT   database: ~/.llama-ui-lab/chats.db"

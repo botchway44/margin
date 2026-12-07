@@ -1,0 +1,469 @@
+"""Scheduled jobs: a prompt, a schedule, and a model that runs the prompt on its own when the time comes.
+
+    ~/.llama-ui-lab/schedule/jobs.json            the jobs (0600)
+    ~/.llama-ui-lab/schedule/runs/<job>/<t>.json   what each run did (the last KEEP_RUNS per job)
+
+THE RULES, because nobody is watching a run:
+  * A job the model creates (or whose prompt or schedule it changes) does NOT run until the person approves
+    it in the Scheduled tasks panel. Approval is the one thing the model cannot do from a tool.
+  * An unattended run gets only the sandbox machine and the headless browser (agent_run.py). It never
+    touches this Mac's files or screen, and it cannot ask a question.
+  * A run has a step limit and a time limit. Three failures in a row pause the job. At most MAX_JOBS jobs,
+    one run at a time, a job never overlaps itself.
+  * The store must be running at the time. A run missed while the store was off or the Mac asleep is run
+    once if it is less than GRACE_SECONDS late, otherwise it is recorded as missed and skipped.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import threading
+import unicodedata
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .approval import Approver
+from .tasks import TaskBook
+from .updates import Updates
+from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
+
+MAX_JOBS = 20
+MAX_ALERTS = 3
+MAX_PROMPT = 4000
+MAX_NAME = 80
+KEEP_RUNS = 30
+GRACE_SECONDS = 3600
+LATE_SECONDS = 120
+FAILURES_TO_PAUSE = 3
+TICK_SECONDS = 15
+MANUAL_GAP_SECONDS = 60
+REPORT_MODES = ("always", "when_noticed", "never")  # when_noticed: only if the run told you something or failed
+JOB_ID = re.compile(r"^j-[0-9a-f]{8}$")
+
+
+class JobError(ValueError):
+    """The request cannot be done (bad input, unknown job, not approved...)."""
+
+
+@dataclass
+class RunResult:
+    status: str  # ok | error | stopped | timeout
+    answer: str = ""
+    error: str = ""
+    steps: list[dict] = field(default_factory=list)
+    alerts: list[dict] = field(default_factory=list)  # what the job's model asked to tell the person during the run
+
+
+Runner = Callable[[dict, Callable[[], bool]], RunResult]
+
+
+def fingerprint(job: dict) -> str:
+    """What the person approves: the name, the prompt and the schedule. Change any of them and the approval is void."""
+    parts = [str(job.get(key, "")).encode() for key in ("name", "prompt", "schedule")]
+    # each part is length-prefixed (4 bytes, big-endian), so no text can run into the next; all 256 bits are kept.
+    # The desktop app computes the same thing itself from what it shows (desktop/schedule/controller.js).
+    return hashlib.sha256(b"".join(len(p).to_bytes(4, "big") + p for p in parts)).hexdigest()
+
+
+def _clip(text: object, limit: int) -> str:
+    text = str(text)
+    return text if len(text) <= limit else text[:limit] + f"... [+{len(text) - limit} more characters]"
+
+
+class JobBook:
+    def __init__(self, home: Path) -> None:
+        self.home = home
+        self.file = home / "jobs.json"
+        self.runs_dir = home / "runs"
+        self._lock = threading.RLock()
+
+    def _read(self) -> list[dict]:
+        try:
+            data = json.loads(self.file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return []
+        except (json.JSONDecodeError, OSError):
+            try:  # keep what is there for a person to look at: the next save would overwrite it
+                os.replace(self.file, self.file.with_name(f"jobs.corrupt-{int(time.time())}.json"))
+            except OSError:
+                pass
+            return []
+        return [j for j in data if isinstance(j, dict) and JOB_ID.match(str(j.get("id", "")))] if isinstance(data, list) else []
+
+    def _write(self, jobs: list[dict]) -> None:
+        self.home.mkdir(parents=True, exist_ok=True)
+        temp = self.file.with_suffix(".tmp")
+        with open(temp, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(jobs, indent=1))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temp, 0o600)
+        os.replace(temp, self.file)
+
+    def list(self) -> list[dict]:
+        with self._lock:
+            return self._read()
+
+    def get(self, job_id: str) -> dict:
+        for job in self.list():
+            if job["id"] == job_id:
+                return job
+        raise JobError(f"no job {job_id}")
+
+    def save(self, job: dict) -> None:
+        with self._lock:
+            jobs = [j for j in self._read() if j["id"] != job["id"]]
+            job["fingerprint"] = fingerprint(job)
+            jobs.append(job)
+            jobs.sort(key=lambda j: j.get("created", 0))
+            self._write(jobs)
+
+    def update(self, job_id: str, **fields: object) -> dict:
+        with self._lock:
+            job = self.get(job_id)
+            job.update(fields)
+            self.save(job)
+            return job
+
+    def delete(self, job_id: str) -> None:
+        with self._lock:
+            self.get(job_id)
+            self._write([j for j in self._read() if j["id"] != job_id])
+            folder = self.runs_dir / job_id
+            if folder.is_dir():
+                for f in folder.glob("*.json"):
+                    f.unlink(missing_ok=True)
+                folder.rmdir()
+
+    def add_run(self, job_id: str, record: dict) -> None:
+        folder = self.runs_dir / job_id
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{int(record['started'] * 1000)}.json"
+        path.write_text(json.dumps(record, indent=1), encoding="utf-8")
+        os.chmod(path, 0o600)
+        for old in sorted(folder.glob("*.json"))[:-KEEP_RUNS]:
+            old.unlink(missing_ok=True)
+
+    def runs(self, job_id: str, limit: int = 10, full: bool = False) -> list[dict]:
+        folder = self.runs_dir / job_id
+        out: list[dict] = []
+        for path in sorted(folder.glob("*.json"), reverse=True)[:limit] if folder.is_dir() else []:
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                continue
+            if not full:
+                record = {k: v for k, v in record.items() if k != "steps"} | {"stepCount": len(record.get("steps", []))}
+            out.append(record)
+        return out
+
+
+class Scheduler:
+    def __init__(
+        self,
+        book: JobBook,
+        runner: Runner,
+        updates: Updates | None = None,
+        clock: Callable[[], float] = time.time,
+        approver: Approver | None = None,
+        tasks: TaskBook | None = None,
+    ) -> None:
+        self.tasks = tasks
+        self.book = book
+        self.runner = runner
+        self.updates = updates
+        self.clock = clock
+        self.approver = approver or Approver(book.home / "approver.json")
+        self._running: dict[str, threading.Event] = {}  # job id -> its stop flag
+        self._guard = threading.Lock()
+        self._one_at_a_time = threading.Lock()
+        self._stopped = threading.Event()
+        self._thread: threading.Thread | None = None
+        self.threads: list[threading.Thread] = []
+
+    # ---- making and changing jobs -------------------------------------------------------------
+
+    def _ok(self, job: dict) -> bool:
+        """Approved for real: this exact text, with a signature from the desktop app's key. A flag in the file is not enough."""
+        return (job.get("approved") is True and job.get("approvedFingerprint") == fingerprint(job)
+                and self.approver.verify(job["id"], job["approvedFingerprint"], job.get("approvalSig")))
+
+    @staticmethod
+    def _report_mode(value: object) -> str:
+        if value is None:
+            return "always"
+        if value not in REPORT_MODES:
+            raise JobError(f"report must be one of: {', '.join(REPORT_MODES)}")
+        return str(value)
+
+    @staticmethod
+    def _plain(text: str, what: str, allow_lines: bool) -> None:
+        """No control, bidi or zero-width characters: the person reads this text in a dialog before approving it."""
+        for char in text:
+            kind = unicodedata.category(char)
+            if kind == "Cf" or (kind in ("Cc", "Zl", "Zp") and not (allow_lines and char in "\n\t")):
+                raise JobError(f"the {what} has a hidden or control character (U+{ord(char):04X}): use plain text")
+
+    def _check_text(self, name: object, prompt: object) -> tuple[str, str]:
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise JobError("the prompt is empty")
+        self._plain(prompt, "prompt", True)
+        if isinstance(name, str):
+            self._plain(name, "name", False)
+        if len(prompt) > MAX_PROMPT:
+            raise JobError(f"the prompt is longer than {MAX_PROMPT} characters")
+        prompt = prompt.strip()
+        label = name.strip() if isinstance(name, str) and name.strip() else " ".join(prompt.split())[:60]
+        return label[:MAX_NAME], prompt
+
+    def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None) -> dict:
+        label, prompt = self._check_text(name, prompt)
+        mode = self._report_mode(report)
+        if len(self.book.list()) >= MAX_JOBS:
+            raise JobError(f"there are already {MAX_JOBS} jobs: delete one first")
+        now = self.clock()
+        try:
+            spec = parse_schedule(schedule, now)
+        except ScheduleError as error:
+            raise JobError(str(error)) from error
+        job = {
+            "id": "j-" + secrets.token_hex(4),
+            "name": label,
+            "prompt": prompt,
+            "schedule": canonical(str(schedule), spec),
+            "enabled": True,
+            "approved": False,
+            "report": mode,
+            "task": task,
+            "pausedByFailure": False,
+            "created": now,
+            "nextRun": None,
+            "lastRun": None,
+            "lastStatus": None,
+            "lastAnswer": "",
+            "runs": 0,
+            "failures": 0,
+        }
+        self.book.save(job)
+        return job
+
+    def _spec(self, job: dict):
+        return parse_schedule(job["schedule"], self.clock(), stored=True)
+
+    def _arm(self, job: dict) -> dict:
+        """Work out the next run of an approved, enabled job from now."""
+        upcoming = next_run(self._spec(job), self.clock()) if job["enabled"] and self._ok(job) else None
+        return self.book.update(job["id"], nextRun=upcoming)
+
+    def approve(self, job_id: str, seen: object, signature: object) -> dict:
+        """The person says yes to this job AS THEY SAW IT. `seen` is the fingerprint of what the desktop app showed, and
+        `signature` is the app's signature over (job id, that fingerprint): without a valid one nothing is approved."""
+        with self.book._lock:
+            job = self.book.get(job_id)
+            if self.approver.public() is None:
+                raise JobError("approvals are not set up yet: open the desktop app once, it creates the approval key")
+            if seen != fingerprint(job):
+                raise JobError("this job changed since you looked at it: read it again before approving")
+            if not self.approver.verify(job_id, str(seen), signature):
+                raise JobError("the approval is not signed by the desktop app: approve jobs in the desktop app")
+            if self._spec(job).kind == "at" and next_run(self._spec(job), self.clock()) is None:
+                raise JobError("this one-time job's moment has already passed: change its schedule")
+            upcoming = next_run(self._spec(job), self.clock())  # work out the time BEFORE saving anything
+            return self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
+                                    pausedByFailure=False, nextRun=upcoming)
+
+    def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None) -> dict:
+        job = self.book.get(job_id)
+        changes: dict[str, object] = {}
+        if name is not None or prompt is not None:
+            label, text = self._check_text(name if name is not None else job["name"], prompt if prompt is not None else job["prompt"])
+            changes["name"] = label
+            changes["prompt"] = text
+            if label != job["name"] or text != job["prompt"]:
+                changes["approved"] = False  # a different job needs a new yes (the name is part of what a run is told)
+        if schedule is not None:
+            try:
+                spec = parse_schedule(schedule, self.clock())
+            except ScheduleError as error:
+                raise JobError(str(error)) from error
+            text = canonical(str(schedule), spec)
+            if text != job["schedule"]:
+                changes["schedule"] = text
+                changes["approved"] = False
+        if report is not None:
+            changes["report"] = self._report_mode(report)
+        if enabled is not None:
+            if not isinstance(enabled, bool):
+                raise JobError("enabled must be true or false")
+            changes["enabled"] = enabled
+            if enabled and job.get("pausedByFailure"):
+                raise JobError("this job was paused after repeated failures: only the person can resume it, in the Scheduled tasks panel")
+        job = self.book.update(job_id, **changes) if changes else job
+        if job["enabled"] and not self._ok(job):
+            return self.book.update(job_id, nextRun=None)
+        armed = self._arm(job)
+        if job["enabled"] and armed["nextRun"] is None:
+            raise JobError("this one-time job's moment has passed: change its schedule")
+        return armed
+
+    def delete(self, job_id: str) -> None:
+        self.stop(job_id)
+        self.book.delete(job_id)
+
+    # ---- running ------------------------------------------------------------------------------
+
+    def running(self) -> list[str]:
+        with self._guard:
+            return sorted(self._running)
+
+    def stop(self, job_id: str) -> bool:
+        with self._guard:
+            flag = self._running.get(job_id)
+        if flag:
+            flag.set()
+        return flag is not None
+
+    def run_now(self, job_id: str) -> dict:
+        job = self.book.get(job_id)
+        if not self._ok(job):
+            raise JobError("this job is waiting for your approval: approve it in the Scheduled tasks panel first")
+        if job.get("lastRun") and self.clock() - job["lastRun"] < MANUAL_GAP_SECONDS:
+            raise JobError("this job ran less than a minute ago")
+        if not self._begin(job_id):
+            raise JobError("this job is already running")
+        return job
+
+    def _begin(self, job_id: str, trigger: str = "manual") -> bool:
+        """Start a run in a thread. False if this job is already running."""
+        with self._guard:
+            if job_id in self._running:
+                return False
+            flag = threading.Event()
+            self._running[job_id] = flag
+        thread = threading.Thread(target=self._execute, args=(job_id, trigger, flag), daemon=True)
+        self.threads = [t for t in self.threads if t.is_alive()] + [thread]
+        thread.start()
+        return True
+
+    def tick(self) -> None:
+        """Start whatever is due. Called every few seconds; safe to call as often as you like."""
+        now = self.clock()
+        for job in self.book.list():
+            due = job.get("nextRun")
+            if not (job["enabled"] and self._ok(job) and due is not None and due <= now):
+                continue
+            if job.get("lastRun") and now - job["lastRun"] < MIN_GAP:  # the floor holds even when the clock jumps back
+                self.book.update(job["id"], nextRun=job["lastRun"] + MIN_GAP)
+                continue
+            if now - due > GRACE_SECONDS:
+                self._record_missed(job, due)
+                continue
+            with self._guard:
+                if job["id"] in self._running:
+                    continue
+            # the next time is fixed BEFORE the run starts, from now, so a long run never causes a burst afterwards
+            upcoming = next_run(self._spec(job), now)
+            self.book.update(job["id"], nextRun=upcoming)
+            self._begin(job["id"], "late" if now - due > LATE_SECONDS else "schedule")
+
+    def _tell(self, job: dict, kind: str, title: object, body: object, urgent: bool = False) -> None:
+        if self.updates is not None:
+            try:
+                self.updates.add(job["id"], job["name"], title, body, kind, urgent)
+            except Exception:  # noqa: BLE001  an inbox problem must never fail a run
+                pass
+
+    def _record_missed(self, job: dict, due: float) -> None:
+        now = self.clock()
+        self.book.add_run(job["id"], {"job": job["id"], "started": now, "finished": now, "status": "missed", "trigger": "schedule",
+                                      "error": "the store was not running (or the Mac was asleep) at the time", "answer": "", "steps": []})
+        self._tell(job, "missed", f"{job['name']}: missed a run", "The store was not running (or the Mac was asleep) at the scheduled time.")
+        spec = self._spec(job)
+        once = spec.kind == "at"
+        self.book.update(job["id"], nextRun=None if once else next_run(spec, now), lastRun=now, lastStatus="missed",
+                         enabled=job["enabled"] and not once)
+
+    def _execute(self, job_id: str, trigger: str, flag: threading.Event) -> None:
+        try:
+            with self._one_at_a_time:  # one run at a time: there is one model
+                try:
+                    job = self.book.get(job_id)  # this exact snapshot is what runs: it is checked now, and never re-read
+                except JobError:
+                    return
+                if not self._ok(job) or (trigger != "manual" and not job["enabled"]):
+                    now = self.clock()  # it was changed, paused or un-approved while it waited its turn
+                    self.book.add_run(job_id, {"job": job_id, "started": now, "finished": now, "status": "skipped", "trigger": trigger,
+                                               "error": "the job was changed or paused before its turn: it needs the person's approval", "answer": "", "steps": []})
+                    self._tell(job, "skipped", f"{job['name']}: not run", "It was changed or paused before its turn, so it needs your approval again.")
+                    return
+                started = self.clock()
+                try:
+                    result = self.runner(job, flag.is_set)
+                except Exception as error:  # noqa: BLE001  a crash in a run is a failed run, never a dead scheduler
+                    result = RunResult("error", error=f"{type(error).__name__}: {error}")
+                finished = self.clock()
+                steps = [{k: _clip(v, 500) for k, v in step.items()} for step in result.steps[:60]]
+                self.book.add_run(job_id, {"job": job_id, "started": started, "finished": finished, "status": result.status, "trigger": trigger,
+                                           "answer": _clip(result.answer, 8000), "error": _clip(result.error, 1000), "steps": steps})
+                with self.book._lock:  # read and write together: a change the person made during the run is not lost
+                    try:
+                        current = self.book.get(job_id)
+                    except JobError:
+                        return  # deleted while it ran
+                    ok = result.status == "ok"
+                    failures = 0 if ok else current.get("failures", 0) + (0 if result.status in ("stopped", "busy") else 1)
+                    paused = failures >= FAILURES_TO_PAUSE
+                    spec = self._spec(current)
+                    changes: dict[str, object] = {"lastRun": started, "lastStatus": result.status, "runs": current.get("runs", 0) + 1,
+                                                  "failures": failures, "lastAnswer": _clip(result.answer or result.error, 600)}
+                    if current.get("task"):
+                        changes.update(enabled=False, nextRun=None)  # a job made for one task runs once, however it ends
+                        if self.tasks is not None:
+                            self.tasks.finish_job(current["task"], ok, result.answer if ok else (result.error or result.answer))
+                            self._tell(job, "report", f"Ready for your review: {current['name']}", result.answer if ok else f"It did not finish: {result.error}")
+                    elif paused:
+                        changes.update(enabled=False, nextRun=None, pausedByFailure=True)
+                    elif spec.kind == "at" and trigger != "manual":
+                        changes.update(enabled=False, nextRun=None)  # a one-time job is finished
+                    self.book.update(job_id, **changes)
+                for alert in result.alerts[:MAX_ALERTS]:  # the model saw what it was told to watch for
+                    self._tell(job, "alert", alert.get("title"), alert.get("message"), urgent=bool(alert.get("urgent")))
+                mode = job.get("report", "always")
+                noticed = bool(result.alerts)
+                if job.get("task"):
+                    pass  # the task's own "ready for review" update was sent above
+                elif ok and mode == "always":
+                    self._tell(job, "report", f"{job['name']}: done", result.answer)
+                elif not ok and result.status not in ("stopped",):
+                    self._tell(job, "problem", f"{job['name']}: {result.status}" + (" (paused after repeated failures)" if paused else ""), result.error or result.answer)
+                elif ok and mode == "when_noticed" and not noticed:
+                    pass  # it looked and saw nothing: say nothing
+        finally:
+            with self._guard:
+                self._running.pop(job_id, None)
+
+    # ---- the clock ----------------------------------------------------------------------------
+
+    def start(self) -> None:
+        def loop() -> None:
+            while not self._stopped.wait(TICK_SECONDS):
+                try:
+                    self.tick()
+                except Exception:  # noqa: BLE001  never let the clock die
+                    pass
+
+        self._thread = threading.Thread(target=loop, daemon=True)
+        self._thread.start()
+
+    def close(self) -> None:
+        self._stopped.set()
+        with self._guard:
+            flags = list(self._running.values())
+        for flag in flags:
+            flag.set()

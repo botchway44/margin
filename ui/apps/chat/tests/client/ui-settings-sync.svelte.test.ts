@@ -1,3 +1,4 @@
+import { appStorage } from '#lib/services/app-storage.ts';
 import { CONFIG_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
@@ -19,7 +20,7 @@ function mockProps(
 
 describe('server ui_settings application semantics', () => {
 	beforeEach(() => {
-		localStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
+		appStorage.removeItem(CONFIG_LOCALSTORAGE_KEY);
 	});
 
 	it('applies the admin defaults once for a new user', () => {
@@ -55,7 +56,7 @@ describe('server ui_settings application semantics', () => {
 
 		expect(settingsStore.config.theme).toBe('light');
 		expect(settingsStore.config.apiKey).toBe('sk-user-key');
-		const stored = JSON.parse(localStorage.getItem(CONFIG_LOCALSTORAGE_KEY) ?? '{}');
+		const stored = JSON.parse(appStorage.getItem(CONFIG_LOCALSTORAGE_KEY) ?? '{}');
 
 		expect(stored.apiKey).toBe('sk-user-key');
 	});

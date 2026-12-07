@@ -1,0 +1,133 @@
+/**
+ * What the Home page shows, gathered in one go from the places that already know it: the chat store (jobs, updates,
+ * chats, sandbox), the model server (is it answering?) and, in the desktop app, the approval key. A part that cannot
+ * be reached comes back as null: the page says so for that part and shows the rest.
+ */
+import { STORE_URL } from './remote-db';
+import type { UpdatesListing } from './updates.service';
+import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
+import type { TaskRow } from '#lib/utils/task-tool.ts';
+
+export interface HomeChat {
+	id: string;
+	name: string;
+	lastModified: number;
+}
+
+/** A file the assistant made, from the sandbox's work folder (the store's artifacts.py). */
+export interface ArtifactRow {
+	path: string;
+	name: string;
+	kind: 'image' | 'code' | 'document' | 'data' | 'web' | 'other';
+	size: number;
+	modified: number;
+	preview: string;
+}
+
+/** The address of one artifact's bytes (served so that nothing in it can run). */
+export function artifactUrl(path: string): string {
+	return `${STORE_URL}/api/artifacts/file?path=${encodeURIComponent(path)}`;
+}
+
+export interface HomeSnapshot {
+	artifacts: ArtifactRow[] | null;
+	/** when every chat was last touched (ms), for the week's activity */
+	chatTimes: number[];
+	jobs: (JobRow & { lastRuns?: RunRow[]; pausedByFailure?: boolean })[] | null;
+	updates: UpdatesListing | null;
+	tasks: TaskRow[] | null;
+	chats: HomeChat[] | null;
+	sandbox: { dockerUp: boolean; mode: string } | null;
+	/** the chat model: answering someone now, or free; null when it cannot be reached */
+	model: { busy: boolean } | null;
+	store: boolean;
+	approvals: 'ready' | 'not-set-up' | 'needs-desktop' | 'unknown';
+}
+
+async function json<T>(url: string): Promise<T | null> {
+	try {
+		const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
+
+		return response.ok ? ((await response.json()) as T) : null;
+	} catch {
+		return null;
+	}
+}
+
+export async function loadHome(): Promise<HomeSnapshot> {
+	const [jobs, updates, tasks, chats, sandbox, slots, approver, health, artifacts] = await Promise.all([
+		json<{ jobs: HomeSnapshot['jobs'] }>(`${STORE_URL}/api/schedule`),
+		json<UpdatesListing>(`${STORE_URL}/api/updates`),
+		json<{ tasks: TaskRow[] }>(`${STORE_URL}/api/tasks`),
+		json<HomeChat[]>(`${STORE_URL}/api/conversations?order=lastModified&desc=1`),
+		json<{ dockerUp: boolean; mode: string }>(`${STORE_URL}/api/sandbox`),
+		json<{ is_processing?: boolean }[]>('/slots'),
+		json<{ public: string | null }>(`${STORE_URL}/api/schedule/approver`),
+		json<{ ok: boolean }>(`${STORE_URL}/health`),
+		json<{ files: ArtifactRow[] }>(`${STORE_URL}/api/artifacts`)
+	]);
+	const desktop = typeof window === 'undefined' ? undefined : window.desktop?.schedule;
+
+	let approvals: HomeSnapshot['approvals'] = 'unknown';
+
+	if (approver) {
+		if (approver.public === null) approvals = 'not-set-up';
+		else if (!desktop) approvals = 'needs-desktop';
+		else approvals = 'ready';
+	}
+
+	return {
+		approvals,
+		artifacts: artifacts?.files ?? null,
+		chats: chats ? chats.slice(0, 6) : null,
+		chatTimes: chats ? chats.map((c) => c.lastModified) : [],
+		jobs: jobs?.jobs ?? null,
+		model: slots ? { busy: slots.some((s) => s.is_processing) } : null,
+		sandbox,
+		store: health?.ok === true,
+		tasks: tasks?.tasks ?? null,
+		updates
+	};
+}
+
+/** One thing on the activity row: a task, an update, a job waiting for you, or a file the assistant made. */
+export interface ActivityItem {
+	id: string;
+	kind: 'review' | 'approve' | 'update' | 'working' | 'file';
+	/** the short label over the title, e.g. "For you to review · email from a recruiter" */
+	label: string;
+	title: string;
+	excerpt: string;
+	/** seconds since 1970 */
+	time: number;
+	needsYou: boolean;
+	/** where Home opens it (#/home?...) */
+	href: string;
+	artifact?: ArtifactRow;
+}
+
+/** Everything worth seeing, newest first, with what waits for the person ahead of the rest. */
+export function activity(snap: HomeSnapshot): ActivityItem[] {
+	const items: ActivityItem[] = [];
+	const from = (source: string | null | undefined) => (source ? ` · ${source}` : '');
+
+	for (const task of snap.tasks ?? []) {
+		if (task.status === 'review')
+			items.push({ excerpt: task.note, href: `#/home?task=${task.id}`, id: `task-${task.id}`, kind: 'review', label: `For you to review${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
+		else if (task.status === 'todo' || task.status === 'doing')
+			items.push({ excerpt: task.details, href: `#/home?task=${task.id}`, id: `task-${task.id}`, kind: 'working', label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`, needsYou: false, time: task.updated, title: task.title });
+	}
+
+	for (const job of snap.jobs ?? [])
+		if (!job.approved)
+			items.push({ excerpt: job.prompt, href: '#/home?settings=schedule', id: `job-${job.id}`, kind: 'approve', label: `Needs your approval · ${job.schedule}`, needsYou: true, time: job.lastRun ?? Date.now() / 1000, title: job.name });
+
+	for (const item of snap.updates?.items ?? [])
+		if (!item.read && !/^Ready for your review:/.test(item.title))
+			items.push({ excerpt: item.body, href: `#/home?update=${item.id}`, id: `update-${item.id}`, kind: 'update', label: `Update · ${item.jobName}`, needsYou: true, time: item.time, title: item.title });
+
+	for (const file of snap.artifacts ?? [])
+		items.push({ artifact: file, excerpt: file.preview, href: `#/home?artifact=${encodeURIComponent(file.path)}`, id: `file-${file.path}`, kind: 'file', label: 'File', needsYou: false, time: file.modified, title: file.name });
+
+	return items.sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || b.time - a.time);
+}

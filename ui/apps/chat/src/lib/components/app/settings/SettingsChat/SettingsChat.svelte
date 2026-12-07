@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appStorage } from '#lib/services/app-storage.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { RefreshCw } from '@lucide/svelte';
 	import {
@@ -6,6 +7,8 @@
 		SettingsChatFields,
 		SettingsChatImportExportTab,
 		SettingsChatSandboxTab,
+		SettingsChatScheduleTab,
+		SettingsChatUpdatesTab,
 		SettingsChatSummariesTab,
 		SettingsChatMobileHeader,
 		SettingsChatToolsTab,
@@ -216,6 +219,10 @@
 						<SettingsChatSummariesTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.SANDBOX}
 						<SettingsChatSandboxTab />
+					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.SCHEDULE}
+						<SettingsChatScheduleTab />
+					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.UPDATES}
+						<SettingsChatUpdatesTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.VOICE && currentSection.fields}
 						<SettingsChatVoiceTab
 							fields={sectionFields}
@@ -249,7 +256,7 @@
 
 				<div class="mt-8 border-t border-border/30 pt-6 pb-6">
 					<p class="text-caption text-muted-foreground">
-						Settings are saved in browser's localStorage
+						{appStorage.persistent ? 'Saved on this computer' : 'Not saved: the chat store is not running'}
 					</p>
 				</div>
 			</div>
