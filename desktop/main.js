@@ -280,6 +280,10 @@ async function createWindow() {
 	// The chat page sets its own title; keep ours so the opened folder stays visible.
 	win.on('page-title-updated', (event) => event.preventDefault());
 	win.on('closed', () => (win = null));
+	// a docked browser page sits over the chat page; when the chat page itself reloads or leaves, take it back off
+	win.webContents.on('did-start-navigation', (details) => {
+		if (details.isMainFrame && !details.isSameDocument) void agentBrowser.run('undock', {});
+	});
 
 	await win.loadFile(path.join(__dirname, 'loading.html'));
 	if (await waitUntilReady()) {

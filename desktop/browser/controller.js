@@ -211,12 +211,39 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		if (bar && !bar.webContents.isDestroyed()) bar.webContents.send('bar:state', state());
 	}
 
+	// Docked: the active tab is shown inside the chat window, over the side panel's browser area (a real page:
+	// scroll, type, sign in), instead of in the browser's own window. `dock` is that area, in the chat window.
+	let dock = null;
+
+	function host() {
+		const main = parent();
+
+		return dock && main && !main.isDestroyed() ? main : win;
+	}
+
+	function placeActive() {
+		const main = parent();
+
+		for (const t of tabs.values()) {
+			for (const w of [win, main]) if (w && !w.isDestroyed() && w.contentView.children.includes(t.view)) w.contentView.removeChildView(t.view);
+		}
+		const t = active && tabs.get(active);
+
+		if (!t) return;
+		const target = host();
+
+		if (!target || target.isDestroyed()) return;
+		target.contentView.addChildView(t.view);
+		if (target === win) layout();
+		else t.view.setBounds(dock);
+	}
+
 	function layout() {
 		if (!win || win.isDestroyed()) return;
 		const [w, h] = win.getContentSize();
 
 		bar.setBounds({ x: 0, y: 0, width: w, height: BAR_HEIGHT });
-		for (const t of tabs.values()) t.view.setBounds({ x: 0, y: BAR_HEIGHT, width: w, height: Math.max(0, h - BAR_HEIGHT) });
+		for (const t of tabs.values()) if (!(dock && t.id === active)) t.view.setBounds({ x: 0, y: BAR_HEIGHT, width: w, height: Math.max(0, h - BAR_HEIGHT) });
 	}
 
 	function ensureWindow() {
@@ -252,7 +279,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 			bar = null;
 		});
 		layout();
-		win.show();
+		if (!dock) win.show(); // docked: the pages show in the side panel, the window stays out of the way
 	}
 
 	function addTab({ background = false } = {}) {
@@ -302,10 +329,8 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 	}
 
 	function showTab(id) {
-		for (const t of tabs.values()) if (win.contentView.children.includes(t.view)) win.contentView.removeChildView(t.view);
 		active = id;
-		win.contentView.addChildView(tabs.get(id).view);
-		layout();
+		placeActive();
 		push();
 	}
 
@@ -313,7 +338,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		const tab = tabs.get(id);
 
 		if (!tab) return;
-		if (win && win.contentView.children.includes(tab.view)) win.contentView.removeChildView(tab.view);
+		for (const w of [win, parent()]) if (w && !w.isDestroyed() && w.contentView.children.includes(tab.view)) w.contentView.removeChildView(tab.view);
 		tab.view.webContents.close();
 		tabs.delete(id);
 		if (active === id) {
@@ -443,8 +468,50 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 	}
 
 	async function act(action, args) {
+		if (action === 'dock') {
+			const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+
+			dock = { x: n(args.x), y: n(args.y), width: Math.max(50, n(args.width)), height: Math.max(50, n(args.height)) };
+			placeActive();
+
+			return { ok: true, active };
+		}
+		if (action === 'undock') {
+			dock = null;
+			placeActive();
+
+			return { ok: true };
+		}
+		if (action === 'go') {
+			// the person typed an address in the side panel: load it in the tab they are looking at
+			const url = String(args.url ?? '');
+
+			if (!(await urlAllowed(url))) return { ok: false, error: 'only public web addresses open here' };
+			if (!active || !tabs.get(active)) return { ok: true, ...(await openUrl(url)) };
+			const wc = tabs.get(active).view.webContents;
+
+			await wc.loadURL(url).catch(() => {});
+
+			return { ok: true, tab: active, url: wc.getURL(), title: wc.getTitle() };
+		}
+		if (action === 'nav') {
+			const wc = active && tabs.get(active)?.view.webContents;
+
+			if (!wc) return { ok: false, error: 'no page is open' };
+			if (args.to === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+			else if (args.to === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+			else if (args.to === 'reload') wc.reload();
+
+			return { ok: true };
+		}
+		if (action === 'show-tab') {
+			if (!tabs.get(Number(args.tab))) return { ok: false, error: 'no such tab' };
+			showTab(Number(args.tab));
+
+			return { ok: true };
+		}
 		if (action === 'tabs') {
-			return { ok: true, tabs: [...tabs.values()].map((t) => ({ tab: t.id, url: t.view.webContents.getURL(), title: t.view.webContents.getTitle() })), paused };
+			return { ok: true, tabs: [...tabs.values()].map((t) => ({ tab: t.id, url: t.view.webContents.getURL(), title: t.view.webContents.getTitle() })), paused, active };
 		}
 		if (paused) {
 			needPerson('The agent is waiting for you to hand the browser back.');

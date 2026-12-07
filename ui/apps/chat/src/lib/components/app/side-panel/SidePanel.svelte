@@ -2,6 +2,7 @@
 	/** The panel on the right: Files, Browser and Tasks tabs; drag its left edge to make it wider or narrower. */
 	import BrowserPeek from './BrowserPeek.svelte';
 	import FileViewer from './FileViewer.svelte';
+	import LiveBrowser from './LiveBrowser.svelte';
 	import LogsView from './LogsView.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { type ArtifactRow, type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
@@ -22,6 +23,9 @@
 
 	let snap = $state<HomeSnapshot | null>(null);
 	let dragging = $state(false);
+	/** the live page needs the desktop app; the hidden browser (the one scheduled jobs use) is shown as pictures */
+	const hasLive = typeof window !== 'undefined' && Boolean(window.desktop?.browser);
+	let hiddenMode = $state(false);
 
 	const TABS: { id: SidePanelTab; label: string; icon: typeof FolderIcon }[] = [
 		{ icon: FolderIcon, id: 'files', label: 'Files' },
@@ -110,6 +114,10 @@
 
 				<span class="flex-1"></span>
 
+				{#if sidePanel.tab === 'browser' && hasLive}
+					<button class="rounded-md px-2 py-1 text-caption text-muted-foreground hover:text-foreground" data-testid="browser-mode" onclick={() => (hiddenMode = !hiddenMode)} title="The hidden browser is the one scheduled jobs use" type="button">{hiddenMode ? 'Live browser' : 'Hidden browser'}</button>
+				{/if}
+
 				<Button aria-label="Close the side panel" onclick={() => sidePanel.close()} size="sm" variant="ghost"><XIcon size={16} /></Button>
 			</div>
 
@@ -136,7 +144,11 @@
 						</div>
 					{/if}
 				{:else if sidePanel.tab === 'browser'}
-					<BrowserPeek />
+					{#if hasLive && !hiddenMode}
+						<LiveBrowser />
+					{:else}
+						<BrowserPeek />
+					{/if}
 				{:else if sidePanel.tab === 'logs'}
 					<LogsView />
 				{:else}

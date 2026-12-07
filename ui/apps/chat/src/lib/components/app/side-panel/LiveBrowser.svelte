@@ -1,0 +1,180 @@
+<script lang="ts">
+	/**
+	 * The agent's browser, live in the side panel: a real Chromium page (the desktop app's own engine, as in Chrome
+	 * and Edge) placed over this area, so you scroll, click, type and sign in as in any browser, and the agent can
+	 * use the same tab. The page follows this area as the panel is resized; it goes back to its window when the panel
+	 * closes or switches tabs.
+	 */
+	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import { appStorage } from '#lib/services/app-storage.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
+	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
+	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
+	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
+	import StarIcon from 'phosphor-svelte/lib/StarIcon';
+	import XIcon from 'phosphor-svelte/lib/XIcon';
+	import { onDestroy, onMount } from 'svelte';
+
+	interface Tab {
+		tab: number;
+		url: string;
+		title: string;
+	}
+
+	interface Bookmark {
+		title: string;
+		url: string;
+	}
+
+	const BOOKMARKS_KEY = 'LlamaUi.bookmarks';
+	const bridge = typeof window !== 'undefined' ? window.desktop?.browser : undefined;
+
+	let area: HTMLDivElement | undefined = $state();
+	let tabs = $state<Tab[]>([]);
+	let active = $state<number | null>(null);
+	let address = $state('');
+	let editing = $state(false);
+	let note = $state('');
+	let bookmarks = $state<Bookmark[]>(readBookmarks());
+	let timer: ReturnType<typeof setInterval> | undefined;
+	let observer: ResizeObserver | undefined;
+
+	function readBookmarks(): Bookmark[] {
+		try {
+			const value: unknown = JSON.parse(appStorage.getItem(BOOKMARKS_KEY) ?? '[]');
+
+			return Array.isArray(value) ? value.flatMap((b) => (typeof b === 'object' && b !== null && 'url' in b && typeof b.url === 'string' ? [{ title: 'title' in b && typeof b.title === 'string' ? b.title : b.url, url: b.url }] : [])) : [];
+		} catch {
+			return [];
+		}
+	}
+
+	function saveBookmarks(next: Bookmark[]) {
+		bookmarks = next;
+		appStorage.setItem(BOOKMARKS_KEY, JSON.stringify(next));
+	}
+
+	async function call(action: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+		if (!bridge) return { error: 'This works in the desktop app.', ok: false };
+
+		try {
+			return await bridge.run(action, args);
+		} catch (error) {
+			const text = error instanceof Error ? error.message : String(error);
+
+			return { error: /No handler/i.test(text) ? 'Quit the desktop app (Cmd+Q) and open it again to use this.' : text, ok: false };
+		}
+	}
+
+	/** Put the live page exactly over the area below the toolbar. */
+	function place() {
+		if (!area) return;
+
+		const r = area.getBoundingClientRect();
+
+		void call('dock', { height: r.height, width: r.width, x: r.left, y: r.top });
+	}
+
+	async function refresh() {
+		const reply = await call('tabs');
+
+		if (reply.ok !== true) return void (note = String(reply.error ?? ''));
+
+		tabs = Array.isArray(reply.tabs) ? reply.tabs.flatMap((t) => (typeof t === 'object' && t !== null && 'tab' in t ? [{ tab: Number(t.tab), title: 'title' in t ? String(t.title) : '', url: 'url' in t ? String(t.url) : '' }] : [])) : [];
+		active = typeof reply.active === 'number' ? reply.active : null;
+		const current = tabs.find((t) => t.tab === active);
+
+		if (!editing) address = current?.url ?? '';
+	}
+
+	async function go(url: string) {
+		const clean = url.trim();
+
+		if (!clean) return;
+
+		editing = false;
+		const full = /^[a-z]+:\/\//i.test(clean) ? clean : /\s/.test(clean) || !clean.includes('.') ? `https://duckduckgo.com/?q=${encodeURIComponent(clean)}` : `https://${clean}`;
+		const reply = await call('go', { url: full });
+
+		note = reply.ok === true ? '' : `It did not open: ${String(reply.error ?? 'no reason was given')}`;
+		await refresh();
+		place();
+	}
+
+	const current = $derived(tabs.find((t) => t.tab === active));
+	const isBookmarked = $derived(current ? bookmarks.some((b) => b.url === current.url) : false);
+
+	onMount(() => {
+		void refresh().then(place);
+		timer = setInterval(() => void refresh(), 1500);
+		observer = new ResizeObserver(() => place());
+
+		if (area) observer.observe(area);
+
+		window.addEventListener('resize', place);
+	});
+
+	// the panel's width changes by dragging: follow it
+	$effect(() => {
+		void sidePanel.width;
+		place();
+	});
+
+	onDestroy(() => {
+		clearInterval(timer);
+		observer?.disconnect();
+		window.removeEventListener('resize', place);
+		void call('undock');
+	});
+</script>
+
+<div class="flex h-full min-h-0 flex-col" data-testid="live-browser">
+	<div class="space-y-1.5 border-b border-border px-2 py-1.5">
+		<div class="flex items-center gap-1">
+			<Button aria-label="Back" onclick={() => call('nav', { to: 'back' })} size="sm" variant="ghost"><ArrowLeftIcon size={16} /></Button>
+
+			<Button aria-label="Forward" onclick={() => call('nav', { to: 'forward' })} size="sm" variant="ghost"><ArrowRightIcon size={16} /></Button>
+
+			<Button aria-label="Reload" onclick={() => call('nav', { to: 'reload' })} size="sm" variant="ghost"><ArrowClockwiseIcon size={16} /></Button>
+
+			<form class="min-w-0 flex-1" onsubmit={(event) => { event.preventDefault(); void go(address); }}>
+				<label class="flex items-center gap-2 rounded-lg bg-muted px-2.5 py-1.5">
+					<GlobeIcon class="shrink-0 text-muted-foreground" size={14} />
+
+					<input bind:value={address} class="min-w-0 flex-1 border-0 bg-transparent p-0 text-body-sm shadow-none ring-0 outline-none focus:ring-0" data-testid="live-address" onblur={() => (editing = false)} onfocus={() => (editing = true)} placeholder="Search or type an address" />
+				</label>
+			</form>
+
+			<Button aria-label={isBookmarked ? 'Remove the bookmark' : 'Bookmark this page'} disabled={!current} onclick={() => current && (isBookmarked ? saveBookmarks(bookmarks.filter((b) => b.url !== current.url)) : saveBookmarks([...bookmarks, { title: current.title || current.url, url: current.url }]))} size="sm" variant="ghost">
+				<StarIcon size={16} weight={isBookmarked ? 'fill' : 'regular'} />
+			</Button>
+		</div>
+
+		{#if tabs.length > 1 || bookmarks.length}
+			<div class="flex flex-wrap items-center gap-1">
+				{#each tabs as t (t.tab)}
+					<span class="flex max-w-44 items-center rounded-md text-caption {t.tab === active ? 'bg-muted text-foreground' : 'text-muted-foreground'}">
+						<button class="min-w-0 truncate py-0.5 pl-2 pr-1" onclick={() => call('show-tab', { tab: t.tab }).then(refresh)} title={t.url} type="button">{t.title || t.url || 'New tab'}</button>
+
+						<button aria-label="Close the tab {t.title}" class="pr-1.5 hover:text-foreground" onclick={() => call('close', { tab: t.tab }).then(refresh)} type="button"><XIcon size={11} /></button>
+					</span>
+				{/each}
+
+				{#if tabs.length > 1 && bookmarks.length}<span class="mx-1 h-3 w-px bg-border"></span>{/if}
+
+				{#each bookmarks as b (b.url)}
+					<button class="max-w-36 truncate rounded-full bg-muted px-2 py-0.5 text-caption hover:text-foreground" data-testid="bookmark" onclick={() => go(b.url)} title={b.url} type="button">{b.title}</button>
+				{/each}
+			</div>
+		{/if}
+
+		{#if note}<p class="px-1 text-caption text-destructive">{note}</p>{/if}
+	</div>
+	<!-- the live page is placed over this area by the desktop app -->
+	<div bind:this={area} class="relative min-h-0 flex-1" data-testid="live-area">
+		{#if tabs.length === 0}
+			<div class="flex h-full items-center justify-center p-6 text-center text-body-sm text-muted-foreground">Type an address above, or pick a bookmark. I can use this same page when you ask me to.</div>
+		{/if}
+	</div>
+</div>
