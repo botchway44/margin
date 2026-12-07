@@ -6,6 +6,7 @@
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
+    GET  /api/notebook?conv=&what=index|page|search | POST /api/notebook/sync {conv, messages}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
@@ -33,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .notebook import Notebook, NotebookError
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
@@ -73,6 +75,7 @@ def make_server(
     headless: HeadlessBrowser | None = None,
     scheduler: Scheduler | None = None,
     prefs: Prefs | None = None,
+    notebook: Notebook | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -160,6 +163,8 @@ def make_server(
                 return self._episode_notes(url.query)
             if parts == ["api", "episodes", "consolidate"]:
                 return self._merge_status(url.query)
+            if parts == ["api", "notebook"]:
+                return self._notebook_get(url.query)
             if parts == ["api", "prefs"]:
                 if prefs is None:
                     return self._send(404, {"error": "settings are not kept here"})
@@ -237,6 +242,8 @@ def make_server(
                 return self._headless()
             if len(parts) == 3 and parts[:2] == ["api", "schedule"]:
                 return self._schedule_post(parts[2])
+            if parts == ["api", "notebook", "sync"]:
+                return self._notebook_sync()
             if parts == ["api", "prefs"] or parts == ["api", "prefs", "import"]:
                 return self._prefs_post(len(parts) == 3)
             if len(parts) == 3 and parts[:2] == ["api", "updates"]:
@@ -348,6 +355,33 @@ def make_server(
                     return self._send(400, {"error": str(error)})
                 return self._send(200, {"runs": scheduler.book.runs(job_id, limit, query.get("full") == ["1"])})
             self._send(404, {"error": "not found"})
+
+        def _notebook_get(self, query: str) -> None:
+            if notebook is None:
+                return self._send(404, {"error": "the notebook is not enabled"})
+            q = parse_qs(query)
+            conv, what = q.get("conv", [""])[0], q.get("what", ["index"])[0]
+            try:
+                if what == "index":
+                    return self._send(200, {"index": notebook.index(conv)})
+                if what == "page":
+                    return self._send(200, {"page": notebook.page(conv, q.get("page", [""])[0])})
+                if what == "search":
+                    return self._send(200, {"found": notebook.search(conv, q.get("q", [""])[0])})
+                return self._send(400, {"error": "what is index, page or search"})
+            except NotebookError as error:
+                return self._send(400, {"error": str(error)})
+
+        def _notebook_sync(self) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if notebook is None:
+                return self._send(404, {"error": "the notebook is not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                return self._send(200, notebook.sync(body.get("conv"), body.get("messages")))
+            except (NotebookError, ValueError, AttributeError) as error:
+                return self._send(400, {"error": str(error)})
 
         def _prefs_post(self, importing: bool) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -674,6 +708,7 @@ def main() -> None:
     parser.add_argument("--agent-url", default="http://127.0.0.1:8123", help="the chat model's llama-server, used by scheduled jobs")
     parser.add_argument("--no-schedule", action="store_true", help="do not offer scheduled jobs")
     parser.add_argument("--schedule-dir", default=str(Path.home() / ".llama-ui-lab" / "schedule"))
+    parser.add_argument("--notebook-dir", default=str(Path.home() / ".llama-ui-lab" / "notebooks"), help="every chat written down, page by page")
     parser.add_argument("--prefs-file", default=str(Path.home() / ".llama-ui-lab" / "prefs.json"), help="the app's settings")
     parser.add_argument("--log-dir", default=str(Path.home() / ".llama-ui-lab" / "logs"))
     parser.add_argument("--notes-dir", default=str(Path.home() / ".llama-ui-lab" / "workspaces"))
@@ -741,6 +776,7 @@ def main() -> None:
         headless,
         scheduler,
         Prefs(Path(args.prefs_file)),
+        Notebook(Path(args.notebook_dir)),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below
