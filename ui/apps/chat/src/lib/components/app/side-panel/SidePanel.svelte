@@ -81,7 +81,7 @@
 </script>
 
 {#if sidePanel.isOpen}
-	<aside style:width="{sidePanel.width}px" class="sticky top-0 flex h-dvh shrink-0 border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
+	<aside style:width="{sidePanel.clamp(sidePanel.width)}px" class="sticky top-0 flex h-dvh shrink-0 border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
 		<!-- the handle: drag it (or focus it and use the arrow keys) to change the width; a focusable separator is the ARIA pattern for this -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 		<div

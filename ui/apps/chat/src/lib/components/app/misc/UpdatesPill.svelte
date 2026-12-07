@@ -25,7 +25,7 @@
 
 <!-- top right: the unread count (while there is something to read) and the side panel's switch; they move left
      of the panel when it is open, so its own header stays free -->
-<div style:right="{sidePanel.isOpen && !deviceStore.isMobile ? sidePanel.width + 12 : 12}px" class="fixed top-3 z-40 flex items-center gap-2">
+<div style:right="{sidePanel.isOpen && !deviceStore.isMobile ? sidePanel.clamp(sidePanel.width) + 12 : 12}px" class="fixed top-3 z-40 flex items-center gap-2">
 	{#if updatesStore.unread > 0}
 		<button
 			aria-label="{updatesStore.unread} unread updates from scheduled tasks"

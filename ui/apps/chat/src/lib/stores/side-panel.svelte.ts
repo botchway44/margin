@@ -12,6 +12,8 @@ const WIDTH_KEY = 'LlamaUi.sidePanelWidth';
 const TAB_KEY = 'LlamaUi.sidePanelTab';
 
 export const SIDE_PANEL_MIN = 320;
+const CENTER_MIN = 520; // the chat column keeps at least this much
+const SIDEBAR_ROOM = 280; // the left sidebar, when it is open
 const TABS: SidePanelTab[] = ['files', 'browser', 'tasks', 'logs'];
 
 function storedTab(): SidePanelTab {
@@ -25,10 +27,18 @@ class SidePanelStore {
 	covered = $state(0);
 	/** the file shown in the Files tab (a path in the sandbox's /work), or null for the list */
 	file = $state<string | null>(null);
-	isOpen = $state(appStorage.getItem(OPEN_KEY) === '1');
+	// always closed when the app opens: the chat gets the whole window until you ask for the panel
+	isOpen = $state(false);
 	tab = $state<SidePanelTab>(storedTab());
 
 	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
+
+	/** The widest the panel may be in this window: never more than leaves the sidebar and the chat their room. */
+	clamp(width: number): number {
+		const room = typeof window === 'undefined' ? 1000 : window.innerWidth - SIDEBAR_ROOM - CENTER_MIN;
+
+		return Math.round(Math.min(Math.max(SIDE_PANEL_MIN, room), Math.min(1200, Math.max(SIDE_PANEL_MIN, width))));
+	}
 
 	close() {
 		this.isOpen = false;
@@ -39,11 +49,9 @@ class SidePanelStore {
 		this.covered += 1;
 	}
 
-	/** Set while dragging (not saved until the drag ends). */
+	/** Set while dragging (not saved until the drag ends). The chat beside it always keeps room: at least CENTER_MIN wide. */
 	resize(width: number) {
-		const max = typeof window === 'undefined' ? 1000 : Math.max(SIDE_PANEL_MIN, Math.min(1200, window.innerWidth * 0.7));
-
-		this.width = Math.round(Math.min(max, Math.max(SIDE_PANEL_MIN, width)));
+		this.width = this.clamp(width);
 	}
 
 	saveWidth() {
