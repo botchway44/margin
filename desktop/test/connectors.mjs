@@ -141,7 +141,7 @@ try {
 	check('7b: the loopback of the first sign-in is closed', await fetch(url.searchParams.get('redirect_uri')).then(() => false, () => true));
 	await connect.click();
 	await page.getByTestId('google-waiting').waitFor({ timeout: 3000 });
-	await page.waitForTimeout(1500);
+	for (let i = 0; i < 40 && (await opened()).length < 3; i++) await page.waitForTimeout(250);
 	seen = await opened();
 	check('7c: a second Connect works (the lock was freed) and opens a new address', seen.length === 3 && seen[2] !== seen[0]);
 
@@ -175,6 +175,7 @@ try {
 		const dlg = await overflow('[data-testid=google-connect-dialog]');
 		const doc2 = await overflow(null);
 		check(`9b: ${width}px: the dialog fits (x ${Math.round(box.x)}..${Math.round(box.x + box.width)} of ${width}) and nothing overflows; dialog ${dlg.scroll}/${dlg.client}, page ${doc2.scroll}/${doc2.client})`, box.x >= 0 && box.x + box.width <= width + 1 && dlg.scroll <= dlg.client && doc2.scroll <= doc2.client);
+		if (dlg.scroll > dlg.client) console.log('        wider than the dialog:', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-testid=google-connect-dialog], [data-testid=google-connect-dialog] *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).map((e) => `${e.tagName}.${String(e.className).slice(0, 60)} right=${Math.round(e.getBoundingClientRect().right)}`))));
 		await page.screenshot({ path: path.join(SHOTS, `dialog-${width}.png`) });
 		await page.keyboard.press('Escape');
 		await dialog.waitFor({ state: 'hidden', timeout: 5000 });

@@ -153,7 +153,7 @@
 		{/if}
 
 		<div class="relative">
-			<MagnifyingGlassIcon class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+			<MagnifyingGlassIcon class="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
 
 			<Input aria-label="Filter connectors" bind:value={query} class="pl-9" data-testid="connectors-filter" placeholder="Filter connectors" />
 		</div>

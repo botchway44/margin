@@ -86,7 +86,7 @@
 		url = null;
 		copied = false;
 		phase = 'waiting';
-		const attempt = connectGoogle(ticked, reconnect?.email).catch((error) => ({ error: error instanceof Error ? error.message : String(error), ok: false }));
+		const attempt = connectGoogle(ticked, reconnect?.email).catch((error) => (({ error: error instanceof Error ? error.message : String(error), ok: false, account: undefined })));
 
 		running = attempt;
 		const result = await attempt;
@@ -127,7 +127,7 @@
 
 <Dialog.Root {onOpenChange} {open}>
 	<Dialog.Content class="content-start gap-0 p-0 md:w-[calc(100vw-4rem)]! md:max-w-xl!" data-testid="google-connect-dialog">
-		<Dialog.Header class="border-b border-border/40 p-5">
+		<Dialog.Header class="border-b border-border/40 p-5 [&>button]:top-3! [&>button]:right-3!">
 			<Dialog.Title class="text-title">{phase === 'form' ? 'Connect a Google account' : 'Sign in with Google'}</Dialog.Title>
 
 			<Dialog.Description class="text-body-sm text-muted-foreground">
