@@ -11,6 +11,7 @@ export const PANEL_KEY_STEP = 24;
 /** The width after an arrow key on the handle (left widens, right narrows), or null for any other key. */
 export function panelWidthAfterKey(key: string, width: number): number | null {
 	if (key === 'ArrowLeft') return width + PANEL_KEY_STEP;
+
 	if (key === 'ArrowRight') return width - PANEL_KEY_STEP;
 
 	return null;

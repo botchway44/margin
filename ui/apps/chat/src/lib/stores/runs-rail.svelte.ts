@@ -23,6 +23,17 @@ class RunsRailStore {
 	open = $state(typeof window === 'undefined' ? true : window.innerWidth >= LARGE_SCREEN);
 	width = $state(Math.max(RUNS_RAIL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || RUNS_RAIL_DEFAULT));
 
+	/** Room the rail (or its "Show runs" key) takes at the right edge of the window, in px. */
+	get reserved(): number {
+		if (!this.active) return 0;
+
+		return this.open ? this.clamp(this.width) : OPEN_KEY_ROOM;
+	}
+
+	clamp(width: number): number {
+		return clampPanelWidth(width, RUNS_RAIL_MIN, this.maxWidth());
+	}
+
 	/** The widest the rail may be here: a phone's rail slides over the page and may take it nearly all; a laptop's keeps the chat its room. */
 	maxWidth(): number {
 		if (typeof window === 'undefined') return RUNS_RAIL_MAX;
@@ -30,17 +41,6 @@ class RunsRailStore {
 		if (window.innerWidth < LARGE_SCREEN) return Math.max(RUNS_RAIL_MIN, window.innerWidth - 48);
 
 		return Math.min(RUNS_RAIL_MAX, Math.max(RUNS_RAIL_MIN, window.innerWidth - SIDEBAR_ROOM - CENTER_MIN));
-	}
-
-	clamp(width: number): number {
-		return clampPanelWidth(width, RUNS_RAIL_MIN, this.maxWidth());
-	}
-
-	/** Room the rail (or its "Show runs" key) takes at the right edge of the window, in px. */
-	get reserved(): number {
-		if (!this.active) return 0;
-
-		return this.open ? this.clamp(this.width) : OPEN_KEY_ROOM;
 	}
 
 	resize(width: number) {

@@ -3,8 +3,8 @@
 	import BrowserPeek from './BrowserPeek.svelte';
 	import FileViewer from './FileViewer.svelte';
 	import LiveBrowser from './LiveBrowser.svelte';
-	import PanelResizeHandle from './PanelResizeHandle.svelte';
 	import LogsView from './LogsView.svelte';
+	import PanelResizeHandle from './PanelResizeHandle.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { type ArtifactRow, type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';

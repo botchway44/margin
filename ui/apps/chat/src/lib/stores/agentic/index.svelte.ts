@@ -42,6 +42,7 @@ import {
 import { executeBrowserTool } from '#lib/services/browser.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
+import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
 import {
 	learningMemoryDir,
@@ -49,9 +50,7 @@ import {
 	workspaceNotesDir,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
-import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { executeNotebookTool } from '#lib/services/notebook.service.ts';
-import { executeWebTool } from '#lib/services/web.service.ts';
 import { ReadMediaService } from '#lib/services/read-media.service.ts';
 import { STORE_URL } from '#lib/services/remote-db.ts';
 import { logEvent } from '#lib/services/runlog.ts';
@@ -63,6 +62,7 @@ import { summarizeViaStore } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
 import { executeTaskTool } from '#lib/services/tasks.service.ts';
 import { ToolsService } from '#lib/services/tools.service.ts';
+import { executeWebTool } from '#lib/services/web.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
@@ -98,6 +98,7 @@ import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts'
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
 import { episodesDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
+import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
 import { fitForSummary, tokenScale } from '#lib/utils/index.ts';
 import {
 	executeBrowserInfoTool,
@@ -108,13 +109,12 @@ import {
 import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
-import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
-import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
 import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
 import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
+import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 

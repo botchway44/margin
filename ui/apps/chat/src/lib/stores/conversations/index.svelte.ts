@@ -6,17 +6,16 @@
  * overrides, reasoning effort, cwd) live in ConversationPreferences,
  * composed as {@link ConversationsStore.preferences}.
  */
+import { NEW_CHAT_TAB_ID, ROUTES } from '#lib/constants/index.ts';
+import { MessageRole } from '#lib/enums/index.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
-import { setPinnedFacts, takePendingFacts } from '#lib/utils/pinned-facts.ts';
+import { ConversationTransferService } from '#lib/services/conversation-transfer.service.ts';
+import { DatabaseService } from '#lib/services/database.service.ts';
 import {
 	ensureLearningMemory,
 	refreshWorkspace,
 	workspacePath
 } from '#lib/services/learning-memory.ts';
-import { NEW_CHAT_TAB_ID, ROUTES } from '#lib/constants/index.ts';
-import { MessageRole } from '#lib/enums/index.ts';
-import { ConversationTransferService } from '#lib/services/conversation-transfer.service.ts';
-import { DatabaseService } from '#lib/services/database.service.ts';
 import { MigrationService } from '#lib/services/migration.service.ts';
 import { RouterService } from '#lib/services/router.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
@@ -34,6 +33,7 @@ import {
 	generateConversationTitle
 } from '#lib/utils/index.ts';
 import { goto } from '#lib/utils/navigation.ts';
+import { setPinnedFacts, takePendingFacts } from '#lib/utils/pinned-facts.ts';
 import { withSearchChatsDisabled } from '#lib/utils/search-chats.ts';
 import { browser } from '$app/env';
 import { resolve } from '$app/paths';
@@ -333,6 +333,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		draft?: { message: string; files: ChatUploadedFile[] }
 	): Promise<string> {
 		const conversationName = name || `Chat ${new Date().toLocaleString()}`;
+
 		// The desktop app's opened folder is the default working directory of a new chat,
 		// so the file tools start in the project without a pick each time.
 		await ensureLearningMemory();

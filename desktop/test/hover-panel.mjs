@@ -125,9 +125,10 @@ try {
 			await page.keyboard.press('ArrowRight');
 			const afterKey = (await rail.boundingBox()).width;
 			check(`rail@${w}: ArrowRight on the focused handle narrows it by 24 (${Math.round(dragged)} -> ${Math.round(afterKey)}, valuenow ${k0})`, Math.abs(dragged - afterKey - 24) <= 1);
-			await page.mouse.move(hx, hy);
+			const h1 = await page.getByTestId('runs-rail-handle').boundingBox();
+			await page.mouse.move(h1.x + 6, h1.y + 300);
 			await page.mouse.down();
-			await page.mouse.move(hx + 2000, hy, { steps: 3 });
+			await page.mouse.move(h1.x + 600, h1.y + 300, { steps: 3 });
 			await page.mouse.up();
 			const narrow = (await rail.boundingBox()).width;
 			check(`rail@${w}: dragging far right stops at the minimum, 256 (${Math.round(narrow)})`, Math.round(narrow) === 256);
@@ -137,8 +138,9 @@ try {
 			await page.mouse.move(h2.x - 400, h2.y + 300, { steps: 4 });
 			await page.mouse.up();
 			const settled = Math.round((await rail.boundingBox()).width);
-			await wait(async () => { try { return JSON.parse(fs.readFileSync(prefsFile, 'utf8')).items?.['LlamaUi.runsRailWidth'] === String(settled); } catch { return false; } });
-			const saved = (() => { try { return JSON.parse(fs.readFileSync(prefsFile, 'utf8')).items?.['LlamaUi.runsRailWidth']; } catch { return null; } })();
+			const readSaved = () => fetch(STORE + '/api/prefs').then((r) => r.json()).then((j) => j.items?.['LlamaUi.runsRailWidth']).catch(() => null);
+			await wait(async () => (await readSaved()) === String(settled));
+			const saved = await readSaved();
 			check(`rail@${w}: the width is kept in the store's prefs (${saved} vs ${settled})`, saved === String(settled));
 			await page.reload();
 			await page.waitForLoadState('load');

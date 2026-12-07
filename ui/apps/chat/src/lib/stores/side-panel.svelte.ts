@@ -34,13 +34,6 @@ class SidePanelStore {
 
 	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
 
-	/** The widest the panel may be in this window: never more than leaves the sidebar and the chat their room. */
-	maxWidth(): number {
-		const room = typeof window === 'undefined' ? 1000 : window.innerWidth - SIDEBAR_ROOM - CENTER_MIN;
-
-		return Math.min(1200, Math.max(SIDE_PANEL_MIN, room));
-	}
-
 	clamp(width: number): number {
 		return clampPanelWidth(width, SIDE_PANEL_MIN, this.maxWidth());
 	}
@@ -52,6 +45,13 @@ class SidePanelStore {
 
 	cover() {
 		this.covered += 1;
+	}
+
+	/** The widest the panel may be in this window: never more than leaves the sidebar and the chat their room. */
+	maxWidth(): number {
+		const room = typeof window === 'undefined' ? 1000 : window.innerWidth - SIDEBAR_ROOM - CENTER_MIN;
+
+		return Math.min(1200, Math.max(SIDE_PANEL_MIN, room));
 	}
 
 	/** Set while dragging (not saved until the drag ends). The chat beside it always keeps room: at least CENTER_MIN wide. */

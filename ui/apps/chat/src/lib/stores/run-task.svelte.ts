@@ -8,10 +8,22 @@ import { taskBelongsToRun } from '#lib/utils/task-target.ts';
 import type { TaskRow } from '#lib/utils/task-tool.ts';
 
 class RunTaskStore {
-	task = $state<TaskRow | null>(null);
+	dismiss = () => this.act((t) => removeTask(t.id));
+	done = () => this.act((t) => setTask(t.id, { status: 'done' }));
 	error = $state('');
+
+	task = $state<TaskRow | null>(null);
+
 	private key = '';
 
+	/** A message was sent in this chat: when the task is waiting for an answer, the message is the answer. */
+	async answerFromReply(text: string): Promise<void> {
+		const task = this.task;
+
+		if (task?.status !== 'input' || !text.trim()) return;
+
+		await this.run(() => answerTask(task.id, text));
+	}
 	async refresh(ref: { job: string; run: string } | { taskId: string } | undefined): Promise<void> {
 		const key = !ref ? '' : 'taskId' in ref ? ref.taskId : `${ref.job}/${ref.run}`;
 
@@ -31,18 +43,6 @@ class RunTaskStore {
 			// the card keeps what it had
 		}
 	}
-
-	/** A message was sent in this chat: when the task is waiting for an answer, the message is the answer. */
-	async answerFromReply(text: string): Promise<void> {
-		const task = this.task;
-
-		if (task?.status !== 'input' || !text.trim()) return;
-
-		await this.run(() => answerTask(task.id, text));
-	}
-
-	done = () => this.act((t) => setTask(t.id, { status: 'done' }));
-	dismiss = () => this.act((t) => removeTask(t.id));
 
 	private async act(work: (t: TaskRow) => Promise<unknown>): Promise<void> {
 		const task = this.task;

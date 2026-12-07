@@ -5,16 +5,17 @@
 	 * below that, behind a key at the top right.
 	 */
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import { ROUTES } from '#lib/constants/index.ts';
-	import { allJobRuns, getJob, openRunChat } from '#lib/services/schedule.service.ts';
-	import { RouterService } from '#lib/services/router.service.ts';
-	import { conversationsStore } from '#lib/stores/index.ts';
-	import { runsRail, RUNS_RAIL_MIN } from '#lib/stores/runs-rail.svelte.ts';
 	import PanelResizeHandle from '#lib/components/app/side-panel/PanelResizeHandle.svelte';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
+	import { ROUTES } from '#lib/constants/index.ts';
+	import { RouterService } from '#lib/services/router.service.ts';
+	import { allJobRuns, getJob, openRunChat } from '#lib/services/schedule.service.ts';
+	import { conversationsStore } from '#lib/stores/index.ts';
+	import { RUNS_RAIL_MIN,runsRail } from '#lib/stores/runs-rail.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { CONNECTOR_LABELS, railData } from '#lib/utils/schedule-runs.ts';
 	import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
+	import { resolve } from '$app/paths';
 	import CalendarBlankIcon from 'phosphor-svelte/lib/CalendarBlankIcon';
 	import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon';
 	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
@@ -23,7 +24,6 @@
 	import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';
 	import UserIcon from 'phosphor-svelte/lib/UserIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
-	import { resolve } from '$app/paths';
 	import { onDestroy } from 'svelte';
 
 	const ref = $derived(conversationsStore.activeConversation?.scheduledRun);

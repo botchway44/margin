@@ -7,7 +7,6 @@
  * {@link ModelsStore.status}; tracks which conversations use which models.
  */
 
-import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	FAVORITE_MODELS_LOCALSTORAGE_KEY,
 	HIDDEN_MODELS_LOCALSTORAGE_KEY,
@@ -18,6 +17,7 @@ import {
 	RECENT_MODELS_LOCALSTORAGE_KEY
 } from '#lib/constants/index.ts';
 import { ReasoningEffort, ServerModelSource, ServerModelStatus } from '#lib/enums/index.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { HuggingFaceService } from '#lib/services/huggingface.service.ts';
 import { ModelsService } from '#lib/services/models.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
