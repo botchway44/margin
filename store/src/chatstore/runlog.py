@@ -18,6 +18,8 @@ import re
 import time
 from pathlib import Path
 
+from . import traces
+
 KIND = re.compile(r"^[a-z][a-z0-9_.-]{0,39}$")
 MAX_VALUE_CHARS = 400
 MAX_DEPTH = 3
@@ -52,6 +54,7 @@ def append(folder: Path, kind: str, conv_id: str | None, data: object, now: floa
         f.write(json.dumps(event, ensure_ascii=False) + "\n")
     if new_day:
         prune(folder, stamp)
+    traces.emit_event(kind, conv_id, event["data"], stamp)
     return event
 
 

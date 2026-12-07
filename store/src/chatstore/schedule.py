@@ -28,6 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import traces
 from .approval import Approver
 from .tasks import TaskBook
 from .updates import Updates
@@ -425,8 +426,10 @@ class Scheduler:
                     result = RunResult("error", error=f"{type(error).__name__}: {error}")
                 finished = self.clock()
                 steps = [{k: _clip(v, 500) for k, v in step.items()} for step in result.steps[:60]]
-                self.book.add_run(job_id, {"job": job_id, "started": started, "finished": finished, "status": result.status, "trigger": trigger,
-                                           "answer": _clip(result.answer, 8000), "error": _clip(result.error, 1000), "steps": steps})
+                record = {"job": job_id, "started": started, "finished": finished, "status": result.status, "trigger": trigger,
+                          "answer": _clip(result.answer, 8000), "error": _clip(result.error, 1000), "steps": steps}
+                self.book.add_run(job_id, record)
+                traces.emit_job_run(job, record)
                 with self.book._lock:  # read and write together: a change the person made during the run is not lost
                     try:
                         current = self.book.get(job_id)

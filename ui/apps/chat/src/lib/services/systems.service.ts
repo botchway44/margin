@@ -5,12 +5,14 @@
  */
 import { STORE_URL } from './remote-db';
 
-export type PartName = 'store' | 'model' | 'sandbox';
-export type PartAction = 'start' | 'stop' | 'restart' | 'reset' | 'open-docker';
+export type PartName = 'store' | 'model' | 'sandbox' | 'traces';
+export type PartAction = 'start' | 'stop' | 'restart' | 'reset' | 'open-docker' | 'open';
 
 export interface PartState {
 	running: boolean;
 	detail?: string;
+	/** where it can be opened (Phoenix) */
+	url?: string;
 	actions: PartAction[];
 }
 
@@ -25,7 +27,7 @@ export interface ServerConfig {
 	choices: Record<string, string[] | null>;
 }
 
-const ACTIONS = new Set<string>(['start', 'stop', 'restart', 'reset', 'open-docker']);
+const ACTIONS = new Set<string>(['start', 'stop', 'restart', 'reset', 'open-docker', 'open']);
 
 function part(value: unknown): PartState {
 	if (typeof value !== 'object' || value === null) return { actions: [], running: false };
@@ -34,7 +36,9 @@ function part(value: unknown): PartState {
 	const detail = 'detail' in value && typeof value.detail === 'string' ? value.detail : undefined;
 	const actions = 'actions' in value && Array.isArray(value.actions) ? value.actions.filter((a): a is PartAction => typeof a === 'string' && ACTIONS.has(a)) : [];
 
-	return { actions, detail, running };
+	const url = 'url' in value && typeof value.url === 'string' ? value.url : undefined;
+
+	return { actions, detail, running, url };
 }
 
 async function ok(url: string): Promise<boolean> {
@@ -54,7 +58,7 @@ export async function systemsStatus(): Promise<SystemsState> {
 		try {
 			const result = await desktop.run('status');
 
-			if (result.ok === true) return { desktop: true, model: part(result.model), sandbox: part(result.sandbox), store: part(result.store) };
+			if (result.ok === true) return { desktop: true, model: part(result.model), sandbox: part(result.sandbox), store: part(result.store), traces: part(result.traces) };
 		} catch {
 			// the page reloads the bridge, but the app's own side only updates when the app is reopened
 		}
@@ -77,7 +81,7 @@ export async function systemsStatus(): Promise<SystemsState> {
 		}
 	}
 
-	return { controlsMissing, desktop: false, model: { actions: [], running: model }, sandbox, store: { actions: [], running: store } };
+	return { controlsMissing, desktop: false, model: { actions: [], running: model }, sandbox, store: { actions: [], running: store }, traces: { actions: [], detail: 'Use the desktop app', running: false } };
 }
 
 /** Do one action on one part; returns an error text, or null when it worked. */

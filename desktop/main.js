@@ -365,6 +365,7 @@ if (!single) {
 			uiUrl: UI_URL,
 			storeUrl: STORE_URL,
 			configFile: process.env.SERVER_ENV || path.join(os.homedir(), '.llama-ui-lab', 'server.env'), // run.sh reads the same variable
+			openUrl: (url) => void shell.openExternal(url), // Phoenix's address, in the person's own browser
 			log,
 			// llama-server also serves the page: show the loading screen while it is away, and come back by itself
 			onModelGone: (action) => {

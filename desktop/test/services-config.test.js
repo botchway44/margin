@@ -24,3 +24,28 @@ test('config-set writes the file (0600), keeps the rest, refuses a bad value wit
 	assert.equal(refused.ok, false);
 	assert.equal(fs.readFileSync(configFile, 'utf8'), before);
 });
+
+test('Phoenix runs from the one image, published on 127.0.0.1:6026 only, with its data mounted', () => {
+	const { phoenixRunArgs, PHOENIX } = require('../services/controller');
+	const args = phoenixRunArgs('/data/phoenix');
+	assert.equal(args[0], 'run');
+	assert.equal(args[args.indexOf('-p') + 1], '127.0.0.1:6026:6006'); // never 0.0.0.0, never 6006 / 6016
+	assert.equal(args[args.indexOf('-v') + 1], '/data/phoenix:/phoenix-data');
+	assert.ok(args.includes('PHOENIX_WORKING_DIR=/phoenix-data'));
+	assert.ok(args.includes('PHOENIX_ENABLE_AUTH=false'));
+	assert.equal(args[args.indexOf('--name') + 1], 'llama-phoenix');
+	assert.equal(args.at(-1), 'arizephoenix/phoenix:latest');
+	assert.equal(args.filter((a) => a === '-p').length, 1);
+	assert.equal(PHOENIX.url, 'http://127.0.0.1:6026');
+});
+
+test('Phoenix "open" hands its address to the app, and other actions are refused', async () => {
+	const opened = [];
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const c = createServicesController({ runSh: '/x', logDir: dir, uiUrl: 'http://127.0.0.1:1', storeUrl: 'http://127.0.0.1:1', configFile: path.join(dir, 'e'), docker: '/nonexistent-docker', openUrl: (u) => opened.push(u) });
+	assert.equal((await c.run('open', { name: 'traces' })).ok, true);
+	assert.deepEqual(opened, ['http://127.0.0.1:6026']);
+	assert.equal((await c.run('reset', { name: 'traces' })).ok, false);
+	const status = await c.run('status');
+	assert.equal(status.traces.running, false); // no docker: reported as not running, not a crash
+});
