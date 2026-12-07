@@ -4,6 +4,7 @@
  */
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
+import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import {
 	formatGoogleReply,
@@ -14,13 +15,24 @@ import {
 	type GoogleToolName
 } from '#lib/utils/google-tool.ts';
 
-async function ask(method: 'GET' | 'POST', path: string, body?: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
-	const response = await fetch(`${STORE_URL}${path}`, {
-		body,
-		headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
-		method,
-		signal
-	});
+const uiToken = createUiToken(STORE_URL);
+
+/** Reads need no token; every POST (disconnect, tool, client, client/remove) carries the page token. */
+async function ask(method: 'GET' | 'POST', path: string, body?: string, signal?: AbortSignal, retried = false): Promise<Record<string, unknown>> {
+	const headers: Record<string, string> = {};
+
+	if (body !== undefined) headers['content-type'] = 'application/json';
+
+	if (method === 'POST') headers[UI_TOKEN_HEADER] = await uiToken.get(signal);
+
+	const response = await fetch(`${STORE_URL}${path}`, { body, headers, method, signal });
+
+	if (response.status === 403 && method === 'POST' && !retried) {
+		uiToken.reset(); // the store may have been restarted: one fresh token, one more try
+
+		return ask(method, path, body, signal, true);
+	}
+
 	const data: Record<string, unknown> = await response.json().catch(() => ({}));
 
 	if (!response.ok) throw new Error(String(data.error ?? `the chat store said ${response.status}`));

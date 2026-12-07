@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -28,6 +29,7 @@ class FakeGoogle:
         self.events: dict[str, list[dict]] = {}
         self.requests: list[dict] = []
         self.codes: dict[str, dict] = {}
+        self.refresh_delay: dict[str, float] = {}  # email -> seconds the token endpoint waits before answering a refresh
         self.sign_in_as = "me@x.com"
         outer = self
 
@@ -95,6 +97,7 @@ class FakeGoogle:
                     email = outer.refresh_tokens.get(form.get("refresh_token", ""))
                     if email is None:
                         return self._json(400, {"error": "invalid_grant", "error_description": "Token has been expired or revoked."})
+                    time.sleep(outer.refresh_delay.get(email, 0.0))
                     outer.minted += 1
                     token = f"at-{outer.minted}"
                     outer.access_tokens[token] = email
@@ -131,6 +134,9 @@ class FakeGoogle:
     def close(self) -> None:
         self.server.shutdown()
         self.server.server_close()
+
+    def id_token(self, **claims: object) -> str:
+        return f"{b64(b'{}')}.{b64(json.dumps(claims).encode())}.sig"
 
     def add_account(self, email: str, refresh_token: str | None = None) -> str:
         token = refresh_token or f"rt-{email}"

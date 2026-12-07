@@ -73,3 +73,48 @@ def test_over_http(tmp_path: Path) -> None:
         assert json.load(urllib.request.urlopen(base + "/api/notebook?conv=c-1&what=search&q=report"))["found"][0]["page"] == 2
     finally:
         server.shutdown()
+
+
+# ---- mail and calendar text stays out when asked ----------------------------------------------------------------
+def google_msgs():
+    calls = json.dumps([{"id": "g1", "function": {"name": "gmail_read", "arguments": "{\"account\": \"a@x.com\", \"id\": \"m9\"}"}},
+                        {"id": "s1", "function": {"name": "sandbox_run", "arguments": "{\"command\": \"ls\"}"}}])
+    return [
+        {"id": "u1", "role": "user", "content": "Read my latest mail", "timestamp": 1_700_000_000_000},
+        {"id": "a1", "role": "assistant", "content": "", "toolCalls": calls, "timestamp": 1_700_000_001_000},
+        {"id": "t1", "role": "tool", "content": "SECRET-MAIL-BODY from boss", "toolCallId": "g1", "timestamp": 1_700_000_002_000},
+        {"id": "t2", "role": "tool", "content": "nums.txt", "toolCallId": "s1", "timestamp": 1_700_000_003_000},
+    ]
+
+
+def test_google_text_is_replaced_by_default_in_the_log_and_the_pages(tmp_path: Path) -> None:
+    nb = Notebook(tmp_path)
+    nb.sync("c-1", google_msgs()[:2])
+    nb.sync("c-1", google_msgs())  # the result arrives in a later sync: the call was found in the log
+    everything = (tmp_path / "c-1" / "log.jsonl").read_text() + nb.page("c-1", 1) + nb.index("c-1")
+    assert "SECRET-MAIL-BODY" not in everything and "m9" not in everything
+    assert "(private: from your Google account)" in nb.page("c-1", 1)
+    assert "nums.txt" in nb.page("c-1", 1)  # other tools are kept as before
+    assert "## Tool call: gmail_read" in nb.page("c-1", 1) and "gmail_read" in nb.index("c-1")
+
+
+def test_google_text_is_kept_when_the_setting_is_off(tmp_path: Path) -> None:
+    nb = Notebook(tmp_path, keep_private=lambda: False)
+    nb.sync("c-1", google_msgs())
+    assert "SECRET-MAIL-BODY" in nb.page("c-1", 1) and "m9" in nb.page("c-1", 1)
+
+
+def test_the_store_reads_the_setting_from_the_prefs_file_key(tmp_path: Path) -> None:
+    from chatstore.notebook import KEEP_MAIL_PREF
+    from chatstore.prefs import Prefs
+
+    assert KEEP_MAIL_PREF == "Margin.keepMailOutOfNotebook"
+    prefs = Prefs(tmp_path / "prefs.json")
+    on = lambda: prefs.all().get(KEEP_MAIL_PREF) != "0"
+    nb = Notebook(tmp_path / "nb", keep_private=on)
+    assert on() is True
+    prefs.set(KEEP_MAIL_PREF, "0")
+    nb.sync("c-1", google_msgs())
+    assert "SECRET-MAIL-BODY" in nb.page("c-1", 1)
+    prefs.set(KEEP_MAIL_PREF, "1")
+    assert on() is True

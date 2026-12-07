@@ -141,6 +141,8 @@ class GoogleAccounts:
         self.clock = clock
         self.test_hosts = frozenset(test_hosts)  # "127.0.0.1:PORT" of a fake Google. Only tests pass this.
         self._lock = threading.RLock()
+        self._email_locks: dict[str, threading.Lock] = {}  # one per account, so a slow refresh for one never holds up another
+        self._locks_guard = threading.Lock()  # held only to find or make an entry above
         self._access: dict[str, tuple[str, float]] = {}  # email -> (access token, expires at): memory only
         self._opener = urllib.request.build_opener(_NoRedirect)
 
@@ -289,8 +291,10 @@ class GoogleAccounts:
             claims = json.loads(_b64url(str(id_token).split(".")[1]))
         except (IndexError, ValueError):
             raise GoogleError("Google did not say which account signed in") from None
-        if not isinstance(claims, dict) or claims.get("email_verified") is False:
+        if not isinstance(claims, dict):
             raise GoogleError("Google did not say which account signed in")
+        if claims.get("email_verified") is not True and claims.get("email_verified") != "true":
+            raise GoogleError("Google did not confirm that this email address is verified, so the account was not connected")
         return normalize_email(claims.get("email"))
 
     def disconnect(self, email: object) -> bool:
@@ -339,35 +343,42 @@ class GoogleAccounts:
         body = urllib.parse.urlencode(fields).encode()
         return self._send(urllib.request.Request(url, body, {"content-type": "application/x-www-form-urlencoded"}, method="POST"))
 
+    def _email_lock(self, email: str) -> threading.Lock:
+        with self._locks_guard:
+            return self._email_locks.setdefault(email, threading.Lock())
+
     def access_token(self, email: str) -> str:
         """A valid access token for the account, renewed from the refresh token when it has 60 s or less left."""
-        with self._lock:
-            cached = self._access.get(email)
-            if cached and cached[1] - self.clock() > EARLY_SECONDS:
-                return cached[0]
-            record = self._record(email)
-            if record is None:
-                raise GoogleError(f"{email} is not connected")
-            if record.get("needs_reconnect") is True:
-                raise GoogleError(f"{email} needs reconnecting: the person has to sign in to Google again in Settings > Connectors", reconnect=email)
-            client = self._client()
-            if client is None:
-                raise GoogleError("the Google client file was removed: upload it again in Settings > Connectors")
-            if record.get("client_id") != client["client_id"]:  # the client was replaced: the old sign-ins belong to the old one
-                raise GoogleError(f"{email} needs reconnecting: the Google client was replaced", reconnect=email)
-            fields = {"client_id": client["client_id"], "refresh_token": record["refresh_token"], "grant_type": "refresh_token"}
-            if isinstance(client.get("client_secret"), str):
-                fields["client_secret"] = client["client_secret"]
+        with self._email_lock(email):  # the network call below holds this account's lock only
+            with self._lock:
+                cached = self._access.get(email)
+                if cached and cached[1] - self.clock() > EARLY_SECONDS:
+                    return cached[0]
+                record = self._record(email)
+                if record is None:
+                    raise GoogleError(f"{email} is not connected")
+                if record.get("needs_reconnect") is True:
+                    raise GoogleError(f"{email} needs reconnecting: the person has to sign in to Google again in Settings > Connectors", reconnect=email)
+                client = self._client()
+                if client is None:
+                    raise GoogleError("the Google client file was removed: upload it again in Settings > Connectors")
+                if record.get("client_id") != client["client_id"]:  # the client was replaced: the old sign-ins belong to the old one
+                    raise GoogleError(f"{email} needs reconnecting: the Google client was replaced", reconnect=email)
+                fields = {"client_id": client["client_id"], "refresh_token": record["refresh_token"], "grant_type": "refresh_token"}
+                if isinstance(client.get("client_secret"), str):
+                    fields["client_secret"] = client["client_secret"]
             status, data = self._post_form(self.endpoints.token, fields)
-            token = data.get("access_token")
-            if status == 200 and isinstance(token, str) and token:
-                expires = data.get("expires_in")
-                self._access[email] = (token, self.clock() + (float(expires) if isinstance(expires, (int, float)) else 3600.0))
-                return token
-            self._access.pop(email, None)
-            if data.get("error") == "invalid_grant":
-                self._save(email, {**record, "needs_reconnect": True})
-                raise GoogleError(f"{email} needs reconnecting: Google no longer accepts the saved sign-in", reconnect=email)
+            with self._lock:
+                token = data.get("access_token")
+                if status == 200 and isinstance(token, str) and token:
+                    expires = data.get("expires_in")
+                    self._access[email] = (token, self.clock() + (float(expires) if isinstance(expires, (int, float)) else 3600.0))
+                    return token
+                self._access.pop(email, None)
+                if data.get("error") == "invalid_grant":
+                    if self._record(email) is not None:  # not if the person disconnected it while we waited
+                        self._save(email, {**record, "needs_reconnect": True})
+                    raise GoogleError(f"{email} needs reconnecting: Google no longer accepts the saved sign-in", reconnect=email)
             raise GoogleError(f"Google would not give access for {email} (status {status})")
 
     def _api(self, email: str, url: str) -> dict:
