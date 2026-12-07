@@ -40,7 +40,6 @@
 	let note = $state('');
 	let bookmarks = $state<Bookmark[]>(readBookmarks());
 	let timer: ReturnType<typeof setInterval> | undefined;
-	let observer: ResizeObserver | undefined;
 
 	function readBookmarks(): Bookmark[] {
 		try {
@@ -70,12 +69,29 @@
 	}
 
 	/** Put the live page exactly over the area below the toolbar. */
-	function place() {
+	let last = '';
+	let frame = 0;
+
+	/** Put the live page exactly over the area below the toolbar: only the part of it that is on screen. */
+	function place(force = false) {
 		if (!area || sidePanel.covered > 0) return;
 
 		const r = area.getBoundingClientRect();
+		const top = Math.max(r.top, 0);
+		const bottom = Math.min(r.bottom, window.innerHeight);
+		const box = { height: Math.max(0, Math.round(bottom - top)), width: Math.round(r.width), x: Math.round(r.left), y: Math.round(top) };
+		const key = JSON.stringify(box);
 
-		void call('dock', { height: r.height, width: r.width, x: r.left, y: r.top });
+		if (!force && key === last) return;
+
+		last = key;
+		void call('dock', box);
+	}
+
+	/** While docked, follow the area on every frame: a scroll, a resize or anything moving the panel moves the page too. */
+	function follow() {
+		place();
+		frame = requestAnimationFrame(follow);
 	}
 
 	async function refresh() {
@@ -103,34 +119,31 @@
 
 		note = reply.ok === true ? '' : `It did not open: ${String(reply.error ?? 'no reason was given')}`;
 		await refresh();
-		place();
+		place(true);
 	}
 
 	const current = $derived(tabs.find((t) => t.tab === active));
 	const isBookmarked = $derived(current ? bookmarks.some((b) => b.url === current.url) : false);
 
 	onMount(() => {
-		void refresh().then(place);
+		void refresh().then(() => place(true));
 		timer = setInterval(() => void refresh(), 1500);
-		observer = new ResizeObserver(() => place());
-
-		if (area) observer.observe(area);
-
-		window.addEventListener('resize', place);
+		frame = requestAnimationFrame(follow);
 	});
 
 	// the panel's width changes by dragging: follow it; a dialog over the window: step aside until it closes
 	$effect(() => {
 		void sidePanel.width;
 
-		if (sidePanel.covered > 0) void call('undock');
-		else place();
+		if (sidePanel.covered > 0) {
+			last = '';
+			void call('undock');
+		} else place(true);
 	});
 
 	onDestroy(() => {
 		clearInterval(timer);
-		observer?.disconnect();
-		window.removeEventListener('resize', place);
+		cancelAnimationFrame(frame);
 		void call('undock');
 	});
 </script>

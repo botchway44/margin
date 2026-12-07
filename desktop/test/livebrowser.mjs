@@ -39,6 +39,16 @@ try {
 	check('4: and the separate browser window stays hidden', !v.browserWindowVisible);
 	const shot = process.env.SHOT;
 	if (shot) fs.writeFileSync(shot, await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('127.0.0.1:8123')).capturePage()).toPNG().toString('base64')), 'base64');
+	// the page beside the panel scrolls (or anything moves): the live page follows, never covering the panel's header
+	await page.evaluate(() => { document.querySelector('[data-testid=live-browser]').style.paddingTop = '120px'; });
+	await page.waitForTimeout(600);
+	const areaNow = await panel.getByTestId('live-area').boundingBox();
+	const after = (await views()).docked.find((d) => /example\.com/.test(d.url));
+	const headerBottom = (await panel.getByTestId('live-address').boundingBox()).y;
+	console.log('        after the move: area', JSON.stringify(areaNow), 'docked', JSON.stringify(after?.bounds));
+	check('3b: when the panel\'s area moves (pushed down 120px), the live page moves with it, below the controls', Boolean(after) && Math.abs(after.bounds.y - Math.max(0, areaNow.y)) <= 2 && after.bounds.y > headerBottom);
+	await page.evaluate(() => { document.querySelector('[data-testid=live-browser]').style.paddingTop = ''; });
+	await page.waitForTimeout(400);
 	const handle = await page.getByTestId('side-panel-handle').boundingBox();
 	await page.mouse.move(handle.x + handle.width / 2, handle.y + 300);
 	await page.mouse.down();
