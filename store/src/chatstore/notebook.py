@@ -21,6 +21,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
@@ -28,6 +29,9 @@ MAX_TEXT = 20_000  # one message's text in the log and on a page
 MAX_MESSAGES = 200  # one sync
 PAGE_CHARS = 60_000  # a page read returns at most this much
 SNIPPET = 160
+KEEP_MAIL_PREF = "Margin.keepMailOutOfNotebook"  # the prefs key; "0" turns the privacy rule off, anything else (or nothing) leaves it on
+GOOGLE_TOOLS = frozenset({"gmail_search", "gmail_read", "calendar_list", "google_accounts"})
+PRIVATE = "(private: from your Google account)"
 
 
 class NotebookError(ValueError):
@@ -45,8 +49,9 @@ def _one_line(text: str, limit: int = 100) -> str:
 
 
 class Notebook:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, keep_private: Callable[[], bool] = lambda: True) -> None:
         self.root = root
+        self.keep_private = keep_private  # asked at every sync, so a changed setting applies at once
         self.lock = threading.Lock()
 
     def _dir(self, conv: object) -> Path:
@@ -81,6 +86,8 @@ class Notebook:
             entries = self._entries(folder)
             turn = max((e.get("page", 0) for e in entries), default=0)
             added = []
+            private = self.keep_private()
+            names = self._call_names(entries) if private else {}
             for m in messages[:MAX_MESSAGES]:
                 if not isinstance(m, dict) or not isinstance(m.get("id"), str) or m["id"] in written:
                     continue
@@ -93,6 +100,9 @@ class Notebook:
                 entry = {"id": m["id"], "page": turn, "t": m.get("timestamp") if isinstance(m.get("timestamp"), (int, float)) else time.time() * 1000,
                          "role": role, "text": _clip(m.get("content")), "reasoning": _clip(m.get("reasoning")),
                          "toolCalls": _clip(m.get("toolCalls"), 8000), "toolCallId": m.get("toolCallId") if isinstance(m.get("toolCallId"), str) else None}
+                if private:
+                    names.update(self._call_names([entry]))
+                    self._hide_google(entry, names)
                 added.append(entry)
                 written.add(m["id"])
             if added:
@@ -109,6 +119,32 @@ class Notebook:
                 tmp.write_text(json.dumps(sorted(written)))
                 os.replace(tmp, written_file)
             return {"added": len(added), "pages": turn}
+
+    @staticmethod
+    def _calls(entry: dict) -> list[dict]:
+        try:
+            calls = json.loads(entry.get("toolCalls") or "[]")
+        except ValueError:
+            return []
+        return [c for c in calls if isinstance(c, dict)] if isinstance(calls, list) else []
+
+    @classmethod
+    def _call_names(cls, entries: list[dict]) -> dict[str, str]:
+        """Tool call id -> tool name, from the assistant messages already written (or about to be)."""
+        return {c["id"]: str(c.get("function", {}).get("name", "")) for e in entries for c in cls._calls(e) if isinstance(c.get("id"), str)}
+
+    @classmethod
+    def _hide_google(cls, entry: dict, names: dict[str, str]) -> None:
+        """Mail and calendar text must not be copied into the notebook: say where it came from instead."""
+        if entry["role"] == "tool" and names.get(entry.get("toolCallId") or "") in GOOGLE_TOOLS:
+            entry["text"] = PRIVATE
+        calls = cls._calls(entry)
+        if any(c.get("function", {}).get("name") in GOOGLE_TOOLS for c in calls):
+            for c in calls:
+                function = c.get("function")
+                if isinstance(function, dict) and function.get("name") in GOOGLE_TOOLS:
+                    function["arguments"] = PRIVATE
+            entry["toolCalls"] = json.dumps(calls)
 
     @staticmethod
     def _tools_of(entry: dict) -> list[str]:

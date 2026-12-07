@@ -9,6 +9,7 @@
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
     GET  /api/notebook?conv=&what=index|page|search | POST /api/notebook/sync {conv, messages}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
+    GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
                           the read-only Gmail/Calendar tools (google.py). exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
@@ -28,7 +29,9 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
+import secrets
 import time
 import os
 import shutil
@@ -38,7 +41,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .model_activity import ModelActivity
-from .notebook import Notebook, NotebookError
+from .notebook import KEEP_MAIL_PREF, Notebook, NotebookError
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
@@ -90,13 +93,14 @@ def make_server(
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
     workspace = WorkspaceFile(workspace_file) if workspace_file else None
+    ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
 
     class Handler(BaseHTTPRequestHandler):
         def _cors(self) -> None:
             origin = self.headers.get("Origin")
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Access-Control-Allow-Headers", "content-type")
+                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
@@ -247,6 +251,11 @@ def make_server(
                 except BridgeError as error:
                     return self._send(403, {"error": str(error)})
                 return self._send(200, google.client_info(full=token is not None))
+            if parts == ["api", "ui-token"]:
+                origin = self.headers.get("Origin")
+                if allowed_origins is None or not origin or origin not in allowed_origins or self.headers.get("Sec-Fetch-Site") not in ("same-origin", "same-site"):
+                    return self._send(403, {"error": "the page token is only given to the app's own page"})
+                return self._send(200, {"token": ui_token})
             if parts == ["api", "google", "accounts"]:
                 if google is None:
                     return self._send(404, {"error": "Google accounts are not enabled"})
@@ -575,6 +584,8 @@ def make_server(
                 return self._send(400, {"error": f"bad request: {error}"})
 
         def _google_post(self, action: str) -> None:
+            if action != "exchange" and not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if google is None:
@@ -877,6 +888,7 @@ def main() -> None:
     traces.configure(args.traces_url)
     scheduler = None
     bridge = SignedInBrowser()
+    prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
     if not args.no_schedule:
         from .agent_run import AgentRunner
@@ -903,8 +915,8 @@ def main() -> None:
         Path(args.chats_dir),
         headless,
         scheduler,
-        Prefs(Path(args.prefs_file)),
-        Notebook(Path(args.notebook_dir)),
+        prefs_book,
+        Notebook(Path(args.notebook_dir), keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0"),
         activity,
         bridge,
         google,

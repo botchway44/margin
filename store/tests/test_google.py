@@ -5,6 +5,7 @@ A fake Google (fake_google.py) stands in for every endpoint; the Keychain is the
 
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -390,15 +391,26 @@ def test_a_file_edit_that_adds_an_account_voids_the_old_approval(tmp_path):
 
 # ---- over HTTP --------------------------------------------------------------------------------------------------
 
+UI_ORIGIN = "http://127.0.0.1:8123"
+UI_HEADERS = {"Origin": UI_ORIGIN, "Sec-Fetch-Site": "same-site"}
+
+
+def ui_token(base: str) -> str:
+    request = urllib.request.Request(base + "/api/ui-token", headers=UI_HEADERS)
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.loads(response.read())["token"]
+
+
 def test_the_routes_never_return_tokens_and_there_is_no_raw_connect_route(fake, tmp_path):
     google = build(fake)
     bridge = SignedInBrowser()
-    server = make_server(Store(str(tmp_path / "c.db")), 0, bridge=bridge, google=google)
+    server = make_server(Store(str(tmp_path / "c.db")), 0, {UI_ORIGIN}, bridge=bridge, google=google)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
+    page = ui_token(base)
 
     def send(method, path, body=None, token=None):
-        headers = {"content-type": "application/json"}
+        headers = {"content-type": "application/json", "x-margin-ui": page}
         if token:
             headers["x-bridge-token"] = token
         request = urllib.request.Request(base + path, json.dumps(body).encode() if body is not None else None, headers, method=method)
@@ -595,12 +607,13 @@ def test_the_client_routes_keep_the_secret_in_the_keychain_and_never_return_it(f
     keychain = MemoryKeychain()
     google = GoogleAccounts(keychain, Endpoints(), test_hosts={fake.host})
     bridge = SignedInBrowser()
-    server = make_server(Store(str(tmp_path / "c.db")), 0, bridge=bridge, google=google, prefs=None)
+    server = make_server(Store(str(tmp_path / "c.db")), 0, {UI_ORIGIN}, bridge=bridge, google=google, prefs=None)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
+    page = ui_token(base)
 
     def send(method, path, body=None, token=None):
-        headers = {"content-type": "application/json"}
+        headers = {"content-type": "application/json", "x-margin-ui": page}
         if token:
             headers["x-bridge-token"] = token
         request = urllib.request.Request(base + path, body.encode() if isinstance(body, str) else None, headers, method=method)
@@ -686,3 +699,88 @@ def test_nothing_from_the_google_tools_is_exported_to_phoenix():
     finally:
         traces._exporter = old
     assert spans and "SECRET MAIL BODY" not in repr(spans)
+
+
+# ---- the page token (x-margin-ui) -------------------------------------------------------------------------------
+def raw(base, method, path, headers=None, body=None):
+    request = urllib.request.Request(base + path, body, headers or {}, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+def test_the_page_token_is_given_only_to_the_apps_own_origin_and_the_four_routes_need_it(fake, tmp_path):
+    google = build(fake)
+    connect(google, fake, "a@x.com")
+    server = make_server(Store(str(tmp_path / "c.db")), 0, {UI_ORIGIN}, bridge=SignedInBrowser(), google=google)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        # who may fetch it
+        assert raw(base, "GET", "/api/ui-token")[0] == 403  # no Origin at all (a script or curl)
+        assert raw(base, "GET", "/api/ui-token", {"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"})[0] == 403
+        assert raw(base, "GET", "/api/ui-token", {"Origin": "https://evil.example", "Sec-Fetch-Site": "same-site"})[0] == 403  # not on the allowlist
+        assert raw(base, "GET", "/api/ui-token", {"Origin": UI_ORIGIN, "Sec-Fetch-Site": "cross-site"})[0] == 403
+        assert raw(base, "GET", "/api/ui-token", {"Origin": UI_ORIGIN})[0] == 403  # no Sec-Fetch-Site
+        assert raw(base, "GET", "/api/ui-token", {**UI_HEADERS, "Host": "evil.example"})[0] == 403  # DNS rebinding
+        assert raw(base, "GET", "/api/ui-token", {"Origin": UI_ORIGIN, "Sec-Fetch-Site": "same-origin"})[0] == 200
+        page = ui_token(base)
+        assert len(page) >= 32
+        # the four routes
+        body = json.dumps({"email": "a@x.com"}).encode()
+        json_type = {"content-type": "application/json"}
+        for path, data in (("/api/google/disconnect", body), ("/api/google/tool", b'{"tool":"google_accounts","args":{}}'), ("/api/google/client", b"{}"), ("/api/google/client/remove", b"{}")):
+            assert raw(base, "POST", path, json_type, data)[0] == 403, path
+            assert raw(base, "POST", path, {**json_type, "x-margin-ui": page[:-1] + "x"}, data)[0] == 403, path
+        assert [a["email"] for a in raw(base, "GET", "/api/google/accounts")[1]["accounts"]] == ["a@x.com"]  # nothing happened
+        assert raw(base, "POST", "/api/google/disconnect", {**json_type, "x-margin-ui": page}, body) == (200, {"disconnected": True})
+        # the pairing route keeps its own token, not this one
+        assert raw(base, "POST", "/api/google/exchange", {**json_type, "x-margin-ui": page}, b"{}")[0] == 403
+    finally:
+        server.shutdown()
+
+
+def test_the_page_token_is_new_at_every_start_and_unavailable_without_an_allowlist(tmp_path):
+    first = make_server(Store(str(tmp_path / "1.db")), 0, {UI_ORIGIN})
+    second = make_server(Store(str(tmp_path / "2.db")), 0, {UI_ORIGIN})
+    open_ = make_server(Store(str(tmp_path / "3.db")), 0)
+    for server in (first, second, open_):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert ui_token(f"http://127.0.0.1:{first.server_port}") != ui_token(f"http://127.0.0.1:{second.server_port}")
+        assert raw(f"http://127.0.0.1:{open_.server_port}", "GET", "/api/ui-token", UI_HEADERS)[0] == 403
+    finally:
+        for server in (first, second, open_):
+            server.shutdown()
+
+
+# ---- one lock per account ---------------------------------------------------------------------------------------
+def test_a_slow_refresh_for_one_account_does_not_block_another(fake):
+    google = build(fake)
+    connect(google, fake, "a@x.com")
+    connect(google, fake, "b@y.com")
+    fake.refresh_delay["a@x.com"] = 1.5
+    done = {}
+    slow = threading.Thread(target=lambda: done.setdefault("a", google.access_token("a@x.com")))
+    slow.start()
+    time.sleep(0.3)  # a@x is now waiting on Google
+    began = time.monotonic()
+    assert google.access_token("b@y.com").startswith("at-")
+    assert time.monotonic() - began < 1.0
+    assert "a" not in done
+    slow.join(5)
+    assert done["a"].startswith("at-")
+
+
+# ---- the id_token must say the email is verified ----------------------------------------------------------------
+@pytest.mark.parametrize("claims", [{"email": "a@x.com"}, {"email": "a@x.com", "email_verified": False}, {"email": "a@x.com", "email_verified": "false"}, {"email": "a@x.com", "email_verified": 1}])
+def test_an_id_token_that_does_not_say_the_email_is_verified_is_refused(fake, claims):
+    with pytest.raises(GoogleError, match="verified"):
+        GoogleAccounts._email_of(fake.id_token(**claims))
+
+
+@pytest.mark.parametrize("verified", [True, "true"])
+def test_a_verified_email_is_accepted(fake, verified):
+    assert GoogleAccounts._email_of(fake.id_token(email="A@X.com", email_verified=verified)) == "a@x.com"
