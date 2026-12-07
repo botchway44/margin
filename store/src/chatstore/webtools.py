@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import socket
 import ssl
 import time
@@ -52,6 +53,22 @@ def system_resolve(host: str, port: int) -> list[str]:
     except socket.gaierror as error:
         raise WebError(f"{host} could not be found ({error})") from error
     return list(dict.fromkeys(i[4][0] for i in infos))
+
+
+EXTRA_CA_FILES = ("/opt/homebrew/etc/ca-certificates/cert.pem", "/usr/local/etc/ca-certificates/cert.pem", "/etc/ssl/cert.pem")
+
+
+def tls_context() -> ssl.SSLContext:
+    """The normal verifying context, plus the system bundles that exist: a Python built without the Mac's own
+    certificates (some uv builds) otherwise fails every https site with "unable to get local issuer certificate"."""
+    context = ssl.create_default_context()
+    for path in EXTRA_CA_FILES:
+        if os.path.isfile(path):
+            try:
+                context.load_verify_locations(cafile=path)
+            except (OSError, ssl.SSLError):
+                pass
+    return context
 
 
 class Page:
@@ -158,7 +175,7 @@ class Fetcher:
         class PinnedTLS(http.client.HTTPSConnection):
             def connect(self) -> None:
                 raw = socket.create_connection((pinned, self.port), self.timeout)
-                self.sock = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+                self.sock = tls_context().wrap_socket(raw, server_hostname=host)
 
         connection: http.client.HTTPConnection = (PinnedTLS if scheme == "https" else Pinned)(host, port, timeout=timeout)
         try:
@@ -357,6 +374,8 @@ class DuckDuckGo(Engine):
         parser = DuckParser()
         parser.feed(page.text)
         parser.close()
+        if not parser.results and ("anomaly-modal" in page.text or "bots use DuckDuckGo" in page.text):
+            raise WebError("DuckDuckGo asked for a human check (its bot challenge) instead of giving results; set Margin.searchUrl to a SearXNG address to search reliably")
         return parser.results[:count]
 
 

@@ -50,6 +50,8 @@ class Site(BaseHTTPRequestHandler):
             return self.reply(404, "text/plain", b"nope")
         if path.startswith("/html/"):
             return self.reply(200, "text/html", FIXTURE.read_bytes())
+        if path.startswith("/blocked"):
+            return self.reply(200, "text/html", b'<div class="anomaly-modal__title">Unfortunately, bots use DuckDuckGo too.</div>')
         if path.startswith("/search?"):
             body = json.dumps({"results": [{"title": "Accra", "url": "https://a.example/x", "content": "city"}, {"url": "https://b.example/"}, {"nourl": 1}]})
             return self.reply(200, "application/json", body.encode())
@@ -211,3 +213,8 @@ def test_routes(tmp_path: Path, site: int, monkeypatch: pytest.MonkeyPatch) -> N
         assert code == 200 and "https://a.example/x" in reply["content"] and "b.example" not in reply["content"]
     finally:
         server.shutdown()
+
+
+def test_a_duckduckgo_bot_challenge_is_reported_as_such(site: int) -> None:
+    out = search("accra", engine=DuckDuckGo(local(site), base=f"http://127.0.0.1:{site}/blocked"))
+    assert out.startswith("Search failed") and "human check" in out and "Margin.searchUrl" in out
