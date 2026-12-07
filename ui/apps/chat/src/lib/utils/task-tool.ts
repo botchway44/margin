@@ -11,7 +11,7 @@ export const TASK_TOOLS = ['task_add', 'task_list', 'task_update', 'task_delete'
 
 export type TaskToolName = (typeof TASK_TOOLS)[number];
 
-export type TaskStatus = 'todo' | 'doing' | 'review' | 'done';
+export type TaskStatus = 'todo' | 'doing' | 'review' | 'input' | 'done';
 
 export interface TaskRow {
 	id: string;
@@ -63,6 +63,7 @@ export function toTaskRequest(
 export const STATUS_TEXT: Record<TaskStatus, string> = {
 	doing: 'being worked on',
 	done: 'done',
+	input: 'WAITING FOR THE PERSON\'S INPUT (your question is the note)',
 	review: 'WAITING FOR THE PERSON TO REVIEW',
 	todo: 'to do'
 };
@@ -85,7 +86,7 @@ export function formatTaskReply(tool: TaskToolName, reply: Record<string, unknow
 		case 'task_update': {
 			const task = reply.task as TaskRow;
 
-			return `Updated.\n${formatTask(task)}${task.status === 'review' ? '\nThe person has been told. Only they can close it or send it back.' : ''}`;
+			return `Updated.\n${formatTask(task)}${task.status === 'review' ? '\nThe person has been told. Only they can close it or send it back.' : task.status === 'input' ? '\nThe person has been told. Wait for their answer (it comes back in the task\'s history, see task_list).' : ''}`;
 		}
 		default:
 			return 'Deleted.';
@@ -105,7 +106,7 @@ export function buildTaskToolDefinitions(): OpenAIToolDefinition[] {
 	return [
 		tool(
 			'task_add',
-			'Add something you are going to do for the person to their task list (shown on their Home page). Use it for work that takes more than a moment or several steps, or when they ask you to remember to do something. Starts as "to do".',
+			'File something that needs doing as a task on the person\'s Home page. Do this yourself whenever a chat (or something you read, like an email or a message) holds work: something to do now, to do later, or to remember. Starts as "to do". To have it done later on its own, schedule it with schedule_create and its task id.',
 			{
 				details: { description: 'What exactly is wanted, so it can be picked up later with no chat around it', type: JsonSchemaType.STRING },
 				source: { description: 'Where it came from, in a few words, if not this chat (e.g. "email from a recruiter at Acme", "Slack message from Ama")', type: JsonSchemaType.STRING },
@@ -116,12 +117,12 @@ export function buildTaskToolDefinitions(): OpenAIToolDefinition[] {
 		tool('task_list', 'See the task list: what is to do, being worked on, and waiting for the person to review.', {}, []),
 		tool(
 			'task_update',
-			'Change a task. Set status "doing" when you start it. When you have finished, or you need the person to decide or check something, set status "review" AND a note saying exactly what to check: it then appears in their "For you to review" list and you cannot close it yourself (only they can close it or send it back). Use "done" only for a task that needs no review.',
+			'Change a task. Set status "doing" when you start it. Finished and the person should check it: status "review" AND a note saying what to check. Could not finish because you need something from them (a decision, a file, a password, an answer): status "input" AND a note with the exact question. Both appear in their "For you to review" list and tell them. Use "done" only for a task that needs no review.',
 			{
 				details: { type: JsonSchemaType.STRING },
 				id: idProperty,
-				note: { description: 'For review: what you did and what they should check', type: JsonSchemaType.STRING },
-				status: { description: 'todo, doing, review or done', type: JsonSchemaType.STRING },
+				note: { description: 'For review: what you did and what to check. For input: the question they must answer.', type: JsonSchemaType.STRING },
+				status: { description: 'todo, doing, review, input or done', type: JsonSchemaType.STRING },
 				title: { type: JsonSchemaType.STRING }
 			},
 			['id']

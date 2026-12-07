@@ -68,7 +68,7 @@ export function toScheduleRequest(
 		if (!prompt) return { error: 'schedule_create needs a prompt: what the job should do, written so it makes sense with no chat around it.' };
 		if (!schedule) return { error: 'schedule_create needs a schedule, e.g. "0 9 * * 1-5", "every 2h", "in 30m" or "at 2026-12-07 09:00".' };
 
-		return { body: { name: text(args.name), prompt, report: text(args.report), schedule }, method: 'POST', path: '/api/schedule/create' };
+		return { body: { name: text(args.name), prompt, report: text(args.report), schedule, task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
 	}
 
 	if (!id) return { error: `${tool} needs the job's id (like j-1a2b3c4d). List the jobs with schedule_list.` };
@@ -174,7 +174,8 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 				name: { description: 'A short title, e.g. "Morning headlines"', type: JsonSchemaType.STRING },
 				prompt: { description: 'Everything the unattended run needs to know to do the job and what to put in its report. For a WATCH job ("tell me when..."), say what to look for and that it must call notify_me only when it sees it.', type: JsonSchemaType.STRING },
 				report: { description: '"always" (a message after every run, the default), "when_noticed" (only when the run calls notify_me or fails: use this for watch jobs), or "never" (only problems)', type: JsonSchemaType.STRING },
-				schedule: { description: 'The schedule text (see above)', type: JsonSchemaType.STRING }
+				schedule: { description: 'The schedule text (see above)', type: JsonSchemaType.STRING },
+				task: { description: 'Optional: the id of a task (from task_add) this run does. It then runs ONCE ("in ..." or "at ..."), the task shows as scheduled on Home, and the run\'s report comes back as the task\'s review note.', type: JsonSchemaType.STRING }
 			},
 			['prompt', 'schedule']
 		),

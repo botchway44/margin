@@ -2,10 +2,12 @@
 
     ~/.llama-ui-lab/schedule/tasks.json   (0600)
 
-A task has a status: todo -> doing -> review -> done.
-  todo / doing   the assistant's to do
-  review         the assistant finished (or needs a decision) and the PERSON has to look: `note` says what to check
+A task has a status: todo -> doing -> review -> done, or `input` when the assistant is stuck.
+  todo / doing   the assistant's to do (doing with a `job`: it is scheduled to run on its own)
+  review         the assistant finished and the PERSON has to look: `note` says what to check
+  input          the assistant could not finish and needs the PERSON's answer: `note` is the question
   done           closed
+Tasks come from chats: the assistant files what needs doing as it talks with the person (there is no form for it).
 Rules the code keeps, because the assistant writes here and a stranger's page may have steered it:
   * only the person can close a task that is in review, send it back, or delete it (the assistant can ask for review);
   * text is plain and short; at most MAX_TASKS tasks; the history of what was said is kept (the last MAX_LOG entries).
@@ -26,7 +28,7 @@ from pathlib import Path
 
 from .updates import clean
 
-STATUSES = ("todo", "doing", "review", "done")
+STATUSES = ("todo", "doing", "review", "input", "done")
 MAX_TASKS = 100
 MAX_LOG = 20
 TASK_ID = re.compile(r"^t-[0-9a-f]{8}$")
@@ -120,6 +122,8 @@ class TaskBook:
                 self._log(task, who, clean(comment, 500))
             if task["status"] == "review" and not task["note"] and was != "review":
                 raise TaskError("a task for review needs a note saying what the person should check")
+            if task["status"] == "input" and was != "input" and (note is None or not task["note"]):
+                raise TaskError("a task that needs the person's input needs a note with the question to answer")
             return self._save(task)
 
     def link_job(self, task_id: str, job_id: str) -> dict:
@@ -153,6 +157,6 @@ class TaskBook:
     def delete(self, task_id: str, who: str) -> None:
         with self._lock:
             task = self.get(task_id)
-            if who == "assistant" and task["status"] in ("review", "done"):
+            if who == "assistant" and task["status"] in ("review", "input", "done"):
                 raise TaskError("only the person can delete a task that is in review or done")
             self._write([t for t in self._read() if t["id"] != task_id])

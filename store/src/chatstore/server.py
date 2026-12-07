@@ -382,6 +382,8 @@ def make_server(
                     task = tasks.update(task_id, who, body.get("title"), body.get("details"), body.get("status"), body.get("note"), body.get("comment"))
                     if who == "assistant" and task["status"] == "review" and before != "review" and scheduler.updates is not None:
                         scheduler.updates.add("task", "Tasks", f"Ready for your review: {task['title']}", task["note"], "report")
+                    if who == "assistant" and task["status"] == "input" and before != "input" and scheduler.updates is not None:
+                        scheduler.updates.add("task", "Tasks", f"Needs your input: {task['title']}", task["note"], "alert")
                     return self._send(200, {"task": task})
                 if action == "delete":
                     tasks.delete(task_id, who)
@@ -434,7 +436,20 @@ def make_server(
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
                 if action == "create":
-                    return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"))})
+                    task_id = body.get("task")
+                    if task_id is None:
+                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"))})
+                    # a task scheduled to be done later: one run (its report comes back as the task's review note)
+                    if scheduler.tasks is None:
+                        raise JobError("tasks are not enabled")
+                    if not str(body.get("schedule", "")).strip().lower().startswith(("in ", "at ")):
+                        raise JobError('a task runs once: give its time as "in 2h" or "at 2026-12-08 09:00"')
+                    task = scheduler.tasks.get(str(task_id))
+                    if task["status"] not in ("todo", "doing") or task.get("job"):
+                        raise JobError("only a task that is to do (and not already scheduled) can be scheduled")
+                    job = scheduler.create(body.get("name") or task["title"], body.get("prompt"), body.get("schedule"), "never", task=task["id"])
+                    scheduler.tasks.link_job(task["id"], job["id"])
+                    return self._send(200, {"job": job})
                 if action == "approver":
                     return self._send(200, {"public": scheduler.approver.register(body.get("public"), body.get("signature"))})
                 job_id = str(body["id"])
@@ -450,7 +465,7 @@ def make_server(
                     scheduler.delete(job_id)
                     return self._send(200, {"ok": True})
                 return self._send(404, {"error": f"unknown action: {action}"})
-            except (JobError, ApprovalError) as error:
+            except (JobError, ApprovalError, TaskError) as error:
                 self._send(400, {"error": str(error)})
             except (ValueError, KeyError, TypeError, OverflowError, OSError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})

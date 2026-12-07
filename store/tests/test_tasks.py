@@ -171,3 +171,35 @@ def test_the_http_api_end_to_end_including_run_and_cancel(tmp_path):
         assert refused.value.code == 415
     finally:
         server.shutdown()
+
+
+def test_a_stuck_task_asks_the_person_and_only_they_can_take_it_off_their_list(book):
+    task = book.create("Book the flight", who="assistant")
+    with pytest.raises(TaskError, match="question"):
+        book.update(task["id"], "assistant", status="input")  # stuck, but no question asked
+    asked = book.update(task["id"], "assistant", status="input", note="Window or aisle?")
+    assert asked["status"] == "input" and asked["note"] == "Window or aisle?"
+    with pytest.raises(TaskError):
+        book.delete(task["id"], "assistant")  # it waits for the person
+    answered = book.update(task["id"], "person", status="todo", comment="aisle")
+    assert answered["status"] == "todo" and answered["log"][-1] == {**answered["log"][-1], "who": "person", "text": "aisle"}
+
+
+def test_over_http_input_tells_the_person_and_a_task_can_be_scheduled_once(tmp_path):
+    sched, send, server = serve(tmp_path)
+    try:
+        t = send("/api/tasks/create", {"title": "Reply to the recruiter", "source": "email from a recruiter at Acme"})[1]["task"]
+        assert t["source"] == "email from a recruiter at Acme"
+        send("/api/tasks/update", {"id": t["id"], "status": "input", "note": "Which day suits you for the call?"})
+        assert [u["title"] for u in sched.updates.list()["items"]] == ["Needs your input: Reply to the recruiter"]
+        later = send("/api/tasks/create", {"title": "Summarise the news"})[1]["task"]
+        # a task runs once: a repeating schedule is refused
+        assert send("/api/schedule/create", {"prompt": "summarise", "schedule": "every 1h", "task": later["id"]})[0] == 400
+        made = send("/api/schedule/create", {"prompt": "summarise the news", "schedule": "in 2h", "task": later["id"]})[1]["job"]
+        assert made["task"] == later["id"] and made["approved"] is False and made["name"] == "Summarise the news"
+        now = next(x for x in send("/api/tasks")[1]["tasks"] if x["id"] == later["id"])
+        assert now["status"] == "doing" and now["job"] == made["id"]
+        assert send("/api/schedule/create", {"prompt": "again", "schedule": "in 3h", "task": later["id"]})[0] == 400  # not twice
+        assert send("/api/schedule/create", {"prompt": "x", "schedule": "in 3h", "task": "t-00000000"})[0] == 400  # no such task
+    finally:
+        server.shutdown()
