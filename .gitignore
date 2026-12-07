@@ -12,3 +12,18 @@ desktop/node_modules
 client_secret*.json
 *.apps.googleusercontent.com.json
 server.env
+
+# never commit: environment files, keys, local data and build output
+.env
+.env.*
+*.pem
+*.key
+*.jsonl
+.DS_Store
+desktop/build/
+desktop/dist/
+desktop/out/
+*.sqlite
+chats/
+episodes/
+notebooks/

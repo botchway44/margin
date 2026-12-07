@@ -94,8 +94,8 @@ def transfer(source: str, target: str, mode: str, files: list[str] | None = None
 
 
 def find_folders(text: str, home: Path | None = None) -> list[str]:
-    """Folders a short name could mean. A full path (/..., ~/...) means itself; a name like `Github/CS329Z` or
-    `CS329Z` is looked for under the home folder, up to three levels down. Several answers are returned as they are:
+    """Folders a short name could mean. A full path (/..., ~/...) means itself; a name like `Github/my-project` or
+    `my-project` is looked for under the home folder, up to three levels down. Several answers are returned as they are:
     the caller asks the user, it does not pick."""
     home = (home or Path.home()).resolve()
     text = text.strip().rstrip("/")

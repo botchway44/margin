@@ -45,6 +45,13 @@ class SignedInBrowser:
         if not isinstance(token, str) or len(token) < 16:
             raise BridgeError("the token must be a random text of at least 16 characters")
         with self._lock:
+            # A new app may take over the pairing only when no app is connected right now (it has not asked for work for
+            # a few seconds): otherwise any program on this Mac could say hello and steal the signed-in browser's requests.
+            # The connected app itself may say hello again with its own token.
+            known = self._token
+            taken = known is not None and not hmac.compare_digest(known.encode(), token.encode())
+            if taken and (self._polling > 0 or self.clock() - self._last_poll <= CONNECTED_SECONDS):
+                raise BridgeError("another Margin app is already connected: quit it first, or wait a few seconds")
             self._token = token
             self._last_poll = self.clock()
             stale, self._queue = self._queue, queue.Queue()

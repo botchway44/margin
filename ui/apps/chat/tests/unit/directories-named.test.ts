@@ -6,32 +6,32 @@ const entry = (path: string) => ({ path }) as Parameters<typeof directoriesNamed
 describe('directoriesNamed', () => {
 	const base = '/Users/me';
 
-	it('returns EVERY folder with that name, not the first: two folders called CS329Z are two answers', () => {
+	it('returns EVERY folder with that name, not the first: two folders called my-project are two answers', () => {
 		const found = directoriesNamed(
 			base,
-			[entry('Documents/School/CS329Z'), entry('Documents/Github/CS329Z')],
-			'CS329Z'
+			[entry('Documents/School/my-project'), entry('Documents/Github/my-project')],
+			'my-project'
 		);
 
-		expect(found).toEqual(['/Users/me/Documents/School/CS329Z', '/Users/me/Documents/Github/CS329Z']);
+		expect(found).toEqual(['/Users/me/Documents/School/my-project', '/Users/me/Documents/Github/my-project']);
 	});
 
 	it('matches the whole last name only, ignoring case, and lists a path once', () => {
 		const found = directoriesNamed(
 			base,
 			[
-				entry('Documents/Github/cs329z'),
-				entry('Documents/Github/cs329z'),
-				entry('Documents/Github/CS329Z-old'),
-				entry('Documents/CS329Z/notes')
+				entry('Documents/Github/my-project'),
+				entry('Documents/Github/my-project'),
+				entry('Documents/Github/my-project-old'),
+				entry('Documents/my-project/notes')
 			],
-			'CS329Z'
+			'my-project'
 		);
 
-		expect(found).toEqual(['/Users/me/Documents/Github/cs329z']);
+		expect(found).toEqual(['/Users/me/Documents/Github/my-project']);
 	});
 
 	it('is empty when nothing matches', () => {
-		expect(directoriesNamed(base, [entry('Documents/x')], 'CS329Z')).toEqual([]);
+		expect(directoriesNamed(base, [entry('Documents/x')], 'my-project')).toEqual([]);
 	});
 });

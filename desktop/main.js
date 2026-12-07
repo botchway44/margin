@@ -311,11 +311,13 @@ async function pickFolder() {
 	return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
 }
 
-ipcMain.handle('desktop:open-folder', () => chooseFolder());
-ipcMain.handle('desktop:pick-folder', () => pickFolder());
-ipcMain.handle('desktop:workspace', () => workspace);
 
 const fromChat = (event) => win && !win.isDestroyed() && event.sender === win.webContents;
+
+// the folder handlers answer the chat window only, like every other handler here
+ipcMain.handle('desktop:open-folder', (event) => (fromChat(event) ? chooseFolder() : null));
+ipcMain.handle('desktop:pick-folder', (event) => (fromChat(event) ? pickFolder() : null));
+ipcMain.handle('desktop:workspace', (event) => (fromChat(event) ? workspace : null));
 const fromBar = (event) => agentBrowser.isBar(event.sender);
 
 ipcMain.handle('desktop:computer', (event, action, args) => (fromChat(event) && computerControl ? computerControl.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));

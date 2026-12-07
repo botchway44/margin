@@ -84,12 +84,12 @@ def test_all_does_not_recurse_into_a_new_folder_that_sits_inside_the_old_one(tmp
 
 
 def test_find_a_folder_from_a_short_name_and_do_not_guess_between_several(tmp_path: Path):
-    for p in ("Documents/Github/CS329Z", "Documents/School/CS329Z", "Documents/Github/other"):
+    for p in ("Documents/Github/my-project", "Documents/School/my-project", "Documents/Github/other"):
         (tmp_path / p).mkdir(parents=True)
     got = lambda t: sorted(Path(x).relative_to(tmp_path.resolve()).as_posix() for x in find_folders(t, tmp_path))
-    assert got("Github/CS329Z") == ["Documents/Github/CS329Z"]  # unique: the School one does not match
-    assert got("documents/github/cs329z") == ["Documents/Github/CS329Z"]  # case does not matter
-    assert got("CS329Z") == ["Documents/Github/CS329Z", "Documents/School/CS329Z"]  # two: the caller asks
+    assert got("Github/my-project") == ["Documents/Github/my-project"]  # unique: the School one does not match
+    assert got("documents/github/my-project") == ["Documents/Github/my-project"]  # case does not matter
+    assert got("my-project") == ["Documents/Github/my-project", "Documents/School/my-project"]  # two: the caller asks
     assert got("nothing") == [] and got("") == [] and got("../x") == []
-    assert find_folders(str(tmp_path / "Documents/Github/CS329Z"), tmp_path) == [str((tmp_path / "Documents/Github/CS329Z").resolve())]
+    assert find_folders(str(tmp_path / "Documents/Github/my-project"), tmp_path) == [str((tmp_path / "Documents/Github/my-project").resolve())]
     assert find_folders("/no/such/place", tmp_path) == []

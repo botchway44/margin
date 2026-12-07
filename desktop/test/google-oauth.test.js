@@ -317,3 +317,14 @@ test('connecting twice with different Google accounts gives two accounts (the se
 	assert.equal(second.account.email, 'bob@y.com');
 	assert.deepEqual(store.map((a) => a.email), ['ann@x.com', 'bob@y.com']);
 });
+
+test('a bare request to the loopback port (no state, code or error) is ignored and does not spend the one chance', async () => {
+	const server = await startLoopback({ state: 'good-state' });
+
+	assert.equal((await fetch(server.redirectUri)).status, 404); // another program poking the port
+	const pending = fetch(`${server.redirectUri}?code=real&state=good-state`);
+
+	assert.equal(await server.done, 'real'); // the real redirect still works afterwards
+	server.answer({ ok: true });
+	assert.equal((await pending).status, 200);
+});

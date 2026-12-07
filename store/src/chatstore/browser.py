@@ -99,6 +99,15 @@ class HeadlessBrowser:
             return True
         return False
 
+    def stop(self) -> None:
+        """Stop (not remove) the browser container now: the store is quitting, nothing may be left running."""
+        try:
+            if self.sandbox.docker_up() and self.sandbox._state(self.name) == "running":
+                self.sandbox._docker("stop", "-t", "3", self.name, check=False)
+        except Exception:  # noqa: BLE001  quitting must not fail on a docker hiccup
+            pass
+        self.last_used = 0.0
+
     def reset(self) -> None:
         if self.sandbox.docker_up():
             self.sandbox._docker("rm", "-f", self.name, check=False)
