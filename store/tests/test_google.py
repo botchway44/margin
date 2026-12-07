@@ -58,7 +58,8 @@ def fake():
 
 
 def build(fake: FakeGoogle, clock: Clock | None = None, keychain: MemoryKeychain | None = None) -> GoogleAccounts:
-    endpoints = Endpoints(token=f"{fake.base}/token", revoke=f"{fake.base}/revoke", gmail=f"{fake.base}/gmail/v1", calendar=f"{fake.base}/calendar/v3")
+    endpoints = Endpoints(token=f"{fake.base}/token", revoke=f"{fake.base}/revoke", gmail=f"{fake.base}/gmail/v1", calendar=f"{fake.base}/calendar/v3",
+                          drive=f"{fake.base}/drive/v3", people=f"{fake.base}/v1", tasks=f"{fake.base}/tasks/v1")
     return with_client(GoogleAccounts(keychain or MemoryKeychain(), endpoints, clock or Clock(), test_hosts={fake.host}))
 
 
@@ -198,7 +199,7 @@ def test_a_connect_with_nothing_useful_is_refused(fake):
     google = build(fake)
     with pytest.raises(GoogleError):
         google.connect("not-an-email", "refresh-token-1", BOTH, CLIENT)
-    with pytest.raises(GoogleError, match="no Gmail or Calendar"):
+    with pytest.raises(GoogleError, match="no Gmail, Calendar, Drive"):
         google.connect("a@x.com", "refresh-token-1", ["openid", "email"], CLIENT)
     with pytest.raises(GoogleError, match="refresh token"):
         google.connect("a@x.com", "", BOTH, CLIENT)
@@ -276,9 +277,9 @@ def test_scopes_that_were_not_granted_are_refused(fake):
     google = build(fake)
     connect(google, fake, "cal@x.com", ["calendar"])
     connect(google, fake, "mail@x.com", ["gmail"])
-    with pytest.raises(GoogleError, match="not given permission to read Gmail"):
+    with pytest.raises(GoogleError, match="did not allow Gmail"):
         google.gmail_search("cal@x.com", "x")
-    with pytest.raises(GoogleError, match="not given permission to read Calendar"):
+    with pytest.raises(GoogleError, match="did not allow Calendar"):
         google.calendar_list("mail@x.com")
     assert "can read Calendar (read-only)" in google.describe() and "can read Gmail (read-only)" in google.describe()
 
@@ -336,7 +337,7 @@ def test_a_run_cannot_use_a_scope_the_account_was_not_given(fake):
     connect(google, fake, "a@x.com", ["calendar"])
     model = FakeModel(script(call("gmail_search", {"account": "a@x.com", "query": "x"})))
     result = AgentRunner(model.url, None, None, google=google)({"id": "j-00000003", "name": "n", "prompt": "p", "googleAccounts": ["a@x.com"]}, lambda: False)
-    assert result.steps[0]["ok"] is False and "not given permission to read Gmail" in result.steps[0]["result"]
+    assert result.steps[0]["ok"] is False and "did not allow Gmail" in result.steps[0]["result"]
 
 
 def test_a_run_whose_account_needs_reconnecting_hands_over_a_question(fake):

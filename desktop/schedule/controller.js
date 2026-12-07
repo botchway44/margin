@@ -17,6 +17,17 @@ const KEY_FILE = 'schedule-approver.key';
  *  uses the signed-in browser a fourth part is added, and a part for its Google accounts (the sorted, lowercased emails) (only then, so older jobs keep their fingerprint). Shared test vectors:
  *  store/tests/fingerprint-vectors.json (both sides are tested against them).
  *  Computed HERE from the text the dialog shows, so the app never signs a fingerprint the store merely claims. */
+const SERVICE_WORDS = [['gmail', 'mail'], ['calendar', 'calendar'], ['drive', 'files'], ['contacts', 'contacts'], ['tasks', 'tasks']];
+
+/** "mail, calendar, files" for the services the listed accounts actually granted (all five when the store cannot say: better to over-state than under-state). */
+function servicesOf(emails, accounts) {
+	const rows = Array.isArray(accounts) ? accounts.filter((a) => emails.includes(a.email)) : [];
+	const granted = new Set(rows.flatMap((a) => (Array.isArray(a.scopes) ? a.scopes : [])));
+	const words = (rows.length ? SERVICE_WORDS.filter(([name]) => granted.has(name)) : SERVICE_WORDS).map(([, word]) => word);
+
+	return words.length ? words.join(', ') : 'nothing yet (reconnect them)';
+}
+
 /** The job's Google accounts in the form that is signed and shown: lowercased, de-duplicated, sorted. */
 function googleAccountsOf(job) {
 	return Array.isArray(job.googleAccounts) ? [...new Set(job.googleAccounts.filter((a) => typeof a === 'string' && a.trim()).map((a) => a.trim().toLowerCase()))].sort() : [];
@@ -124,8 +135,9 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 
 		const signedIn = job.signedIn === true;
 		const google = googleAccountsOf(job);
+		const granted = google.length ? await ask('GET', '/api/google/accounts').then((data) => data.accounts, () => null) : null;
 		const detail = [
-			...(google.length ? [`Can read mail and calendar of: ${google.join(', ')} (read-only)`, ''] : []),
+			...(google.length ? [`Can read (read-only): ${servicesOf(google, granted)} of: ${google.join(', ')}`, ''] : []),
 			...(signedIn ? ['Uses your signed-in browser: it can act as you on sites you are logged in to.', ''] : []),
 			`Name: ${job.name}`,
 			`Schedule: ${job.schedule}`,

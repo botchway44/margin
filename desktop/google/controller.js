@@ -1,6 +1,6 @@
 'use strict';
 // The desktop side of "Connect Google" (the page reaches it through window.desktop.google, see preload.js and main.js).
-// Actions: connect { scopes: ['gmail', 'calendar'], loginHint? }, status, pending (the waiting sign-in's address), open { url } (only that address) and cancel. It only asks the store (which keeps the Google client
+// Actions: connect { scopes: ['gmail', 'calendar', 'drive', 'contacts', 'tasks'], loginHint? }, status, pending (the waiting sign-in's address), open { url } (only that address) and cancel. It only asks the store (which keeps the Google client
 // and every token); the pairing token it sends is the signed-in bridge's (schedule/bridge.js), so the store knows the request
 // comes from this app and not from a web page.
 const { connectGoogle } = require('./oauth.js');

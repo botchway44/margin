@@ -36,9 +36,10 @@ test('the consent URL has every required parameter and only the ticked scopes', 
 		scope: 'openid email https://www.googleapis.com/auth/gmail.readonly'
 	});
 	assert.equal(new URL(buildAuthUrl({ clientId: CLIENT, redirectUri: 'http://127.0.0.1:1/', scopes: ['calendar', 'gmail'], state: 's', challenge: 'c' })).searchParams.has('login_hint'), false);
+	assert.deepEqual(scopeList(['gmail', 'calendar', 'drive', 'contacts', 'tasks', 'evil']), ['openid', 'email', ...['gmail', 'calendar', 'drive', 'contacts', 'tasks'].map((n) => `https://www.googleapis.com/auth/${n}.readonly`)]);
 	assert.deepEqual(scopeList(['calendar']), ['openid', 'email', 'https://www.googleapis.com/auth/calendar.readonly']);
 	assert.throws(() => scopeList([]), /at least one permission/);
-	assert.throws(() => scopeList(['drive', 'https://www.googleapis.com/auth/gmail.send']), /at least one permission/); // nothing outside the two read-only scopes
+	assert.throws(() => scopeList(['drive.file', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/drive']), /at least one permission/); // nothing outside the five read-only scopes
 });
 
 test('the loopback server answers one request with the right state, then closes', async () => {
@@ -126,6 +127,24 @@ test('the controller needs the uploaded client, asks the store with the pairing 
 	assert.equal((await controller.run('bogus')).ok, false);
 });
 
+test('the controller sends all five read-only scopes to the consent page when all are ticked', async () => {
+	let scope = '';
+	const fetchImpl = async (url) => {
+		if (String(url).endsWith('/api/google/client')) return Response.json({ configured: true, projectId: 'p', clientIdTail: 'x', clientId: CLIENT });
+		if (String(url).endsWith('/api/google/exchange')) return Response.json({ account: { email: 'a@x.com', scopes: [] } });
+
+		return Response.json({ error: 'no' }, { status: 404 });
+	};
+	const controller = createGoogleController({
+		storeUrl: 'http://store.test', token: () => 'tok', fetchImpl,
+		openUrl: async (url) => { const q = Object.fromEntries(new URL(url).searchParams); scope = q.scope; setTimeout(() => void fetch(`${q.redirect_uri}?code=c1&state=${q.state}`), 10); }
+	});
+
+	assert.equal((await controller.run('connect', { scopes: ['gmail', 'calendar', 'drive', 'contacts', 'tasks'] })).ok, true);
+	assert.deepEqual(scope.split(' '), ['openid', 'email', ...['gmail', 'calendar', 'drive', 'contacts', 'tasks'].map((n) => `https://www.googleapis.com/auth/${n}.readonly`)]);
+	assert.ok(!scope.includes('auth/drive ') && !scope.endsWith('auth/drive') && !/\.send|\.modify|\.file/.test(scope)); // nothing that writes
+});
+
 test('fingerprintOf: google accounts are sorted and lowercased, an empty list changes nothing', () => {
 	const vectors = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/fingerprint-vectors.json'), 'utf8'));
 	const base = vectors[0].job;
@@ -144,6 +163,7 @@ test('the approval dialog says near the top which accounts a job can read, and n
 	const posted = [];
 	const fetchImpl = async (url, init) => {
 		if (String(url).endsWith('/api/schedule/approver')) return Response.json({ public: init.method === 'POST' ? null : null });
+		if (String(url).endsWith('/api/google/accounts')) return Response.json({ accounts: [{ email: 'a@x.com', scopes: ['gmail', 'tasks'] }, { email: 'b@y.com', scopes: ['gmail', 'drive'] }, { email: 'c@z.com', scopes: ['contacts', 'calendar'] }] });
 		if (String(url).endsWith('/api/schedule') ) return Response.json({ jobs: [job] });
 		posted.push(JSON.parse(init.body));
 
@@ -157,11 +177,11 @@ test('the approval dialog says near the top which accounts a job can read, and n
 		const result = await controller.approve(job.id);
 
 		assert.equal(result.ok, true);
-		assert.ok(shown.detail.startsWith('Can read mail and calendar of: a@x.com, b@y.com (read-only)'));
+		assert.ok(shown.detail.startsWith('Can read (read-only): mail, files, tasks of: a@x.com, b@y.com')); // only what these two granted: no calendar, no contacts
 		assert.equal(posted[0].fingerprint, fingerprintOf(job)); // signed over what was shown, google part included
 		job.googleAccounts = [];
 		await controller.approve(job.id);
-		assert.ok(!shown.detail.includes('Can read mail'));
+		assert.ok(!shown.detail.includes('Can read'));
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}

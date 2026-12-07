@@ -27,6 +27,9 @@ class FakeGoogle:
         self.minted = 0
         self.mail: dict[str, list[dict]] = {}  # email -> gmail API message resources
         self.events: dict[str, list[dict]] = {}
+        self.drive: dict[str, dict[str, dict]] = {}  # email -> file id -> {"meta": Drive file resource, "content": bytes (export or media)}
+        self.contacts: dict[str, list[dict]] = {}  # email -> People API person resources
+        self.task_lists: dict[str, list[dict]] = {}  # email -> [{"id", "title", "tasks": [Tasks API task resources]}]
         self.requests: list[dict] = []
         self.codes: dict[str, dict] = {}
         self.refresh_delay: dict[str, float] = {}  # email -> seconds the token endpoint waits before answering a refresh
@@ -41,6 +44,13 @@ class FakeGoogle:
                 data = json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _raw(self, status: int, data: bytes, content_type: str = "text/plain") -> None:
+                self.send_response(status)
+                self.send_header("content-type", content_type)
                 self.send_header("content-length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -80,6 +90,29 @@ class FakeGoogle:
                     return self._json(200, message)
                 if url.path == "/calendar/v3/calendars/primary/events":
                     return self._json(200, {"items": outer.events.get(email, [])})
+                if url.path == "/drive/v3/files":
+                    return self._json(200, {"files": [f["meta"] for f in outer.drive.get(email, {}).values()][: int(query.get("pageSize", "10"))]})
+                if len(parts) >= 5 and parts[:4] == ["", "drive", "v3", "files"]:
+                    entry = outer.drive.get(email, {}).get(parts[4])
+                    if entry is None:
+                        return self._json(404, {"error": {"message": "not found"}})
+                    if len(parts) == 6 and parts[5] == "export":
+                        return self._raw(200, entry["content"])
+                    if query.get("alt") == "media":
+                        return self._raw(200, entry["content"])
+                    return self._json(200, entry["meta"])
+                if url.path == "/v1/people:searchContacts":
+                    wanted = query.get("query", "").lower()
+                    found = [p for p in outer.contacts.get(email, []) if wanted in json.dumps(p).lower()][: int(query.get("pageSize", "10"))]
+                    return self._json(200, {"results": [{"person": p} for p in found]})
+                if url.path == "/tasks/v1/users/@me/lists":
+                    return self._json(200, {"items": [{"id": t["id"], "title": t["title"]} for t in outer.task_lists.get(email, [])]})
+                if len(parts) == 6 and parts[:4] == ["", "tasks", "v1", "lists"] and parts[5] == "tasks":
+                    task_list = next((t for t in outer.task_lists.get(email, []) if t["id"] == parts[4]), None)
+                    if task_list is None:
+                        return self._json(404, {"error": {"message": "not found"}})
+                    items = [t for t in task_list["tasks"] if query.get("showCompleted") == "true" or t.get("status") != "completed"]
+                    return self._json(200, {"items": items[: int(query.get("maxResults", "20"))]})
                 self._json(404, {"error": {"message": "no such endpoint"}})
 
             def do_POST(self) -> None:
