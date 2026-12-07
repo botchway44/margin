@@ -107,8 +107,9 @@ try {
 	await page.getByTestId('update-open').nth(2).click();
 	await page.waitForURL(/#\/chat\//, { timeout: 20000 });
 	check('4: the row opened the chat of its run (instructions, "Ran on schedule", the older answer), not the newer run', await wait(async () => { const t = await page.locator('body').innerText(); return t.includes('Read my unread mail') && t.includes('Ran on schedule') && t.includes('Nothing needs a reply.') && !t.includes('the landlord and the bank'); }));
-	await page.getByTestId('runs-rail').waitFor({ timeout: 10000 });
-	check('4b: the Runs rail is there and the click marked the update read in the store', (await page.getByTestId('runs-rail-run').count()) === 2 && (await updates()).unread === 0);
+	await page.getByTestId('side-panel-toggle').click();
+	await page.getByTestId('runs-tab').waitFor({ timeout: 10000 });
+	check('4b: the Runs tab of the side panel is there and the click marked the update read in the store', (await page.getByTestId('runs-tab-run').count()) === 2 && (await updates()).unread === 0);
 
 	// an old update without a run id opens the job's latest run
 	await page.evaluate(() => { location.hash = '#/updates'; location.reload(); });

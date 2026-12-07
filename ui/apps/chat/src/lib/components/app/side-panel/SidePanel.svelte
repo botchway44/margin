@@ -1,16 +1,18 @@
 <script lang="ts">
-	/** The panel on the right: Files, Browser and Tasks tabs; drag its left edge to make it wider or narrower. */
+	/** The panel on the right: Files, Browser, Tasks and Logs tabs, plus Runs on a scheduled run's own chat; drag its left edge to make it wider or narrower. */
 	import BrowserPeek from './BrowserPeek.svelte';
 	import FileViewer from './FileViewer.svelte';
 	import LiveBrowser from './LiveBrowser.svelte';
 	import LogsView from './LogsView.svelte';
 	import PanelResizeHandle from './PanelResizeHandle.svelte';
+	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { type ArtifactRow, type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
 	import { SIDE_PANEL_MIN, sidePanel, type SidePanelTab } from '#lib/stores/side-panel.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
+	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 	import CheckSquareOffsetIcon from 'phosphor-svelte/lib/CheckSquareOffsetIcon';
 	import FileCodeIcon from 'phosphor-svelte/lib/FileCodeIcon';
 	import FileIcon from 'phosphor-svelte/lib/FileIcon';
@@ -37,6 +39,8 @@
 		{ icon: ListChecksIcon, id: 'tasks', label: 'Tasks' },
 		{ icon: ScrollIcon, id: 'logs', label: 'Logs' }
 	];
+	const RUNS_TAB: (typeof TABS)[number] = { icon: ClockIcon, id: 'runs', label: 'Runs' };
+	const tabs = $derived(sidePanel.runRef ? [RUNS_TAB, ...TABS] : TABS);
 	const icons = { code: FileCodeIcon, data: TableIcon, document: FileTextIcon, image: ImageIcon, other: FileIcon, web: GlobeIcon };
 
 	$effect(() => {
@@ -60,14 +64,14 @@
 </script>
 
 {#if sidePanel.isOpen}
-	<aside style:width="{sidePanel.clamp(sidePanel.width)}px" class="sticky top-(--titlebar-h) flex h-(--app-h) shrink-0 border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
+	<aside style:width="{sidePanel.clamp(sidePanel.width)}px" class="sticky top-(--titlebar-h) flex h-(--app-h) shrink-0 pt-[max(0px,calc(2.75rem-var(--titlebar-h)))] border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
 		<PanelResizeHandle bind:this={handle} label="Resize the side panel" max={sidePanel.maxWidth()} min={SIDE_PANEL_MIN} onresize={(w) => sidePanel.resize(w)} onsave={() => sidePanel.saveWidth()} testid="side-panel-handle" width={sidePanel.width} />
 
 		<div class="flex min-w-0 flex-1 flex-col">
 			<div class="flex items-center gap-1 border-b border-border px-2 py-1.5">
-				{#each TABS as t (t.id)}
+				{#each tabs as t (t.id)}
 					{@const Icon = t.icon}
-					<button aria-selected={sidePanel.tab === t.id} class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-body-sm {sidePanel.tab === t.id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={() => sidePanel.show(t.id, t.id === 'files' ? null : sidePanel.file)} role="tab" type="button">
+					<button aria-selected={sidePanel.tab === t.id} data-testid="side-tab-{t.id}" class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-body-sm {sidePanel.tab === t.id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={() => sidePanel.show(t.id, t.id === 'files' ? null : sidePanel.file)} role="tab" type="button">
 						<Icon size={16} />{t.label}
 					</button>
 				{/each}
@@ -109,6 +113,8 @@
 					{:else}
 						<BrowserPeek />
 					{/if}
+				{:else if sidePanel.tab === 'runs' && sidePanel.runRef}
+					<RunsTab runRef={sidePanel.runRef} />
 				{:else if sidePanel.tab === 'logs'}
 					<LogsView />
 				{:else}

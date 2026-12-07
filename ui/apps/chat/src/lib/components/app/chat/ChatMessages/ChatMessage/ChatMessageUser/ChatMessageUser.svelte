@@ -6,11 +6,13 @@
 		ChatMessageStatistics,
 		ChatMessageUserBubble
 	} from '#lib/components/app/chat/index.ts';
-	import { SETTINGS_KEYS } from '#lib/constants/index.ts';
+	import { ROUTES, SETTINGS_KEYS } from '#lib/constants/index.ts';
 	import { getChatMessageEditContext } from '#lib/contexts/index.ts';
 	import { ChatMessageStatisticsMode, MessageRole } from '#lib/enums/index.ts';
 	import { useProcessingState } from '#lib/hooks/use-processing-state.svelte.ts';
-	import { chatStore, conversationsStore, settingsStore } from '#lib/stores/index.ts';
+	import { chatStore, conversationsStore, deviceStore, settingsStore } from '#lib/stores/index.ts';
+	import { goto } from '#lib/utils/navigation.ts';
+	import { resolve } from '$app/paths';
 	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 
 	interface Props {
@@ -92,6 +94,12 @@
 				<ClockIcon size={12} />
 
 				Ran on schedule
+
+				{#if deviceStore.isMobile && conversationsStore.activeConversation?.scheduledRun}
+					{@const jobId = conversationsStore.activeConversation.scheduledRun.job}
+
+					<a class="inline-flex min-h-11 items-center underline underline-offset-2" data-testid="runs-link" href="{resolve(ROUTES.SCHEDULED)}/{jobId}" onclick={(event) => { event.preventDefault(); goto(`${resolve(ROUTES.SCHEDULED)}/${jobId}`); }}>See all runs</a>
+				{/if}
 			</span>
 		{/if}
 

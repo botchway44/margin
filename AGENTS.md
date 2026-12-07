@@ -38,6 +38,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - **No `localStorage`.** Settings live in the store (`prefs`).
 - A failed action shows a visible reason and a way forward. Never a silent bounce or a bare error code.
 - Plain words in the UI. No jargon ("bad request: 'id'" is never acceptable to show a person).
+- **One right panel, one toggle.** Extra right-hand content is a tab of the side panel, never a second fixed panel with its own key. Page-specific tabs (Runs) appear only while that page is shown, decided from the route and the chat that route shows, never from `activeConversation` alone (it stays set after you leave). The bell and panel toggle are pinned to the far right of the title strip whatever the panel does. (2026-12-07: "we need consistency".)
 - No stubs: do not show a button, tab or route that does not work yet.
 - **Back must always work.** Every navigation pushes a history entry; replace only a redirect away from a page that cannot show (a missing chat), or Back lands on it and bounces forward. A page that waits on the store gives up after 15s into an error with Retry and a way back (never a skeleton for ever). (2026-12-07: "most times i cant go back", "its mostly stuck".)
 

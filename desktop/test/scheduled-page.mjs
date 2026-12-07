@@ -102,12 +102,14 @@ try {
 	await page.getByTestId('history-run').first().click();
 	await page.waitForURL(/#\/chat\//, { timeout: 20000 });
 	check('3: the run opened as a chat with the instructions, the label and the answer', await wait(async () => { const t = await page.locator('body').innerText(); return t.includes('Read my unread mail') && t.includes('Ran on schedule') && t.includes('Two mails need a reply'); }));
-	await page.getByTestId('runs-rail').waitFor({ timeout: 10000 });
-	check('3b: the Runs rail lists both runs, the open one marked, and shows Gmail as used', (await page.getByTestId('runs-rail-run').count()) === 2 && (await page.locator('[data-testid=runs-rail-run][data-current=true]').count()) === 1 && (await page.getByTestId('runs-rail-connectors').innerText()).includes('Gmail'));
-	check('3c: the chat is not in Recents', (await page.getByTestId('runs-rail').count()) === 1 && !(await page.locator('aside').first().innerText()).includes('Read my unread mail'));
+	await page.getByTestId('side-panel-toggle').click();
+	await page.getByTestId('runs-tab').waitFor({ timeout: 10000 });
+	await page.locator('[data-connector]').first().waitFor({ timeout: 10000 }).catch(() => {});
+	check('3b: the Runs tab lists both runs, the open one marked, and shows Google as used', (await page.getByTestId('runs-tab-run').count()) === 2 && (await page.locator('[data-testid=runs-tab-run][data-current=true]').count()) === 1 && (await page.getByTestId('runs-tab-connectors').innerText()).includes('Google'));
+	check('3c: the chat is not in Recents', (await page.getByTestId('runs-tab').count()) === 1 && !(await page.locator('aside').first().innerText()).includes('Read my unread mail'));
 	check('3d: no horizontal overflow on the run chat at 1440', await noOverflow());
 	await size(390, 800);
-	check('3e: at 390 nothing overflows with the rail beside the chat folded or open', await noOverflow());
+	check('3e: at 390 nothing overflows on the run chat', await noOverflow());
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);

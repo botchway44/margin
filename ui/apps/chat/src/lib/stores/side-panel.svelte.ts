@@ -4,9 +4,11 @@
  * kept with the other settings.
  */
 import { appStorage } from '#lib/services/app-storage.ts';
+import type { ScheduledRunRef } from '#lib/types/database.d.ts';
 import { clampPanelWidth } from '#lib/utils/panel-width.ts';
 
-export type SidePanelTab = 'files' | 'browser' | 'tasks' | 'logs';
+/** 'runs' is not a normal tab: it exists only while a scheduled run's own chat is on screen. */
+export type SidePanelTab = 'files' | 'browser' | 'tasks' | 'logs' | 'runs';
 
 const OPEN_KEY = 'LlamaUi.sidePanelOpen';
 const WIDTH_KEY = 'LlamaUi.sidePanelWidth';
@@ -30,6 +32,10 @@ class SidePanelStore {
 	file = $state<string | null>(null);
 	// always closed when the app opens: the chat gets the whole window until you ask for the panel
 	isOpen = $state(false);
+	/** the scheduled run whose chat is on screen, else null: while set, the Runs tab exists */
+	runRef = $state<ScheduledRunRef | null>(null);
+	/** the tab to go back to when the run chat is left */
+	private beforeRuns: SidePanelTab = 'files';
 	tab = $state<SidePanelTab>(storedTab());
 
 	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
@@ -70,7 +76,22 @@ class SidePanelStore {
 
 		this.isOpen = true;
 		appStorage.setItem(OPEN_KEY, '1');
-		appStorage.setItem(TAB_KEY, tab);
+
+		if (tab !== 'runs') appStorage.setItem(TAB_KEY, tab);
+	}
+
+	/** Called with the run the page shows (or null). Entering a run chat selects Runs; leaving it returns to the earlier tab. */
+	setRun(ref: ScheduledRunRef | null) {
+		const had = this.runRef !== null;
+
+		this.runRef = ref;
+
+		if (ref && !had) {
+			this.beforeRuns = this.tab === 'runs' ? 'files' : this.tab;
+			this.tab = 'runs';
+		} else if (!ref && this.tab === 'runs') {
+			this.tab = this.beforeRuns;
+		}
 	}
 
 	toggle() {

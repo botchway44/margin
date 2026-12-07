@@ -1,12 +1,10 @@
-// Row hover padding and the resizable Runs panel, in the REAL Electron app, against a THROWAWAY chat store (:8191) and this worktree's UI build,
+// Row hover padding (Home rows and the side panel's Runs tab rows), in the REAL Electron app, against a THROWAWAY chat store (:8191) and this worktree's UI build,
 // which must have been built with the throwaway store baked in:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8191 npm run build)
 // The live store (:8124), llama-server (:8123) and ~/Library/Application Support/Margin* are never touched: temp profile, temp store folder and
 // prefs file, a fake page server on :8192 that answers /health and serves dist.
-// Checks at 1440 and 390 (the overlap checks also at 1024 and 768):
-//   - hovering a Home job row and a Runs rail row: the fill (the button) has >= 8px between its edge and the first and last child
-//   - dragging the Runs panel handle changes its width, an arrow key changes it too, the width is kept in the store's prefs and survives a reload
-//   - the header chip does not intersect the close button, the top-right keys, or the rail's own edge; the keys do not lie over the rail
-//   - no horizontal overflow
+// Checks:
+//   - hovering a Home job row (1440 and 390) and a Runs tab row (1440): the fill (the button) has >= 8px between its edge and the first and last child
+//   - the job chip stays inside the panel; no horizontal overflow
 import { _electron as electron } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -77,79 +75,22 @@ try {
 		check(`home@${w}: no horizontal overflow`, await noOverflow());
 	}
 
-	// -- Runs rail
-	for (const [w, h] of [[1440, 900], [1024, 800], [768, 900], [390, 800]]) {
+	// -- Runs tab of the side panel (the panel itself is covered by runs-tab.mjs): its rows hover with the same room
+	for (const [w, h] of [[1440, 900]]) {
 		await size(w, h);
 		await go(`#/scheduled/${job.id}`);
 		await page.getByTestId('history-run').first().click();
 		await page.waitForURL(/#\/chat\//, { timeout: 20000 });
-		if (w < 1024) { await page.getByTestId('runs-rail-open').waitFor({ timeout: 10000 }); }
-		const keys = page.getByTestId('top-right-keys');
-		if (w < 1024) {
-			const openKey = await page.getByTestId('runs-rail-open').boundingBox();
-			const kb = await Promise.all((await keys.locator('button').all()).map((b) => b.boundingBox()));
-			check(`rail@${w}: while folded, the "Show runs" key overlaps none of the top-right keys`, kb.every((k) => !hit(openKey, k)));
-			await page.getByTestId('runs-rail-open').click();
-		}
-		const rail = page.getByTestId('runs-rail');
-		await rail.waitFor({ timeout: 10000 });
-		await page.getByTestId('runs-rail-run').first().waitFor();
-		const railBox = await rail.boundingBox();
-		const chip = await page.getByTestId('runs-rail-job').boundingBox();
-		const close = await page.getByTestId('runs-rail-close').boundingBox();
-		const title = await rail.locator('h2').boundingBox();
-		const kb = await Promise.all((await keys.locator('button').all()).map((b) => b.boundingBox()));
-		check(`rail@${w}: the header chip does not touch the close button, the title or the keys`, !hit(chip, close) && !hit(chip, title) && kb.every((k) => !hit(chip, k)));
-		check(`rail@${w}: the top-right keys do not lie over the rail`, kb.every((k) => !hit(k, railBox)));
-		check(`rail@${w}: the chip stays inside the rail (right ${Math.round(chip.x + chip.width)} <= ${Math.round(railBox.x + railBox.width)})`, chip.x + chip.width <= railBox.x + railBox.width + 0.5 && chip.x >= railBox.x);
-		check(`rail@${w}: no horizontal overflow`, await noOverflow());
-		if (w === 1440 || w === 390) {
-			const run = page.getByTestId('runs-rail-run').first();
-			await run.hover();
-			const g = await gaps(run);
-			check(`rail@${w}: hovered Runs row has >= 8px each side (left ${g.left}, right ${g.right}) and is >= 44px tall (${g.height})`, g.left >= 8 && g.right >= 8 && g.height >= 44);
-		}
-		if (w === 1440) {
-			const before = (await rail.boundingBox()).width;
-			const handle = await page.getByTestId('runs-rail-handle').boundingBox();
-			const hx = handle.x + handle.width / 2, hy = handle.y + handle.height / 2;
-			await page.mouse.move(hx, hy);
-			await page.mouse.down();
-			await page.mouse.move(hx - 40, hy, { steps: 4 });
-			await page.mouse.move(hx - 90, hy, { steps: 4 });
-			await page.mouse.up();
-			const dragged = (await rail.boundingBox()).width;
-			check(`rail@${w}: dragging the handle left widens the Runs panel (${Math.round(before)} -> ${Math.round(dragged)})`, dragged > before + 60);
-			const k0 = await page.getByTestId('runs-rail-handle').getAttribute('aria-valuenow');
-			await page.getByTestId('runs-rail-handle').focus();
-			await page.keyboard.press('ArrowRight');
-			const afterKey = (await rail.boundingBox()).width;
-			check(`rail@${w}: ArrowRight on the focused handle narrows it by 24 (${Math.round(dragged)} -> ${Math.round(afterKey)}, valuenow ${k0})`, Math.abs(dragged - afterKey - 24) <= 1);
-			const h1 = await page.getByTestId('runs-rail-handle').boundingBox();
-			await page.mouse.move(h1.x + 6, h1.y + 300);
-			await page.mouse.down();
-			await page.mouse.move(h1.x + 600, h1.y + 300, { steps: 3 });
-			await page.mouse.up();
-			const narrow = (await rail.boundingBox()).width;
-			check(`rail@${w}: dragging far right stops at the minimum, 256 (${Math.round(narrow)})`, Math.round(narrow) === 256);
-			const h2 = await page.getByTestId('runs-rail-handle').boundingBox();
-			await page.mouse.move(h2.x + 6, h2.y + 300);
-			await page.mouse.down();
-			await page.mouse.move(h2.x - 400, h2.y + 300, { steps: 4 });
-			await page.mouse.up();
-			const settled = Math.round((await rail.boundingBox()).width);
-			const readSaved = () => fetch(STORE + '/api/prefs').then((r) => r.json()).then((j) => j.items?.['LlamaUi.runsRailWidth']).catch(() => null);
-			await wait(async () => (await readSaved()) === String(settled));
-			const saved = await readSaved();
-			check(`rail@${w}: the width is kept in the store's prefs (${saved} vs ${settled})`, saved === String(settled));
-			await page.reload();
-			await page.waitForLoadState('load');
-			await page.getByTestId('runs-rail').waitFor({ timeout: 15000 });
-			await page.waitForTimeout(500);
-			const reloaded = Math.round((await page.getByTestId('runs-rail').boundingBox()).width);
-			check(`rail@${w}: after a reload the Runs panel is ${settled} wide again (is ${reloaded})`, reloaded === settled);
-			check(`rail@${w}: localStorage holds no panel width`, !(await page.evaluate(() => Object.keys(localStorage).some((k) => /runs|panel/i.test(k)))));
-		}
+		await page.getByTestId('side-panel-toggle').click();
+		await page.getByTestId('runs-tab-run').first().waitFor({ timeout: 10000 });
+		const run = page.getByTestId('runs-tab-run').first();
+		await run.hover();
+		const g = await gaps(run);
+		check(`runs@${w}: hovered Runs row has >= 8px each side (left ${g.left}, right ${g.right}) and is >= 44px tall (${g.height})`, g.left >= 8 && g.right >= 8 && g.height >= 44);
+		const chip = await page.getByTestId('runs-tab-job').boundingBox();
+		const panel = await page.getByTestId('side-panel').boundingBox();
+		check(`runs@${w}: the job chip stays inside the panel`, chip.x >= panel.x && chip.x + chip.width <= panel.x + panel.width + 0.5);
+		check(`runs@${w}: no horizontal overflow`, await noOverflow());
 	}
 } catch (error) {
 	console.log('FAIL', error);
