@@ -40,7 +40,7 @@ try {
 	const s2 = await state();
 	check('6: with the panel closed, a second page reopens it and shows there', (await page.getByTestId('live-browser').count()) === 1 && s2.docked.some((u) => /example\.org/.test(u)));
 	check('7: still no separate window', s2.visibleOthers === 0);
-	const menuShown = await app.evaluate(async () => { global.__desktop.agentBrowser.menu.show(); await new Promise((r) => setTimeout(r, 500)); return require('electron').BrowserWindow.getAllWindows().some((w) => !w.webContents.getURL().includes('127.0.0.1:8123') && w.isVisible()); });
+	const menuShown = await app.evaluate(async ({ BrowserWindow }) => { global.__desktop.agentBrowser.menu.show(); await new Promise((r) => setTimeout(r, 500)); return BrowserWindow.getAllWindows().some((w) => !w.webContents.getURL().includes('127.0.0.1:8123') && w.isVisible()); });
 	check('8: the menu\'s "Show Agent Browser" still shows the browser window when the person asks for it', menuShown === true);
 } catch (error) {
 	console.log('FAIL', error);

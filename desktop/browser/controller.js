@@ -299,9 +299,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			bar = null;
 		});
 		layout();
-		const main = parent();
+		const chatWindow = parent();
 
-		if (explicit || !main || main.isDestroyed()) win.show(); // no chat window to put the page in (or the person asked): show the browser's own window
+		if (explicit || !chatWindow || chatWindow.isDestroyed()) win.show(); // no chat window to put the page in (or the person asked): show the browser's own window
 	}
 
 	// A job's tab is attached to no visible window, and a page with no window does not lay out or take clicks and keys.
