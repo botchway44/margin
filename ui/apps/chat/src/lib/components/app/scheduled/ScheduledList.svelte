@@ -85,7 +85,7 @@
 	{:else}
 		<div class="grid gap-3 sm:grid-cols-2">
 			{#each shown as job (job.id)}
-				<div class="relative flex min-w-0 flex-col gap-2 rounded-2xl border bg-card p-4 {job.approved ? 'border-border' : 'border-amber-500'}" data-testid="scheduled-card" data-job={job.id}>
+				<div class="relative flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-4" data-testid="scheduled-card" data-job={job.id}>
 					<div class="flex items-start justify-between gap-2">
 						<button class="min-w-0 flex-1 text-left" onclick={() => open(job)} type="button">
 							<span class="block truncate text-body font-medium">{job.name}</span>

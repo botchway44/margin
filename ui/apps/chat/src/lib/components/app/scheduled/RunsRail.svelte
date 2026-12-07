@@ -92,7 +92,7 @@
 							<span class="min-w-0 flex-1 truncate">{row.label}</span>
 
 							{#if row.failed}
-								<span class="shrink-0 text-caption text-amber-600 dark:text-amber-400">Failed</span>
+								<span class="shrink-0 text-caption text-destructive">Failed</span>
 							{:else if row.update}
 								<CircleIcon aria-label="Produced an update" class="shrink-0 text-primary" size={10} weight="fill" />
 							{/if}

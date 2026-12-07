@@ -53,7 +53,7 @@
 </script>
 
 {#if id && job && cardState !== 'gone' && !(dismissed && cardState !== 'approved')}
-	<div class="my-2 flex flex-col gap-2 rounded-2xl border bg-card p-4 {cardState === 'approved' ? 'border-border' : 'border-amber-500'}" data-testid="approve-card" data-state={cardState}>
+	<div class="my-2 flex flex-col gap-2 rounded-2xl border border-border bg-card p-4" data-testid="approve-card" data-state={cardState}>
 		<div class="flex items-center gap-2 text-body font-medium">
 			<ClockIcon size={16} />
 
