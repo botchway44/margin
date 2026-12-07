@@ -82,7 +82,8 @@
 
 	// the side panel's Runs tab exists only on a scheduled run's own chat: decided from the route and the chat it shows
 	$effect(() => {
-		const chat = conversationsStore.conversations.find((c) => c.id === page.params.id);
+		const id = page.params.id;
+		const chat = conversationsStore.conversations.find((c) => c.id === id) ?? (conversationsStore.activeConversation?.id === id ? conversationsStore.activeConversation : undefined);
 
 		sidePanel.setRun(runPageRef(page.route.id, page.params.id, chat));
 	});

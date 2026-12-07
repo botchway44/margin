@@ -16,7 +16,7 @@
 	import { resolve } from '$app/paths';
 	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
 	import PlugsConnectedIcon from 'phosphor-svelte/lib/PlugsConnectedIcon';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 
 	let { runRef: ref }: { runRef: ScheduledRunRef } = $props();
 
@@ -45,6 +45,8 @@
 		void load();
 		timer = setInterval(load, 10_000);
 	});
+	// the connector names the run used come from the list; read it when the tab opens
+	onMount(() => void connectorsStore.refresh());
 	onDestroy(() => clearInterval(timer));
 
 	const data = $derived(railData(runs, job ?? {}, ref.run, connectorsStore.list));
