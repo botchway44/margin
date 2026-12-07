@@ -73,6 +73,8 @@ export async function approveJob(id: string): Promise<{ ok: boolean; cancelled?:
 	return (await bridge.run('approve', { id })) as { ok: boolean; cancelled?: boolean; error?: string };
 }
 export const setJobReport = (id: string, report: string) => ask('POST', '/api/schedule/update', { id, report });
+/** Saves the person's edit: only the changed fields. The store answers with the job as it now is (approval voided when the fingerprint changed) or an error to show. */
+export const updateJob = async (id: string, fields: object) => (await ask('POST', '/api/schedule/update', { id, ...fields })).job as JobRow;
 export const runJob = (id: string) => ask('POST', '/api/schedule/run', { id });
 export const stopJob = (id: string) => ask('POST', '/api/schedule/stop', { id });
 export const deleteJob = (id: string) => ask('POST', '/api/schedule/delete', { id });
