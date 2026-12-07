@@ -85,9 +85,15 @@ export async function systemsAct(name: PartName | 'docker' | 'logs', action: Par
 	const desktop = typeof window !== 'undefined' ? window.desktop?.services : undefined;
 
 	if (desktop) {
-		const result = await desktop.run(action, { name });
+		try {
+			const result = await desktop.run(action, { name });
 
-		return result.ok === true ? null : String(result.error ?? 'it did not work');
+			return result.ok === true ? null : String(result.error ?? 'it did not work');
+		} catch (error) {
+			const text = error instanceof Error ? error.message : String(error);
+
+			return /No handler registered/i.test(text) ? 'The desktop app was opened before these controls existed: quit it (Cmd+Q) and open it again.' : text;
+		}
 	}
 
 	if (name !== 'sandbox') return 'Use the desktop app to start or stop this.';

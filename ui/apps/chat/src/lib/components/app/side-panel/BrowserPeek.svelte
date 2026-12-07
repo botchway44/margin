@@ -30,6 +30,12 @@
 	const BOOKMARKS_KEY = 'LlamaUi.bookmarks';
 	const VIEW_WIDTH = 1280; // the hidden browser's page width (headless_daemon.py)
 	const none = (): Record<string, unknown> => ({});
+	/** A failed call, with what went wrong in words (an app opened before this panel existed has no handler yet). */
+	const failed = (error: unknown): Record<string, unknown> => {
+		const text = error instanceof Error ? error.message : String(error);
+
+		return { error: /No handler registered|not allowed/i.test(text) ? 'The desktop app was opened before this existed: quit it (Cmd+Q) and open it again.' : text, ok: false };
+	};
 	const desktop = typeof window !== 'undefined' ? window.desktop : undefined;
 
 	let tabs = $state<Tab[] | null>(null);
@@ -98,9 +104,9 @@
 		const full = /^[a-z]+:\/\//i.test(clean) ? clean : `https://${clean}`;
 
 		note = 'Opening...';
-		const reply = target === 'background' ? await background({ action: 'open', url: full }).catch(none) : await (desktop?.browser?.run('open', { url: full }).catch(none) ?? Promise.resolve(none()));
+		const reply = target === 'background' ? await background({ action: 'open', url: full }).catch(failed) : await (desktop?.browser?.run('open', { url: full }).catch(failed) ?? Promise.resolve(failed('The visible window only exists in the desktop app.')));
 
-		if (reply.ok !== true) return void (note = String(reply.error ?? 'It did not open.'));
+		if (reply.ok !== true) return void (note = `It did not open: ${String(reply.error ?? 'no reason was given')}`);
 
 		if (target === 'app') void desktop?.services?.run('show', { name: 'browser' });
 
@@ -140,8 +146,8 @@
 
 <div class="flex h-full min-h-0 flex-col" data-testid="browser-peek">
 	<div class="space-y-2 border-b border-border px-3 py-2">
-		<form class="flex items-center gap-1.5" onsubmit={(event) => { event.preventDefault(); void go(address); }}>
-			<label class="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-muted px-2.5 py-1.5">
+		<form class="flex flex-wrap items-center gap-1.5" onsubmit={(event) => { event.preventDefault(); void go(address); }}>
+			<label class="flex min-w-40 flex-1 basis-48 items-center gap-2 rounded-lg bg-muted px-2.5 py-1.5">
 				<GlobeIcon class="shrink-0 text-muted-foreground" size={16} />
 
 				<input bind:value={address} class="min-w-0 flex-1 border-0 bg-transparent p-0 text-body-sm shadow-none ring-0 outline-none focus:ring-0" data-testid="browser-address" placeholder="Type an address" />
@@ -156,7 +162,7 @@
 			<Button disabled={!address.trim()} size="sm" type="submit">Go</Button>
 		</form>
 
-		<div class="flex items-center gap-1.5">
+		<div class="flex flex-wrap items-center gap-1.5">
 			{#each bookmarks as b (b.url)}
 				<span class="flex max-w-40 items-center rounded-full bg-muted text-caption">
 					<button class="min-w-0 truncate py-0.5 pl-2.5 pr-1 hover:text-foreground" data-testid="bookmark" onclick={() => go(b.url)} title={b.url} type="button">{b.title}</button>

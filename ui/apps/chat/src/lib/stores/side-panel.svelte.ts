@@ -5,14 +5,14 @@
  */
 import { appStorage } from '#lib/services/app-storage.ts';
 
-export type SidePanelTab = 'files' | 'browser' | 'tasks';
+export type SidePanelTab = 'files' | 'browser' | 'tasks' | 'logs';
 
 const OPEN_KEY = 'LlamaUi.sidePanelOpen';
 const WIDTH_KEY = 'LlamaUi.sidePanelWidth';
 const TAB_KEY = 'LlamaUi.sidePanelTab';
 
 export const SIDE_PANEL_MIN = 320;
-const TABS: SidePanelTab[] = ['files', 'browser', 'tasks'];
+const TABS: SidePanelTab[] = ['files', 'browser', 'tasks', 'logs'];
 
 function storedTab(): SidePanelTab {
 	const value = appStorage.getItem(TAB_KEY);

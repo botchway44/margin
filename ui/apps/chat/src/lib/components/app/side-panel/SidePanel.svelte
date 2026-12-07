@@ -2,6 +2,7 @@
 	/** The panel on the right: Files, Browser and Tasks tabs; drag its left edge to make it wider or narrower. */
 	import BrowserPeek from './BrowserPeek.svelte';
 	import FileViewer from './FileViewer.svelte';
+	import LogsView from './LogsView.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { type ArtifactRow, type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
 	import { sidePanel,type SidePanelTab } from '#lib/stores/side-panel.svelte.ts';
@@ -15,6 +16,7 @@
 	import ImageIcon from 'phosphor-svelte/lib/ImageIcon';
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
+	import ScrollIcon from 'phosphor-svelte/lib/ScrollIcon';
 	import TableIcon from 'phosphor-svelte/lib/TableIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 
@@ -24,7 +26,8 @@
 	const TABS: { id: SidePanelTab; label: string; icon: typeof FolderIcon }[] = [
 		{ icon: FolderIcon, id: 'files', label: 'Files' },
 		{ icon: GlobeIcon, id: 'browser', label: 'Browser' },
-		{ icon: ListChecksIcon, id: 'tasks', label: 'Tasks' }
+		{ icon: ListChecksIcon, id: 'tasks', label: 'Tasks' },
+		{ icon: ScrollIcon, id: 'logs', label: 'Logs' }
 	];
 	const icons = { code: FileCodeIcon, data: TableIcon, document: FileTextIcon, image: ImageIcon, other: FileIcon, web: GlobeIcon };
 
@@ -134,6 +137,8 @@
 					{/if}
 				{:else if sidePanel.tab === 'browser'}
 					<BrowserPeek />
+				{:else if sidePanel.tab === 'logs'}
+					<LogsView />
 				{:else}
 					<div class="h-full overflow-auto p-2">
 						{#if snap && tasks.length === 0}<p class="p-2 text-body-sm text-muted-foreground">Nothing on the list. When a chat has work in it, I put it here.</p>{/if}

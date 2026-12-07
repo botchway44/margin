@@ -75,3 +75,17 @@ def tail(folder: Path, count: int = 100, kind: str | None = None, conv_id: str |
                 if len(events) >= count:
                     return list(reversed(events))
     return list(reversed(events))
+
+
+def tail_text(path: Path, lines: int, max_bytes: int = 2_000_000) -> list[str]:
+    """The last `lines` lines of a text file (reads at most the last 2 MB). No file: no lines."""
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0, 2)
+            size = handle.tell()
+            handle.seek(max(0, size - max_bytes))
+            data = handle.read()
+    except OSError:
+        return []
+    text = data.decode("utf-8", errors="replace")
+    return [line[:2000] for line in text.splitlines()[-lines:]]

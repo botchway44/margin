@@ -69,6 +69,9 @@ try {
 	check('5d: the page can be bookmarked (kept in the settings file)', (await panel.getByTestId('bookmark').count()) === 1 && /bookmarks/.test(JSON.stringify(await (await fetch('http://127.0.0.1:8124/api/prefs')).json())));
 	await panel.getByRole('tab', { name: 'Tasks' }).click();
 	await page.waitForTimeout(800);
+	await panel.getByRole('tab', { name: 'Logs' }).click();
+	await page.waitForTimeout(2500);
+	check('5e: the Logs tab shows the store\'s log lines in the app', /chatstore|GET|POST|\d{2}:\d{2}/.test(await panel.getByTestId('logs-lines').innerText()));
 	await panel.getByRole('tab', { name: 'Files' }).click();
 	await page.waitForTimeout(800);
 	check('6: the Files tab lists the files', (await panel.getByTestId('side-file').count()) > 0);
@@ -83,7 +86,7 @@ try {
 	const over2 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	check(`8: at 1024px with the panel open nothing overflows (${over2}px)`, over2 <= 0);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.screenshot({ path: process.env.SHOT ?? '/dev/null' });
+	if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);

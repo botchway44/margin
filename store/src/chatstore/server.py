@@ -188,6 +188,19 @@ def make_server(
                 except ValueError:
                     count = 100
                 return self._send(200, runlog.tail(log_dir, count, query.get("kind", [None])[0], query.get("conv", [None])[0]))
+            if parts == ["api", "logs", "tail"]:  # the last lines of one of the servers' log files, for the app's Logs tab
+                if log_dir is None:
+                    return self._send(404, {"error": "not enabled"})
+                query = parse_qs(url.query)
+                files = {"store": "store.log", "model": "llama-server.log", "services": "desktop-services.log"}
+                name = query.get("file", ["store"])[0]
+                if name not in files:
+                    return self._send(400, {"error": f"file is one of {sorted(files)}"})
+                try:
+                    lines = max(10, min(2000, int(query.get("lines", ["300"])[0])))
+                except ValueError:
+                    lines = 300
+                return self._send(200, {"file": files[name], "lines": runlog.tail_text(log_dir / files[name], lines)})
             if parts == ["api", "summarizer"]:
                 if providers is None:
                     return self._send(404, {"error": "not enabled"})

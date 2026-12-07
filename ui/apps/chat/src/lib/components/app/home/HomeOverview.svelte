@@ -18,6 +18,7 @@
 	import { markUpdatesRead } from '#lib/services/updates.service.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { when } from '#lib/utils/schedule-tool.ts';
@@ -508,7 +509,7 @@
 
 	{#if shows('systems')}
 		<section data-testid="home-systems">
-			{@render heading('Systems', undefined, { label: 'Logs', onclick: () => control('logs', 'open', 'Opening the logs') })}
+			{@render heading('Systems', undefined, { label: 'Logs', onclick: () => sidePanel.show('logs') })}
 
 			<div class="mb-2 rounded-xl border border-border p-3" data-testid="glance-live">
 				<div class="flex items-center justify-between text-caption text-muted-foreground">
@@ -594,7 +595,7 @@
 
 				<HomeRow icon={ShieldCheckIcon} status={snap?.approvals === 'ready' ? { text: 'Ready', tone: 'good' } : { text: snap?.approvals === 'needs-desktop' ? 'Needs the desktop app' : snap?.approvals === 'not-set-up' ? 'Not set up' : 'Unknown' }} subtitle="Your signature on scheduled jobs" title="Approvals" />
 
-				<HomeRow icon={FolderOpenIcon} ontoggle={() => control('logs', 'open', 'Opening the logs')} subtitle="~/.llama-ui-lab/logs" title="Logs" />
+				<HomeRow icon={FolderOpenIcon} ontoggle={() => sidePanel.show('logs')} subtitle="What the store, the model and the control panel write, read here" title="Logs" />
 			</div>
 
 			{#if systems?.controlsMissing}

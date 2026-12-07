@@ -3,6 +3,7 @@
 import json
 import os
 import threading
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -57,5 +58,24 @@ def test_over_http(tmp_path: Path) -> None:
         post("/api/prefs", {"key": "LlamaUi.theme", "value": "dark"})
         with urllib.request.urlopen(base + "/api/prefs") as r:
             assert json.load(r)["items"] == {"LlamaUi.config": "{}", "LlamaUi.theme": "dark"}
+    finally:
+        server.shutdown()
+
+
+def test_log_tail_reads_only_the_listed_files(tmp_path: Path) -> None:
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "store.log").write_text("\n".join(f"line {i}" for i in range(500)))
+    server = make_server(Store(str(tmp_path / "c.db")), 0, log_dir=logs)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        with urllib.request.urlopen(base + "/api/logs/tail?file=store&lines=20") as r:
+            got = json.load(r)["lines"]
+        assert got[-1] == "line 499" and len(got) == 20
+        with urllib.request.urlopen(base + "/api/logs/tail?file=model") as r:
+            assert json.load(r)["lines"] == []  # no file yet
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + "/api/logs/tail?file=../../etc/passwd")
     finally:
         server.shutdown()
