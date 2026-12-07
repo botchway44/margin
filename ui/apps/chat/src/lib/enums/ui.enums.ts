@@ -15,6 +15,7 @@ export enum SidebarAction {
 	HOME = 'home',
 	MANAGE_MODELS = 'manage-models',
 	NEW_CHAT = 'new-chat',
+	SCHEDULED = 'scheduled',
 	SEARCH = 'search',
 	SETTINGS = 'settings'
 }

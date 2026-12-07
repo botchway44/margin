@@ -69,3 +69,17 @@ export const runJob = (id: string) => ask('POST', '/api/schedule/run', { id });
 export const stopJob = (id: string) => ask('POST', '/api/schedule/stop', { id });
 export const deleteJob = (id: string) => ask('POST', '/api/schedule/delete', { id });
 export const setJobEnabled = (id: string, enabled: boolean) => ask('POST', '/api/schedule/update', { enabled, id });
+/** Every kept run of a job (the store keeps the latest 30), with the steps. */
+export const allJobRuns = async (id: string) => ((await ask('GET', `/api/schedule/runs?job=${encodeURIComponent(id)}&limit=30&full=1`)).runs ?? []) as RunRow[];
+/** One job from the store, by id; null when it is gone. */
+export async function getJob(id: string): Promise<(JobRow & { lastRuns?: RunRow[] }) | null> {
+	return (await listJobs()).find((job) => job.id === id) ?? null;
+}
+/** Opens a run as a chat: the store makes the conversation once and hands back its id every time after. */
+export async function openRunChat(job: string, run: string): Promise<string> {
+	const reply = await ask('POST', '/api/schedule/run-chat', { job, run });
+
+	if (typeof reply.conversationId !== 'string') throw new Error('The chat store did not return the run as a chat.');
+
+	return reply.conversationId;
+}

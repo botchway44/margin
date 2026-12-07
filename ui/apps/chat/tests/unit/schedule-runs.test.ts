@@ -1,0 +1,86 @@
+import { approveCardState, jobIdFromResult } from '#lib/utils/schedule-approve.ts';
+import { connectorsUsed, producedUpdate, railData, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
+import type { RunRow } from '#lib/utils/schedule-tool.ts';
+import { describe, expect, it } from 'vitest';
+
+const run = (started: number, extra: Partial<RunRow> = {}): RunRow => ({ answer: 'done', error: '', finished: started + 5, started, status: 'ok', trigger: 'schedule', ...extra });
+
+describe('run ids and labels', () => {
+	it('uses the record id, else the file stem in milliseconds', () => {
+		expect(runKey(run(1700000000.25))).toBe('1700000000250');
+		expect(runKey({ id: 'r-1', started: 5 })).toBe('r-1');
+	});
+
+	it('marks manual runs', () => {
+		expect(runLabel(run(1700000000))).not.toContain('Manual');
+		expect(runLabel(run(1700000000, { trigger: 'manual' }))).toMatch(/ · Manual$/);
+	});
+});
+
+describe('rail data', () => {
+	const steps = [
+		{ ok: true, tool: 'gmail_search' },
+		{ ok: true, tool: 'gmail_read' },
+		{ ok: true, tool: 'drive_search' },
+		{ ok: true, tool: 'exec_shell_command' }
+	];
+
+	it('finds the connectors a run used, once each, in order', () => {
+		expect(connectorsUsed(steps)).toEqual(['gmail', 'drive']);
+		expect(connectorsUsed(undefined)).toEqual([]);
+	});
+
+	it('lists runs newest first, highlights the open one, and flags updates and failures', () => {
+		const runs = [run(100), run(300, { steps, outputs: [{ name: 'brief.md', path: '/x/brief.md' }] }), run(200, { status: 'error' })];
+		const data = railData(runs, { report: 'always' }, runKey(runs[1]));
+
+		expect(data.rows.map((r) => r.key)).toEqual(['300000', '200000', '100000']);
+		expect(data.rows.map((r) => r.current)).toEqual([true, false, false]);
+		expect(data.rows.map((r) => r.failed)).toEqual([false, true, false]);
+		expect(data.rows[1].update).toBe(false);
+		expect(data.outputs).toEqual([{ name: 'brief.md', path: '/x/brief.md' }]);
+		expect(data.connectors).toEqual(['gmail', 'drive']);
+	});
+
+	it('omits outputs the record does not have', () => {
+		expect(railData([run(1)], { report: 'always' }, '1000').outputs).toEqual([]);
+	});
+
+	it('counts notify_me as an update even when the job reports only when noticed', () => {
+		expect(producedUpdate(run(1, { steps: [{ ok: true, tool: 'notify_me' }] }), { report: 'when_noticed' })).toBe(true);
+		expect(producedUpdate(run(1), { report: 'when_noticed' })).toBe(false);
+	});
+});
+
+describe('approve card rules', () => {
+	it('takes the id from the store reply and ignores errors and look-alikes', () => {
+		expect(jobIdFromResult('Created j-1a2b3c4d "x": ...')).toBe('j-1a2b3c4d');
+		expect(jobIdFromResult('Schedule error: Created j-1a2b3c4d ')).toBeNull();
+		expect(jobIdFromResult('Schedule error: j-1a2b3c4d', true)).toBeNull();
+		expect(jobIdFromResult('no job here')).toBeNull();
+		expect(jobIdFromResult('j-short')).toBeNull();
+	});
+
+	it('offers Approve only with the desktop bridge, and only for a job still waiting', () => {
+		expect(approveCardState({ approved: false }, true)).toBe('approve');
+		expect(approveCardState({ approved: false }, false)).toBe('desktop-only');
+		expect(approveCardState({ approved: true }, true)).toBe('approved');
+		expect(approveCardState(null, true)).toBe('gone');
+	});
+});
+
+import { permissionLines } from '#lib/utils/schedule-runs.ts';
+
+describe('permissionLines', () => {
+	it('names Google accounts and drops sandbox and browser tools for them', () => {
+		const lines = permissionLines({ googleAccounts: ['a@b.com'], signedIn: false });
+
+		expect(lines[0]).toContain('a@b.com');
+		expect(lines.at(-1)).toContain('No sandbox or browser tools');
+	});
+
+	it('says what a plain job may use', () => {
+		expect(permissionLines({})).toEqual(['Sandbox machine and a hidden browser only; none of your accounts']);
+		expect(permissionLines({ signedIn: true })).toEqual(['Uses your signed-in browser (needs the app open)']);
+	});
+});

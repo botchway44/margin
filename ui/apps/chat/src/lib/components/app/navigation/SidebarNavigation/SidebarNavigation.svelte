@@ -567,6 +567,10 @@
 				navigateBehind(() => goto(resolve(ROUTES.HOME)));
 
 				break;
+			case SidebarAction.SCHEDULED:
+				navigateBehind(() => goto(resolve(ROUTES.SCHEDULED)));
+
+				break;
 			case SidebarAction.NEW_CHAT:
 				navigateBehind(() => conversationsStore.openNewChat({ inNewTab: true }));
 
