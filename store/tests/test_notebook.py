@@ -152,11 +152,11 @@ def test_resume_is_built_from_the_log_without_a_model(tmp_path: Path) -> None:
     nb = Notebook(tmp_path)
     assert "empty" in nb.resume("c-1")
     nb.sync("c-1", _turns(*[(f"request number {i} " + "long " * 100, f"answer {i}") for i in range(10)]) + msgs()[3:])
-    text = nb.resume("c-1", [{"status": "todo", "title": "Write the report", "note": ""}, {"status": "done", "title": "old"}, {"status": "input", "title": "Which year?", "note": "need it"}])
+    text = nb.resume("c-1", [{"status": "todo", "title": "Write the report", "note": ""}, {"status": "done", "title": "OLDTASK"}, {"status": "input", "title": "Which year?", "note": "need it"}])
     assert len(text) <= 3000
     assert text.count("- (page") == 3 and "request number 9" in text and "(page 7) request number 6" not in text
     assert "sandbox_run x1" in text and "Two files" in text
-    assert "[todo] Write the report" in text and "[input] Which year?" in text and "[done]" not in text and "- [todo] old" not in text
+    assert "[todo] Write the report" in text and "[input] Which year?" in text and "OLDTASK" not in text
     assert text.count("\n11 |") + text.count("\n4 |") >= 1 and "notebook_read" in text
     assert len([l for l in text.splitlines() if l[:2].strip().isdigit() and " | " in l]) == 8
     assert len(nb.resume("c-1", [{"status": "todo", "title": "t" * 100}] * 50)) <= 3000
