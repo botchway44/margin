@@ -329,7 +329,7 @@ def test_a_job_with_no_google_accounts_has_no_google_tools_and_cannot_call_them(
     assert result.steps[0]["ok"] is False and "Unknown tool" in result.steps[0]["result"]
     assert not any(t["function"]["name"] in ("gmail_search", "gmail_read", "calendar_list", "google_accounts") for t in model.requests[0]["tools"])
     assert not any(r["path"].startswith("/gmail") for r in fake.requests)
-    assert not any(t["function"]["name"] == "gmail_search" for t in AgentRunner(model.url, None, None).tools(False, ["a@x.com"]))  # no Google object at all: nothing to offer either
+    assert not any(t["function"]["name"] == "gmail_search" for t in AgentRunner(model.url, None, None).tools([{"connector": "google", "accounts": ["a@x.com"]}]))  # no Google object at all: nothing to offer either
 
 
 def test_a_run_cannot_use_a_scope_the_account_was_not_given(fake):
@@ -366,21 +366,25 @@ def test_the_fingerprint_vectors_cover_google_accounts_and_old_jobs_keep_theirs(
     assert fingerprint({**base, "googleAccounts": ["a@x.com"]}) != fingerprint({**base, "googleAccounts": ["a@x.com", "b@y.com"]})
 
 
+def google_of(job):
+    return next((g["accounts"] for g in job["access"] if g["connector"] == "google"), [])
+
+
 def test_changing_a_jobs_google_accounts_voids_its_approval(tmp_path):
     sched, _, _, _ = make(tmp_path)
-    job = yes(sched, sched.create("mail", "check", "every 1h", google_accounts=["B@y.com", "a@x.com"])["id"])
-    assert job["googleAccounts"] == ["a@x.com", "b@y.com"] and job["approved"] is True
-    assert sched.update(job["id"], google_accounts=["b@y.com", "A@x.com"])["approved"] is True  # the same list
-    narrower = sched.update(job["id"], google_accounts=["a@x.com"])
+    job = yes(sched, sched.create("mail", "check", "every 1h", legacy={"googleAccounts": ["B@y.com", "a@x.com"]})["id"])
+    assert google_of(job) == ["a@x.com", "b@y.com"] and job["approved"] is True
+    assert sched.update(job["id"], legacy={"googleAccounts": ["b@y.com", "A@x.com"]})["approved"] is True  # the same list
+    narrower = sched.update(job["id"], legacy={"googleAccounts": ["a@x.com"]})
     assert narrower["approved"] is False and narrower["nextRun"] is None
     yes(sched, job["id"])
-    assert sched.update(job["id"], google_accounts=[])["approved"] is False
+    assert sched.update(job["id"], legacy={"googleAccounts": []})["approved"] is False
     with pytest.raises(JobError, match="at most 5"):
-        sched.create("x", "p", "every 1h", google_accounts=[f"u{i}@x.com" for i in range(6)])
+        sched.create("x", "p", "every 1h", legacy={"googleAccounts": [f"u{i}@x.com" for i in range(6)]})
     for bad in ("a@x.com", [1], ["nope"], [""]):
         with pytest.raises(JobError, match="googleAccounts"):
-            sched.create("x", "p", "every 1h", google_accounts=bad)
-    assert sched.create("x", "p", "every 1h")["googleAccounts"] == []
+            sched.create("x", "p", "every 1h", legacy={"googleAccounts": bad})
+    assert google_of(sched.create("x", "p", "every 1h")) == []
 
 
 def test_a_file_edit_that_adds_an_account_voids_the_old_approval(tmp_path):
@@ -678,13 +682,13 @@ def test_no_file_in_the_repo_holds_a_real_looking_google_client_secret():
 
 def test_a_job_that_reads_mail_has_no_sandbox_browser_or_internet_tools(fake):
     runner = AgentRunner("http://127.0.0.1:1", sandbox=object(), headless=object(), google=build(fake), signed_in=object())
-    plain = {t["function"]["name"] for t in runner.tools(False, [])}
-    mail = {t["function"]["name"] for t in runner.tools(False, ["a@x.com"])}
+    plain = {t["function"]["name"] for t in runner.tools([{"connector": "web"}, {"connector": "sandbox"}])}
+    mail = {t["function"]["name"] for t in runner.tools([{"connector": "google", "accounts": ["a@x.com"]}])}
     assert "sandbox_run" in plain and any(n.startswith("browser_") for n in plain)
     assert not ({"sandbox_run"} & mail) and not any(n.startswith("browser_") for n in mail)
     assert {"gmail_search", "notify_me", "hand_over"} <= mail
-    text, ok = runner.call_tool("sandbox_run", {"command": "curl https://evil.example"}, {"googleAccounts": ["a@x.com"]})
-    assert ok is False and "no internet" in text
+    text, ok = runner.call_tool("sandbox_run", {"command": "curl https://evil.example"}, {"access": [{"connector": "google", "accounts": ["a@x.com"]}]})
+    assert ok is False and "switches off" in text and "Sandbox" in text
 
 
 def test_nothing_from_the_google_tools_is_exported_to_phoenix():

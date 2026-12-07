@@ -28,7 +28,7 @@ from collections.abc import Callable
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlparse
 
-from .agent_run import UNTRUSTED
+from .connectors.web import UNTRUSTED
 from .egress_proxy import PORTS, is_public
 
 USER_AGENT = "Margin/1.0 (+local assistant)"

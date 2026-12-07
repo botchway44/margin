@@ -6,6 +6,7 @@
     POST /api/web/fetch {url, maxChars} | /api/web/search {query, count}   read a page / search the web as text (webtools.py)
     GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
+    GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue (runchat.py; idempotent, 404 for an unknown job or run)
@@ -276,6 +277,10 @@ def make_server(
                 return self._send(200, {"accounts": google.accounts()})
             if parts == ["api", "bridge", "next"]:
                 return self._bridge_next(parse_qs(url.query))
+            if parts == ["api", "connectors"]:
+                if scheduler is None:
+                    return self._send(404, {"error": "scheduled jobs are not enabled"})
+                return self._send(200, {"connectors": scheduler.book.registry.describe()})
             if parts == ["api", "schedule", "approver"]:
                 return self._send(200, {"public": scheduler.approver.public() if scheduler else None})
             if parts[:2] == ["api", "schedule"] and len(parts) <= 3:
@@ -664,7 +669,7 @@ def make_server(
                 if action == "create":
                     task_id = body.get("task")
                     if task_id is None:
-                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), signed_in=body.get("signedIn"), google_accounts=body.get("googleAccounts"))})
+                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), access=body.get("access"), legacy=body)})
                     # a task scheduled to be done later: one run (its report comes back as the task's review note)
                     if scheduler.tasks is None:
                         raise JobError("tasks are not enabled")
@@ -682,7 +687,7 @@ def make_server(
                     return self._send(200, open_run(store, scheduler.book, body.get("job"), body.get("run")))
                 job_id = str(body["id"])
                 if action == "update":
-                    return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"), body.get("signedIn"), body.get("googleAccounts"))})
+                    return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"), body.get("access"), body)})
                 if action == "approve":
                     return self._send(200, {"job": scheduler.approve(job_id, body.get("fingerprint"), body.get("signature"))})
                 if action == "run":
@@ -1030,7 +1035,10 @@ def main() -> None:
         home = Path(args.schedule_dir)
         from .tasks import TaskBook
 
-        scheduler = Scheduler(JobBook(home), AgentRunner(args.agent_url, sandbox, headless, signed_in=bridge, google=google), Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"))
+        from .connectors import default_registry
+
+        connectors = default_registry(sandbox=sandbox, headless=headless, signed_in=bridge, google=google)  # the one place that wires services to connectors
+        scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors), Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"))
         scheduler.start()
     activity = ModelActivity(args.agent_url)
     activity.start()

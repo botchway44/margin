@@ -1,0 +1,248 @@
+"""What a connector is, and the registry that holds them.
+
+A CONNECTOR is one thing a scheduled task may be given access to: the public web, the sandbox machine, the person's
+signed-in browser, a Google account, a notes file... Everything generic (checking a job, signing it for approval, building a
+run's tools and prompt, the Access tab in the app) goes through the registry and knows no connector by name.
+
+Adding a connector = write one `Connector` subclass and add it to `default_registry` (connectors/__init__.py). Nothing in
+schedule.py, agent_run.py, server.py or the app changes.
+
+A job holds `access`: a list of grants, `{"connector": "<id>"}` or `{"connector": "<id>", "accounts": ["..."]}`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+
+class ConnectorError(ValueError):
+    """A grant or a tool call is not acceptable. `handover` is an optional note for the person's list (hand_over shape)."""
+
+    def __init__(self, message: str, handover: dict | None = None) -> None:
+        super().__init__(message)
+        self.handover = handover
+
+
+@dataclass(frozen=True)
+class Account:
+    id: str
+    label: str
+    description: str = ""
+    ok: bool = True  # False: it is listed but cannot be used until the person fixes it (the note says how)
+    note: str = ""
+
+    def to_json(self) -> dict:
+        return {"id": self.id, "label": self.label, "description": self.description, "ok": self.ok, "note": self.note}
+
+
+ToolReply = tuple[str, bool]  # (text for the model, ok)
+
+
+class Connector:
+    id = ""
+    label = ""
+    description = ""  # one plain line, shown next to the toggle
+    read_only = True  # False when it can change something outside the run
+    has_accounts = False  # True: a grant names which accounts (checkboxes); False: it is on or off
+    default = False  # True: a job made without an `access` list has it (older jobs read the same way)
+    excludes: tuple[str, ...] = ()  # ids of connectors that are NOT available while this one is granted
+    legacy_keys: tuple[str, ...] = ()  # job fields older versions used for this connector (read once, then dropped)
+    tag: str | None = None  # the name in the approval signature; defaults to the id. NEVER change it once shipped.
+    max_accounts = 5
+    keywords: tuple[str, ...] = ()  # words in a task that suggest it needs this connector (the chat checks them)
+    hint = ""  # shown when it is not set up: how to set it up
+
+    # ---- what the job holds -------------------------------------------------------------------
+    def normalize_account(self, raw: object) -> str:
+        if not isinstance(raw, str) or not raw.strip():
+            raise ConnectorError(f"{self.label}: an account must be a non-empty text")
+        return raw.strip().lower()
+
+    def legacy(self, fields: dict) -> tuple[bool, dict | None]:
+        """Read this connector's old-style fields: (were they given, the grant they mean or None for 'off')."""
+        return False, None
+
+    # ---- what the person sees -----------------------------------------------------------------
+    def setup_needed(self) -> str | None:
+        """None when it is ready to use, else one plain sentence saying what to do first."""
+        return None
+
+    def accounts(self) -> list[Account]:
+        return []
+
+    # ---- a run --------------------------------------------------------------------------------
+    def usable(self) -> bool:
+        """Whether this store can run it at all right now (a service it needs is missing: no tools are offered)."""
+        return True
+
+    def tools(self) -> list[dict]:
+        return []
+
+    def prompt(self, grant: dict, job: dict) -> str:
+        """The paragraph added to the run's instructions while this is granted ('' for none)."""
+        return ""
+
+    def run_tool(self, name: str, args: dict, grant: dict, state: dict) -> ToolReply:
+        raise ConnectorError(f"unknown tool {name}")
+
+    def finish(self, state: dict) -> None:
+        """Called once when a run ends, however it ended (close what this connector opened)."""
+
+    def forget(self, job_id: str, home: Path) -> None:
+        """Called when a job is deleted (remove anything this connector kept for it)."""
+
+    # ---- derived ------------------------------------------------------------------------------
+    @property
+    def signature_tag(self) -> str:
+        return self.tag or self.id
+
+    def tool_names(self) -> set[str]:
+        return {t["function"]["name"] for t in self.tools()}
+
+    def describe(self, registry: Registry) -> dict:
+        return {"id": self.id, "label": self.label, "description": self.description, "readOnly": self.read_only,
+                "hasAccounts": self.has_accounts, "default": self.default, "maxAccounts": self.max_accounts if self.has_accounts else 0,
+                "setupNeeded": self.setup_needed(), "hint": self.hint, "keywords": list(self.keywords),
+                "accounts": [a.to_json() for a in self.accounts()] if self.has_accounts else [],
+                "excludes": [{"id": c.id, "label": c.label} for c in registry.all() if c.id in self.excludes],
+                "tag": self.signature_tag}
+
+
+def tool_definition(name: str, description: str, properties: dict[str, dict], required: list[str]) -> dict:
+    return {"type": "function", "function": {"name": name, "description": description,
+                                             "parameters": {"type": "object", "properties": properties, "required": required}}}
+
+
+class Registry:
+    """The connectors, in a fixed order (the order is part of the approval signature, so it never changes for shipped ones)."""
+
+    def __init__(self, connectors: Iterable[Connector]) -> None:
+        self._list = list(connectors)
+        ids = [c.id for c in self._list]
+        if len(set(ids)) != len(ids) or "" in ids:
+            raise ValueError("connector ids must be unique and not empty")
+        tags = [c.signature_tag for c in self._list]
+        if len(set(tags)) != len(tags):
+            raise ValueError("connector signature tags must be unique")
+        self._by_id = {c.id: c for c in self._list}
+
+    def all(self) -> list[Connector]:
+        return list(self._list)
+
+    def get(self, connector_id: str) -> Connector | None:
+        return self._by_id.get(connector_id)
+
+    def describe(self) -> list[dict]:
+        return [c.describe(self) for c in self._list]
+
+    # ---- grants -------------------------------------------------------------------------------
+
+    def defaults(self) -> list[dict]:
+        return [{"connector": c.id} for c in self._list if c.default]
+
+    def clean(self, raw: object) -> list[dict]:
+        """Check a list of grants from a request and return them in the one canonical form (registry order, accounts sorted).
+        Raises ConnectorError with a message the person can read."""
+        if not isinstance(raw, list):
+            raise ConnectorError("access must be a list of {connector, accounts?}")
+        found: dict[str, dict] = {}
+        for item in raw:
+            if not isinstance(item, dict) or not isinstance(item.get("connector"), str):
+                raise ConnectorError("each access entry needs a connector id")
+            connector = self._by_id.get(item["connector"])
+            if connector is None:
+                raise ConnectorError(f"unknown connector: {item['connector']}. Known: {', '.join(self._by_id)}")
+            if connector.has_accounts:
+                accounts = item.get("accounts")
+                if accounts is None:
+                    accounts = []
+                if not isinstance(accounts, list):
+                    raise ConnectorError(f"{connector.label}: accounts must be a list")
+                names = sorted({connector.normalize_account(a) for a in accounts} | set(found.get(connector.id, {}).get("accounts", [])))
+                if len(names) > connector.max_accounts:
+                    raise ConnectorError(f"a job may use at most {connector.max_accounts} {connector.label} accounts")
+                if names:  # a grant of a connector with accounts and no account is no grant
+                    found[connector.id] = {"connector": connector.id, "accounts": names}
+            else:
+                found[connector.id] = {"connector": connector.id}
+        return [found[c.id] for c in self._list if c.id in found]
+
+    def grants_of(self, job: dict) -> list[dict]:
+        """The job's grants in canonical form. A job with no `access` list is an older job: it has the defaults, plus
+        whatever its old fields say. Old fields that are still present (a file edited by hand) win over `access`."""
+        raw = job.get("access")
+        try:
+            grants = self.clean(raw if isinstance(raw, list) else self.defaults())
+        except ConnectorError:
+            grants = []  # a hand-edited, unreadable list gives the job nothing
+        return self.overlay(grants, job)
+
+    def overlay(self, grants: list[dict], fields: dict, strict: bool = False) -> list[dict]:
+        """Apply old-style fields (signedIn, googleAccounts...) over grants. strict=True (a request) raises on a bad value; a stored job's bad value is skipped."""
+        by_id = {g["connector"]: g for g in grants}
+        for connector in self._list:
+            try:
+                given, grant = connector.legacy(fields)
+            except ConnectorError:
+                if strict:
+                    raise
+                continue
+            if given:
+                if grant is None:
+                    by_id.pop(connector.id, None)
+                else:
+                    by_id[connector.id] = grant
+        try:
+            return self.clean(list(by_id.values()))
+        except ConnectorError:
+            if strict:
+                raise
+            return [g for g in grants if g["connector"] in self._by_id]
+
+    def legacy_keys(self) -> set[str]:
+        return {key for c in self._list for key in c.legacy_keys}
+
+    def migrate(self, job: dict) -> dict:
+        """The job as it is kept: `access` set, the old fields gone."""
+        out = {k: v for k, v in job.items() if k not in self.legacy_keys()}
+        out["access"] = self.grants_of(job)
+        return out
+
+    def excluded(self, grants: list[dict]) -> set[str]:
+        ids = {g["connector"] for g in grants}
+        return {other for c in self._list if c.id in ids for other in c.excludes}
+
+    def effective(self, grants: list[dict]) -> list[tuple[Connector, dict]]:
+        """The grants that really apply in a run: usable here and not excluded by another grant."""
+        gone = self.excluded(grants)
+        return [(self._by_id[g["connector"]], g) for g in grants if g["connector"] not in gone and self._by_id[g["connector"]].usable()]
+
+    # ---- the approval signature ---------------------------------------------------------------
+
+    def signature_parts(self, job: dict) -> list[bytes]:
+        """What the grants add to the fingerprint, in registry order. A job with nothing special adds nothing, so a job that
+        has only what older jobs had (the defaults, plus the signed-in browser and Google accounts) keeps its old fingerprint.
+          * a connector that is not a default adds `tag:1` (or `tag:a,b` with accounts) when granted;
+          * a default connector adds `without:tag` when it is missing, unless a granted connector excludes it anyway."""
+        grants = self.grants_of(job)
+        held = {g["connector"]: g for g in grants}
+        gone = self.excluded(grants)
+        parts: list[bytes] = []
+        for c in self._list:
+            grant = held.get(c.id)
+            if c.default:
+                if grant is None and c.id not in gone:
+                    parts.append(f"without:{c.signature_tag}".encode())
+            elif grant is not None:
+                parts.append((f"{c.signature_tag}:" + (",".join(grant["accounts"]) if c.has_accounts else "1")).encode())
+        return parts
+
+    def fingerprint(self, job: dict) -> str:
+        """What the person approves: name, prompt, schedule and the grants. Each part is length-prefixed (4 bytes, big-endian)
+        so no text can run into the next; all 256 bits are kept. The desktop app computes the same thing from what it shows
+        (desktop/schedule/controller.js), with the registry's `default`, `excludes`, `tag` and order from /api/connectors."""
+        parts = [str(job.get(key, "")).encode() for key in ("name", "prompt", "schedule")] + self.signature_parts(job)
+        return hashlib.sha256(b"".join(len(p).to_bytes(4, "big") + p for p in parts)).hexdigest()
