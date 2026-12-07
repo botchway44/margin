@@ -253,8 +253,8 @@ export const PWA_GENERATOR_DEVICES = [
 
 // PWA assets generator configuration — used by pwa-assets.config.ts
 // FAVICON_PADDING: fraction (0..1) of the icon reserved as equal margin on
-// each side of the icon PNG/ICO outputs. 0, because llama-brand's favicons
-// already carry their margin and optical centring.
+// each side of the icon PNG/ICO outputs. 0, because Margin's icons
+// are drawn with their own margin.
 export const PWA_ASSET_GENERATOR = {
 	ADD_MEDIA_SCREEN: true,
 	BASE_PATH: './',

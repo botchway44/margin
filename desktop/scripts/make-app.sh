@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Make build/Margin.app: Electron's app with its own name and id, so macOS shows "Margin" (Dock, menu bar,
 # System Settings > Privacy) instead of "Electron". It runs this folder's code (main.js) like the plain Electron did.
-# Re-made when Electron's version changes. A real release (signed, with an icon, a .dmg) is built separately.
+# Re-made when Electron's version changes. Its icon is assets/icon.icns (made by scripts/make-icns.sh). A real release (signed, a .dmg) is built separately.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$HERE/node_modules/electron/dist/Electron.app"
@@ -17,6 +17,12 @@ PLIST="$OUT/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier app.margin.desktop" "$PLIST"
 mv "$OUT/Contents/MacOS/Electron" "$OUT/Contents/MacOS/Margin"
 /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable Margin" "$PLIST"
+# Margin's own icon in place of Electron's
+if [ -f "$HERE/assets/icon.icns" ]; then
+  rm -f "$OUT/Contents/Resources/electron.icns"
+  cp "$HERE/assets/icon.icns" "$OUT/Contents/Resources/Margin.icns"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile Margin" "$PLIST"
+fi
 echo "$VERSION" > "$OUT/Contents/electron-version"
 # a local signature, so macOS keeps one identity for the permissions you grant it
 codesign --force --deep --sign - "$OUT" >/dev/null 2>&1 || true
