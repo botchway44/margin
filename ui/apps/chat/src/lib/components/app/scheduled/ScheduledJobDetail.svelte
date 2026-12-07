@@ -12,6 +12,7 @@
 	import { goto } from '#lib/utils/navigation.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
+	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { permissionLines, producedUpdate, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
 	import { wantsEdit } from '#lib/utils/schedule-edit.ts';
 	import { type JobRow, type RunRow, when } from '#lib/utils/schedule-tool.ts';
@@ -53,6 +54,7 @@
 	}
 
 	onMount(() => {
+		void connectorsStore.refresh();
 		void load();
 		timer = setInterval(load, 5000);
 	});
@@ -111,7 +113,7 @@
 		}
 	}
 
-	const permissions = $derived(job ? permissionLines(job) : []);
+	const permissions = $derived(job ? permissionLines(job, connectorsStore.list) : []);
 </script>
 
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8" data-testid="scheduled-detail">

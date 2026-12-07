@@ -1,8 +1,3 @@
-/** The mark a scheduled job's row carries when it uses the person's signed-in browser (Home and the Scheduled page). */
-export function signedInMark(job: { signedIn?: boolean }): string {
-	return job.signedIn === true ? ' · signed-in browser' : '';
-}
-
 const MACRO_CRON: Record<string, string> = {
 	'@annually': '0 0 1 1 *',
 	'@daily': '0 0 * * *',

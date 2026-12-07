@@ -2,6 +2,7 @@
  * The data behind the Scheduled pages and the Runs rail: ids, labels and the connectors a run used. Pure, so the
  * rules are tested without a screen.
  */
+import { accessLines, switchedOffLabels, type ConnectorInfo } from './connectors.ts';
 import type { JobRow, RunRow } from './schedule-tool.ts';
 
 export type Connector = 'gmail' | 'calendar' | 'drive' | 'contacts' | 'tasks';
@@ -83,17 +84,10 @@ export function railData(runs: RunRow[], job: Pick<JobRow, 'report'>, openRun: s
 	};
 }
 
-/** What a job may use when it runs, as lines for the Permissions block. */
-export function permissionLines(job: Pick<JobRow, 'signedIn' | 'googleAccounts'>): string[] {
-	const accounts = job.googleAccounts ?? [];
-	const lines: string[] = [];
+/** What a job may use when it runs, as lines for the Permissions block, from the store's connector list. */
+export function permissionLines(job: Pick<JobRow, 'access'>, connectors: ConnectorInfo[] = []): string[] {
+	const used = accessLines(job.access, connectors);
+	const off = switchedOffLabels(job.access, connectors);
 
-	for (const email of accounts) lines.push(`Reads Gmail, Calendar, Drive, Contacts and Tasks of ${email} (read-only)`);
-
-	if (job.signedIn === true) lines.push('Uses your signed-in browser (needs the app open)');
-
-	if (accounts.length) lines.push('No sandbox or browser tools: it only reads those accounts');
-	else if (job.signedIn !== true) lines.push('Sandbox machine and a hidden browser only; none of your accounts');
-
-	return lines;
+	return [...(used.length ? used : ['Nothing but its own thinking']), ...(off.length ? [`Not available to it: ${off.join(', ')}`] : [])];
 }

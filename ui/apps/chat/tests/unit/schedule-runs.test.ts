@@ -70,17 +70,20 @@ describe('approve card rules', () => {
 });
 
 import { permissionLines } from '#lib/utils/schedule-runs.ts';
+import { FAKE_CONNECTORS } from './connectors-fixture.ts';
 
 describe('permissionLines', () => {
-	it('names Google accounts and drops sandbox and browser tools for them', () => {
-		const lines = permissionLines({ googleAccounts: ['a@b.com'], signedIn: false });
+	it('names what the task may use, and what that access switches off', () => {
+		const lines = permissionLines({ access: [{ connector: 'notes', accounts: ['work'] }, { connector: 'web' }] }, FAKE_CONNECTORS);
 
-		expect(lines[0]).toContain('a@b.com');
-		expect(lines.at(-1)).toContain('No sandbox or browser tools');
+		expect(lines[0]).toBe('Web (public sites)');
+		expect(lines).toContain('Notebooks (read-only): work');
+		expect(lines.at(-1)).toBe('Not available to it: Sandbox machine');
 	});
 
-	it('says what a plain job may use', () => {
-		expect(permissionLines({})).toEqual(['Sandbox machine and a hidden browser only; none of your accounts']);
-		expect(permissionLines({ signedIn: true })).toEqual(['Uses your signed-in browser (needs the app open)']);
+	it('says what a plain task may use, and shows an id the list does not know instead of hiding it', () => {
+		expect(permissionLines({ access: [{ connector: 'web' }, { connector: 'sandbox' }] }, FAKE_CONNECTORS)).toEqual(['Web (public sites)', 'Sandbox machine']);
+		expect(permissionLines({ access: [{ connector: 'ghost' }] }, FAKE_CONNECTORS)).toEqual(['ghost']);
+		expect(permissionLines({}, FAKE_CONNECTORS)).toEqual(['Nothing but its own thinking']);
 	});
 });

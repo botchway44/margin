@@ -4,8 +4,9 @@
  */
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
+import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
-import { scheduleGoogleGuard } from '#lib/utils/google-tool.ts';
+import { scheduleAccessGuard } from '#lib/utils/connectors.ts';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import {
 	formatScheduleReply,
@@ -35,9 +36,9 @@ export async function executeScheduleTool(
 	conversationId: string | null,
 	signal?: AbortSignal
 ): Promise<ToolExecutionResult> {
-	await toolsStore.refreshGoogleAccounts();
+	await Promise.all([toolsStore.refreshGoogleAccounts(), connectorsStore.refresh()]);
 
-	const blocked = scheduleGoogleGuard(toolName, args, toolsStore.googleEmails);
+	const blocked = scheduleAccessGuard(toolName, args, connectorsStore.list);
 
 	if (blocked) return { content: blocked, isError: true };
 
@@ -50,7 +51,7 @@ export async function executeScheduleTool(
 
 		logEvent('schedule.tool', conversationId, { action: toolName });
 
-		return { content: formatScheduleReply(toolName, reply), isError: false };
+		return { content: formatScheduleReply(toolName, reply, connectorsStore.list), isError: false };
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 

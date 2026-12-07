@@ -1,12 +1,13 @@
 /**
  * The scheduling tools: the model sets up jobs that run later, on their own (see store/src/chatstore/schedule.py).
  * A job is a prompt plus a schedule. When the time comes the chat store runs the prompt with a model that has only
- * the sandbox machine and the headless browser, and keeps its report. Two rules shape these tools:
+ * only what its access lists (connectors: the public web, the sandbox machine, accounts, notes...), and keeps its report. Two rules shape these tools:
  *   - a job the model makes does not run until the PERSON approves it on the Scheduled page;
  *   - there is no tool to approve, so the model cannot do it for itself.
  */
 import { JsonSchemaType, ToolCallType } from '#lib/enums/index.ts';
 import type { OpenAIToolDefinition } from '#lib/types/index.ts';
+import { accessLines, connectorsForModel, grantList, type ConnectorInfo, type Grant } from './connectors.ts';
 
 export const SCHEDULE_TOOLS = [
 	'schedule_create',
@@ -35,8 +36,8 @@ export interface JobRow {
 	fingerprint?: string;
 	report?: string;
 	pausedByFailure?: boolean;
-	signedIn?: boolean;
-	googleAccounts?: string[];
+	/** What the task may use (connectors): the public web, the sandbox, accounts... */
+	access?: Grant[];
 }
 
 export interface RunRow {
@@ -75,7 +76,7 @@ export function toScheduleRequest(
 
 		if (!schedule) return { error: 'schedule_create needs a schedule, e.g. "0 9 * * 1-5", "every 2h", "in 30m" or "at 2026-12-07 09:00".' };
 
-		return { body: { name: text(args.name), prompt, report: text(args.report), schedule, signedIn: typeof args.signedIn === 'boolean' ? args.signedIn : undefined, googleAccounts: accountList(args.googleAccounts), task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
+		return { body: { name: text(args.name), prompt, report: text(args.report), schedule, access: grantList(args.access), task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
 	}
 
 	if (!id) return { error: `${tool} needs the job's id (like j-1a2b3c4d). List the jobs with schedule_list.` };
@@ -90,11 +91,9 @@ export function toScheduleRequest(
 
 			if (typeof args.enabled === 'boolean') body.enabled = args.enabled;
 
-			if (typeof args.signedIn === 'boolean') body.signedIn = args.signedIn;
+			if (Array.isArray(args.access)) body.access = grantList(args.access) ?? [];
 
-			if (Array.isArray(args.googleAccounts)) body.googleAccounts = accountList(args.googleAccounts) ?? [];
-
-			if (Object.keys(body).length === 1) return { error: 'schedule_update needs something to change: name, prompt, schedule, signedIn, googleAccounts or enabled.' };
+			if (Object.keys(body).length === 1) return { error: 'schedule_update needs something to change: name, prompt, schedule, access or enabled.' };
 
 			return { body, method: 'POST', path: '/api/schedule/update' };
 		}
@@ -110,15 +109,6 @@ export function toScheduleRequest(
 		default:
 			return { error: `Unknown schedule tool: ${tool}` };
 	}
-}
-
-/** The emails the model listed (trimmed, text only), or undefined when it gave none. */
-export function accountList(value: unknown): string[] | undefined {
-	if (!Array.isArray(value)) return undefined;
-
-	const emails = value.filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter(Boolean);
-
-	return emails.length ? emails : undefined;
 }
 
 export function when(epochSeconds: number | null | undefined): string {
@@ -137,11 +127,11 @@ export function jobState(job: Pick<JobRow, 'approved' | 'enabled' | 'running' | 
 	return 'active';
 }
 
-export function formatJob(job: JobRow): string {
+export function formatJob(job: JobRow, connectors: ConnectorInfo[] = []): string {
 	return [
 		`${job.id} "${job.name}": ${jobState(job)}`,
 		`  schedule: ${job.schedule}   next run: ${job.approved && job.enabled ? when(job.nextRun) : '-'}`,
-		`  last run: ${job.lastRun ? `${when(job.lastRun)}, ${job.lastStatus}` : 'never'}   total runs: ${job.runs}${job.signedIn ? '   uses the signed-in browser' : ''}${job.googleAccounts?.length ? `   may read (read-only) mail, calendar, files, contacts, tasks of: ${job.googleAccounts.join(', ')}` : ''}`
+		`  last run: ${job.lastRun ? `${when(job.lastRun)}, ${job.lastStatus}` : 'never'}   total runs: ${job.runs}${job.access?.length ? `   access: ${accessLines(job.access, connectors).join('; ')}` : ''}`
 	].join('\n');
 }
 
@@ -151,22 +141,22 @@ export function formatRun(run: RunRow): string {
 	return `${head}\n${run.answer || run.error || '(no report)'}`;
 }
 
-export function formatScheduleReply(tool: ScheduleToolName, reply: Record<string, unknown>): string {
+export function formatScheduleReply(tool: ScheduleToolName, reply: Record<string, unknown>, connectors: ConnectorInfo[] = []): string {
 	switch (tool) {
 		case 'schedule_list': {
 			const jobs = (reply.jobs ?? []) as JobRow[];
 
-			return jobs.length ? jobs.map(formatJob).join('\n') : 'There are no scheduled jobs.';
+			return jobs.length ? jobs.map((j) => formatJob(j, connectors)).join('\n') : 'There are no scheduled jobs.';
 		}
 		case 'schedule_create': {
 			const job = reply.job as JobRow;
 
-			return `Created ${formatJob(job)}\nIt will NOT run yet. The app shows the person an Approve button under this call (and on the Scheduled page); a native macOS dialog shows them what it will do. Tell them it is waiting for their approval. You cannot approve it yourself.`;
+			return `Created ${formatJob(job, connectors)}\nIt will NOT run yet. The app shows the person an Approve button under this call (and on the Scheduled page); a native macOS dialog shows them what it will do. Tell them it is waiting for their approval. You cannot approve it yourself.`;
 		}
 		case 'schedule_update': {
 			const job = reply.job as JobRow;
 
-			return `Updated.\n${formatJob(job)}${job.approved ? '' : '\nBecause the prompt or schedule changed, the person has to approve it again.'}`;
+			return `Updated.\n${formatJob(job, connectors)}${job.approved ? '' : '\nBecause the prompt or schedule changed, the person has to approve it again.'}`;
 		}
 		case 'schedule_delete':
 			return 'Deleted.';
@@ -182,6 +172,19 @@ export function formatScheduleReply(tool: ScheduleToolName, reply: Record<string
 	}
 }
 
+/** The `access` argument, described from the store's connector list: the tool names no connector itself. */
+function accessProperty(connectors: ConnectorInfo[]): object {
+	return {
+		description: `What the job may use when it runs: a list of {"connector": id, "accounts": [..]} (accounts only for a connector that has accounts). It replaces the job's whole list. The run can use ONLY these. Connectors:\n${connectorsForModel(connectors)}`,
+		items: {
+			properties: { accounts: { items: { type: JsonSchemaType.STRING }, type: 'array' }, connector: { type: JsonSchemaType.STRING } },
+			required: ['connector'],
+			type: JsonSchemaType.OBJECT
+		},
+		type: 'array'
+	};
+}
+
 const idProperty = { description: 'The job id from schedule_list or schedule_create, like j-1a2b3c4d', type: JsonSchemaType.STRING };
 
 function tool(name: ScheduleToolName, description: string, properties: Record<string, object>, required: string[]): OpenAIToolDefinition {
@@ -191,18 +194,19 @@ function tool(name: ScheduleToolName, description: string, properties: Record<st
 	} as OpenAIToolDefinition;
 }
 
-export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
+export function buildScheduleToolDefinitions(connectors: ConnectorInfo[] = []): OpenAIToolDefinition[] {
+	const access = accessProperty(connectors);
+
 	return [
 		tool(
 			'schedule_create',
-			'Set up a job that runs later on its own, once or repeatedly. The schedule is ONE text: a cron expression (minute hour day-of-month month day-of-week, e.g. "0 9 * * 1-5" = 9:00 on weekdays, "*/30 * * * *" = every 30 minutes), a shortcut (@hourly, @daily, @weekly, @monthly), "every 2h" / "every 1d", "in 30m" (once, from now), or "at 2026-12-07 09:00" (once, local time; check the date and time first with get_datetime). Never more often than every 5 minutes. The prompt is what a model will be told to do when the time comes: write it fully, because it runs with no chat history and nobody to ask. When it runs it can use the sandbox machine and a hidden browser (not the person\'s files, screen or apps). For anything on the person\'s accounts (their email, calendar, any site they log in to) set signedIn=true: the run then works in the browser they signed in to in the app, and it asks them (hand_over) if a login is needed. Email watches are therefore jobs with signedIn=true and report="when_noticed", and it saves a short report. The person sees updates in the app, as a notification and on the Dock icon: for "tell me when X happens" jobs use report="when_noticed" and tell the run to call notify_me only when it sees X. If the task reads mail, calendar, Drive, contacts or tasks, you MUST set googleAccounts to the account emails (see google_accounts): a job without it only has shell and browser tools, and the call is refused. The job does NOT run until the person approves it on the Scheduled page: after creating, tell them so.',
+			'Set up a job that runs later on its own, once or repeatedly. The schedule is ONE text: a cron expression (minute hour day-of-month month day-of-week, e.g. "0 9 * * 1-5" = 9:00 on weekdays, "*/30 * * * *" = every 30 minutes), a shortcut (@hourly, @daily, @weekly, @monthly), "every 2h" / "every 1d", "in 30m" (once, from now), or "at 2026-12-07 09:00" (once, local time; check the date and time first with get_datetime). Never more often than every 5 minutes. The prompt is what a model will be told to do when the time comes: write it fully, because it runs with no chat history and nobody to ask. When it runs it can use ONLY what `access` lists (not the person\'s files, screen or apps). Leave `access` out for the usual: the public web and the sandbox machine. Ask for more only when the job needs it, and name each thing the job needs. The person sees the access when they approve the job. The person sees updates in the app, as a notification and on the Dock icon: for "tell me when X happens" jobs use report="when_noticed" and tell the run to call notify_me only when it sees X. For a job that repeats and should not repeat itself (new listings, new mail), include the memory connector: the run is then shown its last report and a notes file it keeps. The job does NOT run until the person approves it on the Scheduled page: after creating, tell them so.',
 			{
 				name: { description: 'A short title, e.g. "Morning headlines"', type: JsonSchemaType.STRING },
 				prompt: { description: 'Everything the unattended run needs to know to do the job and what to put in its report. For a WATCH job ("tell me when..."), say what to look for and that it must call notify_me only when it sees it.', type: JsonSchemaType.STRING },
 				report: { description: '"always" (a message after every run, the default), "when_noticed" (only when the run calls notify_me or fails: use this for watch jobs), or "never" (only problems)', type: JsonSchemaType.STRING },
 				schedule: { description: 'The schedule text (see above)', type: JsonSchemaType.STRING },
-				signedIn: { description: "true to use the person's signed-in browser (sites they logged in to in the app's browser); only when the job needs an account. It only works while the app is open. The run never types a password: if a login is needed it asks the person. Default false.", type: JsonSchemaType.BOOLEAN },
-				googleAccounts: { description: "Emails of the person's connected Google accounts this job may read (Gmail, Calendar, Drive, Contacts and Tasks, read-only), at most 5, from google_accounts. The run can use ONLY these. Use it for jobs about their mail, calendar, files, contacts or tasks; it works with the app closed. MUST be set when the job reads mail, calendar, Drive, contacts or tasks. Default none. The person must approve the job, and sees these accounts when they do.", items: { type: JsonSchemaType.STRING }, type: 'array' },
+				access,
 				task: { description: 'Optional: the id of a task (from task_add) this run does. It then runs ONCE ("in ..." or "at ..."), the task shows as scheduled on Home, and the run\'s report comes back as the task\'s review note.', type: JsonSchemaType.STRING }
 			},
 			['prompt', 'schedule']
@@ -210,7 +214,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 		tool('schedule_list', 'List the scheduled jobs with their schedule, state, next run and last result.', {}, []),
 		tool(
 			'schedule_update',
-			'Change a job: its name, prompt, schedule, or pause/resume it with enabled=false/true. Changing the prompt, schedule, signed-in setting or Google accounts means the person has to approve the job again. If the job reads mail, calendar, Drive, contacts or tasks, you MUST set googleAccounts to the account emails (see google_accounts); a job without it only has shell and browser tools.',
+			'Change a job: its name, prompt, schedule, or pause/resume it with enabled=false/true. Changing the prompt, schedule or access means the person has to approve the job again.',
 			{
 				enabled: { description: 'false pauses, true resumes', type: JsonSchemaType.BOOLEAN },
 				id: idProperty,
@@ -218,8 +222,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 				prompt: { type: JsonSchemaType.STRING },
 				report: { type: JsonSchemaType.STRING },
 				schedule: { type: JsonSchemaType.STRING },
-				googleAccounts: { description: 'Replace the list of Google accounts (emails) this job may read, read-only; [] removes them. Changing it means the person has to approve the job again.', items: { type: JsonSchemaType.STRING }, type: 'array' },
-				signedIn: { description: "true/false: use the person's signed-in browser (sites they logged in to in the app's browser); only when the job needs an account. Changing it means the person has to approve the job again.", type: JsonSchemaType.BOOLEAN }
+				access
 			},
 			['id']
 		),

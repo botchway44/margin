@@ -37,6 +37,7 @@ import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '#lib/types/index.ts';
 import { buildGoogleToolDefinitions } from '#lib/utils/google-tool.ts';
+import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import {
 	ApiError,
 	buildBrowserToolDefinitions,
@@ -159,7 +160,7 @@ class ToolsStore {
 		if (settingsStore.config.notebookTools !== false) tools.push(...buildNotebookToolDefinitions());
 
 		// scheduled jobs: the model sets them up, the person approves them in Settings, the chat store runs them
-		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions());
+		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions(connectorsStore.list));
 
 		// Google mail and calendar (read-only): off until the person turns it on; the tools say so when no account is connected
 		// on by itself once an account is connected (the setting can switch it off)
@@ -450,6 +451,7 @@ class ToolsStore {
 
 		this.fetchServerTools();
 		void this.refreshGoogleAccounts();
+		void connectorsStore.refresh();
 	}
 
 	isCategoryEnabled(source: ToolSource): boolean {

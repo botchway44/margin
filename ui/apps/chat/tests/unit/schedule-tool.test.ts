@@ -9,6 +9,7 @@ import {
 	type JobRow
 } from '#lib/utils/schedule-tool.ts';
 import { describe, expect, it } from 'vitest';
+import { FAKE_CONNECTORS, NOTES } from './connectors-fixture.ts';
 
 const job: JobRow = {
 	approved: false,
@@ -36,7 +37,7 @@ describe('schedule tools', () => {
 		expect(toScheduleRequest('schedule_create', { schedule: 'every 1h' })).toHaveProperty('error');
 		expect(toScheduleRequest('schedule_create', { prompt: 'x' })).toHaveProperty('error');
 		expect(toScheduleRequest('schedule_create', { name: ' N ', prompt: ' do it ', schedule: ' every 2h ' })).toEqual({
-			body: { name: 'N', prompt: 'do it', report: undefined, schedule: 'every 2h', signedIn: undefined },
+			body: { name: 'N', prompt: 'do it', report: undefined, schedule: 'every 2h', access: undefined },
 			method: 'POST',
 			path: '/api/schedule/create'
 		});
@@ -52,16 +53,24 @@ describe('schedule tools', () => {
 		expect(JSON.stringify(create.function.parameters)).toContain('when_noticed');
 	});
 
-	it('create and update pass signedIn only when it is a real boolean, and the tools describe it', () => {
-		expect(toScheduleRequest('schedule_create', { prompt: 'p', schedule: 'every 1h', signedIn: true })).toMatchObject({ body: { signedIn: true } });
-		expect(toScheduleRequest('schedule_create', { prompt: 'p', schedule: 'every 1h', signedIn: 'yes' })).toMatchObject({ body: { signedIn: undefined } });
-		expect(toScheduleRequest('schedule_update', { id: 'j-1', signedIn: false })).toMatchObject({ body: { id: 'j-1', signedIn: false } });
+	it('create and update pass the access list as plain {connector, accounts?} and drop anything else', () => {
+		const access = [{ connector: 'web' }, { accounts: [' work '], connector: 'notes' }, { nope: 1 }, 'x'];
+
+		expect(toScheduleRequest('schedule_create', { access, prompt: 'p', schedule: 'every 1h' })).toMatchObject({ body: { access: [{ connector: 'web' }, { accounts: ['work'], connector: 'notes' }] } });
+		expect(toScheduleRequest('schedule_create', { access: 'all', prompt: 'p', schedule: 'every 1h' })).toMatchObject({ body: { access: undefined } });
+		expect(toScheduleRequest('schedule_update', { access: [], id: 'j-1' })).toMatchObject({ body: { access: [], id: 'j-1' } });
+		expect(toScheduleRequest('schedule_update', { id: 'j-1' })).toHaveProperty('error');
 
 		for (const name of ['schedule_create', 'schedule_update']) {
-			const definition = buildScheduleToolDefinitions().find((d) => d.function.name === name)!;
+			const definition = buildScheduleToolDefinitions([NOTES]).find((d) => d.function.name === name)!;
+			const text = JSON.stringify(definition.function.parameters);
 
-			expect(JSON.stringify(definition.function.parameters)).toContain("signed-in browser");
+			expect(text).toContain('Notebooks');
+			expect(text).not.toMatch(/google|signedIn|signed-in/i);
 		}
+
+		expect(JSON.stringify(buildScheduleToolDefinitions(FAKE_CONNECTORS).find((d) => d.function.name === 'schedule_create')!.function.parameters)).toContain('On by default');
+		expect(buildScheduleToolDefinitions().find((d) => d.function.name === 'schedule_create')!.function.description).not.toMatch(/google|signedIn/i);
 	});
 
 	it('everything else needs a job id, and update needs something to change', () => {

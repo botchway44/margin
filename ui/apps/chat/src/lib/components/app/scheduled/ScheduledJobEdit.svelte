@@ -1,21 +1,20 @@
 <script lang="ts">
 	/**
-	 * The person edits a scheduled task: a wide dialog with four tabs (Instructions, Schedule, Reads, Updates) and the name on top.
+	 * The person edits a scheduled task: a wide dialog with four tabs (Instructions, Schedule, Access, Updates) and the name on top.
 	 * Saving sends only what changed. A change the store covers with its fingerprint voids the approval: the dialog says so before
 	 * saving, and afterwards the job page shows Approve / Deny (this never approves anything).
 	 */
+	import AccessTab from './AccessTab.svelte';
 	import { REPORT_CHOICES } from './ScheduledJobActions.ts';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
-	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import * as Tabs from '@ggml-org/llama-ui/ui/tabs';
 	import { Textarea } from '@ggml-org/llama-ui/ui/textarea';
 	import { updateJob } from '#lib/services/schedule.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { toolsStore } from '#lib/stores/tools.svelte.ts';
+	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import {
 		changeSummary,
 		changedFields,
@@ -60,7 +59,7 @@
 			picker = scheduleToPicker(job.schedule);
 			tab = 'instructions';
 			saveError = '';
-			void toolsStore.refreshGoogleAccounts();
+			void connectorsStore.refresh();
 			sidePanel.cover();
 		});
 
@@ -77,7 +76,6 @@
 	const promptError = $derived(!draft.prompt.trim() ? 'The instructions are empty.' : draft.prompt.length > MAX_PROMPT ? `The instructions are longer than ${MAX_PROMPT} characters.` : '');
 	const blocked = $derived(Boolean(scheduleError && 'schedule' in fields) || Boolean(promptError));
 	const next = $derived(nextRunAt(draft.schedule));
-	const accounts = $derived([...new Set([...toolsStore.googleEmails, ...(job.googleAccounts ?? [])])].sort());
 
 	function ask(value: boolean) {
 		if (value) {
@@ -88,15 +86,6 @@
 
 		if (kind === 'none' || saving) open = false;
 		else confirmClose = true;
-	}
-
-	function toggleAccount(email: string, on: boolean) {
-		const set = new Set(draft.googleAccounts);
-
-		if (on) set.add(email);
-		else set.delete(email);
-
-		draft.googleAccounts = [...set].sort();
 	}
 
 	async function save() {
@@ -123,7 +112,7 @@
 		<Dialog.Header class="gap-3 border-b border-border/40 p-5">
 			<Dialog.Title class="text-title">Edit task</Dialog.Title>
 
-			<Dialog.Description class="sr-only">Change the instructions, schedule, accounts or notifications of this scheduled task.</Dialog.Description>
+			<Dialog.Description class="sr-only">Change the instructions, schedule, access or notifications of this scheduled task.</Dialog.Description>
 
 			<label class="flex flex-col gap-1 text-body-sm">
 				Name
@@ -138,7 +127,7 @@
 
 				<Tabs.Trigger data-testid="tab-schedule" value="schedule">Schedule</Tabs.Trigger>
 
-				<Tabs.Trigger data-testid="tab-reads" value="reads">Reads</Tabs.Trigger>
+				<Tabs.Trigger data-testid="tab-access" value="access">Access</Tabs.Trigger>
 
 				<Tabs.Trigger data-testid="tab-updates" value="updates">Updates</Tabs.Trigger>
 			</Tabs.List>
@@ -217,36 +206,8 @@
 					</div>
 				</Tabs.Content>
 
-				<Tabs.Content class="flex flex-col gap-5" value="reads">
-					<div class="flex flex-col gap-2">
-						<h3 class="text-body-sm font-medium">Google accounts it may read</h3>
-
-						{#if accounts.length === 0}
-							<p class="text-body-sm text-muted-foreground">No Google account is connected. Connect one in Settings to let a task read it.</p>
-						{/if}
-
-						{#each accounts as email (email)}
-							<label class="flex min-h-11 items-start gap-3 text-body-sm">
-								<Checkbox checked={draft.googleAccounts.includes(email)} class="mt-1" data-testid="edit-account" onCheckedChange={(on) => toggleAccount(email, on === true)} />
-
-								<span class="min-w-0">
-									<span class="block break-all">{email}</span>
-
-									<span class="block text-caption text-muted-foreground">Reads its mail, calendar, files, contacts and tasks. Read-only.</span>
-								</span>
-							</label>
-						{/each}
-					</div>
-
-					<label class="flex min-h-11 items-start justify-between gap-4 text-body-sm">
-						<span class="min-w-0">
-							<span class="block font-medium">Use my signed-in browser</span>
-
-							<span class="block text-caption text-muted-foreground">It can open pages as you, where you are signed in. The app has to be open.</span>
-						</span>
-
-						<Switch bind:checked={draft.signedIn} data-testid="edit-signed-in" />
-					</label>
+				<Tabs.Content value="access">
+					<AccessTab bind:access={draft.access} connectors={connectorsStore.list} error={connectorsStore.error} loaded={connectorsStore.loaded} onretry={() => void connectorsStore.refresh()} />
 				</Tabs.Content>
 
 				<Tabs.Content value="updates">

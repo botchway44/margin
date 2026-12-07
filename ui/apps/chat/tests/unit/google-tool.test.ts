@@ -12,7 +12,7 @@ import {
 	scopeWords,
 	toGoogleRequest
 } from '#lib/utils/google-tool.ts';
-import { accountList, formatJob, toScheduleRequest, buildScheduleToolDefinitions } from '#lib/utils/schedule-tool.ts';
+import { formatJob } from '#lib/utils/schedule-tool.ts';
 
 describe('google tools', () => {
 	it('builds the eight read-only tools and nothing that sends or changes anything', () => {
@@ -86,22 +86,13 @@ describe('the Connect button says why it is off', () => {
 	});
 });
 
-describe('jobs and their Google accounts', () => {
-	it('passes the accounts the model lists, trimmed, and nothing else', () => {
-		expect(accountList([' a@x.com ', 5, '', 'b@y.com'])).toEqual(['a@x.com', 'b@y.com']);
-		expect(accountList([])).toBeUndefined();
-		expect(accountList('a@x.com')).toBeUndefined();
-		expect(toScheduleRequest('schedule_create', { googleAccounts: ['a@x.com'], prompt: 'p', schedule: 'every 1h' })).toMatchObject({ body: { googleAccounts: ['a@x.com'] } });
-		expect(toScheduleRequest('schedule_update', { googleAccounts: [], id: 'j-1' })).toMatchObject({ body: { googleAccounts: [], id: 'j-1' } });
-	});
+import { STORE_CONNECTORS } from './connectors-fixture.ts';
 
-	it('describes the parameter plainly and shows the accounts in the job summary', () => {
-		const create = buildScheduleToolDefinitions().find((t) => t.function.name === 'schedule_create');
-		const prop = (create?.function.parameters as { properties: Record<string, { description: string; type: string }> }).properties.googleAccounts;
+describe('jobs and their access', () => {
+	it('shows what a job may use in its summary, from the connector list', () => {
+		const job = { access: [{ accounts: ['a@x.com'], connector: 'google' }], approved: true, enabled: true, id: 'j-1', lastAnswer: '', lastRun: null, lastStatus: null, name: 'n', nextRun: null, prompt: 'p', runs: 0, schedule: 'every 1h' };
 
-		expect(prop.type).toBe('array');
-		expect(prop.description).toContain('read-only');
-		expect(formatJob({ approved: true, enabled: true, googleAccounts: ['a@x.com'], id: 'j-1', lastAnswer: '', lastRun: null, lastStatus: null, name: 'n', nextRun: null, prompt: 'p', runs: 0, schedule: 'every 1h' })).toContain('may read (read-only) mail, calendar, files, contacts, tasks of: a@x.com');
+		expect(formatJob(job, STORE_CONNECTORS)).toContain('access: Google (read-only): a@x.com');
 	});
 });
 
