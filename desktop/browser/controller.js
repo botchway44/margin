@@ -511,7 +511,9 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 			return { ok: true };
 		}
 		if (action === 'tabs') {
-			return { ok: true, tabs: [...tabs.values()].map((t) => ({ tab: t.id, url: t.view.webContents.getURL(), title: t.view.webContents.getTitle() })), paused, active };
+			const current = active && tabs.get(active)?.view.webContents;
+
+			return { ok: true, tabs: [...tabs.values()].map((t) => ({ tab: t.id, url: t.view.webContents.getURL(), title: t.view.webContents.getTitle() })), paused, active, canGoBack: Boolean(current?.navigationHistory.canGoBack()), canGoForward: Boolean(current?.navigationHistory.canGoForward()) };
 		}
 		if (paused) {
 			needPerson('The agent is waiting for you to hand the browser back.');

@@ -33,6 +33,8 @@
 	let area: HTMLDivElement | undefined = $state();
 	let tabs = $state<Tab[]>([]);
 	let active = $state<number | null>(null);
+	let canBack = $state(false);
+	let canForward = $state(false);
 	let address = $state('');
 	let editing = $state(false);
 	let note = $state('');
@@ -83,6 +85,8 @@
 
 		tabs = Array.isArray(reply.tabs) ? reply.tabs.flatMap((t) => (typeof t === 'object' && t !== null && 'tab' in t ? [{ tab: Number(t.tab), title: 'title' in t ? String(t.title) : '', url: 'url' in t ? String(t.url) : '' }] : [])) : [];
 		active = typeof reply.active === 'number' ? reply.active : null;
+		canBack = reply.canGoBack === true;
+		canForward = reply.canGoForward === true;
 		const current = tabs.find((t) => t.tab === active);
 
 		if (!editing) address = current?.url ?? '';
@@ -134,9 +138,9 @@
 <div class="flex h-full min-h-0 flex-col" data-testid="live-browser">
 	<div class="space-y-1.5 border-b border-border px-2 py-1.5">
 		<div class="flex items-center gap-1">
-			<Button aria-label="Back" onclick={() => call('nav', { to: 'back' })} size="sm" variant="ghost"><ArrowLeftIcon size={16} /></Button>
+			<Button aria-label="Back" disabled={!canBack} onclick={() => call('nav', { to: 'back' }).then(refresh)} size="sm" variant="ghost"><ArrowLeftIcon size={16} /></Button>
 
-			<Button aria-label="Forward" onclick={() => call('nav', { to: 'forward' })} size="sm" variant="ghost"><ArrowRightIcon size={16} /></Button>
+			<Button aria-label="Forward" disabled={!canForward} onclick={() => call('nav', { to: 'forward' }).then(refresh)} size="sm" variant="ghost"><ArrowRightIcon size={16} /></Button>
 
 			<Button aria-label="Reload" onclick={() => call('nav', { to: 'reload' })} size="sm" variant="ghost"><ArrowClockwiseIcon size={16} /></Button>
 

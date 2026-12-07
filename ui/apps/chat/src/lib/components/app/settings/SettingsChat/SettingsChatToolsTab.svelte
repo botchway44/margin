@@ -19,6 +19,21 @@
 	let expandedGroups = new SvelteSet<string>();
 	let groups = $derived(toolsStore.toolGroups);
 
+	type Entry = (typeof groups)[number]['tools'][number];
+
+	const allAllowed = (entries: Entry[]) => entries.length > 0 && entries.every((e) => permissionsStore.hasTool(e.key));
+
+	/** Always allow (or stop always allowing) every tool in the list, without asking each time. */
+	function setAllowed(entries: Entry[], on: boolean) {
+		for (const e of entries) {
+			if (on && !permissionsStore.hasTool(e.key)) permissionsStore.allowTool(e.key);
+
+			if (!on && permissionsStore.hasTool(e.key)) permissionsStore.revokeTool(e.key);
+		}
+	}
+
+	const everyTool = $derived(groups.flatMap((g) => g.tools));
+
 	function toggleExpanded(key: string) {
 		if (expandedGroups.has(key)) {
 			expandedGroups.delete(key);
@@ -37,6 +52,11 @@
 		<p class="text-body-sm text-muted-foreground">
 			{toolSettings.scopeNote}
 		</p>
+
+		<label class="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-body-sm" data-testid="allow-all-tools">
+			<Checkbox checked={allAllowed(everyTool)} onCheckedChange={(on) => setAllowed(everyTool, on === true)} />
+			Always allow every tool (never ask before one runs)
+		</label>
 
 		{#each groups as group (group.key)}
 			{@const isExpanded = expandedGroups.has(group.key)}
@@ -85,7 +105,11 @@
 
 							<span class="w-16 shrink-0 text-center">Enabled</span>
 
-							<span class="w-20 shrink-0 text-center">Always allow</span>
+							<label class="flex w-20 shrink-0 items-center justify-center gap-1 text-center" title="Always allow every tool in this group">
+								<Checkbox checked={allAllowed(group.tools)} onCheckedChange={(on) => setAllowed(group.tools, on === true)} />
+
+								<span class="whitespace-nowrap">Allow all</span>
+							</label>
 
 							<span
 								class="w-32 shrink-0"

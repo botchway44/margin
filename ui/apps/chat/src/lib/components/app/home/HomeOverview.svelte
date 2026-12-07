@@ -10,6 +10,7 @@
 	import ModelActivityDialog from './ModelActivityDialog.svelte';
 	import ModelConfigDialog from './ModelConfigDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import DialogSettingsChat from '#lib/components/app/dialogs/DialogSettingsChat.svelte';
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
@@ -28,6 +29,7 @@
 	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
 	import BellIcon from 'phosphor-svelte/lib/BellIcon';
 	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
+	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 	import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
 	import CheckSquareOffsetIcon from 'phosphor-svelte/lib/CheckSquareOffsetIcon';
 	import CpuIcon from 'phosphor-svelte/lib/CpuIcon';
@@ -217,6 +219,7 @@
 	const chats = $derived((snap?.chats ?? []).filter((c) => matches(c.name)));
 	const reviewCount = $derived(toReview.length + needInput.length + waiting.length + failed.length + unread.length);
 	const jobFor = (id: string | null) => (id ? (snap?.jobs ?? []).find((j) => j.id === id) : undefined);
+	const moreChosen = $derived(FILTERS.slice(3).find((f) => f.id === filter));
 	const grid = $derived(layout === 'grid' ? 'grid grid-cols-1 gap-x-10 md:grid-cols-2' : 'flex min-w-0 flex-col');
 	const hour = new Date().getHours();
 	const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -266,10 +269,22 @@
 			<input bind:value={search} class="min-w-0 flex-1 border-0 bg-transparent p-0 text-body-sm shadow-none ring-0 outline-none focus:ring-0" placeholder="Search" />
 		</label>
 
-		<div class="-mx-1 flex max-w-full overflow-x-auto rounded-lg bg-muted p-0.5 [scrollbar-width:none]" role="tablist">
-			{#each FILTERS as f (f.id)}
+		<div class="flex items-center rounded-lg bg-muted p-0.5" role="tablist">
+			{#each FILTERS.slice(0, 3) as f (f.id)}
 				<button aria-selected={filter === f.id} class="shrink-0 rounded-md px-2.5 py-1 text-body-sm {filter === f.id ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={() => (filter = f.id)} role="tab" type="button">{f.label}</button>
 			{/each}
+			<!-- the rest under More: the row stays short -->
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger class="flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-body-sm {moreChosen ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'}" data-testid="filter-more">
+					{moreChosen?.label ?? 'More'}<CaretDownIcon size={12} />
+				</DropdownMenu.Trigger>
+
+				<DropdownMenu.Content align="end" class="min-w-36">
+					{#each FILTERS.slice(3) as f (f.id)}
+						<DropdownMenu.Item onclick={() => (filter = f.id)}>{f.label}</DropdownMenu.Item>
+					{/each}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
 		</div>
 
 		<div class="flex rounded-lg bg-muted p-0.5" data-testid="layout-toggle">

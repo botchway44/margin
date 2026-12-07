@@ -26,8 +26,10 @@ export function getToolDisplay(entry: ToolEntry): {
 		entry.source === ToolSource.SERVER || entry.source === ToolSource.BROWSER
 			? getToolUi(name)
 			: null;
+	// no friendly name: the tool's own name in words ("schedule_create" -> "Schedule create")
+	const words = name.replace(/[_-]+/g, ' ').trim();
 
-	return { icon: ui?.icon ?? null, label: ui?.label ?? name };
+	return { icon: ui?.icon ?? null, label: ui?.label ?? (words ? words[0].toUpperCase() + words.slice(1) : name) };
 }
 
 /** The names of the arguments a tool takes. */
