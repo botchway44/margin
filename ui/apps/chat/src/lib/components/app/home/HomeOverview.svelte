@@ -15,9 +15,9 @@
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
-	import { runJob, setJobEnabled } from '#lib/services/schedule.service.ts';
-	import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState, systemsStatus } from '#lib/services/systems.service.ts';
-	import { doInBackground, removeTask, setTask } from '#lib/services/tasks.service.ts';
+		import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState, systemsStatus } from '#lib/services/systems.service.ts';
+	import { openTask } from '#lib/services/task-nav.ts';
+import { openUpdateTarget } from '#lib/services/update-nav.ts';
 	import { markUpdatesRead } from '#lib/services/updates.service.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
@@ -25,8 +25,7 @@
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { signedInMark } from '#lib/utils/schedule-label.ts';
-	import { when } from '#lib/utils/schedule-tool.ts';
-	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
+		import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
 	import BellIcon from 'phosphor-svelte/lib/BellIcon';
 	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
@@ -65,11 +64,7 @@
 
 	let snap = $state<HomeSnapshot | null>(null);
 	let systems = $state<SystemsState | null>(null);
-	let busy = $state(false);
 	let note = $state('');
-	let sendingBack = $state<string | null>(null);
-	let comment = $state('');
-	let open = $state<string | null>(null);
 	let search = $state('');
 	let filter = $state<Filter>('all');
 	let layout = $state<'list' | 'grid'>(appStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list');
@@ -92,16 +87,12 @@
 		const q = query();
 
 		void refresh().then(() => {
-			const task = q.get('task');
-			const update = q.get('update');
+			// older links (#/home?task=..., #/home?update=...) go to the thing itself
+			const task = tasks.find((t) => t.id === q.get('task'));
+			const update = updates.find((i) => i.id === q.get('update'));
 
-			if (task) {
-				open = `task-${task}`;
-				setTimeout(() => document.getElementById(`task-${task}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
-			}
-
-			if (update) toggleUpdate(update, false);
-
+			if (task) void openTask(task);
+			else if (update) void openUpdate(update);
 		});
 		timer = setInterval(refresh, 10_000);
 		stopWatching = modelActivity.watch();
@@ -116,44 +107,19 @@
 		appStorage.setItem(LAYOUT_KEY, next);
 	}
 
-	function toggle(id: string) {
-		open = open === id ? null : id;
-	}
+	/** Opening an update marks it read, then goes to the chat of the run that made it. */
+	async function openUpdate(item: { id: string; job: string; run?: string; read: boolean }) {
+		if (!item.read) void markUpdatesRead([item.id]).then(() => Promise.all([refresh(), updatesStore.refresh()]));
 
-	/** Opening an update shows all of it and marks it read. */
-	function toggleUpdate(id: string, read: boolean) {
-		toggle(`update-${id}`);
-
-		if (!read) void markUpdatesRead([id]).then(() => Promise.all([refresh(), updatesStore.refresh()]));
-	}
-
-	/** The task an update is about ("Ready for your review: <title>"), if it is still on the list. */
-	function taskFor(title: string) {
-		const name = title.replace(/^Ready for your review:\s*/, '');
-
-		return name === title ? undefined : tasks.find((t) => t.title === name);
-	}
-
-	function showTask(id: string) {
-		open = `task-${id}`;
-		document.getElementById(`task-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		try {
+			note = (await openUpdateTarget(item)) ?? '';
+		} catch (error) {
+			note = error instanceof Error ? error.message : String(error);
+		}
 	}
 
 	/** The Scheduled page, or one job's page. */
 	const showJobs = (id?: string) => goto(id ? `${resolve(ROUTES.SCHEDULED)}/${id}` : resolve(ROUTES.SCHEDULED));
-
-	async function act(work: () => Promise<unknown>, done: string) {
-		busy = true;
-		try {
-			await work();
-			note = done;
-			await refresh();
-		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
-		} finally {
-			busy = false;
-		}
-	}
 
 	let serverConfig = $state<ServerConfig | null>(null);
 	let configOpen = $state(false);
@@ -210,7 +176,6 @@
 	const toReview = $derived(tasks.filter((t) => t.status === 'review'));
 	const needInput = $derived(tasks.filter((t) => t.status === 'input'));
 	const onList = $derived(tasks.filter((t) => t.status === 'todo' || t.status === 'doing'));
-	const finished = $derived(tasks.filter((t) => t.status === 'done').sort((x, y) => y.updated - x.updated));
 	const updates = $derived((snap?.updates?.items ?? []).filter((i) => matches(i.title, i.body, i.jobName)));
 	const unread = $derived(updates.filter((i) => !i.read));
 	const files = $derived((snap?.artifacts ?? []).filter((f) => matches(f.name, f.path, f.preview)));
@@ -301,67 +266,21 @@
 			{#if snap && reviewCount === 0}<p class="py-2 text-body-sm text-muted-foreground">Nothing is waiting for you.</p>{/if}
 
 			<div class={grid}>
-				{#each toReview as task (task.id)}
-					<HomeRow icon={CheckSquareOffsetIcon} id="task-{task.id}" ontoggle={() => toggle(`task-${task.id}`)} open={open === `task-${task.id}`} status={{ text: 'Ready', tone: 'attention' }} subtitle={`${task.note.replace(/\s+/g, ' ')}`} title={task.title}>
-						{#snippet actions()}
-							<Button disabled={busy} onclick={() => act(() => setTask(task.id, { status: 'done' }), 'Closed.')} size="sm" variant="secondary">Looks good: close it</Button>
+					{#each toReview as task (task.id)}
+						<HomeRow icon={CheckSquareOffsetIcon} id="task-{task.id}" onopen={() => openTask(task)} status={{ text: 'Ready', tone: 'attention' }} subtitle={task.note.replace(/\s+/g, ' ')} testid="review-row" title={task.title} />
+					{/each}
 
-							<Button disabled={busy} onclick={() => { sendingBack = task.id; comment = ''; open = `task-${task.id}`; }} size="sm" variant="ghost">Send back...</Button>
-						{/snippet}
+					{#each needInput as task (task.id)}
+						<HomeRow icon={QuestionIcon} id="task-{task.id}" onopen={() => openTask(task)} status={{ text: 'Needs your input', tone: 'attention' }} subtitle={task.note.replace(/\s+/g, ' ')} testid="input-row" title={task.title} />
+					{/each}
 
-						{#snippet detail()}
-							<div class="space-y-2">
-								<p class="text-caption text-muted-foreground">Finished {relative(task.updated)}{task.source ? ` · from ${task.source}` : ''}</p>
+					{#each waiting as job (job.id)}
+						<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={{ text: 'Needs your approval', tone: 'attention' }} subtitle={`${job.schedule} · ${job.prompt.replace(/\s+/g, ' ')}`} testid="waiting-row" title={job.name} />
+					{/each}
 
-								<p class="whitespace-pre-wrap rounded-lg bg-muted p-3 text-body-sm">{task.note}</p>
-
-								{#if sendingBack === task.id}
-									<textarea bind:value={comment} class="w-full rounded-lg border bg-background p-2 text-body-sm" placeholder="What should be changed?" rows="2"></textarea>
-
-									<div class="flex gap-2">
-										<Button disabled={busy || !comment.trim()} onclick={() => act(() => setTask(task.id, { comment, status: 'todo' }).then(() => { sendingBack = null; comment = ''; }), 'Sent back.')} size="sm">Send back</Button>
-
-										<Button onclick={() => (sendingBack = null)} size="sm" variant="ghost">Cancel</Button>
-									</div>
-								{:else}
-									<Button disabled={busy} onclick={() => act(() => removeTask(task.id), 'Deleted.')} size="sm" variant="ghost">Delete</Button>
-								{/if}
-							</div>
-						{/snippet}
-					</HomeRow>
-				{/each}
-
-				{#each needInput as task (task.id)}
-					<HomeRow icon={QuestionIcon} id="task-{task.id}" ontoggle={() => toggle(`task-${task.id}`)} open={open === `task-${task.id}`} status={{ text: 'Needs your input', tone: 'attention' }} subtitle={task.note.replace(/\s+/g, ' ')} testid="input-row" title={task.title}>
-						{#snippet actions()}
-							<Button disabled={busy} onclick={() => { sendingBack = task.id; comment = ''; open = `task-${task.id}`; }} size="sm" variant="secondary">Answer...</Button>
-						{/snippet}
-
-						{#snippet detail()}
-							<div class="space-y-2">
-								<p class="text-caption text-muted-foreground">Asked {relative(task.updated)}{task.source ? ` · from ${task.source}` : ''}</p>
-
-								<p class="whitespace-pre-wrap rounded-lg bg-muted p-3 text-body-sm">{task.note}</p>
-
-								<textarea bind:value={comment} class="w-full rounded-lg border bg-background p-2 text-body-sm" onfocus={() => (sendingBack = task.id)} placeholder="Your answer" rows="2"></textarea>
-
-								<Button disabled={busy || !comment.trim() || sendingBack !== task.id} onclick={() => act(() => setTask(task.id, { comment, status: 'todo' }).then(() => { sendingBack = null; comment = ''; }), 'Answered: it is back on my list.')} size="sm">Send answer</Button>
-							</div>
-						{/snippet}
-					</HomeRow>
-				{/each}
-
-				{#each waiting as job (job.id)}
-					<HomeRow icon={CalendarDotsIcon} status={{ text: 'Needs your approval', tone: 'attention' }} subtitle={`${job.schedule} · ${job.prompt.replace(/\s+/g, ' ')}`} title={job.name}>
-						{#snippet actions()}<Button onclick={() => showJobs(job.id)} size="sm" variant="secondary">Review</Button>{/snippet}
-					</HomeRow>
-				{/each}
-
-				{#each failed as job (job.id)}
-					<HomeRow icon={WarningIcon} status={{ text: 'Failed 3 times', tone: 'bad' }} subtitle="Paused until you look at it" title={job.name}>
-						{#snippet actions()}<Button onclick={() => showJobs(job.id)} size="sm" variant="secondary">Look</Button>{/snippet}
-					</HomeRow>
-				{/each}
+					{#each failed as job (job.id)}
+						<HomeRow icon={WarningIcon} onopen={() => showJobs(job.id)} status={{ text: 'Failed 3 times', tone: 'bad' }} subtitle="Paused until you look at it" testid="failed-row" title={job.name} />
+					{/each}
 			</div>
 		</section>
 	{/if}
@@ -378,38 +297,10 @@
 			{/if}
 
 			<div class={grid}>
-				{#each onList as task (task.id)}
-					<HomeRow icon={ListChecksIcon} id="task-{task.id}" ontoggle={() => toggle(`task-${task.id}`)} open={open === `task-${task.id}`} status={task.status === 'doing' ? (task.job ? (jobFor(task.job)?.running ? { text: 'Running now', tone: 'good' } : !jobFor(task.job)?.approved ? { text: 'Scheduled · needs your approval', tone: 'attention' } : { text: `Scheduled ${relative(jobFor(task.job)?.nextRun)}`, tone: 'good' }) : { text: 'Working on it', tone: 'good' }) : { text: 'To do' }} subtitle={[task.source ? `From ${task.source}` : '', task.details].filter(Boolean).join(' · ') || `Added ${relative(task.created)}`} title={task.title}>
-						{#snippet actions()}
-							{#if task.status === 'todo'}
-								<Button disabled={busy} onclick={() => act(() => doInBackground(task.id).then((r) => { note = r.message; }), '')} size="sm" variant="secondary">Do it in the background</Button>
-							{/if}
-						{/snippet}
-
-						{#snippet detail()}
-							<div class="space-y-2">
-								{#if task.details}<p class="text-body-sm">{task.details}</p>{/if}
-
-								{#if task.log.length}<p class="text-caption text-muted-foreground">{task.log[task.log.length - 1].who === 'person' ? 'You' : 'I'} said: {task.log[task.log.length - 1].text}</p>{/if}
-
-								<div class="flex gap-2">
-									<Button disabled={busy} onclick={() => act(() => setTask(task.id, { status: 'done' }), 'Closed.')} size="sm" variant="ghost">Close</Button>
-
-									<Button disabled={busy || Boolean(task.job)} onclick={() => act(() => removeTask(task.id), 'Deleted.')} size="sm" variant="ghost">Delete</Button>
-								</div>
-							</div>
-						{/snippet}
-					</HomeRow>
-				{/each}
+					{#each onList as task (task.id)}
+						<HomeRow icon={ListChecksIcon} id="task-{task.id}" onopen={() => openTask(task)} status={task.status === 'doing' ? (task.job ? (jobFor(task.job)?.running ? { text: 'Running now', tone: 'good' } : !jobFor(task.job)?.approved ? { text: 'Scheduled · needs your approval', tone: 'attention' } : { text: `Scheduled ${relative(jobFor(task.job)?.nextRun)}`, tone: 'good' }) : { text: 'Working on it', tone: 'good' }) : { text: 'To do' }} subtitle={[task.source ? `From ${task.source}` : '', task.details].filter(Boolean).join(' · ') || `Added ${relative(task.created)}`} testid="list-row" title={task.title} />
+					{/each}
 			</div>
-
-			{#if finished.length}
-				<details class="mt-2 text-caption text-muted-foreground">
-					<summary class="cursor-pointer">{finished.length} done</summary>
-
-					{#each finished.slice(0, 8) as task (task.id)}<p class="py-0.5">{task.title}</p>{/each}
-				</details>
-			{/if}
 		</section>
 	{/if}
 
@@ -424,38 +315,9 @@
 			{/if}
 
 			<div class={grid}>
-				{#each jobs as job (job.id)}
-					<HomeRow
-						icon={CalendarDotsIcon}
-						ontoggle={() => toggle(`job-${job.id}`)}
-						open={open === `job-${job.id}`}
-						status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }}
-						subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${signedInMark(job)}`}
-						title={job.name}
-					>
-						{#snippet actions()}
-							{#if job.approved}
-								<Button disabled={busy || job.running} onclick={() => act(() => runJob(job.id), 'Started.')} size="sm" variant="secondary">Run now</Button>
-							{:else}
-								<Button onclick={() => showJobs(job.id)} size="sm" variant="secondary">Review</Button>
-							{/if}
-						{/snippet}
-
-						{#snippet detail()}
-							<div class="space-y-2">
-								<p class="whitespace-pre-wrap rounded-lg bg-muted p-3 text-caption">{job.prompt}</p>
-
-								<p class="text-caption text-muted-foreground">
-									{job.lastRun ? `Last run ${relative(job.lastRun)}: ${job.lastStatus}.` : 'Has not run yet.'}{job.approved && job.enabled && job.nextRun ? ` Next ${when(job.nextRun)}.` : ''}
-								</p>
-
-								{#if job.approved && !job.pausedByFailure}
-									<Button disabled={busy} onclick={() => act(() => setJobEnabled(job.id, !job.enabled), job.enabled ? 'Paused.' : 'Resumed.')} size="sm" variant="ghost">{job.enabled ? 'Pause' : 'Resume'}</Button>
-								{/if}
-							</div>
-						{/snippet}
-					</HomeRow>
-				{/each}
+					{#each jobs as job (job.id)}
+						<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${signedInMark(job)}`} testid="job-row" title={job.name} />
+					{/each}
 			</div>
 		</section>
 	{/if}
@@ -479,22 +341,9 @@
 
 				{#if snap?.updates && updates.length === 0}<p class="py-2 text-body-sm text-muted-foreground">Nothing yet.</p>{/if}
 
-				{#each updates.slice(0, 6) as item (item.id)}
-					{@const task = taskFor(item.title)}
-					<HomeRow dot={!item.read} icon={BellIcon} ontoggle={() => toggleUpdate(item.id, item.read)} open={open === `update-${item.id}`} subtitle={`${item.jobName} · ${relative(item.time)}`} testid="update-item" title={item.title}>
-						{#snippet detail()}
-							<div class="space-y-2" data-testid="update-detail">
-								{#if item.body}<p class="whitespace-pre-wrap text-body-sm">{item.body}</p>{/if}
-
-								{#if task}
-									<Button onclick={() => showTask(task.id)} size="sm" variant="secondary">Open the task</Button>
-								{:else if item.job && item.job !== 'tasks'}
-									<Button onclick={() => showJobs(item.job)} size="sm" variant="secondary">Open the job</Button>
-								{/if}
-							</div>
-						{/snippet}
-					</HomeRow>
-				{/each}
+					{#each updates.slice(0, 6) as item (item.id)}
+						<HomeRow dot={!item.read} icon={BellIcon} onopen={() => openUpdate(item)} subtitle={`${item.jobName} · ${relative(item.time)}`} testid="update-item" title={item.title} />
+					{/each}
 			</section>
 
 			<section class="min-w-0">
@@ -503,7 +352,7 @@
 				{#if snap?.chats && chats.length === 0}<p class="py-2 text-body-sm text-muted-foreground">No chats yet.</p>{/if}
 
 				{#each chats as chat (chat.id)}
-					<HomeRow icon={ChatCircleIcon} ontoggle={() => goto(RouterService.chat(chat.id))} subtitle={relative(chat.lastModified / 1000)} title={chat.name || 'Untitled chat'} />
+					<HomeRow icon={ChatCircleIcon} onopen={() => goto(RouterService.chat(chat.id))} subtitle={relative(chat.lastModified / 1000)} title={chat.name || 'Untitled chat'} />
 				{/each}
 			</section>
 		</div>
@@ -561,7 +410,7 @@
 
 				<HomeRow icon={ShieldCheckIcon} status={snap?.approvals === 'ready' ? { text: 'Ready', tone: 'good' } : { text: snap?.approvals === 'needs-desktop' ? 'Needs the desktop app' : snap?.approvals === 'not-set-up' ? 'Not set up' : 'Unknown' }} subtitle="Your signature on scheduled jobs" title="Approvals" />
 
-				<HomeRow icon={FolderOpenIcon} ontoggle={() => sidePanel.show('logs')} subtitle="What the store, the model and the control panel write, read here" title="Logs" />
+				<HomeRow icon={FolderOpenIcon} onopen={() => sidePanel.show('logs')} subtitle="What the store, the model and the control panel write, read here" title="Logs" />
 			</div>
 
 			{#if systems?.controlsMissing}

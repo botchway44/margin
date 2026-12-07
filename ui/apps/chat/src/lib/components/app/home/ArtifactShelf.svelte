@@ -71,7 +71,7 @@
 {:else}
 	<div class="flex min-w-0 flex-col" data-testid="artifact-shelf">
 		{#each shown as artifact (artifact.path)}
-			<HomeRow icon={icons[artifact.kind]} ontoggle={() => sidePanel.show('files', artifact.path)} status={isOpen(artifact.path) ? { text: 'Open', tone: 'good' } : undefined} subtitle={`${artifact.path} · ${size(artifact.size)} · ${age(artifact.modified)}`} testid="artifact-card" title={artifact.name} />
+			<HomeRow icon={icons[artifact.kind]} onopen={() => sidePanel.show('files', artifact.path)} status={isOpen(artifact.path) ? { text: 'Open', tone: 'good' } : undefined} subtitle={`${artifact.path} · ${size(artifact.size)} · ${age(artifact.modified)}`} testid="artifact-card" title={artifact.name} />
 		{/each}
 	</div>
 {/if}

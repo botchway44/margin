@@ -3,17 +3,13 @@
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
-	import { ROUTES } from '#lib/constants/index.ts';
-	import { getJob, allJobRuns, openRunChat } from '#lib/services/schedule.service.ts';
-	import { RouterService } from '#lib/services/router.service.ts';
+	import { openUpdateTarget } from '#lib/services/update-nav.ts';
 	import { clearUpdates, markUpdatesRead, type UpdateItem } from '#lib/services/updates.service.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
-	import { goto } from '#lib/utils/navigation.ts';
 	import { when } from '#lib/utils/schedule-tool.ts';
 	import { loadState } from '#lib/utils/load-state.ts';
-	import { isFailure, resolveUpdateTarget, sortUpdates, unreadCount } from '#lib/utils/updates-list.ts';
+	import { isFailure, sortUpdates, unreadCount } from '#lib/utils/updates-list.ts';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
-	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 
 	let busy = $state(false);
@@ -56,16 +52,7 @@
 		if (!item.read) void act(() => markUpdatesRead([item.id]));
 
 		try {
-			const job = await getJob(item.job);
-			const target = resolveUpdateTarget(item, job ? await allJobRuns(item.job) : null);
-
-			if (target.kind === 'run') {
-				await goto(RouterService.chat(await openRunChat(target.job, target.run)));
-			} else if (target.kind === 'job') {
-				await goto(`${resolve(ROUTES.SCHEDULED)}/${target.job}?from=updates`);
-			} else {
-				note = 'The task that made this update is gone, so there is nothing to open.';
-			}
+			note = (await openUpdateTarget(item)) ?? '';
 		} catch (error) {
 			note = error instanceof Error ? error.message : String(error);
 		}

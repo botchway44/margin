@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { ChatForm } from '#lib/components/app/index.ts';
+	import TaskRunCard from '#lib/components/app/tasks/TaskRunCard.svelte';
 	import { SETTINGS_KEYS, SYSTEM_MESSAGE_PLACEHOLDER } from '#lib/constants/index.ts';
 	import { MessageRole } from '#lib/enums/index.ts';
 	import { useDraftMessages } from '#lib/hooks/use-draft-messages.svelte.ts';
 	import { chatStore, conversationsStore, deviceStore, settingsStore } from '#lib/stores/index.ts';
+	import { runTaskStore } from '#lib/stores/run-task.svelte.ts';
 	import { hapticTap, shouldTypeToFocus } from '#lib/utils/index.ts';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -44,7 +46,9 @@
 		if (!formEl) return;
 
 		const updateHeight = () => {
-			const height = Math.round(formEl.getBoundingClientRect().height);
+			// the task card of a run chat (if shown) sits right above the form and takes room too
+			const card = formWrapperEl?.querySelector('[data-testid="task-card"]');
+			const height = Math.round(formEl.getBoundingClientRect().height + (card ? card.getBoundingClientRect().height + 8 : 0));
 
 			document.documentElement.style.setProperty('--chat-form-height', `${height}px`);
 		};
@@ -54,6 +58,7 @@
 		const resizeObserver = new ResizeObserver(updateHeight);
 
 		resizeObserver.observe(formEl);
+		resizeObserver.observe(formWrapperEl);
 
 		return () => {
 			resizeObserver.disconnect();
@@ -97,6 +102,9 @@
 		message = '';
 		uploadedFiles = [];
 		clearDraft();
+
+		// a reply in a run chat answers the task that run handed over (when it is waiting for an answer)
+		void runTaskStore.answerFromReply(messageToSend);
 
 		// called in the same task: the page still sees the form as it was sent (expanded or not)
 		const success = await onSend?.(messageToSend, filesToSend);
@@ -209,6 +217,8 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <div bind:this={formWrapperEl} class="chat-screen-form-wrapper">
+	{#if page.params.id}<TaskRunCard />{/if}
+
 	<ChatForm
 		bind:this={chatFormRef}
 		bind:uploadedFiles

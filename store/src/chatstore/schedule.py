@@ -443,6 +443,7 @@ class Scheduler:
             return
         try:
             task = self.tasks.create(item.get("title"), "", "assistant", f"scheduled job: {job['name']}")
+            self.tasks.set_origin(task["id"], job["id"], run)
             needs = "input" if item.get("needs") == "input" else "review"
             self.tasks.update(task["id"], "assistant", status=needs, note=item.get("note"))
         except Exception as error:  # noqa: BLE001  a full list must not lose the message: tell the person instead

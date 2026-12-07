@@ -41,6 +41,8 @@ export async function executeTaskTool(toolName: TaskToolName, args: Record<strin
 export const listTasks = async () => ((await ask('GET', '/api/tasks')).tasks ?? []) as TaskRow[];
 export const addTask = (title: string, details = '') => ask('POST', '/api/tasks/create', { details, title, who: 'person' });
 export const setTask = (id: string, change: { status?: string; comment?: string; title?: string; details?: string }) => ask('POST', '/api/tasks/update', { id, who: 'person', ...change });
+/** The person's answer to a task that needs their input: it is kept on the task, and the task goes back to the assistant's list. */
+export const answerTask = (id: string, answer: string) => setTask(id, { comment: answer.trim(), status: 'todo' });
 export const removeTask = (id: string) => ask('POST', '/api/tasks/delete', { id, who: 'person' });
 
 /**
