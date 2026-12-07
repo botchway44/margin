@@ -24,6 +24,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from . import notebook_rank
+
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_TEXT = 20_000  # one message's text in the log and on a page
 MAX_MESSAGES = 200  # one sync
@@ -32,6 +34,9 @@ SNIPPET = 160
 KEEP_MAIL_PREF = "Margin.keepMailOutOfNotebook"  # the prefs key; "0" turns the privacy rule off, anything else (or nothing) leaves it on
 GOOGLE_TOOLS = frozenset({"gmail_search", "gmail_read", "calendar_list", "google_accounts"})
 PRIVATE = "(private: from your Google account)"
+PRIVATE_PREF = "Margin.notebookPrivateChats"  # prefs key: a JSON list of chat ids kept out of the notebook
+SUMMARY_INPUT = 6000  # characters of a page the small model reads
+SUMMARY_WORDS = 60
 
 
 class NotebookError(ValueError):
@@ -49,10 +54,23 @@ def _one_line(text: str, limit: int = 100) -> str:
 
 
 class Notebook:
-    def __init__(self, root: Path, keep_private: Callable[[], bool] = lambda: True) -> None:
+    def __init__(self, root: Path, prefs: object = None, keep_private: Callable[[], bool] = lambda: True) -> None:
         self.root = root
         self.keep_private = keep_private  # asked at every sync, so a changed setting applies at once
         self.lock = threading.Lock()
+        self.private: set[str] = set()  # chats whose words are not written down (see refresh_private)
+        self.prefs = prefs  # a Prefs (anything with .all() -> dict[str, str]); read again at every sync
+
+    def refresh_private(self) -> None:
+        all_prefs = getattr(self.prefs, "all", None)
+        if not callable(all_prefs):
+            return
+        try:
+            listed = json.loads(all_prefs().get(PRIVATE_PREF, "[]"))
+        except (ValueError, AttributeError):
+            return
+        if isinstance(listed, list):
+            self.private = {c for c in listed if isinstance(c, str)}
 
     def _dir(self, conv: object) -> Path:
         if not isinstance(conv, str) or not SAFE_ID.match(conv):
@@ -76,6 +94,8 @@ class Notebook:
         folder = self._dir(conv)
         if not isinstance(messages, list):
             raise NotebookError("messages is a list")
+        self.refresh_private()
+        hidden = conv in self.private
         with self.lock:
             folder.mkdir(parents=True, exist_ok=True)
             written_file = folder / "written.json"
@@ -100,7 +120,9 @@ class Notebook:
                 entry = {"id": m["id"], "page": turn, "t": m.get("timestamp") if isinstance(m.get("timestamp"), (int, float)) else time.time() * 1000,
                          "role": role, "text": _clip(m.get("content")), "reasoning": _clip(m.get("reasoning")),
                          "toolCalls": _clip(m.get("toolCalls"), 8000), "toolCallId": m.get("toolCallId") if isinstance(m.get("toolCallId"), str) else None}
-                if private:
+                if hidden:  # a private chat keeps the order of things, never the words
+                    entry.update(text="", reasoning="", toolCalls="", private=True)
+                elif private:
                     names.update(self._call_names([entry]))
                     self._hide_google(entry, names)
                 added.append(entry)
@@ -179,10 +201,13 @@ class Notebook:
         lines = ["# Notebook index", "page | when | what the person asked | tools", ""]
         for page in sorted({e["page"] for e in entries}):
             on = [e for e in entries if e["page"] == page]
-            asked = next((e["text"] for e in on if e["role"] == "user"), "") or "(no message from the person)"
+            asked = next((e["text"] for e in on if e["role"] == "user"), "") or ("(kept private)" if any(e.get("private") for e in on) else "(no message from the person)")
             tools = sorted({t for e in on for t in self._tools_of(e)})
             when = time.strftime("%m-%d %H:%M", time.localtime(on[0]["t"] / 1000))
             lines.append(f"{page} | {when} | {_one_line(asked)} | {', '.join(tools) or '-'}")
+            summary = self._summary_path(folder, page)
+            if summary.exists():
+                lines.append(f"→ {_one_line(summary.read_text(encoding='utf-8'), 400)}")
         (folder / "index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def index(self, conv: object) -> str:
@@ -200,17 +225,79 @@ class Notebook:
         text = path.read_text(encoding="utf-8")
         return text if len(text) <= PAGE_CHARS else text[:PAGE_CHARS] + f"\n[... page cut at {PAGE_CHARS} characters]"
 
-    def search(self, conv: object, query: object, limit: int = 10) -> list[dict]:
-        """Pages that contain all the words of the query (any case), with a short piece of text around the first one."""
-        words = [w for w in str(query or "").lower().split() if w][:8]
-        if not words:
+    def search(self, conv: object, query: object, limit: int = notebook_rank.TOP) -> list[dict]:
+        """The best pages for the words of the query, ranked (BM25; the person's own words count more than tool output),
+        each with a piece of text around the best-matching place and its score. If ranking finds nothing, pages that
+        contain every word as typed (the v1 behaviour, which also matches parts of words and file names)."""
+        text_query = str(query or "")
+        if not text_query.split():
             raise NotebookError("give some words to look for")
-        pages = self._dir(conv) / "pages"
+        folder = self._dir(conv)
+        pages = folder / "pages"
+        texts = {int(p.stem): p.read_text(encoding="utf-8") for p in sorted(pages.glob("????.md"))} if pages.exists() else {}
+        weighted: dict[int, list[tuple[str, float]]] = {}
+        for e in self._entries(folder):
+            weighted.setdefault(e["page"], []).append((" ".join(str(e.get(k) or "") for k in ("text", "reasoning", "toolCalls")), notebook_rank.USER_WEIGHT if e["role"] == "user" else 1.0))
+        ranked = notebook_rank.rank({p: weighted.get(p, [(t, 1.0)]) for p, t in texts.items()}, text_query)
+        if ranked:
+            return [{"page": p, "score": round(score, 3), "snippet": notebook_rank.snippet(texts[p], text_query, SNIPPET)} for p, score in ranked[:limit]]
+        words = [w for w in text_query.lower().split() if w][:8]
         found = []
-        for path in sorted(pages.glob("*.md")) if pages.exists() else []:
-            text = path.read_text(encoding="utf-8")
+        for number, text in sorted(texts.items()):
             low = text.lower()
             if all(w in low for w in words):
                 at = low.find(words[0])
-                found.append({"page": int(path.stem), "snippet": _one_line(text[max(0, at - SNIPPET // 2): at + SNIPPET], SNIPPET)})
+                found.append({"page": number, "score": 0.0, "snippet": _one_line(text[max(0, at - SNIPPET // 2): at + SNIPPET], SNIPPET)})
         return found[:limit]
+
+    @staticmethod
+    def _summary_path(folder: Path, page: int) -> Path:
+        return folder / "pages" / f"{page:04d}.summary.txt"
+
+    def summarize_pending(self, conv: object, summarizer: Callable[[str], str], limit: int = 3) -> dict:
+        """Write a short summary beside up to `limit` pages that have none (pages/0007.summary.txt; the page itself is
+        never touched). One page at a time, never the latest page (it may still be growing, and it is the one the chat
+        is working on), never a private one; stops at the first failure."""
+        folder = self._dir(conv)
+        entries = self._entries(folder)
+        if not entries:
+            return {"summarized": 0, "pending": 0, "failed": False}
+        latest = max(e["page"] for e in entries)
+        private = {e["page"] for e in entries if e.get("private")}
+        todo = [p for p in sorted({e["page"] for e in entries}) if p != latest and p not in private and not self._summary_path(folder, p).exists()]
+        done, failed = 0, False
+        for page in todo[: max(0, limit)]:
+            try:
+                reply = summarizer(self.page(conv, page)[:SUMMARY_INPUT])
+            except Exception:  # noqa: BLE001  any failure of the model stops the run; the page is tried again next time
+                failed = True
+                break
+            words = str(reply or "").split()
+            if not words:
+                failed = True
+                break
+            self._summary_path(folder, page).write_text(" ".join(words[:SUMMARY_WORDS]), encoding="utf-8")
+            done += 1
+        if done:
+            with self.lock:
+                self._write_index(folder, self._entries(folder))
+        return {"summarized": done, "pending": len(todo) - done, "failed": failed}
+
+    def resume(self, conv: object, open_tasks: list[dict] | None = None) -> str:
+        """'Where we were', built from the log with no model (see notebook_resume.py)."""
+        from .notebook_resume import build_resume
+
+        folder = self._dir(conv)
+        return build_resume(self._entries(folder), self.index(conv), open_tasks or [])
+
+
+def slots_idle(agent_url: str, timeout: float = 1.5) -> bool:
+    """True only when llama-server answers /slots and no slot is working. Unreachable counts as not idle."""
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"{agent_url.rstrip('/')}/slots", timeout=timeout) as response:
+            slots = json.load(response)
+    except (OSError, ValueError):
+        return False
+    return isinstance(slots, list) and not any(isinstance(s, dict) and s.get("is_processing") for s in slots)

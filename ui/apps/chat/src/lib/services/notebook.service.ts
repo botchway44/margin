@@ -12,6 +12,8 @@ export async function syncNotebook(conv: string, messages: DatabaseMessage[]): P
 			headers: { 'content-type': 'application/json' },
 			method: 'POST'
 		});
+		// pages without a summary get one from the small model, only while the chat model is idle (the store decides); not waited for
+		void fetch(`${STORE_URL}/api/notebook/summarize`, { body: JSON.stringify({ conv }), headers: { 'content-type': 'application/json' }, method: 'POST' }).catch(() => undefined);
 	} catch {
 		// the next answer sends them again
 	}
