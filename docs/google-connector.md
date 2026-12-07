@@ -6,7 +6,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Go to Settings > Connectors to connect one or more Google accounts. Then chats and scheduled jobs can read your mail, calendar, Drive files, contacts and tasks, even when the app is closed.
 
-You bring your own Google client file. The steps are below. A job lists the accounts it may read, and that list is part of what you approve.
+You bring your own Google client file. The steps are below. A task is given Google access in **Edit task > Access**, where you tick the accounts it may read. That list is part of what you approve. Google is one connector among several: see [Scheduled tasks](SCHEDULED-JOBS.md#what-a-run-can-use-access).
 
 Margin ships with no Google client of its own. You make one in your own Google Cloud project (about 10 minutes, free) and give Margin the file.
 
@@ -48,8 +48,8 @@ Keep the file private. Margin stores its secret in the macOS Keychain. Never com
 ### Accounts and services
 
 - Each account records which of the five services it allowed. An account connected earlier with fewer services keeps working with those. If you ask for another service, you get: "this account did not allow <service>: reconnect it and tick it".
-- The job approval dialog lists only the services that the job's accounts actually allowed.
-- Each scheduled job lists the accounts it may read. You see them in the approval dialog. If you change the list, you must approve again. A job cannot read any other account.
+- The job approval dialog lists "Google (read-only)" with the accounts. What each account allowed is shown in Edit task > Access, under the account.
+- Each scheduled job lists the accounts it may read (its Google access). You see them in the approval dialog. If you change the list, you must approve again. A job cannot read any other account.
 - Disconnect revokes the sign-in at Google and deletes the token. Remove (next to "Configured") deletes the client file's secret.
 
 ### Untrusted text
