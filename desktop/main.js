@@ -311,6 +311,10 @@ const fromBar = (event) => agentBrowser.isBar(event.sender);
 ipcMain.handle('desktop:computer', (event, action, args) => (fromChat(event) && computerControl ? computerControl.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('desktop:services', async (event, action, args) => {
 	if (!fromChat(event) || !services) return { ok: false, error: 'not allowed' };
+	if (action === 'show' && args?.name === 'browser') {
+		agentBrowser.menu.show(); // the agent's visible browser window, brought up from the side panel
+		return { ok: true };
+	}
 	const result = await services.run(String(action), args ?? {});
 	if (result.ok && args?.name === 'logs') shell.openPath(result.path);
 	return result;

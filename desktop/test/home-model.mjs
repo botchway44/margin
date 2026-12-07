@@ -179,7 +179,13 @@ try {
 		try { return (await get('/health')).ok && execSync("lsof -nP -t -iTCP:8124 -sTCP:LISTEN").toString().trim() !== pidBefore; } catch { return false; }
 	}, 90000);
 	check('5c: "Restart" on the chat store row restarts it (a new process answers)', Boolean(storeBack));
-	check('5d: and the restarted store kept the test\'s own folders (not the real settings file)', !fs.existsSync(path.join(os.homedir(), '.llama-ui-lab', 'prefs.json')));
+	const testPrefs = (process.env.STORE_EXTRA_ARGS.match(/--prefs-file (\S+)/) ?? [])[1];
+	await post('/api/prefs', { key: 'LlamaUi.restartMarker', value: 'yes' });
+	const inTest = testPrefs && fs.existsSync(testPrefs) && 'LlamaUi.restartMarker' in JSON.parse(fs.readFileSync(testPrefs, 'utf8'));
+	const real = path.join(os.homedir(), '.llama-ui-lab', 'prefs.json');
+	const inReal = fs.existsSync(real) && 'LlamaUi.restartMarker' in JSON.parse(fs.readFileSync(real, 'utf8'));
+	await post('/api/prefs', { key: 'LlamaUi.restartMarker', value: null });
+	check('5d: and the restarted store kept the test\'s own settings file (not the real one)', Boolean(inTest) && !inReal);
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);

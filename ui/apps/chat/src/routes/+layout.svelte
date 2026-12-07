@@ -13,6 +13,7 @@
 		SidebarNavigation
 	} from '#lib/components/app/index.ts';
 	import UpdatesPill from '#lib/components/app/misc/UpdatesPill.svelte';
+	import SidePanel from '#lib/components/app/side-panel/SidePanel.svelte';
 	import { PwaMetaTags, PwaRefreshAlert } from '#lib/components/pwa/index.ts';
 	import {
 		BOX_BORDER,
@@ -438,6 +439,10 @@
 
 			{@render children?.()}
 		</div>
+
+		{#if !deviceStore.isMobile}
+			<SidePanel />
+		{/if}
 
 		<!-- frames the slid page as a rounded card; its corners are masked in the sidebar tint -->
 		{#if deviceStore.isMobile}
