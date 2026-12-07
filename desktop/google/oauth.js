@@ -46,7 +46,7 @@ function buildAuthUrl({ clientId, redirectUri, scopes, state, challenge, loginHi
 		code_challenge: challenge,
 		code_challenge_method: 'S256',
 		access_type: 'offline', // so Google issues a refresh token
-		prompt: 'consent', // and issues it every time
+		prompt: 'select_account consent', // always ask WHICH account (so a second one can be added) and issue a refresh token every time
 		include_granted_scopes: 'false'
 	};
 

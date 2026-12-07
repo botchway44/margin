@@ -32,7 +32,7 @@ test('the consent URL has every required parameter and only the ticked scopes', 
 	assert.equal(`${url.origin}${url.pathname}`, 'https://accounts.google.com/o/oauth2/v2/auth');
 	assert.deepEqual(q, {
 		client_id: CLIENT, redirect_uri: 'http://127.0.0.1:5555/', response_type: 'code', state: 'st', code_challenge: 'ch', code_challenge_method: 'S256',
-		access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', login_hint: 'a@x.com',
+		access_type: 'offline', prompt: 'select_account consent', include_granted_scopes: 'false', login_hint: 'a@x.com',
 		scope: 'openid email https://www.googleapis.com/auth/gmail.readonly'
 	});
 	assert.equal(new URL(buildAuthUrl({ clientId: CLIENT, redirectUri: 'http://127.0.0.1:1/', scopes: ['calendar', 'gmail'], state: 's', challenge: 'c' })).searchParams.has('login_hint'), false);

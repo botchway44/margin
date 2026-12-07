@@ -24,6 +24,7 @@
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
+	import { signedInMark } from '#lib/utils/schedule-label.ts';
 	import { when } from '#lib/utils/schedule-tool.ts';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
@@ -432,7 +433,7 @@
 						ontoggle={() => toggle(`job-${job.id}`)}
 						open={open === `job-${job.id}`}
 						status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }}
-						subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${job.signedIn ? ' · signed-in browser' : ''}`}
+						subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${signedInMark(job)}`}
 						title={job.name}
 					>
 						{#snippet actions()}

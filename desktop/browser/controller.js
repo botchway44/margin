@@ -300,6 +300,27 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		if (!dock) win.show(); // docked: the pages show in the side panel, the window stays out of the way
 	}
 
+	// A job's tab is attached to no visible window, and a page with no window does not lay out or take clicks and keys.
+	// So its view lives on a stage: one 1280x800 window that is never shown (show: false), not focusable, made when
+	// the first job tab opens and closed with the last. The person's tabs and the docked panel never touch it.
+	let stage = null;
+	const STAGE = { width: 1280, height: 800 };
+
+	function stageWindow() {
+		if (!stage || stage.isDestroyed()) {
+			stage = new BrowserWindow({ ...STAGE, show: false, focusable: false, frame: false, skipTaskbar: true, x: -10000, y: -10000, paintWhenInitiallyHidden: true, webPreferences: { backgroundThrottling: false } });
+			stage.on('closed', () => (stage = null));
+		}
+
+		return stage;
+	}
+
+	function releaseStage(view) {
+		if (!stage || stage.isDestroyed()) return;
+		if (view && stage.contentView.children.includes(view)) stage.contentView.removeChildView(view);
+		if (stage.contentView.children.length === 0) stage.close();
+	}
+
 	function addTab({ background = false, hidden = false } = {}) {
 		if (tabs.size >= MAX_TABS) throw new Error(`${MAX_TABS} tabs are open: close some first`);
 		if (!hidden) ensureWindow(); // a job's tab needs no window: it must not pop one up
@@ -339,8 +360,12 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 			menu.popup({ window: win });
 		});
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
-		tabs.set(id, { id, view });
-		if (hidden) push(); // a scheduled job's tab: never shown, never focused, never docked unless the person picks it
+		tabs.set(id, { id, view, hidden });
+		if (hidden) {
+			stageWindow().contentView.addChildView(view);
+			view.setBounds({ x: 0, y: 0, ...STAGE });
+			push();
+		} // a scheduled job's tab: never shown, never focused, never docked unless the person picks it
 		else if (background && active) push();
 		else showTab(id);
 
@@ -358,6 +383,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 
 		if (!tab) return;
 		for (const w of [win, parent()]) if (w && !w.isDestroyed() && w.contentView.children.includes(tab.view)) w.contentView.removeChildView(tab.view);
+		if (tab.hidden) releaseStage(tab.view);
 		tab.view.webContents.close();
 		tabs.delete(id);
 		if (active === id) {
@@ -679,6 +705,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 	function dispose() {
 		if (proxy) proxy.kill();
 		proxy = null;
+		if (stage && !stage.isDestroyed()) stage.destroy();
 	}
 
 	return { run, bar: bar_, menu, needPerson, state, dispose, isBar: (sender) => Boolean(bar && !bar.webContents.isDestroyed() && sender === bar.webContents), isOpen: () => Boolean(win && !win.isDestroyed()), close: () => win && !win.isDestroyed() && win.close() };
