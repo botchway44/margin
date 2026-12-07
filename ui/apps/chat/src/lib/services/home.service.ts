@@ -82,7 +82,7 @@ export async function loadHome(): Promise<HomeSnapshot> {
 		chats: chats ? chats.slice(0, 6) : null,
 		chatTimes: chats ? chats.map((c) => c.lastModified) : [],
 		jobs: jobs?.jobs ?? null,
-		model: slots ? { busy: slots.some((s) => s.is_processing) } : null,
+		model: Array.isArray(slots) ? { busy: slots.some((s) => s.is_processing) } : null,
 		sandbox,
 		store: health?.ok === true,
 		tasks: tasks?.tasks ?? null,
@@ -104,6 +104,8 @@ export interface ActivityItem {
 	/** where Home opens it (#/home?...) */
 	href: string;
 	artifact?: ArtifactRow;
+	/** set for a task: Home opens it through openTask (the run chat, or the task page) */
+	task?: TaskRow;
 }
 
 /** Everything worth seeing, newest first, with what waits for the person ahead of the rest. */
@@ -113,11 +115,11 @@ export function activity(snap: HomeSnapshot): ActivityItem[] {
 
 	for (const task of snap.tasks ?? []) {
 		if (task.status === 'input')
-			items.push({ excerpt: task.note, href: `#/home?task=${task.id}`, id: `task-${task.id}`, kind: 'input', label: `Needs your input${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
+			items.push({ task, excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'input', label: `Needs your input${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
 		else if (task.status === 'review')
-			items.push({ excerpt: task.note, href: `#/home?task=${task.id}`, id: `task-${task.id}`, kind: 'review', label: `For you to review${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
+			items.push({ task, excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'review', label: `For you to review${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
 		else if (task.status === 'todo' || task.status === 'doing')
-			items.push({ excerpt: task.details, href: `#/home?task=${task.id}`, id: `task-${task.id}`, kind: 'working', label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`, needsYou: false, time: task.updated, title: task.title });
+			items.push({ task, excerpt: task.details, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'working', label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`, needsYou: false, time: task.updated, title: task.title });
 	}
 
 	for (const job of snap.jobs ?? [])

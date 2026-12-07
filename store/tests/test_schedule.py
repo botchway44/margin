@@ -918,3 +918,21 @@ def test_handed_over_items_land_on_the_list_and_tell_the_person_even_for_a_quiet
     assert titles["Ready for your review: Interview prep"]["urgent"] is True
     assert "Needs your input: Reply needed" in titles
     assert "inbox watch: done" not in titles  # when_noticed: the handovers count as noticed, the routine summary is skipped
+
+
+def test_a_handed_over_task_remembers_the_job_and_run_that_made_it(tmp_path):
+    handed = [{"title": "Reply needed", "note": "Accept the Friday slot?", "needs": "input", "urgent": False}]
+    sched, clock, _, updates = make(tmp_path, lambda job, stop: RunResult("ok", answer="checked", handovers=handed))
+    sched.tasks = TaskBook(tmp_path / "tasks.json")
+    job = yes(sched, sched.create("inbox watch", "p", "every 1h", "when_noticed")["id"])
+    run_once(sched, clock, job)
+    task = sched.tasks.list()[0]
+    update = next(i for i in updates.list()["items"] if i["title"].startswith("Needs your input"))
+    assert task["fromJob"] == job["id"] and task["fromRun"] and task["fromRun"] == update["run"]
+
+
+def test_old_tasks_without_a_run_still_list(tmp_path):
+    (tmp_path / "tasks.json").write_text(json.dumps([{"id": "t-0123abcd", "title": "Old", "details": "", "status": "input", "note": "q?", "created": 1.0, "updated": 1.0,
+                                                      "createdBy": "assistant", "source": "scheduled job: x", "job": None, "log": []}]))
+    old = TaskBook(tmp_path / "tasks.json").list()[0]
+    assert old["title"] == "Old" and old["fromJob"] is None and old["fromRun"] is None

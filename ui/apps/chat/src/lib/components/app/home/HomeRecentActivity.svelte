@@ -2,6 +2,7 @@
 	/** Under the new-chat form: the three newest things (what waits for you first), and a way to all of them on Home. */
 	import ActivityCard from './ActivityCard.svelte';
 	import { activity, type ActivityItem, loadHome } from '#lib/services/home.service.ts';
+	import { openTask } from '#lib/services/task-nav.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { onMount } from 'svelte';
@@ -23,7 +24,7 @@
 
 		<div class="grid grid-cols-3 gap-3">
 			{#each items.slice(0, 3) as item (item.id)}
-				<ActivityCard {item} onclick={() => (item.artifact ? sidePanel.show('files', item.artifact.path) : goto(item.href))} />
+				<ActivityCard {item} onclick={() => (item.artifact ? sidePanel.show('files', item.artifact.path) : item.task ? openTask(item.task) : goto(item.href))} />
 			{/each}
 		</div>
 	</section>

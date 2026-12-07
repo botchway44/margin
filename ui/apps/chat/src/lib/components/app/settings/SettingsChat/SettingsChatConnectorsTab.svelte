@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SettingsChatBrowserLogins from './SettingsChatBrowserLogins.svelte';
 	import SettingsChatGoogleConnectDialog from './SettingsChatGoogleConnectDialog.svelte';
+	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
@@ -187,8 +188,10 @@
 				{/each}
 
 				{#if clientShown && !configured && desktop}
-					<HomeRow detail={stepsDetail} icon={KeyIcon} ontoggle={() => (stepsOpen = !stepsOpen)} open={stepsOpen} status={{ text: 'Not uploaded', tone: 'attention' }} subtitle="Google client file · tap for how to get it" testid="google-client-row" title="Google client file">
+					<HomeRow icon={KeyIcon} status={{ text: 'Not uploaded', tone: 'attention' }} subtitle="Google client file" testid="google-client-row" title="Google client file">
 						{#snippet actions()}
+							<Button onclick={() => (stepsOpen = true)} size="sm" variant="ghost">How to get it</Button>
+
 							<Button disabled={busy} onclick={() => fileInput?.click()} size="sm" variant="secondary">Upload</Button>
 						{/snippet}
 					</HomeRow>
@@ -246,13 +249,19 @@
 	<SettingsChatBrowserLogins />
 </div>
 
-{#snippet stepsDetail()}
-	<ol class="list-decimal space-y-1 pl-5 text-caption text-muted-foreground">
-		{#each STEPS as step (step)}
-			<li>{step}</li>
-		{/each}
-	</ol>
-{/snippet}
+<Dialog.Root bind:open={stepsOpen}>
+	<Dialog.Content data-testid="google-client-steps">
+		<Dialog.Header>
+			<Dialog.Title>How to get the Google client file</Dialog.Title>
+		</Dialog.Header>
+
+		<ol class="list-decimal space-y-1 pl-5 text-body-sm text-muted-foreground">
+			{#each STEPS as step (step)}
+				<li>{step}</li>
+			{/each}
+		</ol>
+	</Dialog.Content>
+</Dialog.Root>
 
 <input
 	bind:this={fileInput}

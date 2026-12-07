@@ -49,7 +49,11 @@ class TaskBook:
             data = json.loads(self.file.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return []
-        return [t for t in data if isinstance(t, dict) and TASK_ID.match(str(t.get("id", "")))] if isinstance(data, list) else []
+        tasks = [t for t in data if isinstance(t, dict) and TASK_ID.match(str(t.get("id", "")))] if isinstance(data, list) else []
+        for task in tasks:  # tasks written before a run was recorded have no origin: they list as "no run"
+            task.setdefault("fromJob", None)
+            task.setdefault("fromRun", None)
+        return tasks
 
     def _write(self, tasks: list[dict]) -> None:
         self.file.parent.mkdir(parents=True, exist_ok=True)
@@ -94,7 +98,7 @@ class TaskBook:
             now = self.clock()
             task = {"id": "t-" + secrets.token_hex(4), "title": title, "details": clean(details, 2000), "status": "todo", "note": "",
                     "created": now, "updated": now, "createdBy": who if who in ("assistant", "person") else "assistant",
-                    "source": clean(source, 80) if source else None, "job": None, "log": []}
+                    "source": clean(source, 80) if source else None, "job": None, "fromJob": None, "fromRun": None, "log": []}
             return self._save(task)
 
     def update(self, task_id: str, who: str, title: object = None, details: object = None, status: object = None, note: object = None, comment: object = None) -> dict:
@@ -124,6 +128,14 @@ class TaskBook:
                 raise TaskError("a task for review needs a note saying what the person should check")
             if task["status"] == "input" and was != "input" and (note is None or not task["note"]):
                 raise TaskError("a task that needs the person's input needs a note with the question to answer")
+            return self._save(task)
+
+    def set_origin(self, task_id: str, job_id: str, run_id: str) -> dict:
+        """Remember the scheduled job and run that made this task, so the person can open that run's chat from it."""
+        with self._lock:
+            task = self.get(task_id)
+            task["fromJob"] = job_id
+            task["fromRun"] = run_id or None
             return self._save(task)
 
     def link_job(self, task_id: str, job_id: str) -> dict:

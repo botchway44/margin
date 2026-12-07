@@ -6,6 +6,7 @@
 	import LogsView from './LogsView.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { type ArtifactRow, type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
+	import { openTask } from '#lib/services/task-nav.ts';
 	import { sidePanel,type SidePanelTab } from '#lib/stores/side-panel.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import CheckSquareOffsetIcon from 'phosphor-svelte/lib/CheckSquareOffsetIcon';
@@ -157,7 +158,7 @@
 
 						{#each tasks as t (t.id)}
 							{@const needs = t.status === 'review' || t.status === 'input'}
-							<button class="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-muted" onclick={() => goto(`#/home?task=${t.id}`)} type="button">
+							<button class="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-muted" onclick={() => openTask(t)} type="button">
 								<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
 									{#if t.status === 'input'}<QuestionIcon size={16} />{:else if t.status === 'review'}<CheckSquareOffsetIcon size={16} />{:else}<ListChecksIcon size={16} />{/if}
 								</span>

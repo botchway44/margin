@@ -23,6 +23,9 @@ export interface TaskRow {
 	updated: number;
 	createdBy: 'assistant' | 'person';
 	job: string | null;
+	/** the scheduled job and run that made this task (hand_over); absent on older tasks */
+	fromJob?: string | null;
+	fromRun?: string | null;
 	/** where the task came from, e.g. "email from a recruiter" */
 	source?: string | null;
 	log: { t: number; who: 'assistant' | 'person'; text: string }[];

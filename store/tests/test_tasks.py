@@ -203,3 +203,21 @@ def test_over_http_input_tells_the_person_and_a_task_can_be_scheduled_once(tmp_p
         assert send("/api/schedule/create", {"prompt": "x", "schedule": "in 3h", "task": "t-00000000"})[0] == 400  # no such task
     finally:
         server.shutdown()
+
+
+def test_a_task_opens_as_its_own_chat_the_person_can_continue(tmp_path):
+    from chatstore.taskchat import open_task_chat
+    store = Store(tmp_path / "chats.db")
+    book = TaskBook(tmp_path / "tasks.json")
+    task = book.create("Which address for the invoice?", "", "assistant", "scheduled job: x")
+    book.update(task["id"], "assistant", status="input", note="Should I use billing@ or the home address?")
+    first = open_task_chat(store, book, task["id"])
+    assert first == {"conversationId": "task-" + task["id"], "created": True}
+    again = open_task_chat(store, book, task["id"])
+    assert again["created"] is False  # the same chat every time: a reply the person wrote is never overwritten
+    conv = store.get_many("conversations", [first["conversationId"]])[0]
+    assert conv["taskId"] == task["id"] and conv["hiddenFromRecents"] is True and conv["name"] == "Which address for the invoice?"
+    messages = store.get_many("messages", [conv["currNode"]])
+    assert "billing@" in messages[0]["content"] and messages[0]["role"] == "assistant"
+    with pytest.raises(TaskError):
+        open_task_chat(store, book, "t-ffffffff")
