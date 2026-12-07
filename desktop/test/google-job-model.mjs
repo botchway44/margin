@@ -1,4 +1,4 @@
-// The REAL model sets up an email-watching job with the right options: the owner's account in googleAccounts, report only
+// The REAL model sets up an email-watching job with the right options: the owner's account granted to the google connector in access, report only
 // when something is noticed, and NOT the signed-in browser. The job is left unapproved (so it never runs) and deleted at the end.
 import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
@@ -33,10 +33,10 @@ try {
 		if (await allow.count()) await allow.first().click().catch(() => {});
 		job = (await mine())[0];
 	}
-	console.log('        job:', JSON.stringify(job && { name: job.name, schedule: job.schedule, googleAccounts: job.googleAccounts, report: job.report, signedIn: job.signedIn, approved: job.approved }));
+	console.log('        job:', JSON.stringify(job && { name: job.name, schedule: job.schedule, access: job.access, report: job.report, approved: job.approved }));
 	check('1: the model created the job', Boolean(job));
-	check(`2: it listed the account ${target} in googleAccounts`, Boolean(job) && Array.isArray(job.googleAccounts) && job.googleAccounts.includes(target));
-	check('3: it did not ask for the signed-in browser (the connector is the right tool)', Boolean(job) && job.signedIn !== true);
+	check(`2: it granted the account ${target} to the google connector`, Boolean(job) && (job.access || []).some((g) => g.connector === 'google' && g.accounts.includes(target)));
+	check('3: it did not ask for the signed-in browser (the connector is the right tool)', Boolean(job) && !(job.access || []).some((g) => g.connector === 'signed_in_browser'));
 	check('4: it reports only when something is noticed', Boolean(job) && job.report === 'when_noticed');
 	check('5: it is not approved yet, so it cannot run until the owner approves', Boolean(job) && job.approved === false);
 	check('6: every 30 minutes', Boolean(job) && /30\s*m|\*\/30|every 30/i.test(job.schedule));
