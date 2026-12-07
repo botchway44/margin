@@ -54,3 +54,14 @@ describe('jobStatusText', () => {
 		expect(jobStatusText({ ...base, nextRun: null }, format)).toBe('Finished');
 	});
 });
+
+describe('needsCollapse', () => {
+	it('keeps short instructions open and collapses long ones', async () => {
+		const { needsCollapse } = await import('#lib/utils/schedule-label.ts');
+
+		expect(needsCollapse('Check the mail.')).toBe(false);
+		expect(needsCollapse('a\nb\nc\nd\ne\nf')).toBe(false);
+		expect(needsCollapse('a\nb\nc\nd\ne\nf\ng')).toBe(true);
+		expect(needsCollapse('x'.repeat(401))).toBe(true);
+	});
+});

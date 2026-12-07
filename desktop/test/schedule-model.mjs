@@ -59,7 +59,7 @@ try {
 	await page.waitForTimeout(2500);
 	const approved = (await jobs()).find((j) => j.id === job.id);
 	const shownDialog = await app.evaluate(() => global.__scheduleDialog);
-	check('2a2: the native dialog showed the real prompt and schedule', Boolean(shownDialog) && shownDialog.detail.includes('CLOCK_') && shownDialog.detail.includes('30 9 * * *'));
+	check('2a2: the native dialog showed the real prompt and schedule', Boolean(shownDialog) && shownDialog.detail.includes('CLOCK_') && shownDialog.detail.includes('Every day at 09:30'));
 	check('2b: pressing Approve approved it (signed by the app) and gave it a next run', approved.approved === true && approved.nextRun > Date.now() / 1000);
 	await page.getByRole('button', { name: 'Run now', exact: true }).first().click();
 	let done;

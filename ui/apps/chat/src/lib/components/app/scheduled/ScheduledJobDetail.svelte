@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
+	import InstructionsText from './InstructionsText.svelte';
 	import { approve, deny, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import ScheduledJobEdit from './ScheduledJobEdit.svelte';
@@ -216,7 +217,7 @@
 				<div>
 					<h2 class="mb-1 text-title">Instructions</h2>
 
-					<p class="whitespace-pre-wrap text-body-sm break-words text-muted-foreground">{job.prompt}</p>
+					<InstructionsText testid="job-instructions" text={job.prompt} />
 				</div>
 
 				<div>

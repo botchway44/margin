@@ -80,6 +80,22 @@ try {
 		check(`2b@${width}: no horizontal overflow on the detail`, await noOverflow());
 	}
 
+	// long instructions are collapsed to about six lines beside Approve, with a toggle to read them all
+	const longJob = (await post('/api/schedule/create', { name: 'Long task', prompt: Array.from({ length: 20 }, (_, i) => `Step ${i + 1}: look at the page and write down what changed.`).join('\n'), schedule: 'every 1d', report: 'always' })).job;
+	for (const width of [1440, 390]) {
+		await size(width, 900);
+		await page.evaluate((id) => { location.hash = `#/scheduled/${id}`; location.reload(); }, longJob.id);
+		const text = page.getByTestId('job-instructions');
+		await text.waitFor({ timeout: 20000 });
+		const lineHeight = await text.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+		const collapsed = await text.evaluate((e) => e.getBoundingClientRect().height);
+		check(`4@${width}: long instructions are collapsed to about 6 lines with a Show all toggle`, collapsed <= lineHeight * 6 + 1 && (await page.getByTestId('job-instructions-toggle').count()) === 1 && (await text.getAttribute('data-expanded')) === 'false');
+		await page.getByTestId('job-instructions-toggle').click();
+		check(`4b@${width}: Show all reveals every line (Step 20 is in the text and the box grew)`, (await text.evaluate((e) => e.getBoundingClientRect().height)) > collapsed * 2 && (await text.innerText()).includes('Step 20') && (await text.getAttribute('data-expanded')) === 'true');
+		check(`4c@${width}: the toggle is a 44px tap target on touch widths`, width > 700 || (await page.getByTestId('job-instructions-toggle').evaluate((e) => e.getBoundingClientRect().height)) >= 44);
+		check(`4d@${width}: Approve sits on the same page`, (await page.getByRole('button', { name: /Approve/ }).count()) >= 1 && (await noOverflow()));
+	}
+
 	// a run opens as a chat (the store's run-chat endpoint)
 	await size(1440, 900);
 	await page.evaluate((id) => { location.hash = `#/scheduled/${id}`; location.reload(); }, job.id);
