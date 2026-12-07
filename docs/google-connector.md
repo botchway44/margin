@@ -1,5 +1,9 @@
 # Connect Google (Gmail, Calendar, Drive, Contacts and Tasks, read-only)
 
+How to connect Google accounts to Margin, and what Margin does with them. Back to the [README](../README.md).
+
+Settings > Connectors lets you connect several Google accounts so chats and scheduled jobs can read mail, calendar, Drive files, contacts and tasks, with the app closed. You bring your own Google client file: the steps are below. A job lists the accounts it may read; they are part of what you approve.
+
 Margin ships with no Google client of its own. You make one in your own Google Cloud project (about 10 minutes, free) and give Margin the file.
 
 ## Set it up
