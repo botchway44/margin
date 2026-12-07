@@ -1,13 +1,13 @@
 # Margin
 
-Margin is a local AI chat app for your Mac. The model runs on your own computer through llama.cpp; nothing leaves it unless you ask.
+Margin is an AI chat app that runs on your Mac. The model runs on your own computer (through llama.cpp). Nothing leaves your Mac unless you ask.
 
-- Chats, notes and tasks are kept in a database on your disk, not in the browser.
-- The model can work on a folder of yours: read and edit files and run commands, and the app asks before each kind of action.
-- A notebook, a home page with tasks and activity, and a side panel with an app browser the model can drive.
-- Scheduled jobs (like a cron) that you approve once, in a native dialog.
-- Optional read-only Google connector (Gmail, Calendar, Drive, Contacts, Tasks) using a client you create yourself.
-- Web search and a code sandbox through optional local containers.
+- Your chats, notes and tasks are saved in a database on your disk, not in the browser.
+- The model can work in a folder you choose. It can read and edit files and run commands. The app asks you before each kind of action.
+- A notebook, a home page with your tasks and activity, and a side panel with a browser the model can use.
+- Scheduled jobs (like a cron job, a task that runs on a timer). You approve each one once, in a native Mac dialog.
+- An optional Google connector (Gmail, Calendar, Drive, Contacts, Tasks). It is read-only, and you create the Google client yourself.
+- Web search and a code sandbox, using optional containers on your Mac.
 
 ## Screenshots
 
@@ -21,7 +21,7 @@ All screenshots use invented demo content, made by `desktop/scripts/screenshots.
 
 ## Quick start
 
-**Download a release.** Margin needs llama.cpp, a model file and uv on your Mac; the release is macOS (Apple Silicon) only and unsigned. Steps: [docs/INSTALL.md](docs/INSTALL.md). Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+**Download a release.** Margin needs llama.cpp, a model file and uv on your Mac. The release is for macOS (Apple Silicon) only, and it is unsigned. Steps: [docs/INSTALL.md](docs/INSTALL.md). Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 **Run from source.**
 
@@ -29,32 +29,24 @@ All screenshots use invented demo content, made by `desktop/scripts/screenshots.
     ./run.sh                                         # then open http://127.0.0.1:8123
     ./desktop.sh                                     # or the Electron app
 
-Chats live in `~/.llama-ui-lab/chats.db`. By default the model can write files and run shell commands; the chat asks before each tool until you choose "always allow". More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Your chats are saved in `~/.llama-ui-lab/chats.db`. By default the model can write files and run shell commands. The chat asks you before each tool, until you choose "always allow". More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Docs
 
 | Doc | What is in it |
 |---|---|
-| [docs/INSTALL.md](docs/INSTALL.md) | Installing Margin and what it needs |
+| [docs/INSTALL.md](docs/INSTALL.md) | How to install Margin and what it needs |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The folders (`ui/`, `store/`, `desktop/`) and how they work together |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running from source, tests, importing chats, known limits |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The folders (`ui/`, `store/`, `desktop/`) and how they talk |
-| [docs/DESKTOP.md](docs/DESKTOP.md) | The Electron app and working on a folder |
-| [docs/BROWSER-AND-COMPUTER.md](docs/BROWSER-AND-COMPUTER.md) | Hidden and visible browsers, computer control |
-| [docs/SCHEDULED-JOBS.md](docs/SCHEDULED-JOBS.md) | Scheduled tasks, approval and safety |
-| [docs/HOME-AND-TASKS.md](docs/HOME-AND-TASKS.md) | Home, tasks, activity, the control panel |
-| [docs/NOTEBOOK.md](docs/NOTEBOOK.md) | The chat notebook and how well its search works |
-| [docs/google-connector.md](docs/google-connector.md) | Connecting Google, read-only |
-| [docs/SECURITY.md](docs/SECURITY.md) | What is stored where, approvals, privacy, known limits |
-| [docs/UI-CHANGES.md](docs/UI-CHANGES.md) | What we changed in the llama.cpp chat UI |
-| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Swap and slow-reply measurements |
-| [docs/RELEASE.md](docs/RELEASE.md) | Building a release |
-| [store/](store/README.md), [desktop/](desktop/README.md), [ui/](ui/README.md) | Notes for each folder |
+| [docs/SECURITY.md](docs/SECURITY.md) | Where your data is kept, what asks first, privacy, known limits |
+
+More guides (each feature has its own): [docs/README.md](docs/README.md)
 
 Built with the help of Claude Code (Anthropic).
 
 ## Credits
 
-Margin stands on open-source work, and thanks them:
+Margin is built on open-source work. Thank you to:
 
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT): the chat UI is a modified copy of its web UI, and its `llama-server` runs the model.
 - [Electron](https://www.electronjs.org) (MIT, with Chromium): the desktop app.
@@ -66,4 +58,4 @@ Everything else, with licenses and copyright notices: [THIRD_PARTY_NOTICES.md](T
 
 ## License
 
-MIT ([LICENSE](LICENSE)). The chat UI is derived from llama.cpp's, a copy of which is in `ui/` (see `ui/LICENSE.llama.cpp`); see [NOTICE.md](NOTICE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT ([LICENSE](LICENSE)). The chat UI comes from llama.cpp's UI. A copy of it is in `ui/` (see `ui/LICENSE.llama.cpp`). See also [NOTICE.md](NOTICE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

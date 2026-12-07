@@ -1,45 +1,504 @@
 # What we changed in the UI
 
-The changes made to the llama.cpp chat UI (all in `ui/apps/chat/src/lib`) and the store behind them. Back to the [README](../README.md).
+The changes we made to the llama.cpp chat UI (all in `ui/apps/chat/src/lib`), and the store behind them.
 
-- **Chats in SQLite:** `services/remote-db.ts` replaces the browser database. See above.
-- **Compaction keeps a token budget** (`utils/compaction.ts`, setting "Compaction preserved tokens", default 3000) and at most 5 steps (was 10 whole steps). On a real 12-step lecture chat, the old rule left about 14,800 tokens (45% of a 32k window) after compacting. The new one leaves about 2,200 (7%).
-- **Automatic compaction** (`stores/chat/index.svelte.ts` `shouldAutoCompact`, `utils/context-fit.ts`, setting "Compact automatically when the context is nearly full", on by default): before a message is sent, if the chat plus the notes would use more than 70% of the window (rough sizes), it compacts first. Every request is also shrunk to at most 85% of the window by dropping old tool results (the newest two are kept, then the biggest one is cut), so a tool loop that reads many files cannot hit "request exceeds the available context size" between two compactions. Nothing is deleted from the stored chat. Before this the UI only compacted when you clicked. Checked with the real model: a synthetic 24.6k-token chat, one message sent in the UI, it compacted by itself and answered (`desktop/test/autocompact.mjs`). Also: a message that never got an answer is taken out and sent again after a compaction (`/compact` on such a chat; checked with the real model, `desktop/test/recover.mjs A`). Summary requests that do not fit are cut down (`fitForSummary`), and the app learns from the server's error how far its size estimate is off (`utils/token-scale.ts`, unit-tested). **A chat that is already far over the window is not rescued**: the dialog says "This chat is too long" and offers "Start a new chat" (`desktop/test/toolong.mjs`, real server). Not checked: a long real tool loop that overflows mid-run (unit-tested only); the 70% and 85% shares are my choice, not measured.
-- **The summary prompt is strict** (`DEFAULT_PROMPT`): state only what the messages say, never say the user understood or ran something unless they said so, do not choose the next step, list the stage order and which one the user is on, quote the last user message. A summary once said "Stage 1 done, ready for Stage 2" when the user was still on Stage 1. A saved custom compaction prompt (per browser) overrides this default.
-- **Repeated compaction** (`desktop/test/cycles.mjs`, real model): four compactions in a row all worked and every one was answered. What fades is detail: each summary summarizes the previous one, and a planted fact was lost by the third (before the prompt asked to carry every concrete fact forward). With the carry-forward rule in the prompt, a full run of four compactions (real model) still lost the planted fact: it was in summaries 1 and 2, gone from summary 3, and the model then said honestly that it had no secret word. So the prompt does not stop the fading with the small summary model. Things that must never be lost belong in `progress.md` / `rules.md`, which every chat loads again. The small summary model's replies often hit its 1,500-token limit (11 of 54 logged generations stopped at exactly 1,500, many more at 1,420-1,499; real summaries were 730-930), so the app used to switch to the chat model, which blocks the chat for minutes. Now the limit is 4,096 and, when a summary model is set up, a failure shows an error instead of switching to the chat model (`SummaryError.fallback` in `services/summary.ts`; the store sends `fallback: true` only when no summary model exists). Needs a store restart to take effect. Why it writes so long is not measured: the log has no text, so I do not know if it is long structured output or repetition.
-- **Notes are added to, not rewritten** (`appendNotes` / `canAppendNotes` in `utils/compaction.ts`, used in `summarizeIntoNode`): if the chat already has compaction notes and they are under 5,000 tokens, the next compaction keeps them word for word and adds a summary of only the new messages (read from the original messages, not from the old summary). Over the cap, it falls back to summarizing everything again (lossy). Unit-tested, and run for real (`desktop/test/cycles.mjs`, four rounds): the notes grew 2,358 -> 4,863 -> 7,765 -> 9,991 characters, so earlier text is kept and new text added, as intended. **It did not save the planted fact**, because the small model left it out of the very first summary (a one-line request in 12 messages of repetitive filler), so there was nothing to keep. The adding fixes fading; it cannot fix what the first summary never captured. That test text is artificial; with real conversations this is unmeasured.
-- **Store bug fixed** (`store/src/chatstore/db.py`): reads shared the database connection without the lock, so a read overlapping a write failed ("bad parameter or other API misuse") and the window said "Cannot reach the chat store". Reads take the lock now; `test_reads_and_writes_at_the_same_time...` fails without it and passes with it.
-- **Working memory: notes the assistant keeps** (`store/src/chatstore/worknotes.py`): each opened folder gets `~/.llama-ui-lab/workspaces/<name>-<hash>/` with `NOTES.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers), `notes/history/`, `notes/` and `work/`. It lives outside the repo (nothing is added to a project) and outside the chat (compaction cannot touch it), and chats on the same folder share it. `NOTES.md` is loaded into every chat on that folder (capped at 6,000 characters, added after the project README limit so a huge README cannot push it out), with instructions to keep it up to date with its file tools and to move finished items into topic files. A copy of the notes is saved into `notes/history/` at every compaction, and before a too-long file is shown cut. The app never deletes or rewrites the file. The page re-reads it when a new chat starts and after a compaction (not on every request, so the cache stays valid). Checked with the real model (`desktop/test/worknotes.mjs`): in chat 1 the model wrote a deploy command into `NOTES.md` with its own file tool; in a brand-new chat on the same folder it answered with that command. Not checked live: the too-long path and the history snapshots (unit-tested only). Chats with no folder open have no working notes.
+Back to the [README](../README.md) or the [docs index](README.md).
 
-**Private files of the chat store** (`blockedPrivatePaths` in `utils/folder-scope.ts`, `blockedPrivate` in `stores/agentic`; always on, no setting): the store folder holds every chat (the database, every chat's saved text, every folder's notes). A tool call that would reach anything there other than this chat's own saved episodes, this folder's working notes and the two notes files (`rules.md`, `progress.md`) is blocked outright: no card, no "allow", the model gets "Blocked: ... is private to the chat app". This applies with no folder open too. A search that starts above the store folder (the home folder, `/`) is blocked, since it would walk into it. The shell is scanned for obvious paths to the store folder and for the store's local web address (`127.0.0.1:8124`), so it cannot simply `curl` every chat; a command that builds its path at run time is not seen. The model is also told where `rules.md` and `progress.md` are (`/api/memory`), after a chat whose program folder was open searched the repo for them and found nothing. Unit-tested (17 cases). Real-model check (`desktop/test/privacy.mjs`, 6 checks): with no folder open, reading another chat's saved file was blocked with no card and the secret never reached the model; the model read the progress notes at their real path; with the program's own folder open it edited the notes file and did not search the repo; the notes file was restored byte for byte.
-- **Sandbox machine for the model** (`store/src/chatstore/sandbox.py`, `egress_proxy.py`; tools `sandbox_run`, `sandbox_check`, `sandbox_reset`; setting "Offer the model a sandbox machine"; `./sandbox.sh`): a disposable Debian Linux container (Python 3.12, root inside) in OrbStack/Docker where the model can `pip install`, `apt install`, `git clone`, compile and run anything. **Why not a plain container:** measured on OrbStack, a container on a normal network reaches this Mac's chat store at `0.250.250.254:8124` and reads every chat, and llama-server's `/tools` was readable with a forged `Host` header (tools that run shell commands on the Mac). So the sandbox sits on an `--internal` Docker network (probed from inside: the Mac's address is unreachable, no names resolve, no internet) and its only way out is a small proxy container on both networks. The proxy (`egress_proxy.py`, 39 unit tests) resolves every name itself and refuses any destination that is not a public internet address (private, loopback, link-local, carrier-grade NAT, the Mac's special `0.250.250.0/24`, cloud metadata; one bad address among several refuses the request; it connects to the address it checked), and allows only ports 80 and 443. **Open internet is the default** (the user's choice): any public website. `./sandbox.sh mode allowlist` restricts it to package sites. Limits: 2 GB memory, 2 CPUs (a time quota), 512 processes, no capabilities beyond what apt needs, no new privileges, not privileged, no Docker socket, one folder shared with the Mac (`~/.llama-ui-lab/sandbox/work` as `/work`, files elsewhere vanish on reset), stopped after 30 idle minutes. **Built to spare the context:** a run returns only the start and end (3,000 characters) with the full output saved in `/work/.runs/NNN.log`; `background=true` returns a job number at once; `sandbox_check` reads the job's files (no job number: lists recent jobs with what was run, so a compaction that forgot the number does not lose them). Tested against real containers (`store/tests/test_sandbox_real.py`, 15 tests): escape attempts by number, name and through the proxy are refused (with a positive control: a normal container does reach the store), pip/apt/git/gcc/node work, a runaway command is killed at its time limit, a 4 GB allocation is killed, a process flood stays under 512, the Mac's folders are not visible. **Checked with the real model** (`desktop/test/sandbox-model.mjs`, after a `run.sh` restart): the model used `sandbox_run` by itself and not the shell on the Mac and got the right answer (sum of squares to a million); `llama-sandbox` and `llama-sandbox-proxy` appeared in OrbStack; the chat got its own folder; it started a background job with `background=true`, checked it five times with `sandbox_check` until it printed ALL-DONE; `seq 1 30000` (about 169,000 characters) came back as 3,218 characters with the log file named and the model still read the last number; after a `/compact` it listed its jobs with `sandbox_check` and no number and found its first command. (An earlier run of the noisy-output step did not exercise the cut: the model chose to pipe the output into `wc -l` itself, so the prompt now names the exact command.) Shared by all chats: `/work` is one folder, so one chat's scratch files can be seen by another chat's sandbox runs (a convention, not a wall).
-- **`/move` and `/copy`: change the working folder and bring the files** (`store/src/chatstore/transfer.py`, `utils/folder-transfer.ts`, `/api/folder/find|transfer`): `/move Github/my-project` switches the chat to that folder and moves the files this chat wrote with `write_file` / `edit_file` (read from its stored tool calls) from the old folder; `/copy` leaves the originals; a trailing `all` brings every file instead (files made by shell commands are not visible in the tool calls, so use `all` for those). A chat in its own scratch folder always carries everything. The folder can be a short name: it is looked for under the home folder up to three levels down (case does not matter), a full path (`~/...`, `/...`) means itself, and if more than one place matches (`my-project` exists under both `Github` and `School`) they are listed and nothing happens until a full path is given. The old `/cwd` picker only understands full paths (`Github/my-project` finds nothing there because it means `~/Github/my-project`). Safety (tested): only plain files that really are inside the old folder are touched (a path or a link that leads outside is refused), nothing is overwritten (a file already in the new folder is left alone and reported), `all` skips hidden files and folders, node_modules, .git and .venv, stops at 500 files or 200 MB and refuses the home folder and `/`. The chat history gets the usual "Set working directory" line so the model knows. Real-app check (`desktop/test/move.mjs`, with the page's store calls redirected to a throwaway store, no model): moved the written files and not the others, switched the folder, listed an ambiguous name and changed nothing, `/copy ... all` copied everything, an unknown name said so.
-- **Approve tool calls** (setting "Approve tool calls", `utils/tool-approval.ts`; **default: automatically, everything**, at the user's request): three levels. *Ask*: a prompt before each tool (until "always allow") and the "reaches outside the opened folder" card. *Inside the opened folder*: tools in the folder run without asking, a call that leaves it still asks. *Everything*: no prompts for server and browser tools, including calls that leave the folder. At every level: the chat store's private files stay blocked (no setting turns that off), the loop guard stops a repeating model, tools from MCP servers keep their own prompts, and the run log records a call that left the folder without asking (`tool.outside_auto`) and every blocked read. Note what the default means: a host command (`exec_shell_command`) runs on the Mac without a prompt; the sandbox machine is the safer place for experiments. The old checkbox "Ask before tools leave the opened folder" is replaced by this setting. The setting is per browser (like the other settings). Real-app check (`desktop/test/approval.mjs`, only the model scripted): at the default level a command that lists a folder outside the opened one ran with no card and the chat store's database read was still blocked; at the middle level the card appeared. Unit-tested; an upstream test that assumed a prompt now names the "ask" level.
-- **Compaction in the middle of a run** (`utils/midrun-compaction.ts`, hooked in `inferenceClient` in `stores/agentic`; `COMPACTION.MIDRUN_PROMPT`): before each model call of a run, if the run's messages would pass 70% of the window, the older part of the RUN is replaced by a summary in that request only. The stored chat is untouched, so the ordinary compaction still works from the full text at your next message. The cut falls between steps (the kept part never starts with a tool result, so each tool call keeps its result), the newest step always stays, the system messages (notes, pinned facts) stay, the summary is reapplied to every later call of the run (the request's start stays the same, so the server cache keeps working), and when the run fills the window again the old summary and the next old part are summarized together. If the summary writer is the chat model or fails, the request goes out as it was (the older trimming still applies). Unit-tested (14 cases, including that the newest step survives a tiny budget: a test found the cut could land after the last message). Real-app check with only the model scripted (`desktop/test/midrun.mjs`, 14 reads of about 20,000 characters, real tool server): requests grew 13k to 130k characters, the 9th request carried the summary and was 30k, all requests kept every tool call with its result, the newest read was in the final request word for word, the oldest was not, and the stored chat kept all 14 tool results. Not checked: a real summary written by the small model mid-run (the check uses a fixed one).
-- **The five chat-screen Storybook stories** (`SendFirstMessage`, `Conversation`, `ContinueConversation`, `StopGeneration`, `ServerErrorReply`) failed since `9673fc4` (chats moved from the browser database to the chat store): the stories' fake server answered 404 to every chat-store call. Fixed: `tests/stories/chat/screen/fake-chat-store.ts` is an in-memory chat store (same rules as the real one: `add` refuses an existing id, `between` is half-open) that the fake server in `chat-screen.fixtures.ts` answers with. Whole story suite: 213 of 213, twice in a row. One more story, `PdfConversionError`, failed only when all 73 story files ran at once (the first pdf.js load took longer than its 5 s wait; alone it passed 3 of 3): its wait is now 20 s, the checks are unchanged.
-- **Pinned facts** (`utils/pinned-facts.ts`, `/pin`, `/pins`, `/unpin <number|all>`; stored on the conversation as `pinnedFacts`): a fact you pin goes into the **system message of every request** of that chat, so no compaction can summarize it away (the system message is not part of what is compacted). Up to 20 facts of 500 characters; a fact pinned in a new chat before its first message is given to the chat when it is created. This replaces the idea of re-inserting facts after each compaction: they are never removed. Real-app check (`desktop/test/pins.mjs`, real model): `/pin` stored the fact and was not sent to the model as a message; `/pins` showed it; after a `/compact` the model answered with it and the request's system message carried it; after `/unpin all` the system message no longer did. (The model's own earlier answer stays in the chat, so it may still repeat a word it already said: the check looks at what is sent.) Not covered: facts pinned in another chat are not shared; there is no screen for them besides the `/pins` message.
-- **Settings > Sandbox** (`SettingsChatSandboxTab.svelte`, `services/sandbox-admin.ts`): the machine's status (Docker up, machine, guard), the internet switch (any public website / package sites only, applied at once through the store), "Start with a fresh machine" (asks first), the shared folder, and what the guard refused lately. Real-app check (`desktop/test/sandbox-settings.mjs`): both switches changed the store's mode and it was restored; the reset button asks and Cancel leaves the machine alone. The tools themselves are switched on and off by "Offer the model a sandbox machine" in the Tools settings.
-- **Request shape repair** (`utils/request-shape.ts`): llama-server refuses a request in two shapes, both proved by replaying them against the real server: (1) the last two messages are assistant messages ("Cannot have 2 or more assistant messages at the end of the list"); a single empty assistant at the end is accepted; (2) the last message is an assistant message **with tool calls** ("Cannot continue an assistant message that contains tool calls"), because the server takes a trailing assistant message as text to continue. The request builder now drops an empty trailing assistant message, drops a last assistant message whose tool calls have no results (a run that stopped right after the model asked for a tool), and joins two trailing assistant messages with text, in the request only. The cache warm-up request that follows every turn builds its messages from the same branch; its failures were silent and are now written to the run log as `preencode_failed` with the request's shape. **Shape (2) was seen for real**: the run log has a warm-up that failed with exactly `... tool, assistant(tool_calls)`; it is fixed and has a test that goes red without the fix. **Not explained:** two earlier `request_failed` events (2026-12-05 22:18 and 22:20, new chats) say the request was only `[system, user]` and yet the server answered "2 or more assistant messages"; the server's check reads only the request's own messages (checked in the llama.cpp source and by replay), so what it received must have differed from what was logged. They have not happened again; the log now records every failed request's shape, so a new one will show it.
-- **Every chat works in its own folder** (`/api/chatfolder`, `services/chat-folder.ts`, `cwdFor` in `stores/agentic`): a chat with no folder chosen used to run its file tools in the folder llama-server was started from (`llama-ui-lab`, the program's own source), so even the lecture chat kept exploring it. Now a new chat gets `~/.llama-ui-lab/chats/<chat id>` recorded as its working folder (so the first message tells the model), and a chat that already exists uses it at tool time. A folder chosen on purpose (picker, `/cwd`, Open Folder) wins. The desktop app now starts with no folder open unless you pass one (a folder remembered from last time was silently becoming every chat's folder).
-- **Run log and `./logs.sh`** (`store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`): `run.sh` keeps a copy of llama-server's and the store's output in `~/.llama-ui-lab/logs/` (a file over 20 MB is moved aside once), and the chat app reports events to the store, which writes one JSON line each to `logs/app-YYYY-MM-DD.jsonl`: `request_failed` (status, the server's own message, the chat, and the last messages of the request as labels such as `assistant(tool_calls:1)`, `assistant(empty)`: no text), `compaction.auto|start|ok|failed|size_estimated`, `tool.blocked_private`, `tool.outside_denied|allowed`, `loop.blocked|stopped`. Metadata only, long values cut, files older than 14 days deleted. `./logs.sh` follows all three files in a quiet view (warnings, errors, the app's events; `--all` for everything, `--last 50` to look back). `GET /api/log?tail=&kind=&conv=` reads it. The first real catch is the 400 "Cannot have 2 or more assistant messages at the end of the list" a user saw in llama-server's log: the request's tail is now recorded, so the next occurrence shows which kind of request built it. I did not find the cause yet and changed no message shaping. Needs a `run.sh` restart for the copies of the server output (the app events work as soon as the store is restarted).
-- **Stale context gauge after a compaction** (`stampEstimatedSize` in `stores/chat`): a compaction re-reads the shortened chat to record its new size, and skipped that when the model was busy, leaving the gauge on the old reading (a chat showed 100% right after a compaction that had cut it to about 27%). It now records an estimate in that case, replaced by the real number at the next turn. The estimate is a lower bound: it counts the notes and the summary but not the tool definitions, and it counts the notes only once they are loaded in the page. Real-app check (`desktop/test/observability.mjs`, with `/slots` faked as busy): the node got a size, far below the old one, and the log shows the whole compaction.
-- **Loop guard** (`utils/loop-guard.ts`, `executeTool` in `stores/agentic`): the third identical call (same tool, same arguments) after two that gave the same result is not run and not asked about; the model is told "Blocked: you already called ...". Three blocked calls in a row stop the run with a warning. A repeat whose result changed is not a loop; `background_task` is never counted. The turn limit that shows the "Continue?" card is 30 turns (was 100). Unit-tested (9 cases). **Checked deterministically (`desktop/test/loopguard-scripted.mjs`): only the model is replaced by one that repeats the same call; the real UI and the real tool server ran 2 searches, blocked 3, stopped the run, showed the warning, and never asked a sixth time.** A live run with the real model (`loopguard.mjs`) was inconclusive: told to repeat a search forever, it ran 3 and then declined, and its calls were not identical, so nothing was blocked. A well-behaved model does not loop on demand. It does not catch a loop of different calls that make no progress; the turn limit is the net for that.
-- **Ask before leaving the folder** (`utils/folder-scope.ts`, `executeTool` in `stores/agentic`, the permission card; setting "Ask before tools leave the opened folder", on by default): when a chat has a folder and a server tool call reaches a path outside it, the card says "<tool> wants to reach outside the opened folder", lists the folder and the paths, and offers only **Allow once** or **Deny**. It asks every time, even for a tool you set to always allow, and nothing is remembered. File tools (`read_file`, `write_file`, `edit_file`, `file_glob_search`, `grep_search`) are checked exactly: relative paths resolve against the folder, `~` and `$HOME` against the home folder, `..` is followed. The assistant's own notes folder and this chat's saved episodes count as inside. Real-model check (`desktop/test/confine.mjs`, 12 checks): reading and writing outside each showed the card, Deny kept the secret and the file away from the model, a second request asked again, Allow once worked, a read inside the folder showed the normal prompt, and writing its own notes showed no outside card. **Limits:** the shell tool is only scanned for obvious paths (`/abs`, `~`, `$HOME`, `..`); a command that builds a path at run time (`cd "$(dirname "$PWD")"`) or runs a script is not seen, so for the shell this is a warning and not a fence. Symbolic links are not followed (the check is on the written path). MCP tools are not checked. Chats without a folder are not checked. This is a prompt in the page: anything that talks to `llama-server` directly is not covered.
+Sections:
 
-**Limits, each tested** (`desktop/test/limits.mjs` with the real model; the store checks against the live store):
-- **(Before the rule above existed.)** The tools were not confined to the opened folder. With only a test folder open, the model read a file outside it and wrote a new file outside it, each behind one UI prompt ("Allow once"). Read worked in 4 of 4 runs, write in 3 of 4 (one failure in a combined run was not explained). The prompt is the only gate.
-- **A compaction copies the working notes into `notes/history/`**: seen in 2 of 3 live runs; the failed run checked after a fixed 3 seconds, and with polling the copy was there.
-- **Too-long notes** (store, live HTTP): shown cut, the model told to tidy, the full copy saved, the original untouched. Not checked through the model.
+- [Where chats live](#where-chats-live)
+- [Compaction](#compaction)
+- [Memory and notes](#memory-and-notes)
+- [Tools, approval and safety](#tools-approval-and-safety)
+- [Sandbox machine](#sandbox-machine)
+- [Folders and commands](#folders-and-commands)
+- [Fixes](#fixes)
+- [Logs](#logs)
+- [Limits, each tested](#limits-each-tested)
+
+"Compaction" means shrinking an old chat into a summary, so it fits in the model's context window again.
+
+## Where chats live
+
+**Chats are saved in SQLite.** `services/remote-db.ts` replaces the browser database. The store owns the database (see [Architecture](ARCHITECTURE.md)).
+
+**Settings live in a file, not the browser** (`store/src/chatstore/prefs.py`, `services/app-storage.ts`).
+
+- The file is `~/.llama-ui-lab/prefs.json` (mode 0600). The desktop app and any browser tab share it.
+- The app loads the settings once at start and writes one key at a time.
+- The first launch copies the browser's old settings into the file (only into an empty file) and removes them from the browser.
+- The Hugging Face sign-in is kept there too.
+- Real-app check (`desktop/test/prefs.mjs`, 7/7): a change lands in the file, a brand-new profile shows it, old browser settings move once, and a file that has settings is never overwritten.
+
+## Compaction
+
+### Token budget
+
+- Compaction now keeps a token budget (`utils/compaction.ts`, setting "Compaction preserved tokens", default 3000). It keeps at most 5 steps (it was 10 whole steps).
+- On a real 12-step lecture chat, the old rule left about 14,800 tokens (45% of a 32k window) after compacting. The new rule leaves about 2,200 (7%).
+
+### Automatic compaction
+
+Code: `stores/chat/index.svelte.ts` (`shouldAutoCompact`) and `utils/context-fit.ts`. Setting: "Compact automatically when the context is nearly full" (on by default).
+
+- Before a message is sent, the app checks the size. If the chat plus the notes would use more than 70% of the window (rough sizes), it compacts first.
+- Every request is also shrunk to at most 85% of the window. It does this by dropping old tool results (the newest two are kept, then the biggest one is cut). So a tool loop that reads many files cannot hit "request exceeds the available context size" between two compactions.
+- Nothing is deleted from the stored chat.
+- Before this, the UI compacted only when you clicked.
+- Checked with the real model: a made-up 24.6k-token chat, one message sent in the UI. It compacted by itself and answered (`desktop/test/autocompact.mjs`).
+- A message that never got an answer is taken out and sent again after a compaction (`/compact` on such a chat). Checked with the real model (`desktop/test/recover.mjs A`).
+- Summary requests that do not fit are cut down (`fitForSummary`).
+- The app learns from the server's error how far its size estimate is off (`utils/token-scale.ts`, unit-tested).
+- **A chat that is already far over the window is not rescued.** The dialog says "This chat is too long" and offers "Start a new chat" (`desktop/test/toolong.mjs`, real server).
+- Not checked: a long real tool loop that overflows in the middle of a run (unit-tested only).
+- The 70% and 85% shares are my choice. They are not measured.
+
+### Compaction in the middle of a run
+
+Code: `utils/midrun-compaction.ts`, hooked in `inferenceClient` in `stores/agentic`, with `COMPACTION.MIDRUN_PROMPT`.
+
+- Before each model call of a run, the app checks the run's messages. If they would pass 70% of the window, the older part of the RUN is replaced by a summary, in that request only.
+- The stored chat is untouched. So the ordinary compaction still works from the full text at your next message.
+- The cut falls between steps. The kept part never starts with a tool result, so each tool call keeps its result.
+- The newest step always stays. The system messages (notes, pinned facts) stay too.
+- The summary is reapplied to every later call of the run. The start of the request stays the same, so the server cache keeps working.
+- When the run fills the window again, the old summary and the next old part are summarized together.
+- If the summary writer is the chat model, or it fails, the request goes out as it was (the older trimming still applies).
+- Unit-tested (14 cases). One case checks that the newest step survives a tiny budget. A test found that the cut could land after the last message.
+- Real-app check with only the model scripted (`desktop/test/midrun.mjs`, 14 reads of about 20,000 characters, real tool server):
+  - Requests grew from 13k to 130k characters.
+  - The 9th request carried the summary and was 30k.
+  - All requests kept every tool call with its result.
+  - The newest read was in the final request word for word. The oldest was not.
+  - The stored chat kept all 14 tool results.
+- Not checked: a real summary written by the small model in the middle of a run (the check uses a fixed one).
+
+### The summary prompt is strict
+
+Code: `DEFAULT_PROMPT`. The rules:
+
+- State only what the messages say.
+- Never say the user understood or ran something, unless they said so.
+- Do not choose the next step.
+- List the stage order and which stage the user is on.
+- Quote the last user message.
+
+Why: a summary once said "Stage 1 done, ready for Stage 2" when the user was still on Stage 1.
+
+A custom compaction prompt that you saved (per browser) overrides this default.
+
+### Repeated compaction
+
+Test: `desktop/test/cycles.mjs`, real model.
+
+- Four compactions in a row all worked, and every one was answered.
+- What fades is detail. Each summary summarizes the previous one. A planted fact was lost by the third (before the prompt asked to carry every concrete fact forward).
+- With the carry-forward rule in the prompt, a full run of four compactions (real model) still lost the planted fact. It was in summaries 1 and 2, and gone from summary 3. The model then said honestly that it had no secret word.
+- So the prompt does not stop the fading with the small summary model. Things that must never be lost belong in `progress.md` / `rules.md`, which every chat loads again.
+- The small summary model's replies often hit its 1,500-token limit. 11 of 54 logged generations stopped at exactly 1,500, and many more stopped at 1,420-1,499. Real summaries were 730-930.
+- So the app used to switch to the chat model, which blocks the chat for minutes. Now the limit is 4,096. When a summary model is set up, a failure shows an error instead of switching to the chat model (`SummaryError.fallback` in `services/summary.ts`). The store sends `fallback: true` only when no summary model exists. This needs a store restart to take effect.
+- Why it writes so long is not measured. The log has no text, so I do not know if it is long structured output or repetition.
+
+### Notes are added to, not rewritten
+
+Code: `appendNotes` / `canAppendNotes` in `utils/compaction.ts`, used in `summarizeIntoNode`.
+
+- If the chat already has compaction notes and they are under 5,000 tokens, the next compaction keeps them word for word. It adds a summary of only the new messages (read from the original messages, not from the old summary).
+- Over the cap, it falls back to summarizing everything again (this loses detail).
+- Unit-tested, and run for real (`desktop/test/cycles.mjs`, four rounds). The notes grew 2,358 -> 4,863 -> 7,765 -> 9,991 characters. So earlier text is kept and new text is added, as intended.
+- **It did not save the planted fact.** The small model left it out of the very first summary (a one-line request among 12 messages of repetitive filler), so there was nothing to keep.
+- Adding fixes fading. It cannot fix what the first summary never captured.
+- That test text is artificial. With real conversations this is not measured.
+
+### A small model writes the summaries
+
+Code: `store/src/chatstore/summarize.py` and `services/summary.ts`.
+
+- The UI asks the store. The store **loads Gemma 4 E4B only for that request** (`store/src/chatstore/ondemand.py`).
+- It starts a llama-server on a free port. Overlapping requests share it. It is unloaded `SUMMARY_IDLE` seconds (default 120) after the last request.
+- Measured: it is not loaded until needed. The whole request, including loading, took 25 s on a 28k-token chat. It unloaded on schedule, and loaded again on the next request. It uses no memory the rest of the time.
+- The main model thinks before it writes. Given a 1,500-token limit, it spent all of it thinking and wrote nothing.
+- On the same real 28k-token lecture chat, Gemma took 19-23 s and wrote 283-403 words.
+- The UI's default compaction prompt is now richer: the goal and how the user wants things explained, what was covered, what the user understood, where we stopped, and what is next.
+- It falls back to the main model if the store has no summary model.
+- Switch it off with `SUMMARIZER=0 ./run.sh`. Change the idle time with `SUMMARY_IDLE=300 ./run.sh`, or use the setting "Use the summary model for compaction".
+- Gemma's summaries can contain small embellishments. One said you had noted the importance of 'the catch', which you had not. This is one reason progress lives in `progress.md`, which you edit, and not only in a summary.
+
+### Pick who writes the summaries (Settings > Summaries)
+
+Code: `store/src/chatstore/providers.py`, `services/summarizer.ts`, `SettingsChatSummariesTab.svelte`.
+
+- The choices are: the small local model (the default), the chat model, **Claude** through `claude -p` (choose haiku, sonnet, opus, or type a model), or **Codex** through `codex exec` (an empty model means its default).
+- The store saves the choice in `~/.llama-ui-lab/summarizer.json`, so Chrome and the desktop app share it.
+- The list is fixed in the store. The page can only pick from it and can never send a command to run. Model names are checked against a strict pattern.
+- A provider that sends text off this Mac is refused until the request says `allowExternal`. The screen makes you tick a box.
+- Claude and Codex run read-only, with no tools, from a clean folder (`~/.llama-ui-lab/claude-run`), so no project instructions are loaded.
+- "Test it" asks the provider to summarize a made-up two-line chat, so nothing of yours is sent.
+- Checked for real: the screen in the desktop app (pick Claude + haiku, consent, save; Test it returned a real summary; switch back). Codex was checked through the store API with the same made-up chat (5.8 s).
+- **Not checked:** a full compaction of a real chat with Claude or Codex as the writer. The page uses the same endpoint the Test button uses.
+- To add another provider (opencode is installed here), add it to `PROVIDERS` and `Providers.summarize`.
+- Claude as the summary writer worked end to end in a real compaction (the node records `claude:haiku`). See also [Limits, each tested](#limits-each-tested).
+
+### A stronger model merges the saved summaries
+
+Code: `store/src/chatstore/consolidate.py` and `services/episode-merge.ts`. Setting: **"Merge the saved summaries with Claude (sends chat text to Claude)"**, off by default, in Settings > Chat. It uses Claude through `claude -p` and is wired into compaction.
+
+When it is on:
+
+- After each compaction from the second one on, the app asks the store to run `claude -p` in the background. It uses your own Claude login, Sonnet, tools off, and a clean folder.
+- It runs on the original transcripts of the chat. (Older episodes are used as their summaries if they are over 300,000 characters.)
+- It writes `consolidated.md` next to the episode files.
+- At the next compaction, the notes start from that merge plus the summaries after it. This replaces the notes grown by appending, if they still leave room to append. Otherwise the chat's own notes are used, as before.
+- **The text of your chats leaves this machine when it runs.** So every request must carry `allowExternal: true`. The setting sends it. The store answers 403 without it. The old `--claude-consolidate` start flag is gone.
+- A failed or missing merge never blocks a compaction. The chat just keeps its own notes.
+- `GET /api/episodes/consolidate?convId=` says whether a merge is running or failed.
+
+Checked in the real app with a scripted model and a fake `claude` (`desktop/test/merge.mjs on|off`):
+
+- With the setting on: the notes start from the merge, episode 3 is saved, and one merge is requested with consent and ends up covering 3. The run log says so.
+- With the setting off: the same chat uses its own notes, and no merge is requested.
+
+**Not checked:** a merge made by the real `claude` inside a real compaction, and whether the merged notes are better than appended ones. The experiment is now possible: turn the setting on for a chat and compare.
+
+### Stale context gauge after a compaction
+
+Code: `stampEstimatedSize` in `stores/chat`.
+
+- The bug: a compaction re-reads the shortened chat to record its new size. It skipped that when the model was busy. The gauge stayed on the old reading. One chat showed 100% right after a compaction had cut it to about 27%.
+- The fix: in that case it now records an estimate. The real number replaces it at the next turn.
+- The estimate is a lower bound. It counts the notes and the summary, but not the tool definitions. It counts the notes only once they are loaded in the page.
+- Real-app check (`desktop/test/observability.mjs`, with `/slots` faked as busy): the node got a size far below the old one, and the log shows the whole compaction.
+
+## Memory and notes
+
+### Pinned facts
+
+Code: `utils/pinned-facts.ts`. Commands: `/pin`, `/pins`, `/unpin <number|all>`. The facts are stored on the conversation as `pinnedFacts`.
+
+- A fact you pin goes into the **system message of every request** of that chat. So no compaction can summarize it away (the system message is not part of what is compacted).
+- You can pin up to 20 facts of 500 characters each.
+- A fact pinned in a new chat before its first message is given to the chat when it is created.
+- This replaces the idea of re-inserting facts after each compaction. The facts are never removed.
+- Real-app check (`desktop/test/pins.mjs`, real model):
+  - `/pin` stored the fact, and it was not sent to the model as a message.
+  - `/pins` showed it.
+  - After a `/compact`, the model answered with it, and the request's system message carried it.
+  - After `/unpin all`, the system message no longer carried it.
+  - (The model's own earlier answer stays in the chat, so it may still repeat a word it already said. The check looks at what is sent.)
+- Not covered: facts pinned in another chat are not shared. There is no screen for them besides the `/pins` message.
+
+### Working notes the assistant keeps
+
+Code: `store/src/chatstore/worknotes.py`.
+
+- Each opened folder gets `~/.llama-ui-lab/workspaces/<name>-<hash>/`. It holds `NOTES.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers), `notes/history/`, `notes/` and `work/`.
+- It lives outside the repo (nothing is added to a project) and outside the chat (compaction cannot touch it). Chats on the same folder share it.
+- `NOTES.md` is loaded into every chat on that folder. It is capped at 6,000 characters, and added after the project README limit, so a huge README cannot push it out.
+- The model is told to keep it up to date with its file tools, and to move finished items into topic files.
+- A copy of the notes is saved into `notes/history/` at every compaction, and before a too-long file is shown cut.
+- The app never deletes or rewrites the file.
+- The page re-reads it when a new chat starts and after a compaction. It does not re-read on every request, so the cache stays valid.
+- Checked with the real model (`desktop/test/worknotes.mjs`): in chat 1, the model wrote a deploy command into `NOTES.md` with its own file tool. In a brand-new chat on the same folder, it answered with that command.
+- Not checked live: the too-long path and the history snapshots (unit-tested only).
+- Chats with no folder open have no working notes.
+
+### Periodic memory in files
+
+Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
+
+- Every compaction also saves what it summarized as plain files in `~/.llama-ui-lab/episodes/<conversation id>/`:
+  - `episode-NN.transcript.md`: the messages word for word, with attachments' text included. Each message is capped at 20,000 characters.
+  - `episode-NN.summary.md`.
+- The summary the model reads ends with a note. It says where those files are, and tells the model to search them with `grep_search` / `read_file` before saying it does not know.
+- Checked with the real model (`desktop/test/episodes.mjs`): the small model's summary left out the planted secret word. The model then searched the transcript file and answered correctly.
+- The tools must be on (the default), and the UI asks "Allow once" the first time.
+- This is the step the other agents (Claude Code, Codex, Pi) also take.
+- The app never deletes these files.
+
+### Learning notes in every chat
+
+Code: `services/learning-memory.ts`, and `withLearningNotes` in `services/chat.service.ts`.
+
+- The store serves `~/.llama-ui-lab/memory/rules.md` and `progress.md` at `/api/memory`.
+- They go at the start of the system message, once, with identical text on every request. So the server cache stays valid.
+- The toggle is "Load my learning notes".
+- To change them, edit the files (they are links to the files in `~/Documents/Github/my-project/notes/`, outside any project), then reload the page.
+
+## Tools, approval and safety
+
+### Approve tool calls
+
+Code: setting "Approve tool calls", `utils/tool-approval.ts`. **The default is automatically, everything** (at the user's request). There are three levels:
+
+- *Ask*: a prompt before each tool (until "always allow"), and the "reaches outside the opened folder" card.
+- *Inside the opened folder*: tools in the folder run without asking. A call that leaves the folder still asks.
+- *Everything*: no prompts for server and browser tools, including calls that leave the folder.
+
+At every level:
+
+- The chat store's private files stay blocked. No setting turns that off.
+- The loop guard stops a repeating model.
+- Tools from MCP servers keep their own prompts.
+- The run log records a call that left the folder without asking (`tool.outside_auto`) and every blocked read.
+
+What the default means: a host command (`exec_shell_command`) runs on the Mac without a prompt. The sandbox machine is the safer place for experiments.
+
+Other notes:
+
+- This setting replaces the old checkbox "Ask before tools leave the opened folder".
+- The setting is per browser (like the other settings).
+- Real-app check (`desktop/test/approval.mjs`, only the model scripted): at the default level, a command that lists a folder outside the opened one ran with no card, and the chat store's database read was still blocked. At the middle level, the card appeared.
+- Unit-tested. An upstream test that assumed a prompt now names the "ask" level.
+
+### Ask before leaving the folder
+
+Code: `utils/folder-scope.ts`, `executeTool` in `stores/agentic`, and the permission card. Setting: "Ask before tools leave the opened folder" (on by default).
+
+- When a chat has a folder and a server tool call reaches a path outside it, the card says "<tool> wants to reach outside the opened folder". It lists the folder and the paths, and offers only **Allow once** or **Deny**.
+- It asks every time, even for a tool you set to always allow. Nothing is remembered.
+- File tools (`read_file`, `write_file`, `edit_file`, `file_glob_search`, `grep_search`) are checked exactly. Relative paths resolve against the folder. `~` and `$HOME` resolve against the home folder. `..` is followed.
+- The assistant's own notes folder and this chat's saved episodes count as inside.
+- Real-model check (`desktop/test/confine.mjs`, 12 checks):
+  - Reading and writing outside each showed the card.
+  - Deny kept the secret and the file away from the model.
+  - A second request asked again.
+  - Allow once worked.
+  - A read inside the folder showed the normal prompt.
+  - Writing its own notes showed no outside card.
+- **Limits:**
+  - The shell tool is only scanned for obvious paths (`/abs`, `~`, `$HOME`, `..`). A command that builds a path at run time (`cd "$(dirname "$PWD")"`) or runs a script is not seen. For the shell, this is a warning and not a fence.
+  - Symbolic links are not followed (the check is on the written path).
+  - MCP tools are not checked.
+  - Chats without a folder are not checked.
+  - This is a prompt in the page. Anything that talks to `llama-server` directly is not covered.
+
+### Private files of the chat store
+
+Code: `blockedPrivatePaths` in `utils/folder-scope.ts`, and `blockedPrivate` in `stores/agentic`. This is always on. There is no setting.
+
+- The store folder holds every chat: the database, every chat's saved text, and every folder's notes.
+- A tool call that would reach anything there is blocked outright. No card, no "allow". The model gets "Blocked: ... is private to the chat app".
+- Three things are allowed: this chat's own saved episodes, this folder's working notes, and the two notes files (`rules.md`, `progress.md`).
+- This applies with no folder open too.
+- A search that starts above the store folder (the home folder, `/`) is blocked, because it would walk into it.
+- The shell is scanned for obvious paths to the store folder, and for the store's local web address (`127.0.0.1:8124`), so it cannot simply `curl` every chat. A command that builds its path at run time is not seen.
+- The model is also told where `rules.md` and `progress.md` are (`/api/memory`). This was added after a chat with the program's folder open searched the repo for them and found nothing.
+- Unit-tested (17 cases).
+- Real-model check (`desktop/test/privacy.mjs`, 6 checks):
+  - With no folder open, reading another chat's saved file was blocked with no card, and the secret never reached the model.
+  - The model read the progress notes at their real path.
+  - With the program's own folder open, it edited the notes file and did not search the repo.
+  - The notes file was restored byte for byte.
+
+### Loop guard
+
+Code: `utils/loop-guard.ts`, and `executeTool` in `stores/agentic`.
+
+- The third identical call (same tool, same arguments), after two that gave the same result, is not run and not asked about. The model is told "Blocked: you already called ...".
+- Three blocked calls in a row stop the run with a warning.
+- A repeat whose result changed is not a loop. `background_task` is never counted.
+- The turn limit that shows the "Continue?" card is now 30 turns (it was 100).
+- Unit-tested (9 cases).
+- **Checked deterministically** (`desktop/test/loopguard-scripted.mjs`): only the model is replaced by one that repeats the same call. The real UI and the real tool server ran 2 searches, blocked 3, stopped the run, showed the warning, and never asked a sixth time.
+- A live run with the real model (`loopguard.mjs`) was inconclusive. Told to repeat a search forever, it ran 3 and then declined. Its calls were not identical, so nothing was blocked. A well-behaved model does not loop on demand.
+- It does not catch a loop of different calls that make no progress. The turn limit is the net for that.
+
+### Request shape repair
+
+Code: `utils/request-shape.ts`.
+
+llama-server refuses a request in two shapes. Both were proved by replaying them against the real server:
+
+1. The last two messages are assistant messages ("Cannot have 2 or more assistant messages at the end of the list"). A single empty assistant message at the end is accepted.
+2. The last message is an assistant message **with tool calls** ("Cannot continue an assistant message that contains tool calls"). The server takes a trailing assistant message as text to continue.
+
+The request builder now does three things, in the request only:
+
+- drops an empty trailing assistant message;
+- drops a last assistant message whose tool calls have no results (a run that stopped right after the model asked for a tool);
+- joins two trailing assistant messages with text.
+
+The cache warm-up request that follows every turn builds its messages from the same branch. Its failures were silent. They are now written to the run log as `preencode_failed`, with the request's shape.
+
+**Shape (2) was seen for real.** The run log has a warm-up that failed with exactly `... tool, assistant(tool_calls)`. It is fixed, and has a test that goes red without the fix.
+
+**Not explained:** two earlier `request_failed` events (2026-12-05 22:18 and 22:20, new chats) say the request was only `[system, user]`, and yet the server answered "2 or more assistant messages". The server's check reads only the request's own messages (checked in the llama.cpp source and by replay). So what it received must have differed from what was logged. They have not happened again. The log now records every failed request's shape, so a new one will show it.
+
+## Sandbox machine
+
+Code: `store/src/chatstore/sandbox.py` and `egress_proxy.py`. Tools: `sandbox_run`, `sandbox_check`, `sandbox_reset`. Setting: "Offer the model a sandbox machine". Script: `./sandbox.sh`.
+
+### What it is
+
+A disposable Debian Linux container (Python 3.12, root inside) in OrbStack/Docker. The model can `pip install`, `apt install`, `git clone`, compile and run anything there.
+
+### Why not a plain container
+
+Measured on OrbStack:
+
+- A container on a normal network reaches this Mac's chat store at `0.250.250.254:8124` and reads every chat.
+- llama-server's `/tools` was readable with a forged `Host` header. Those are tools that run shell commands on the Mac.
+
+So the sandbox sits on an `--internal` Docker network. Probed from inside: the Mac's address is unreachable, no names resolve, and there is no internet. Its only way out is a small proxy container on both networks.
+
+### The proxy
+
+`egress_proxy.py` has 39 unit tests.
+
+- It resolves every name itself.
+- It refuses any destination that is not a public internet address: private, loopback, link-local, carrier-grade NAT, the Mac's special `0.250.250.0/24`, and cloud metadata. If one address among several is bad, it refuses the request.
+- It connects to the address it checked.
+- It allows only ports 80 and 443.
+- **Open internet is the default** (the user's choice): any public website. `./sandbox.sh mode allowlist` restricts it to package sites.
+
+### Limits
+
+- 2 GB memory and 2 CPUs (a time quota).
+- 512 processes.
+- No capabilities beyond what apt needs, no new privileges, not privileged, no Docker socket.
+- One folder shared with the Mac (`~/.llama-ui-lab/sandbox/work` as `/work`). Files elsewhere vanish on reset.
+- It stops after 30 idle minutes.
+- Shared by all chats: `/work` is one folder, so one chat's scratch files can be seen by another chat's sandbox runs. This is a convention, not a wall.
+
+### Built to spare the context
+
+- A run returns only the start and the end (3,000 characters). The full output is saved in `/work/.runs/NNN.log`.
+- `background=true` returns a job number at once.
+- `sandbox_check` reads the job's files. With no job number, it lists recent jobs and what was run. So a compaction that forgot the number does not lose them.
+
+### Tests
+
+Tested against real containers (`store/tests/test_sandbox_real.py`, 15 tests):
+
+- Escape attempts by number, name and through the proxy are refused. There is a positive control: a normal container does reach the store.
+- pip, apt, git, gcc and node work.
+- A runaway command is killed at its time limit.
+- A 4 GB allocation is killed.
+- A process flood stays under 512.
+- The Mac's folders are not visible.
+
+**Checked with the real model** (`desktop/test/sandbox-model.mjs`, after a `run.sh` restart):
+
+- The model used `sandbox_run` by itself, not the shell on the Mac, and got the right answer (sum of squares to a million).
+- `llama-sandbox` and `llama-sandbox-proxy` appeared in OrbStack.
+- The chat got its own folder.
+- It started a background job with `background=true`, and checked it five times with `sandbox_check` until it printed ALL-DONE.
+- `seq 1 30000` (about 169,000 characters) came back as 3,218 characters with the log file named. The model still read the last number.
+- After a `/compact`, it listed its jobs with `sandbox_check` and no number, and found its first command.
+- An earlier run of the noisy-output step did not exercise the cut. The model chose to pipe the output into `wc -l` itself. So the prompt now names the exact command.
+
+### Settings > Sandbox
+
+Code: `SettingsChatSandboxTab.svelte` and `services/sandbox-admin.ts`.
+
+It shows:
+
+- the machine's status (Docker up, machine, guard);
+- the internet switch (any public website / package sites only), applied at once through the store;
+- "Start with a fresh machine" (it asks first);
+- the shared folder;
+- what the guard refused lately.
+
+Real-app check (`desktop/test/sandbox-settings.mjs`): both switches changed the store's mode, and it was restored. The reset button asks, and Cancel leaves the machine alone.
+
+The tools themselves are switched on and off by "Offer the model a sandbox machine" in the Tools settings.
+
+## Folders and commands
+
+### `/move` and `/copy`: change the working folder and bring the files
+
+Code: `store/src/chatstore/transfer.py`, `utils/folder-transfer.ts`, `/api/folder/find|transfer`.
+
+What they do:
+
+- `/move Github/my-project` switches the chat to that folder. It moves the files this chat wrote with `write_file` / `edit_file` (read from its stored tool calls) from the old folder.
+- `/copy` leaves the originals.
+- A trailing `all` brings every file instead. Files made by shell commands are not visible in the tool calls, so use `all` for those.
+- A chat in its own scratch folder always carries everything.
+- The chat history gets the usual "Set working directory" line, so the model knows.
+
+How the folder is found:
+
+- It can be a short name. The app looks for it under the home folder, up to three levels down (case does not matter).
+- A full path (`~/...`, `/...`) means itself.
+- If more than one place matches (`my-project` exists under both `Github` and `School`), they are listed. Nothing happens until you give a full path.
+- The old `/cwd` picker only understands full paths. `Github/my-project` finds nothing there, because it means `~/Github/my-project`.
+
+Safety (tested):
+
+- Only plain files that really are inside the old folder are touched. A path or a link that leads outside is refused.
+- Nothing is overwritten. A file already in the new folder is left alone and reported.
+- `all` skips hidden files and folders, node_modules, .git and .venv. It stops at 500 files or 200 MB. It refuses the home folder and `/`.
+
+Real-app check (`desktop/test/move.mjs`, with the page's store calls redirected to a throwaway store, no model):
+
+- It moved the written files and not the others.
+- It switched the folder.
+- It listed an ambiguous name and changed nothing.
+- `/copy ... all` copied everything.
+- An unknown name said so.
+
+### Every chat works in its own folder
+
+Code: `/api/chatfolder`, `services/chat-folder.ts`, and `cwdFor` in `stores/agentic`.
+
+- The old problem: a chat with no folder chosen ran its file tools in the folder llama-server was started from (`llama-ui-lab`, the program's own source). So even the lecture chat kept exploring it.
+- Now a new chat gets `~/.llama-ui-lab/chats/<chat id>` recorded as its working folder, so the first message tells the model. A chat that already exists uses it at tool time.
+- A folder chosen on purpose (picker, `/cwd`, Open Folder) wins.
+- The desktop app now starts with no folder open unless you pass one. A folder remembered from last time was silently becoming every chat's folder.
+
+## Fixes
+
+### Store bug
+
+Code: `store/src/chatstore/db.py`.
+
+- The bug: reads shared the database connection without the lock. A read that overlapped a write failed ("bad parameter or other API misuse"), and the window said "Cannot reach the chat store".
+- The fix: reads take the lock now. The test `test_reads_and_writes_at_the_same_time...` fails without the fix and passes with it.
+
+### Storybook stories
+
+The five chat-screen Storybook stories (`SendFirstMessage`, `Conversation`, `ContinueConversation`, `StopGeneration`, `ServerErrorReply`) had been failing since `9673fc4`. That is when chats moved from the browser database to the chat store. The stories' fake server answered 404 to every chat-store call.
+
+- Fixed: `tests/stories/chat/screen/fake-chat-store.ts` is an in-memory chat store. It follows the same rules as the real one: `add` refuses an existing id, and `between` is half-open. The fake server in `chat-screen.fixtures.ts` answers with it.
+- The whole story suite passed 213 of 213, twice in a row.
+- One more story, `PdfConversionError`, failed only when all 73 story files ran at once. The first pdf.js load took longer than its 5 s wait. Alone, it passed 3 of 3. Its wait is now 20 s. The checks are unchanged.
+
+## Logs
+
+### Run log and `./logs.sh`
+
+Code: `store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`.
+
+- `run.sh` keeps a copy of llama-server's and the store's output in `~/.llama-ui-lab/logs/`. A file over 20 MB is moved aside once.
+- The chat app reports events to the store. The store writes one JSON line for each into `logs/app-YYYY-MM-DD.jsonl`:
+  - `request_failed`: the status, the server's own message, the chat, and the last messages of the request as labels such as `assistant(tool_calls:1)` or `assistant(empty)`. There is no text.
+  - `compaction.auto|start|ok|failed|size_estimated`
+  - `tool.blocked_private`
+  - `tool.outside_denied|allowed`
+  - `loop.blocked|stopped`
+- It keeps metadata only. Long values are cut. Files older than 14 days are deleted.
+- `./logs.sh` follows all three files in a quiet view (warnings, errors, the app's events). Use `--all` for everything, and `--last 50` to look back.
+- `GET /api/log?tail=&kind=&conv=` reads the log.
+- The first real catch was the 400 "Cannot have 2 or more assistant messages at the end of the list" that a user saw in llama-server's log. The request's tail is now recorded, so the next time it happens, the log shows which kind of request built it. I have not found the cause yet, and I changed no message shaping.
+- You need to restart `run.sh` to get the copies of the server output. The app events work as soon as the store is restarted.
+
+## Limits, each tested
+
+Tests: `desktop/test/limits.mjs` with the real model. The store checks run against the live store.
+
+- **(Before the folder rule above existed.)** The tools were not confined to the opened folder. With only a test folder open, the model read a file outside it and wrote a new file outside it. Each was behind one UI prompt ("Allow once"). Read worked in 4 of 4 runs. Write worked in 3 of 4 (one failure in a combined run was not explained). The prompt is the only gate.
+- **A compaction copies the working notes into `notes/history/`.** This was seen in 2 of 3 live runs. The failed run checked after a fixed 3 seconds. With polling, the copy was there.
+- **Too-long notes** (store, live HTTP): they are shown cut, and the model is told to tidy them. The full copy is saved, and the original is untouched. Not checked through the model.
 - **No folder open:** nothing is injected (store, live).
-- **A folder deleted after it was opened:** the store silently forgets it (no path, no notes, no warning); its notes folder stays on disk. Not fixed.
-- **Claude as the summary writer** worked end to end in a real compaction (the node records `claude:haiku`). On meaningless filler text it answered "I can't produce this summary"; on a realistic made-up conversation it kept the planted details and the "not started" states. A refusal-style reply on nonsense input is a test artifact, but the app would store it as the summary.
-- **Context window and KV cache** (`run.sh`, `CONTEXT`, default now 65,536; was 32,768): Qwen4's file header says 40 layers, full attention every 4th (10 layers with a growing cache, 30 with a fixed-size state), 2 KV heads of 256 values, trained context 1,048,576. That is about 11 KB per token at q8_0 (up to about 21 KB if the sparse-attention "indexer" cache is full size; I did not measure it): 65,536 tokens about 0.7-1.3 GB, 131,072 about 1.4-2.7 GB, 262,144 about 2.8-5.4 GB. These are estimates from the header, not measured on this build. The real costs are re-reading time after a cache miss and memory pressure (this Mac has 48 GB, the model files are about 32 GB, and swap was 5.2 of 6 GB when I looked). Auto-compaction triggers at 70% of the window, so it scales. The small summary model keeps its own 32,768 window, so one summary request is capped by the writer (`inputTokens` in `providers.py`: 24,000 for the small model, 150,000 Claude, 100,000 Codex), not by the chat window. Needs a restart of `run.sh` to take effect: `CONTEXT=131072 ./run.sh` to go higher.
-- **Periodic memory in files** (`store/src/chatstore/episodes.py`, `services/episodes.ts`): every compaction also saves what it summarized as plain files in `~/.llama-ui-lab/episodes/<conversation id>/`: `episode-NN.transcript.md` (the messages word for word, attachments' text included, each message capped at 20,000 characters) and `episode-NN.summary.md`. The summary the model reads ends with a note saying where those files are and to search them with `grep_search` / `read_file` before saying it does not know. Checked with the real model (`desktop/test/episodes.mjs`): the small model's summary left out the planted secret word, the model then searched the transcript file and answered correctly. The tools must be on (the default) and the UI asks "Allow once" the first time. This is the step the other agents (Claude Code, Codex, Pi) also take. Files are never deleted by the app.
-- **A stronger model merges the saved summaries (Claude through `claude -p`), wired into compaction** (`store/src/chatstore/consolidate.py`, `services/episode-merge.ts`; setting **"Merge the saved summaries with Claude (sends chat text to Claude)"**, off by default, in Settings > Chat). When it is on: after each compaction from the second one on, the app asks the store to run `claude -p` in the background (your own Claude login, Sonnet, tools off, run from a clean folder) on the original transcripts of the chat (older episodes as their summaries if they exceed 300,000 characters); it writes `consolidated.md` next to the episode files. At the next compaction the notes start from that merge plus the summaries after it, instead of the notes grown by appending, if they still leave room to append (otherwise the chat's own notes are used, as before). **The text of your chats leaves this machine when it runs**, so every request must carry `allowExternal: true` (the setting sends it; the store answers 403 without it); the old `--claude-consolidate` start flag is gone. A failed or missing merge never blocks a compaction: the chat just keeps its own notes. `GET /api/episodes/consolidate?convId=` says if a merge is running or failed. Checked in the real app with a scripted model and a fake `claude` (`desktop/test/merge.mjs on|off`: the notes start from the merge, episode 3 is saved, one merge is requested with consent and ends up covering 3, the run log says so; with the setting off the same chat uses its own notes and no merge is requested). **Not checked: a merge made by the real `claude` inside a real compaction, and whether the merged notes are better than appended ones** (the experiment is now possible: turn the setting on for a chat and compare).
-- **Settings > Summaries: pick who writes the summaries** (`store/src/chatstore/providers.py`, `services/summarizer.ts`, `SettingsChatSummariesTab.svelte`): the small local model (default), the chat model, **Claude** through `claude -p` (choose haiku, sonnet, opus or type a model), or **Codex** through `codex exec` (empty model = its default). The choice is saved by the chat store in `~/.llama-ui-lab/summarizer.json`, so Chrome and the desktop app share it. The list is fixed in the store: the page can only pick from it and can never send a command to run; model names are checked against a strict pattern; a provider that sends text off this Mac is refused until the request says `allowExternal` (the screen makes you tick a box). Claude and Codex are run read-only, with no tools, from a clean folder (`~/.llama-ui-lab/claude-run`) so no project instructions are loaded. "Test it" asks the provider to summarize a made-up two-line chat, so nothing of yours is sent. Checked for real: the screen in the desktop app (pick Claude + haiku, consent, save, Test it returned a real summary; switch back), and Codex through the store API with the same made-up chat (5.8 s). **Not checked: a full compaction of a real chat with Claude or Codex as the writer** (the page uses the same endpoint the Test button uses). To add another provider (opencode is installed here), add it to `PROVIDERS` and `Providers.summarize`.
-- **A small model writes compaction summaries** (`store/src/chatstore/summarize.py`, `services/summary.ts`): the UI asks the store, and the store **loads Gemma 4 E4B only for that request** (`store/src/chatstore/ondemand.py`): a llama-server on a free port, shared by overlapping requests, unloaded `SUMMARY_IDLE` seconds (default 120) after the last one. Measured: not loaded until needed, the whole request including loading took 25 s on a 28k-token chat, unloaded on schedule, and loaded again on the next request. It takes no memory the rest of the time. The main model thinks before it writes: given a 1,500-token limit it spent all of it thinking and wrote nothing. On the same real 28k-token lecture chat, Gemma took 19-23 s and wrote 283-403 words, and the UI's default compaction prompt is now richer (goal and how the user wants things explained, what was covered, what the user understood, where we stopped, what is next). Falls back to the main model if the store has no summary model. Switch off with `SUMMARIZER=0 ./run.sh`, change the idle time with `SUMMARY_IDLE=300 ./run.sh` or the setting "Use the summary model for compaction".
-- **Learning notes in every chat** (`services/learning-memory.ts`, `withLearningNotes` in `services/chat.service.ts`): the store serves `~/.llama-ui-lab/memory/rules.md` and `progress.md` at `/api/memory`. They go at the start of the system message once, with identical text on every request, so the server cache stays valid. Toggle: "Load my learning notes". Edit the files (they are links to the files in `~/Documents/Github/my-project/notes/`, outside any project), then reload the page.
-
-Gemma's summaries can contain small embellishments (one said you had noted the importance of 'the catch', which you had not). That is one reason progress lives in `progress.md`, which you edit, and not only in a summary.
-
-**Settings live in a file now, not the browser** (`store/src/chatstore/prefs.py`, `services/app-storage.ts`): `~/.llama-ui-lab/prefs.json` (0600), shared by the desktop app and any browser tab. The app loads them once at start and writes one key at a time. The first launch copies the browser's old settings into the file (only into an empty file) and removes them from the browser. The Hugging Face sign-in is kept there too. Real-app check (`desktop/test/prefs.mjs`, 7/7): a change lands in the file, a brand-new profile shows it, old browser settings move once, and a file that has settings is never overwritten.
+- **A folder deleted after it was opened:** the store silently forgets it (no path, no notes, no warning). Its notes folder stays on disk. Not fixed.
+- **Claude as the summary writer** worked end to end in a real compaction (the node records `claude:haiku`). On meaningless filler text, it answered "I can't produce this summary". On a realistic made-up conversation, it kept the planted details and the "not started" states. A refusal-style reply on nonsense input is a test artifact, but the app would store it as the summary.
+- **Context window and KV cache** (`run.sh`, `CONTEXT`, default now 65,536; it was 32,768):
+  - Qwen4's file header says: 40 layers, full attention every 4th layer (10 layers with a growing cache, 30 with a fixed-size state), 2 KV heads of 256 values, and a trained context of 1,048,576.
+  - That is about 11 KB per token at q8_0. It is up to about 21 KB if the sparse-attention "indexer" cache is full size (I did not measure that).
+  - 65,536 tokens is about 0.7-1.3 GB. 131,072 is about 1.4-2.7 GB. 262,144 is about 2.8-5.4 GB.
+  - These are estimates from the header. They are not measured on this build.
+  - The real costs are the re-reading time after a cache miss, and memory pressure. This Mac has 48 GB, the model files are about 32 GB, and swap was 5.2 of 6 GB when I looked.
+  - Auto-compaction triggers at 70% of the window, so it scales.
+  - The small summary model keeps its own 32,768 window. So one summary request is capped by the writer (`inputTokens` in `providers.py`: 24,000 for the small model, 150,000 for Claude, 100,000 for Codex), not by the chat window.
+  - You need to restart `run.sh` for a change to take effect. Use `CONTEXT=131072 ./run.sh` to go higher.
