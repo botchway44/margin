@@ -64,3 +64,10 @@ export const ICON_CLASS_SM = 'size-icon-sm';
 
 /** Extra-small Tailwind size class for inline icons. */
 export const ICON_CLASS_XS = 'size-icon-xs';
+
+/** Every list row that gets a hover, selected or focus fill: the text and icons sit 12px inside the fill, 44px tall at least. */
+export const LIST_ROW_CLASS =
+	'min-h-11 rounded-lg px-3 py-2 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none';
+
+/** Add to a row's outer wrapper so the fill reaches 12px beyond the content column and the text stays aligned with its neighbours. */
+export const LIST_ROW_GUTTER_CLASS = '-mx-3';

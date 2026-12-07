@@ -6,8 +6,8 @@
  * tool without prompting.
  */
 
-import { appStorage } from '#lib/services/app-storage.ts';
 import { ALWAYS_ALLOWED_TOOLS_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { browser } from '$app/env';
 import { SvelteSet } from 'svelte/reactivity';
 

@@ -4,6 +4,7 @@
 	 * single button (the whole row, at least 44px tall) that navigates to the thing's own page or chat: nothing opens or
 	 * expands inside the list. A row of the control panel (Systems) has no `onopen` and keeps its buttons on the right.
 	 */
+	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import type { Component, Snippet } from 'svelte';
 
 	interface Props {
@@ -48,19 +49,19 @@
 	{/if}
 {/snippet}
 
-<div class="flex min-w-0 scroll-mt-24 items-start gap-3" data-testid={testid} {id}>
+<div class="flex min-w-0 scroll-mt-24 items-start gap-3 border-b border-border py-1" data-testid={testid} {id}>
 	{#if onopen}
-		<button class="flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-lg text-left hover:bg-muted/50" data-testid="row-open" onclick={onopen} type="button">
-			<span class="mt-3 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"><Icon size={18} /></span>
+		<button class="flex min-w-0 flex-1 items-center gap-3 text-left {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS}" data-testid="row-open" onclick={onopen} type="button">
+			<span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"><Icon size={18} /></span>
 
-			<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-3">{@render text()}</span>
+			<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">{@render text()}</span>
 		</button>
 	{:else}
 		<div class="mt-3 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
 			<Icon size={18} />
 		</div>
 
-		<div class="min-w-0 flex-1 border-b border-border py-3">
+		<div class="min-w-0 flex-1 py-3">
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 				{@render text()}
 

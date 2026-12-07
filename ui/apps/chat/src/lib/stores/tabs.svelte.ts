@@ -16,12 +16,12 @@
  * - Tab order persists to localStorage and is pruned against the loaded
  *   conversation list on init. The new-chat tab is kept across reloads.
  */
-import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	CONVERSATION_TABS_LOCALSTORAGE_KEY,
 	NEW_CHAT_TAB_ID,
 	ROUTES
 } from '#lib/constants/index.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { RouterService } from '#lib/services/router.service.ts';
 import type { TabView } from '#lib/utils/chat-tabs.ts';
 import { goto } from '#lib/utils/navigation.ts';

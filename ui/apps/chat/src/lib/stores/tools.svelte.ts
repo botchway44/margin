@@ -213,6 +213,11 @@ class ToolsStore {
 		return this._error;
 	}
 
+	/** The emails of the connected Google accounts, as last read from the store. */
+	get googleEmails(): string[] {
+		return this._googleEmails;
+	}
+
 	get isToolsEndpointUnreachable(): boolean {
 		return this._toolsEndpointUnreachable;
 	}
@@ -476,11 +481,6 @@ class ToolsStore {
 
 	isToolEnabled(key: string): boolean {
 		return !this._disabledTools.has(key);
-	}
-
-	/** The emails of the connected Google accounts, as last read from the store. */
-	get googleEmails(): string[] {
-		return this._googleEmails;
 	}
 
 	/** How many Google accounts are connected (their tools are offered to the model when there is at least one). */
