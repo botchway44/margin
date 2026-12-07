@@ -121,6 +121,8 @@
 									<DropdownMenu.Item disabled={busy} onclick={() => act(() => approve(job))}>Approve...</DropdownMenu.Item>
 								{/if}
 
+								<DropdownMenu.Item data-testid="scheduled-edit" onclick={() => goto(`${resolve(ROUTES.SCHEDULED)}/${job.id}?edit=1`)}>Edit</DropdownMenu.Item>
+
 								<DropdownMenu.Item class="text-destructive" onclick={() => (deleting = job)}>Delete</DropdownMenu.Item>
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>

@@ -1,8 +1,9 @@
 <script lang="ts">
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
 	import InstructionsText from './InstructionsText.svelte';
-	import { approve, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
+	import { approve, deny, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
+	import ScheduledJobEdit from './ScheduledJobEdit.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
@@ -12,6 +13,7 @@
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
 	import { permissionLines, producedUpdate, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
+	import { wantsEdit } from '#lib/utils/schedule-edit.ts';
 	import { type JobRow, type RunRow, when } from '#lib/utils/schedule-tool.ts';
 	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
 	import { resolve } from '$app/paths';
@@ -27,6 +29,7 @@
 	let noteIsError = $state(false);
 	let busy = $state(false);
 	let deleting = $state(false);
+	let editing = $state(typeof location !== 'undefined' && wantsEdit(location.hash));
 	/** Arrived from Updates because the run behind the update is no longer kept. */
 	const fromUpdates = typeof location !== 'undefined' && new URLSearchParams(location.hash.split('?')[1] ?? '').get('from') === 'updates';
 	let timer: ReturnType<typeof setInterval> | undefined;
@@ -72,6 +75,22 @@
 		busy = true;
 
 		const result = await remove(job!);
+
+		busy = false;
+
+		if (result.isError) {
+			note = result.message;
+			noteIsError = true;
+		} else {
+			await goto(resolve(ROUTES.SCHEDULED));
+		}
+	}
+
+	/** Denying a task that is waiting discards it, so the page goes back to the list. */
+	async function denyJob() {
+		busy = true;
+
+		const result = await deny(job!);
 
 		busy = false;
 
@@ -154,8 +173,12 @@
 						<Button disabled={busy} onclick={() => act(() => stop(job!))} variant="outline">Stop</Button>
 					{/if}
 				{:else}
-					<Button disabled={busy} onclick={() => act(() => approve(job!))}>Approve...</Button>
+					<Button data-testid="detail-approve" disabled={busy} onclick={() => act(() => approve(job!))}>Approve...</Button>
+
+					<Button data-testid="detail-deny" disabled={busy} onclick={denyJob} variant="outline">Deny</Button>
 				{/if}
+
+				<Button data-testid="edit-job" disabled={busy} onclick={() => (editing = true)} variant="outline">Edit</Button>
 
 				<Button class="text-destructive" data-testid="delete-job" disabled={busy} onclick={() => (deleting = true)} variant="outline">Delete</Button>
 			</div>
@@ -239,6 +262,10 @@
 		</div>
 	{/if}
 </div>
+
+{#if job}
+	<ScheduledJobEdit {job} bind:open={editing} onsaved={(_saved, kind) => { note = kind === 'approval' ? 'Saved. This task waits for your approval before it runs again.' : 'Saved.'; noteIsError = false; void load(); }} />
+{/if}
 
 <AlertDialog.Root open={deleting} onOpenChange={(value) => (deleting = value)}>
 	<AlertDialog.Content>
