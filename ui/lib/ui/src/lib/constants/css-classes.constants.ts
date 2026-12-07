@@ -34,3 +34,9 @@ export const ICON_CLASS_DEFAULT = 'size-icon-md';
  *  the titles sit on. */
 export const PANEL_CLOSE_MOBILE_CLASS =
 	'max-md:grid max-md:size-10 max-md:place-items-center max-md:rounded-full max-md:text-muted-foreground max-md:opacity-100 max-md:hover:bg-accent max-md:hover:text-accent-foreground';
+
+/** The close X of every dialog: a 44px tap target 12px inside the card's top-right corner (the cross itself is 16px further in),
+ *  with a soft fill on hover and a visible focus ring. Absolute inside the dialog header, which spans the card. A header that sits
+ *  inside the card's own padding adds a negative offset so the target still lands on the same inset. */
+export const DIALOG_CLOSE_CLASS =
+	'absolute top-3 right-3 z-10 grid size-11 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-icon-md';

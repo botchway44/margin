@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * One row of Home: an icon tile, a title over one line of detail, and one small status chip. A row with `onopen` is a
+	 * One row of Home: an icon tile, a title over one line of detail, and one small status chip at the right end, vertically centred (on a phone with no room it wraps under the text, still right-aligned). A row with `onopen` is a
 	 * single button (the whole row, at least 44px tall) that navigates to the thing's own page or chat: nothing opens or
 	 * expands inside the list. A row of the control panel (Systems) has no `onopen` and keeps its buttons on the right.
 	 */
@@ -34,7 +34,7 @@
 </script>
 
 {#snippet text()}
-	<span class="block min-w-0 flex-1 basis-56">
+	<span class="block min-w-0 flex-1 basis-40">
 		<span class="flex w-full min-w-0 items-center gap-1.5 text-body-sm font-medium">
 			{#if dot}<span class="size-1.5 shrink-0 rounded-full bg-primary"></span>{/if}
 
@@ -45,7 +45,7 @@
 	</span>
 
 	{#if status}
-		<span class="shrink-0 rounded-full px-2 py-0.5 text-caption {tones[status.tone ?? 'quiet']}">{status.text}</span>
+		<span class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-caption {tones[status.tone ?? 'quiet']}" data-testid="row-status">{status.text}</span>
 	{/if}
 {/snippet}
 
