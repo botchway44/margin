@@ -356,7 +356,7 @@ if (!single) {
 			logDir: path.join(os.homedir(), '.llama-ui-lab', 'logs'),
 			uiUrl: UI_URL,
 			storeUrl: STORE_URL,
-			configFile: path.join(os.homedir(), '.llama-ui-lab', 'server.env'),
+			configFile: process.env.SERVER_ENV || path.join(os.homedir(), '.llama-ui-lab', 'server.env'), // run.sh reads the same variable
 			log,
 			// llama-server also serves the page: show the loading screen while it is away, and come back by itself
 			onModelGone: (action) => {

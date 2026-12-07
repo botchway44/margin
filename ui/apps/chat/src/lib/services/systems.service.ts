@@ -122,7 +122,12 @@ export async function setServerConfig(config: Record<string, string>): Promise<s
 
 	if (!desktop) return 'Use the desktop app to change these.';
 
-	const result = await desktop.run('config-set', { config });
+	try {
+		// a plain copy: a page's reactive object cannot be sent to the app
+		const result = await desktop.run('config-set', { config: Object.fromEntries(Object.entries(config).map(([k, v]) => [k, String(v)])) });
 
-	return result.ok === true ? null : String(result.error ?? 'it was not saved');
+		return result.ok === true ? null : String(result.error ?? 'it was not saved');
+	} catch (error) {
+		return `It was not saved: ${error instanceof Error ? error.message : String(error)}`;
+	}
 }

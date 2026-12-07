@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 
 const STORE = 'http://127.0.0.1:8124';
+if (!process.env.SERVER_ENV) throw new Error('set SERVER_ENV to a temp file (the Configure step writes it)');
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = async (p, body) => (await fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
@@ -17,7 +18,7 @@ const tasks = async () => (await get('/api/tasks')).tasks;
 const before = new Set((await tasks()).map((t) => t.id));
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`], env: { ...process.env, STORE_EXTRA_ARGS: process.env.STORE_EXTRA_ARGS ?? '' } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`], env: { ...process.env, STORE_EXTRA_ARGS: process.env.STORE_EXTRA_ARGS ?? '', SERVER_ENV: process.env.SERVER_ENV ?? '' } });
 const wait = async (fn, ms = 300000) => { for (let t = 0; t < ms; t += 2000) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 2000)); } return null; };
 const mine = async () => (await tasks()).filter((t) => !before.has(t.id));
 try {
@@ -97,9 +98,10 @@ try {
 
 	// 4. a task I add from Home, done in the background after the native approval
 	await app.evaluate(() => { global.__scheduleDialog = null; global.__desktop.scheduleJobs.setConfirm(async (info) => { global.__scheduleDialog = info; return true; }); });
-	await page.getByPlaceholder('Ask for something', { exact: false }).fill('Run echo HOME_$((6*7)) in the sandbox and report exactly what it printed');
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await page.waitForTimeout(2500);
+	await post('/api/tasks/create', { title: 'Run echo HOME_$((6*7)) in the sandbox and report exactly what it printed', source: 'test' });
+	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
+	await page.waitForTimeout(4000);
+	check('4z: Home has no box for typing tasks (they come from chats)', (await page.getByPlaceholder('Ask for something', { exact: false }).count()) === 0);
 	await page.getByRole('button', { name: 'Do it in the background' }).first().click();
 	const dialog = await wait(async () => app.evaluate(() => global.__scheduleDialog), 20000);
 	if (!dialog) console.log('        page note:', await page.locator('p.text-caption').allInnerTexts().then((t) => t.slice(-3).join(' | ')));
@@ -110,6 +112,54 @@ try {
 	check('4c: it did not leave a job behind that would run again', !(await get('/api/schedule')).jobs.some((j) => j.task && j.enabled));
 	await page.waitForTimeout(11000);
 	check('4d: Home shows the result for review', (await page.getByText('HOME_42', { exact: false }).count()) > 0);
+
+	// 6. stuck: the model asks the person through the task, and the person answers on Home
+	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
+	await page.waitForTimeout(4000);
+	const box2 = page.getByRole('textbox');
+	await box2.click();
+	await box2.fill('Add a task to your list called "Book a table for dinner". You cannot finish it without knowing how many people are coming, so put the task in the state that asks me for my input, with that question. Do not ask me in this chat.');
+	await page.keyboard.press('Enter');
+	const stuck = await wait(async () => {
+		const a = page.getByRole('button', { name: 'Allow once' });
+		if (await a.count()) await a.first().click().catch(() => {});
+		return (await mine()).find((t) => t.status === 'input');
+	});
+	console.log('        stuck task:', JSON.stringify(stuck && { title: stuck.title, note: stuck.note }));
+	check('6a: the model put the task in "needs your input" with a question', Boolean(stuck) && stuck.note.length > 5);
+	check('6b: the person was told', (await get('/api/updates')).items.some((i) => /^Needs your input:/.test(i.title)));
+	await page.waitForTimeout(6000);
+	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
+	await page.waitForTimeout(4000);
+	const inputRow = page.getByTestId('input-row').first();
+	check('6c: Home shows it under "For you to review" as needing input', (await inputRow.count()) === 1);
+	await inputRow.getByRole('button', { name: 'Answer...' }).click();
+	await page.getByPlaceholder('Your answer').fill('4 people');
+	await page.getByRole('button', { name: 'Send answer' }).click();
+	await page.waitForTimeout(2500);
+	const answered = (await tasks()).find((t) => t.id === stuck.id);
+	check('6d: the answer goes back to the assistant: the task is on its list again with "4 people" in its history', answered.status === 'todo' && answered.log.some((e) => e.who === 'person' && /4 people/.test(e.text)));
+
+	// 7. Configure: the model's settings are saved to the (test's) server.env, with only allowed values
+	await page.getByTestId('model-row').getByRole('button', { name: 'Configure' }).click();
+	await page.waitForTimeout(1000);
+	check('7a: Configure shows the settings', (await page.getByTestId('model-config').count()) === 1);
+	await page.getByTestId('model-config').locator('select[name=CONTEXT]').selectOption('32768');
+	await page.getByTestId('model-config').locator('select[name=CACHE_TYPE]').selectOption('q4_0');
+	await page.getByRole('button', { name: 'Save (applies at the next start)' }).click();
+	await page.waitForTimeout(1500);
+	const env = fs.readFileSync(process.env.SERVER_ENV, 'utf8');
+	check('7b: they are saved to the settings file run.sh reads', /CONTEXT=32768/.test(env) && /CACHE_TYPE=q4_0/.test(env));
+
+	// 8. responsive: no sideways scrolling at desktop, small laptop, tablet and phone widths
+	for (const width of [1440, 1024, 768, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.waitForTimeout(800);
+		const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		check(`8: Home fits at ${width}px (overflow ${over}px)`, over <= 0);
+	}
+	await page.setViewportSize({ width: 1440, height: 900 });
+
 	// 5. the control panel: stop and start the sandbox, restart the chat store, all from Home > Systems
 	const systems = page.getByTestId('home-systems');
 	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });

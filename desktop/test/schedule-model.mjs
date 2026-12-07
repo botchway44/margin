@@ -126,6 +126,13 @@ try {
 	results.push(false);
 } finally {
 	for (const j of process.env.KEEP_JOBS ? [] : await newJobs()) await fetch(STORE + '/api/schedule/delete', { body: JSON.stringify({ id: j.id }), headers: { 'content-type': 'application/json' }, method: 'POST' });
+	// the chats this test made are removed again, so the person's chat list is left as it was
+	const send = (p, b) => fetch(STORE + p, { body: JSON.stringify(b), headers: { 'content-type': 'application/json' }, method: 'POST' });
+	for (const c of await get('/api/conversations')) {
+		if (existing.has(c.id)) continue;
+		await send('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
+		await send('/api/conversations/delete', { ids: [c.id] });
+	}
 	await app.close();
 }
 const passed = results.filter(Boolean).length;

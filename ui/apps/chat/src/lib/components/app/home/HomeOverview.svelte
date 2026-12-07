@@ -178,7 +178,7 @@
 	async function saveConfig(restart: boolean) {
 		if (!draft) return;
 
-		const error = await setServerConfig(draft);
+		const error = await setServerConfig($state.snapshot(draft));
 
 		if (error) return void (note = error);
 
