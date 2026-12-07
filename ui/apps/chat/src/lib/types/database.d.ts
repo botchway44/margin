@@ -34,6 +34,17 @@ export interface DatabaseConversation {
 	pinned?: boolean;
 	/** Facts the user pinned with /pin: put into every request's system message, never compacted away. */
 	pinnedFacts?: string[];
+	/** Set on the chat a scheduled run was saved as: it shows the Runs rail and stays out of Recents. */
+	scheduledRun?: ScheduledRunRef;
+}
+
+/** Which run of which scheduled job a conversation holds (written by the chat store). */
+export interface ScheduledRunRef {
+	job: string;
+	run: string;
+	at: number;
+	manual: boolean;
+	status: string;
 }
 
 export interface DatabaseMessageExtraAudioFile {

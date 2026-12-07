@@ -13,6 +13,7 @@
 		SidebarNavigation
 	} from '#lib/components/app/index.ts';
 	import UpdatesPill from '#lib/components/app/misc/UpdatesPill.svelte';
+	import RunsRail from '#lib/components/app/scheduled/RunsRail.svelte';
 	import SidePanel from '#lib/components/app/side-panel/SidePanel.svelte';
 	import { PwaMetaTags, PwaRefreshAlert } from '#lib/components/pwa/index.ts';
 	import {
@@ -443,6 +444,9 @@
 
 			{@render children?.()}
 		</div>
+
+		<!-- a scheduled run's chat: the Runs rail -->
+		<RunsRail />
 
 		{#if !deviceStore.isMobile}
 			<SidePanel />

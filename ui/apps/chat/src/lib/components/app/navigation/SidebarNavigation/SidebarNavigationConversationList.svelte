@@ -56,7 +56,7 @@
 		allSelectedArePinned,
 		allVisibleSelected,
 		class: className,
-		conversations,
+		conversations: allConversations,
 		currentChatId,
 		isSelectionMode = false,
 		onBulkArchive,
@@ -87,6 +87,8 @@
 		{ icon: FolderPlus, label: 'New group', onclick: () => uiStore.openGroupDialog() }
 	];
 
+	// a scheduled run's chat lives on its job's page, not in Recents
+	const conversations = $derived(allConversations.filter((conversation) => !conversation.scheduledRun));
 	let conversationTree = $derived(buildConversationTree(conversations));
 
 	// beside group sections it holds the chats in none of them

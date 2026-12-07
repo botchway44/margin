@@ -10,7 +10,8 @@
 	import { getChatMessageEditContext } from '#lib/contexts/index.ts';
 	import { ChatMessageStatisticsMode, MessageRole } from '#lib/enums/index.ts';
 	import { useProcessingState } from '#lib/hooks/use-processing-state.svelte.ts';
-	import { chatStore, settingsStore } from '#lib/stores/index.ts';
+	import { chatStore, conversationsStore, settingsStore } from '#lib/stores/index.ts';
+	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 
 	interface Props {
 		class?: string;
@@ -25,6 +26,12 @@
 		message,
 		nextAssistantMessage = null
 	}: Props = $props();
+
+	// the first message of a scheduled run's chat is the job's instructions: it says so
+	const ranOnSchedule = $derived(
+		Boolean(conversationsStore.activeConversation?.scheduledRun) &&
+			conversationsStore.activeMessages.find((item) => item.role === MessageRole.USER)?.id === message.id
+	);
 
 	// Get contexts
 	const editCtx = getChatMessageEditContext();
@@ -80,6 +87,14 @@
 	{#if editCtx.isEditing}
 		<ChatMessageEditForm />
 	{:else}
+		{#if ranOnSchedule}
+			<span class="flex items-center gap-1 text-caption text-muted-foreground" data-testid="ran-on-schedule">
+				<ClockIcon size={12} />
+
+				Ran on schedule
+			</span>
+		{/if}
+
 		<ChatMessageContextMenu disabled={!message.timestamp} role={MessageRole.USER}>
 			<ChatMessageUserBubble
 				attachments={message.extra}

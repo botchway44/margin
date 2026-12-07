@@ -22,6 +22,10 @@ export const ROUTES = {
 	HOME: '/home',
 	/** Models manager. */
 	MODELS: '/models',
+	/** Scheduled tasks: the jobs the assistant runs on a schedule. */
+	SCHEDULED: '/scheduled',
+	/** One scheduled job and its runs. */
+	SCHEDULED_JOB: '/scheduled/[id]',
 	/** Search — mobile-only full-page conversation search. */
 	SEARCH: '/search',
 	/** Settings - a page on a phone, a dialog elsewhere. */

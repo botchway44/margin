@@ -11,6 +11,7 @@
 	import ChatMessageToolCallBlockRunJavascript from './ChatMessageToolCallBlockRunJavascript.svelte';
 	import ChatMessageToolCallBlockSearchResults from './ChatMessageToolCallBlockSearchResults.svelte';
 	import ChatMessageToolCallBlockWriteFile from './ChatMessageToolCallBlockWriteFile.svelte';
+	import ScheduleApproveCard from '#lib/components/app/scheduled/ScheduleApproveCard.svelte';
 	import { BuiltInTool } from '#lib/enums/index.ts';
 	import type { AgenticSection, DatabaseMessageExtra } from '#lib/types/index.ts';
 	import {
@@ -77,4 +78,8 @@
 	<ChatMessageToolCallBlockRunJavascript {isStreaming} {onToggle} {open} {section} />
 {:else}
 	<ChatMessageToolCallBlockDefault {attachments} {isStreaming} {onToggle} {open} {section} />
+
+	{#if section.toolName === 'schedule_create' && !isStreaming}
+		<ScheduleApproveCard result={section.toolResult} />
+	{/if}
 {/if}

@@ -40,6 +40,10 @@ export interface JobRow {
 }
 
 export interface RunRow {
+	/** The run's id, when the store gives one; else its file stem (started, in milliseconds). */
+	id?: string;
+	/** Links or files the run produced, when the record has them. */
+	outputs?: { name: string; url?: string; path?: string }[];
 	started: number;
 	finished: number;
 	status: string;
@@ -157,7 +161,7 @@ export function formatScheduleReply(tool: ScheduleToolName, reply: Record<string
 		case 'schedule_create': {
 			const job = reply.job as JobRow;
 
-			return `Created ${formatJob(job)}\nIt will NOT run yet. Tell the person to open Settings > Scheduled tasks and press Approve (a native macOS dialog shows them what it will do). You cannot approve it yourself.`;
+			return `Created ${formatJob(job)}\nIt will NOT run yet. The app shows the person an Approve button under this call (and on the Scheduled page, and in Settings > Scheduled tasks); a native macOS dialog shows them what it will do. Tell them it is waiting for their approval. You cannot approve it yourself.`;
 		}
 		case 'schedule_update': {
 			const job = reply.job as JobRow;
