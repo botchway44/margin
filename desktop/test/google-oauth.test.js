@@ -46,11 +46,48 @@ test('the loopback server answers one request with the right state, then closes'
 
 	assert.match(server.redirectUri, /^http:\/\/127\.0\.0\.1:\d+\/$/);
 	assert.equal((await fetch(`${server.redirectUri}favicon.ico`)).status, 404); // not the redirect: ignored, still waiting
-	const reply = await fetch(`${server.redirectUri}?code=the-code&state=good-state`);
+	const pending = fetch(`${server.redirectUri}?code=the-code&state=good-state`); // the page waits for the result
+
+	assert.equal(await server.done, 'the-code');
+	server.answer({ ok: true, email: 'me@x.com' });
+	const reply = await pending;
 
 	assert.equal(reply.status, 200);
-	assert.equal(await server.done, 'the-code');
+	assert.match(await reply.text(), /You are connected[\s\S]*me@x\.com/);
 	await assert.rejects(fetch(`${server.redirectUri}?code=again&state=good-state`), /fetch failed/); // closed
+});
+
+test('the page says why when the exchange fails, and escapes everything it shows', async () => {
+	const server = await startLoopback({ state: 's' });
+	const pending = fetch(`${server.redirectUri}?code=c&state=s`);
+
+	await server.done;
+	server.answer({ ok: false, reason: '<img src=x onerror=alert(1)> Google did not accept the sign-in' });
+	const reply = await pending;
+	const html = await reply.text();
+
+	assert.equal(reply.status, 400);
+	assert.match(html, /did not finish/);
+	assert.ok(!html.includes('<img src=x'), 'the reason is escaped');
+	assert.match(html, /&lt;img src=x/);
+});
+
+test('connectGoogle shows the person the account that was connected (or why not) on the waiting tab', async () => {
+	let tab;
+	const ok = await connectGoogle({
+		clientId: CLIENT, scopes: ['gmail'],
+		openUrl: async (url) => { const q = Object.fromEntries(new URL(url).searchParams); tab = fetch(`${q.redirect_uri}?code=c&state=${q.state}`); },
+		exchange: async () => ({ email: 'ann@x.com', scopes: ['gmail'] })
+	});
+
+	assert.equal(ok.email, 'ann@x.com');
+	assert.match(await (await tab).text(), /ann@x\.com/);
+	await assert.rejects(connectGoogle({
+		clientId: CLIENT, scopes: ['gmail'],
+		openUrl: async (url) => { const q = Object.fromEntries(new URL(url).searchParams); tab = fetch(`${q.redirect_uri}?code=c&state=${q.state}`); },
+		exchange: async () => { throw new Error('Google did not accept the sign-in (invalid_grant)'); }
+	}), /invalid_grant/);
+	assert.match(await (await tab).text(), /invalid_grant/);
 });
 
 test('a wrong state is refused and also closes the server (no second chance for a forged redirect)', async () => {

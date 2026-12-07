@@ -56,7 +56,34 @@ function buildAuthUrl({ clientId, redirectUri, scopes, state, challenge, loginHi
 	return url.toString();
 }
 
-const PAGE = (text) => `<!doctype html><meta charset="utf-8"><title>Margin</title><body style="font:16px system-ui;margin:3rem"><p>${text}</p>`;
+const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/**
+ * The page the person's browser shows after Google sends them back: a plain, centred card in light or dark to match their
+ * system. `result` is { ok: true, email? } or { ok: false, reason? }. Everything shown is escaped.
+ */
+function resultPage(result) {
+	const ok = result.ok === true;
+	const title = ok ? 'You are connected' : 'The sign-in did not finish';
+	const lead = ok
+		? result.email
+			? `Margin can now read ${escapeHtml(result.email)} (read-only).`
+			: 'Margin can now read your Google account (read-only).'
+		: escapeHtml(result.reason || 'Something went wrong.');
+	const next = ok ? 'You can close this tab and go back to Margin.' : 'Go back to Margin and press Try again.';
+	const icon = ok
+		? '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+		: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Margin</title><style>
+:root{color-scheme:light dark;--bg:#fafafa;--card:#fff;--fg:#111;--muted:#6b6b6b;--line:#e6e6e6;--ok:#1a7f4b;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#1a1a1a;--fg:#f2f2f2;--muted:#9a9a9a;--line:#2c2c2c;--ok:#4cc38a;--bad:#ff6b61}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,'Segoe UI',sans-serif}
+main{width:min(92vw,26rem);padding:2.25rem 2rem;border:1px solid var(--line);border-radius:1.25rem;background:var(--card);text-align:center}
+.badge{width:3.5rem;height:3.5rem;margin:0 auto 1.1rem;border-radius:50%;display:grid;place-items:center;color:${ok ? 'var(--ok)' : 'var(--bad)'};border:2px solid currentColor}
+h1{margin:0 0 .5rem;font-size:1.35rem;font-weight:600}p{margin:.25rem 0;color:var(--muted)}.name{margin-top:1.75rem;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+</style></head><body><main><div class="badge">${icon}</div><h1>${title}</h1><p>${lead}</p><p>${next}</p><div class="name">Margin</div></main></body></html>`;
+}
 
 /**
  * A short-lived server on 127.0.0.1 (random port) that accepts exactly one redirect from Google: it checks `state`, answers,
@@ -73,6 +100,17 @@ function startLoopback({ state, timeoutMs = TIMEOUT_MS }) {
 
 		done.catch(() => {}); // the caller awaits it; this stops an early failure from being reported as unhandled
 		let settled = false;
+		let held = null; // the browser's request, kept open until the exchange has a result
+		let heldTimer = null;
+		const answer = (result) => {
+			clearTimeout(heldTimer);
+			if (!held) return;
+			const response = held;
+
+			held = null;
+			response.writeHead(result.ok ? 200 : 400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+			response.end(resultPage(result));
+		};
 		const server = http.createServer((request, response) => {
 			const url = new URL(request.url ?? '/', 'http://127.0.0.1');
 
@@ -89,11 +127,17 @@ function startLoopback({ state, timeoutMs = TIMEOUT_MS }) {
 			const error = url.searchParams.get('error');
 			const ok = stateOk && !error && code;
 
-			response.writeHead(ok ? 200 : 400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-			response.end(PAGE(ok ? 'Done. You can close this tab and go back to Margin.' : 'That did not work. Go back to Margin and try Connect again.'));
-			server.close();
-			server.closeAllConnections?.();
 			clearTimeout(timer);
+			if (!ok) {
+				held = response;
+				answer({ ok: false, reason: error === 'access_denied' ? 'You did not allow access.' : 'That answer did not match this sign-in.' });
+				server.close();
+				server.closeAllConnections?.();
+			} else {
+				held = response; // the page waits for the result: connected as who, or why not
+				heldTimer = setTimeout(() => answer({ ok: false, reason: 'Margin took too long to finish. Check Margin and try again.' }), 30_000);
+				heldTimer.unref?.();
+			}
 			if (!stateOk) fail(new Error('The sign-in answer did not match this request, so it was ignored.'));
 			else if (error) fail(new Error(error === 'access_denied' ? 'You did not allow access.' : `Google said: ${error}`));
 			else if (!code) fail(new Error('Google sent no code.'));
@@ -116,9 +160,15 @@ function startLoopback({ state, timeoutMs = TIMEOUT_MS }) {
 			resolveStart({
 				redirectUri: `http://127.0.0.1:${server.address().port}/`,
 				done,
+				/** Tell the waiting browser tab how it ended (a connected account, or a reason), then close the server. */
+				answer: (result) => {
+					answer(result);
+					server.close();
+				},
 				close: (reason = 'cancelled') => {
 					settled = true;
 					clearTimeout(timer);
+					answer({ ok: false, reason });
 					server.close();
 					server.closeAllConnections?.();
 					fail(new Error(reason));
@@ -147,10 +197,19 @@ async function connectGoogle({ clientId, scopes, loginHint, openUrl, exchange, a
 		await openUrl(url);
 		const code = await loopback.done;
 
-		return await exchange(code, verifier, loopback.redirectUri);
+		try {
+			const account = await exchange(code, verifier, loopback.redirectUri);
+
+			loopback.answer({ ok: true, email: account && account.email });
+
+			return account;
+		} catch (error) {
+			loopback.answer({ ok: false, reason: String(error.message || error).split('\n')[0].slice(0, 200) });
+			throw error;
+		}
 	} finally {
 		loopback.close();
 	}
 }
 
-module.exports = { AUTH_URL, SCOPES, TIMEOUT_MS, base64url, buildAuthUrl, challengeOf, connectGoogle, makeState, makeVerifier, scopeList, startLoopback };
+module.exports = { resultPage, AUTH_URL, SCOPES, TIMEOUT_MS, base64url, buildAuthUrl, challengeOf, connectGoogle, makeState, makeVerifier, scopeList, startLoopback };
