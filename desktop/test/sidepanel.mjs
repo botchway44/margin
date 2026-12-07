@@ -39,6 +39,34 @@ try {
 	await panel.getByRole('tab', { name: 'Browser' }).click();
 	await page.waitForTimeout(3000);
 	check('5: the Browser tab lists what the agent\'s browsers have open (or says none)', (await panel.getByTestId('browser-peek').count()) === 1);
+	// the person drives: type an address, open it in the hidden browser, click on its picture, bookmark it
+	await panel.getByTestId('browser-address').fill('example.com');
+	await panel.getByTestId('browser-target').selectOption('background');
+	await panel.getByRole('button', { name: 'Go', exact: true }).click();
+	const shot = panel.getByTestId('browser-shot');
+	await shot.waitFor({ timeout: 60000 }).catch(() => {});
+	check('5b: an address the person typed opens in the hidden browser and its picture shows', (await shot.count()) === 1);
+	const box = await shot.boundingBox();
+	const link = await page.evaluate(async () => {
+		const r = await fetch('http://127.0.0.1:8124/api/browser/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'tabs' }) });
+		return (await r.json()).tabs;
+	});
+	const tab = link.find((t) => /example\.com/.test(t.url));
+	// where the page's only link is (from the page itself), turned into a point on the picture
+	const rect = await page.evaluate(async (id) => {
+		const r = await fetch('http://127.0.0.1:8124/api/browser/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'eval', tab: id, js: 'JSON.stringify(document.querySelector("a").getBoundingClientRect())' }) });
+		return JSON.parse((await r.json()).result);
+	}, tab.tab);
+	const scale = box.width / 1280;
+	await page.mouse.click(box.x + (rect.x + rect.width / 2) * scale, box.y + (rect.y + rect.height / 2) * scale);
+	await page.waitForTimeout(4000);
+	const tabsNow = (await page.evaluate(async () => (await (await fetch('http://127.0.0.1:8124/api/browser/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'tabs' }) })).json()).tabs));
+	const moved = tabsNow.find((t) => t.tab === tab.tab);
+	console.log('        after the click:', moved && moved.url);
+	check('5c: clicking the link on the picture follows it in the hidden browser', Boolean(moved) && !/^https?:\/\/example\.com\/?$/.test(moved.url));
+	await panel.getByTestId('bookmark-toggle').click();
+	await page.waitForTimeout(800);
+	check('5d: the page can be bookmarked (kept in the settings file)', (await panel.getByTestId('bookmark').count()) === 1 && /bookmarks/.test(JSON.stringify(await (await fetch('http://127.0.0.1:8124/api/prefs')).json())));
 	await panel.getByRole('tab', { name: 'Tasks' }).click();
 	await page.waitForTimeout(800);
 	await panel.getByRole('tab', { name: 'Files' }).click();

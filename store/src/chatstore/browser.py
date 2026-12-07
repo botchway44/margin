@@ -22,7 +22,7 @@ from .sandbox import Sandbox, SandboxError
 BROWSER_IMAGE = "mcr.microsoft.com/playwright/python:v1.49.0-noble"
 PLAYWRIGHT_PIN = "playwright==1.49.0"  # must match the Chromium in the image
 AGENT_DIR = "/opt/agent"
-ACTIONS = {"open", "tabs", "snapshot", "screenshot", "click", "type", "select", "press", "scroll", "back", "eval", "close", "end"}
+ACTIONS = {"open", "tabs", "snapshot", "screenshot", "click", "type", "select", "press", "scroll", "back", "eval", "close", "end", "click_at", "type_text"}
 CALL_TIMEOUT = 150
 
 

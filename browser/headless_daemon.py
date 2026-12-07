@@ -174,6 +174,15 @@ class Tabs:
         if action == "press":
             await page.keyboard.press(str(request["key"]))
             return {"ok": True, **await self.where(page)}
+        if action == "click_at":  # the person clicked on the page's picture in the app's side panel
+            x, y = float(request["x"]), float(request["y"])
+            if not (0 <= x <= 4000 and 0 <= y <= 8000):
+                return {"ok": False, "error": "that point is outside the page"}
+            await page.mouse.click(x, y)
+            return {"ok": True, **await self.where(page)}
+        if action == "type_text":  # the person typed into the page through the side panel (whatever has focus)
+            await page.keyboard.type(str(request.get("text", ""))[:2000])
+            return {"ok": True}
         if action == "scroll":
             pixels = 700 if request.get("direction") != "up" else -700
             await page.mouse.wheel(0, pixels)
