@@ -1,0 +1,5 @@
+[
+ {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h"}, "fingerprint": "669f32fc45d4c8a97e327c5421020aeddf830ea591470cb71dd706ca77d08b7d"},
+ {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h", "signedIn": false}, "fingerprint": "669f32fc45d4c8a97e327c5421020aeddf830ea591470cb71dd706ca77d08b7d"},
+ {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h", "signedIn": true}, "fingerprint": "485bd7e5ffc3924396902b7eaf7e94a06ee387c33ec94ee63b64d3785ffb382e"}
+]

@@ -14,6 +14,7 @@ const path = require('node:path');
 const { createBrowserController } = require('./browser/controller');
 const { createComputerController } = require('./computer/controller');
 const { createScheduleController } = require('./schedule/controller');
+const { createSignedInBridge } = require('./schedule/bridge');
 const { createServicesController } = require('./services/controller');
 const { folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle } = require('./lib');
 
@@ -32,6 +33,7 @@ let quitting = false;
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
 const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`) });
 let services = null; // the control panel behind Home > Systems (desktop/services/controller.js)
+let signedInBridge = null; // lets scheduled jobs marked signed-in use the agent browser, while this app is open (desktop/schedule/bridge.js)
 let scheduleJobs = null; // scheduled jobs: approvals and updates (desktop/schedule/controller.js)
 let computerControl = null; // created when the app is ready (it registers a global shortcut)
 
@@ -361,6 +363,8 @@ if (!single) {
 		computerControl = createComputerController({ parent: () => win, onLog: (line) => log(line) });
 		scheduleJobs = createScheduleController({ keyDir: app.getPath('userData'), storeUrl: STORE_URL, parent: () => win, onLog: (line) => log(line) });
 		scheduleJobs.start();
+		signedInBridge = createSignedInBridge({ storeUrl: STORE_URL, browser: agentBrowser, onLog: (line) => log(line) });
+		signedInBridge.start();
 		services = createServicesController({
 			runSh: RUN_SH,
 			logDir: path.join(os.homedir(), '.llama-ui-lab', 'logs'),
@@ -387,7 +391,7 @@ if (!single) {
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 
 		// For the end-to-end test only: lets a script drive the same functions the menu uses.
-		global.__desktop = { agentBrowser, computerControl, scheduleJobs, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
+		global.__desktop = { agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 	});
 
 	app.on('before-quit', () => {
@@ -395,6 +399,7 @@ if (!single) {
 		agentBrowser.dispose();
 		computerControl?.dispose();
 		scheduleJobs?.dispose();
+		signedInBridge?.dispose();
 		if (child) services?.dispose(); // parts restarted from the control panel go with the app only if the app started them
 		stopServers();
 	});
