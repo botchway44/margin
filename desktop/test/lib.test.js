@@ -130,7 +130,7 @@ test('checkSetup: llama.cpp cache, MODELS folder, and a symlinked folder count',
 	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MODELS: '/m' }, fakeFs(new Set(['/m/a/b/c/d.gguf']))).items[1].ok, true);
 
 	const link = {
-		existsSync: () => true,
+		existsSync: (p) => !p.includes('Qwen4'),
 		statSync: () => ({ isDirectory: () => true }),
 		readdirSync: (d) => (d === '/h/.lmstudio/models' ? [{ name: 'pub', isDirectory: () => false, isSymbolicLink: () => true }] : d === '/h/.lmstudio/models/pub' ? [{ name: 'm.gguf', isDirectory: () => false }] : [])
 	};
