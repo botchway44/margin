@@ -634,6 +634,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: true,
+				help: 'Mail and calendar text the model reads from your Google account is replaced in the notebook (and in the traces) by "(private: from your Google account)". The chat itself still shows it.',
+				key: SETTINGS_KEYS.KEEP_MAIL_OUT_OF_NOTEBOOK,
+				label: 'Keep mail and calendar text out of the notebook and traces',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
+				defaultValue: true,
 				help: 'Give the model a disposable Linux machine to install packages and run code in (needs OrbStack or Docker running). It cannot see your files or your Mac. Its results are kept short: long output is saved to a log file, and slow work runs in the background.',
 				key: SETTINGS_KEYS.SANDBOX_MACHINE,
 				label: 'Offer the model a sandbox machine',

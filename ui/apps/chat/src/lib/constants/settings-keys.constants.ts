@@ -42,6 +42,7 @@ export const SETTINGS_KEYS = {
 	FREQUENCY_PENALTY: 'frequency_penalty',
 	FULL_HEIGHT_CODE_BLOCKS: 'fullHeightCodeBlocks',
 	GOOGLE_TOOLS: 'googleTools',
+	KEEP_MAIL_OUT_OF_NOTEBOOK: 'keepMailOutOfNotebook',
 	GROUP_MODELS_BY_FAMILY: 'groupModelsByFamily',
 	LEARNING_MEMORY: 'learningMemory',
 	LIVE_MARKDOWN_PREVIEW: 'liveMarkdownPreview',

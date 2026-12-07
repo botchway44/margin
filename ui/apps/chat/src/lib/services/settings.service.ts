@@ -2,6 +2,8 @@ import { appStorage } from '#lib/services/app-storage.ts';
 import { CONFIG_LOCALSTORAGE_KEY, USER_OVERRIDES_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
 import { browser } from '$app/env';
 
+export const KEEP_MAIL_PREF_KEY = 'Margin.keepMailOutOfNotebook';
+
 /**
  * SettingsService - localStorage persistence layer for settings
  *
@@ -69,6 +71,8 @@ export class SettingsService {
 
 		try {
 			appStorage.setItem(CONFIG_LOCALSTORAGE_KEY, JSON.stringify(config));
+			// the store reads this one key on its own (notebook.py), so it is also written by itself: '0' turns the rule off
+			appStorage.setItem(KEEP_MAIL_PREF_KEY, config.keepMailOutOfNotebook === false ? '0' : '1');
 			appStorage.setItem(USER_OVERRIDES_LOCALSTORAGE_KEY, JSON.stringify(userOverrides));
 		} catch (error) {
 			console.error('Failed to save config to the settings file:', error);
