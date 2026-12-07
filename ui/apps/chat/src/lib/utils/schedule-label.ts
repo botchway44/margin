@@ -165,3 +165,8 @@ export function jobDescription(prompt: string): string {
 
 	return `${sentence.slice(0, DESCRIPTION_CAP).replace(/\s+\S*$/, '').replace(/[,;:\s]+$/, '')}…`;
 }
+
+/** True when instructions are long enough to be collapsed to about six lines (more than six lines, or more than 400 characters). */
+export function needsCollapse(text: string): boolean {
+	return text.length > 400 || text.split('\n').length > 6;
+}

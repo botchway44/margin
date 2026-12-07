@@ -65,12 +65,12 @@ export const jobRuns = async (id: string) => ((await ask('GET', `/api/schedule/r
  * Approving is done by the desktop app, never here: it shows a native dialog with the job's real text and signs the
  * approval with a key that stays inside the app. The page only asks for it.
  */
-export async function approveJob(id: string): Promise<{ ok: boolean; cancelled?: boolean; error?: string }> {
+export async function approveJob(id: string): Promise<{ ok: boolean; cancelled?: boolean; error?: string; readFirst?: boolean }> {
 	const bridge = typeof window === 'undefined' ? undefined : window.desktop?.schedule;
 
 	if (!bridge) return { error: 'Approving a job needs the desktop app: it asks you in a native macOS dialog.', ok: false };
 
-	return (await bridge.run('approve', { id })) as { ok: boolean; cancelled?: boolean; error?: string };
+	return (await bridge.run('approve', { id })) as { ok: boolean; cancelled?: boolean; error?: string; readFirst?: boolean };
 }
 export const setJobReport = (id: string, report: string) => ask('POST', '/api/schedule/update', { id, report });
 export const runJob = (id: string) => ask('POST', '/api/schedule/run', { id });
