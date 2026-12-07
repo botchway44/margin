@@ -11,6 +11,7 @@
 // Every action answers in the same shape as browser/headless_daemon.py, so the model's tools do not care which one ran.
 const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeTheme, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
+const logins = require('./logins');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
@@ -132,7 +133,7 @@ async function urlAllowed(raw) {
 
 // ---- the controller ----------------------------------------------------------------------------------
 
-function createBrowserController({ parent = () => null, onLog = () => {} } = {}) {
+function createBrowserController({ parent = () => null, onLog = () => {}, sessionFor = null } = {}) {
 	let win = null;
 	let bar = null;
 	const tabs = new Map(); // id -> { id, view }
@@ -141,7 +142,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 	let paused = false; // the person has taken over: the model's actions are refused
 	let lastPopup = 0;
 
-	const ses = () => session.fromPartition(PARTITION);
+	const ses = () => (sessionFor ? sessionFor() : session.fromPartition(PARTITION)); // sessionFor: a test's fake store
 	let guarded = null; // a promise: the guard is ready when it resolves
 	let proxy = null; // the egress proxy process
 
@@ -513,6 +514,9 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 	}
 
 	async function act(action, args) {
+		if (action === 'logins') return logins.listLogins(ses());
+		if (action === 'signout') return logins.signOut(ses(), args.site);
+		if (action === 'signout-all') return logins.signOutAll(ses());
 		if (action === 'dock') {
 			const n = (v) => Math.max(0, Math.round(Number(v) || 0));
 
