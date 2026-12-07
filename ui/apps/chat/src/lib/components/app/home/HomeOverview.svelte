@@ -39,6 +39,7 @@
 	import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon';
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
+	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
 	import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
@@ -527,7 +528,7 @@
 					{@const label = { open: 'Open', 'open-docker': 'Open Docker', reset: 'Reset', restart: 'Restart', start: 'Start', stop: 'Stop' }[a] ?? a}
 					<Button
 						disabled={working !== null}
-						onclick={() => control(a === 'open-docker' ? 'docker' : name, a as PartAction, `${label} ${name === 'store' ? 'the chat store' : name === 'model' ? 'the chat model' : name === 'traces' ? 'Phoenix' : 'the sandbox'}`)}
+						onclick={() => control(a === 'open-docker' ? 'docker' : name, a as PartAction, `${label} ${name === 'store' ? 'the chat store' : name === 'model' ? 'the chat model' : name === 'traces' ? 'Phoenix' : name === 'search' ? 'web search' : 'the sandbox'}`)}
 						size="sm"
 						variant={a === 'stop' ? 'ghost' : 'secondary'}
 					>
@@ -556,6 +557,10 @@
 
 				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} status={!systems ? { text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped' }} subtitle="See what the app and your jobs did" testid="traces-row" title="Traces (Phoenix)">
 					{#snippet actions()}{@render partButtons('traces', systems?.traces.actions ?? [])}{/snippet}
+				</HomeRow>
+
+				<HomeRow icon={GlobeIcon} status={!systems ? { text: 'Checking...' } : systems.search.running ? { text: 'Running', tone: 'good' } : { text: systems.search.detail ?? 'Stopped' }} subtitle="Lets the model search the web without a key or an account" testid="search-row" title="Web search (SearXNG)">
+					{#snippet actions()}{@render partButtons('search', systems?.search.actions ?? [])}{/snippet}
 				</HomeRow>
 
 				<HomeRow icon={ShieldCheckIcon} status={snap?.approvals === 'ready' ? { text: 'Ready', tone: 'good' } : { text: snap?.approvals === 'needs-desktop' ? 'Needs the desktop app' : snap?.approvals === 'not-set-up' ? 'Not set up' : 'Unknown' }} subtitle="Your signature on scheduled jobs" title="Approvals" />

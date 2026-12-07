@@ -3,6 +3,7 @@
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import * as Select from '@ggml-org/llama-ui/ui/select';
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
+	import SettingsChatSearchEngine from './SettingsChatSearchEngine.svelte';
 	import { McpServerIdentity, TruncatedText } from '#lib/components/app/index.ts';
 	import {
 		ICON_CLASS_DEFAULT,
@@ -57,6 +58,8 @@
 			<Checkbox checked={allAllowed(everyTool)} onCheckedChange={(on) => setAllowed(everyTool, on === true)} />
 			Always allow every tool (never ask before one runs)
 		</label>
+
+		<SettingsChatSearchEngine />
 
 		{#each groups as group (group.key)}
 			{@const isExpanded = expandedGroups.has(group.key)}
