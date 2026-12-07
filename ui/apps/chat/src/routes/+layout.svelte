@@ -368,7 +368,9 @@
 <Tooltip.Provider delayDuration={TOOLTIP_DELAY_DURATION}>
 	<!-- clip, not hide: the page slid aside for the phone sidebar must not widen the document,
 		 or iOS pans it sideways and leaves it stuck there -->
-	<div class="flex flex-col overflow-x-clip md:flex-row">
+	<!-- desktop: the shell is exactly one viewport tall and never scrolls; the page column below is the
+		 one scroller (a phone keeps the document scroll, its bars are fixed to the screen) -->
+	<div class="flex flex-col overflow-x-clip md:h-dvh md:flex-row md:overflow-hidden">
 		<SidebarNavigation />
 
 		<UpdatesPill />
@@ -379,8 +381,10 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			style:transform={revealTransform}
+			data-app-scroll
+			data-testid="app-main"
 			class={[
-				'min-w-0 flex-1',
+				'min-w-0 flex-1 md:h-dvh md:overflow-y-auto md:overscroll-contain',
 				deviceStore.isMobile && 'relative z-10 bg-background',
 				// the installed iOS app sizes the locked, slid page to the screen less its status bar,
 				// so it reaches down by that much more; locked, it cannot scroll by it

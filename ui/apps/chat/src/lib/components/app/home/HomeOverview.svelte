@@ -271,7 +271,7 @@
 			<input bind:value={search} class="min-w-0 flex-1 border-0 bg-transparent p-0 text-body-sm shadow-none ring-0 outline-none focus:ring-0" placeholder="Search" />
 		</label>
 
-		<div class="flex items-center rounded-lg bg-muted p-0.5" role="tablist">
+		<div class="flex max-w-full min-w-0 items-center overflow-x-auto rounded-lg bg-muted p-0.5" role="tablist">
 			{#each FILTERS.slice(0, 3) as f (f.id)}
 				<button aria-selected={filter === f.id} class="shrink-0 rounded-md px-2.5 py-1 text-body-sm {filter === f.id ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={() => (filter = f.id)} role="tab" type="button">{f.label}</button>
 			{/each}
