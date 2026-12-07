@@ -1,0 +1,80 @@
+<script lang="ts">
+	/**
+	 * The drag handle on the left edge of a panel on the right: drag it, or focus it and use the left and right arrow keys.
+	 * `width` is the panel's current width; `onresize` gets each new width while dragging, `onsave` fires when a drag or key
+	 * press ends (that is when the width is kept in the settings). A focusable separator is the ARIA pattern for this.
+	 */
+	import { panelWidthAfterKey } from '#lib/utils/panel-width.ts';
+
+	interface Props {
+		label: string;
+		max: number;
+		min: number;
+		onresize: (width: number) => void;
+		onsave: () => void;
+		width: number;
+		testid?: string;
+	}
+
+	let { label, max, min, onresize, onsave, testid = 'panel-handle', width }: Props = $props();
+
+	let dragging = $state(false);
+	/** where the panel's right edge is: another panel may sit to its right, so it is read from the panel, not the window */
+	let rightEdge = window.innerWidth;
+
+	export function isDragging(): boolean {
+		return dragging;
+	}
+
+	function start(event: PointerEvent) {
+		const handle = event.currentTarget;
+
+		if (!(handle instanceof HTMLElement)) return;
+
+		rightEdge = handle.parentElement?.getBoundingClientRect().right ?? window.innerWidth;
+		dragging = true;
+		handle.setPointerCapture(event.pointerId);
+	}
+
+	function move(event: PointerEvent) {
+		if (dragging) onresize(rightEdge - event.clientX);
+	}
+
+	function end() {
+		if (!dragging) return;
+
+		dragging = false;
+		onsave();
+	}
+
+	function key(event: KeyboardEvent) {
+		const next = panelWidthAfterKey(event.key, width);
+
+		if (next === null) return;
+
+		event.preventDefault();
+		onresize(next);
+		onsave();
+	}
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div
+	aria-label={label}
+	aria-orientation="vertical"
+	aria-valuemax={max}
+	aria-valuemin={min}
+	aria-valuenow={width}
+	class="group absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize touch-none"
+	data-dragging={dragging}
+	data-testid={testid}
+	onkeydown={key}
+	onpointercancel={end}
+	onpointerdown={start}
+	onpointermove={move}
+	onpointerup={end}
+	role="separator"
+	tabindex="0"
+>
+	<div class="mx-auto h-full w-px transition-colors group-hover:bg-foreground/30 group-focus-visible:bg-foreground/50 {dragging ? 'bg-foreground/50' : ''}"></div>
+</div>

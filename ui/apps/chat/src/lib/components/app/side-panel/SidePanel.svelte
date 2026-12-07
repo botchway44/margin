@@ -3,11 +3,13 @@
 	import BrowserPeek from './BrowserPeek.svelte';
 	import FileViewer from './FileViewer.svelte';
 	import LiveBrowser from './LiveBrowser.svelte';
+	import PanelResizeHandle from './PanelResizeHandle.svelte';
 	import LogsView from './LogsView.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { type ArtifactRow, type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
-	import { sidePanel,type SidePanelTab } from '#lib/stores/side-panel.svelte.ts';
+	import { SIDE_PANEL_MIN, sidePanel, type SidePanelTab } from '#lib/stores/side-panel.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import CheckSquareOffsetIcon from 'phosphor-svelte/lib/CheckSquareOffsetIcon';
 	import FileCodeIcon from 'phosphor-svelte/lib/FileCodeIcon';
@@ -23,7 +25,8 @@
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 
 	let snap = $state<HomeSnapshot | null>(null);
-	let dragging = $state(false);
+	let handle = $state<PanelResizeHandle | null>(null);
+	const dragging = $derived(handle?.isDragging() ?? false);
 	/** the live page needs the desktop app; the hidden browser (the one scheduled jobs use) is shown as pictures */
 	const hasLive = typeof window !== 'undefined' && Boolean(window.desktop?.browser);
 	let hiddenMode = $state(false);
@@ -49,31 +52,6 @@
 	const opened = $derived<ArtifactRow | undefined>(files.find((f) => f.path === sidePanel.file));
 	const tasks = $derived((snap?.tasks ?? []).filter((t) => t.status !== 'done'));
 
-	function startDrag(event: PointerEvent) {
-		dragging = true;
-		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-	}
-
-	function drag(event: PointerEvent) {
-		if (dragging) sidePanel.resize(window.innerWidth - event.clientX);
-	}
-
-	function endDrag() {
-		if (!dragging) return;
-
-		dragging = false;
-		sidePanel.saveWidth();
-	}
-
-	function keyResize(event: KeyboardEvent) {
-		if (event.key === 'ArrowLeft') sidePanel.resize(sidePanel.width + 24);
-		else if (event.key === 'ArrowRight') sidePanel.resize(sidePanel.width - 24);
-		else return;
-
-		event.preventDefault();
-		sidePanel.saveWidth();
-	}
-
 	function age(seconds: number): string {
 		const s = Date.now() / 1000 - seconds;
 
@@ -83,26 +61,7 @@
 
 {#if sidePanel.isOpen}
 	<aside style:width="{sidePanel.clamp(sidePanel.width)}px" class="sticky top-0 flex h-dvh shrink-0 border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
-		<!-- the handle: drag it (or focus it and use the arrow keys) to change the width; a focusable separator is the ARIA pattern for this -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-		<div
-			aria-label="Resize the side panel"
-			aria-orientation="vertical"
-			aria-valuemax={1200}
-			aria-valuemin={320}
-			aria-valuenow={sidePanel.width}
-			class="group absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize"
-			data-testid="side-panel-handle"
-			onkeydown={keyResize}
-			onpointercancel={endDrag}
-			onpointerdown={startDrag}
-			onpointermove={drag}
-			onpointerup={endDrag}
-			role="separator"
-			tabindex="0"
-		>
-			<div class="mx-auto h-full w-px transition-colors group-hover:bg-foreground/30 {dragging ? 'bg-foreground/50' : ''}"></div>
-		</div>
+		<PanelResizeHandle bind:this={handle} label="Resize the side panel" max={sidePanel.maxWidth()} min={SIDE_PANEL_MIN} onresize={(w) => sidePanel.resize(w)} onsave={() => sidePanel.saveWidth()} testid="side-panel-handle" width={sidePanel.width} />
 
 		<div class="flex min-w-0 flex-1 flex-col">
 			<div class="flex items-center gap-1 border-b border-border px-2 py-1.5">
@@ -132,7 +91,7 @@
 
 							{#each files as f (f.path)}
 								{@const Icon = icons[f.kind]}
-								<button class="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-muted" data-testid="side-file" onclick={() => (sidePanel.file = f.path)} type="button">
+								<button class="flex w-full min-w-0 items-center gap-2.5 text-left {LIST_ROW_CLASS}" data-testid="side-file" onclick={() => (sidePanel.file = f.path)} type="button">
 									<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted"><Icon size={16} /></span>
 
 									<span class="min-w-0 flex-1">
@@ -158,7 +117,7 @@
 
 						{#each tasks as t (t.id)}
 							{@const needs = t.status === 'review' || t.status === 'input'}
-							<button class="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-muted" onclick={() => openTask(t)} type="button">
+							<button class="flex w-full min-w-0 items-center gap-2.5 text-left {LIST_ROW_CLASS}" onclick={() => openTask(t)} type="button">
 								<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
 									{#if t.status === 'input'}<QuestionIcon size={16} />{:else if t.status === 'review'}<CheckSquareOffsetIcon size={16} />{:else}<ListChecksIcon size={16} />{/if}
 								</span>

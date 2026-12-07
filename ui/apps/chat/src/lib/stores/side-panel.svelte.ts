@@ -4,6 +4,7 @@
  * kept with the other settings.
  */
 import { appStorage } from '#lib/services/app-storage.ts';
+import { clampPanelWidth } from '#lib/utils/panel-width.ts';
 
 export type SidePanelTab = 'files' | 'browser' | 'tasks' | 'logs';
 
@@ -34,10 +35,14 @@ class SidePanelStore {
 	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
 
 	/** The widest the panel may be in this window: never more than leaves the sidebar and the chat their room. */
-	clamp(width: number): number {
+	maxWidth(): number {
 		const room = typeof window === 'undefined' ? 1000 : window.innerWidth - SIDEBAR_ROOM - CENTER_MIN;
 
-		return Math.round(Math.min(Math.max(SIDE_PANEL_MIN, room), Math.min(1200, Math.max(SIDE_PANEL_MIN, width))));
+		return Math.min(1200, Math.max(SIDE_PANEL_MIN, room));
+	}
+
+	clamp(width: number): number {
+		return clampPanelWidth(width, SIDE_PANEL_MIN, this.maxWidth());
 	}
 
 	close() {

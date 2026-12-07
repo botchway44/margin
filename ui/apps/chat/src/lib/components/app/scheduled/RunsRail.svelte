@@ -9,6 +9,9 @@
 	import { allJobRuns, getJob, openRunChat } from '#lib/services/schedule.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
+	import { runsRail, RUNS_RAIL_MIN } from '#lib/stores/runs-rail.svelte.ts';
+	import PanelResizeHandle from '#lib/components/app/side-panel/PanelResizeHandle.svelte';
+	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { CONNECTOR_LABELS, railData } from '#lib/utils/schedule-runs.ts';
 	import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
@@ -30,7 +33,13 @@
 	let runs = $state<RunRow[]>([]);
 	/** the first answer has come: skeleton rows until then */
 	let loaded = $state(false);
-	let open = $state(typeof window === 'undefined' ? true : window.innerWidth >= 1024);
+	let handle = $state<PanelResizeHandle | null>(null);
+	const dragging = $derived(handle?.isDragging() ?? false);
+	$effect(() => {
+		runsRail.active = Boolean(ref);
+
+		return () => (runsRail.active = false);
+	});
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	$effect(() => {
@@ -70,21 +79,24 @@
 </script>
 
 {#if ref}
-	{#if !open}
-		<button aria-label="Show runs" class="fixed top-(--corner-control-top) right-4 z-30 flex size-10 items-center justify-center rounded-full border bg-background text-muted-foreground hover:text-foreground md:top-3" data-testid="runs-rail-open" onclick={() => (open = true)} type="button">
+	{#if !runsRail.open}
+		<button aria-label="Show runs" class="fixed top-(--corner-control-top) right-4 z-30 flex size-10 items-center justify-center rounded-full border bg-background text-muted-foreground hover:text-foreground md:top-3" data-testid="runs-rail-open" onclick={() => (runsRail.open = true)} type="button">
 			<SidebarSimpleIcon size={18} />
 		</button>
 	{:else}
-		<aside class="fixed inset-y-0 right-0 z-40 flex w-72 max-w-full flex-col gap-5 overflow-y-auto border-l border-border bg-background p-4 lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:shrink-0" data-testid="runs-rail">
-			<div class="flex items-center justify-between gap-2">
-				<h2 class="text-title">Runs</h2>
+		<aside style:width="{runsRail.clamp(runsRail.width)}px" class="fixed inset-y-0 right-0 z-40 flex max-w-full flex-col border-l border-border bg-background lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:shrink-0 {dragging ? 'select-none' : ''}" data-testid="runs-rail">
+			<PanelResizeHandle bind:this={handle} label="Resize the Runs panel" max={runsRail.maxWidth()} min={RUNS_RAIL_MIN} onresize={(w) => runsRail.resize(w)} onsave={() => runsRail.saveWidth()} testid="runs-rail-handle" width={runsRail.width} />
 
-				<div class="flex min-w-0 items-center gap-1">
+			<div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" data-testid="runs-rail-body">
+			<div class="flex items-center justify-between gap-2" data-testid="runs-rail-header">
+				<h2 class="shrink-0 text-title">Runs</h2>
+
+				<div class="flex min-w-0 flex-1 items-center justify-end gap-1">
 					{#if job}
-						<a class="min-w-0 truncate rounded-full bg-muted px-2.5 py-1 text-caption hover:text-foreground" data-testid="runs-rail-job" href="{resolve(ROUTES.SCHEDULED)}/{job.id}" onclick={(event) => { event.preventDefault(); goto(`${resolve(ROUTES.SCHEDULED)}/${job!.id}`); }}>{job.name}</a>
+						<a class="block min-w-0 truncate rounded-full bg-muted px-2.5 py-1 text-caption hover:text-foreground" data-testid="runs-rail-job" href="{resolve(ROUTES.SCHEDULED)}/{job.id}" onclick={(event) => { event.preventDefault(); goto(`${resolve(ROUTES.SCHEDULED)}/${job!.id}`); }}>{job.name}</a>
 					{/if}
 
-					<button aria-label="Hide runs" class="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground" data-testid="runs-rail-close" onclick={() => (open = false)} type="button">
+					<button aria-label="Hide runs" class="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground" data-testid="runs-rail-close" onclick={() => (runsRail.open = false)} type="button">
 						<XIcon size={16} />
 					</button>
 				</div>
@@ -92,14 +104,14 @@
 
 			{#if !loaded}
 				<div class="flex flex-col" data-testid="runs-rail-loading">
-					{#each [0, 1, 2] as n (n)}<div class="flex min-h-11 items-center px-2"><SkeletonBlock class="h-4 w-full" /></div>{/each}
+					{#each [0, 1, 2] as n (n)}<div class="flex min-h-11 items-center px-3"><SkeletonBlock class="h-4 w-full" /></div>{/each}
 				</div>
 			{/if}
 
 			<ul class="flex flex-col">
 				{#each data.rows as row (row.key)}
 					<li>
-						<button class="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-body-sm {row.current ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" data-current={row.current} data-testid="runs-rail-run" onclick={() => openRun(row.key)} type="button">
+						<button class="flex w-full items-center gap-2 text-left text-body-sm {LIST_ROW_CLASS} {row.current ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" data-current={row.current} data-testid="runs-rail-run" onclick={() => openRun(row.key)} type="button">
 							<span class="min-w-0 flex-1 truncate">{row.label}</span>
 
 							{#if row.failed}
@@ -147,6 +159,7 @@
 					</ul>
 				</div>
 			{/if}
+			</div>
 		</aside>
 	{/if}
 {/if}
