@@ -36,7 +36,7 @@ describe('schedule tools', () => {
 		expect(toScheduleRequest('schedule_create', { schedule: 'every 1h' })).toHaveProperty('error');
 		expect(toScheduleRequest('schedule_create', { prompt: 'x' })).toHaveProperty('error');
 		expect(toScheduleRequest('schedule_create', { name: ' N ', prompt: ' do it ', schedule: ' every 2h ' })).toEqual({
-			body: { name: 'N', prompt: 'do it', report: undefined, schedule: 'every 2h' },
+			body: { name: 'N', prompt: 'do it', report: undefined, schedule: 'every 2h', signedIn: undefined },
 			method: 'POST',
 			path: '/api/schedule/create'
 		});
@@ -50,6 +50,18 @@ describe('schedule tools', () => {
 
 		expect(create.function.description).toContain('notify_me');
 		expect(JSON.stringify(create.function.parameters)).toContain('when_noticed');
+	});
+
+	it('create and update pass signedIn only when it is a real boolean, and the tools describe it', () => {
+		expect(toScheduleRequest('schedule_create', { prompt: 'p', schedule: 'every 1h', signedIn: true })).toMatchObject({ body: { signedIn: true } });
+		expect(toScheduleRequest('schedule_create', { prompt: 'p', schedule: 'every 1h', signedIn: 'yes' })).toMatchObject({ body: { signedIn: undefined } });
+		expect(toScheduleRequest('schedule_update', { id: 'j-1', signedIn: false })).toMatchObject({ body: { id: 'j-1', signedIn: false } });
+
+		for (const name of ['schedule_create', 'schedule_update']) {
+			const definition = buildScheduleToolDefinitions().find((d) => d.function.name === name)!;
+
+			expect(JSON.stringify(definition.function.parameters)).toContain("signed-in browser");
+		}
 	});
 
 	it('everything else needs a job id, and update needs something to change', () => {

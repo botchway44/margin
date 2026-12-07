@@ -432,7 +432,7 @@
 						ontoggle={() => toggle(`job-${job.id}`)}
 						open={open === `job-${job.id}`}
 						status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }}
-						subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}`}
+						subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${job.signedIn ? ' · signed-in browser' : ''}`}
 						title={job.name}
 					>
 						{#snippet actions()}

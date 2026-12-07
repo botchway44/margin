@@ -138,7 +138,7 @@
 				<p class="font-mono text-caption text-muted-foreground">
 					{job.schedule}{job.approved && job.enabled && job.nextRun
 						? ` · next ${when(job.nextRun)}`
-						: ''}
+						: ''}{job.signedIn ? ' · signed-in browser' : ''}
 				</p>
 
 				<p class="whitespace-pre-wrap rounded bg-muted p-2 text-caption">{job.prompt}</p>

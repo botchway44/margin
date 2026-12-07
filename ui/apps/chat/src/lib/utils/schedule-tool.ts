@@ -35,6 +35,7 @@ export interface JobRow {
 	fingerprint?: string;
 	report?: string;
 	pausedByFailure?: boolean;
+	signedIn?: boolean;
 }
 
 export interface RunRow {
@@ -68,7 +69,7 @@ export function toScheduleRequest(
 		if (!prompt) return { error: 'schedule_create needs a prompt: what the job should do, written so it makes sense with no chat around it.' };
 		if (!schedule) return { error: 'schedule_create needs a schedule, e.g. "0 9 * * 1-5", "every 2h", "in 30m" or "at 2026-12-07 09:00".' };
 
-		return { body: { name: text(args.name), prompt, report: text(args.report), schedule, task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
+		return { body: { name: text(args.name), prompt, report: text(args.report), schedule, signedIn: typeof args.signedIn === 'boolean' ? args.signedIn : undefined, task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
 	}
 
 	if (!id) return { error: `${tool} needs the job's id (like j-1a2b3c4d). List the jobs with schedule_list.` };
@@ -80,7 +81,8 @@ export function toScheduleRequest(
 			for (const key of ['name', 'prompt', 'schedule'] as const) if (text(args[key])) body[key] = text(args[key]);
 			if (text(args.report)) body.report = text(args.report);
 			if (typeof args.enabled === 'boolean') body.enabled = args.enabled;
-			if (Object.keys(body).length === 1) return { error: 'schedule_update needs something to change: name, prompt, schedule or enabled.' };
+			if (typeof args.signedIn === 'boolean') body.signedIn = args.signedIn;
+			if (Object.keys(body).length === 1) return { error: 'schedule_update needs something to change: name, prompt, schedule, signedIn or enabled.' };
 
 			return { body, method: 'POST', path: '/api/schedule/update' };
 		}
@@ -115,7 +117,7 @@ export function formatJob(job: JobRow): string {
 	return [
 		`${job.id} "${job.name}": ${jobState(job)}`,
 		`  schedule: ${job.schedule}   next run: ${job.approved && job.enabled ? when(job.nextRun) : '-'}`,
-		`  last run: ${job.lastRun ? `${when(job.lastRun)}, ${job.lastStatus}` : 'never'}   total runs: ${job.runs}`
+		`  last run: ${job.lastRun ? `${when(job.lastRun)}, ${job.lastStatus}` : 'never'}   total runs: ${job.runs}${job.signedIn ? '   uses the signed-in browser' : ''}`
 	].join('\n');
 }
 
@@ -175,6 +177,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 				prompt: { description: 'Everything the unattended run needs to know to do the job and what to put in its report. For a WATCH job ("tell me when..."), say what to look for and that it must call notify_me only when it sees it.', type: JsonSchemaType.STRING },
 				report: { description: '"always" (a message after every run, the default), "when_noticed" (only when the run calls notify_me or fails: use this for watch jobs), or "never" (only problems)', type: JsonSchemaType.STRING },
 				schedule: { description: 'The schedule text (see above)', type: JsonSchemaType.STRING },
+				signedIn: { description: "true to use the person's signed-in browser (sites they logged in to in the app's browser); only when the job needs an account. It only works while the app is open. The run never types a password: if a login is needed it asks the person. Default false.", type: JsonSchemaType.BOOLEAN },
 				task: { description: 'Optional: the id of a task (from task_add) this run does. It then runs ONCE ("in ..." or "at ..."), the task shows as scheduled on Home, and the run\'s report comes back as the task\'s review note.', type: JsonSchemaType.STRING }
 			},
 			['prompt', 'schedule']
@@ -189,7 +192,8 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 				name: { type: JsonSchemaType.STRING },
 				prompt: { type: JsonSchemaType.STRING },
 				report: { type: JsonSchemaType.STRING },
-				schedule: { type: JsonSchemaType.STRING }
+				schedule: { type: JsonSchemaType.STRING },
+				signedIn: { description: "true/false: use the person's signed-in browser (sites they logged in to in the app's browser); only when the job needs an account. Changing it means the person has to approve the job again.", type: JsonSchemaType.BOOLEAN }
 			},
 			['id']
 		),
