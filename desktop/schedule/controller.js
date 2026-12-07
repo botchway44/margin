@@ -12,20 +12,47 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { approvalDialog, answerOf, googleAccountsOf, servicesOf } = require('./approval-text');
+const { approvalDialog, answerOf } = require('./approval-text');
 
 const KEY_FILE = 'schedule-approver.key';
 
-/** The same fingerprint the store computes (schedule.py): length-prefixed name, prompt and schedule, all 256 bits. When the job
- *  uses the signed-in browser a fourth part is added, and a part for its Google accounts (only then, so older jobs keep their fingerprint). Shared test vectors:
- *  store/tests/fingerprint-vectors.json (both sides are tested against them).
- *  Computed HERE from the job record the dialog is built from, so the app never signs a fingerprint the store merely claims. */
-function fingerprintOf(job) {
-	const texts = [job.name, job.prompt, job.schedule];
+/** What the job's access adds to the fingerprint, in the store's connector order (store/src/chatstore/connectors/base.py,
+ *  Registry.signature_parts). `connectors` is the store's list (GET /api/connectors: id, default, hasAccounts, excludes, tag).
+ *    - a connector that is not a default adds `tag:1` (or `tag:a,b` with accounts) when the job holds it;
+ *    - a default connector adds `without:tag` when the job lacks it, unless a held connector switches it off anyway.
+ *  A job with only what older jobs had adds nothing, so older approvals stay valid. */
+function accessParts(job, connectors) {
+	const known = new Set(connectors.map((c) => c.id));
+	const grants = Array.isArray(job.access) ? job.access : [];
 
-	if (job.signedIn === true) texts.push('signedIn:1');
-	// only when the list is not empty, so older jobs keep their fingerprint (store/src/chatstore/schedule.py does the same)
-	if (googleAccountsOf(job).length > 0) texts.push(`google:${googleAccountsOf(job).join(',')}`);
+	for (const g of grants) if (!g || !known.has(g.connector)) throw new Error(`this job uses access this app does not know (${g && g.connector}): update the app`);
+
+	const held = new Map();
+
+	for (const g of grants) {
+		const c = connectors.find((x) => x.id === g.connector);
+		const accounts = c.hasAccounts ? [...new Set((Array.isArray(g.accounts) ? g.accounts : []).filter((a) => typeof a === 'string' && a.trim()).map((a) => a.trim().toLowerCase()))].sort() : [];
+
+		if (!c.hasAccounts || accounts.length) held.set(c.id, accounts);
+	}
+
+	const gone = new Set(connectors.filter((c) => held.has(c.id)).flatMap((c) => (c.excludes || []).map((e) => e.id)));
+	const parts = [];
+
+	for (const c of connectors) {
+		if (c.default) {
+			if (!held.has(c.id) && !gone.has(c.id)) parts.push(`without:${c.tag}`);
+		} else if (held.has(c.id)) parts.push(`${c.tag}:${c.hasAccounts ? held.get(c.id).join(',') : '1'}`);
+	}
+
+	return parts;
+}
+
+/** The same fingerprint the store computes (schedule.py): length-prefixed name, prompt and schedule, then the access parts, all 256 bits.
+ *  Shared test vectors: store/tests/fingerprint-grants.json (both sides are tested against them).
+ *  Computed HERE from the job record the dialog is built from, so the app never signs a fingerprint the store merely claims. */
+function fingerprintOf(job, connectors) {
+	const texts = [job.name, job.prompt, job.schedule, ...accessParts(job, connectors)];
 	const parts = texts.map((text) => Buffer.from(String(text), 'utf8'));
 	const prefix = (n) => Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 
@@ -145,11 +172,17 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 
 		if (job.prompt.length > MAX_DETAIL || job.name.length > 200) return { ok: false, error: 'this job is longer than the approval can cover, so it cannot be approved' };
 
-		const google = googleAccountsOf(job);
-		const granted = google.length ? await ask('GET', '/api/google/accounts').then((data) => data.accounts, () => null) : null;
-		const fingerprint = fingerprintOf(job); // from the job record fetched above, which the dialog is built from: not from the store's claim or the page
+		const connectors = (await ask('GET', '/api/connectors')).connectors;
+		let fingerprint;
+
+		try {
+			fingerprint = fingerprintOf(job, connectors); // from the job record fetched above, which the dialog is built from: not from the store's claim or the page
+		} catch (error) {
+			return { ok: false, error: error.message };
+		}
+
 		const readFirst = readSet.has(fingerprint);
-		const dialogInfo = approvalDialog(job, { services: servicesOf(google, granted), readFirst });
+		const dialogInfo = approvalDialog(job, { connectors, readFirst });
 		const answer = confirm
 			? await confirm(dialogInfo)
 			: answerOf((await dialog.showMessageBox(parent && parent(), { type: 'question', buttons: dialogInfo.buttons, defaultId: dialogInfo.defaultId, cancelId: dialogInfo.cancelId, message: dialogInfo.message, detail: dialogInfo.detail })).response);
@@ -239,4 +272,4 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	return { start, dispose, run, poll, register, approve, notifications, state, setConfirm: (fn) => { confirm = fn; } };
 }
 
-module.exports = { createScheduleController, fingerprintOf, googleAccountsOf };
+module.exports = { createScheduleController, fingerprintOf };

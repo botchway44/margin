@@ -191,7 +191,7 @@ def test_the_runner_offers_the_new_tools_only_for_the_jobs_own_accounts_and_stil
     assert {"drive_search", "drive_read", "contacts_search", "tasks_list"} <= names
     assert not any(n == "sandbox_run" or n.startswith("browser_") for n in names)
     assert not any(r["path"].startswith("/drive/v3/files/d2") for r in fake.requests)
-    plain = AgentRunner(model.url, FakeSandbox(), None, google=google).tools(False, None)
+    plain = AgentRunner(model.url, FakeSandbox(), None, google=google).tools()
     assert not {"drive_search", "drive_read", "contacts_search", "tasks_list"} & {t["function"]["name"] for t in plain}
 
 

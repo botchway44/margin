@@ -3,6 +3,7 @@
  * rules (cron.py) so the person sees a mistake before saving, the next run time, the fields that changed, and whether the change
  * needs a new approval. The store stays the authority: it checks everything again, and its message is shown if it refuses.
  */
+import { canonicalAccess, sameAccess, type Grant } from './connectors.ts';
 import { scheduleText } from './schedule-label.ts';
 
 export interface EditJob {
@@ -10,8 +11,7 @@ export interface EditJob {
 	prompt: string;
 	schedule: string;
 	report?: string;
-	signedIn?: boolean;
-	googleAccounts?: string[];
+	access?: Grant[];
 }
 
 export type PickerKind = 'minutes' | 'hours' | 'daily' | 'weekdays' | 'weekly' | 'custom';
@@ -34,8 +34,8 @@ export interface Draft {
 	prompt: string;
 	schedule: string;
 	report: string;
-	signedIn: boolean;
-	googleAccounts: string[];
+	/** What the task may use (connectors). */
+	access: Grant[];
 }
 
 /** The fields the store's update accepts that a change may carry (the job id goes beside them). */
@@ -284,18 +284,15 @@ export function nextRunAt(schedule: string, now = Date.now() / 1000): number | n
 /** The schedule in plain words, for the live preview under the picker. */
 export const describeSchedule = (schedule: string): string => scheduleText(schedule);
 
-const accountsOf = (list: string[] | undefined) => [...new Set((list ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean))].sort();
-
 /** The name the store would keep: the typed name, or the start of the prompt when it is empty. */
 export const effectiveName = (name: string, prompt: string): string => (name.trim() || prompt.trim().split(/\s+/).join(' ').slice(0, 60)).slice(0, MAX_NAME);
 
 export const draftOf = (job: EditJob): Draft => ({
-	googleAccounts: job.googleAccounts ?? [],
+	access: canonicalAccess(job.access),
 	name: job.name,
 	prompt: job.prompt,
 	report: job.report ?? 'always',
-	schedule: job.schedule,
-	signedIn: job.signedIn === true
+	schedule: job.schedule
 });
 
 /** Only what changed, ready to send. A name emptied by the person is sent as '' (the store then derives it from the prompt). */
@@ -308,9 +305,7 @@ export function changedFields(job: EditJob, draft: Draft): Fields {
 
 	if (draft.schedule.trim() !== job.schedule.trim()) fields.schedule = draft.schedule.trim();
 
-	if (accountsOf(draft.googleAccounts).join(',') !== accountsOf(job.googleAccounts).join(',')) fields.googleAccounts = accountsOf(draft.googleAccounts);
-
-	if (draft.signedIn !== (job.signedIn === true)) fields.signedIn = draft.signedIn;
+	if (!sameAccess(draft.access, job.access)) fields.access = canonicalAccess(draft.access);
 
 	if (draft.report !== (job.report ?? 'always')) fields.report = draft.report;
 
@@ -318,11 +313,10 @@ export function changedFields(job: EditJob, draft: Draft): Fields {
 }
 
 /**
- * Whether the store will void the approval: the same list as schedule.py `fingerprint` (name, prompt, schedule, signed-in, Google
- * accounts). Only the report setting changes without a new approval. The job is read in case the name is sent unchanged.
+ * Whether the store will void the approval: the same list as schedule.py `fingerprint` (name, prompt, schedule, access). Only the report setting changes without a new approval. The job is read in case the name is sent unchanged.
  */
 export function needsReapproval(_job: EditJob, fields: Fields): boolean {
-	return ['name', 'prompt', 'schedule', 'googleAccounts', 'signedIn'].some((key) => key in fields);
+	return ['name', 'prompt', 'schedule', 'access'].some((key) => key in fields);
 }
 
 /** The kind of change: nothing, only a setting (no new approval), or something the person approves again. */

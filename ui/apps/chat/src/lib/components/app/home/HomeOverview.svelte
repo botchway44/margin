@@ -24,7 +24,8 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import { signedInMark } from '#lib/utils/schedule-label.ts';
+	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
+	import { accessMark } from '#lib/utils/connectors.ts';
 		import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
 	import BellIcon from 'phosphor-svelte/lib/BellIcon';
@@ -85,6 +86,8 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 
 	onMount(() => {
 		const q = query();
+
+		void connectorsStore.refresh();
 
 		void refresh().then(() => {
 			// older links (#/home?task=..., #/home?update=...) go to the thing itself
@@ -316,7 +319,7 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 
 			<div class={grid}>
 					{#each jobs as job (job.id)}
-						<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${signedInMark(job)}`} testid="job-row" title={job.name} />
+						<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
 					{/each}
 			</div>
 		</section>

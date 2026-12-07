@@ -1,4 +1,5 @@
 import { approveCardState, jobIdFromResult } from '#lib/utils/schedule-approve.ts';
+import { FAKE_CONNECTORS } from './connectors-fixture.ts';
 import { connectorsUsed, producedUpdate, railData, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
 import type { RunRow } from '#lib/utils/schedule-tool.ts';
 import { describe, expect, it } from 'vitest';
@@ -19,27 +20,27 @@ describe('run ids and labels', () => {
 
 describe('rail data', () => {
 	const steps = [
-		{ ok: true, tool: 'gmail_search' },
-		{ ok: true, tool: 'gmail_read' },
-		{ ok: true, tool: 'drive_search' },
+		{ ok: true, tool: 'notes_read' },
+		{ ok: true, tool: 'browser_open' },
+		{ ok: true, tool: 'notes_read' },
 		{ ok: true, tool: 'exec_shell_command' }
 	];
 
 	it('finds the connectors a run used, once each, in order', () => {
-		expect(connectorsUsed(steps)).toEqual(['gmail', 'drive']);
+		expect(connectorsUsed(steps, FAKE_CONNECTORS)).toEqual([{ id: 'notes', label: 'Notebooks' }, { id: 'web', label: 'Web (public sites)' }]);
 		expect(connectorsUsed(undefined)).toEqual([]);
 	});
 
 	it('lists runs newest first, highlights the open one, and flags updates and failures', () => {
 		const runs = [run(100), run(300, { steps, outputs: [{ name: 'brief.md', path: '/x/brief.md' }] }), run(200, { status: 'error' })];
-		const data = railData(runs, { report: 'always' }, runKey(runs[1]));
+		const data = railData(runs, { report: 'always' }, runKey(runs[1]), FAKE_CONNECTORS);
 
 		expect(data.rows.map((r) => r.key)).toEqual(['300000', '200000', '100000']);
 		expect(data.rows.map((r) => r.current)).toEqual([true, false, false]);
 		expect(data.rows.map((r) => r.failed)).toEqual([false, true, false]);
 		expect(data.rows[1].update).toBe(false);
 		expect(data.outputs).toEqual([{ name: 'brief.md', path: '/x/brief.md' }]);
-		expect(data.connectors).toEqual(['gmail', 'drive']);
+		expect(data.connectors.map((c) => c.id)).toEqual(['notes', 'web']);
 	});
 
 	it('omits outputs the record does not have', () => {
@@ -72,15 +73,17 @@ describe('approve card rules', () => {
 import { permissionLines } from '#lib/utils/schedule-runs.ts';
 
 describe('permissionLines', () => {
-	it('names Google accounts and drops sandbox and browser tools for them', () => {
-		const lines = permissionLines({ googleAccounts: ['a@b.com'], signedIn: false });
+	it('names what the task may use, and what that access switches off', () => {
+		const lines = permissionLines({ access: [{ connector: 'notes', accounts: ['work'] }, { connector: 'web' }] }, FAKE_CONNECTORS);
 
-		expect(lines[0]).toContain('a@b.com');
-		expect(lines.at(-1)).toContain('No sandbox or browser tools');
+		expect(lines[0]).toBe('Web (public sites)');
+		expect(lines).toContain('Notebooks (read-only): work');
+		expect(lines.at(-1)).toBe('Not available to it: Sandbox machine');
 	});
 
-	it('says what a plain job may use', () => {
-		expect(permissionLines({})).toEqual(['Sandbox machine and a hidden browser only; none of your accounts']);
-		expect(permissionLines({ signedIn: true })).toEqual(['Uses your signed-in browser (needs the app open)']);
+	it('says what a plain task may use, and shows an id the list does not know instead of hiding it', () => {
+		expect(permissionLines({ access: [{ connector: 'web' }, { connector: 'sandbox' }] }, FAKE_CONNECTORS)).toEqual(['Web (public sites)', 'Sandbox machine']);
+		expect(permissionLines({ access: [{ connector: 'ghost' }] }, FAKE_CONNECTORS)).toEqual(['ghost']);
+		expect(permissionLines({}, FAKE_CONNECTORS)).toEqual(['Nothing but its own thinking']);
 	});
 });

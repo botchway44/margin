@@ -1,0 +1,235 @@
+[
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "web"
+    },
+    {
+     "connector": "sandbox"
+    }
+   ]
+  },
+  "fingerprint": "669f32fc45d4c8a97e327c5421020aeddf830ea591470cb71dd706ca77d08b7d"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "web"
+    },
+    {
+     "connector": "sandbox"
+    },
+    {
+     "connector": "signed_in_browser"
+    }
+   ]
+  },
+  "fingerprint": "485bd7e5ffc3924396902b7eaf7e94a06ee387c33ec94ee63b64d3785ffb382e"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "google",
+     "accounts": [
+      "a@x.com"
+     ]
+    }
+   ]
+  },
+  "fingerprint": "9268ebcb776dea5e2d28aba67e91f505c294046ccf6eeeebe6a77cd2107ecee1"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "web"
+    },
+    {
+     "connector": "sandbox"
+    },
+    {
+     "connector": "google",
+     "accounts": [
+      "a@x.com"
+     ]
+    }
+   ]
+  },
+  "fingerprint": "9268ebcb776dea5e2d28aba67e91f505c294046ccf6eeeebe6a77cd2107ecee1"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "signed_in_browser"
+    },
+    {
+     "connector": "google",
+     "accounts": [
+      "a@x.com",
+      "b@y.com"
+     ]
+    }
+   ]
+  },
+  "fingerprint": "64325bfcc56ad455810b1e2fffbd7d1007444450c8eda7614a348be7670d8b38"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "web"
+    },
+    {
+     "connector": "sandbox"
+    },
+    {
+     "connector": "signed_in_browser"
+    },
+    {
+     "connector": "google",
+     "accounts": [
+      "a@x.com",
+      "b@y.com"
+     ]
+    }
+   ]
+  },
+  "fingerprint": "64325bfcc56ad455810b1e2fffbd7d1007444450c8eda7614a348be7670d8b38"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "web"
+    }
+   ]
+  },
+  "fingerprint": "7c8a08d35dec5f3f218f5cf699e18131821a25bea3265b3498a6f148f7ff14a5"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "sandbox"
+    }
+   ]
+  },
+  "fingerprint": "a5c187a3bb6baccc5f6782602dd0260e9439cb2340cfc03cb472c6e62f0d64c0"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": []
+  },
+  "fingerprint": "ea4fd544c0a856d374b38d8059f7e0451b2d0759926b42b0aeb0c0d092343a02"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "web"
+    },
+    {
+     "connector": "memory"
+    }
+   ]
+  },
+  "fingerprint": "81abf43a875d6c3fa929022aebb56bc9bac71183d316373ddfef221738c0d02b"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "web"
+    },
+    {
+     "connector": "sandbox"
+    },
+    {
+     "connector": "memory"
+    }
+   ]
+  },
+  "fingerprint": "e8b1fcdd2c446f78cfe06a144c99f3a1df983131c9afe1049872e758c3df04fd"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "signed_in_browser"
+    },
+    {
+     "connector": "memory"
+    }
+   ]
+  },
+  "fingerprint": "4f0c413007f7bfd06af444376bd86fd146026d1db0751d91d4fdbca5183a6c04"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox and tell me about new mail from the bank.",
+   "schedule": "every 1h",
+   "access": [
+    {
+     "connector": "web"
+    },
+    {
+     "connector": "sandbox"
+    },
+    {
+     "connector": "signed_in_browser"
+    },
+    {
+     "connector": "memory"
+    },
+    {
+     "connector": "google",
+     "accounts": [
+      "a@x.com"
+     ]
+    }
+   ]
+  },
+  "fingerprint": "31529ef7cba2a128a092a2272801f582532350b9c3c877d3ec553facdcd4a9fd"
+ }
+]

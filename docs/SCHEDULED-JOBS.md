@@ -26,10 +26,10 @@ Nobody watches a run, so jobs have strict rules.
 ### You approve every job first
 
 - **A job does not run until you approve it.** You do this in a native macOS dialog that shows its complete text (Settings > Scheduled tasks > Approve...).
-- The desktop app makes a fingerprint of the name, prompt and schedule, from exactly what the dialog shows. It signs the fingerprint with an Ed25519 key that stays inside the app (encrypted with the macOS Keychain).
+- The desktop app makes a fingerprint of the name, prompt, schedule and **access** (what the task may use, see below), from exactly what the dialog shows. It signs the fingerprint with an Ed25519 key that stays inside the app (encrypted with the macOS Keychain).
 - The store keeps only the public half. It runs a job only if the signature matches the job's exact text.
 - Because of this:
-  - Changing the name, prompt or schedule voids the approval.
+  - Changing the name, prompt, schedule or access voids the approval. (Changing only how it reports does not.)
   - A queued job whose text changed is skipped.
   - Text with hidden or control characters is refused.
   - A job too long for the dialog cannot be approved.
@@ -56,15 +56,59 @@ The app's tool guard blocks the obvious ways: anything touching `~/.llama-ui-lab
 
 A packaged, signed build of the app with Electron's debug fuses off would close the Electron route. This is not done.
 
-### What a run can use
+### What a run can use: access
 
-A run is a separate model loop (`agent_run.py`). It has **only**:
+Every task has an **access** list. It names what the task may use when it runs, and **it can use nothing else**. You see the list in the approval dialog, and you can change it in **Edit task > Access**.
 
-- the sandbox machine;
-- a **private** hidden-browser context of its own (no logins or tabs shared with your chat, thrown away afterwards);
-- `notify_me`.
+Each item is a **connector**. The ones that come with the app:
 
-It has no access to your files, your screen or the visible browser. It cannot ask you questions.
+| Connector | What it lets the task do | On for a new task? |
+|---|---|---|
+| Web (public sites) | Open public web pages in a hidden browser where nobody is signed in. | yes |
+| Sandbox machine | Run commands in a small Linux machine in a container. It cannot reach your Mac or your files. | yes |
+| My signed-in browser | Open pages as you, on sites you are already logged in to. It only works while the Margin app is open. It never types a password: if a login is needed, it asks you. | no |
+| Google | Read the mail, calendar, files, contacts and tasks of the accounts you tick. Read-only. See [Google connector](google-connector.md). | no |
+| Memory between runs | Remember what the last run reported, and keep a small notes file, so a daily task does not repeat itself. | no |
+
+The Access tab shows one section for each connector, with a plain line saying what it does. A connector that is not set up yet (for example, no Google account is connected) says what to do instead of showing a switch.
+
+Some connectors switch others off. While Google access is on, the task has no web, sandbox or signed-in browser, so a hostile email cannot send what it read anywhere. The Access tab and the approval dialog tell you this.
+
+Whatever the access, a run **never** touches your files, your screen or the visible browser, and it cannot ask you questions. It also has `notify_me` and `hand_over`.
+
+#### Memory between runs
+
+A run starts from nothing, so a task that checks something every morning would report the same things every day. Give it the **Memory between runs** connector. Then each run is shown:
+
+- the report of the last run that finished (up to 3000 characters), and
+- a small notes file it keeps for itself (up to 4000 characters, plain text), which it can replace with the `update_notes` tool.
+
+The notes live in `~/.llama-ui-lab/schedule/notes/<job>.txt` and are deleted with the job. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
+
+#### Logged-in sites
+
+For sites that need a login (a job board, a social network), give the task **My signed-in browser**. You log in once in Margin's browser. The run then uses that session. It never types a password: if a page asks for one, it puts a note on your list ("Log in to this site in Margin's browser, then I'll try again") and stops.
+
+#### Adding a connector (for developers)
+
+A connector is one class in `store/src/chatstore/connectors/`. Write it and add it to the list in `connectors/__init__.py` (`default_registry`). You change nothing in `schedule.py`, `agent_run.py`, `server.py` or the app: the Access tab, the approval dialog, the approval signature, the run's tools and its instructions all read the list.
+
+A connector says:
+
+- `id`, `label`, one plain `description` line, and `read_only`;
+- whether it has accounts (`has_accounts`) and how to list them (`accounts()`);
+- `default`: whether a new task has it;
+- `excludes`: the ids of connectors that are switched off while this one is on (declared, never checked by name);
+- its tools (`tools()`), how they run (`run_tool()`), and the paragraph of instructions the model gets (`prompt()`);
+- `setup_needed()`: a sentence when it is not ready;
+- `finish()` and `forget()` to clean up after a run or a deleted job.
+
+Two things to know:
+
+- The **order** of the list and each connector's `tag` are part of the approval signature. Only add to the end, and never rename a tag, or older approvals stop matching. A task with only what older tasks had (the web, the sandbox, signed-in browser, Google accounts) has the same fingerprint as before; `store/tests/fingerprint-compat.json` was made by the code before connectors existed and a test pins it.
+- `GET /api/connectors` is what the app reads. Older apps may still send `signedIn` and `googleAccounts` when they create or change a task; the store maps them to access for now.
+
+`store/tests/test_connectors.py` has a made-up "notes" connector that goes from creating a task, through approval, to a run with its tools and instructions, with no change to the generic code. `desktop/test/connectors-access.mjs` shows the same connector in the real app.
 
 Limits:
 
@@ -102,6 +146,8 @@ If the desktop app is closed, the store sends a plain macOS notification instead
 ## What is tested
 
 - `store/tests/test_schedule.py`: cron text, the scheduler's rules, signatures, the inbox, and the agent loop with a fake model.
+- `store/tests/test_connectors.py`: the connector list, the approval signature staying the same for older tasks, a made-up second connector, memory between runs (a task that runs twice and is shown its last report and notes).
+- `desktop/test/connectors-access.mjs`: real Electron, a throwaway store with a made-up connector: the Access tab, the approval dialog and signature, at 1440 and 390 wide.
 - `store/tests/test_browser_real.py`: private contexts and a restarted daemon, in a real container.
 - `desktop/test/schedule.mjs`: real Electron. It covers the key, the native dialog, forged and raced approvals being refused, a real native notification and the Dock badge, against a fake model.
 - `desktop/test/schedule-model.mjs`: the real Qwen model creates a job and a watch job in the real app. The real Settings panel approves, runs and reports. The watch run really sees a page and calls `notify_me`. The pill, the update and a native notification appear.

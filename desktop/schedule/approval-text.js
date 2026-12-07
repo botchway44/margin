@@ -5,22 +5,43 @@
 // opens the job's page), and the person is told exactly how much the preview leaves out.
 
 const PREVIEW_CHARS = 160;
-const SERVICE_WORDS = [['gmail', 'mail'], ['calendar', 'calendar'], ['drive', 'files'], ['contacts', 'contacts'], ['tasks', 'tasks']];
 const BUTTONS = { approve: 0, cancel: 1, read: 2 }; // the order in the dialog; Cancel is the default and what Escape does
 const REPORT_WORDS = { always: 'Tells you after every run', when_noticed: 'Tells you only when it sees something', never: 'Never tells you (except problems)' };
 
-/** "mail, calendar, files" for the services the listed accounts actually granted (all five when the store cannot say: better to over-state than under-state). */
-function servicesOf(emails, accounts) {
-	const rows = Array.isArray(accounts) ? accounts.filter((a) => emails.includes(a.email)) : [];
-	const granted = new Set(rows.flatMap((a) => (Array.isArray(a.scopes) ? a.scopes : [])));
-	const words = (rows.length ? SERVICE_WORDS.filter(([name]) => granted.has(name)) : SERVICE_WORDS).map(([, word]) => word);
+/**
+ * What the job may use, in the form that is signed and shown: the connectors the store lists (GET /api/connectors, in its order),
+ * each with its label, whether it is read-only and (for one with accounts) which accounts. A grant for a connector the list does not
+ * know is shown by its id, so nothing is ever hidden from the person.
+ */
+function grantsOf(job, connectors) {
+	const known = new Map((Array.isArray(connectors) ? connectors : []).map((c) => [c.id, c]));
+	const order = (Array.isArray(connectors) ? connectors : []).map((c) => c.id);
+	const grants = (Array.isArray(job.access) ? job.access : []).filter((g) => g && typeof g.connector === 'string');
 
-	return words.length ? words.join(', ') : 'nothing yet (reconnect them)';
+	grants.sort((a, b) => (order.indexOf(a.connector) + 1 || 999) - (order.indexOf(b.connector) + 1 || 999));
+
+	const gone = goneIds(job, connectors);
+
+	return grants.filter((g) => !gone.has(g.connector)).map((g) => {
+		const info = known.get(g.connector);
+		const accounts = Array.isArray(g.accounts) ? g.accounts.filter((a) => typeof a === 'string' && a.trim()) : [];
+
+		return { id: g.connector, label: info ? info.label : g.connector, readOnly: info ? info.readOnly : false, accounts };
+	});
 }
 
-/** The job's Google accounts in the form that is signed and shown: lowercased, de-duplicated, sorted. */
-function googleAccountsOf(job) {
-	return Array.isArray(job.googleAccounts) ? [...new Set(job.googleAccounts.filter((a) => typeof a === 'string' && a.trim()).map((a) => a.trim().toLowerCase()))].sort() : [];
+/** The ids of the connectors that the job's access switches off (a held connector can switch another off, even one the job also holds). */
+function goneIds(job, connectors) {
+	const held = new Set((Array.isArray(job.access) ? job.access : []).map((g) => g && g.connector));
+
+	return new Set((Array.isArray(connectors) ? connectors : []).filter((c) => held.has(c.id)).flatMap((c) => (c.excludes || []).map((e) => e.id)));
+}
+
+/** The labels of what the job will NOT have, in the store's order (so the person is told, not left to guess). */
+function switchedOff(job, connectors) {
+	const gone = goneIds(job, connectors);
+
+	return (Array.isArray(connectors) ? connectors : []).filter((c) => gone.has(c.id)).map((c) => c.label);
 }
 
 const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
@@ -59,19 +80,18 @@ function previewOf(prompt) {
 }
 
 /**
- * What the native dialog shows. `job` is the store's record; `services` is the already-computed "mail, calendar" wording for its
- * Google accounts (from the store's account list). `readFirst` is true when the person was already sent to the job page for this
- * exact fingerprint in this session: the "Read full instructions" button is then left out.
+ * What the native dialog shows. `job` is the store's record; `connectors` is the store's list of what a job may be given.
+ * `readFirst` is true when the person was already sent to the job page for this exact fingerprint in this session: the
+ * "Read full instructions" button is then left out.
  */
-function approvalDialog(job, { services = servicesOf(googleAccountsOf(job), null), readFirst = false } = {}) {
-	const google = googleAccountsOf(job);
-	const signedIn = job.signedIn === true;
+function approvalDialog(job, { connectors = [], readFirst = false } = {}) {
+	const grants = grantsOf(job, connectors);
+	const off = switchedOff(job, connectors);
 	const { shown, hidden } = previewOf(job.prompt);
 	const lines = [
-		...(google.length ? [`Reads your ${services} (read-only) for: ${google.join(', ')}`] : []),
-		signedIn
-			? 'Uses your signed-in browser and a sandbox machine: it can act as you on sites you are logged in to, only while this app is open.'
-			: 'Uses a hidden browser, signed out, and a sandbox machine only.',
+		'It may use:',
+		...(grants.length ? grants.map((g) => `  - ${g.label}${g.readOnly ? ' (read-only)' : ''}${g.accounts.length ? `: ${g.accounts.join(', ')}` : ''}`) : ['  - nothing but its own thinking']),
+		...(off.length ? [`It will not have: ${off.join(', ')}`] : []),
 		`Runs: ${whenText(job.schedule)}`,
 		`Reports: ${REPORT_WORDS[job.report] ?? job.report}`,
 		'',
@@ -89,4 +109,4 @@ function answerOf(index) {
 	return index === BUTTONS.approve ? 'approve' : index === BUTTONS.read ? 'read' : 'cancel';
 }
 
-module.exports = { approvalDialog, answerOf, googleAccountsOf, servicesOf, whenText, previewOf, PREVIEW_CHARS };
+module.exports = { approvalDialog, answerOf, grantsOf, switchedOff, whenText, previewOf, PREVIEW_CHARS };

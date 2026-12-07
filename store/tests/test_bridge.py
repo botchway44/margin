@@ -29,21 +29,25 @@ def test_the_fingerprint_matches_the_shared_vectors_and_changes_with_signed_in()
     assert fingerprint({**base, "signedIn": False}) == fingerprint(base)  # an old job keeps its fingerprint
 
 
+def has_signed_in(job):
+    return any(g["connector"] == "signed_in_browser" for g in job["access"])
+
+
 def test_turning_signed_in_on_or_off_needs_a_new_yes(tmp_path):
     sched, _, _, _ = make(tmp_path)
     job = yes(sched, sched.create("mail", "check my inbox", "every 1h")["id"])
-    assert job["approved"] is True and job["signedIn"] is False
-    assert sched.update(job["id"], signed_in=False)["approved"] is True  # unchanged: still approved
-    on = sched.update(job["id"], signed_in=True)
-    assert on["signedIn"] is True and on["approved"] is False and on["nextRun"] is None
+    assert job["approved"] is True and not has_signed_in(job)
+    assert sched.update(job["id"], legacy={"signedIn": False})["approved"] is True  # unchanged: still approved
+    on = sched.update(job["id"], legacy={"signedIn": True})
+    assert has_signed_in(on) and on["approved"] is False and on["nextRun"] is None
     yes(sched, job["id"])
     assert sched.book.get(job["id"])["approved"] is True
-    assert sched.update(job["id"], signed_in=False)["approved"] is False
+    assert sched.update(job["id"], legacy={"signedIn": False})["approved"] is False
     with pytest.raises(JobError, match="true or false"):
-        sched.update(job["id"], signed_in="yes")
+        sched.update(job["id"], legacy={"signedIn": "yes"})
     with pytest.raises(JobError, match="true or false"):
-        sched.create("x", "p", "every 1h", signed_in=1)
-    assert sched.create("x", "p", "every 1h", signed_in=True)["signedIn"] is True
+        sched.create("x", "p", "every 1h", legacy={"signedIn": 1})
+    assert has_signed_in(sched.create("x", "p", "every 1h", legacy={"signedIn": True}))
 
 
 def test_an_approval_of_the_old_text_does_not_carry_over_when_signed_in_is_set_in_the_file(tmp_path):
@@ -241,7 +245,7 @@ def test_signed_in_tools_exist_even_without_a_headless_browser():
     bridge = SignedInBrowser()
     runner = AgentRunner("http://127.0.0.1:1", None, None, signed_in=bridge)
     assert not any(t["function"]["name"].startswith("browser_") for t in runner.tools())
-    assert any(t["function"]["name"] == "browser_open" for t in runner.tools(True))
+    assert any(t["function"]["name"] == "browser_open" for t in runner.tools([{"connector": "signed_in_browser"}]))
 
 
 # ---- over HTTP --------------------------------------------------------------------------------
@@ -299,10 +303,10 @@ def test_the_schedule_routes_take_signed_in(tmp_path):
 
     try:
         job = send("/api/schedule/create", {"name": "m", "prompt": "p", "schedule": "every 1h", "signedIn": True})[1]["job"]
-        assert job["signedIn"] is True
+        assert has_signed_in(job)
         yes(sched, job["id"])
         off = send("/api/schedule/update", {"id": job["id"], "signedIn": False})[1]["job"]
-        assert off["signedIn"] is False and off["approved"] is False
+        assert not has_signed_in(off) and off["approved"] is False
         assert send("/api/schedule/update", {"id": job["id"], "signedIn": "x"})[0] == 400
     finally:
         server.shutdown()

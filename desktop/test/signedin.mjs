@@ -65,15 +65,15 @@ try {
 	const visible = (await inMain(() => global.__desktop.agentBrowser.run('eval', { tab: global.__desktop.agentBrowser.state().active, js: 'document.body.innerText' }))).result;
 	check('1b: that tab holds the cookie (the site said margin=yes)', /margin/.test(visible) && /yes/.test(visible));
 
-	const signed = (await post('/api/schedule/create', { name: 'Read my account', prompt: 'Read the cookie page and report.', schedule: 'every 1h', report: 'always', signedIn: true })).body.job;
+	const signed = (await post('/api/schedule/create', { name: 'Read my account', prompt: 'Read the cookie page and report.', schedule: 'every 1h', report: 'always', access: [{ connector: 'web' }, { connector: 'sandbox' }, { connector: 'signed_in_browser' }] })).body.job;
 	const plain = (await post('/api/schedule/create', { name: 'Read as a stranger', prompt: 'Read the cookie page and report.', schedule: 'every 1h', report: 'always' })).body.job;
-	check('2a: the store keeps signedIn on the job', signed.signedIn === true && plain.signedIn === false && signed.fingerprint !== plain.fingerprint);
+	check('2a: the store keeps signedIn on the job', signed.access.some((g) => g.connector === 'signed_in_browser') && !plain.access.some((g) => g.connector === 'signed_in_browser') && signed.fingerprint !== plain.fingerprint);
 	const approved = await inMain((_, id) => global.__desktop.scheduleJobs.run('approve', { id }), signed.id);
 	const dialog = await inMain(() => global.__dialog);
 	check('2b: the dialog says up top that it uses the signed-in browser', dialog.detail.split('\n')[0].startsWith('Uses your signed-in browser and a sandbox machine: it can act as you on sites you are logged in to'));
 	check('2c: the store accepted the signature over the app\'s own fingerprint (signedIn included)', approved.ok === true && approved.job.approved === true);
-	check('2d: turning it off voids the approval', (await post('/api/schedule/update', { id: signed.id, signedIn: false })).body.job.approved === false);
-	await post('/api/schedule/update', { id: signed.id, signedIn: true });
+	check('2d: turning it off voids the approval', (await post('/api/schedule/update', { id: signed.id, access: [{ connector: 'web' }, { connector: 'sandbox' }] })).body.job.approved === false);
+	await post('/api/schedule/update', { id: signed.id, access: [{ connector: 'web' }, { connector: 'sandbox' }, { connector: 'signed_in_browser' }] });
 	check('2e: and on again needs approving again', (await inMain((_, id) => global.__desktop.scheduleJobs.run('approve', { id }), signed.id)).job.approved === true);
 	await inMain((_, id) => global.__desktop.scheduleJobs.run('approve', { id }), plain.id);
 

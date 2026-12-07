@@ -12,12 +12,11 @@ import {
 import { describe, expect, it } from 'vitest';
 
 const job: EditJob = {
-	googleAccounts: ['a@x.com'],
+	access: [{ connector: 'web' }, { connector: 'notes', accounts: ['work'] }],
 	name: 'Morning inbox',
 	prompt: 'Read my mail.',
 	report: 'always',
-	schedule: '52 8 * * *',
-	signedIn: false
+	schedule: '52 8 * * *'
 };
 
 describe('picker to schedule', () => {
@@ -93,11 +92,11 @@ describe('changedFields', () => {
 		expect(changedFields(job, { ...draftOf(job), prompt: 'Read my mail twice.' })).toEqual({ prompt: 'Read my mail twice.' });
 		expect(changedFields(job, { ...draftOf(job), report: 'never' })).toEqual({ report: 'never' });
 		expect(changedFields(job, { ...draftOf(job), schedule: 'every 2h' })).toEqual({ schedule: 'every 2h' });
-		expect(changedFields(job, { ...draftOf(job), signedIn: true })).toEqual({ signedIn: true });
+		expect(changedFields(job, { ...draftOf(job), access: [...draftOf(job).access, { connector: 'sandbox' }] })).toEqual({ access: [{ connector: 'notes', accounts: ['work'] }, { connector: 'sandbox' }, { connector: 'web' }] });
 	});
 
 	it('treats whitespace and account order or case as no change', () => {
-		expect(changedFields(job, { ...draftOf(job), prompt: '  Read my mail.  ', googleAccounts: ['A@X.com'] })).toEqual({});
+		expect(changedFields(job, { ...draftOf(job), prompt: '  Read my mail.  ', access: [{ connector: 'notes', accounts: ['WORK'] }, { connector: 'web' }] })).toEqual({});
 	});
 
 	it('an emptied name falls back to the start of the prompt, as the store does', () => {
@@ -108,7 +107,7 @@ describe('changedFields', () => {
 
 describe('needsReapproval (mirrors the store fingerprint)', () => {
 	it('is yes for prompt, schedule, accounts, signed-in and name', () => {
-		for (const fields of [{ prompt: 'x' }, { schedule: 'every 1h' }, { googleAccounts: [] }, { signedIn: true }, { name: 'New name' }]) {
+		for (const fields of [{ prompt: 'x' }, { schedule: 'every 1h' }, { access: [] }, { name: 'New name' }]) {
 			expect(needsReapproval(job, fields)).toBe(true);
 		}
 	});

@@ -10,6 +10,8 @@
 	import InstructionsText from './InstructionsText.svelte';
 	import { approveJob, getJob } from '#lib/services/schedule.service.ts';
 	import { deny as denyJob } from './ScheduledJobActions.ts';
+	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
+	import { accessLines } from '#lib/utils/connectors.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { approveCardState, jobIdFromResult } from '#lib/utils/schedule-approve.ts';
 	import { jobDescription, scheduleText } from '#lib/utils/schedule-label.ts';
@@ -41,7 +43,12 @@
 		}
 	}
 
-	onMount(() => void load());
+	onMount(() => {
+		void load();
+		void connectorsStore.refresh();
+	});
+
+	const access = $derived(job ? accessLines(job.access, connectorsStore.list) : []);
 
 	const cardState = $derived(approveCardState(job, hasBridge));
 
@@ -94,8 +101,8 @@
 
 		<p class="text-body-sm text-muted-foreground" data-testid="approve-card-schedule">{scheduleText(job.schedule)}</p>
 
-		{#if job.googleAccounts?.length}
-			<p class="text-caption text-muted-foreground" data-testid="approve-card-accounts">Reads: {job.googleAccounts.join(', ')}</p>
+		{#if access.length}
+			<p class="text-caption text-muted-foreground" data-testid="approve-card-access">May use: {access.join('; ')}</p>
 		{/if}
 
 		{#if cardState === 'approved'}

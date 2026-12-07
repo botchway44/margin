@@ -1,0 +1,195 @@
+[
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h"
+  },
+  "fingerprint": "84ca5cf43472345427cc2cd277eaa5c78a1503264deaa6dc9dc73a565efe0f64"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "googleAccounts": []
+  },
+  "fingerprint": "84ca5cf43472345427cc2cd277eaa5c78a1503264deaa6dc9dc73a565efe0f64"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "googleAccounts": [
+    "a@x.com"
+   ]
+  },
+  "fingerprint": "af43af045cba20b74e19f7a8148cdbbc29b43faad48ef824c0dc1004fe7bb206"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "googleAccounts": [
+    "B@y.com",
+    "a@x.com"
+   ]
+  },
+  "fingerprint": "c01c302edcd19f5416865c0fcef00cb3b49126bc655cdc4ca52125727327d79b"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "googleAccounts": [
+    "a@x.com",
+    "b@y.com",
+    "c@z.org"
+   ]
+  },
+  "fingerprint": "dd86cd5dd9aef7e56a7fee3977a3ecfda85e8955a6b00a268cc8f77aeeb8ecc1"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": false
+  },
+  "fingerprint": "84ca5cf43472345427cc2cd277eaa5c78a1503264deaa6dc9dc73a565efe0f64"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": false,
+   "googleAccounts": []
+  },
+  "fingerprint": "84ca5cf43472345427cc2cd277eaa5c78a1503264deaa6dc9dc73a565efe0f64"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": false,
+   "googleAccounts": [
+    "a@x.com"
+   ]
+  },
+  "fingerprint": "af43af045cba20b74e19f7a8148cdbbc29b43faad48ef824c0dc1004fe7bb206"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": false,
+   "googleAccounts": [
+    "B@y.com",
+    "a@x.com"
+   ]
+  },
+  "fingerprint": "c01c302edcd19f5416865c0fcef00cb3b49126bc655cdc4ca52125727327d79b"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": false,
+   "googleAccounts": [
+    "a@x.com",
+    "b@y.com",
+    "c@z.org"
+   ]
+  },
+  "fingerprint": "dd86cd5dd9aef7e56a7fee3977a3ecfda85e8955a6b00a268cc8f77aeeb8ecc1"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": true
+  },
+  "fingerprint": "0fdabf92f76f0d8ec61c626f536d601cc080c9f6efcbefd994031c891917dbaa"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": true,
+   "googleAccounts": []
+  },
+  "fingerprint": "0fdabf92f76f0d8ec61c626f536d601cc080c9f6efcbefd994031c891917dbaa"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": true,
+   "googleAccounts": [
+    "a@x.com"
+   ]
+  },
+  "fingerprint": "cc8987119961e03ffc68026ee7212fffc467e9d767784edefc0e9178f20c8ffe"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": true,
+   "googleAccounts": [
+    "B@y.com",
+    "a@x.com"
+   ]
+  },
+  "fingerprint": "d548c521867b484a747ee6a777a549b228f6e43b47d3d2c7c05fe7f1e7495470"
+ },
+ {
+  "job": {
+   "name": "Mail check",
+   "prompt": "Open my inbox.",
+   "schedule": "every 1h",
+   "signedIn": true,
+   "googleAccounts": [
+    "a@x.com",
+    "b@y.com",
+    "c@z.org"
+   ]
+  },
+  "fingerprint": "26bba0bc0b93a54938084e3ff1f94a4134a63cc8f7a747d3f57d8f1ae9cfa94b"
+ },
+ {
+  "job": {
+   "name": "héllo ✓",
+   "prompt": "multi\nline",
+   "schedule": "0 9 * * 1-5",
+   "signedIn": true,
+   "googleAccounts": [
+    "x@y.com"
+   ]
+  },
+  "fingerprint": "62dc50e426c6cdc14adb16152877fc3a24b3e8d129963c307bd2d4bd966c3d0f"
+ },
+ {
+  "job": {
+   "name": "",
+   "prompt": "p",
+   "schedule": "in 30m",
+   "signedIn": true,
+   "googleAccounts": [
+    "x@y.com"
+   ]
+  },
+  "fingerprint": "0df167a13366df035eff0978256e980a00527c2427db56add293be1b739e4073"
+ }
+]

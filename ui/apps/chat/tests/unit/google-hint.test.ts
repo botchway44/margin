@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { googleHintText, scheduleGoogleGuard } from '#lib/utils/google-tool.ts';
+import { googleHintText } from '#lib/utils/google-tool.ts';
 import { withLearningNotes } from '#lib/services/chat.service.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
@@ -13,7 +13,7 @@ describe('googleHintText', () => {
 		for (const e of emails) expect(text).toContain(e);
 
 		expect(text).toContain('google_accounts');
-		expect(text).toContain('googleAccounts');
+		expect(text).toContain('"connector": "google"');
 		expect(text.split(/\s+/).length).toBeLessThan(90);
 	});
 	it('is empty with no account, and when Google tools are off', () => {
@@ -37,28 +37,5 @@ describe('the hint in a request', () => {
 	});
 	it('adds nothing without accounts', () => {
 		expect(withLearningNotes(chat, '', '').some((m) => String(m.content).includes('Connected Google'))).toBe(false);
-	});
-});
-
-describe('scheduleGoogleGuard', () => {
-	const mail = { name: 'Email check every 2 hours', prompt: 'Read my inbox and summarise', schedule: 'every 2h' };
-
-	it('blocks a mail-like job with no accounts when accounts are connected, naming them', () => {
-		const err = scheduleGoogleGuard('schedule_create', { ...mail, googleAccounts: [] }, emails);
-
-		expect(err).toContain('googleAccounts');
-		expect(err).toContain('a@gmail.com');
-		expect(err).toContain('b@work.org');
-		expect(scheduleGoogleGuard('schedule_create', mail, emails)).not.toBeNull();
-		expect(scheduleGoogleGuard('schedule_update', { id: 'j-1', googleAccounts: [], prompt: 'check gmail' }, emails)).not.toBeNull();
-	});
-	it('allows it when googleAccounts is set', () => {
-		expect(scheduleGoogleGuard('schedule_create', { ...mail, googleAccounts: ['a@gmail.com'] }, emails)).toBeNull();
-	});
-	it('allows other jobs, no connected accounts, and other tools', () => {
-		expect(scheduleGoogleGuard('schedule_create', { name: 'Headlines', prompt: 'read the news', schedule: 'every 1d' }, emails)).toBeNull();
-		expect(scheduleGoogleGuard('schedule_create', mail, [])).toBeNull();
-		expect(scheduleGoogleGuard('schedule_list', {}, emails)).toBeNull();
-		expect(scheduleGoogleGuard('schedule_update', { id: 'j-1', enabled: false }, emails)).toBeNull();
 	});
 });

@@ -83,8 +83,8 @@ try {
 	await page.getByTestId('edit-preset').selectOption('weekdays');
 	await page.getByTestId('edit-time').fill('07:30');
 	check('1g: weekdays at 07:30 reads in words', (await page.getByTestId('edit-schedule-preview').innerText()).includes('07:30 AM'));
-	await page.getByTestId('tab-reads').click();
-	check('1h: the Reads tab says what the signed-in browser allows', (await page.getByTestId('job-edit-dialog').innerText()).includes('signed-in browser'));
+	await page.getByTestId('tab-access').click();
+	check('1h: the Access tab says what the signed-in browser allows', (await page.getByTestId('job-edit-dialog').innerText()).includes('signed-in browser'));
 	await page.getByTestId('edit-save').click();
 	await page.getByTestId('job-edit-dialog').waitFor({ state: 'detached', timeout: 10000 });
 	const edited = await jobNow(job.id);
@@ -139,7 +139,7 @@ try {
 	const fits = async (testid) => page.getByTestId(testid).evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && r.width > 0; });
 	check('5b@390: no overflow with the dialog open', await noOverflow());
 	let ok = await fits('edit-name') && await fits('edit-prompt');
-	for (const [tabId, field] of [['tab-schedule', 'edit-preset'], ['tab-reads', 'edit-signed-in'], ['tab-updates', 'edit-report']]) {
+	for (const [tabId, field] of [['tab-schedule', 'edit-preset'], ['tab-access', 'access-tab'], ['tab-updates', 'edit-report']]) {
 		await page.getByTestId(tabId).click();
 		await page.getByTestId(field).scrollIntoViewIfNeeded();
 		ok = ok && (await fits(field));

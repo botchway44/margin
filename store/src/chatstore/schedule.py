@@ -6,8 +6,7 @@
 THE RULES, because nobody is watching a run:
   * A job the model creates (or whose prompt or schedule it changes) does NOT run until the person approves
     it on the Scheduled page. Approval is the one thing the model cannot do from a tool.
-  * An unattended run gets only the sandbox machine and the headless browser (agent_run.py). It never
-    touches this Mac's files or screen, and it cannot ask a question.
+  * An unattended run gets only what its job's `access` lists (connectors/: the public web, the sandbox machine, a notes file...). It never touches this Mac's files or screen, and it cannot ask a question.
   * A run has a step limit and a time limit. Three failures in a row pause the job. At most MAX_JOBS jobs,
     one run at a time, a job never overlaps itself.
   * The store must be running at the time. A run missed while the store was off or the Mac asleep is run
@@ -30,7 +29,7 @@ from pathlib import Path
 
 from . import traces
 from .approval import Approver
-from .google import MAX_ACCOUNTS_PER_JOB, GoogleError, normalize_email
+from .connectors import ConnectorError, Registry, default_registry
 from .tasks import TaskBook
 from .updates import Updates
 from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
@@ -66,25 +65,14 @@ class RunResult:
 Runner = Callable[[dict, Callable[[], bool]], RunResult]
 
 
-def google_accounts_of(job: dict) -> list[str]:
-    """The job's Google accounts: lowercased, de-duplicated, sorted (the form that is signed and shown)."""
-    raw = job.get("googleAccounts")
-    return sorted({a.strip().lower() for a in raw if isinstance(a, str) and a.strip()}) if isinstance(raw, list) else []
+DEFAULT_REGISTRY = default_registry()  # the connectors with no services wired: enough to check and sign a job
 
 
-def fingerprint(job: dict) -> str:
-    """What the person approves: the name, the prompt, the schedule and whether it uses their signed-in browser and which
-    Google accounts it may read. Change any of them and the approval is void. The signed-in and Google parts are added ONLY
-    when they are on / not empty, so every older job keeps its fingerprint."""
-    parts = [str(job.get(key, "")).encode() for key in ("name", "prompt", "schedule")]
-    if job.get("signedIn") is True:
-        parts.append(b"signedIn:1")
-    accounts = google_accounts_of(job)
-    if accounts:  # added ONLY when the list is not empty, so every older job keeps its fingerprint (desktop/schedule/controller.js does the same)
-        parts.append(("google:" + ",".join(accounts)).encode())
-    # each part is length-prefixed (4 bytes, big-endian), so no text can run into the next; all 256 bits are kept.
-    # The desktop app computes the same thing itself from what it shows (desktop/schedule/controller.js).
-    return hashlib.sha256(b"".join(len(p).to_bytes(4, "big") + p for p in parts)).hexdigest()
+def fingerprint(job: dict, registry: Registry | None = None) -> str:
+    """What the person approves: the name, the prompt, the schedule and what the job may access (its connectors).
+    Change any of them and the approval is void. A job with only what older jobs had keeps its old fingerprint byte for byte
+    (connectors/base.py: Registry.fingerprint)."""
+    return (registry or DEFAULT_REGISTRY).fingerprint(job)
 
 
 def _clip(text: object, limit: int) -> str:
@@ -98,7 +86,8 @@ def run_key(started: float) -> str:
 
 
 class JobBook:
-    def __init__(self, home: Path) -> None:
+    def __init__(self, home: Path, registry: Registry | None = None) -> None:
+        self.registry = registry or DEFAULT_REGISTRY
         self.home = home
         self.file = home / "jobs.json"
         self.runs_dir = home / "runs"
@@ -115,7 +104,7 @@ class JobBook:
             except OSError:
                 pass
             return []
-        return [j for j in data if isinstance(j, dict) and JOB_ID.match(str(j.get("id", "")))] if isinstance(data, list) else []
+        return [self.registry.migrate(j) for j in data if isinstance(j, dict) and JOB_ID.match(str(j.get("id", "")))] if isinstance(data, list) else []
 
     def _write(self, jobs: list[dict]) -> None:
         self.home.mkdir(parents=True, exist_ok=True)
@@ -140,7 +129,8 @@ class JobBook:
     def save(self, job: dict) -> None:
         with self._lock:
             jobs = [j for j in self._read() if j["id"] != job["id"]]
-            job["fingerprint"] = fingerprint(job)
+            job.update(self.registry.migrate(job))  # kept in the one form: `access` set, the old fields gone
+            job["fingerprint"] = fingerprint(job, self.registry)
             jobs.append(job)
             jobs.sort(key=lambda j: j.get("created", 0))
             self._write(jobs)
@@ -156,6 +146,8 @@ class JobBook:
         with self._lock:
             self.get(job_id)
             self._write([j for j in self._read() if j["id"] != job_id])
+            for connector in self.registry.all():
+                connector.forget(job_id, self.home)
             folder = self.runs_dir / job_id
             if folder.is_dir():
                 for f in folder.glob("*.json"):
@@ -212,7 +204,7 @@ class Scheduler:
 
     def _ok(self, job: dict) -> bool:
         """Approved for real: this exact text, with a signature from the desktop app's key. A flag in the file is not enough."""
-        return (job.get("approved") is True and job.get("approvedFingerprint") == fingerprint(job)
+        return (job.get("approved") is True and job.get("approvedFingerprint") == fingerprint(job, self.book.registry)
                 and self.approver.verify(job["id"], job["approvedFingerprint"], job.get("approvalSig")))
 
     @staticmethod
@@ -243,34 +235,24 @@ class Scheduler:
         label = name.strip() if isinstance(name, str) and name.strip() else " ".join(prompt.split())[:60]
         return label[:MAX_NAME], prompt
 
-    @staticmethod
-    def _signed_in(value: object) -> bool:
-        if value is None:
-            return False
-        if not isinstance(value, bool):
-            raise JobError("signedIn must be true or false")
-        return value
+    def _old_fields(self, fields: dict | None) -> dict:
+        keys = self.book.registry.legacy_keys()
+        return {k: v for k, v in (fields or {}).items() if k in keys and v is not None}
 
-    @staticmethod
-    def _google_accounts(value: object) -> list[str]:
-        if value is None:
-            return []
-        if not isinstance(value, list) or not all(isinstance(a, str) for a in value):
-            raise JobError("googleAccounts must be a list of email addresses")
+    def _access(self, access: object, legacy: dict | None, base: list[dict] | None = None) -> list[dict]:
+        """The grants a request means. `access` (a list) replaces the job's grants; the old fields (as older apps send them) are applied over them. With neither, `base` (the job's own) or the defaults stay."""
+        registry = self.book.registry
         try:
-            emails = sorted({normalize_email(a) for a in value})
-        except GoogleError as error:
-            raise JobError("googleAccounts must be a list of email addresses") from error
-        if len(emails) > MAX_ACCOUNTS_PER_JOB:
-            raise JobError(f"a job may use at most {MAX_ACCOUNTS_PER_JOB} Google accounts")
-        return emails
+            grants = registry.clean(access) if access is not None else (base if base is not None else registry.clean(registry.defaults()))
+            return registry.overlay(grants, self._old_fields(legacy), strict=True)
+        except ConnectorError as error:
+            raise JobError(str(error)) from error
 
-    def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None, signed_in: object = None,
-               google_accounts: object = None) -> dict:
+    def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None, access: object = None,
+               legacy: dict | None = None) -> dict:
         label, prompt = self._check_text(name, prompt)
-        accounts = self._google_accounts(google_accounts)
+        grants = self._access(access, legacy)
         mode = self._report_mode(report)
-        uses_login = self._signed_in(signed_in)
         if len(self.book.list()) >= MAX_JOBS:
             raise JobError(f"there are already {MAX_JOBS} jobs: delete one first")
         now = self.clock()
@@ -286,8 +268,7 @@ class Scheduler:
             "enabled": True,
             "approved": False,
             "report": mode,
-            "signedIn": uses_login,
-            "googleAccounts": accounts,
+            "access": grants,
             "task": task,
             "pausedByFailure": False,
             "created": now,
@@ -316,7 +297,7 @@ class Scheduler:
             job = self.book.get(job_id)
             if self.approver.public() is None:
                 raise JobError("approvals are not set up yet: open the desktop app once, it creates the approval key")
-            if seen != fingerprint(job):
+            if seen != fingerprint(job, self.book.registry):
                 raise JobError("this job changed since you looked at it: read it again before approving")
             if not self.approver.verify(job_id, str(seen), signature):
                 raise JobError("the approval is not signed by the desktop app: approve jobs in the desktop app")
@@ -326,18 +307,15 @@ class Scheduler:
             return self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
                                     pausedByFailure=False, nextRun=upcoming)
 
-    def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None, signed_in: object = None,
-               google_accounts: object = None) -> dict:
+    def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None, access: object = None,
+               legacy: dict | None = None) -> dict:
         job = self.book.get(job_id)
         changes: dict[str, object] = {}
-        if google_accounts is not None:
-            accounts = self._google_accounts(google_accounts)
-            if accounts != google_accounts_of(job):
-                changes["googleAccounts"] = accounts
-                changes["approved"] = False  # a different list of accounts is a different job: a new yes
-        if signed_in is not None and self._signed_in(signed_in) != (job.get("signedIn") is True):
-            changes["signedIn"] = self._signed_in(signed_in)
-            changes["approved"] = False  # turning the signed-in browser on or off is a different job: a new yes
+        if access is not None or self._old_fields(legacy):
+            grants = self._access(access, legacy, base=self.book.registry.grants_of(job))
+            if grants != self.book.registry.grants_of(job):
+                changes["access"] = grants
+                changes["approved"] = False  # different access is a different job: a new yes
         if name is not None or prompt is not None:
             label, text = self._check_text(name if name is not None else job["name"], prompt if prompt is not None else job["prompt"])
             changes["name"] = label
@@ -462,6 +440,12 @@ class Scheduler:
         self.book.update(job["id"], nextRun=None if once else next_run(spec, now), lastRun=now, lastStatus="missed",
                          enabled=job["enabled"] and not once)
 
+    def _context(self, job_id: str) -> dict:
+        """What a run may be told about the job's past (a connector decides whether to use it): where the job's files are, and the
+        last run that finished with a report."""
+        previous = next((r for r in self.book.runs(job_id, 10) if r.get("status") == "ok" and str(r.get("answer", "")).strip()), None)
+        return {"home": str(self.book.home), "previous": {"answer": previous["answer"], "started": previous.get("started")} if previous else None}
+
     def _execute(self, job_id: str, trigger: str, flag: threading.Event) -> None:
         try:
             with self._one_at_a_time:  # one run at a time: there is one model
@@ -477,7 +461,7 @@ class Scheduler:
                     return
                 started = self.clock()
                 try:
-                    result = self.runner(job, flag.is_set)
+                    result = self.runner({**job, "context": self._context(job_id)}, flag.is_set)
                 except Exception as error:  # noqa: BLE001  a crash in a run is a failed run, never a dead scheduler
                     result = RunResult("error", error=f"{type(error).__name__}: {error}")
                 finished = self.clock()
