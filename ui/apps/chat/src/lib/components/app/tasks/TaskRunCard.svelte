@@ -8,13 +8,14 @@
 	import { runTaskStore } from '#lib/stores/run-task.svelte.ts';
 	import { onDestroy } from 'svelte';
 
-	const ref = $derived(conversationsStore.activeConversation?.scheduledRun);
+	const conversation = $derived(conversationsStore.activeConversation);
+	const ref = $derived(conversation?.scheduledRun ? { job: conversation.scheduledRun.job, run: conversation.scheduledRun.run } : conversation?.taskId ? { taskId: conversation.taskId } : undefined);
 	const task = $derived(runTaskStore.task);
 	let all = $state(false);
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	$effect(() => {
-		const current = ref ? { job: ref.job, run: ref.run } : undefined;
+		const current = ref;
 
 		clearInterval(timer);
 		all = false;

@@ -54,7 +54,9 @@ const task = (id, title, extra) => ({ id, title, details: '', status: 'input', n
 fs.writeFileSync(path.join(tmp, 'schedule', 'tasks.json'), JSON.stringify([
 	task('t-00000001', 'Email check blocked: Gmail tools unavailable', { fromJob: job.id, fromRun: RUN }),
 	task('t-00000002', 'Only knows its job', { fromJob: job.id, fromRun: null, created: now - 490 }),
-	task('t-00000003', 'Old task with no run', { created: now - 480, note: 'Which address should I use for the invoice?' })
+	task('t-00000003', 'Old task with no run', { created: now - 480, note: 'Which address should I use for the invoice?' }),
+	task('t-00000004', 'A review with no run', { status: 'review', created: now - 475, note: 'Check the totals on page 2.' }),
+	task('t-00000005', 'Run that is gone', { fromJob: job.id, fromRun: '123', created: now - 470 })
 ]));
 const tasks = async () => (await (await fetch(STORE + '/api/tasks')).json()).tasks;
 
@@ -77,7 +79,7 @@ try {
 		await size(width, 900);
 		await goHome();
 		if (process.env.DEBUG_PAGE) console.log('DBG', await page.getByTestId('input-row').count(), await page.locator('textarea').count(), await page.getByRole('button', { name: /send answer|answer\.\.\./i }).count(), await page.locator('[aria-expanded="true"]').evaluateAll((e) => e.map((x) => x.outerHTML.slice(0, 120))));
-		check(`1@${width}: three input rows, and Home has no textarea, no "Send answer", no "Answer..." button, no expanded row`, (await page.getByTestId('input-row').count()) === 3 && (await page.locator('textarea').count()) === 0 && (await page.getByRole('button', { name: /send answer|answer\.\.\./i }).count()) === 0 && (await page.locator('[data-testid=row-open][aria-expanded]').count()) === 0);
+		check(`1@${width}: four input rows, and Home has no textarea, no "Send answer", no "Answer..." button, no expanded row`, (await page.getByTestId('input-row').count()) === 4 && (await page.locator('textarea').count()) === 0 && (await page.getByRole('button', { name: /send answer|answer\.\.\./i }).count()) === 0 && (await page.locator('[data-testid=row-open][aria-expanded]').count()) === 0);
 		check(`1b@${width}: each row is one button, at least 44px tall, and its text is on one line (truncated)`, await page.getByTestId('input-row').evaluateAll((els) => els.every((e) => { const b = e.querySelector('[data-testid=row-open]'); return b && b.getBoundingClientRect().height >= 44 && b.tagName === 'BUTTON'; })));
 		check(`1c@${width}: no horizontal overflow`, await noOverflow());
 		await page.getByTestId('input-row').first().locator('[data-testid=row-open]').click();
@@ -109,23 +111,42 @@ try {
 	check('2b: the card went away', await wait(async () => (await page.getByTestId('task-card').count()) === 0));
 	await goHome().catch(() => {});
 	await page.waitForTimeout(500);
-	check('2c: the answered task is gone from "For you to review" (two left)', (await page.getByTestId('input-row').count()) === 2);
+	check('2c: the answered task is gone from "For you to review" (three left)', (await page.getByTestId('input-row').count()) === 3);
 
 	// only the job: the job's latest run
 	await page.getByTestId('input-row').first().locator('[data-testid=row-open]').click();
 	await page.waitForURL(/#\/chat\//, { timeout: 20000 });
 	check('3: a task that only knows its job opened the job\'s latest run chat', await wait(async () => (await page.locator('body').innerText()).includes('Gmail tools are unavailable in this run.')));
 
-	// neither: its own page
+	// an input task with no run opens as its OWN chat: the question, free questions, and the answer by replying
 	await goHome();
 	await page.getByTestId('input-row').nth(1).locator('[data-testid=row-open]').click();
-	await page.waitForURL(/#\/tasks\/t-00000003/, { timeout: 20000 });
+	await page.waitForURL(/#\/chat\/task-t-00000003/, { timeout: 20000 });
+	await page.getByTestId('task-card').waitFor({ timeout: 15000 });
+	check('4: an input task with no run opened its own chat: the question is the first message and the card is there', await wait(async () => (await page.locator('body').innerText()).includes('Which address should I use for the invoice?')));
+	check('4a: that chat is not in the sidebar Recents', !(await page.locator('aside').innerText()).includes('Old task with no run'));
+	for (const width of [1440, 390]) { await size(width, 900); check(`4b@${width}: the task chat has no horizontal overflow`, await noOverflow()); }
+	await size(1440, 900);
+	const box3 = page.getByRole('textbox');
+	await box3.click();
+	await box3.fill('billing@example.com');
+	await box3.press('Enter');
+	check('4c: replying in the task chat answers the task in the store', Boolean(await wait(async () => { const t = (await tasks()).find((x) => x.id === 't-00000003'); return t && t.status === 'todo' && t.log.some((l) => l.text === 'billing@example.com'); })));
+
+	// a review with no run: its own page, which has the buttons
+	await goHome();
+	await page.getByTestId('review-row').first().locator('[data-testid=row-open]').click();
+	await page.waitForURL(/#\/tasks\/t-00000004/, { timeout: 20000 });
 	await page.getByTestId('task-page').waitFor({ timeout: 10000 });
-	check('4: an old task with no run opened /tasks/<id> with the full text and the answer box', (await page.getByTestId('task-note').innerText()).includes('Which address should I use for the invoice?') && (await page.getByTestId('task-answer').count()) === 1);
-	for (const width of [1440, 390]) { await size(width, 900); check(`4b@${width}: the task page has no horizontal overflow`, await noOverflow()); }
-	await page.getByTestId('task-answer').fill('billing@example.com');
-	await page.getByTestId('task-send-answer').click();
-	check('4c: Send answer on the task page answers it in the store', Boolean(await wait(async () => { const t = (await tasks()).find((x) => x.id === 't-00000003'); return t && t.status === 'todo' && t.log.some((l) => l.text === 'billing@example.com'); })));
+	check('4d: a review task with no run opened /tasks/<id> with the full text', (await page.getByTestId('task-note').innerText()).includes('Check the totals on page 2.'));
+	for (const width of [1440, 390]) { await size(width, 900); check(`4e@${width}: the task page has no horizontal overflow`, await noOverflow()); }
+
+	// the run chat cannot be opened: a visible reason and a link to the job, not a silent bounce
+	await size(1440, 900);
+	await goHome();
+	await page.getByTestId('input-row').nth(1).locator('[data-testid=row-open]').click();
+	await page.waitForURL(/#\/tasks\/t-00000005/, { timeout: 20000 });
+	check('4f: when the run cannot be opened the task page shows why, with a link to the job page', (await page.getByTestId('task-open-error').innerText()).includes('Could not open the chat') && (await page.getByTestId('task-job-link').getAttribute('href')).includes(`/scheduled/${job.id}`));
 
 	// Mark as done from the card
 	await size(1440, 900);

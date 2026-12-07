@@ -24,6 +24,8 @@
 	let sendingBack = $state(false);
 	let busy = $state(false);
 	let note = $state('');
+	/** why the chat of this task could not be opened (set by openTask), shown on top with a way on */
+	const openError = typeof location === 'undefined' ? '' : (new URLSearchParams(location.hash.split('?')[1] ?? '').get('error') ?? '');
 
 	const STATUS: Record<TaskRow['status'], string> = { doing: 'Working on it', done: 'Done', input: 'Needs your input', review: 'Ready for your review', todo: 'To do' };
 
@@ -64,6 +66,13 @@
 
 <div class="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8" data-testid="task-page">
 	<button class="flex min-h-11 w-fit items-center gap-1.5 text-body-sm text-muted-foreground hover:text-foreground md:min-h-0" onclick={home} type="button"><ArrowLeftIcon size={14} /> Home</button>
+
+	{#if openError}
+		<p class="rounded-lg border border-border bg-muted p-3 text-body-sm" data-testid="task-open-error">
+			Could not open the chat: {openError}.
+			{#if task?.fromJob}<a class="underline underline-offset-2" data-testid="task-job-link" href={`${resolve(ROUTES.SCHEDULED)}/${task.fromJob}`}>Open the job's page</a>{/if}
+		</p>
+	{/if}
 
 	{#if !loaded}
 		<div class="flex flex-col gap-3" data-testid="task-loading">

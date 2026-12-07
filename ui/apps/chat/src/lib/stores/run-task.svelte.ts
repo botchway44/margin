@@ -12,8 +12,10 @@ class RunTaskStore {
 	error = $state('');
 	private key = '';
 
-	async refresh(ref: { job: string; run: string } | undefined): Promise<void> {
-		this.key = ref ? `${ref.job}/${ref.run}` : '';
+	async refresh(ref: { job: string; run: string } | { taskId: string } | undefined): Promise<void> {
+		const key = !ref ? '' : 'taskId' in ref ? ref.taskId : `${ref.job}/${ref.run}`;
+
+		this.key = key;
 
 		if (!ref) {
 			this.task = null;
@@ -24,7 +26,7 @@ class RunTaskStore {
 		try {
 			const found = (await listTasks()).filter((t) => taskBelongsToRun(t, ref)).sort((a, b) => b.updated - a.updated)[0] ?? null;
 
-			if (this.key === `${ref.job}/${ref.run}`) this.task = found;
+			if (this.key === key) this.task = found;
 		} catch {
 			// the card keeps what it had
 		}

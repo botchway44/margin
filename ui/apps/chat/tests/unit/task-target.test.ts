@@ -26,15 +26,29 @@ describe('where a task row opens', () => {
 	});
 });
 
+describe('a task that needs input and has no run', () => {
+	it('opens as its own chat; any other runless task opens its page', () => {
+		expect(resolveTaskTarget({ id: 't-1', status: 'input' }, null)).toEqual({ id: 't-1', kind: 'chat' });
+		expect(resolveTaskTarget({ fromJob: 'j-1', id: 't-1', status: 'input' }, [])).toEqual({ id: 't-1', kind: 'chat' });
+		expect(resolveTaskTarget({ id: 't-1', status: 'review' }, null)).toEqual({ id: 't-1', kind: 'page' });
+		expect(resolveTaskTarget({ fromJob: 'j-1', fromRun: 'r-9', id: 't-1', status: 'input' }, null)).toEqual({ job: 'j-1', kind: 'run', run: 'r-9' });
+	});
+
+	it("its card shows in the task's own chat only", () => {
+		expect(taskBelongsToRun({ id: 't-1', status: 'input' }, { taskId: 't-1' })).toBe(true);
+		expect(taskBelongsToRun({ id: 't-2', status: 'input' }, { taskId: 't-1' })).toBe(false);
+	});
+});
+
 describe('which run chat shows a task card', () => {
 	const ref = { job: 'j-1', run: 'r-9' };
 
 	it('only a task waiting on the person, from this job and run', () => {
-		expect(taskBelongsToRun({ fromJob: 'j-1', fromRun: 'r-9', status: 'input' }, ref)).toBe(true);
-		expect(taskBelongsToRun({ fromJob: 'j-1', fromRun: 'r-9', status: 'review' }, ref)).toBe(true);
-		expect(taskBelongsToRun({ fromJob: 'j-1', fromRun: 'r-9', status: 'todo' }, ref)).toBe(false);
-		expect(taskBelongsToRun({ fromJob: 'j-1', fromRun: 'r-1', status: 'input' }, ref)).toBe(false);
-		expect(taskBelongsToRun({ fromJob: 'j-2', fromRun: 'r-9', status: 'input' }, ref)).toBe(false);
-		expect(taskBelongsToRun({ fromJob: null, fromRun: null, status: 'input' }, ref)).toBe(false);
+		expect(taskBelongsToRun({ id: 't-1', fromJob: 'j-1', fromRun: 'r-9', status: 'input' }, ref)).toBe(true);
+		expect(taskBelongsToRun({ id: 't-1', fromJob: 'j-1', fromRun: 'r-9', status: 'review' }, ref)).toBe(true);
+		expect(taskBelongsToRun({ id: 't-1', fromJob: 'j-1', fromRun: 'r-9', status: 'todo' }, ref)).toBe(false);
+		expect(taskBelongsToRun({ id: 't-1', fromJob: 'j-1', fromRun: 'r-1', status: 'input' }, ref)).toBe(false);
+		expect(taskBelongsToRun({ id: 't-1', fromJob: 'j-2', fromRun: 'r-9', status: 'input' }, ref)).toBe(false);
+		expect(taskBelongsToRun({ id: 't-1', fromJob: null, fromRun: null, status: 'input' }, ref)).toBe(false);
 	});
 });

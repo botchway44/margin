@@ -36,6 +36,8 @@ export interface DatabaseConversation {
 	pinnedFacts?: string[];
 	/** Set on the chat a scheduled run was saved as: it shows the Runs rail and stays out of Recents. */
 	scheduledRun?: ScheduledRunRef;
+	/** Set on the chat a task was opened as (store taskchat.py): it shows that task's card above the composer. */
+	taskId?: string;
 }
 
 /** Which run of which scheduled job a conversation holds (written by the chat store). */

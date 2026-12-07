@@ -9,6 +9,7 @@
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue (runchat.py; idempotent, 404 for an unknown job or run)
+    POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
@@ -62,6 +63,7 @@ from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
 from .schedule import JobError, Scheduler
 from .runchat import NotFound, open_run
+from .taskchat import open_task_chat
 from .approval import ApprovalError
 from .tasks import TaskError
 from .approval import ApprovalError
@@ -599,6 +601,8 @@ def make_server(
                 if action == "create":
                     return self._send(200, {"task": tasks.create(body.get("title"), body.get("details", ""), who, body.get("source"))})
                 task_id = str(body["id"])
+                if action == "chat":
+                    return self._send(200, open_task_chat(store, tasks, task_id))
                 if action == "update":
                     before = tasks.get(task_id)["status"]
                     task = tasks.update(task_id, who, body.get("title"), body.get("details"), body.get("status"), body.get("note"), body.get("comment"))

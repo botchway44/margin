@@ -7,22 +7,27 @@ import { runKey } from './schedule-runs.ts';
 import type { RunRow } from './schedule-tool.ts';
 import type { TaskRow } from './task-tool.ts';
 
-export type TaskTarget = { kind: 'run'; job: string; run: string } | { kind: 'page'; id: string };
+export type TaskTarget = { kind: 'run'; job: string; run: string } | { kind: 'chat'; id: string } | { kind: 'page'; id: string };
 
 /** `runs` are the job's kept runs, only needed (and only asked for) when the task knows its job but not its run. */
-export function resolveTaskTarget(task: Pick<TaskRow, 'id' | 'fromJob' | 'fromRun'>, runs: RunRow[] | null): TaskTarget {
-	if (!task.fromJob) return { id: task.id, kind: 'page' };
+export function resolveTaskTarget(task: Pick<TaskRow, 'id' | 'fromJob' | 'fromRun'> & { status?: TaskRow['status'] }, runs: RunRow[] | null): TaskTarget {
+	// a task that needs the person's input and has no run opens as its own chat: free questions and the answer both go there
+	const own: TaskTarget = task.status === 'input' ? { id: task.id, kind: 'chat' } : { id: task.id, kind: 'page' };
+
+	if (!task.fromJob) return own;
 
 	if (task.fromRun) return { job: task.fromJob, kind: 'run', run: task.fromRun };
 
 	const latest = [...(runs ?? [])].sort((a, b) => b.started - a.started)[0];
 
-	return latest ? { job: task.fromJob, kind: 'run', run: runKey(latest) } : { id: task.id, kind: 'page' };
+	return latest ? { job: task.fromJob, kind: 'run', run: runKey(latest) } : own;
 }
 
 /** Whether a task (waiting on the person) belongs to the run chat that is open: that chat shows its card. */
-export function taskBelongsToRun(task: Pick<TaskRow, 'fromJob' | 'fromRun' | 'status'>, ref: { job: string; run: string }): boolean {
+export function taskBelongsToRun(task: Pick<TaskRow, 'id' | 'fromJob' | 'fromRun' | 'status'>, ref: { job: string; run: string } | { taskId: string }): boolean {
 	if (task.status !== 'input' && task.status !== 'review') return false;
+
+	if ('taskId' in ref) return task.id === ref.taskId;
 
 	return task.fromJob === ref.job && (!task.fromRun || task.fromRun === ref.run);
 }
