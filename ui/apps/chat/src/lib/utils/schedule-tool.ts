@@ -137,7 +137,7 @@ export function formatJob(job: JobRow): string {
 	return [
 		`${job.id} "${job.name}": ${jobState(job)}`,
 		`  schedule: ${job.schedule}   next run: ${job.approved && job.enabled ? when(job.nextRun) : '-'}`,
-		`  last run: ${job.lastRun ? `${when(job.lastRun)}, ${job.lastStatus}` : 'never'}   total runs: ${job.runs}${job.signedIn ? '   uses the signed-in browser' : ''}${job.googleAccounts?.length ? `   may read mail and calendar of: ${job.googleAccounts.join(', ')}` : ''}`
+		`  last run: ${job.lastRun ? `${when(job.lastRun)}, ${job.lastStatus}` : 'never'}   total runs: ${job.runs}${job.signedIn ? '   uses the signed-in browser' : ''}${job.googleAccounts?.length ? `   may read (read-only) mail, calendar, files, contacts, tasks of: ${job.googleAccounts.join(', ')}` : ''}`
 	].join('\n');
 }
 
@@ -198,7 +198,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 				report: { description: '"always" (a message after every run, the default), "when_noticed" (only when the run calls notify_me or fails: use this for watch jobs), or "never" (only problems)', type: JsonSchemaType.STRING },
 				schedule: { description: 'The schedule text (see above)', type: JsonSchemaType.STRING },
 				signedIn: { description: "true to use the person's signed-in browser (sites they logged in to in the app's browser); only when the job needs an account. It only works while the app is open. The run never types a password: if a login is needed it asks the person. Default false.", type: JsonSchemaType.BOOLEAN },
-				googleAccounts: { description: "Emails of the person's connected Google accounts this job may read (Gmail and Calendar, read-only), at most 5, from google_accounts. The run can use ONLY these. Use it for jobs about their mail or calendar; it works with the app closed. Default none. The person must approve the job, and sees these accounts when they do.", items: { type: JsonSchemaType.STRING }, type: 'array' },
+				googleAccounts: { description: "Emails of the person's connected Google accounts this job may read (Gmail, Calendar, Drive, Contacts and Tasks, read-only), at most 5, from google_accounts. The run can use ONLY these. Use it for jobs about their mail, calendar, files, contacts or tasks; it works with the app closed. Default none. The person must approve the job, and sees these accounts when they do.", items: { type: JsonSchemaType.STRING }, type: 'array' },
 				task: { description: 'Optional: the id of a task (from task_add) this run does. It then runs ONCE ("in ..." or "at ..."), the task shows as scheduled on Home, and the run\'s report comes back as the task\'s review note.', type: JsonSchemaType.STRING }
 			},
 			['prompt', 'schedule']

@@ -778,7 +778,7 @@ const APP_TOOL_PARTS: [RegExp, string][] = [
 	[/^task_/, 'Tasks'],
 	[/^schedule_/, 'Scheduled jobs'],
 	[/^notebook_/, 'Notebook'],
-	[/^(google_|gmail_|calendar_)/, 'Google (read-only)'],
+	[/^(google_|gmail_|calendar_|drive_|contacts_|tasks_)/, 'Google (read-only)'],
 	[/^sandbox/, 'Sandbox machine'],
 	[/^web_/, 'Web search and pages'],
 	[/^browser_/, 'Web browser'],

@@ -212,7 +212,7 @@ def emit_event(kind: str, conv_id: str | None, data: object, stamp: float) -> No
         pass
 
 
-_PRIVATE_TOOLS = {"google_accounts", "gmail_search", "gmail_read", "calendar_list"}
+_PRIVATE_TOOLS = {"google_accounts", "gmail_search", "gmail_read", "calendar_list", "drive_search", "drive_read", "contacts_search", "tasks_list"}
 
 
 def emit_job_run(job: Mapping[str, object], record: Mapping[str, object]) -> None:

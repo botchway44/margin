@@ -12,7 +12,10 @@ const http = require('node:http');
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const SCOPES = {
 	gmail: 'https://www.googleapis.com/auth/gmail.readonly',
-	calendar: 'https://www.googleapis.com/auth/calendar.readonly'
+	calendar: 'https://www.googleapis.com/auth/calendar.readonly',
+	drive: 'https://www.googleapis.com/auth/drive.readonly',
+	contacts: 'https://www.googleapis.com/auth/contacts.readonly',
+	tasks: 'https://www.googleapis.com/auth/tasks.readonly'
 };
 const TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -30,7 +33,7 @@ const makeState = () => base64url(crypto.randomBytes(24));
 function scopeList(names) {
 	const wanted = [...new Set(names)].filter((name) => Object.hasOwn(SCOPES, name));
 
-	if (wanted.length === 0) throw new Error('Tick at least one permission (Gmail or Calendar) before connecting.');
+	if (wanted.length === 0) throw new Error('Tick at least one permission (Gmail, Calendar, Drive, Contacts or Tasks) before connecting.');
 
 	return ['openid', 'email', ...wanted.map((name) => SCOPES[name])];
 }

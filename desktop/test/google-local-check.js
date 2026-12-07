@@ -15,7 +15,7 @@ const controller = createGoogleController({
 	}
 });
 
-controller.run('connect', { scopes: ['gmail', 'calendar'] }).then((result) => {
+controller.run('connect', { scopes: ['gmail', 'calendar', 'drive', 'contacts', 'tasks'] }).then((result) => {
 	console.log(JSON.stringify(result));
 	process.exit(result.ok ? 0 : 1);
 });
