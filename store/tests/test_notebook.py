@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from chatstore.db import Store
-from chatstore.notebook import Notebook, NotebookError
+from chatstore.notebook import PRIVATE_PREF, Notebook, NotebookError
+from chatstore.prefs import Prefs
 from chatstore.server import make_server
 
 
@@ -71,5 +72,126 @@ def test_over_http(tmp_path: Path) -> None:
         assert "capital" in json.load(urllib.request.urlopen(base + "/api/notebook?conv=c-1&what=index"))["index"]
         assert "Accra" in json.load(urllib.request.urlopen(base + "/api/notebook?conv=c-1&what=page&page=1"))["page"]
         assert json.load(urllib.request.urlopen(base + "/api/notebook?conv=c-1&what=search&q=report"))["found"][0]["page"] == 2
+    finally:
+        server.shutdown()
+
+
+def _turns(*pairs: tuple[str, str]) -> list[dict]:
+    out = []
+    for i, (ask, answer) in enumerate(pairs):
+        out.append({"id": f"u{i}", "role": "user", "content": ask, "timestamp": 1_700_000_000_000 + i * 2000})
+        out.append({"id": f"a{i}", "role": "assistant", "content": answer, "timestamp": 1_700_000_001_000 + i * 2000})
+    return out
+
+
+def test_ranked_search_orders_by_relevance_and_handles_plurals(tmp_path: Path) -> None:
+    nb = Notebook(tmp_path)
+    nb.sync("c-1", _turns(
+        ("tell me about apples and oranges and pears", "Fruit is healthy."),
+        ("the garden has many apples", "Apples grow on trees. Apples are red."),
+        ("what about the zebrafish tank", "It holds zebrafish and an apple."),
+        ("weather today", "Sunny."),
+    ))
+    found = nb.search("c-1", "apples")
+    assert found[0]["page"] == 2 and [f["page"] for f in found] == [2, 1, 3]  # plural and singular both match, most apples first
+    assert all("score" in f and f["score"] > 0 for f in found)
+    assert nb.search("c-1", "apple")[0]["page"] == 2
+    # a rare word beats a common one
+    assert nb.search("c-1", "apples zebrafish")[0]["page"] == 3
+    # the person's own words weigh more than the same word in an answer
+    nb.sync("c-2", _turns(("hello", "The mango is ripe."), ("the mango plan", "ok")))
+    assert nb.search("c-2", "mango")[0]["page"] == 2
+    # a snippet is centred on the match, not the page start
+    nb.sync("c-3", [{"id": "u", "role": "user", "content": "filler " * 80 + "the launch code is MANGO-17 today " + "tail " * 60}])
+    assert "MANGO-17" in nb.search("c-3", "launch code")[0]["snippet"]
+    assert len(nb.search("c-1", "apples", limit=2)) == 2
+
+
+def test_search_falls_back_to_every_word_as_typed(tmp_path: Path) -> None:
+    nb = Notebook(tmp_path)
+    nb.sync("c-1", msgs())
+    assert [f["page"] for f in nb.search("c-1", "ums.tx")] == [2]  # a part of a file name: ranking has no word, the fallback has
+    assert nb.search("c-1", "nowhere") == []
+
+
+def test_summaries_sit_beside_pages_and_show_in_the_index(tmp_path: Path) -> None:
+    nb = Notebook(tmp_path)
+    nb.sync("c-1", _turns(("one", "a"), ("two", "b"), ("three", "c"), ("four", "d")))
+    seen: list[str] = []
+
+    def fake(text: str) -> str:
+        seen.append(text)
+        return "word " * 100
+
+    assert nb.summarize_pending("c-1", fake, 2) == {"summarized": 2, "pending": 1, "failed": False}  # pages 1,2; 3 pending; 4 is the latest
+    assert (tmp_path / "c-1" / "pages" / "0001.summary.txt").read_text().split() == ["word"] * 60
+    assert "# Page 1" in nb.page("c-1", 1) and "word word" not in nb.page("c-1", 1)
+    index = nb.index("c-1").splitlines()
+    assert index[4].startswith("→ word") and not index[7].startswith("→") and len(seen) == 2
+    assert nb.summarize_pending("c-1", fake, 3) == {"summarized": 1, "pending": 0, "failed": False}
+    assert nb.summarize_pending("c-1", fake, 3)["summarized"] == 0
+    nb.sync("c-1", _turns(*[("x", "y")] * 4)[:0])  # no-op sync keeps summaries
+
+
+def test_summarizer_input_is_capped_and_one_failure_stops_the_run(tmp_path: Path) -> None:
+    nb = Notebook(tmp_path)
+    nb.sync("c-1", [{"id": "u1", "role": "user", "content": "z" * 15_000}, {"id": "u2", "role": "user", "content": "b"}, {"id": "u3", "role": "user", "content": "c"}])
+    lengths: list[int] = []
+
+    def boom(text: str) -> str:
+        lengths.append(len(text))
+        raise RuntimeError("model down")
+
+    assert nb.summarize_pending("c-1", boom, 3) == {"summarized": 0, "pending": 2, "failed": True}
+    assert lengths == [6000]  # capped, and it did not go on to page 2
+    assert not list((tmp_path / "c-1" / "pages").glob("*.summary.txt"))
+    assert nb.summarize_pending("c-1", lambda t: "  ", 3)["failed"] is True  # an empty summary is a failure too
+
+
+def test_resume_is_built_from_the_log_without_a_model(tmp_path: Path) -> None:
+    nb = Notebook(tmp_path)
+    assert "empty" in nb.resume("c-1")
+    nb.sync("c-1", _turns(*[(f"request number {i} " + "long " * 100, f"answer {i}") for i in range(10)]) + msgs()[3:])
+    text = nb.resume("c-1", [{"status": "todo", "title": "Write the report", "note": ""}, {"status": "done", "title": "old"}, {"status": "input", "title": "Which year?", "note": "need it"}])
+    assert len(text) <= 3000
+    assert text.count("- (page") == 3 and "request number 9" in text and "(page 7) request number 6" not in text
+    assert "sandbox_run x1" in text and "Two files" in text
+    assert "[todo] Write the report" in text and "[input] Which year?" in text and "[done]" not in text and "- [todo] old" not in text
+    assert text.count("\n11 |") + text.count("\n4 |") >= 1 and "notebook_read" in text
+    assert len([l for l in text.splitlines() if l[:2].strip().isdigit() and " | " in l]) == 8
+    assert len(nb.resume("c-1", [{"status": "todo", "title": "t" * 100}] * 50)) <= 3000
+
+
+def test_private_chats_keep_the_order_but_not_the_words(tmp_path: Path) -> None:
+    prefs = Prefs(tmp_path / "prefs.json")
+    nb = Notebook(tmp_path / "nb", prefs)
+    prefs.set(PRIVATE_PREF, json.dumps(["c-secret"]))
+    nb.sync("c-secret", msgs())
+    nb.sync("c-open", msgs())
+    log = (tmp_path / "nb" / "c-secret" / "log.jsonl").read_text()
+    assert "Accra" not in log and "nums.txt" not in log and log.count("\n") == 6
+    assert "Accra" not in nb.page("c-secret", 1) and "(kept private)" in nb.index("c-secret")
+    assert nb.search("c-secret", "Accra") == [] and "Accra" in nb.page("c-open", 1)
+    prefs.set(PRIVATE_PREF, "[]")  # switched off: later messages are written
+    nb.sync("c-secret", [{"id": "n1", "role": "user", "content": "now public words"}])
+    assert "now public words" in nb.page("c-secret", 3)
+
+
+def test_resume_and_summarize_over_http(tmp_path: Path) -> None:
+    busy = {"v": False}
+    server = make_server(Store(str(tmp_path / "c.db")), 0, notebook=Notebook(tmp_path / "nb"), notebook_summarizer=lambda t: "short summary", model_idle=lambda: not busy["v"])
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+
+    def post(path: str, body: dict) -> dict:
+        return json.load(urllib.request.urlopen(urllib.request.Request(base + path, json.dumps(body).encode(), {"content-type": "application/json"})))
+
+    try:
+        post("/api/notebook/sync", {"conv": "c-1", "messages": _turns(("a", "1"), ("b", "2"), ("c", "3"), ("d", "4"), ("e", "5"))})
+        assert "Where we were" in json.load(urllib.request.urlopen(base + "/api/notebook?conv=c-1&what=resume"))["resume"]
+        assert post("/api/notebook/summarize", {"conv": "c-1"}) == {"summarized": 3, "pending": 1, "failed": False}
+        busy["v"] = True
+        assert post("/api/notebook/summarize", {"conv": "c-1"})["summarized"] == 0
+        assert "short summary" in json.load(urllib.request.urlopen(base + "/api/notebook?conv=c-1&what=index"))["index"]
     finally:
         server.shutdown()

@@ -7,7 +7,7 @@
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
-    GET  /api/notebook?conv=&what=index|page|search | POST /api/notebook/sync {conv, messages}   the chat's notebook (notebook.py)
+    GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
                           the read-only Gmail/Calendar tools (google.py). exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Callable
 import time
 import os
 import shutil
@@ -38,7 +39,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .model_activity import ModelActivity
-from .notebook import Notebook, NotebookError
+from .notebook import SUMMARY_WORDS, Notebook, NotebookError, slots_idle
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
@@ -86,6 +87,8 @@ def make_server(
     activity: ModelActivity | None = None,
     bridge: SignedInBrowser | None = None,
     google: GoogleAccounts | None = None,
+    notebook_summarizer: Callable[[str], str] | None = None,
+    model_idle: Callable[[], bool] | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -302,6 +305,8 @@ def make_server(
                 return self._schedule_post(parts[2])
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts == ["api", "notebook", "summarize"]:
+                return self._notebook_summarize()
             if parts == ["api", "prefs"] or parts == ["api", "prefs", "import"]:
                 return self._prefs_post(len(parts) == 3)
             if len(parts) == 3 and parts[:2] == ["api", "updates"]:
@@ -426,8 +431,39 @@ def make_server(
                     return self._send(200, {"page": notebook.page(conv, q.get("page", [""])[0])})
                 if what == "search":
                     return self._send(200, {"found": notebook.search(conv, q.get("q", [""])[0])})
-                return self._send(400, {"error": "what is index, page or search"})
+                if what == "resume":
+                    open_tasks = scheduler.tasks.list() if scheduler is not None and scheduler.tasks is not None else []
+                    return self._send(200, {"resume": notebook.resume(conv, open_tasks)})
+                return self._send(400, {"error": "what is index, page, search or resume"})
             except NotebookError as error:
+                return self._send(400, {"error": str(error)})
+
+        def _notebook_summarize(self) -> None:
+            """Up to 3 pages get a summary from the small model, only while the chat model is idle."""
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if notebook is None:
+                return self._send(404, {"error": "the notebook is not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                conv = body.get("conv")
+                notebook.index(conv)  # checks the id
+                if model_idle is None or not model_idle():
+                    return self._send(200, {"summarized": 0, "pending": None, "failed": False, "skipped": "the chat model is busy or not reachable"})
+                if notebook_summarizer is not None:
+                    write = notebook_summarizer
+                elif summary_server is None and summary_url is None:
+                    return self._send(200, {"summarized": 0, "pending": None, "failed": False, "skipped": "no summary model is set up"})
+                else:
+                    def write(text: str) -> str:
+                        messages = [{"role": "user", "content": text}]
+                        prompt = f"Summarize this notebook page in at most {SUMMARY_WORDS} words: what was asked, what was decided or found, any names, numbers or codes. Plain text only."
+                        if summary_server is not None:
+                            with summary_server.use() as url:
+                                return summarize(url, messages, prompt, max_tokens=300, timeout=120).text
+                        return summarize(summary_url, messages, prompt, max_tokens=300, timeout=120).text
+                return self._send(200, notebook.summarize_pending(conv, write, 3))
+            except (NotebookError, ValueError, AttributeError) as error:
                 return self._send(400, {"error": str(error)})
 
         def _notebook_sync(self) -> None:
@@ -891,6 +927,7 @@ def main() -> None:
         scheduler.start()
     activity = ModelActivity(args.agent_url)
     activity.start()
+    prefs_book = Prefs(Path(args.prefs_file))
     server = make_server(
         Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
         Path(args.workspace_file),
@@ -903,11 +940,13 @@ def main() -> None:
         Path(args.chats_dir),
         headless,
         scheduler,
-        Prefs(Path(args.prefs_file)),
-        Notebook(Path(args.notebook_dir)),
+        prefs_book,
+        Notebook(Path(args.notebook_dir), prefs_book),
         activity,
         bridge,
         google,
+        None,
+        lambda: slots_idle(args.agent_url),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below
