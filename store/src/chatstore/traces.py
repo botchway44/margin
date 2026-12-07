@@ -2,7 +2,7 @@
 
 The desktop app starts Phoenix on 127.0.0.1:6026 (Home > Systems > Traces). While it answers there, every app
 event (runlog.py) and every scheduled job run (with a child span per tool step) is sent as an OpenTelemetry
-span, OTLP over HTTP with a JSON body, to /v1/traces, into the project "llama-ui-lab".
+span, OTLP over HTTP (a protobuf body: Phoenix answers 415 to JSON, so it is encoded by hand below), to /v1/traces, into the project "llama-ui-lab".
 
 Never in the way: spans are put on a small queue and a background thread sends them; a full queue drops the
 newest span; nothing here raises into the caller. If Phoenix does not answer, it is checked again at most every
@@ -14,11 +14,13 @@ from __future__ import annotations
 import json
 import queue
 import secrets
+import struct
 import threading
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 PROJECT = "llama-ui-lab"
 QUEUE_SIZE = 500
@@ -27,50 +29,100 @@ RECHECK_SECONDS = 10.0
 SPAN_KIND_INTERNAL = 1
 
 
-def _value(v: object) -> dict[str, object]:
-    if isinstance(v, bool):
-        return {"boolValue": v}
-    if isinstance(v, int):
-        return {"intValue": str(v)}
-    if isinstance(v, float):
-        return {"doubleValue": v}
-    if isinstance(v, str):
-        return {"stringValue": v}
-    return {"stringValue": json.dumps(v, ensure_ascii=False, default=str)[:2000]}
+@dataclass
+class Span:
+    name: str
+    start: float
+    end: float
+    attributes: Mapping[str, object]
+    trace_id: str
+    span_id: str
+    parent_id: str | None = None
+    ok: bool = True
+    error: str = ""
 
 
 def _num(value: object, default: float) -> float:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else default
 
 
-def _attrs(values: Mapping[str, object]) -> list[dict[str, object]]:
-    return [{"key": k, "value": _value(v)} for k, v in values.items() if v is not None]
-
-
 def make_span(name: str, start: float, end: float, attributes: Mapping[str, object], trace_id: str | None = None,
-              parent_id: str | None = None, ok: bool = True, error: str = "") -> dict[str, object]:
-    span: dict[str, object] = {
-        "traceId": trace_id or secrets.token_hex(16), "spanId": secrets.token_hex(8), "name": name, "kind": SPAN_KIND_INTERNAL,
-        "startTimeUnixNano": str(int(start * 1e9)), "endTimeUnixNano": str(int(max(end, start) * 1e9)),
-        "attributes": _attrs(attributes), "status": {"code": 1 if ok else 2, "message": "" if ok else error[:300]},
-    }
-    if parent_id:
-        span["parentSpanId"] = parent_id
-    return span
+              parent_id: str | None = None, ok: bool = True, error: str = "") -> Span:
+    return Span(name, start, end, dict(attributes), trace_id or secrets.token_hex(16), secrets.token_hex(8), parent_id, ok, "" if ok else error[:300])
 
 
-def payload(spans: list[dict[str, object]]) -> dict[str, object]:
-    return {"resourceSpans": [{
-        "resource": {"attributes": _attrs({"service.name": "llama-ui-lab", "openinference.project.name": PROJECT})},
-        "scopeSpans": [{"scope": {"name": "chatstore"}, "spans": spans}],
-    }]}
+RESOURCE = {"service.name": "llama-ui-lab", "openinference.project.name": PROJECT}
+
+
+# -- OTLP protobuf, by hand (only the few messages used here) ---------------------------------------------
+def _varint(n: int) -> bytes:
+    out = bytearray()
+    n &= (1 << 64) - 1
+    while n > 0x7F:
+        out.append((n & 0x7F) | 0x80)
+        n >>= 7
+    out.append(n)
+    return bytes(out)
+
+
+def _field(number: int, wire: int, body: bytes) -> bytes:
+    return _varint(number << 3 | wire) + body
+
+
+def _bytes(number: int, data: bytes) -> bytes:
+    return _field(number, 2, _varint(len(data)) + data) if data else b""
+
+
+def _str(number: int, text: str) -> bytes:
+    return _bytes(number, text.encode("utf-8"))
+
+
+def _int(number: int, n: int) -> bytes:
+    return _field(number, 0, _varint(n)) if n else b""
+
+
+def _fixed64(number: int, n: int) -> bytes:
+    return _field(number, 1, n.to_bytes(8, "little"))
+
+
+def _any_value(v: object) -> bytes:
+    if isinstance(v, bool):
+        return _field(2, 0, _varint(1 if v else 0))
+    if isinstance(v, int):
+        return _field(3, 0, _varint(v))
+    if isinstance(v, float):
+        return _field(4, 1, struct.pack("<d", v))
+    return _field(1, 2, _varint(len(str(v).encode())) + str(v).encode())
+
+
+def _key_values(number: int, values: Mapping[str, object]) -> bytes:
+    out = b""
+    for k, v in values.items():
+        if v is None:
+            continue
+        if not isinstance(v, (bool, int, float, str)):
+            v = json.dumps(v, ensure_ascii=False, default=str)[:2000]
+        out += _bytes(number, _str(1, k) + _bytes(2, _any_value(v)))
+    return out
+
+
+def encode(spans: list[Span], resource: Mapping[str, object]) -> bytes:
+    """An ExportTraceServiceRequest: one resource, one scope, these spans."""
+    body = b""
+    for sp in spans:
+        status = _str(2, sp.error) + _int(3, 1 if sp.ok else 2)
+        body += _bytes(2, _bytes(1, bytes.fromhex(sp.trace_id)) + _bytes(2, bytes.fromhex(sp.span_id)) + _bytes(4, bytes.fromhex(sp.parent_id or ""))
+                       + _str(5, sp.name) + _int(6, 1) + _fixed64(7, int(sp.start * 1e9)) + _fixed64(8, int(max(sp.end, sp.start) * 1e9))
+                       + _key_values(9, sp.attributes) + _bytes(15, status))
+    scope = _bytes(1, _str(1, "chatstore"))
+    return _bytes(1, _bytes(1, _key_values(1, resource)) + _bytes(2, scope + body))
 
 
 class Exporter:
     def __init__(self, url: str, queue_size: int = QUEUE_SIZE, timeout: float = 3.0) -> None:
         self.endpoint = url.rstrip("/") + "/v1/traces"
         self.timeout = timeout
-        self.queue: queue.Queue[dict[str, object]] = queue.Queue(maxsize=queue_size)
+        self.queue: queue.Queue[Span] = queue.Queue(maxsize=queue_size)
         self.sent = 0
         self.dropped = 0
         self._down_until = 0.0
@@ -79,7 +131,7 @@ class Exporter:
         self._thread = threading.Thread(target=self._loop, name="traces", daemon=True)
         self._thread.start()
 
-    def add(self, span: dict[str, object]) -> None:
+    def add(self, span: Span) -> None:
         """Queue a span. Returns at once: a full queue, or Phoenix being down, drops it."""
         if self._closed:
             self.dropped += 1
@@ -90,9 +142,9 @@ class Exporter:
         except queue.Full:
             self.dropped += 1
 
-    def _post(self, spans: list[dict[str, object]]) -> bool:
-        request = urllib.request.Request(self.endpoint, data=json.dumps(payload(spans)).encode(), method="POST",
-                                         headers={"content-type": "application/json"})
+    def _post(self, spans: list[Span]) -> bool:
+        request = urllib.request.Request(self.endpoint, data=encode(spans, RESOURCE), method="POST",
+                                         headers={"content-type": "application/x-protobuf"})
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 return 200 <= response.status < 300
@@ -107,7 +159,7 @@ class Exporter:
 
     def flush(self) -> None:
         while True:
-            spans: list[dict[str, object]] = []
+            spans: list[Span] = []
             while len(spans) < BATCH:
                 try:
                     spans.append(self.queue.get_nowait())
@@ -177,7 +229,7 @@ def emit_job_run(job: Mapping[str, object], record: Mapping[str, object]) -> Non
         exporter.add(root)
         steps = record.get("steps")
         if isinstance(steps, list) and steps:
-            parent = str(root["spanId"])
+            parent = root.span_id
             slot = (end - start) / len(steps)
             for i, step in enumerate(steps):
                 if not isinstance(step, dict):

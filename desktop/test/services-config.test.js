@@ -32,6 +32,7 @@ test('Phoenix runs from the one image, published on 127.0.0.1:6026 only, with it
 	assert.equal(args[args.indexOf('-p') + 1], '127.0.0.1:6026:6006'); // never 0.0.0.0, never 6006 / 6016
 	assert.equal(args[args.indexOf('-v') + 1], '/data/phoenix:/phoenix-data');
 	assert.ok(args.includes('PHOENIX_WORKING_DIR=/phoenix-data'));
+	assert.ok(args.includes('PHOENIX_ENABLE_AUTH=false'));
 	assert.equal(args[args.indexOf('--name') + 1], 'llama-phoenix');
 	assert.equal(args.at(-1), 'arizephoenix/phoenix:latest');
 	assert.equal(args.filter((a) => a === '-p').length, 1);

@@ -19,10 +19,10 @@ const path = require('node:path');
 const PHOENIX = { container: 'llama-phoenix', image: 'arizephoenix/phoenix:latest', port: 6026, inner: 6006 };
 PHOENIX.url = `http://127.0.0.1:${PHOENIX.port}`;
 
-/** The docker run arguments for Phoenix: 127.0.0.1-only publish, data kept in `dataDir` (PHOENIX_WORKING_DIR). */
+/** The docker run arguments for Phoenix: 127.0.0.1-only publish, data kept in `dataDir` (PHOENIX_WORKING_DIR). Auth is off: it is reachable only from this Mac, and with it on every span is refused (401). */
 function phoenixRunArgs(dataDir) {
 	return ['run', '-d', '--name', PHOENIX.container, '--restart', 'no', '-p', `127.0.0.1:${PHOENIX.port}:${PHOENIX.inner}`,
-		'-v', `${dataDir}:/phoenix-data`, '-e', 'PHOENIX_WORKING_DIR=/phoenix-data', PHOENIX.image];
+		'-v', `${dataDir}:/phoenix-data`, '-e', 'PHOENIX_WORKING_DIR=/phoenix-data', '-e', 'PHOENIX_ENABLE_AUTH=false', PHOENIX.image];
 }
 
 function findDocker(exists = fs.existsSync) {
