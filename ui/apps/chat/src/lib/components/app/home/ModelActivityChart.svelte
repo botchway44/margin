@@ -28,7 +28,7 @@
 		{ label: '24h', secs: 86400 }
 	];
 
-	let span = $state(60);
+	let span = $state(untrack(() => (big ? 600 : 60)));
 	let points = $state<Point[]>([]);
 	let reachable = $state(true);
 	let timer: ReturnType<typeof setInterval> | undefined;
@@ -61,9 +61,9 @@
 </script>
 
 <div class="flex flex-col gap-2" data-testid="model-activity">
-	<div class="flex flex-wrap items-center justify-between gap-2 text-caption text-muted-foreground">
+	<div class="flex flex-wrap items-center justify-between gap-2 text-muted-foreground {big ? 'text-body' : 'text-caption'}">
 		<span class="flex items-center gap-1.5">
-			<span class="relative flex size-2">
+			<span class="relative flex {big ? 'size-2.5' : 'size-2'}">
 				{#if busy}<span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60"></span>{/if}
 
 				<span class="relative inline-flex size-2 rounded-full {reachable ? (busy ? 'bg-primary' : 'bg-muted-foreground/50') : 'bg-destructive'}"></span>
@@ -83,8 +83,8 @@
 			formatValue={(v) => `${v.toFixed(1)} tok/s`}
 			onWindowChange={(secs) => { span = secs; void load(); }}
 			series={[
-				{ color: '#3b6fd8', data: wrote, id: 'wrote', label: 'Writing', value: latest?.wrote ?? 0 },
-				{ color: '#9ca3af', data: read, id: 'read', label: 'Reading the chat', value: latest?.read ?? 0 }
+				{ color: '#3b6fd8', data: wrote, id: 'Writing', value: latest?.wrote ?? 0 },
+				{ color: '#9ca3af', data: read, id: 'Reading the chat', value: latest?.read ?? 0 }
 			]}
 			value={latest?.wrote ?? 0}
 			window={span}

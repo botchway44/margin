@@ -37,9 +37,9 @@
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
 	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
+	import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
 	import RowsIcon from 'phosphor-svelte/lib/RowsIcon';
-	import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
 	import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon';
 	import SquaresFourIcon from 'phosphor-svelte/lib/SquaresFourIcon';
 	import WarningIcon from 'phosphor-svelte/lib/WarningIcon';
@@ -508,7 +508,7 @@
 
 			{#snippet partButtons(name: PartName, actions: string[])}
 				{#each actions as a (a)}
-					{@const label = { 'open-docker': 'Open Docker', open: 'Open', reset: 'Reset', restart: 'Restart', start: 'Start', stop: 'Stop' }[a] ?? a}
+					{@const label = { open: 'Open', 'open-docker': 'Open Docker', reset: 'Reset', restart: 'Restart', start: 'Start', stop: 'Stop' }[a] ?? a}
 					<Button
 						disabled={working !== null}
 						onclick={() => control(a === 'open-docker' ? 'docker' : name, a as PartAction, `${label} ${name === 'store' ? 'the chat store' : name === 'model' ? 'the chat model' : name === 'traces' ? 'Phoenix' : 'the sandbox'}`)}
@@ -538,7 +538,7 @@
 					{#snippet actions()}{@render partButtons('sandbox', systems?.sandbox.actions ?? [])}{/snippet}
 				</HomeRow>
 
-				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} subtitle="See what the app and your jobs did" status={!systems ? { text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped' }} testid="traces-row" title="Traces (Phoenix)">
+				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} status={!systems ? { text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped' }} subtitle="See what the app and your jobs did" testid="traces-row" title="Traces (Phoenix)">
 					{#snippet actions()}{@render partButtons('traces', systems?.traces.actions ?? [])}{/snippet}
 				</HomeRow>
 

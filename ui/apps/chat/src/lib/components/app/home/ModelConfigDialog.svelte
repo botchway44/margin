@@ -70,14 +70,14 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="gap-0 p-0 sm:max-w-lg" data-testid="model-config">
+	<Dialog.Content class="gap-0 p-0 md:w-[calc(100vw-4rem)]! md:max-w-3xl!" data-testid="model-config">
 		<Dialog.Header class="border-b border-border/40 p-5">
 			<Dialog.Title class="text-title">Chat model</Dialog.Title>
 
 			<Dialog.Description class="text-body-sm text-muted-foreground">Applies when the model starts.</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="max-h-[60vh] space-y-6 overflow-y-auto p-5">
+		<div class="grid max-h-[70vh] grid-cols-1 gap-x-12 gap-y-6 overflow-y-auto p-6 md:grid-cols-2">
 			{#each SECTIONS as section (section.title)}
 				<section class="space-y-3">
 					<h3 class="text-caption font-medium tracking-wide text-muted-foreground uppercase">{section.title}</h3>

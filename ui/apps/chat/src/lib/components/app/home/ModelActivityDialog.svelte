@@ -18,14 +18,14 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="gap-0 p-0 sm:max-w-3xl" data-testid="model-activity-dialog">
+	<Dialog.Content class="gap-0 p-0 md:w-[calc(100vw-4rem)]! md:max-w-5xl!" data-testid="model-activity-dialog">
 		<Dialog.Header class="border-b border-border/40 p-5">
 			<Dialog.Title class="text-title">Model activity</Dialog.Title>
 
 			<Dialog.Description class="text-body-sm text-muted-foreground">Writing and reading speed, recorded all day.</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="p-5">
+		<div class="p-6">
 			{#if open}<ModelActivityChart big />{/if}
 		</div>
 	</Dialog.Content>

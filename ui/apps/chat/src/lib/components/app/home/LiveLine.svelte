@@ -18,7 +18,7 @@
 		emptyText?: string;
 		paused?: boolean;
 		/** more than one line: each with its own colour and label */
-		series?: { id: string; label: string; color: string; data: ActivityPoint[]; value: number }[];
+		series?: { id: string; label?: string; color: string; data: ActivityPoint[]; value: number }[];
 		/** time-range buttons drawn by the chart; `window` is the selected one */
 		windows?: { label: string; secs: number }[];
 		onWindowChange?: (secs: number) => void;
@@ -41,7 +41,7 @@
 	$effect(() => {
 		root?.render(
 			createElement(Liveline, {
-				badge: true,
+				badge: !series, // with several lines the legend names them; end labels would sit on top of each other
 				badgeVariant: 'minimal',
 				color,
 				data: $state.snapshot(data),
