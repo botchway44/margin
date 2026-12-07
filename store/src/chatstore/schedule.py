@@ -30,6 +30,7 @@ from pathlib import Path
 
 from . import traces
 from .approval import Approver
+from .google import MAX_ACCOUNTS_PER_JOB, GoogleError, normalize_email
 from .tasks import TaskBook
 from .updates import Updates
 from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
@@ -65,12 +66,22 @@ class RunResult:
 Runner = Callable[[dict, Callable[[], bool]], RunResult]
 
 
+def google_accounts_of(job: dict) -> list[str]:
+    """The job's Google accounts: lowercased, de-duplicated, sorted (the form that is signed and shown)."""
+    raw = job.get("googleAccounts")
+    return sorted({a.strip().lower() for a in raw if isinstance(a, str) and a.strip()}) if isinstance(raw, list) else []
+
+
 def fingerprint(job: dict) -> str:
-    """What the person approves: the name, the prompt, the schedule and whether it uses their signed-in browser. Change any
-    of them and the approval is void. The signed-in part is added ONLY when it is on, so every older job keeps its fingerprint."""
+    """What the person approves: the name, the prompt, the schedule and whether it uses their signed-in browser and which
+    Google accounts it may read. Change any of them and the approval is void. The signed-in and Google parts are added ONLY
+    when they are on / not empty, so every older job keeps its fingerprint."""
     parts = [str(job.get(key, "")).encode() for key in ("name", "prompt", "schedule")]
     if job.get("signedIn") is True:
         parts.append(b"signedIn:1")
+    accounts = google_accounts_of(job)
+    if accounts:  # added ONLY when the list is not empty, so every older job keeps its fingerprint (desktop/schedule/controller.js does the same)
+        parts.append(("google:" + ",".join(accounts)).encode())
     # each part is length-prefixed (4 bytes, big-endian), so no text can run into the next; all 256 bits are kept.
     # The desktop app computes the same thing itself from what it shows (desktop/schedule/controller.js).
     return hashlib.sha256(b"".join(len(p).to_bytes(4, "big") + p for p in parts)).hexdigest()
@@ -235,8 +246,24 @@ class Scheduler:
             raise JobError("signedIn must be true or false")
         return value
 
-    def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None, signed_in: object = None) -> dict:
+    @staticmethod
+    def _google_accounts(value: object) -> list[str]:
+        if value is None:
+            return []
+        if not isinstance(value, list) or not all(isinstance(a, str) for a in value):
+            raise JobError("googleAccounts must be a list of email addresses")
+        try:
+            emails = sorted({normalize_email(a) for a in value})
+        except GoogleError as error:
+            raise JobError("googleAccounts must be a list of email addresses") from error
+        if len(emails) > MAX_ACCOUNTS_PER_JOB:
+            raise JobError(f"a job may use at most {MAX_ACCOUNTS_PER_JOB} Google accounts")
+        return emails
+
+    def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None, signed_in: object = None,
+               google_accounts: object = None) -> dict:
         label, prompt = self._check_text(name, prompt)
+        accounts = self._google_accounts(google_accounts)
         mode = self._report_mode(report)
         uses_login = self._signed_in(signed_in)
         if len(self.book.list()) >= MAX_JOBS:
@@ -255,6 +282,7 @@ class Scheduler:
             "approved": False,
             "report": mode,
             "signedIn": uses_login,
+            "googleAccounts": accounts,
             "task": task,
             "pausedByFailure": False,
             "created": now,
@@ -293,9 +321,15 @@ class Scheduler:
             return self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
                                     pausedByFailure=False, nextRun=upcoming)
 
-    def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None, signed_in: object = None) -> dict:
+    def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None, signed_in: object = None,
+               google_accounts: object = None) -> dict:
         job = self.book.get(job_id)
         changes: dict[str, object] = {}
+        if google_accounts is not None:
+            accounts = self._google_accounts(google_accounts)
+            if accounts != google_accounts_of(job):
+                changes["googleAccounts"] = accounts
+                changes["approved"] = False  # a different list of accounts is a different job: a new yes
         if signed_in is not None and self._signed_in(signed_in) != (job.get("signedIn") is True):
             changes["signedIn"] = self._signed_in(signed_in)
             changes["approved"] = False  # turning the signed-in browser on or off is a different job: a new yes

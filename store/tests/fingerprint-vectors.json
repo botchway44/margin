@@ -1,5 +1,9 @@
 [
  {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h"}, "fingerprint": "669f32fc45d4c8a97e327c5421020aeddf830ea591470cb71dd706ca77d08b7d"},
  {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h", "signedIn": false}, "fingerprint": "669f32fc45d4c8a97e327c5421020aeddf830ea591470cb71dd706ca77d08b7d"},
- {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h", "signedIn": true}, "fingerprint": "485bd7e5ffc3924396902b7eaf7e94a06ee387c33ec94ee63b64d3785ffb382e"}
+ {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h", "signedIn": true}, "fingerprint": "485bd7e5ffc3924396902b7eaf7e94a06ee387c33ec94ee63b64d3785ffb382e"},
+ {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h", "googleAccounts": ["a@x.com"]}, "fingerprint": "9268ebcb776dea5e2d28aba67e91f505c294046ccf6eeeebe6a77cd2107ecee1"},
+ {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h", "googleAccounts": ["B@y.com", "a@x.com"]}, "fingerprint": "3a792ecd6608cd48eddaeb9452346824351993046f2ebd53b9904f38ab12676b"},
+ {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h", "signedIn": true, "googleAccounts": ["a@x.com", "b@y.com"]}, "fingerprint": "64325bfcc56ad455810b1e2fffbd7d1007444450c8eda7614a348be7670d8b38"},
+ {"job": {"name": "Mail check", "prompt": "Open my inbox and tell me about new mail from the bank.", "schedule": "every 1h", "googleAccounts": []}, "fingerprint": "669f32fc45d4c8a97e327c5421020aeddf830ea591470cb71dd706ca77d08b7d"}
 ]

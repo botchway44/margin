@@ -9,6 +9,8 @@
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
     GET  /api/notebook?conv=&what=index|page|search | POST /api/notebook/sync {conv, messages}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
+    GET  /api/google/accounts | POST /api/google/connect|disconnect|tool   the connected Google accounts (email, scopes, needsReconnect: never a token) and
+                          the read-only Gmail/Calendar tools (google.py). connect needs the desktop app's pairing token (x-bridge-token)
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
@@ -47,6 +49,8 @@ from . import runlog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
+from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
+from .keychain import KeychainError
 from .schedule import JobError, Scheduler
 from .approval import ApprovalError
 from .tasks import TaskError
@@ -81,6 +85,7 @@ def make_server(
     notebook: Notebook | None = None,
     activity: ModelActivity | None = None,
     bridge: SignedInBrowser | None = None,
+    google: GoogleAccounts | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -232,6 +237,20 @@ def make_server(
                 if scheduler is None or scheduler.tasks is None:
                     return self._send(404, {"error": "tasks are not enabled"})
                 return self._send(200, {"tasks": scheduler.tasks.list()})
+            if parts == ["api", "google", "client"]:
+                if google is None:
+                    return self._send(404, {"error": "Google accounts are not enabled"})
+                token = self.headers.get("x-bridge-token")
+                try:
+                    if token is not None and bridge is not None:
+                        bridge.check(token)  # the desktop app's pairing token: it may also read the whole client id
+                except BridgeError as error:
+                    return self._send(403, {"error": str(error)})
+                return self._send(200, google.client_info(full=token is not None))
+            if parts == ["api", "google", "accounts"]:
+                if google is None:
+                    return self._send(404, {"error": "Google accounts are not enabled"})
+                return self._send(200, {"accounts": google.accounts()})
             if parts == ["api", "bridge", "next"]:
                 return self._bridge_next(parse_qs(url.query))
             if parts == ["api", "schedule", "approver"]:
@@ -273,6 +292,10 @@ def make_server(
                 return self._sandbox(parts[2])
             if parts == ["api", "browser", "run"]:
                 return self._headless()
+            if len(parts) == 3 and parts[:2] == ["api", "google"] and parts[2] in ("connect", "disconnect", "tool", "client"):
+                return self._google_post(parts[2])
+            if parts == ["api", "google", "client", "remove"]:
+                return self._google_post("client-remove")
             if parts == ["api", "bridge", "hello"] or parts == ["api", "bridge", "result"]:
                 return self._bridge_post(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "schedule"]:
@@ -507,7 +530,7 @@ def make_server(
                 if action == "create":
                     task_id = body.get("task")
                     if task_id is None:
-                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), signed_in=body.get("signedIn"))})
+                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), signed_in=body.get("signedIn"), google_accounts=body.get("googleAccounts"))})
                     # a task scheduled to be done later: one run (its report comes back as the task's review note)
                     if scheduler.tasks is None:
                         raise JobError("tasks are not enabled")
@@ -523,7 +546,7 @@ def make_server(
                     return self._send(200, {"public": scheduler.approver.register(body.get("public"), body.get("signature"))})
                 job_id = str(body["id"])
                 if action == "update":
-                    return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"), body.get("signedIn"))})
+                    return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"), body.get("signedIn"), body.get("googleAccounts"))})
                 if action == "approve":
                     return self._send(200, {"job": scheduler.approve(job_id, body.get("fingerprint"), body.get("signature"))})
                 if action == "run":
@@ -550,6 +573,42 @@ def make_server(
                 return self._send(403, {"error": str(error)})
             except ValueError as error:
                 return self._send(400, {"error": f"bad request: {error}"})
+
+        def _google_post(self, action: str) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if google is None:
+                return self._send(404, {"error": "Google accounts are not enabled"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+                if action == "client":  # the body IS the file Google gave; its checks are in google.set_client
+                    if length > MAX_CLIENT_FILE:
+                        return self._send(400, {"error": "That file is too big to be a Google client file (over 20 KB)."})
+                    return self._send(200, google.set_client(self.rfile.read(length).decode("utf-8", "replace")))
+                if action == "client-remove":
+                    return self._send(200, {"removed": google.remove_client()})
+                body = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("a JSON object is needed")
+                if action == "connect":  # a refresh token: only the desktop app (which holds the pairing token) may hand one over
+                    if bridge is None:
+                        return self._send(404, {"error": "the desktop pairing is not enabled"})
+                    bridge.check(self.headers.get("x-bridge-token"))
+                    done = google.connect(body.get("email"), body.get("refresh_token"), body.get("scopes"), body.get("client_id"))
+                    return self._send(200, {"account": done})
+                if action == "disconnect":
+                    return self._send(200, {"disconnected": google.disconnect(body.get("email"))})
+                args = body.get("args")
+                text = google.run_tool(str(body.get("tool", "")), args if isinstance(args, dict) else {})
+                return self._send(200, {"text": text})
+            except BridgeError as error:
+                return self._send(403, {"error": str(error)})
+            except GoogleError as error:
+                return self._send(400, {"error": str(error), "reconnect": error.reconnect})
+            except (ValueError, TypeError, AttributeError, KeyError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+            except KeychainError as error:
+                return self._send(500, {"error": str(error)})
 
         def _bridge_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -819,6 +878,7 @@ def main() -> None:
     traces.configure(args.traces_url)
     scheduler = None
     bridge = SignedInBrowser()
+    google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
     if not args.no_schedule:
         from .agent_run import AgentRunner
         from .schedule import JobBook
@@ -828,7 +888,7 @@ def main() -> None:
         home = Path(args.schedule_dir)
         from .tasks import TaskBook
 
-        scheduler = Scheduler(JobBook(home), AgentRunner(args.agent_url, sandbox, headless, signed_in=bridge), Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"))
+        scheduler = Scheduler(JobBook(home), AgentRunner(args.agent_url, sandbox, headless, signed_in=bridge, google=google), Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"))
         scheduler.start()
     activity = ModelActivity(args.agent_url)
     activity.start()
@@ -848,6 +908,7 @@ def main() -> None:
         Notebook(Path(args.notebook_dir)),
         activity,
         bridge,
+        google,
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below

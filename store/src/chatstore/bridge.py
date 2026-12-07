@@ -51,6 +51,10 @@ class SignedInBrowser:
         while not stale.empty():  # requests meant for the previous app instance: answer them as failed
             self._finish(stale.get_nowait()["id"], {"ok": False, "error": NOT_OPEN})
 
+    def check(self, token: object) -> None:
+        """Raises BridgeError unless `token` is the one the desktop app paired with (other routes that only the app may use, e.g. Google connect)."""
+        self._check(token)
+
     def _check(self, token: object) -> None:
         with self._lock:
             known = self._token
