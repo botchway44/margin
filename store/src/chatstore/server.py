@@ -6,6 +6,7 @@
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
+    GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
     GET  /api/notebook?conv=&what=index|page|search | POST /api/notebook/sync {conv, messages}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
@@ -34,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .model_activity import ModelActivity
 from .notebook import Notebook, NotebookError
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
@@ -76,6 +78,7 @@ def make_server(
     scheduler: Scheduler | None = None,
     prefs: Prefs | None = None,
     notebook: Notebook | None = None,
+    activity: ModelActivity | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -168,6 +171,14 @@ def make_server(
                 return self._episode_notes(url.query)
             if parts == ["api", "episodes", "consolidate"]:
                 return self._merge_status(url.query)
+            if parts == ["api", "model", "activity"]:  # the chat model's speed and context use over time (model_activity.py)
+                if activity is None:
+                    return self._send(404, {"error": "not recorded"})
+                query = parse_qs(url.query)
+                try:
+                    return self._send(200, activity.series(float(query.get("window", ["120"])[0]), int(query.get("points", ["240"])[0])))
+                except ValueError:
+                    return self._send(400, {"error": "window and points are numbers"})
             if parts == ["api", "notebook"]:
                 return self._notebook_get(url.query)
             if parts == ["api", "prefs"]:
@@ -781,6 +792,8 @@ def main() -> None:
 
         scheduler = Scheduler(JobBook(home), AgentRunner(args.agent_url, sandbox, headless), Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"))
         scheduler.start()
+    activity = ModelActivity(args.agent_url)
+    activity.start()
     server = make_server(
         Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
         Path(args.workspace_file),
@@ -795,6 +808,7 @@ def main() -> None:
         scheduler,
         Prefs(Path(args.prefs_file)),
         Notebook(Path(args.notebook_dir)),
+        activity,
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below

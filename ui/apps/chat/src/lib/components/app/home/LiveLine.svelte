@@ -17,9 +17,14 @@
 		formatValue?: (v: number) => string;
 		emptyText?: string;
 		paused?: boolean;
+		/** more than one line: each with its own colour and label */
+		series?: { id: string; label: string; color: string; data: ActivityPoint[]; value: number }[];
+		/** time-range buttons drawn by the chart; `window` is the selected one */
+		windows?: { label: string; secs: number }[];
+		onWindowChange?: (secs: number) => void;
 	}
 
-	let { color = '#3b6fd8', data, emptyText, formatValue, paused = false, value, window: span = 60 }: Props = $props();
+	let { color = '#3b6fd8', data, emptyText, formatValue, onWindowChange, paused = false, series, value, window: span = 60, windows }: Props = $props();
 
 	let host: HTMLDivElement;
 	let root = $state.raw<Root | null>(null);
@@ -44,12 +49,16 @@
 				fill: true,
 				formatValue,
 				grid: false,
+				onWindowChange,
 				paused,
 				pulse: true,
 				scrub: true,
+				series: series ? $state.snapshot(series) : undefined,
 				theme: dark ? 'dark' : 'light',
 				value,
-				window: span
+				window: span,
+				windows,
+				windowStyle: 'rounded'
 			})
 		);
 	});

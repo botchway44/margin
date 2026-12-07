@@ -6,7 +6,8 @@
 	 */
 	import ArtifactShelf from './ArtifactShelf.svelte';
 	import HomeRow from './HomeRow.svelte';
-	import LiveLine from './LiveLine.svelte';
+	import ModelActivityChart from './ModelActivityChart.svelte';
+	import ModelActivityDialog from './ModelActivityDialog.svelte';
 	import ModelConfigDialog from './ModelConfigDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import DialogSettingsChat from '#lib/components/app/dialogs/DialogSettingsChat.svelte';
@@ -24,6 +25,7 @@
 	import { goto } from '#lib/utils/navigation.ts';
 	import { when } from '#lib/utils/schedule-tool.ts';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
+	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
 	import BellIcon from 'phosphor-svelte/lib/BellIcon';
 	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
 	import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
@@ -154,6 +156,7 @@
 
 	let serverConfig = $state<ServerConfig | null>(null);
 	let configOpen = $state(false);
+	let activityOpen = $state(false);
 
 	async function openConfigure() {
 		serverConfig = await getServerConfig();
@@ -496,23 +499,10 @@
 		<section data-testid="home-systems">
 			{@render heading('Systems', undefined, { label: 'Logs', onclick: () => sidePanel.show('logs') })}
 
-			<div class="mb-2 rounded-xl border border-border p-3" data-testid="glance-live">
-				<div class="flex items-center justify-between text-caption text-muted-foreground">
-					<span class="flex items-center gap-1.5">
-						<span class="relative flex size-2">
-							{#if modelActivity.busy}<span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60"></span>{/if}
+			<div class="relative mb-2 rounded-xl border border-border p-3" data-testid="glance-live">
+				<ModelActivityChart />
 
-							<span class="relative inline-flex size-2 rounded-full {modelActivity.reachable ? (modelActivity.busy ? 'bg-primary' : 'bg-muted-foreground/50') : 'bg-destructive'}"></span>
-						</span>
-						{modelActivity.reachable ? (modelActivity.busy ? 'The model is writing' : 'The model is idle') : 'The model is offline'}
-					</span>
-
-					<span class="tabular-nums">{modelActivity.value} tokens/s · context {Math.round(modelActivity.context * 100)}%</span>
-				</div>
-
-				<div class="h-24">
-					<LiveLine data={modelActivity.points} emptyText="Waiting for the model" formatValue={(v) => `${v.toFixed(1)} tok/s`} value={modelActivity.value} window={120} />
-				</div>
+				<button aria-label="Expand the model activity chart" class="absolute right-2 bottom-2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="activity-expand" onclick={() => (activityOpen = true)} title="Expand" type="button"><ArrowsOutSimpleIcon size={16} /></button>
 			</div>
 
 			{#snippet partButtons(name: PartName, actions: string[])}
@@ -560,6 +550,8 @@
 		</section>
 	{/if}
 </div>
+
+<ModelActivityDialog bind:open={activityOpen} />
 
 <ModelConfigDialog bind:open={configOpen} config={serverConfig} onsave={saveConfig} />
 

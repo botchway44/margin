@@ -1,0 +1,106 @@
+<script lang="ts">
+	/**
+	 * The chat model's activity: how fast it writes (tokens per second), how fast it reads the chat before an answer,
+	 * and how full its context is. The store records it all the time (last 24 hours), so the time-range buttons
+	 * go back past this page's life. `big` is the expanded view.
+	 */
+	import LiveLine from './LiveLine.svelte';
+	import { STORE_URL } from '#lib/services/remote-db.ts';
+	import { onDestroy, onMount, untrack } from 'svelte';
+
+	interface Props {
+		big?: boolean;
+	}
+
+	interface Point {
+		t: number;
+		wrote: number;
+		read: number;
+		context: number;
+	}
+
+	let { big = false }: Props = $props();
+
+	const WINDOWS = [
+		{ label: '1m', secs: 60 },
+		{ label: '10m', secs: 600 },
+		{ label: '1h', secs: 3600 },
+		{ label: '24h', secs: 86400 }
+	];
+
+	let span = $state(60);
+	let points = $state<Point[]>([]);
+	let reachable = $state(true);
+	let timer: ReturnType<typeof setInterval> | undefined;
+
+	async function load() {
+		try {
+			const response = await fetch(`${STORE_URL}/api/model/activity?window=${span}&points=${untrack(() => (big ? 400 : 200))}`);
+			const data: { points?: Point[]; reachable?: boolean } = await response.json();
+
+			points = data.points ?? [];
+			reachable = data.reachable !== false;
+		} catch {
+			reachable = false;
+		}
+	}
+
+	onMount(() => {
+		void load();
+		timer = setInterval(() => void load(), 2000);
+	});
+	onDestroy(() => clearInterval(timer));
+
+	const latest = $derived(points.at(-1));
+	const wrote = $derived(points.map((p) => ({ time: p.t, value: p.wrote })));
+	const read = $derived(points.map((p) => ({ time: p.t, value: p.read })));
+	const busy = $derived((latest?.wrote ?? 0) > 0 || (latest?.read ?? 0) > 0);
+	const peak = $derived(Math.max(0, ...points.map((p) => p.wrote)));
+	const active = $derived(points.filter((p) => p.wrote > 0));
+	const average = $derived(active.length ? active.reduce((sum, p) => sum + p.wrote, 0) / active.length : 0);
+</script>
+
+<div class="flex flex-col gap-2" data-testid="model-activity">
+	<div class="flex flex-wrap items-center justify-between gap-2 text-caption text-muted-foreground">
+		<span class="flex items-center gap-1.5">
+			<span class="relative flex size-2">
+				{#if busy}<span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60"></span>{/if}
+
+				<span class="relative inline-flex size-2 rounded-full {reachable ? (busy ? 'bg-primary' : 'bg-muted-foreground/50') : 'bg-destructive'}"></span>
+			</span>
+			{reachable ? (busy ? 'The model is working' : 'The model is idle') : 'The model is offline'}
+		</span>
+
+		<span class="tabular-nums">
+			{latest?.wrote ?? 0} tok/s written · {latest?.read ?? 0} read · context {Math.round((latest?.context ?? 0) * 100)}%
+		</span>
+	</div>
+
+	<div class={big ? 'mb-6 h-72' : 'mb-4 h-28'}>
+		<LiveLine
+			data={wrote}
+			emptyText="No activity in this range"
+			formatValue={(v) => `${v.toFixed(1)} tok/s`}
+			onWindowChange={(secs) => { span = secs; void load(); }}
+			series={[
+				{ color: '#3b6fd8', data: wrote, id: 'wrote', label: 'Writing', value: latest?.wrote ?? 0 },
+				{ color: '#9ca3af', data: read, id: 'read', label: 'Reading the chat', value: latest?.read ?? 0 }
+			]}
+			value={latest?.wrote ?? 0}
+			window={span}
+			windows={WINDOWS}
+		/>
+	</div>
+
+	{#if big}
+		<div class="grid grid-cols-3 gap-2" data-testid="model-activity-stats">
+			{#each [{ label: 'Fastest writing', value: `${peak.toFixed(1)} tok/s` }, { label: 'Average while writing', value: `${average.toFixed(1)} tok/s` }, { label: 'Time working', value: `${Math.round((active.length / Math.max(1, points.length)) * 100)}%` }] as stat (stat.label)}
+				<div class="rounded-xl bg-muted p-3">
+					<div class="text-caption text-muted-foreground">{stat.label}</div>
+
+					<div class="text-title tabular-nums">{stat.value}</div>
+				</div>
+			{/each}
+		</div>
+	{/if}
+</div>
