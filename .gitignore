@@ -13,6 +13,9 @@ client_secret*.json
 *.apps.googleusercontent.com.json
 server.env
 
+# the packaged app (electron-builder output)
+desktop/release
+
 # never commit: environment files, keys, local data and build output
 .env
 .env.*

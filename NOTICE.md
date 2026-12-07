@@ -1,0 +1,16 @@
+# Notices
+
+Margin's chat interface is a modified copy of the web UI that ships with
+[llama.cpp](https://github.com/ggml-org/llama.cpp) (`ui/`), which is released under the MIT license:
+
+    Copyright (c) 2023-2026 The ggml authors
+
+The upstream license text is kept in `ui/LICENSE.llama.cpp`. Individual folders under `ui/` carry the license files
+of the parts they were taken from (for example `ui/apps/chat/LICENSE`, "Copyright (c) ggml"). Those notices must be
+kept in any copy or fork.
+
+Margin does not include llama.cpp's `llama-server` program or any model. You install llama.cpp yourself (see
+`docs/INSTALL.md`); thank you to the llama.cpp project and everyone who builds and shares open models.
+
+The desktop app is built on [Electron](https://www.electronjs.org/) (MIT). The rest of Margin is under the MIT license
+in `LICENSE`.

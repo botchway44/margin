@@ -29,11 +29,32 @@ if [ -f "$SERVER_ENV" ]; then
   done < "$SERVER_ENV"
 fi
 
-LLAMA_SERVER="${LLAMA_SERVER:-$HOME/.local/share/llama.cpp/bin/llama-server}"
-MODELS="${MODELS:-$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF}"
-MODEL="${MODEL:-$MODELS/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf}"
-MMPROJ="${MMPROJ:-$MODELS/mmproj-Qwen4-35B-A3B-Q8_0.gguf}"      # vision
-MTP="${MTP:-$MODELS/mtp-Qwen4-35B-A3B-Q4_0.gguf}"               # speculative-decoding drafter
+# llama-server: the one you point at, else the PATH (Homebrew), else a build in ~/.local/share/llama.cpp/bin.
+if [ -z "${LLAMA_SERVER:-}" ]; then
+  LLAMA_SERVER="$(command -v llama-server || true)"
+  [ -n "$LLAMA_SERVER" ] || LLAMA_SERVER="$HOME/.local/share/llama.cpp/bin/llama-server"
+fi
+# The chat model: MODEL if set, else the first .gguf (not a vision or drafter file, first shard only) under MODELS.
+# MODELS defaults to ~/.llama-ui-lab/models, then ~/.lmstudio/models.
+# (A model that was already set up in LM Studio's folder under its old default name is still preferred.)
+LEGACY_MODEL="$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
+if [ -z "${MODEL:-}" ] && [ -z "${MODELS:-}" ] && [ -e "$LEGACY_MODEL" ]; then MODEL="$LEGACY_MODEL"; fi
+if [ -z "${MODEL:-}" ]; then
+  # the same folders, in the same order, as the desktop app's first-run check (desktop/lib.js modelDirs)
+  model_dirs=()
+  [ -n "${MODELS:-}" ] && model_dirs+=("$MODELS")
+  model_dirs+=("$HOME/.llama-ui-lab/models" "$HOME/.lmstudio/models" "$HOME/.cache/llama.cpp" "$HOME/Library/Caches/llama.cpp")
+  for d in "${model_dirs[@]}"; do
+    [ -d "$d" ] || continue
+    MODEL="$(find -L "$d" -maxdepth 5 -name '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' ! -name '*-000[0-9][2-9]-of-*' ! -name '*-000[1-9]0-of-*' 2>/dev/null | sort | head -n 1 || true)"
+    if [ -n "$MODEL" ]; then echo "model: using $MODEL (set MODEL=/path/to/file.gguf to choose another)" >&2; break; fi
+  done
+  MODEL="${MODEL:-${MODELS:-$HOME/.llama-ui-lab/models}/model.gguf}"
+fi
+MODELS="${MODELS:-$(dirname "$MODEL")}"
+# Vision (MMPROJ) and the speed-up drafter (MTP) are optional: used when a matching file sits next to the model.
+if [ -z "${MMPROJ:-}" ]; then MMPROJ="$(find "$MODELS" -maxdepth 1 -iname 'mmproj*.gguf' 2>/dev/null | sort | head -n 1 || true)"; fi
+if [ -z "${MTP:-}" ]; then MTP="$(find "$MODELS" -maxdepth 1 -iname 'mtp*.gguf' 2>/dev/null | sort | head -n 1 || true)"; fi
 # A small model writes compaction summaries. The chat store loads it only when a summary is needed
 # and unloads it SUMMARY_IDLE seconds later, so it takes no memory the rest of the time.
 # SUMMARIZER=0 turns it off (summaries then use the main model).
@@ -59,9 +80,11 @@ case "$ONLY" in ""|store|model) ;; *) echo "ONLY is store or model" >&2; exit 1 
 TOOLS_RUNTIME="${TOOLS_RUNTIME:-}"
 DIST="$HERE/ui/apps/chat/dist"
 
-for f in "$LLAMA_SERVER" "$MODEL" "$MMPROJ" "$MTP"; do
-  [ -e "$f" ] || { echo "missing: $f" >&2; exit 1; }
-done
+[ -x "$LLAMA_SERVER" ] || { echo "llama-server not found. Install it (brew install llama.cpp) or set LLAMA_SERVER. See docs/INSTALL.md" >&2; exit 1; }
+[ -e "$MODEL" ] || { echo "no model found. Put a .gguf file in ~/.llama-ui-lab/models or set MODEL. See docs/INSTALL.md" >&2; exit 1; }
+[ -n "$MMPROJ" ] && [ -e "$MMPROJ" ] || { MMPROJ=""; echo "no vision file (mmproj*.gguf) next to the model: images are off" >&2; }
+[ -n "$MTP" ] && [ -e "$MTP" ] || { MTP=""; DRAFTER=off; }
+command -v uv >/dev/null 2>&1 || { echo "uv not found. Install it (brew install uv). See docs/INSTALL.md" >&2; exit 1; }
 [ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
 [ "$SUMMARIZER" = "1" ] && [ ! -e "$SUMMARY_MODEL" ] && { echo "no summary model at $SUMMARY_MODEL: summaries will use the main model" >&2; SUMMARIZER=0; }
 check_ports=("$PORT" "$STORE_PORT")
@@ -101,6 +124,10 @@ if [ "$SUMMARIZER" = "1" ]; then
   summary_args=(--summary-model "$SUMMARY_MODEL" --llama-server "$LLAMA_SERVER" --summary-idle "$SUMMARY_IDLE")
 fi
 
+# Inside the packaged app the folder is not ours to write in (it is signed, and may be read-only):
+# the store's Python environment goes to ~/.llama-ui-lab/venv instead.
+[ -f "$HERE/PACKAGED" ] && export UV_PROJECT_ENVIRONMENT="$HOME/.llama-ui-lab/venv"
+
 if [ "$ONLY" != "model" ]; then
 (cd "$HERE/store" && exec uv run -q chatstore --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
   --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT" ${STORE_EXTRA_ARGS:-}) > >(tee -a "$LOGDIR/store.log") 2>&1 &
@@ -109,8 +136,10 @@ fi
 
 if [ "$ONLY" != "store" ]; then
 spec_args=()
-[ "$DRAFTER" = "on" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max 3)
-"$LLAMA_SERVER" -m "$MODEL" --mmproj "$MMPROJ" \
+[ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max 3)
+mm_args=()
+[ -n "$MMPROJ" ] && mm_args=(--mmproj "$MMPROJ")
+"$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
   ${spec_args[@]+"${spec_args[@]}"} \
   -ngl "$GPU_LAYERS" -c "$CONTEXT" -np "$PARALLEL" -fa "$FLASH_ATTN" --cache-type-k "$CACHE_TYPE" --cache-type-v "$CACHE_TYPE" \
   --no-reasoning-preserve --slot-save-path "$HOME/.cache/llama-slots" \

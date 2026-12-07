@@ -1,4 +1,17 @@
-# llama-ui-lab
+# Margin
+
+Margin is a local AI chat app for your Mac. The model runs on your own computer through llama.cpp; nothing leaves it unless you ask.
+
+- Chats, notes and tasks are kept in a database on your disk, not in the browser.
+- The model can work on a folder of yours: read and edit files and run commands, and the app asks before each kind of action.
+- A notebook, a home page with tasks and activity, and a side panel with an app browser the model can drive.
+- Scheduled jobs (like a cron) that you approve once, in a native dialog.
+- Optional read-only Google connector (Gmail, Calendar, Drive, Contacts, Tasks) using a client you create yourself.
+- Web search and a code sandbox through optional local containers.
+
+**Install:** see [docs/INSTALL.md](docs/INSTALL.md). Margin needs llama.cpp, a model file and uv on your Mac; the release is macOS (Apple Silicon) only and unsigned. Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md). Building a release: [docs/RELEASE.md](docs/RELEASE.md). License: MIT ([LICENSE](LICENSE)); the chat UI is derived from llama.cpp's, see [NOTICE.md](NOTICE.md).
+
+The rest of this file is the developer reference.
 
 The llama.cpp chat UI, patched so conversations are stored in a local SQLite database on disk instead of inside the browser. Used as a learning chat, and later as a front end for tools (email, a better PDF reader).
 

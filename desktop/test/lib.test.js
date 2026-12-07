@@ -36,3 +36,104 @@ test('window title shows the folder', () => {
 	assert.equal(windowTitle(null), 'Margin');
 	assert.equal(windowTitle('/Users/me/proj'), 'Margin - proj (/Users/me/proj)');
 });
+
+const { resourceRoot, findModels, checkSetup, setupPage } = require('../lib');
+
+// a fake file system: files is a set of absolute paths
+function fakeFs(files) {
+	const all = [...files];
+	const dirs = new Set();
+
+	for (const f of all) for (let d = path.dirname(f); d !== '/'; d = path.dirname(d)) dirs.add(d);
+
+	return {
+		existsSync: (p) => files.has(p) || dirs.has(p),
+		readdirSync: (d) => {
+			if (!dirs.has(d)) throw new Error('ENOENT');
+			const names = new Set();
+
+			for (const f of [...all, ...dirs]) if (path.dirname(f) === d) names.add(f);
+
+			return [...names].map((full) => ({ name: path.basename(full), isDirectory: () => dirs.has(full) }));
+		}
+	};
+}
+
+test('resourceRoot: packaged app uses Resources/margin, development uses the repository', () => {
+	assert.equal(resourceRoot({ packaged: true, resourcesPath: '/Applications/Margin.app/Contents/Resources' }), '/Applications/Margin.app/Contents/Resources/margin');
+	assert.equal(resourceRoot({ packaged: false, resourcesPath: '/x', dev: '/repo' }), '/repo');
+});
+
+test('findModels skips vision and drafter files and later shards', () => {
+	const fs = fakeFs(new Set(['/m/a/big-00001-of-00003.gguf', '/m/a/big-00002-of-00003.gguf', '/m/a/mmproj-big.gguf', '/m/a/mtp-big.gguf', '/m/b/small.gguf', '/m/readme.txt']));
+
+	assert.deepEqual(findModels('/m', fs), ['/m/a/big-00001-of-00003.gguf', '/m/b/small.gguf']);
+	assert.deepEqual(findModels('/nowhere', fs), []);
+});
+
+test('checkSetup: nothing installed lists all three as missing with help', () => {
+	const r = checkSetup({ HOME: '/h', PATH: '/usr/bin' }, fakeFs(new Set()));
+
+	assert.equal(r.ok, false);
+	assert.deepEqual(r.items.map((i) => [i.id, i.ok]), [['llama-server', false], ['model', false], ['uv', false]]);
+	assert.ok(r.items.every((i) => i.help.length > 10));
+});
+
+test('checkSetup: finds each part in the places run.sh looks', () => {
+	const r = checkSetup(
+		{ HOME: '/h', PATH: '/usr/bin' },
+		fakeFs(new Set(['/h/.local/share/llama.cpp/bin/llama-server', '/h/.llama-ui-lab/models/q.gguf', '/opt/homebrew/bin/uv']))
+	);
+
+	assert.equal(r.ok, true);
+	assert.deepEqual(r.items.map((i) => i.found), ['/h/.local/share/llama.cpp/bin/llama-server', '/h/.llama-ui-lab/models/q.gguf', '/opt/homebrew/bin/uv']);
+});
+
+test('checkSetup: PATH, LLAMA_SERVER, MODEL and MODELS overrides', () => {
+	const files = new Set(['/p/llama-server', '/o/ls', '/o/m.gguf', '/lib/x/y.gguf', '/p/uv']);
+
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p' }, fakeFs(files)).items[0].found, '/p/llama-server');
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', LLAMA_SERVER: '/o/ls' }, fakeFs(files)).items[0].found, '/o/ls');
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', LLAMA_SERVER: '/gone' }, fakeFs(files)).items[0].ok, false);
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MODEL: '/o/m.gguf' }, fakeFs(files)).items[1].found, '/o/m.gguf');
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MODEL: '/gone.gguf' }, fakeFs(files)).items[1].ok, false);
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MODELS: '/lib' }, fakeFs(files)).items[1].found, '/lib/x/y.gguf');
+});
+
+test('setupPage names what is missing, escapes text, and has both buttons', () => {
+	const html = setupPage({ ok: false, items: [{ id: 'x', ok: false, label: 'A <b>', found: null, help: 'do "this"' }, { id: 'y', ok: true, label: 'Fine', found: '/f', help: '' }] });
+
+	assert.match(html, /Missing: A &lt;b&gt;/);
+	assert.match(html, /do &quot;this&quot;/);
+	assert.match(html, /Found: Fine/);
+	assert.match(html, /margin:\/\/guide/);
+	assert.match(html, /margin:\/\/retry/);
+});
+
+test('checkSetup: LM Studio layout (publisher/repo/file, shards) is found and shown with ~', () => {
+	const f = '/h/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf';
+	const r = checkSetup({ HOME: '/h', PATH: '/p' }, fakeFs(new Set([f, f.replace('00001', '00002'), '/h/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/mmproj-x.gguf'])));
+
+	assert.equal(r.items[1].ok, true);
+	assert.equal(r.items[1].found, f);
+	assert.match(setupPage(r), /Found: A model file \(\.gguf\) \(~\/\.lmstudio\/models\/ggml-org/);
+});
+
+test('checkSetup: empty folders, or only helper files, are no model', () => {
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p' }, fakeFs(new Set(['/h/.lmstudio/models/a/b/readme.md']))).items[1].ok, false);
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p' }, fakeFs(new Set(['/h/.lmstudio/models/a/b/mmproj-x.gguf', '/h/.lmstudio/models/a/b/mtp-x.gguf', '/h/.lmstudio/models/a/b/m-draft-q4.gguf']))).items[1].ok, false);
+});
+
+test('checkSetup: llama.cpp cache, MODELS folder, and a symlinked folder count', () => {
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p' }, fakeFs(new Set(['/h/.cache/llama.cpp/x.gguf']))).items[1].ok, true);
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p' }, fakeFs(new Set(['/h/Library/Caches/llama.cpp/x.gguf']))).items[1].ok, true);
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MODELS: '/m' }, fakeFs(new Set(['/m/a/b/c/d.gguf']))).items[1].ok, true);
+
+	const link = {
+		existsSync: (p) => !p.includes('Qwen4'),
+		statSync: () => ({ isDirectory: () => true }),
+		readdirSync: (d) => (d === '/h/.lmstudio/models' ? [{ name: 'pub', isDirectory: () => false, isSymbolicLink: () => true }] : d === '/h/.lmstudio/models/pub' ? [{ name: 'm.gguf', isDirectory: () => false }] : [])
+	};
+
+	assert.equal(checkSetup({ HOME: '/h', PATH: '/p' }, link).items[1].found, '/h/.lmstudio/models/pub/m.gguf');
+});

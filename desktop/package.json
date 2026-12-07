@@ -9,10 +9,50 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "e2e": "node test/e2e.mjs"
+    "e2e": "node test/e2e.mjs",
+    "stage": "bash scripts/stage-release.sh",
+    "dist": "bash scripts/stage-release.sh && electron-builder --mac zip dmg --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "^38.0.0",
+    "electron-builder": "^26.18.0",
     "playwright-core": "^1.50.0"
+  },
+  "license": "MIT",
+  "author": "Margin contributors",
+  "build": {
+    "appId": "app.margin.desktop",
+    "productName": "Margin",
+    "asar": false,
+    "directories": {
+      "output": "release"
+    },
+    "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+    "files": [
+      "**/*",
+      "!test/**",
+      "!build/**",
+      "!release/**",
+      "!scripts/**",
+      "!node_modules/.cache/**"
+    ],
+    "extraResources": [
+      {
+        "from": "build/stage/margin",
+        "to": "margin"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Margin uses the microphone only when you press the voice button."
+      }
+    },
+    "dmg": {
+      "sign": false
+    }
   }
 }

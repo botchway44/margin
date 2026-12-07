@@ -17,11 +17,12 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController } = require('./services/controller');
-const { folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle } = require('./lib');
+const { folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, checkSetup, setupPage } = require('./lib');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
-const RUN_SH = process.env.LLAMA_RUN_SH || path.resolve(__dirname, '..', 'run.sh');
+const ROOT = resourceRoot({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
+const RUN_SH = process.env.LLAMA_RUN_SH || path.join(ROOT, 'run.sh');
 const LOG = path.join(os.homedir(), '.llama-ui-lab', 'desktop.log');
 const READY_TIMEOUT_MS = Number(process.env.LLAMA_READY_TIMEOUT_MS || 15 * 60 * 1000);
 
@@ -277,6 +278,21 @@ async function createWindow() {
 		return { action: 'deny' };
 	});
 	win.webContents.on('will-navigate', (event, url) => {
+		if (url === 'margin://retry') {
+			event.preventDefault();
+			void startUp();
+
+			return;
+		}
+		if (url === 'margin://guide') {
+			event.preventDefault();
+			const guide = path.join(ROOT, 'docs', 'INSTALL.md');
+
+			log(`setup guide: ${guide} (${fs.existsSync(guide) ? 'found' : 'missing'})`);
+			void shell.openPath(guide);
+
+			return;
+		}
 		if (url.startsWith('file:') && url.endsWith('loading.html')) return;
 		if (!isInternalUrl(url, UI_URL)) {
 			event.preventDefault();
@@ -291,7 +307,24 @@ async function createWindow() {
 		if (details.isMainFrame && !details.isSameDocument) void agentBrowser.run('undock', {});
 	});
 
+	await startUp();
+}
+
+/** The first-run check, then the wait for the model. The setup screen's "Try again" comes back here. */
+async function startUp() {
+	if (!win) return;
 	await win.loadFile(path.join(__dirname, 'loading.html'));
+	// Something already serving the chat (run.sh started in Terminal) means nothing is missing.
+	if (!(await ok(`${UI_URL}/health`, 1000))) {
+		const setup = checkSetup({ ...process.env, HOME: os.homedir() }, fs);
+
+		if (!setup.ok) {
+			log(`setup incomplete: ${setup.items.filter((i) => !i.ok).map((i) => i.id).join(', ')}`);
+			await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(setupPage(setup))}`);
+
+			return;
+		}
+	}
 	if (await waitUntilReady()) {
 		await readState();
 		refresh();
