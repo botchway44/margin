@@ -6,11 +6,13 @@
 //   model    llama-server on :8123 (the chat model AND this page)  start/stop/restart  (ONLY=model run.sh)
 //   sandbox  the sandbox machine and its proxy (Docker)            start/stop/reset    (through the store)
 //   traces   Phoenix, the trace viewer, in Docker on 127.0.0.1:6026   start/stop/restart/open
+//   search   SearXNG (web search for the model), in Docker on 127.0.0.1:8888   start/stop/restart
 //   docker   OrbStack / Docker itself                              open                (open -a OrbStack)
 //
 // Stopping the model also takes this page away (llama-server serves it); the app shows its loading screen and
 // reloads the page by itself when the model is back.
 const { spawn, execFile } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -23,6 +25,39 @@ PHOENIX.url = `http://127.0.0.1:${PHOENIX.port}`;
 function phoenixRunArgs(dataDir) {
 	return ['run', '-d', '--name', PHOENIX.container, '--restart', 'no', '-p', `127.0.0.1:${PHOENIX.port}:${PHOENIX.inner}`,
 		'-v', `${dataDir}:/phoenix-data`, '-e', 'PHOENIX_WORKING_DIR=/phoenix-data', '-e', 'PHOENIX_ENABLE_AUTH=false', PHOENIX.image];
+}
+
+// SearXNG (web search the model can use): published on this Mac only. Its settings live in `dir` (mounted at /etc/searxng).
+const SEARXNG = { container: 'llama-searxng', image: 'searxng/searxng:latest', port: 8888, inner: 8080 };
+SEARXNG.url = `http://127.0.0.1:${SEARXNG.port}`;
+SEARXNG.probe = `${SEARXNG.url}/search?q=test&format=json`;
+
+/** The docker run arguments for SearXNG: 127.0.0.1-only publish, settings and data in `dir`. */
+function searxngRunArgs(dir) {
+	return ['run', '-d', '--name', SEARXNG.container, '--restart', 'no', '-p', `127.0.0.1:${SEARXNG.port}:${SEARXNG.inner}`, '-v', `${dir}:/etc/searxng`, SEARXNG.image];
+}
+
+/** The minimal settings.yml: JSON output on (without it the API answers 403) and a random secret key. Returns true when it wrote the file; an existing file (and its key) is never overwritten. The key is never logged. */
+function writeSearxngSettings(dir, randomHex = () => crypto.randomBytes(32).toString('hex')) {
+	const file = path.join(dir, 'settings.yml');
+	fs.mkdirSync(dir, { recursive: true });
+	if (fs.existsSync(file)) return false;
+	const text = [
+		'use_default_settings: true',
+		'server:',
+		`  secret_key: "${randomHex()}"`,
+		'  limiter: false',
+		'  image_proxy: false',
+		'search:',
+		'  formats:',
+		'    - html',
+		'    - json',
+		'general:',
+		'  instance_name: "Margin search"',
+		''
+	].join('\n');
+	fs.writeFileSync(file, text, { mode: 0o600, flag: 'wx' });
+	return true;
 }
 
 function findDocker(exists = fs.existsSync) {
@@ -59,7 +94,7 @@ function valid(key, value) {
 	return Boolean(rule) && typeof value === 'string' && (rule.values ? rule.values.includes(value) : rule.test(value));
 }
 
-function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, phoenixDir = path.join(os.homedir(), '.llama-ui-lab', 'phoenix'), docker = findDocker(), openUrl = () => {}, log = () => {} }) {
+function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, phoenixDir = path.join(os.homedir(), '.llama-ui-lab', 'phoenix'), searxngDir = path.join(os.homedir(), '.llama-ui-lab', 'searxng'), docker = findDocker(), openUrl = () => {}, log = () => {} }) {
 	const started = new Set(); // process groups this controller started, stopped with the app
 
 	const ok = async (url) => {
@@ -93,8 +128,9 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		}
 		return false;
 	};
-	const dockerRun = (...args) =>
-		new Promise((resolve) => execFile(docker, args, { timeout: 120000 }, (error, stdout, stderr) => resolve({ error, out: String(stdout).trim(), err: String(stderr).trim() })));
+	const dockerRunFor = (timeout, ...args) =>
+		new Promise((resolve) => execFile(docker, args, { timeout }, (error, stdout, stderr) => resolve({ error, out: String(stdout).trim(), err: String(stderr).trim() })));
+	const dockerRun = (...args) => dockerRunFor(120000, ...args);
 	const phoenixState = async () => {
 		const r = await dockerRun('inspect', '--format', '{{.State.Status}}', PHOENIX.container);
 		return r.error ? null : r.out;
@@ -120,6 +156,53 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 				if (r.error) throw new Error(`Phoenix did not start: ${r.err.slice(0, 200) || 'is Docker running?'}`);
 			} else await dockerRun('start', PHOENIX.container);
 			if (!(await waitFor(() => ok(PHOENIX.url), true, 60000))) throw new Error('Phoenix did not answer: see the logs');
+		}
+	}
+	// SearXNG: the first start pulls the image (100-200 MB), so it gets a 5 minute budget and says "Starting..." meanwhile
+	let searchStarting = false;
+	let searchGoodUntil = 0;
+	const searchAnswers = async () => {
+		if (Date.now() < searchGoodUntil) return true; // a real search is not run on every poll
+		try {
+			const response = await fetch(SEARXNG.probe, { signal: AbortSignal.timeout(8000) });
+			if (!response.ok) return false;
+			const data = await response.json();
+			const good = typeof data === 'object' && data !== null && Array.isArray(data.results);
+			if (good) searchGoodUntil = Date.now() + 60000;
+			return good;
+		} catch {
+			return false;
+		}
+	};
+	async function searchStatus() {
+		const info = await dockerRun('info', '--format', '{{.ServerVersion}}');
+		if (info.error) return { running: false, detail: 'Docker is not running', actions: ['open-docker'], url: SEARXNG.url };
+		if (searchStarting) return { running: false, detail: 'Starting... (the first start downloads about 150 MB)', actions: [], url: SEARXNG.url };
+		const r = await dockerRun('inspect', '--format', '{{.State.Status}}', SEARXNG.container);
+		const state = r.error ? null : r.out;
+		const up = state === 'running' && (await searchAnswers());
+		return { running: up, detail: state === 'running' && !up ? 'Starting...' : undefined, url: SEARXNG.url, actions: state === 'running' ? ['restart', 'stop'] : ['start'] };
+	}
+	async function searchAct(action) {
+		if (searchStarting) throw new Error('Web search is already starting');
+		if (action === 'stop' || action === 'restart') {
+			searchGoodUntil = 0;
+			await dockerRun('rm', '-f', SEARXNG.container); // settings are in the mount, not the container
+		}
+		if (action === 'start' || action === 'restart') {
+			searchStarting = true;
+			try {
+				writeSearxngSettings(searxngDir);
+				await dockerRun('rm', '-f', SEARXNG.container); // a stopped container of the same name would make `run` fail
+				const r = await dockerRunFor(300000, ...searxngRunArgs(searxngDir));
+				if (r.error) {
+					await dockerRun('rm', '-f', SEARXNG.container); // a half-made container would block the next start
+					throw new Error(`Web search did not start: ${r.err.slice(0, 200) || 'is Docker running?'}`);
+				}
+				if (!(await waitFor(searchAnswers, true, 90000))) throw new Error('Web search did not answer: see the logs');
+			} finally {
+				searchStarting = false;
+			}
 		}
 	}
 	const port = (url) => Number(new URL(url).port);
@@ -157,6 +240,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		}
 		return {
 			traces: await phoenixStatus(),
+			search: await searchStatus(),
 			store: { running: store, actions: store ? ['restart', 'stop'] : ['start'] },
 			model: { running: model, actions: model ? ['restart', 'stop'] : ['start'] },
 			sandbox: !store
@@ -198,6 +282,10 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		if (name === 'traces') {
 			if (!['start', 'stop', 'restart', 'open'].includes(action)) throw new Error('Phoenix can be started, stopped, restarted or opened');
 			return phoenixAct(action);
+		}
+		if (name === 'search') {
+			if (!['start', 'stop', 'restart'].includes(action)) throw new Error('Web search can be started, stopped or restarted');
+			return searchAct(action);
 		}
 		if (name === 'docker' && action === 'open-docker') {
 			spawn('open', ['-a', 'OrbStack'], { detached: true, stdio: 'ignore' }).unref();
@@ -244,4 +332,4 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 }
 
-module.exports = { createServicesController, readConfig, valid, phoenixRunArgs, findDocker, PHOENIX };
+module.exports = { createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };
