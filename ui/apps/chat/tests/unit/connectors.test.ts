@@ -78,3 +78,20 @@ describe('scheduleAccessGuard', () => {
 		expect(scheduleAccessGuard('schedule_update', { id: 'j-1', enabled: false }, [NOTES])).toBeNull();
 	});
 });
+
+describe('the generic components name no connector', () => {
+	it('has no Google or signed-in wording in the Access tab, the edit dialog, the approval card, the tool text or the helpers', async () => {
+		const { readFileSync } = await import('node:fs');
+		const files = [
+			'src/lib/components/app/scheduled/AccessTab.svelte',
+			'src/lib/components/app/scheduled/ScheduledJobEdit.svelte',
+			'src/lib/components/app/scheduled/ScheduleApproveCard.svelte',
+			'src/lib/utils/connectors.ts',
+			'src/lib/utils/schedule-tool.ts',
+			'src/lib/utils/schedule-edit.ts',
+			'src/lib/utils/schedule-runs.ts'
+		];
+
+		for (const file of files) expect(readFileSync(file, 'utf8'), file).not.toMatch(/google|signedIn|signed-in|gmail/i);
+	});
+});

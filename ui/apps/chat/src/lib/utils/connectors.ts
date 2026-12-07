@@ -1,5 +1,5 @@
 /**
- * Connectors: what a scheduled task may be given access to (the public web, the sandbox machine, the signed-in browser, an account
+ * Connectors: what a scheduled task may be given access to (the public web, the sandbox machine, a browser, an account
  * of some service, a notes file...). The chat store owns the list (store/src/chatstore/connectors/, GET /api/connectors) and this
  * file knows no connector by name: everything here works from that list, so a new connector shows up in the Access tab, the approval
  * card and the permissions block with no change to the app.
@@ -84,7 +84,7 @@ export function switchedOffIds(access: Grant[], connectors: ConnectorInfo[]): Se
 	return new Set(connectors.filter((c) => held.has(c.id)).flatMap((c) => c.excludes.map((e) => e.id)));
 }
 
-/** "Web (public sites)" or "Google (read-only): a@x.com", one per grant that really applies, in the store's order. A grant for a
+/** "Web (public sites)" or "Notebooks (read-only): work", one per grant that really applies, in the store's order. A grant for a
  *  connector the list lacks (the list did not load) is shown by its id: nothing is hidden. */
 export function accessLines(access: Grant[] | undefined, connectors: ConnectorInfo[]): string[] {
 	const grants = access ?? [];
@@ -110,7 +110,7 @@ export const switchedOffLabels = (access: Grant[] | undefined, connectors: Conne
 	return connectors.filter((c) => gone.has(c.id)).map((c) => c.label);
 };
 
-/** The mark a job's row carries for the access beyond what every task has: " · My signed-in browser, Google". */
+/** The mark a job's row carries for the access beyond what every task has: " · memory between runs, notebooks". */
 export function accessMark(job: { access?: Grant[] }, connectors: ConnectorInfo[]): string {
 	const extra = (job.access ?? []).filter((g) => connectors.find((c) => c.id === g.connector)?.default !== true).map((g) => connectors.find((c) => c.id === g.connector)?.label ?? g.connector);
 
