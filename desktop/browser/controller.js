@@ -428,7 +428,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	async function openUrl(url, { background = false, hidden = false } = {}) {
 		if (!(await urlAllowed(url))) throw new Error(`blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)`);
 		await guardSession();
-		const id = addTab({ background, hidden });
+		// a page opened while another is showing loads behind it and swaps in once it has loaded: showing it at once
+		// puts a blank page over the one you were reading, and closing it again swaps back (it reads as a flicker)
+		const swapWhenLoaded = !background && !hidden && Boolean(active && tabs.get(active));
+		const id = addTab({ background: background || swapWhenLoaded, hidden });
 		const wc = tabs.get(id).view.webContents;
 		let status = null;
 
@@ -445,6 +448,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			}
 		}
 		await settle(wc);
+		if (swapWhenLoaded && tabs.has(id) && !paused) showTab(id);
 
 		return { tab: id, url: wc.getURL(), title: wc.getTitle(), status };
 	}

@@ -28,14 +28,28 @@ async function runBackground(request: Record<string, unknown>, signal?: AbortSig
 	return response.ok ? data : { error: String(data.error ?? `the store answered ${response.status}`), ok: false };
 }
 
-async function runApp(request: Record<string, unknown>): Promise<Reply> {
+/** The desktop bridge cannot be cancelled, so stop waiting for it as soon as the turn is aborted ("Send immediately", Stop). */
+function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+	if (!signal) return work;
+
+	return new Promise<T>((resolve, reject) => {
+		const stop = () => reject(new DOMException('The turn was stopped', 'AbortError'));
+
+		if (signal.aborted) return stop();
+
+		signal.addEventListener('abort', stop, { once: true });
+		work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+	});
+}
+
+async function runApp(request: Record<string, unknown>, signal?: AbortSignal): Promise<Reply> {
 	const bridge = typeof window === 'undefined' ? undefined : window.desktop?.browser;
 
 	if (!bridge) {
 		return { error: 'The visible app browser only exists in the desktop app. Use where="background" instead.', ok: false };
 	}
 
-	return (await bridge.run(String(request.action), request)) as Reply;
+	return (await abortable(bridge.run(String(request.action), request), signal)) as Reply;
 }
 
 export async function executeBrowserTool(
@@ -51,7 +65,7 @@ export async function executeBrowserTool(
 	try {
 		// listing tabs asks both browsers
 		if (toolName === 'browser_tabs') {
-			const [bg, app] = await Promise.all([runBackground(built.request, signal).catch(() => ({ tabs: [] }) as Reply), runApp(built.request).catch(() => ({ tabs: [] }) as Reply)]);
+			const [bg, app] = await Promise.all([runBackground(built.request, signal).catch(() => ({ tabs: [] }) as Reply), runApp(built.request, signal).catch(() => ({ tabs: [] }) as Reply)]);
 			const rows = [
 				...(bg.tabs ?? []).map((t) => `${tabName('background', t.tab)}: ${t.title ? `"${t.title}" ` : ''}${t.url}`),
 				...(app.tabs ?? []).map((t) => `${tabName('app', t.tab)}: ${t.title ? `"${t.title}" ` : ''}${t.url}`)
@@ -62,7 +76,7 @@ export async function executeBrowserTool(
 		}
 
 		const where = built.where as BrowserWhere;
-		const reply = where === 'app' ? await runApp(built.request) : await runBackground(built.request, signal);
+		const reply = where === 'app' ? await runApp(built.request, signal) : await runBackground(built.request, signal);
 
 		logEvent('browser.action', conversationId, { action: toolName, ok: reply.ok === true, where });
 		if (!reply.ok) return { content: `Browser error: ${reply.error ?? 'unknown'}`, isError: true };
