@@ -8,8 +8,6 @@
 		SettingsChatImportExportTab,
 		SettingsChatSandboxTab,
 		SettingsChatConnectorsTab,
-		SettingsChatScheduleTab,
-		SettingsChatUpdatesTab,
 		SettingsChatSummariesTab,
 		SettingsChatMobileHeader,
 		SettingsChatToolsTab,
@@ -222,10 +220,6 @@
 						<SettingsChatSandboxTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.CONNECTORS}
 						<SettingsChatConnectorsTab />
-					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.SCHEDULE}
-						<SettingsChatScheduleTab />
-					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.UPDATES}
-						<SettingsChatUpdatesTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.VOICE && currentSection.fields}
 						<SettingsChatVoiceTab
 							fields={sectionFields}

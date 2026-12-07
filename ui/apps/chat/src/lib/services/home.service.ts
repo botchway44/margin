@@ -122,7 +122,7 @@ export function activity(snap: HomeSnapshot): ActivityItem[] {
 
 	for (const job of snap.jobs ?? [])
 		if (!job.approved)
-			items.push({ excerpt: job.prompt, href: '#/home?settings=schedule', id: `job-${job.id}`, kind: 'approve', label: `Needs your approval · ${job.schedule}`, needsYou: true, time: job.lastRun ?? Date.now() / 1000, title: job.name });
+			items.push({ excerpt: job.prompt, href: `#/scheduled/${job.id}`, id: `job-${job.id}`, kind: 'approve', label: `Needs your approval · ${job.schedule}`, needsYou: true, time: job.lastRun ?? Date.now() / 1000, title: job.name });
 
 	for (const item of snap.updates?.items ?? [])
 		if (!item.read && !/^(Ready for your review|Needs your input):/.test(item.title))

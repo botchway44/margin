@@ -2,7 +2,7 @@
  * The scheduling tools: the model sets up jobs that run later, on their own (see store/src/chatstore/schedule.py).
  * A job is a prompt plus a schedule. When the time comes the chat store runs the prompt with a model that has only
  * the sandbox machine and the headless browser, and keeps its report. Two rules shape these tools:
- *   - a job the model makes does not run until the PERSON approves it in Settings > Scheduled tasks;
+ *   - a job the model makes does not run until the PERSON approves it on the Scheduled page;
  *   - there is no tool to approve, so the model cannot do it for itself.
  */
 import { JsonSchemaType, ToolCallType } from '#lib/enums/index.ts';
@@ -128,9 +128,9 @@ export function when(epochSeconds: number | null | undefined): string {
 export function jobState(job: Pick<JobRow, 'approved' | 'enabled' | 'running' | 'pausedByFailure'>): string {
 	if (job.running) return 'running now';
 
-	if (!job.approved) return 'WAITING FOR THE PERSON TO APPROVE (it will not run until they do, in Settings > Scheduled tasks)';
+	if (!job.approved) return 'WAITING FOR THE PERSON TO APPROVE (it will not run until they do, on the Scheduled page)';
 
-	if (job.pausedByFailure) return 'paused after repeated failures (only the person can resume it, in Settings > Scheduled tasks)';
+	if (job.pausedByFailure) return 'paused after repeated failures (only the person can resume it, on the Scheduled page)';
 
 	if (!job.enabled) return 'paused';
 
@@ -161,7 +161,7 @@ export function formatScheduleReply(tool: ScheduleToolName, reply: Record<string
 		case 'schedule_create': {
 			const job = reply.job as JobRow;
 
-			return `Created ${formatJob(job)}\nIt will NOT run yet. The app shows the person an Approve button under this call (and on the Scheduled page, and in Settings > Scheduled tasks); a native macOS dialog shows them what it will do. Tell them it is waiting for their approval. You cannot approve it yourself.`;
+			return `Created ${formatJob(job)}\nIt will NOT run yet. The app shows the person an Approve button under this call (and on the Scheduled page); a native macOS dialog shows them what it will do. Tell them it is waiting for their approval. You cannot approve it yourself.`;
 		}
 		case 'schedule_update': {
 			const job = reply.job as JobRow;
@@ -195,7 +195,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 	return [
 		tool(
 			'schedule_create',
-			'Set up a job that runs later on its own, once or repeatedly. The schedule is ONE text: a cron expression (minute hour day-of-month month day-of-week, e.g. "0 9 * * 1-5" = 9:00 on weekdays, "*/30 * * * *" = every 30 minutes), a shortcut (@hourly, @daily, @weekly, @monthly), "every 2h" / "every 1d", "in 30m" (once, from now), or "at 2026-12-07 09:00" (once, local time; check the date and time first with get_datetime). Never more often than every 5 minutes. The prompt is what a model will be told to do when the time comes: write it fully, because it runs with no chat history and nobody to ask. When it runs it can use the sandbox machine and a hidden browser (not the person\'s files, screen or apps). For anything on the person\'s accounts (their email, calendar, any site they log in to) set signedIn=true: the run then works in the browser they signed in to in the app, and it asks them (hand_over) if a login is needed. Email watches are therefore jobs with signedIn=true and report="when_noticed", and it saves a short report. The person sees updates in the app, as a notification and on the Dock icon: for "tell me when X happens" jobs use report="when_noticed" and tell the run to call notify_me only when it sees X. The job does NOT run until the person approves it in Settings > Scheduled tasks: after creating, tell them so.',
+			'Set up a job that runs later on its own, once or repeatedly. The schedule is ONE text: a cron expression (minute hour day-of-month month day-of-week, e.g. "0 9 * * 1-5" = 9:00 on weekdays, "*/30 * * * *" = every 30 minutes), a shortcut (@hourly, @daily, @weekly, @monthly), "every 2h" / "every 1d", "in 30m" (once, from now), or "at 2026-12-07 09:00" (once, local time; check the date and time first with get_datetime). Never more often than every 5 minutes. The prompt is what a model will be told to do when the time comes: write it fully, because it runs with no chat history and nobody to ask. When it runs it can use the sandbox machine and a hidden browser (not the person\'s files, screen or apps). For anything on the person\'s accounts (their email, calendar, any site they log in to) set signedIn=true: the run then works in the browser they signed in to in the app, and it asks them (hand_over) if a login is needed. Email watches are therefore jobs with signedIn=true and report="when_noticed", and it saves a short report. The person sees updates in the app, as a notification and on the Dock icon: for "tell me when X happens" jobs use report="when_noticed" and tell the run to call notify_me only when it sees X. The job does NOT run until the person approves it on the Scheduled page: after creating, tell them so.',
 			{
 				name: { description: 'A short title, e.g. "Morning headlines"', type: JsonSchemaType.STRING },
 				prompt: { description: 'Everything the unattended run needs to know to do the job and what to put in its report. For a WATCH job ("tell me when..."), say what to look for and that it must call notify_me only when it sees it.', type: JsonSchemaType.STRING },

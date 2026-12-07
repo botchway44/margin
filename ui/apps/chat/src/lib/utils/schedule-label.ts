@@ -1,4 +1,4 @@
-/** The mark a scheduled job's row carries when it uses the person's signed-in browser (Home and Settings > Scheduled tasks). */
+/** The mark a scheduled job's row carries when it uses the person's signed-in browser (Home and the Scheduled page). */
 export function signedInMark(job: { signedIn?: boolean }): string {
 	return job.signedIn === true ? ' · signed-in browser' : '';
 }
@@ -142,4 +142,26 @@ export function jobStatusText(
 	if (!job.enabled) return 'Paused';
 
 	return job.nextRun ? `Next run ${format(job.nextRun)}` : 'Finished';
+}
+
+const DESCRIPTION_CAP = 140;
+
+/**
+ * One plain line about what a job does, for cards: the job's instructions without markdown or list markers, cut at the end of
+ * the first sentence, and never longer than about 140 characters. The full text lives on the job page only.
+ */
+export function jobDescription(prompt: string): string {
+	const plain = prompt
+		.replace(/```[\s\S]*?```/g, ' ')
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/^\s{0,3}#{1,6}\s+/gm, '')
+		.replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '')
+		.replace(/[*_`~>]+/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	const sentence = plain.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? plain;
+
+	if (sentence.length <= DESCRIPTION_CAP) return sentence;
+
+	return `${sentence.slice(0, DESCRIPTION_CAP).replace(/\s+\S*$/, '').replace(/[,;:\s]+$/, '')}…`;
 }

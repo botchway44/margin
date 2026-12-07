@@ -5,7 +5,7 @@
 
 THE RULES, because nobody is watching a run:
   * A job the model creates (or whose prompt or schedule it changes) does NOT run until the person approves
-    it in the Scheduled tasks panel. Approval is the one thing the model cannot do from a tool.
+    it on the Scheduled page. Approval is the one thing the model cannot do from a tool.
   * An unattended run gets only the sandbox machine and the headless browser (agent_run.py). It never
     touches this Mac's files or screen, and it cannot ask a question.
   * A run has a step limit and a time limit. Three failures in a row pause the job. At most MAX_JOBS jobs,
@@ -92,6 +92,11 @@ def _clip(text: object, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + f"... [+{len(text) - limit} more characters]"
 
 
+def run_key(started: float) -> str:
+    """The id a run is known by: its file name, the start time in milliseconds (a record has no id of its own)."""
+    return str(int(started * 1000))
+
+
 class JobBook:
     def __init__(self, home: Path) -> None:
         self.home = home
@@ -160,7 +165,7 @@ class JobBook:
     def add_run(self, job_id: str, record: dict) -> None:
         folder = self.runs_dir / job_id
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{int(record['started'] * 1000)}.json"
+        path = folder / f"{run_key(record['started'])}.json"
         path.write_text(json.dumps(record, indent=1), encoding="utf-8")
         os.chmod(path, 0o600)
         for old in sorted(folder.glob("*.json"))[:-KEEP_RUNS]:
@@ -355,7 +360,7 @@ class Scheduler:
                 raise JobError("enabled must be true or false")
             changes["enabled"] = enabled
             if enabled and job.get("pausedByFailure"):
-                raise JobError("this job was paused after repeated failures: only the person can resume it, in the Scheduled tasks panel")
+                raise JobError("this job was paused after repeated failures: only the person can resume it, on the Scheduled page")
         job = self.book.update(job_id, **changes) if changes else job
         if job["enabled"] and not self._ok(job):
             return self.book.update(job_id, nextRun=None)
@@ -384,7 +389,7 @@ class Scheduler:
     def run_now(self, job_id: str) -> dict:
         job = self.book.get(job_id)
         if not self._ok(job):
-            raise JobError("this job is waiting for your approval: approve it in the Scheduled tasks panel first")
+            raise JobError("this job is waiting for your approval: approve it on the Scheduled page first")
         if job.get("lastRun") and self.clock() - job["lastRun"] < MANUAL_GAP_SECONDS:
             raise JobError("this job ran less than a minute ago")
         if not self._begin(job_id):
@@ -424,33 +429,33 @@ class Scheduler:
             self.book.update(job["id"], nextRun=upcoming)
             self._begin(job["id"], "late" if now - due > LATE_SECONDS else "schedule")
 
-    def _tell(self, job: dict, kind: str, title: object, body: object, urgent: bool = False) -> None:
+    def _tell(self, job: dict, kind: str, title: object, body: object, urgent: bool = False, run: str = "") -> None:
         if self.updates is not None:
             try:
-                self.updates.add(job["id"], job["name"], title, body, kind, urgent)
+                self.updates.add(job["id"], job["name"], title, body, kind, urgent, run)
             except Exception:  # noqa: BLE001  an inbox problem must never fail a run
                 pass
 
-    def _hand_over(self, job: dict, item: dict) -> None:
+    def _hand_over(self, job: dict, item: dict, run: str = "") -> None:
         """A run handed something to the person: a task on their list (for review, or needing their input), and an update."""
         if self.tasks is None:
-            self._tell(job, "alert" if item.get("needs") == "input" else "report", item.get("title"), item.get("note"), urgent=bool(item.get("urgent")))
+            self._tell(job, "alert" if item.get("needs") == "input" else "report", item.get("title"), item.get("note"), urgent=bool(item.get("urgent")), run=run)
             return
         try:
             task = self.tasks.create(item.get("title"), "", "assistant", f"scheduled job: {job['name']}")
             needs = "input" if item.get("needs") == "input" else "review"
             self.tasks.update(task["id"], "assistant", status=needs, note=item.get("note"))
         except Exception as error:  # noqa: BLE001  a full list must not lose the message: tell the person instead
-            self._tell(job, "problem", f"{job['name']}: could not add to your list", f"{error}. It was: {item.get('title')}: {item.get('note')}")
+            self._tell(job, "problem", f"{job['name']}: could not add to your list", f"{error}. It was: {item.get('title')}: {item.get('note')}", run=run)
             return
         prefix = "Needs your input" if needs == "input" else "Ready for your review"
-        self._tell(job, "alert" if needs == "input" else "report", f"{prefix}: {task['title']}", str(item.get("note", ""))[:800], urgent=bool(item.get("urgent")))
+        self._tell(job, "alert" if needs == "input" else "report", f"{prefix}: {task['title']}", str(item.get("note", ""))[:800], urgent=bool(item.get("urgent")), run=run)
 
     def _record_missed(self, job: dict, due: float) -> None:
         now = self.clock()
         self.book.add_run(job["id"], {"job": job["id"], "started": now, "finished": now, "status": "missed", "trigger": "schedule",
                                       "error": "the store was not running (or the Mac was asleep) at the time", "answer": "", "steps": []})
-        self._tell(job, "missed", f"{job['name']}: missed a run", "The store was not running (or the Mac was asleep) at the scheduled time.")
+        self._tell(job, "missed", f"{job['name']}: missed a run", "The store was not running (or the Mac was asleep) at the scheduled time.", run=run_key(now))
         spec = self._spec(job)
         once = spec.kind == "at"
         self.book.update(job["id"], nextRun=None if once else next_run(spec, now), lastRun=now, lastStatus="missed",
@@ -467,7 +472,7 @@ class Scheduler:
                     now = self.clock()  # it was changed, paused or un-approved while it waited its turn
                     self.book.add_run(job_id, {"job": job_id, "started": now, "finished": now, "status": "skipped", "trigger": trigger,
                                                "error": "the job was changed or paused before its turn: it needs the person's approval", "answer": "", "steps": []})
-                    self._tell(job, "skipped", f"{job['name']}: not run", "It was changed or paused before its turn, so it needs your approval again.")
+                    self._tell(job, "skipped", f"{job['name']}: not run", "It was changed or paused before its turn, so it needs your approval again.", run=run_key(now))
                     return
                 started = self.clock()
                 try:
@@ -479,6 +484,7 @@ class Scheduler:
                 record = {"job": job_id, "started": started, "finished": finished, "status": result.status, "trigger": trigger,
                           "answer": _clip(result.answer, 8000), "error": _clip(result.error, 1000), "steps": steps}
                 self.book.add_run(job_id, record)
+                run_id = run_key(started)
                 traces.emit_job_run(job, record)
                 with self.book._lock:  # read and write together: a change the person made during the run is not lost
                     try:
@@ -495,24 +501,24 @@ class Scheduler:
                         changes.update(enabled=False, nextRun=None)  # a job made for one task runs once, however it ends
                         if self.tasks is not None:
                             self.tasks.finish_job(current["task"], ok, result.answer if ok else (result.error or result.answer))
-                            self._tell(job, "report", f"Ready for your review: {current['name']}", result.answer if ok else f"It did not finish: {result.error}")
+                            self._tell(job, "report", f"Ready for your review: {current['name']}", result.answer if ok else f"It did not finish: {result.error}", run=run_id)
                     elif paused:
                         changes.update(enabled=False, nextRun=None, pausedByFailure=True)
                     elif spec.kind == "at" and trigger != "manual":
                         changes.update(enabled=False, nextRun=None)  # a one-time job is finished
                     self.book.update(job_id, **changes)
                 for item in result.handovers[:MAX_ALERTS]:  # work done for the person, or a question for them: on their list
-                    self._hand_over(job, item)
+                    self._hand_over(job, item, run_id)
                 for alert in result.alerts[:MAX_ALERTS]:  # the model saw what it was told to watch for
-                    self._tell(job, "alert", alert.get("title"), alert.get("message"), urgent=bool(alert.get("urgent")))
+                    self._tell(job, "alert", alert.get("title"), alert.get("message"), urgent=bool(alert.get("urgent")), run=run_id)
                 mode = job.get("report", "always")
                 noticed = bool(result.alerts or result.handovers)
                 if job.get("task"):
                     pass  # the task's own "ready for review" update was sent above
                 elif ok and mode == "always":
-                    self._tell(job, "report", f"{job['name']}: done", result.answer)
+                    self._tell(job, "report", f"{job['name']}: done", result.answer, run=run_id)
                 elif not ok and result.status not in ("stopped",):
-                    self._tell(job, "problem", f"{job['name']}: {result.status}" + (" (paused after repeated failures)" if paused else ""), result.error or result.answer)
+                    self._tell(job, "problem", f"{job['name']}: {result.status}" + (" (paused after repeated failures)" if paused else ""), result.error or result.answer, run=run_id)
                 elif ok and mode == "when_noticed" and not noticed:
                     pass  # it looked and saw nothing: say nothing
         finally:

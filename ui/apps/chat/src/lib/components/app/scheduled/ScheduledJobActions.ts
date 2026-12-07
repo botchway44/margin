@@ -1,5 +1,5 @@
 /** The things a job's menu and page can do, shared so the list and the detail page act the same way. */
-import { approveJob, deleteJob, runJob, setJobEnabled } from '#lib/services/schedule.service.ts';
+import { approveJob, deleteJob, runJob, setJobEnabled, setJobReport, stopJob } from '#lib/services/schedule.service.ts';
 import type { JobRow } from '#lib/utils/schedule-tool.ts';
 
 export interface ActionResult {
@@ -53,4 +53,38 @@ export async function remove(job: JobRow): Promise<ActionResult> {
 	} catch (error) {
 		return failed(error);
 	}
+}
+
+export async function stop(job: JobRow): Promise<ActionResult> {
+	try {
+		await stopJob(job.id);
+
+		return { isError: false, message: 'Stopping.', reload: true };
+	} catch (error) {
+		return failed(error);
+	}
+}
+
+/** How much a job tells the person: after every run, only when it sees something, or never (problems always come through). */
+export const REPORT_CHOICES = [
+	{ label: 'Tell me after every run', value: 'always' },
+	{ label: 'Only when it sees something', value: 'when_noticed' },
+	{ label: 'Never tell me (except problems)', value: 'never' }
+] as const;
+
+export async function setReport(job: JobRow, report: string): Promise<ActionResult> {
+	try {
+		await setJobReport(job.id, report);
+
+		return { isError: false, message: 'Saved.', reload: true };
+	} catch (error) {
+		return failed(error);
+	}
+}
+
+/** Denying a proposed job discards it: it never ran, so it is removed through the same route as Delete. */
+export async function deny(job: JobRow): Promise<ActionResult> {
+	const result = await remove(job);
+
+	return result.isError ? result : { ...result, message: `Denied "${job.name}".` };
 }

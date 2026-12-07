@@ -10,9 +10,7 @@ import { FILE_GLOB_SEARCH_PICKERS } from './working-directory.constants';
 import { TOOL_CALL_SHOWN_ARG_DEFAULT } from '@ggml-org/llama-harness';
 import { VOICE_MICROPHONE_AUTO } from '@ggml-org/llama-voice';
 import AudioLines from '@lucide/svelte/icons/audio-lines';
-import Bell from '@lucide/svelte/icons/bell';
 import Box from '@lucide/svelte/icons/box';
-import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import Code from '@lucide/svelte/icons/code';
 import Database from '@lucide/svelte/icons/database';
 import FoldVertical from '@lucide/svelte/icons/fold-vertical';
@@ -50,10 +48,8 @@ export const SETTINGS_SECTIONS = {
 	IMPORT_EXPORT: { slug: 'import-export', title: 'Import/Export' },
 	SAMPLING_PENALTIES: { slug: 'sampling-penalties', title: 'Sampling & Penalties' },
 	SANDBOX: { slug: 'sandbox', title: 'Sandbox' },
-	SCHEDULE: { slug: 'schedule', title: 'Scheduled tasks' },
 	SUMMARIES: { slug: 'summaries', title: 'Summaries' },
 	TOOLS: { slug: 'tools', title: 'Tools' },
-	UPDATES: { slug: 'updates', title: 'Updates' },
 	VOICE: { slug: 'voice', title: 'Voice' }
 } as const;
 
@@ -66,10 +62,8 @@ export const SETTINGS_SECTION_SLUGS = {
 	IMPORT_EXPORT: SETTINGS_SECTIONS.IMPORT_EXPORT.slug,
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.slug,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.slug,
-	SCHEDULE: SETTINGS_SECTIONS.SCHEDULE.slug,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.slug,
 	TOOLS: SETTINGS_SECTIONS.TOOLS.slug,
-	UPDATES: SETTINGS_SECTIONS.UPDATES.slug,
 	VOICE: SETTINGS_SECTIONS.VOICE.slug
 } as const;
 
@@ -82,10 +76,8 @@ export const SETTINGS_SECTION_TITLES = {
 	IMPORT_EXPORT: SETTINGS_SECTIONS.IMPORT_EXPORT.title,
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.title,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.title,
-	SCHEDULE: SETTINGS_SECTIONS.SCHEDULE.title,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.title,
 	TOOLS: SETTINGS_SECTIONS.TOOLS.title,
-	UPDATES: SETTINGS_SECTIONS.UPDATES.title,
 	VOICE: SETTINGS_SECTIONS.VOICE.title
 } as const;
 
@@ -627,7 +619,7 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: true,
-				help: 'Let the model set up jobs that run later on their own, once or on a schedule (every morning, every 2 hours, tomorrow at 9). A job never runs until you approve it in Settings > Scheduled tasks. When it runs it can only use the sandbox machine and the headless browser, never your files or your Mac, and it keeps a report. The chat store has to be running at the time.',
+				help: 'Let the model set up jobs that run later on their own, once or on a schedule (every morning, every 2 hours, tomorrow at 9). A job never runs until you approve it on the Scheduled page. When it runs it can only use the sandbox machine and the headless browser, never your files or your Mac, and it keeps a report. The chat store has to be running at the time.',
 				key: SETTINGS_KEYS.SCHEDULE_TOOLS,
 				label: 'Let the model schedule jobs',
 				type: SettingsFieldType.CHECKBOX
@@ -732,20 +724,6 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 		settings: [],
 		slug: SETTINGS_SECTION_SLUGS.SANDBOX,
 		title: SETTINGS_SECTION_TITLES.SANDBOX
-	},
-	// Updates: what scheduled jobs found or finished (a custom tab, no fields)
-	{
-		icon: Bell,
-		settings: [],
-		slug: SETTINGS_SECTION_SLUGS.UPDATES,
-		title: SETTINGS_SECTION_TITLES.UPDATES
-	},
-	// Scheduled tasks: the jobs the model set up, for the person to approve (a custom tab, no fields)
-	{
-		icon: CalendarClock,
-		settings: [],
-		slug: SETTINGS_SECTION_SLUGS.SCHEDULE,
-		title: SETTINGS_SECTION_TITLES.SCHEDULE
 	},
 	// Connectors: Google accounts for the model and for scheduled jobs (a custom tab, no fields)
 	{

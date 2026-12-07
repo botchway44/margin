@@ -28,6 +28,8 @@ export const ROUTES = {
 	SCHEDULED_JOB: '/scheduled/[id]',
 	/** Search — mobile-only full-page conversation search. */
 	SEARCH: '/search',
+	/** Updates: what scheduled tasks found or finished; a row opens the chat of its run. */
+	UPDATES: '/updates',
 	/** Settings - a page on a phone, a dialog elsewhere. */
 	SETTINGS: '/settings',
 	/** Root — start of the app. */

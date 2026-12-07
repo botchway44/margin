@@ -1,13 +1,15 @@
 <script lang="ts">
 	/** Scheduled tasks: one card per job. Run now, pause and delete are on each card's menu; approving is on the card too. */
-	import { approve, remove, runNow, togglePaused } from './ScheduledJobActions.ts';
+	import { approve, deny, remove, runNow, togglePaused } from './ScheduledJobActions.ts';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { listJobs } from '#lib/services/schedule.service.ts';
+	import { loadState } from '#lib/utils/load-state.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import { jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
+	import { jobDescription, jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
 	import { type JobRow, when } from '#lib/utils/schedule-tool.ts';
 	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
@@ -23,8 +25,10 @@
 	let search = $state('');
 	let busy = $state(false);
 	let deleting = $state<JobRow | null>(null);
+	let denying = $state<JobRow | null>(null);
 	let timer: ReturnType<typeof setInterval> | undefined;
 
+	const view = $derived(loadState({ count: jobs?.length ?? 0, failed: loadError !== '', loaded: jobs !== null }));
 	const shown = $derived((jobs ?? []).filter((job) => job.name.toLowerCase().includes(search.trim().toLowerCase())));
 
 	async function load() {
@@ -74,23 +78,33 @@
 		</label>
 	{/if}
 
-	{#if loadError}
-		<p class="text-body-sm text-destructive">Cannot reach the chat store: {loadError}</p>
-	{:else if jobs === null}
-		<p class="text-body-sm text-muted-foreground">Loading...</p>
-	{:else if jobs.length === 0}
+	{#if view === 'error'}
+		<p class="text-body-sm text-muted-foreground" data-testid="scheduled-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={load} type="button">Retry</button></p>
+	{:else if view === 'loading'}
+		<div class="flex w-full flex-col gap-3" data-testid="scheduled-loading">
+			{#each [0, 1, 2] as n (n)}
+				<div class="flex w-full flex-col gap-2 rounded-2xl border border-border bg-card p-4">
+					<SkeletonBlock class="h-6 w-1/2" />
+
+					<SkeletonBlock class="h-10 w-full" />
+
+					<SkeletonBlock class="h-4 w-2/3" />
+				</div>
+			{/each}
+		</div>
+	{:else if view === 'empty'}
 		<p class="text-body-sm text-muted-foreground" data-testid="scheduled-empty">No scheduled tasks yet. Ask the model in a chat to set one up.</p>
 	{:else if shown.length === 0}
 		<p class="text-body-sm text-muted-foreground">Nothing matches "{search}".</p>
 	{:else}
-		<div class="grid gap-3 sm:grid-cols-2">
+		<div class="flex w-full flex-col gap-3">
 			{#each shown as job (job.id)}
-				<div class="relative flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-4" data-testid="scheduled-card" data-job={job.id}>
+				<div class="relative flex w-full min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-4" data-testid="scheduled-card" data-job={job.id}>
 					<div class="flex items-start justify-between gap-2">
 						<button class="min-w-0 flex-1 text-left" onclick={() => open(job)} type="button">
 							<span class="block truncate text-body font-medium">{job.name}</span>
 
-							<span class="mt-1 line-clamp-2 block text-body-sm text-muted-foreground">{job.prompt}</span>
+							<span class="mt-1 line-clamp-2 text-body-sm text-muted-foreground" data-testid="scheduled-description">{jobDescription(job.prompt)}</span>
 						</button>
 
 						<DropdownMenu.Root>
@@ -123,7 +137,11 @@
 					</div>
 
 					{#if !job.approved}
-						<Button class="mt-1 self-start" disabled={busy} onclick={() => act(() => approve(job))} size="sm">Approve...</Button>
+						<div class="mt-1 flex gap-2">
+							<Button disabled={busy} onclick={() => act(() => approve(job))} size="sm" data-testid="scheduled-approve">Approve</Button>
+
+							<Button disabled={busy} onclick={() => (denying = job)} size="sm" variant="outline" data-testid="scheduled-deny">Deny</Button>
+						</div>
 					{/if}
 				</div>
 			{/each}
@@ -154,6 +172,32 @@
 				}}
 			>
 				Delete
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root open={denying !== null} onOpenChange={(value) => { if (!value) denying = null; }}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Deny "{denying?.name}"?</AlertDialog.Title>
+
+			<AlertDialog.Description>It has not run yet. The proposed task is discarded.</AlertDialog.Description>
+		</AlertDialog.Header>
+
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+
+			<AlertDialog.Action
+				onclick={() => {
+					const job = denying;
+
+					denying = null;
+
+					if (job) void act(() => deny(job));
+				}}
+			>
+				Deny
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

@@ -1,5 +1,5 @@
 // Scheduling with the REAL model and the real app: the model must create a job from a plain request, the job must
-// wait for approval, the person (this script, clicking in the real Settings panel) approves it, runs it, reads its
+// wait for approval, the person (this script, clicking on the job's page under Scheduled) approves it, runs it, reads its
 // report and deletes it.
 import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
@@ -50,11 +50,9 @@ try {
 	check('1e: and the model told the person to approve it', /approve|approval/i.test(await replies(t)));
 
 	// 2. the real panel
-	await page.evaluate(() => { location.hash = '#/settings'; location.reload(); });
+	await page.evaluate((id) => { location.hash = `#/scheduled/${id}`; location.reload(); }, job.id);
 	await page.waitForTimeout(4000);
-	await page.getByText('Scheduled tasks', { exact: true }).first().click();
-	await page.waitForTimeout(1500);
-	check('2a: the panel shows the job waiting for approval', (await page.getByText(job.name, { exact: false }).count()) > 0 && (await page.getByText('waiting for approval').count()) > 0);
+	check('2a: the job page shows the job waiting for approval', (await page.getByText(job.name, { exact: false }).count()) > 0 && (await page.getByText('Waiting for your approval').count()) > 0);
 	// the native macOS dialog cannot be clicked from a script: answer it through the test hook, as the person would
 	await app.evaluate(() => { global.__scheduleDialog = null; global.__desktop.scheduleJobs.setConfirm(async (info) => { global.__scheduleDialog = info; return true; }); });
 	await page.getByRole('button', { name: 'Approve...', exact: true }).first().click();
@@ -73,11 +71,14 @@ try {
 	check('2c: Run now ran it for real and it finished ok', done.runs >= 1 && done.lastStatus === 'ok');
 	const runs = (await get(`/api/schedule/runs?job=${job.id}&full=1`)).runs;
 	check('2d: the sandbox command really ran (42 was computed there)', runs[0].steps.some((s) => s.tool === 'sandbox_run' && /CLOCK_42/.test(s.result)));
-	await page.getByRole('button', { name: 'Reports', exact: true }).first().click();
+	await page.getByTestId('history-run').first().click();
+	await page.waitForURL(/#\/chat\//, { timeout: 20000 });
 	await page.waitForTimeout(2500);
-	check('2e: the panel shows the report', (await page.getByText('CLOCK_42').count()) > 0);
-	await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
-	await page.getByRole('button', { name: 'Yes, delete it' }).first().click();
+	check('2e: the run opens as a chat that shows the report', (await page.getByText('CLOCK_42').count()) > 0);
+	await page.evaluate((id) => { location.hash = `#/scheduled/${id}`; location.reload(); }, job.id);
+	await page.getByTestId('delete-job').waitFor({ timeout: 20000 });
+	await page.getByTestId('delete-job').click();
+	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
 	await page.waitForTimeout(2500);
 	check('2f: Delete removed it', !(await jobs()).some((j) => j.id === job.id));
 
@@ -98,10 +99,8 @@ try {
 	console.log('        watch job:', JSON.stringify(watch && { name: watch.name, schedule: watch.schedule, report: watch.report }));
 	check('3a: the model made a watch job in when_noticed mode on a 2-hour schedule', Boolean(watch) && watch.report === 'when_noticed' && /^(0 \*\/2 \* \* \*|every 2h|\d+ \*\/2 \* \* \*|0 0-23\/2 \* \* \*)$/.test(watch.schedule));
 	await fetch(STORE + '/api/updates/clear', { body: JSON.stringify({ all: true }), headers: { 'content-type': 'application/json' }, method: 'POST' });
-	await page.evaluate(() => { location.hash = '#/settings'; location.reload(); });
+	await page.evaluate((id) => { location.hash = `#/scheduled/${id}`; location.reload(); }, watch.id);
 	await page.waitForTimeout(4000);
-	await page.getByText('Scheduled tasks', { exact: true }).first().click();
-	await page.waitForTimeout(1500);
 	await page.getByRole('button', { name: 'Approve...', exact: true }).first().click();
 	await page.waitForTimeout(2500);
 	await page.getByRole('button', { name: 'Run now', exact: true }).first().click();

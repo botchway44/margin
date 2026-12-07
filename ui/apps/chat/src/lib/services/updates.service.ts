@@ -6,6 +6,8 @@ export interface UpdateItem {
 	time: number;
 	job: string;
 	jobName: string;
+	/** The run that made it; empty for an older update (the page then uses the job's latest run). */
+	run?: string;
 	kind: 'report' | 'alert' | 'problem' | 'missed' | 'skipped';
 	urgent: boolean;
 	title: string;
