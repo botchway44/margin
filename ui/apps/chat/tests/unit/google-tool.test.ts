@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildGoogleToolDefinitions,
+	accountLine,
 	connectBlocker,
+	connectedAgo,
+	matchesFilter,
+	signInFailure,
 	formatGoogleReply,
 	GOOGLE_TOOLS,
 	scopeWords,
@@ -67,5 +71,36 @@ describe('jobs and their Google accounts', () => {
 		expect(prop.type).toBe('array');
 		expect(prop.description).toContain('read-only');
 		expect(formatJob({ approved: true, enabled: true, googleAccounts: ['a@x.com'], id: 'j-1', lastAnswer: '', lastRun: null, lastStatus: null, name: 'n', nextRun: null, prompt: 'p', runs: 0, schedule: 'every 1h' })).toContain('may read mail and calendar of: a@x.com');
+	});
+});
+
+describe('connectors rows', () => {
+	const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+	const ago = (seconds: number) => now / 1000 - seconds;
+
+	it('says how long ago an account was connected', () => {
+		expect(connectedAgo(ago(10), now)).toBe('just now');
+		expect(connectedAgo(ago(5 * 60), now)).toBe('5 min ago');
+		expect(connectedAgo(ago(3 * 3600), now)).toBe('3 h ago');
+		expect(connectedAgo(ago(86400), now)).toBe('1 day ago');
+		expect(connectedAgo(ago(3 * 86400), now)).toBe('3 days ago');
+		expect(connectedAgo(null, now)).toBe('earlier');
+	});
+
+	it('writes the grey line under an account', () => {
+		expect(accountLine({ connectedAt: ago(3 * 3600), email: 'a@x.com', needsReconnect: false, scopes: ['gmail', 'calendar'] }, now)).toBe('Google \u00b7 Gmail, Calendar \u00b7 read-only \u00b7 connected 3 h ago');
+		expect(accountLine({ email: 'a@x.com', needsReconnect: true, scopes: ['gmail'] }, now)).toBe('Google \u00b7 Gmail \u00b7 read-only \u00b7 sign-in expired');
+	});
+
+	it('filters rows by every word, ignoring case', () => {
+		expect(matchesFilter('Ann@X.com Google Gmail', 'gmail ann')).toBe(true);
+		expect(matchesFilter('Ann@X.com Google Gmail', 'calendar')).toBe(false);
+		expect(matchesFilter('anything', '  ')).toBe(true);
+	});
+
+	it('explains a failed sign-in, and says nothing for a cancel', () => {
+		expect(signInFailure('Sign-in cancelled.')).toBeNull();
+		expect(signInFailure('You did not allow access.')).toEqual({ detail: '', headline: 'You did not allow access.' });
+		expect(signInFailure('invalid_grant')).toEqual({ detail: 'invalid_grant', headline: 'Google did not accept the sign-in' });
 	});
 });

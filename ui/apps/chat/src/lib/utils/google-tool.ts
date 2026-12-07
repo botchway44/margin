@@ -44,6 +44,55 @@ export function connectedWhen(epochSeconds: number | null | undefined): string {
 	return epochSeconds ? new Date(epochSeconds * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'earlier';
 }
 
+/** "just now", "5 min ago", "3 h ago", "2 days ago", then the date: how long ago an account was connected. */
+export function connectedAgo(epochSeconds: number | null | undefined, nowMs: number = Date.now()): string {
+	if (!epochSeconds) return 'earlier';
+	const minutes = Math.max(0, Math.floor((nowMs - epochSeconds * 1000) / 60_000));
+
+	if (minutes < 1) return 'just now';
+
+	if (minutes < 60) return `${minutes} min ago`;
+
+	if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h ago`;
+
+	if (minutes < 60 * 24 * 30) {
+		const days = Math.floor(minutes / (60 * 24));
+
+		return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+	}
+
+	return new Date(epochSeconds * 1000).toLocaleDateString([], { dateStyle: 'medium' });
+}
+
+/** The grey line under an account: `Google · Gmail, Calendar · read-only · connected 3 h ago`. */
+export function accountLine(row: GoogleAccountRow, nowMs: number = Date.now()): string {
+	const names = PERMISSIONS.filter((p) => row.scopes.includes(p.id)).map((p) => p.label);
+	const parts = ['Google', names.length ? names.join(', ') : 'no permissions', 'read-only'];
+
+	parts.push(row.needsReconnect ? 'sign-in expired' : `connected ${connectedAgo(row.connectedAt, nowMs)}`);
+
+	return parts.join(' \u00b7 ');
+}
+
+/** The rows whose text contains every word typed in the filter box (case ignored); all rows for an empty box. */
+export function matchesFilter(text: string, query: string): boolean {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const hay = text.toLowerCase();
+
+	return words.every((word) => hay.includes(word));
+}
+
+/** What the connect dialog says when a sign-in ended without an account; null when the person cancelled (no message). */
+export function signInFailure(error: string | undefined): { headline: string; detail: string } | null {
+	const text = (error ?? '').trim();
+
+	if (/cancelled/i.test(text)) return null;
+
+	if (/did not allow|within 5 minutes|already open|Upload your Google|Tick at least|Open Margin/i.test(text)) return { detail: '', headline: text };
+
+	return { detail: text, headline: 'Google did not accept the sign-in' };
+}
+
 /** Why Connect cannot be pressed yet, in words; empty when it can. */
 export function connectBlocker(input: { desktop: boolean; client: GoogleClientInfo | null; ticked: GooglePermission[]; busy: boolean }): string {
 	if (!input.desktop) return 'Open Margin (the desktop app) to connect.';

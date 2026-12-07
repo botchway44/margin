@@ -1,27 +1,27 @@
 <script lang="ts">
+	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
+	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
+	import SettingsChatGoogleConnectDialog from './SettingsChatGoogleConnectDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
+	import { Input } from '@ggml-org/llama-ui/ui/input';
+	import { disconnectGoogle, getGoogleClient, listGoogleAccounts, removeGoogleClient, uploadGoogleClient } from '#lib/services/google.service.ts';
 	import {
-		connectGoogle,
-		disconnectGoogle,
-		getGoogleClient,
-		listGoogleAccounts,
-		removeGoogleClient,
-		uploadGoogleClient
-	} from '#lib/services/google.service.ts';
-	import {
-		connectBlocker,
-		connectedWhen,
+		accountLine,
+		matchesFilter,
 		PERMISSIONS,
-		scopeWords,
 		type GoogleAccountRow,
 		type GoogleClientInfo,
 		type GooglePermission
 	} from '#lib/utils/google-tool.ts';
+	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import GoogleLogoIcon from 'phosphor-svelte/lib/GoogleLogoIcon';
-	import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
-	import UploadSimpleIcon from 'phosphor-svelte/lib/UploadSimpleIcon';
+	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
+	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
+	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
+	import { toast } from 'svelte-sonner';
 
 	interface Props {
 		/** Drawn inside the phone's settings sheet. */
@@ -45,15 +45,23 @@
 	let message = $state('');
 	let messageIsError = $state(false);
 	let busy = $state(false);
-	let signingIn = $state(false);
-	let replacing = $state(false);
-	let dragging = $state(false);
+	let query = $state('');
+	let stepsOpen = $state(false);
+	let connectOpen = $state(false);
+	let reconnect = $state<{ email: string; permissions: GooglePermission[] } | null>(null);
 	let confirmRemove = $state(false);
 	let confirmDisconnect = $state<string | null>(null);
-	let ticked = $state<GooglePermission[]>([]);
+	let fileInput = $state<HTMLInputElement | null>(null);
 
-	const blocker = $derived(connectBlocker({ busy: signingIn, client, desktop, ticked }));
-	const showUpload = $derived(client !== null && (!client.configured || replacing));
+	const configured = $derived(client?.configured === true);
+	const clientName = $derived(client ? client.projectId || `client ...${client.clientIdTail}` : '');
+	const permissionsOf = (row: GoogleAccountRow) => PERMISSIONS.filter((p) => row.scopes.includes(p.id)).map((p) => p.id);
+	const visible = (row: GoogleAccountRow) => matchesFilter(`${row.email} ${accountLine(row)}`, query);
+	const expired = $derived(accounts.filter((a) => a.needsReconnect && visible(a)));
+	const active = $derived(accounts.filter((a) => !a.needsReconnect && visible(a)));
+	const clientShown = $derived(client !== null && matchesFilter(`Google client file ${configured ? clientName : 'not uploaded'}`, query));
+	const attentionCount = $derived(expired.length + (clientShown && !configured && desktop ? 1 : 0));
+	const activeCount = $derived(active.length + (clientShown && configured ? 1 : 0));
 
 	async function load() {
 		try {
@@ -89,37 +97,50 @@
 
 		if (file.size > 20 * 1024) return say('That file is too big to be a Google client file.', true);
 
-		await act(async () => {
-			await uploadGoogleClient(await file.text());
-			replacing = false;
-		}, 'Saved. You can connect an account now.');
+		await act(async () => uploadGoogleClient(await file.text()), 'Saved. You can connect an account now.');
 	}
 
-	function toggle(id: GooglePermission) {
-		ticked = ticked.includes(id) ? ticked.filter((p) => p !== id) : [...ticked, id];
+	function startConnect(row?: GoogleAccountRow) {
+		reconnect = row ? { email: row.email, permissions: permissionsOf(row) } : null;
+		connectOpen = true;
 	}
 
-	async function connect(permissions: GooglePermission[], hint?: string) {
-		signingIn = true;
-		say('Finish signing in with Google in your browser.');
-		try {
-			const result = await connectGoogle(permissions, hint);
-
-			say(result.ok ? `Connected ${result.account?.email ?? 'the account'}.` : (result.error ?? 'Not connected.'), !result.ok);
-			await load();
-		} finally {
-			signingIn = false;
-		}
+	function connected(email: string) {
+		say(`Connected ${email}.`);
+		toast.success(`Connected ${email}`);
+		void load();
 	}
-
-	const permissionsOf = (row: GoogleAccountRow) => PERMISSIONS.filter((p) => row.scopes.includes(p.id)).map((p) => p.id);
 </script>
 
-<div in:fade={{ duration: 150 }} class={inset ? 'space-y-4 px-4 py-3' : 'space-y-4'}>
-	<div>
-		<h3 class="text-heading">Connectors</h3>
+{#snippet menu(label: string)}
+	<DropdownMenu.Trigger aria-label={label} class="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="row-menu">
+		<DotsThreeIcon size={20} weight="bold" />
+	</DropdownMenu.Trigger>
+{/snippet}
 
-		<p class="text-body-sm text-muted-foreground">Let the assistant read your Gmail and Calendar. Read-only.</p>
+<div in:fade={{ duration: 150 }} class={inset ? 'space-y-5 px-4 py-3' : 'space-y-5'} data-testid="connectors-tab">
+	<div class="flex items-start justify-between gap-3">
+		<div class="min-w-0">
+			<h3 class="text-heading">Connectors</h3>
+
+			<p class="text-body-sm text-muted-foreground">Let the assistant read your Gmail and Calendar. Read-only.</p>
+		</div>
+
+		{#if desktop && client}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-body-sm font-medium text-primary-foreground hover:bg-primary/90" data-testid="connectors-add">
+					<PlusIcon size={14} weight="bold" />Add
+				</DropdownMenu.Trigger>
+
+				<DropdownMenu.Content align="end" class="min-w-52">
+					<DropdownMenu.Item disabled={!configured} onclick={() => startConnect()}>Connect a Google account</DropdownMenu.Item>
+
+					{#if !configured}
+						<DropdownMenu.Item onclick={() => fileInput?.click()}>Upload the Google client file</DropdownMenu.Item>
+					{/if}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{/if}
 	</div>
 
 	{#if loadError}
@@ -127,157 +148,148 @@
 	{:else if client === null}
 		<p class="text-body-sm text-muted-foreground">Loading...</p>
 	{:else}
-		<div class="space-y-3 rounded-lg border p-3">
-			<div class="flex items-center gap-2">
-				<GoogleLogoIcon class="size-4" />
+		{#if !desktop}
+			<p class="text-body-sm text-muted-foreground">Open Margin (the desktop app) to connect.</p>
+		{/if}
 
-				<span class="text-body-sm font-medium">Google</span>
-			</div>
+		<div class="relative">
+			<MagnifyingGlassIcon class="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
 
-			{#if !desktop}
-				<p class="text-body-sm text-muted-foreground">Open Margin (the desktop app) to connect.</p>
-			{:else if showUpload}
-				<label
-					class="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed p-4 text-center {dragging ? 'border-primary bg-muted' : 'border-border'}"
-					data-testid="google-client-drop"
-					ondragleave={() => (dragging = false)}
-					ondragover={(event) => {
-						event.preventDefault();
-						dragging = true;
-					}}
-					ondrop={(event) => {
-						event.preventDefault();
-						dragging = false;
-						takeFile(event.dataTransfer?.files?.[0]);
-					}}
-				>
-					<UploadSimpleIcon class="size-5" />
-
-					<span class="text-body-sm">Drop your Google client file here, or choose it</span>
-
-					<input
-						accept=".json,application/json"
-						class="sr-only"
-						disabled={busy}
-						onchange={(event) => {
-							takeFile(event.currentTarget.files?.[0]);
-							event.currentTarget.value = '';
-						}}
-						type="file"
-					/>
-				</label>
-
-				<p class="text-caption text-muted-foreground">The file stays on this Mac. Margin has no Google client of its own.</p>
-
-				<ol class="list-decimal space-y-1 pl-5 text-caption text-muted-foreground">
-					{#each STEPS as step (step)}
-						<li>{step}</li>
-					{/each}
-				</ol>
-
-				{#if replacing}
-					<Button variant="outline" onclick={() => (replacing = false)}>Cancel</Button>
-				{/if}
-			{:else}
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<span class="text-body-sm">Configured: {client.projectId || `client ...${client.clientIdTail}`}</span>
-
-					<div class="flex gap-2">
-						<Button variant="outline" disabled={busy} onclick={() => (replacing = true)}>Replace</Button>
-
-						{#if confirmRemove}
-							<Button
-								variant="destructive"
-								disabled={busy}
-								onclick={() => {
-									confirmRemove = false;
-									act(removeGoogleClient, 'Removed. Connected accounts will need the file again.');
-								}}
-							>
-								Yes, remove it
-							</Button>
-
-							<Button variant="outline" onclick={() => (confirmRemove = false)}>Cancel</Button>
-						{:else}
-							<Button variant="outline" disabled={busy} onclick={() => (confirmRemove = true)}>Remove</Button>
-						{/if}
-					</div>
-				</div>
-
-				<div class="space-y-2 border-t pt-3">
-					<p class="text-body-sm">Allow the assistant to:</p>
-
-					{#each PERMISSIONS as permission (permission.id)}
-						<label class="flex items-center gap-2 text-body-sm">
-							<input
-								checked={ticked.includes(permission.id)}
-								data-testid="google-permission-{permission.id}"
-								onchange={() => toggle(permission.id)}
-								type="checkbox"
-							/>
-
-							{permission.label}: {permission.note.toLowerCase()}
-						</label>
-					{/each}
-
-					<div class="flex flex-wrap items-center gap-3">
-						<Button data-testid="google-connect" disabled={blocker !== '' || busy} onclick={() => connect(ticked)}>
-							{accounts.length ? 'Connect another account' : 'Connect'}
-						</Button>
-
-						{#if blocker}
-							<span class="text-caption text-muted-foreground">{blocker}</span>
-						{/if}
-					</div>
-				</div>
-			{/if}
+			<Input aria-label="Filter connectors" bind:value={query} class="pl-9" data-testid="connectors-filter" placeholder="Filter connectors" />
 		</div>
 
 		{#if message}
-			<p class="text-body-sm {messageIsError ? 'text-destructive' : 'text-muted-foreground'}">{message}</p>
+			<p class="text-body-sm {messageIsError ? 'text-destructive' : 'text-muted-foreground'}" data-testid="connectors-message">{message}</p>
 		{/if}
 
-		{#if accounts.length === 0}
-			<p class="text-body-sm text-muted-foreground">No Google account connected yet.</p>
+		{#if attentionCount > 0}
+			<section data-testid="section-attention">
+				<h4 class="pb-1 text-body-sm font-medium text-muted-foreground">Needs attention</h4>
+
+				{#each expired as account (account.email)}
+					<HomeRow icon={GoogleLogoIcon} status={{ text: 'Sign-in expired', tone: 'attention' }} subtitle={accountLine(account)} testid="google-account" title={account.email}>
+						{#snippet actions()}
+							{#if desktop}<Button disabled={busy} onclick={() => startConnect(account)} size="sm" variant="secondary">Reconnect</Button>{/if}
+
+							<DropdownMenu.Root>
+								{@render menu(`More for ${account.email}`)}
+
+								<DropdownMenu.Content align="end" class="min-w-36">
+									{#if desktop}<DropdownMenu.Item onclick={() => startConnect(account)}>Reconnect</DropdownMenu.Item>{/if}
+
+									<DropdownMenu.Item class="text-destructive" onclick={() => (confirmDisconnect = account.email)}>Disconnect</DropdownMenu.Item>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						{/snippet}
+					</HomeRow>
+				{/each}
+
+				{#if clientShown && !configured && desktop}
+					<HomeRow detail={stepsDetail} icon={KeyIcon} ontoggle={() => (stepsOpen = !stepsOpen)} open={stepsOpen} status={{ text: 'Not uploaded', tone: 'attention' }} subtitle="Google client file · tap for how to get it" testid="google-client-row" title="Google client file">
+						{#snippet actions()}
+							<Button disabled={busy} onclick={() => fileInput?.click()} size="sm" variant="secondary">Upload</Button>
+						{/snippet}
+					</HomeRow>
+				{/if}
+			</section>
 		{/if}
 
-		{#each accounts as account (account.email)}
-			<div class="space-y-2 rounded-lg border p-3 {account.needsReconnect ? 'border-amber-500' : 'border-border'}" data-testid="google-account">
-				<div class="flex flex-wrap items-baseline justify-between gap-2">
-					<span class="text-body-sm font-medium">{account.email}</span>
+		{#if activeCount > 0}
+			<section data-testid="section-active">
+				<h4 class="pb-1 text-body-sm font-medium text-muted-foreground">Active</h4>
 
-					<span class="text-caption {account.needsReconnect ? 'text-amber-600' : 'text-muted-foreground'}">
-						{account.needsReconnect ? 'needs reconnecting' : `Connected ${connectedWhen(account.connectedAt)}`}
-					</span>
-				</div>
+				{#each active as account (account.email)}
+					<HomeRow icon={GoogleLogoIcon} subtitle={accountLine(account)} testid="google-account" title={account.email}>
+						{#snippet actions()}
+							<DropdownMenu.Root>
+								{@render menu(`More for ${account.email}`)}
 
-				<p class="text-caption text-muted-foreground">Can: {scopeWords(account.scopes)}</p>
+								<DropdownMenu.Content align="end" class="min-w-36">
+									{#if desktop}<DropdownMenu.Item onclick={() => startConnect(account)}>Reconnect</DropdownMenu.Item>{/if}
 
-				<div class="flex flex-wrap gap-2">
-					{#if account.needsReconnect && desktop}
-						<Button disabled={signingIn || busy} onclick={() => connect(permissionsOf(account), account.email)}>Reconnect</Button>
-					{/if}
+									<DropdownMenu.Item class="text-destructive" onclick={() => (confirmDisconnect = account.email)}>Disconnect</DropdownMenu.Item>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						{/snippet}
+					</HomeRow>
+				{/each}
 
-					{#if confirmDisconnect === account.email}
-						<Button
-							variant="destructive"
-							disabled={busy}
-							onclick={() => {
-								confirmDisconnect = null;
-								act(() => disconnectGoogle(account.email), 'Disconnected.');
-							}}
-						>
-							<TrashIcon class="size-4" />
+				{#if clientShown && configured}
+					<HomeRow icon={KeyIcon} subtitle="Google client file · stays on this Mac" testid="google-client-row" title={clientName}>
+						{#snippet actions()}
+							<DropdownMenu.Root>
+								{@render menu('More for the Google client file')}
 
-							Yes, disconnect
-						</Button>
+								<DropdownMenu.Content align="end" class="min-w-36">
+									<DropdownMenu.Item disabled={!desktop} onclick={() => fileInput?.click()}>Replace file</DropdownMenu.Item>
 
-						<Button variant="outline" onclick={() => (confirmDisconnect = null)}>Cancel</Button>
-					{:else}
-						<Button variant="outline" disabled={busy} onclick={() => (confirmDisconnect = account.email)}>Disconnect</Button>
-					{/if}
-				</div>
-			</div>
-		{/each}
+									<DropdownMenu.Item class="text-destructive" onclick={() => (confirmRemove = true)}>Remove file</DropdownMenu.Item>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						{/snippet}
+					</HomeRow>
+				{/if}
+
+				{#if configured && accounts.length === 0 && query === ''}
+					<p class="py-2 text-body-sm text-muted-foreground">No Google account connected yet.</p>
+				{/if}
+			</section>
+		{/if}
+
+		{#if attentionCount + activeCount === 0 && query !== ''}
+			<p class="text-body-sm text-muted-foreground">Nothing matches "{query}".</p>
+		{/if}
 	{/if}
 </div>
+
+{#snippet stepsDetail()}
+	<ol class="list-decimal space-y-1 pl-5 text-caption text-muted-foreground">
+		{#each STEPS as step (step)}
+			<li>{step}</li>
+		{/each}
+	</ol>
+{/snippet}
+
+<input
+	accept=".json,application/json"
+	bind:this={fileInput}
+	class="sr-only"
+	data-testid="google-client-file"
+	onchange={(event) => {
+		takeFile(event.currentTarget.files?.[0]);
+		event.currentTarget.value = '';
+	}}
+	tabindex="-1"
+	type="file"
+/>
+
+<SettingsChatGoogleConnectDialog bind:open={connectOpen} {client} {desktop} onconnected={connected} {reconnect} />
+
+<DialogConfirmation
+	confirmText="Disconnect"
+	description="The assistant will no longer read this account. You can connect it again later."
+	onCancel={() => (confirmDisconnect = null)}
+	onConfirm={() => {
+		const email = confirmDisconnect;
+
+		confirmDisconnect = null;
+
+		if (email) act(() => disconnectGoogle(email), 'Disconnected.');
+	}}
+	open={confirmDisconnect !== null}
+	title={`Disconnect ${confirmDisconnect ?? ''}?`}
+	variant="destructive"
+/>
+
+<DialogConfirmation
+	confirmText="Remove file"
+	description="Connected accounts will need the file again to sign in."
+	onCancel={() => (confirmRemove = false)}
+	onConfirm={() => {
+		confirmRemove = false;
+		act(removeGoogleClient, 'Removed. Connected accounts will need the file again.');
+	}}
+	open={confirmRemove}
+	title="Remove the Google client file?"
+	variant="destructive"
+/>

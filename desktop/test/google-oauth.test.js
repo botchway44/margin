@@ -175,3 +175,88 @@ test('a downloaded client file or token is ignored by git', () => {
 	}
 	assert.ok(crypto);
 });
+
+test('cancel closes the loopback, rejects the waiting connect and frees connecting; pending shows the address only while waiting', async () => {
+	const fetchImpl = async (url) => Response.json(String(url).endsWith('/api/google/client') ? { configured: true, projectId: 'p', clientIdTail: 'x', clientId: CLIENT } : {});
+	const opened = [];
+	const controller = createGoogleController({ storeUrl: 'http://store.test', token: () => 't', fetchImpl, openUrl: async (url) => void opened.push(url) });
+
+	assert.deepEqual(await controller.run('pending'), { ok: true, url: null });
+	const waiting = controller.run('connect', { scopes: ['gmail'] });
+
+	for (let i = 0; i < 50 && !opened.length; i++) await new Promise((r) => setTimeout(r, 20));
+	const { url } = await controller.run('pending');
+
+	assert.equal(url, opened[0]);
+	assert.match(url, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
+	assert.equal((await controller.run('status')).connecting, true);
+	assert.match((await controller.run('connect', { scopes: ['gmail'] })).error, /already open/);
+	const redirect = new URL(url).searchParams.get('redirect_uri');
+
+	assert.deepEqual(await controller.run('cancel'), { ok: true });
+	assert.deepEqual(await waiting, { ok: false, error: 'Sign-in cancelled.' });
+	assert.deepEqual(await controller.run('pending'), { ok: true, url: null });
+	assert.equal((await controller.run('status')).connecting, false);
+	await assert.rejects(fetch(redirect), /fetch failed/); // the loopback is closed
+	assert.deepEqual(await controller.run('cancel'), { ok: true }); // nothing waiting: harmless
+});
+
+test('open opens only the pending address', async () => {
+	const fetchImpl = async (url) => Response.json(String(url).endsWith('/api/google/client') ? { configured: true, projectId: 'p', clientIdTail: 'x', clientId: CLIENT } : {});
+	const opened = [];
+	const controller = createGoogleController({ storeUrl: 'http://store.test', token: () => 't', fetchImpl, openUrl: async (url) => void opened.push(url) });
+
+	assert.equal((await controller.run('open', { url: 'https://accounts.google.com/x' })).ok, false); // nothing pending
+	const waiting = controller.run('connect', { scopes: ['gmail'] });
+
+	for (let i = 0; i < 50 && !opened.length; i++) await new Promise((r) => setTimeout(r, 20));
+	const { url } = await controller.run('pending');
+
+	assert.equal((await controller.run('open', { url: 'https://evil.example/' })).ok, false);
+	assert.equal((await controller.run('open', {})).ok, false);
+	assert.equal(opened.length, 1);
+	assert.deepEqual(await controller.run('open', { url }), { ok: true });
+	assert.deepEqual(opened, [url, url]);
+	await controller.run('cancel');
+	await waiting;
+	assert.equal((await controller.run('open', { url })).ok, false); // after the sign-in ended
+});
+
+test('the Google controller opens the sign-in only through openUrl (the default browser) and never touches a browser, window or view of the app', () => {
+	for (const file of ['../google/controller.js', '../google/oauth.js']) {
+		const code = fs.readFileSync(path.resolve(__dirname, file), 'utf8').split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+
+		assert.ok(!/require\(['"](electron|\.\.\/browser|\.\/browser)/.test(code), `${file} must not load electron or the in-app browser`);
+		assert.ok(!/BrowserWindow|WebContentsView|BrowserView|webContents|<iframe|agentBrowser/.test(code), `${file} must not create a window, view or frame`);
+	}
+	const main = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
+
+	assert.match(main, /createGoogleController\(\{[^}]*openUrl: \(url\) => shell\.openExternal\(url\)/); // the one sink is the system browser
+});
+
+test('connecting twice with different Google accounts gives two accounts (the second does not replace the first)', async () => {
+	const emails = ['ann@x.com', 'bob@y.com'];
+	const store = [];
+	const fetchImpl = async (url, init) => {
+		if (String(url).endsWith('/api/google/client')) return Response.json({ configured: true, projectId: 'p', clientIdTail: 'x', clientId: CLIENT });
+		if (String(url).endsWith('/api/google/exchange')) {
+			const account = { email: emails[store.length], scopes: ['gmail'] };
+
+			store.push(account);
+
+			return Response.json({ account });
+		}
+
+		return Response.json({ error: 'no' }, { status: 404 });
+	};
+	const controller = createGoogleController({
+		storeUrl: 'http://store.test', token: () => 'tok', fetchImpl,
+		openUrl: async (url) => { const q = Object.fromEntries(new URL(url).searchParams); setTimeout(() => void fetch(`${q.redirect_uri}?code=c&state=${q.state}`), 10); }
+	});
+	const first = await controller.run('connect', { scopes: ['gmail'] });
+	const second = await controller.run('connect', { scopes: ['gmail'] });
+
+	assert.equal(first.account.email, 'ann@x.com');
+	assert.equal(second.account.email, 'bob@y.com');
+	assert.deepEqual(store.map((a) => a.email), ['ann@x.com', 'bob@y.com']);
+});
