@@ -17,11 +17,11 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController } = require('./services/controller');
-const { folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, checkSetup, setupPage } = require('./lib');
+const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, checkSetup, setupPage } = require('./lib');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
-const ROOT = resourceRoot({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
+const ROOT = resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath });
 const RUN_SH = process.env.LLAMA_RUN_SH || path.join(ROOT, 'run.sh');
 const LOG = path.join(os.homedir(), '.llama-ui-lab', 'desktop.log');
 const READY_TIMEOUT_MS = Number(process.env.LLAMA_READY_TIMEOUT_MS || 15 * 60 * 1000);

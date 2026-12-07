@@ -47,6 +47,15 @@ function resourceRoot({ packaged, resourcesPath, dev = path.resolve(__dirname, '
 	return packaged ? path.join(resourcesPath, 'margin') : dev;
 }
 
+/**
+ * True only for the real packaged app. The development app (build/Margin.app, Electron renamed by make-app.sh) also
+ * reports isPackaged because its executable is not called "Electron", but it is started with a folder
+ * (`Margin .`), which sets process.defaultApp: that one runs the repository's files.
+ */
+function isPackagedApp(app, proc = process) {
+	return Boolean(app && app.isPackaged) && !proc.defaultApp;
+}
+
 const GGUF_EXTRA = /^(mmproj|mtp)|-draft/i;
 
 /** The first-shard or single-file chat models under dir (depth-limited), skipping vision and drafter files. */
@@ -186,4 +195,4 @@ a.primary{background:#3b7f5c}
 <div class="row"><a class="btn primary" id="guide" href="margin://guide">Open the setup guide</a><a class="btn" id="retry" href="margin://retry">Try again</a></div></main>`;
 }
 
-module.exports = { folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, findModels, findChatModel, modelDirs, checkSetup, setupPage };
+module.exports = { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, findModels, findChatModel, modelDirs, checkSetup, setupPage };

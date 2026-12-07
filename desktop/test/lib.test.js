@@ -137,3 +137,12 @@ test('checkSetup: llama.cpp cache, MODELS folder, and a symlinked folder count',
 
 	assert.equal(checkSetup({ HOME: '/h', PATH: '/p' }, link).items[1].found, '/h/.lmstudio/models/pub/m.gguf');
 });
+
+test('the dev app (renamed Electron started with a folder) is not the packaged app', () => {
+	const { isPackagedApp } = require('../lib');
+
+	assert.equal(isPackagedApp({ isPackaged: true }, { defaultApp: true }), false); // build/Margin.app .
+	assert.equal(isPackagedApp({ isPackaged: true }, {}), true); // the released Margin.app
+	assert.equal(isPackagedApp({ isPackaged: false }, {}), false); // plain electron .
+	assert.equal(isPackagedApp(undefined, {}), false);
+});
