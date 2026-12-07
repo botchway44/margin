@@ -221,3 +221,42 @@ test('open opens only the pending address', async () => {
 	await waiting;
 	assert.equal((await controller.run('open', { url })).ok, false); // after the sign-in ended
 });
+
+test('the Google controller opens the sign-in only through openUrl (the default browser) and never touches a browser, window or view of the app', () => {
+	for (const file of ['../google/controller.js', '../google/oauth.js']) {
+		const code = fs.readFileSync(path.resolve(__dirname, file), 'utf8').split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+
+		assert.ok(!/require\(['"](electron|\.\.\/browser|\.\/browser)/.test(code), `${file} must not load electron or the in-app browser`);
+		assert.ok(!/BrowserWindow|WebContentsView|BrowserView|webContents|<iframe|agentBrowser/.test(code), `${file} must not create a window, view or frame`);
+	}
+	const main = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
+
+	assert.match(main, /createGoogleController\(\{[^}]*openUrl: \(url\) => shell\.openExternal\(url\)/); // the one sink is the system browser
+});
+
+test('connecting twice with different Google accounts gives two accounts (the second does not replace the first)', async () => {
+	const emails = ['ann@x.com', 'bob@y.com'];
+	const store = [];
+	const fetchImpl = async (url, init) => {
+		if (String(url).endsWith('/api/google/client')) return Response.json({ configured: true, projectId: 'p', clientIdTail: 'x', clientId: CLIENT });
+		if (String(url).endsWith('/api/google/exchange')) {
+			const account = { email: emails[store.length], scopes: ['gmail'] };
+
+			store.push(account);
+
+			return Response.json({ account });
+		}
+
+		return Response.json({ error: 'no' }, { status: 404 });
+	};
+	const controller = createGoogleController({
+		storeUrl: 'http://store.test', token: () => 'tok', fetchImpl,
+		openUrl: async (url) => { const q = Object.fromEntries(new URL(url).searchParams); setTimeout(() => void fetch(`${q.redirect_uri}?code=c&state=${q.state}`), 10); }
+	});
+	const first = await controller.run('connect', { scopes: ['gmail'] });
+	const second = await controller.run('connect', { scopes: ['gmail'] });
+
+	assert.equal(first.account.email, 'ann@x.com');
+	assert.equal(second.account.email, 'bob@y.com');
+	assert.deepEqual(store.map((a) => a.email), ['ann@x.com', 'bob@y.com']);
+});

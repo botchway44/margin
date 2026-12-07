@@ -60,7 +60,8 @@ export async function connectGoogle(permissions: GooglePermission[], loginHint?:
 
 	if (!bridge) return { error: 'Open Margin (the desktop app) to connect.', ok: false };
 
-	return (await bridge.run('connect', { loginHint, scopes: permissions })) as { ok: boolean; error?: string; account?: { email: string; scopes: string[] } };
+	// a plain copy of the list: a Svelte state proxy cannot cross the IPC
+	return (await bridge.run('connect', { loginHint, scopes: [...permissions] })) as { ok: boolean; error?: string; account?: { email: string; scopes: string[] } };
 }
 
 // ---- the sign-in that is waiting for the browser (desktop/google/controller.js: pending, open, cancel) ----

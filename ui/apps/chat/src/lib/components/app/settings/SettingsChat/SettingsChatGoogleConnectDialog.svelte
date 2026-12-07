@@ -86,7 +86,7 @@
 		url = null;
 		copied = false;
 		phase = 'waiting';
-		const attempt = connectGoogle(ticked, reconnect?.email);
+		const attempt = connectGoogle(ticked, reconnect?.email).catch((error) => ({ error: error instanceof Error ? error.message : String(error), ok: false }));
 
 		running = attempt;
 		const result = await attempt;
@@ -126,12 +126,12 @@
 </script>
 
 <Dialog.Root {onOpenChange} {open}>
-	<Dialog.Content class="gap-0 p-0 md:w-[calc(100vw-4rem)]! md:max-w-xl!" data-testid="google-connect-dialog">
+	<Dialog.Content class="content-start gap-0 p-0 md:w-[calc(100vw-4rem)]! md:max-w-xl!" data-testid="google-connect-dialog">
 		<Dialog.Header class="border-b border-border/40 p-5">
 			<Dialog.Title class="text-title">{phase === 'form' ? 'Connect a Google account' : 'Sign in with Google'}</Dialog.Title>
 
 			<Dialog.Description class="text-body-sm text-muted-foreground">
-				{phase === 'form' ? 'Read-only. Pick what the assistant may read.' : (reconnect?.email ?? 'Margin opens your browser for this.')}
+				{phase === 'form' ? 'Read-only. You can add as many accounts as you like.' : (reconnect?.email ?? 'Margin opens your browser for this.')}
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -146,6 +146,8 @@
 						<span class="text-muted-foreground">{permission.note}</span>
 					</label>
 				{/each}
+
+				<p class="text-caption text-muted-foreground">Google only lets addresses listed as Test users sign in while the app is in Testing mode.</p>
 			</div>
 
 			<div class="flex flex-wrap items-center justify-end gap-3 border-t border-border/40 p-4">
@@ -165,7 +167,7 @@
 					<Button data-testid="google-copy-link" disabled={!url} onclick={copyLink} variant="outline"><CopyIcon class="size-4" />{copied ? 'Copied' : 'Copy link'}</Button>
 				</div>
 
-				<p class="text-caption text-muted-foreground">Google will say you can close the tab, then come back here.</p>
+				<p class="text-caption text-muted-foreground">In the browser, choose the account you want to add. Google will say you can close the tab, then come back here.</p>
 			</div>
 
 			<div class="flex justify-end border-t border-border/40 p-4">
