@@ -8,6 +8,7 @@
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
+    POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue (runchat.py; idempotent, 404 for an unknown job or run)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
@@ -60,6 +61,7 @@ from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
 from .schedule import JobError, Scheduler
+from .runchat import NotFound, open_run
 from .approval import ApprovalError
 from .tasks import TaskError
 from .approval import ApprovalError
@@ -672,6 +674,8 @@ def make_server(
                     return self._send(200, {"job": job})
                 if action == "approver":
                     return self._send(200, {"public": scheduler.approver.register(body.get("public"), body.get("signature"))})
+                if action == "run-chat":
+                    return self._send(200, open_run(store, scheduler.book, body.get("job"), body.get("run")))
                 job_id = str(body["id"])
                 if action == "update":
                     return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"), body.get("signedIn"), body.get("googleAccounts"))})
@@ -685,6 +689,8 @@ def make_server(
                     scheduler.delete(job_id)
                     return self._send(200, {"ok": True})
                 return self._send(404, {"error": f"unknown action: {action}"})
+            except NotFound as error:
+                self._send(404, {"error": str(error)})
             except (JobError, ApprovalError, TaskError) as error:
                 self._send(400, {"error": str(error)})
             except (ValueError, KeyError, TypeError, OverflowError, OSError, json.JSONDecodeError) as error:
