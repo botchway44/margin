@@ -10,6 +10,7 @@
 	import { SidebarAction } from '#lib/enums/index.ts';
 	import { deviceStore, uiStore } from '#lib/stores/index.ts';
 	import type { DesktopIconStripItem } from '#lib/types/index.ts';
+	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { hapticTap } from '#lib/utils/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { page } from '$app/state';
@@ -125,6 +126,10 @@
 							>
 						{/if}
 					</span>
+
+					{#if item.action === SidebarAction.UPDATES && updatesStore.unread > 0}
+						<span aria-label="{updatesStore.unread} unread" class="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-caption font-medium text-primary-foreground" data-testid="updates-badge">{updatesStore.unread}</span>
+					{/if}
 
 					{#if item.keys}
 						<KeyboardShortcutInfo keys={item.keys} />

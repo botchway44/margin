@@ -11,7 +11,7 @@
 	import ModelConfigDialog from './ModelConfigDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
-	import DialogSettingsChat from '#lib/components/app/dialogs/DialogSettingsChat.svelte';
+	import { ROUTES } from '#lib/constants/index.ts';
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
@@ -44,6 +44,7 @@
 	import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
 	import RowsIcon from 'phosphor-svelte/lib/RowsIcon';
+	import { resolve } from '$app/paths';
 	import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon';
 	import SquaresFourIcon from 'phosphor-svelte/lib/SquaresFourIcon';
 	import WarningIcon from 'phosphor-svelte/lib/WarningIcon';
@@ -64,8 +65,6 @@
 
 	let snap = $state<HomeSnapshot | null>(null);
 	let systems = $state<SystemsState | null>(null);
-	let settingsOpen = $state(false);
-	let settingsSection = $state('schedule');
 	let busy = $state(false);
 	let note = $state('');
 	let sendingBack = $state<string | null>(null);
@@ -103,7 +102,6 @@
 
 			if (update) toggleUpdate(update, false);
 
-			if (q.get('settings') === 'schedule') openSettings('schedule');
 		});
 		timer = setInterval(refresh, 10_000);
 		stopWatching = modelActivity.watch();
@@ -141,10 +139,8 @@
 		document.getElementById(`task-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 	}
 
-	function openSettings(section: string) {
-		settingsSection = section;
-		settingsOpen = true;
-	}
+	/** The Scheduled page, or one job's page. */
+	const showJobs = (id?: string) => goto(id ? `${resolve(ROUTES.SCHEDULED)}/${id}` : resolve(ROUTES.SCHEDULED));
 
 	async function act(work: () => Promise<unknown>, done: string) {
 		busy = true;
@@ -357,13 +353,13 @@
 
 				{#each waiting as job (job.id)}
 					<HomeRow icon={CalendarDotsIcon} status={{ text: 'Needs your approval', tone: 'attention' }} subtitle={`${job.schedule} · ${job.prompt.replace(/\s+/g, ' ')}`} title={job.name}>
-						{#snippet actions()}<Button onclick={() => openSettings('schedule')} size="sm" variant="secondary">Review</Button>{/snippet}
+						{#snippet actions()}<Button onclick={() => showJobs(job.id)} size="sm" variant="secondary">Review</Button>{/snippet}
 					</HomeRow>
 				{/each}
 
 				{#each failed as job (job.id)}
 					<HomeRow icon={WarningIcon} status={{ text: 'Failed 3 times', tone: 'bad' }} subtitle="Paused until you look at it" title={job.name}>
-						{#snippet actions()}<Button onclick={() => openSettings('schedule')} size="sm" variant="secondary">Look</Button>{/snippet}
+						{#snippet actions()}<Button onclick={() => showJobs(job.id)} size="sm" variant="secondary">Look</Button>{/snippet}
 					</HomeRow>
 				{/each}
 			</div>
@@ -419,7 +415,7 @@
 
 	{#if shows('scheduled')}
 		<section class="min-w-0">
-			{@render heading('Scheduled tasks', jobs.length, { label: 'Manage', onclick: () => openSettings('schedule') })}
+			{@render heading('Scheduled tasks', jobs.length, { label: 'Manage', onclick: () => showJobs() })}
 
 			{#if snap && snap.jobs === null}
 				<p class="py-2 text-body-sm text-muted-foreground">The chat store is not running, so scheduled tasks cannot be shown.</p>
@@ -441,7 +437,7 @@
 							{#if job.approved}
 								<Button disabled={busy || job.running} onclick={() => act(() => runJob(job.id), 'Started.')} size="sm" variant="secondary">Run now</Button>
 							{:else}
-								<Button onclick={() => openSettings('schedule')} size="sm" variant="secondary">Review</Button>
+								<Button onclick={() => showJobs(job.id)} size="sm" variant="secondary">Review</Button>
 							{/if}
 						{/snippet}
 
@@ -479,7 +475,7 @@
 	{#if shows('updates')}
 		<div class="grid min-w-0 grid-cols-1 gap-8 {layout === 'grid' ? 'md:grid-cols-2' : ''}">
 			<section class="min-w-0">
-				{@render heading('Latest updates', unread.length, { label: 'All', onclick: () => openSettings('updates') })}
+				{@render heading('Latest updates', unread.length, { label: 'All', onclick: () => goto(resolve(ROUTES.UPDATES)) })}
 
 				{#if snap?.updates && updates.length === 0}<p class="py-2 text-body-sm text-muted-foreground">Nothing yet.</p>{/if}
 
@@ -493,7 +489,7 @@
 								{#if task}
 									<Button onclick={() => showTask(task.id)} size="sm" variant="secondary">Open the task</Button>
 								{:else if item.job && item.job !== 'tasks'}
-									<Button onclick={() => openSettings('schedule')} size="sm" variant="secondary">Open the job</Button>
+									<Button onclick={() => showJobs(item.job)} size="sm" variant="secondary">Open the job</Button>
 								{/if}
 							</div>
 						{/snippet}
@@ -581,4 +577,3 @@
 
 <ModelConfigDialog bind:open={configOpen} config={serverConfig} onsave={saveConfig} />
 
-<DialogSettingsChat bind:open={settingsOpen} initialSection={settingsSection} onOpenChange={() => { void refresh(); void updatesStore.refresh(); }} />

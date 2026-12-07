@@ -1,6 +1,8 @@
 <script lang="ts">
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
-	import { approve, runNow, togglePaused } from './ScheduledJobActions.ts';
+	import { approve, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
+	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import { ROUTES } from '#lib/constants/index.ts';
@@ -23,6 +25,9 @@
 	let note = $state('');
 	let noteIsError = $state(false);
 	let busy = $state(false);
+	let deleting = $state(false);
+	/** Arrived from Updates because the run behind the update is no longer kept. */
+	const fromUpdates = typeof location !== 'undefined' && new URLSearchParams(location.hash.split('?')[1] ?? '').get('from') === 'updates';
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	async function load() {
@@ -35,8 +40,8 @@
 				return;
 			}
 
-			job = found;
 			runs = (await allJobRuns(id)).sort((a, b) => b.started - a.started);
+			job = found; // after the runs, so the page never says "It has not run yet" while they load
 			loadError = '';
 		} catch (error) {
 			loadError = error instanceof Error ? error.message : String(error);
@@ -61,6 +66,22 @@
 		if (result.reload) await load();
 	}
 
+	async function deleteJob() {
+		deleting = false;
+		busy = true;
+
+		const result = await remove(job!);
+
+		busy = false;
+
+		if (result.isError) {
+			note = result.message;
+			noteIsError = true;
+		} else {
+			await goto(resolve(ROUTES.SCHEDULED));
+		}
+	}
+
 	async function openRun(run: RunRow) {
 		try {
 			goto(RouterService.chat(await openRunChat(id, runKey(run))));
@@ -76,10 +97,32 @@
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8" data-testid="scheduled-detail">
 	{#if missing}
 		<p class="text-body-sm text-muted-foreground">This task is gone. <a class="underline" href={resolve(ROUTES.SCHEDULED)}>Back to Scheduled tasks</a></p>
-	{:else if loadError}
-		<p class="text-body-sm text-destructive">Cannot reach the chat store: {loadError}</p>
+	{:else if loadError && !job}
+		<p class="text-body-sm text-muted-foreground" data-testid="scheduled-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={load} type="button">Retry</button></p>
 	{:else if !job}
-		<p class="text-body-sm text-muted-foreground">Loading...</p>
+		<div class="flex flex-col gap-6" data-testid="scheduled-detail-loading">
+			<SkeletonBlock class="h-5 w-48" />
+
+			<SkeletonBlock class="h-10 w-2/3" />
+
+			<div class="grid gap-8 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+				<div class="flex flex-col gap-2">
+					<SkeletonBlock class="h-6 w-24" />
+
+					{#each [0, 1, 2] as n (n)}<SkeletonBlock class="h-11 w-full" />{/each}
+				</div>
+
+				<div class="flex flex-col gap-5">
+					{#each [0, 1, 2] as n (n)}
+						<div class="flex flex-col gap-2">
+							<SkeletonBlock class="h-6 w-28" />
+
+							<SkeletonBlock class="h-12 w-full" />
+						</div>
+					{/each}
+				</div>
+			</div>
+		</div>
 	{:else}
 		<nav class="text-body-sm text-muted-foreground" data-testid="scheduled-breadcrumb">
 			<a class="hover:text-foreground" href={resolve(ROUTES.SCHEDULED)}>Scheduled tasks</a>
@@ -105,11 +148,19 @@
 					</label>
 
 					<Button disabled={busy || job.running} onclick={() => act(() => runNow(job!))} variant="outline">Run now</Button>
+
+					{#if job.running}
+						<Button disabled={busy} onclick={() => act(() => stop(job!))} variant="outline">Stop</Button>
+					{/if}
 				{:else}
 					<Button disabled={busy} onclick={() => act(() => approve(job!))}>Approve...</Button>
 				{/if}
+
+				<Button class="text-destructive" data-testid="delete-job" disabled={busy} onclick={() => (deleting = true)} variant="outline">Delete</Button>
 			</div>
 		</div>
+
+		{#if fromUpdates}<p class="text-body-sm text-muted-foreground" data-testid="from-updates-note">That run is no longer kept, so here is the task.</p>{/if}
 
 		{#if note}<p class="text-body-sm {noteIsError ? 'text-destructive' : 'text-muted-foreground'}">{note}</p>{/if}
 
@@ -152,6 +203,31 @@
 				</div>
 
 				<div>
+					<h2 class="mb-1 text-title">Notifications</h2>
+
+					<select
+						aria-label="When this task tells you"
+						class="w-full rounded-lg border border-border bg-background px-3 py-2 text-body-sm"
+						data-testid="report-select"
+						disabled={busy}
+						onchange={(event) => act(() => setReport(job!, event.currentTarget.value))}
+						value={job.report ?? 'always'}
+					>
+						{#each REPORT_CHOICES as choice (choice.value)}
+							<option value={choice.value}>{choice.label}</option>
+						{/each}
+					</select>
+				</div>
+
+				{#if job.lastRun}
+					<div>
+						<h2 class="mb-1 text-title">Last run</h2>
+
+						<p class="text-body-sm text-muted-foreground" data-testid="last-run">{when(job.lastRun)}: {job.lastStatus}. {job.runs} run{job.runs === 1 ? '' : 's'} in all.</p>
+					</div>
+				{/if}
+
+				<div>
 					<h2 class="mb-1 text-title">Permissions</h2>
 
 					<ul class="flex flex-col gap-1 text-body-sm text-muted-foreground">
@@ -162,3 +238,19 @@
 		</div>
 	{/if}
 </div>
+
+<AlertDialog.Root open={deleting} onOpenChange={(value) => (deleting = value)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Delete "{job?.name}"?</AlertDialog.Title>
+
+			<AlertDialog.Description>The task and its saved runs are removed. This cannot be undone.</AlertDialog.Description>
+		</AlertDialog.Header>
+
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+
+			<AlertDialog.Action onclick={deleteJob}>Delete</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

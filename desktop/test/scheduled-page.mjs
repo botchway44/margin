@@ -68,6 +68,10 @@ try {
 		await card.waitFor({ timeout: 20000 });
 		check(`1@${width}: the card shows the name, the instructions and the schedule in words`, (await card.innerText()).includes('Morning inbox') && (await card.innerText()).includes('Read my unread mail') && (await card.getByTestId('scheduled-schedule').innerText()) === 'At 08:52 AM and 06:52 PM, every day');
 		check(`1b@${width}: an unapproved job says it waits for approval`, (await card.getByTestId('scheduled-status').innerText()).includes('Waiting for your approval'));
+		const heading = await page.locator('h1').first().evaluate((e) => e.parentElement.getBoundingClientRect().width);
+		check(`1d@${width}: the card takes the full width of the page column (>= 90% of the heading row)`, (await card.evaluate((e) => e.getBoundingClientRect().width)) >= heading * 0.9);
+		check(`1e@${width}: the description is a short clamped line (3 lines at most), not the whole prompt`, await card.getByTestId('scheduled-description').evaluate((e) => e.getBoundingClientRect().height <= parseFloat(getComputedStyle(e).lineHeight) * 3 + 1));
+		check(`1f@${width}: an unapproved card offers Approve and Deny`, (await card.getByTestId('scheduled-approve').count()) === 1 && (await card.getByTestId('scheduled-deny').count()) === 1);
 		check(`1c@${width}: no horizontal overflow on the list`, await noOverflow());
 
 		await page.evaluate((id) => { location.hash = `#/scheduled/${id}`; location.reload(); }, job.id);

@@ -4,6 +4,7 @@
 	 * produced and which connectors it used. It sits in the page's column from 1024px up and slides over the chat
 	 * below that, behind a key at the top right.
 	 */
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { allJobRuns, getJob, openRunChat } from '#lib/services/schedule.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
@@ -27,6 +28,8 @@
 
 	let job = $state<JobRow | null>(null);
 	let runs = $state<RunRow[]>([]);
+	/** the first answer has come: skeleton rows until then */
+	let loaded = $state(false);
 	let open = $state(typeof window === 'undefined' ? true : window.innerWidth >= 1024);
 	let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -34,6 +37,7 @@
 		const jobId = ref?.job;
 
 		clearInterval(timer);
+		loaded = false;
 
 		if (!jobId) return;
 
@@ -41,6 +45,7 @@
 			try {
 				job = await getJob(jobId);
 				runs = await allJobRuns(jobId);
+				loaded = true;
 			} catch {
 				// the rail keeps what it had; the chat itself is unaffected
 			}
@@ -84,6 +89,12 @@
 					</button>
 				</div>
 			</div>
+
+			{#if !loaded}
+				<div class="flex flex-col" data-testid="runs-rail-loading">
+					{#each [0, 1, 2] as n (n)}<div class="flex min-h-11 items-center px-2"><SkeletonBlock class="h-4 w-full" /></div>{/each}
+				</div>
+			{/if}
 
 			<ul class="flex flex-col">
 				{#each data.rows as row (row.key)}

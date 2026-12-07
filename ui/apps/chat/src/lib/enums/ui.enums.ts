@@ -17,7 +17,8 @@ export enum SidebarAction {
 	NEW_CHAT = 'new-chat',
 	SCHEDULED = 'scheduled',
 	SEARCH = 'search',
-	SETTINGS = 'settings'
+	SETTINGS = 'settings',
+	UPDATES = 'updates'
 }
 
 /** Kind of a sidebar conversation section, which can be dragged into another order. */

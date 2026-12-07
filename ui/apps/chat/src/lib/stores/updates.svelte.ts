@@ -10,6 +10,10 @@ const EVERY_MS = 30_000;
 class UpdatesStore {
 	unread = $state(0);
 	items = $state<UpdateItem[]>([]);
+	/** the first answer has come (the Updates page shows skeletons until then) */
+	loaded = $state(false);
+	/** the last ask failed: the chat store is not reachable */
+	failed = $state(false);
 	/** ids already seen in this window, so a toast comes once per update */
 	private known = new Set<string>();
 	private first = true;
@@ -27,8 +31,10 @@ class UpdatesStore {
 			// the first look after opening the app counts too: that is "I open it and see what happened"
 			if (fresh.length) this.onNew?.(fresh);
 			this.first = false;
+			this.loaded = true;
+			this.failed = false;
 		} catch {
-			// the store is not running: nothing to show
+			this.failed = true;
 		}
 	}
 

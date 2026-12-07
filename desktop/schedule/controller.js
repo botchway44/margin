@@ -176,7 +176,7 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 				if (win.isMinimized()) win.restore();
 				win.show();
 				win.focus();
-				win.webContents.executeJavaScript("location.hash = '#/settings'").catch(() => {});
+				win.webContents.executeJavaScript("location.hash = '#/updates'").catch(() => {});
 			}
 		});
 		notifications.push(record);

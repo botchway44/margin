@@ -1,15 +1,17 @@
 <script lang="ts">
 	/**
 	 * Under a schedule_create call: the job as the chat store holds it (fetched by the id the store made, never taken
-	 * from the model's text), with Approve and Not now. Approve is the same native confirmation and signature as in
+	 * from the model's text), with Approve and Deny (Deny discards the job: it never ran). Approve is the same native confirmation and signature as in
 	 * Settings (window.desktop.schedule); the model has no way to press it. Outside the desktop app it only says so.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { ROUTES } from '#lib/constants/index.ts';
+	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import { approveJob, getJob } from '#lib/services/schedule.service.ts';
+	import { deny as denyJob } from './ScheduledJobActions.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { approveCardState, jobIdFromResult } from '#lib/utils/schedule-approve.ts';
-	import { scheduleText } from '#lib/utils/schedule-label.ts';
+	import { jobDescription, scheduleText } from '#lib/utils/schedule-label.ts';
 	import { type JobRow, when } from '#lib/utils/schedule-tool.ts';
 	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 	import { resolve } from '$app/paths';
@@ -21,7 +23,8 @@
 	const hasBridge = typeof window !== 'undefined' && Boolean(window.desktop?.schedule);
 
 	let job = $state<JobRow | null>(null);
-	let dismissed = $state(false);
+	let denied = $state(false);
+	let confirming = $state(false);
 	let busy = $state(false);
 	let note = $state('');
 
@@ -50,15 +53,32 @@
 		busy = false;
 		await load();
 	}
+
+	/** The job never ran, so denying it removes it. */
+	async function deny() {
+		if (!job) return;
+
+		confirming = false;
+		busy = true;
+
+		const result = await denyJob(job);
+
+		if (result.isError) note = result.message;
+		else denied = true;
+
+		busy = false;
+	}
 </script>
 
-{#if id && job && cardState !== 'gone' && !(dismissed && cardState !== 'approved')}
+{#if id && job && cardState !== 'gone' && !denied}
 	<div class="my-2 flex flex-col gap-2 rounded-2xl border border-border bg-card p-4" data-testid="approve-card" data-state={cardState}>
 		<div class="flex items-center gap-2 text-body font-medium">
 			<ClockIcon size={16} />
 
 			<span class="min-w-0 truncate">{job.name}</span>
 		</div>
+
+		<p class="line-clamp-2 text-body-sm text-muted-foreground" data-testid="approve-card-description">{jobDescription(job.prompt)}</p>
 
 		<p class="text-body-sm text-muted-foreground" data-testid="approve-card-schedule">{scheduleText(job.schedule)}</p>
 
@@ -76,7 +96,7 @@
 			<div class="flex gap-2">
 				<Button disabled={busy} onclick={approve} size="sm">Approve</Button>
 
-				<Button disabled={busy} onclick={() => (dismissed = true)} size="sm" variant="ghost">Not now</Button>
+				<Button disabled={busy} onclick={() => (confirming = true)} size="sm" variant="outline">Deny</Button>
 			</div>
 		{:else}
 			<p class="text-body-sm text-muted-foreground" data-testid="approve-card-desktop-only">Approve it in Margin's desktop app.</p>
@@ -85,3 +105,19 @@
 		{#if note}<p class="text-caption text-destructive">{note}</p>{/if}
 	</div>
 {/if}
+
+<AlertDialog.Root open={confirming} onOpenChange={(value) => (confirming = value)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Deny "{job?.name}"?</AlertDialog.Title>
+
+			<AlertDialog.Description>It has not run yet. The proposed task is discarded.</AlertDialog.Description>
+		</AlertDialog.Header>
+
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+
+			<AlertDialog.Action onclick={deny}>Deny</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

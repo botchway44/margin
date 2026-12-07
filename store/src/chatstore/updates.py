@@ -3,7 +3,7 @@
     ~/.llama-ui-lab/schedule/updates.json    the newest MAX_ITEMS items (0600)
 
 An item comes from two places: the report at the end of a run (depending on the job's `report` setting) and a
-notify_me call the job's model makes DURING a run when it sees what it was told to watch for. Each item has:
+notify_me call the job's model makes DURING a run when it sees what it was told to watch for. Each item has: run (the id of the run that made it, "" when there is none or the item is old: the page then uses the job's latest run),
 read (the person has seen it) and notified (a notification was sent, so it is not sent twice).
 
 The desktop app polls GET /api/updates and sends the native notification and Dock badge itself. When it has not
@@ -57,8 +57,8 @@ class Updates:
     def desktop_active(self) -> bool:
         return self.clock() - self._last_poll < ACTIVE_SECONDS
 
-    def add(self, job_id: str, job_name: str, title: object, body: object, kind: str = "report", urgent: bool = False) -> dict:
-        item = {"id": "u-" + secrets.token_hex(4), "time": self.clock(), "job": job_id, "jobName": clean(job_name, 80),
+    def add(self, job_id: str, job_name: str, title: object, body: object, kind: str = "report", urgent: bool = False, run: str = "") -> dict:
+        item = {"id": "u-" + secrets.token_hex(4), "time": self.clock(), "job": job_id, "jobName": clean(job_name, 80), "run": clean(run, 80),
                 "kind": kind, "urgent": bool(urgent), "title": clean(title, 100) or "Update", "body": clean(body, 800), "read": False, "notified": False}
         with self._lock:
             self._write(self._read() + [item])

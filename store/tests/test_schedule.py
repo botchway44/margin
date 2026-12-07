@@ -697,6 +697,18 @@ def test_report_modes_decide_what_reaches_the_inbox(tmp_path):
     assert alert["urgent"] is True and alert["jobName"] == "loud-watch" and alert["read"] is False
 
 
+def test_every_update_records_the_run_that_made_it(tmp_path):
+    from chatstore.runchat import find_run
+    sched, clock, _, updates = make(tmp_path, lambda job, stop: RunResult("ok", answer="done", alerts=[{"title": "Seen", "message": "x"}]))
+    job = yes(sched, sched.create("watch", "p", "every 1h", "always")["id"])
+    run_once(sched, clock, job)
+    items = updates.list()["items"]
+    assert len(items) == 2
+    for item in items:
+        assert item["run"] and find_run(sched.book, job["id"], item["run"])["id"] == item["run"]  # the run exists: the page can open it as a chat
+    assert len({i["run"] for i in items}) == 1
+
+
 def test_failures_always_reach_the_inbox_even_for_a_silent_job(tmp_path):
     sched, clock, _, updates = make(tmp_path, lambda job, stop: RunResult("error", error="the site was down"))
     job = yes(sched, sched.create("watch", "p", "every 1h", "never")["id"])
