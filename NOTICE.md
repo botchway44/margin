@@ -14,3 +14,7 @@ Margin does not include llama.cpp's `llama-server` program or any model. You ins
 
 The desktop app is built on [Electron](https://www.electronjs.org/) (MIT). The rest of Margin is under the MIT license
 in `LICENSE`.
+
+Every other project Margin was derived from, bundles, runs as a separate program or is built with, with its license
+and the license texts that require inclusion, is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The packaged
+app carries this file, `LICENSE` and `THIRD_PARTY_NOTICES.md` in `Contents/Resources/margin/`.
