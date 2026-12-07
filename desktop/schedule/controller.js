@@ -2,8 +2,9 @@
 // Scheduled jobs, the desktop app's part (the jobs themselves live in the chat store, store/src/chatstore/schedule.py):
 //   1. APPROVAL. A job the model made runs only after the person approves it, and the store accepts only an approval signed
 //      with this app's key. The private key is made here, kept encrypted with the macOS Keychain (safeStorage) and never sent
-//      anywhere; the store keeps only the public half. Approving shows a NATIVE dialog with the job's real text, read from the
-//      store here (not taken from the page), and signs only if the person clicks Approve. A model with a shell cannot do this:
+//      anywhere; the store keeps only the public half. Approving shows a short NATIVE dialog built here from the job as the
+//      store has it (never from the page): capabilities, schedule, a preview of the instructions with a count of what is not shown, and
+//      a button that opens the full text on the job's page. It signs only if the person clicks Approve. A model with a shell cannot do this:
 //      it has no key and cannot click a dialog.
 //   2. UPDATES. Every 30 seconds it asks the store for new updates (what jobs found or finished), shows each as a native
 //      notification once, and keeps the Dock badge at the number of unread ones.
@@ -11,28 +12,14 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { approvalDialog, answerOf, googleAccountsOf, servicesOf } = require('./approval-text');
+
 const KEY_FILE = 'schedule-approver.key';
 
 /** The same fingerprint the store computes (schedule.py): length-prefixed name, prompt and schedule, all 256 bits. When the job
- *  uses the signed-in browser a fourth part is added, and a part for its Google accounts (the sorted, lowercased emails) (only then, so older jobs keep their fingerprint). Shared test vectors:
+ *  uses the signed-in browser a fourth part is added, and a part for its Google accounts (only then, so older jobs keep their fingerprint). Shared test vectors:
  *  store/tests/fingerprint-vectors.json (both sides are tested against them).
- *  Computed HERE from the text the dialog shows, so the app never signs a fingerprint the store merely claims. */
-const SERVICE_WORDS = [['gmail', 'mail'], ['calendar', 'calendar'], ['drive', 'files'], ['contacts', 'contacts'], ['tasks', 'tasks']];
-
-/** "mail, calendar, files" for the services the listed accounts actually granted (all five when the store cannot say: better to over-state than under-state). */
-function servicesOf(emails, accounts) {
-	const rows = Array.isArray(accounts) ? accounts.filter((a) => emails.includes(a.email)) : [];
-	const granted = new Set(rows.flatMap((a) => (Array.isArray(a.scopes) ? a.scopes : [])));
-	const words = (rows.length ? SERVICE_WORDS.filter(([name]) => granted.has(name)) : SERVICE_WORDS).map(([, word]) => word);
-
-	return words.length ? words.join(', ') : 'nothing yet (reconnect them)';
-}
-
-/** The job's Google accounts in the form that is signed and shown: lowercased, de-duplicated, sorted. */
-function googleAccountsOf(job) {
-	return Array.isArray(job.googleAccounts) ? [...new Set(job.googleAccounts.filter((a) => typeof a === 'string' && a.trim()).map((a) => a.trim().toLowerCase()))].sort() : [];
-}
-
+ *  Computed HERE from the job record the dialog is built from, so the app never signs a fingerprint the store merely claims. */
 function fingerprintOf(job) {
 	const texts = [job.name, job.prompt, job.schedule];
 
@@ -44,12 +31,13 @@ function fingerprintOf(job) {
 
 	return crypto.createHash('sha256').update(Buffer.concat(parts.flatMap((p) => [prefix(p.length), p]))).digest('hex');
 }
-const MAX_DETAIL = 4000; // the longest prompt a job can have: the dialog always shows ALL of it
+const MAX_DETAIL = 4000; // the longest prompt a job can have
 
 function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, electron = require('electron'), pollMs = 30000, fetchImpl = fetch }) {
 	const { safeStorage, Notification, dialog, app } = electron;
 	const state = { registered: false, mismatch: false, keyError: null, unread: 0 };
 	const shown = new Set();
+	const readSet = new Set(); // fingerprints of jobs whose page the person was sent to read, this session only
 	const notifications = []; // what was shown, for tests and the log
 	let priv = null;
 	let publicHex = null;
@@ -122,6 +110,28 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 
 	const sign = (message) => crypto.sign(null, Buffer.from(message), priv).toString('hex');
 
+	/** "Read full instructions": no signing. Take the person to the job's page (where the full Instructions are shown) and remember that
+	 *  they were sent there for THIS fingerprint, so the next dialog for the same text leaves the button out. If the job changes, the
+	 *  fingerprint changes and the button comes back. */
+	async function readFull(job, fingerprint) {
+		const win = parent && parent();
+
+		if (!win || win.isDestroyed()) return { ok: false, error: 'The app window is not open, so the instructions cannot be shown. Open the app and try again.' };
+
+		try {
+			await win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(`#/scheduled/${job.id}`)}`);
+		} catch {
+			return { ok: false, error: 'Could not open the job page. Open it from Scheduled and try again.' };
+		}
+
+		if (win.isMinimized()) win.restore();
+		win.show();
+		win.focus();
+		readSet.add(fingerprint);
+
+		return { ok: false, readFirst: true, error: 'Read the full instructions on the job page, then press Approve again.' };
+	}
+
 	/** Show the job as the store has it, and sign only if the person clicks Approve. */
 	async function approve(id) {
 		if (typeof id !== 'string') return { ok: false, error: 'a job id is needed' };
@@ -133,31 +143,20 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 
 		if (!job) return { ok: false, error: 'no such job' };
 
-		const signedIn = job.signedIn === true;
+		if (job.prompt.length > MAX_DETAIL || job.name.length > 200) return { ok: false, error: 'this job is longer than the approval can cover, so it cannot be approved' };
+
 		const google = googleAccountsOf(job);
 		const granted = google.length ? await ask('GET', '/api/google/accounts').then((data) => data.accounts, () => null) : null;
-		const detail = [
-			...(google.length ? [`Can read (read-only): ${servicesOf(google, granted)} of: ${google.join(', ')}`, ''] : []),
-			...(signedIn ? ['Uses your signed-in browser: it can act as you on sites you are logged in to.', ''] : []),
-			`Name: ${job.name}`,
-			`Schedule: ${job.schedule}`,
-			`Report: ${job.report}`,
-			'',
-			// a run of blank lines could push text out of sight: show it as a marker instead
-			job.prompt.replace(/\n{3,}/g, '\n\n[... blank lines ...]\n\n'),
-			'',
-			signedIn
-				? "It will run on its own when it is due, using a sandbox machine and the browser you signed in with here, only while this app is open (never your files or your Mac). Approve it only if you agree with this text."
-				: 'It will run on its own when it is due, using only a sandbox machine and a hidden browser (never your files or your Mac). Approve it only if you agree with this text.'
-		].join('\n');
-		if (job.prompt.length > MAX_DETAIL || job.name.length > 200) return { ok: false, error: 'this job is longer than the dialog can show in full, so it cannot be approved' };
-
-		const fingerprint = fingerprintOf(job); // from exactly what is shown below, not from the store's claim
+		const fingerprint = fingerprintOf(job); // from the job record fetched above, which the dialog is built from: not from the store's claim or the page
+		const readFirst = readSet.has(fingerprint);
+		const dialogInfo = approvalDialog(job, { services: servicesOf(google, granted), readFirst });
 		const answer = confirm
-			? await confirm({ message: `Approve "${job.name}"?`, detail })
-			: (await dialog.showMessageBox(parent && parent(), { type: 'question', buttons: ['Cancel', 'Approve'], defaultId: 0, cancelId: 0, message: `Approve "${job.name}"?`, detail })).response === 1;
+			? await confirm(dialogInfo)
+			: answerOf((await dialog.showMessageBox(parent && parent(), { type: 'question', buttons: dialogInfo.buttons, defaultId: dialogInfo.defaultId, cancelId: dialogInfo.cancelId, message: dialogInfo.message, detail: dialogInfo.detail })).response);
 
-		if (!answer) return { ok: false, cancelled: true };
+		if (answer === 'read' && !readFirst) return readFull(job, fingerprint);
+
+		if (answer !== true && answer !== 'approve') return { ok: false, cancelled: true };
 
 		const reply = await ask('POST', '/api/schedule/approve', { id, fingerprint, signature: sign(`llama-ui-lab approve v1:${id}:${fingerprint}`) });
 

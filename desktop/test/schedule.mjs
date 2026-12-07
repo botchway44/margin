@@ -58,8 +58,18 @@ try {
 	await inMain(() => { global.__answer = false; global.__scheduleDialog = null; global.__desktop.scheduleJobs.setConfirm(async (info) => { global.__scheduleDialog = info; return global.__answer; }); });
 	const declined = await inMain((_, id) => global.__desktop.scheduleJobs.run('approve', { id }), made.id);
 	const dialog = await inMain(() => global.__scheduleDialog);
-	check('2c: the dialog showed the job\'s real text (read from the store, not the page)', dialog && dialog.detail.includes('shop.example/headphones') && dialog.detail.includes('every 1h') && dialog.message.includes('Headphone price'));
+	check('2c: the dialog showed the job\'s real text (read from the store, not the page)', dialog && dialog.detail.includes('shop.example/headphones') && dialog.detail.includes('Every hour') && dialog.message.includes('Headphone price'));
 	check('2d: Cancel approves nothing', declined.cancelled === true && (await get('/api/schedule')).jobs[0].approved === false);
+	// "Read full instructions": nothing is signed, the window goes to the job's page, and the person is told what to do
+	const win = await app.firstWindow();
+	await inMain(() => { global.__answer = 'read'; });
+	const readFirst = await inMain((_, id) => global.__desktop.scheduleJobs.run('approve', { id }), made.id);
+	check('2d2: the dialog offered a third button, with Cancel the default', dialog.buttons.length === 3 && dialog.buttons[dialog.defaultId] === 'Cancel' && dialog.cancelId === dialog.defaultId);
+	check('2d3: Read full instructions approves nothing and says to read, then press Approve again', readFirst.ok === false && readFirst.readFirst === true && /press Approve again/.test(readFirst.error) && (await get('/api/schedule')).jobs[0].approved === false);
+	check('2d4: the window moved to the job\'s page', await wait(async () => (await win.evaluate(() => location.hash).catch(() => '')) === `#/scheduled/${made.id}`, 5000));
+	await inMain(() => { global.__answer = false; });
+	await inMain((_, id) => global.__desktop.scheduleJobs.run('approve', { id }), made.id);
+	check('2d5: once read, the next dialog for the same text has no third button', (await inMain(() => global.__scheduleDialog)).buttons.length === 2);
 	await inMain(() => { global.__answer = true; });
 	const approved = await inMain((_, id) => global.__desktop.scheduleJobs.run('approve', { id }), made.id);
 	check('2e: Approve signs it and the store accepts: approved, with a next run', approved.ok && approved.job.approved === true && approved.job.nextRun > Date.now() / 1000);

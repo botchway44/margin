@@ -7,6 +7,7 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
+	import InstructionsText from './InstructionsText.svelte';
 	import { approveJob, getJob } from '#lib/services/schedule.service.ts';
 	import { deny as denyJob } from './ScheduledJobActions.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -27,6 +28,8 @@
 	let confirming = $state(false);
 	let busy = $state(false);
 	let note = $state('');
+	let showFull = $state(false);
+	let noteIsInfo = $state(false);
 
 	async function load() {
 		if (!id) return;
@@ -47,9 +50,12 @@
 
 		busy = true;
 
-		const outcome = await approveJob(job.id).catch((error: unknown) => ({ cancelled: false, error: error instanceof Error ? error.message : String(error), ok: false }));
+		const outcome = await approveJob(job.id).catch((error: unknown) => ({ cancelled: false, readFirst: false, error: error instanceof Error ? error.message : String(error), ok: false }));
+
+		if (outcome.readFirst) showFull = true;
 
 		note = outcome.ok ? '' : outcome.cancelled ? 'Not approved.' : (outcome.error ?? 'Not approved.');
+		noteIsInfo = outcome.readFirst === true;
 		busy = false;
 		await load();
 	}
@@ -78,7 +84,13 @@
 			<span class="min-w-0 truncate">{job.name}</span>
 		</div>
 
-		<p class="line-clamp-2 text-body-sm text-muted-foreground" data-testid="approve-card-description">{jobDescription(job.prompt)}</p>
+		{#if showFull}
+			<InstructionsText testid="approve-card-instructions" text={job.prompt} />
+		{:else}
+			<p class="line-clamp-2 text-body-sm text-muted-foreground" data-testid="approve-card-description">{jobDescription(job.prompt)}</p>
+
+			<button class="min-h-11 self-start text-body-sm underline underline-offset-2 md:min-h-0" data-testid="approve-card-show-full" onclick={() => (showFull = true)} type="button">Show full instructions</button>
+		{/if}
 
 		<p class="text-body-sm text-muted-foreground" data-testid="approve-card-schedule">{scheduleText(job.schedule)}</p>
 
@@ -102,7 +114,7 @@
 			<p class="text-body-sm text-muted-foreground" data-testid="approve-card-desktop-only">Approve it in Margin's desktop app.</p>
 		{/if}
 
-		{#if note}<p class="text-caption text-destructive">{note}</p>{/if}
+		{#if note}<p class="text-caption {noteIsInfo ? 'text-muted-foreground' : 'text-destructive'}" data-testid="approve-card-note">{note}</p>{/if}
 	</div>
 {/if}
 

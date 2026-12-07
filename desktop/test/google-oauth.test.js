@@ -214,11 +214,11 @@ test('the approval dialog says near the top which accounts a job can read, and n
 		const result = await controller.approve(job.id);
 
 		assert.equal(result.ok, true);
-		assert.ok(shown.detail.startsWith('Can read (read-only): mail, files, tasks of: a@x.com, b@y.com')); // only what these two granted: no calendar, no contacts
+		assert.ok(shown.detail.startsWith('Reads your mail, files, tasks (read-only) for: a@x.com, b@y.com')); // only what these two granted: no calendar, no contacts
 		assert.equal(posted[0].fingerprint, fingerprintOf(job)); // signed over what was shown, google part included
 		job.googleAccounts = [];
 		await controller.approve(job.id);
-		assert.ok(!shown.detail.includes('Can read'));
+		assert.ok(!shown.detail.includes('Reads your'));
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
