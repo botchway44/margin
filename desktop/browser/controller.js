@@ -17,13 +17,15 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 
+const { resourceRoot } = require('../lib');
+
 const PARTITION = 'persist:agent-browser';
-const PAGE_SCRIPT = fs.readFileSync(path.resolve(__dirname, '..', '..', 'browser', 'page_script.js'), 'utf8');
+const PAGE_SCRIPT = fs.readFileSync(path.join(resourceRoot({ packaged: Boolean(app && app.isPackaged), resourcesPath: process.resourcesPath }), 'browser', 'page_script.js'), 'utf8');
 const BAR_HEIGHT = 84;
 const MAX_EVAL_CHARS = 4000;
 const MAX_TABS = 12;
 const ACTION_TIMEOUT_MS = Number(process.env.LLAMA_BROWSER_ACTION_TIMEOUT_MS) || 60_000; // (the env override is for the test)
-const PROXY_SCRIPT = path.resolve(__dirname, '..', '..', 'store', 'src', 'chatstore', 'egress_proxy.py');
+const PROXY_SCRIPT = path.join(resourceRoot({ packaged: Boolean(app && app.isPackaged), resourcesPath: process.resourcesPath }), 'store', 'src', 'chatstore', 'egress_proxy.py');
 const NAV_WAIT_MS = 8000;
 
 // ---- what pages may reach ----------------------------------------------------------------------------
