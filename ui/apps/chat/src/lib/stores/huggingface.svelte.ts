@@ -8,7 +8,6 @@
 
 import { setStorageBackend } from '@ggml-org/llama-huggingface';
 import { HfAccount } from '@ggml-org/llama-huggingface/svelte';
-import { appStorage } from '#lib/services/app-storage.ts';
 import { HUGGING_FACE_ENABLED } from '#lib/constants/app.constants.ts';
 import {
 	HUGGING_FACE_CLIENT_NAME,
@@ -20,6 +19,7 @@ import {
 	HUGGING_FACE_SIGN_IN_TEXT
 } from '#lib/constants/huggingface-account.constants.ts';
 import { STORAGE_APP_NAME } from '#lib/constants/storage.constants.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { withBase } from '#lib/utils/base-path.ts';
 import { toast } from 'svelte-sonner';
 

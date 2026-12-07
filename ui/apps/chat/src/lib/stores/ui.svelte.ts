@@ -5,7 +5,6 @@
  * (e.g. the desktop sidebar's expanded/collapsed state, which the sidebar
  * controls and the chat tab bar reacts to).
  */
-import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	ROUTES,
 	SETTINGS_KEYS,
@@ -17,6 +16,7 @@ import {
 	SIDEBAR_WIDTH_LOCALSTORAGE_KEY
 } from '#lib/constants/index.ts';
 import { SidebarAction } from '#lib/enums/index.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { deviceStore } from '#lib/stores/device.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { Group } from '#lib/types/groups.js';

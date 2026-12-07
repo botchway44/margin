@@ -19,20 +19,21 @@ export interface ActivityPoint {
 const WINDOW_SECONDS = 120;
 
 class ModelActivity {
-	points = $state<ActivityPoint[]>([]);
-	value = $state(0);
 	busy = $state(false);
-	reachable = $state(true);
 	/** 0..1: how full the context is for the last prompt */
 	context = $state(0);
+	points = $state<ActivityPoint[]>([]);
+	reachable = $state(true);
+	value = $state(0);
 
-	private watchers = 0;
-	private timer: ReturnType<typeof setInterval> | undefined;
 	private last = new Map<number, { task: number; decoded: number }>();
 	private lastTime = 0;
+	private timer: ReturnType<typeof setInterval> | undefined;
+	private watchers = 0;
 
 	watch(): () => void {
 		this.watchers += 1;
+
 		if (this.watchers === 1) {
 			void this.sample();
 			this.timer = setInterval(() => void this.sample(), 1000);
@@ -40,6 +41,7 @@ class ModelActivity {
 
 		return () => {
 			this.watchers -= 1;
+
 			if (this.watchers === 0) clearInterval(this.timer);
 		};
 	}
@@ -51,15 +53,18 @@ class ModelActivity {
 			const response = await fetch('/slots', { signal: AbortSignal.timeout(900) });
 
 			if (!response.ok) throw new Error(String(response.status));
+
 			slots = await response.json();
 			this.reachable = true;
 		} catch {
 			this.reachable = false;
+
 			return;
 		}
 
 		const now = Date.now() / 1000;
 		const elapsed = this.lastTime ? Math.max(0.2, now - this.lastTime) : 1;
+
 		let written = 0;
 		let context = 0;
 
@@ -69,7 +74,9 @@ class ModelActivity {
 			const before = this.last.get(i);
 
 			if (before && slot.is_processing) written += before.task === task ? Math.max(0, decoded - before.decoded) : decoded;
+
 			this.last.set(i, { decoded, task });
+
 			if (slot.n_ctx) context = Math.max(context, (slot.n_prompt_tokens ?? 0) / slot.n_ctx);
 		});
 

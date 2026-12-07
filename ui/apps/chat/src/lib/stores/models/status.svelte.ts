@@ -5,7 +5,6 @@
  * Created and owned by modelsStore, which also owns the router rows it updates.
  */
 
-import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	CLI_FLAGS,
 	HF_UD_QUANT_PREFIX_REGEX,
@@ -19,6 +18,7 @@ import {
 	ServerModelsSseEventType,
 	ServerModelStatus
 } from '#lib/enums/index.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { HuggingFaceService } from '#lib/services/huggingface.service.ts';
 import { ModelsService } from '#lib/services/models.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
