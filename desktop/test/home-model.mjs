@@ -39,8 +39,7 @@ try {
 	check('0d: picking a file card opens it on Home', /#\/home/.test(page.url()) && (await page.getByTestId('artifact-viewer').count()) === 1);
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(5000);
-	await page.mouse.move(20, 300); // a collapsed sidebar opens under the pointer
-	await page.waitForTimeout(800);
+	await page.waitForTimeout(500); // a new profile on a desktop-sized window starts with the sidebar open
 	const entry = page.getByText('Home', { exact: true }).first();
 	const clicked = await entry.click({ timeout: 8000 }).then(() => true, () => false);
 	await page.waitForTimeout(3000);

@@ -373,7 +373,13 @@ class UiStore {
 	private loadSidebarExpanded(): boolean {
 		if (!browser || deviceStore.isMobile) return false;
 
-		return appStorage.getItem(SIDEBAR_EXPANDED_LOCALSTORAGE_KEY) === 'true';
+		const stored = appStorage.getItem(SIDEBAR_EXPANDED_LOCALSTORAGE_KEY);
+
+		// never chosen yet (a new profile): open on a desktop-sized window, so Home and the rest are in view;
+		// collapsed it shows only the logo, and nothing says the logo opens it
+		if (stored === null) return window.innerWidth >= 1024;
+
+		return stored === 'true';
 	}
 
 	private loadSidebarWidth(): number | null {

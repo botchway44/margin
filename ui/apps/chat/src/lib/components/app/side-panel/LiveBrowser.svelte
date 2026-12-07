@@ -94,7 +94,7 @@
 		if (!clean) return;
 
 		editing = false;
-		const full = /^[a-z]+:\/\//i.test(clean) ? clean : /\s/.test(clean) || !clean.includes('.') ? `https://duckduckgo.com/?q=${encodeURIComponent(clean)}` : `https://${clean}`;
+		const full = /^[a-z]+:\/\//i.test(clean) ? clean : /\s/.test(clean) || !clean.includes('.') ? `https://www.google.com/search?q=${encodeURIComponent(clean)}` : `https://${clean}`;
 		const reply = await call('go', { url: full });
 
 		note = reply.ok === true ? '' : `It did not open: ${String(reply.error ?? 'no reason was given')}`;
