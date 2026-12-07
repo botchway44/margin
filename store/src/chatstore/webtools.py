@@ -38,6 +38,10 @@ MAX_BYTES = 2 * 1024 * 1024
 MAX_LINKS = 30
 TEXT_TYPES = ("text/html", "text/plain", "application/json", "application/xml", "text/xml", "application/rss+xml", "application/atom+xml")
 SEARCH_URL_PREF = "Margin.searchUrl"
+LOCAL_SEARCH_URL = "http://127.0.0.1:8888"  # the SearXNG Margin starts itself (desktop/services/controller.js, part "search")
+BRAVE_HOST = "api.search.brave.com"
+BRAVE_URL = f"https://{BRAVE_HOST}/res/v1/web/search"
+BRAVE_KEYCHAIN = ("margin-search", "brave")  # (service, account): the key lives in the Keychain, never in the prefs file
 
 
 class WebError(Exception):
@@ -136,14 +140,17 @@ class Fetcher:
         except ValueError:
             return False
 
-    def get(self, url: str, accept: str = "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.1") -> Page:
+    def get(self, url: str, accept: str = "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.1", headers: dict[str, str] | None = None) -> Page:
+        """headers (an API key, say) go only to the host the call started at, never to where a redirect leads."""
         deadline = time.monotonic() + TIMEOUT
+        first_host = ""
         for _hop in range(MAX_REDIRECTS + 1):
             scheme, host, port, address, path = self.check(url)
+            first_host = first_host or host
             left = deadline - time.monotonic()
             if left <= 0:
                 raise WebError("the request took longer than 10 seconds")
-            response, connection = self._request(scheme, host, port, address, path, accept, left)
+            response, connection = self._request(scheme, host, port, address, path, accept, left, headers if host == first_host else None)
             try:
                 if response.status in (301, 302, 303, 307, 308):
                     location = response.getheader("location")
@@ -164,7 +171,7 @@ class Fetcher:
         raise WebError(f"more than {MAX_REDIRECTS} redirects")
 
     def _request(
-        self, scheme: str, host: str, port: int, address: str, path: str, accept: str, timeout: float
+        self, scheme: str, host: str, port: int, address: str, path: str, accept: str, timeout: float, extra: dict[str, str] | None = None
     ) -> tuple[http.client.HTTPResponse, http.client.HTTPConnection]:
         pinned = address
 
@@ -179,7 +186,7 @@ class Fetcher:
 
         connection: http.client.HTTPConnection = (PinnedTLS if scheme == "https" else Pinned)(host, port, timeout=timeout)
         try:
-            connection.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept": accept, "Accept-Encoding": "identity"})
+            connection.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept": accept, "Accept-Encoding": "identity", **(extra or {})})
             return connection.getresponse(), connection
         except (OSError, http.client.HTTPException, ssl.SSLError) as error:
             connection.close()
@@ -384,8 +391,8 @@ class SearxJson(Engine):
 
     name = "your search engine"
 
-    def __init__(self, fetcher: Fetcher, url: str) -> None:
-        self.fetcher, self.url = fetcher, url.rstrip("/")
+    def __init__(self, fetcher: Fetcher, url: str, name: str = "your search engine") -> None:
+        self.fetcher, self.url, self.name = fetcher, url.rstrip("/"), name
 
     def search(self, query: str, count: int) -> list[Result]:
         page = self.fetcher.get(f"{self.url}/search?{urlencode({'q': query, 'format': 'json'})}", accept="application/json")
@@ -402,7 +409,70 @@ class SearxJson(Engine):
         return out[:count]
 
 
-def search(query: str, count: int = 8, engine_url: str = "", engine: Engine | None = None) -> str:
+class Brave(Engine):
+    """The Brave Search API. The host is fixed: the key is sent to api.search.brave.com and nowhere else."""
+
+    name = "Brave"
+
+    def __init__(self, fetcher: Fetcher, key: str, base: str = BRAVE_URL, host: str = BRAVE_HOST) -> None:
+        # base and host are injectable only so a test can aim at a fake server; production never passes them
+        self.fetcher, self.key, self.base, self.host = fetcher, key, base, host
+
+    def search(self, query: str, count: int) -> list[Result]:
+        if (urlparse(self.base).hostname or "") != self.host:
+            raise WebError(f"the Brave key is only ever sent to {self.host}")
+        page = self.fetcher.get(
+            f"{self.base}?{urlencode({'q': query, 'count': count})}",
+            accept="application/json",
+            headers={"X-Subscription-Token": self.key},
+        )
+        try:
+            data = json.loads(page.text)
+        except ValueError as error:
+            raise WebError("Brave did not answer with JSON") from error
+        web = data.get("web") if isinstance(data, dict) else None
+        found = web.get("results") if isinstance(web, dict) else None
+        out: list[Result] = []
+        for item in found if isinstance(found, list) else []:
+            if isinstance(item, dict) and isinstance(item.get("url"), str):
+                out.append(Result(str(item.get("title") or item["url"]), item["url"], str(item.get("description") or "")))
+        return out[:count]
+
+
+def local_up(url: str = LOCAL_SEARCH_URL) -> bool:
+    """Does the local SearXNG answer? (its /healthz: cheap, and it does not run a search)"""
+    try:
+        Fetcher(trusted=True).get(f"{url}/healthz", accept="text/plain")
+        return True
+    except WebError:
+        return False
+
+
+def pick_engines(own_url: str = "", brave_key: str = "", local: Callable[[], bool] | None = None) -> list[Engine]:
+    """Auto: local SearXNG if it answers, else the person's own address, else Brave if a key is saved, else DuckDuckGo."""
+    engines: list[Engine] = []
+    if (local or local_up)():
+        engines.append(SearxJson(Fetcher(trusted=True), LOCAL_SEARCH_URL, "local search"))
+    own_url = own_url.strip()
+    if own_url.startswith(("http://", "https://")):
+        engines.append(SearxJson(Fetcher(trusted=True), own_url, "your search server"))
+    if brave_key:
+        engines.append(Brave(STRICT, brave_key))
+    engines.append(DuckDuckGo(STRICT))
+    return engines
+
+
+SETUP_HINT = "Nothing could search the web. Set one up in Settings > Tools > Search engine: start local search, add your own SearXNG address, or save a Brave API key."
+
+
+def search(
+    query: str,
+    count: int = 8,
+    engine_url: str = "",
+    engine: Engine | None = None,
+    brave_key: str = "",
+    local: Callable[[], bool] | None = None,
+) -> str:
     """Results as text (with the UNTRUSTED marker), or a plain statement that nothing came back."""
     query = str(query).strip()
     if not query:
@@ -410,18 +480,29 @@ def search(query: str, count: int = 8, engine_url: str = "", engine: Engine | No
     count = max(1, min(int(count), 20))
     if engine is None:
         engine_url = engine_url.strip()
-        if engine_url:
-            if not engine_url.startswith(("http://", "https://")):
-                return "Search failed: the search engine address in settings must start with http:// or https://."
-            engine = SearxJson(Fetcher(trusted=True), engine_url)
-        else:
-            engine = DuckDuckGo(STRICT)
-    try:
-        results = engine.search(query, count)
-    except WebError as error:
-        return f"Search failed ({engine.name}): {error}. Try again later, or read a known page with web_fetch."
+        if engine_url and not engine_url.startswith(("http://", "https://")):
+            return "Search failed: the search engine address in settings must start with http:// or https://."
+        engines = pick_engines(engine_url, brave_key, local)
+    else:
+        engines = [engine]
+    failures: list[str] = []
+    results: list[Result] = []
+    used = engines[0]
+    for used in engines:
+        try:
+            results = used.search(query, count)
+        except WebError as error:
+            failures.append(f"{used.name}: {error}")
+            continue
+        if results:
+            break
+        failures.append(f"{used.name}: no results")
     if not results:
-        return f"Search returned no results from {engine.name} (it may have refused the request, or nothing matched). Try other words."
+        if engine is not None:
+            if failures[0].endswith(": no results"):
+                return f"Search returned no results from {used.name} (it may have refused the request, or nothing matched). Try other words."
+            return f"Search failed ({used.name}): {failures[0].split(': ', 1)[1]}. Try again later, or read a known page with web_fetch."
+        return f"Search failed. {'; '.join(failures)}. {SETUP_HINT} Or read a known page with web_fetch."
     lines = [UNTRUSTED, f"Results for: {query}", ""]
     for i, r in enumerate(results, 1):
         lines.append(f"{i}. {r.title}\n   {r.url}" + (f"\n   {r.snippet}" if r.snippet else ""))
