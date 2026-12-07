@@ -91,12 +91,31 @@ function createHelper({ allowPeers = [process.execPath], allowPid = process.pid,
 		return starting;
 	}
 
+	/** The helper is launched through `open`, so killing `child` only kills `open`. Its own process is found by the socket it was given and ended. */
+	function killProcessBySocket() {
+		try {
+			const { execFileSync } = require('node:child_process');
+			const out = execFileSync('pgrep', ['-f', `--socket ${socketPath}`], { encoding: 'utf8' });
+
+			for (const pid of out.split('\n').map(Number).filter((n) => n > 1 && n !== process.pid)) {
+				try {
+					process.kill(pid, 'SIGKILL');
+				} catch {
+					/* gone */
+				}
+			}
+		} catch {
+			/* none running (pgrep exits 1 when it finds nothing) */
+		}
+	}
+
 	async function stop() {
 		try {
 			if (token) await request('quit', {}, 2000);
 		} catch {
 			/* already gone */
 		}
+		killProcessBySocket(); // a helper that refused us never got the quit: end it anyway
 		if (child) child.kill();
 		child = null;
 		token = null;
@@ -115,6 +134,7 @@ function createHelper({ allowPeers = [process.execPath], allowPid = process.pid,
 		} catch {
 			/* already gone */
 		}
+		killProcessBySocket();
 		if (child) child.kill('SIGKILL');
 		child = null;
 		token = null;

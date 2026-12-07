@@ -38,8 +38,8 @@ describe('filesWrittenBy', () => {
 
 describe('parseTransferArgument', () => {
 	it('reads the name and a trailing all', () => {
-		expect(parseTransferArgument('Github/CS329Z')).toEqual({ all: false, text: 'Github/CS329Z' });
-		expect(parseTransferArgument('  Github/CS329Z  all ')).toEqual({ all: true, text: 'Github/CS329Z' });
+		expect(parseTransferArgument('Github/my-project')).toEqual({ all: false, text: 'Github/my-project' });
+		expect(parseTransferArgument('  Github/my-project  all ')).toEqual({ all: true, text: 'Github/my-project' });
 		expect(parseTransferArgument('~/My Folder/all')).toEqual({ all: false, text: '~/My Folder/all' }); // a folder called all is not the keyword
 		expect(parseTransferArgument('')).toEqual({ all: false, text: '' });
 	});

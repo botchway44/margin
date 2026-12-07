@@ -15,3 +15,18 @@ server.env
 
 # the packaged app (electron-builder output)
 desktop/release
+
+# never commit: environment files, keys, local data and build output
+.env
+.env.*
+*.pem
+*.key
+*.jsonl
+.DS_Store
+desktop/build/
+desktop/dist/
+desktop/out/
+*.sqlite
+chats/
+episodes/
+notebooks/

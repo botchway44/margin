@@ -1526,7 +1526,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 	/**
 	 * /move <folder> [all] and /copy <folder> [all]: work in another folder from now on and bring the files this chat
-	 * wrote (or every file with `all`). The folder can be a short name (`Github/CS329Z`): it is looked for, and if
+	 * wrote (or every file with `all`). The folder can be a short name (`Github/my-project`): it is looked for, and if
 	 * more than one place matches, they are listed and nothing happens until a full path is given.
 	 */
 	async transferFolder(mode: 'move' | 'copy', argument: string): Promise<void> {
@@ -1536,13 +1536,13 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		const { all, text } = parseTransferArgument(argument);
 
-		if (!text) return void toast.warning(`Say where: /${mode} Github/CS329Z   (add "all" to bring every file)`);
+		if (!text) return void toast.warning(`Say where: /${mode} Github/my-project   (add "all" to bring every file)`);
 
 		try {
 			const found = await findFolders(text);
 
 			if (found.length === 0) {
-				return void toast.warning(`No folder found for "${text}". Give the full path, like ~/Documents/Github/CS329Z.`);
+				return void toast.warning(`No folder found for "${text}". Give the full path, like ~/Documents/Github/my-project.`);
 			}
 
 			if (found.length > 1) {

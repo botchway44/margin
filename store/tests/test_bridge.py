@@ -85,7 +85,7 @@ def test_a_request_goes_to_the_app_and_the_answer_comes_back():
     assert got[0]["url"] == "https://a.test" and got[0]["run"] == "r1" and got[0]["id"]
 
 
-def test_the_token_is_checked_on_every_call_and_the_latest_hello_wins():
+def test_the_token_is_checked_on_every_call():
     bridge = SignedInBrowser()
     with pytest.raises(BridgeError):
         bridge.next(TOKEN, 0)  # nobody said hello
@@ -96,9 +96,32 @@ def test_the_token_is_checked_on_every_call_and_the_latest_hello_wins():
         bridge.result("x" * 32, "abc", {"ok": True})
     with pytest.raises(BridgeError):
         bridge.hello("short")
-    bridge.hello("n" * 32)  # the app restarted
+    bridge.hello(TOKEN)  # the connected app may say hello again with its own token
+    assert bridge.next(TOKEN, 0) is None
+
+
+class Tick:
+    def __init__(self):
+        self.t = 100.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_a_stranger_cannot_take_over_while_an_app_is_connected_but_a_restarted_app_can_after_a_few_seconds():
+    clock = Tick()
+    bridge = SignedInBrowser(clock=clock)
+    bridge.hello(TOKEN)
+    clock.t += 1
+    bridge.next(TOKEN, 0)  # the real app keeps asking for work
+    clock.t += 3
+    with pytest.raises(BridgeError, match="already connected"):
+        bridge.hello("n" * 32)  # another program says hello: refused, the real app keeps its pairing
+    assert bridge.next(TOKEN, 0) is None
+    clock.t += 30  # the app quit and restarted: nobody has asked for work for a while
+    bridge.hello("n" * 32)
     with pytest.raises(BridgeError):
-        bridge.next(TOKEN, 0)
+        bridge.next(TOKEN, 0)  # the old token is dead
     assert bridge.next("n" * 32, 0) is None
 
 

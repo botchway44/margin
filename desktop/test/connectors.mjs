@@ -12,7 +12,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const dist = path.resolve(dir, '../ui/apps/chat/dist');
-const SHOTS = process.env.SHOTS || path.join(os.homedir(), 'Documents/Github/HombaseApps/assets/screenshots/connectors');
+const SHOTS = process.env.SHOTS || path.join(os.tmpdir(), 'margin-connectors-shots');
 const STORE = 'http://127.0.0.1:8124';
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));

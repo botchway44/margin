@@ -117,7 +117,9 @@ function startLoopback({ state, timeoutMs = TIMEOUT_MS }) {
 		const server = http.createServer((request, response) => {
 			const url = new URL(request.url ?? '/', 'http://127.0.0.1');
 
-			if (settled || url.pathname !== '/') {
+			const hasAnswer = url.searchParams.has('state') || url.searchParams.has('code') || url.searchParams.has('error');
+
+			if (settled || url.pathname !== '/' || !hasAnswer) {
 				response.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
 
 				return; // a favicon or a second request: not the redirect, and never a second chance

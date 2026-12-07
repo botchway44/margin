@@ -55,7 +55,7 @@ export function filesWrittenBy(
 	return files;
 }
 
-/** `Github/CS329Z all` -> the name and whether to carry everything. */
+/** `Github/my-project all` -> the name and whether to carry everything. */
 export function parseTransferArgument(argument: string): { text: string; all: boolean } {
 	const trimmed = argument.trim();
 	const match = /^(.*?)\s+all$/i.exec(trimmed);

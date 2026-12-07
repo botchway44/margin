@@ -972,10 +972,12 @@ def main() -> None:
     parser.add_argument(
         "--allow-origin",
         action="append",
-        default=["http://127.0.0.1:8123", "http://localhost:8123"],
+        default=None,
         help="browser origin allowed to call the API (repeatable); default is the UI on :8123",
     )
     args = parser.parse_args()
+    if not args.allow_origin:
+        args.allow_origin = ["http://127.0.0.1:8123", "http://localhost:8123"]
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     on_demand = (
         OnDemandServer(
@@ -1022,7 +1024,6 @@ def main() -> None:
         scheduler.start()
     activity = ModelActivity(args.agent_url)
     activity.start()
-    prefs_book = Prefs(Path(args.prefs_file))
     server = make_server(
         Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
         Path(args.workspace_file),
@@ -1053,6 +1054,11 @@ def main() -> None:
             scheduler.close()
         if on_demand:
             on_demand.close()  # never leave the summary model running after the store stops
+        # the sandbox, its proxy and the hidden browser are stopped too (not removed: files in /work stay)
+        if headless is not None:
+            headless.stop()
+        if sandbox is not None:
+            sandbox.stop()
 
 
 if __name__ == "__main__":
