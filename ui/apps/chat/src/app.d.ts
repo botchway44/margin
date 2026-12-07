@@ -134,6 +134,7 @@ declare global {
 		// Only in the desktop app (desktop/preload.js)
 		desktop?: {
 			computer?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
+			google?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			schedule?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			services?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			browser?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };

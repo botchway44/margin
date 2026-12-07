@@ -36,6 +36,7 @@ export interface JobRow {
 	report?: string;
 	pausedByFailure?: boolean;
 	signedIn?: boolean;
+	googleAccounts?: string[];
 }
 
 export interface RunRow {
@@ -70,7 +71,7 @@ export function toScheduleRequest(
 
 		if (!schedule) return { error: 'schedule_create needs a schedule, e.g. "0 9 * * 1-5", "every 2h", "in 30m" or "at 2026-12-07 09:00".' };
 
-		return { body: { name: text(args.name), prompt, report: text(args.report), schedule, signedIn: typeof args.signedIn === 'boolean' ? args.signedIn : undefined, task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
+		return { body: { name: text(args.name), prompt, report: text(args.report), schedule, signedIn: typeof args.signedIn === 'boolean' ? args.signedIn : undefined, googleAccounts: accountList(args.googleAccounts), task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
 	}
 
 	if (!id) return { error: `${tool} needs the job's id (like j-1a2b3c4d). List the jobs with schedule_list.` };
@@ -87,7 +88,9 @@ export function toScheduleRequest(
 
 			if (typeof args.signedIn === 'boolean') body.signedIn = args.signedIn;
 
-			if (Object.keys(body).length === 1) return { error: 'schedule_update needs something to change: name, prompt, schedule, signedIn or enabled.' };
+			if (Array.isArray(args.googleAccounts)) body.googleAccounts = accountList(args.googleAccounts) ?? [];
+
+			if (Object.keys(body).length === 1) return { error: 'schedule_update needs something to change: name, prompt, schedule, signedIn, googleAccounts or enabled.' };
 
 			return { body, method: 'POST', path: '/api/schedule/update' };
 		}
@@ -103,6 +106,15 @@ export function toScheduleRequest(
 		default:
 			return { error: `Unknown schedule tool: ${tool}` };
 	}
+}
+
+/** The emails the model listed (trimmed, text only), or undefined when it gave none. */
+export function accountList(value: unknown): string[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+
+	const emails = value.filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter(Boolean);
+
+	return emails.length ? emails : undefined;
 }
 
 export function when(epochSeconds: number | null | undefined): string {
@@ -125,7 +137,7 @@ export function formatJob(job: JobRow): string {
 	return [
 		`${job.id} "${job.name}": ${jobState(job)}`,
 		`  schedule: ${job.schedule}   next run: ${job.approved && job.enabled ? when(job.nextRun) : '-'}`,
-		`  last run: ${job.lastRun ? `${when(job.lastRun)}, ${job.lastStatus}` : 'never'}   total runs: ${job.runs}${job.signedIn ? '   uses the signed-in browser' : ''}`
+		`  last run: ${job.lastRun ? `${when(job.lastRun)}, ${job.lastStatus}` : 'never'}   total runs: ${job.runs}${job.signedIn ? '   uses the signed-in browser' : ''}${job.googleAccounts?.length ? `   may read mail and calendar of: ${job.googleAccounts.join(', ')}` : ''}`
 	].join('\n');
 }
 
@@ -186,6 +198,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 				report: { description: '"always" (a message after every run, the default), "when_noticed" (only when the run calls notify_me or fails: use this for watch jobs), or "never" (only problems)', type: JsonSchemaType.STRING },
 				schedule: { description: 'The schedule text (see above)', type: JsonSchemaType.STRING },
 				signedIn: { description: "true to use the person's signed-in browser (sites they logged in to in the app's browser); only when the job needs an account. It only works while the app is open. The run never types a password: if a login is needed it asks the person. Default false.", type: JsonSchemaType.BOOLEAN },
+				googleAccounts: { description: "Emails of the person's connected Google accounts this job may read (Gmail and Calendar, read-only), at most 5, from google_accounts. The run can use ONLY these. Use it for jobs about their mail or calendar; it works with the app closed. Default none. The person must approve the job, and sees these accounts when they do.", items: { type: JsonSchemaType.STRING }, type: 'array' },
 				task: { description: 'Optional: the id of a task (from task_add) this run does. It then runs ONCE ("in ..." or "at ..."), the task shows as scheduled on Home, and the run\'s report comes back as the task\'s review note.', type: JsonSchemaType.STRING }
 			},
 			['prompt', 'schedule']
@@ -193,7 +206,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 		tool('schedule_list', 'List the scheduled jobs with their schedule, state, next run and last result.', {}, []),
 		tool(
 			'schedule_update',
-			'Change a job: its name, prompt, schedule, or pause/resume it with enabled=false/true. Changing the prompt or schedule means the person has to approve the job again.',
+			'Change a job: its name, prompt, schedule, or pause/resume it with enabled=false/true. Changing the prompt, schedule, signed-in setting or Google accounts means the person has to approve the job again.',
 			{
 				enabled: { description: 'false pauses, true resumes', type: JsonSchemaType.BOOLEAN },
 				id: idProperty,
@@ -201,6 +214,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 				prompt: { type: JsonSchemaType.STRING },
 				report: { type: JsonSchemaType.STRING },
 				schedule: { type: JsonSchemaType.STRING },
+				googleAccounts: { description: 'Replace the list of Google accounts (emails) this job may read, read-only; [] removes them. Changing it means the person has to approve the job again.', items: { type: JsonSchemaType.STRING }, type: 'array' },
 				signedIn: { description: "true/false: use the person's signed-in browser (sites they logged in to in the app's browser); only when the job needs an account. Changing it means the person has to approve the job again.", type: JsonSchemaType.BOOLEAN }
 			},
 			['id']

@@ -20,6 +20,7 @@
 		SettingsChatFieldsInset,
 		SettingsChatImportExportTab,
 		SettingsChatSandboxTab,
+		SettingsChatConnectorsTab,
 		SettingsChatScheduleTab,
 		SettingsChatUpdatesTab,
 		SettingsChatSummariesTab,
@@ -348,6 +349,8 @@
 		<SettingsChatSummariesTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.SANDBOX}
 		<SettingsChatSandboxTab inset />
+	{:else if slug === SETTINGS_SECTION_SLUGS.CONNECTORS}
+		<SettingsChatConnectorsTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.SCHEDULE}
 		<SettingsChatScheduleTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.UPDATES}

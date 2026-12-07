@@ -7,6 +7,7 @@
 		SettingsChatFields,
 		SettingsChatImportExportTab,
 		SettingsChatSandboxTab,
+		SettingsChatConnectorsTab,
 		SettingsChatScheduleTab,
 		SettingsChatUpdatesTab,
 		SettingsChatSummariesTab,
@@ -219,6 +220,8 @@
 						<SettingsChatSummariesTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.SANDBOX}
 						<SettingsChatSandboxTab />
+					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.CONNECTORS}
+						<SettingsChatConnectorsTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.SCHEDULE}
 						<SettingsChatScheduleTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.UPDATES}

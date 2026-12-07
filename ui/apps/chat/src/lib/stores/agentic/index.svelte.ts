@@ -49,6 +49,7 @@ import {
 	workspaceNotesDir,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
+import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { executeNotebookTool } from '#lib/services/notebook.service.ts';
 import { ReadMediaService } from '#lib/services/read-media.service.ts';
 import { STORE_URL } from '#lib/services/remote-db.ts';
@@ -106,6 +107,7 @@ import {
 import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
+import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
@@ -627,6 +629,10 @@ class AgenticStore {
 
 			if ((COMPUTER_TOOLS as readonly string[]).includes(toolName)) {
 				return executeComputerTool(toolName as ComputerToolName, args, conversationId);
+			}
+
+			if ((GOOGLE_TOOLS as readonly string[]).includes(toolName)) {
+				return executeGoogleTool(toolName as GoogleToolName, args, conversationId, signal);
 			}
 
 			if ((NOTEBOOK_TOOLS as readonly string[]).includes(toolName)) {

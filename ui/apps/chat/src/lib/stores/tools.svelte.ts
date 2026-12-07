@@ -43,6 +43,7 @@ import {
 	buildSandboxToolDefinition,
 	buildScheduleToolDefinitions,
 	buildTaskToolDefinitions} from '#lib/utils/index.ts';
+import { buildGoogleToolDefinitions } from '#lib/utils/google-tool.ts';
 import { buildNotebookToolDefinitions } from '#lib/utils/notebook-tool.ts';
 import { browser } from '$app/env';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -151,6 +152,9 @@ class ToolsStore {
 
 		// scheduled jobs: the model sets them up, the person approves them in Settings, the chat store runs them
 		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions());
+
+		// Google mail and calendar (read-only): off until the person turns it on; the tools say so when no account is connected
+		if (settingsStore.config.googleTools === true) tools.push(...buildGoogleToolDefinitions());
 
 		// computer control: off until the person turns it on, and only in the desktop app (which asks before every risky step)
 		if (settingsStore.config.computerControl === true && browser && window.desktop?.computer) tools.push(...buildComputerToolDefinitions());
@@ -770,6 +774,7 @@ const APP_TOOL_PARTS: [RegExp, string][] = [
 	[/^task_/, 'Tasks'],
 	[/^schedule_/, 'Scheduled jobs'],
 	[/^notebook_/, 'Notebook'],
+	[/^(google_|gmail_|calendar_)/, 'Google (read-only)'],
 	[/^sandbox/, 'Sandbox machine'],
 	[/^browser_/, 'Web browser'],
 	[/^computer_/, 'Computer control']

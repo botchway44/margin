@@ -14,6 +14,7 @@ import Bell from '@lucide/svelte/icons/bell';
 import Box from '@lucide/svelte/icons/box';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import Code from '@lucide/svelte/icons/code';
+import Plug from '@lucide/svelte/icons/plug';
 import Database from '@lucide/svelte/icons/database';
 import FoldVertical from '@lucide/svelte/icons/fold-vertical';
 import FolderCheck from '@lucide/svelte/icons/folder-check';
@@ -42,6 +43,7 @@ import type {
 /** Settings sections — slug is the routing identity, title is the display label. */
 export const SETTINGS_SECTIONS = {
 	AGENTIC: { slug: 'agentic', title: 'Agentic' },
+	CONNECTORS: { slug: 'connectors', title: 'Connectors' },
 	DEVELOPER: { slug: 'developer', title: 'Developer' },
 	DISPLAY: { slug: 'display', title: 'Display' },
 	GENERAL: { slug: 'general', title: 'General' },
@@ -57,6 +59,7 @@ export const SETTINGS_SECTIONS = {
 
 export const SETTINGS_SECTION_SLUGS = {
 	AGENTIC: SETTINGS_SECTIONS.AGENTIC.slug,
+	CONNECTORS: SETTINGS_SECTIONS.CONNECTORS.slug,
 	DEVELOPER: SETTINGS_SECTIONS.DEVELOPER.slug,
 	DISPLAY: SETTINGS_SECTIONS.DISPLAY.slug,
 	GENERAL: SETTINGS_SECTIONS.GENERAL.slug,
@@ -72,6 +75,7 @@ export const SETTINGS_SECTION_SLUGS = {
 
 export const SETTINGS_SECTION_TITLES = {
 	AGENTIC: SETTINGS_SECTIONS.AGENTIC.title,
+	CONNECTORS: SETTINGS_SECTIONS.CONNECTORS.title,
 	DEVELOPER: SETTINGS_SECTIONS.DEVELOPER.title,
 	DISPLAY: SETTINGS_SECTIONS.DISPLAY.title,
 	GENERAL: SETTINGS_SECTIONS.GENERAL.title,
@@ -622,6 +626,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
+				defaultValue: false,
+				help: 'Let the model read the mail and calendar of the Google accounts you connected in Settings > Connectors. Read-only: it cannot send, change or delete anything. Mail is written by strangers, so the model is told to treat it as data. Each call still asks you first unless you choose Always allow.',
+				key: SETTINGS_KEYS.GOOGLE_TOOLS,
+				label: 'Let the model read my Google mail and calendar',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
 				defaultValue: true,
 				help: 'Give the model a disposable Linux machine to install packages and run code in (needs OrbStack or Docker running). It cannot see your files or your Mac. Its results are kept short: long output is saved to a log file, and slow work runs in the background.',
 				key: SETTINGS_KEYS.SANDBOX_MACHINE,
@@ -721,6 +732,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 		settings: [],
 		slug: SETTINGS_SECTION_SLUGS.SCHEDULE,
 		title: SETTINGS_SECTION_TITLES.SCHEDULE
+	},
+	// Connectors: Google accounts for the model and for scheduled jobs (a custom tab, no fields)
+	{
+		icon: Plug,
+		settings: [],
+		slug: SETTINGS_SECTION_SLUGS.CONNECTORS,
+		title: SETTINGS_SECTION_TITLES.CONNECTORS
 	},
 	// Summaries: who writes compaction summaries (a custom tab, no fields)
 	{

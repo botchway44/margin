@@ -56,6 +56,10 @@ Computer control setup (once): turn on "Let the model control this Mac" in Setti
 
 What is tested, and what is not: the hidden browser filled and submitted a real public form in a real container; the visible browser did the same in the real Electron app; the real Qwen model did both, and described a screenshot (`desktop/test/browser-model.mjs`, 9/9). Computer control's decisions, socket security and refusals are tested (`desktop/test/computer*.{mjs,js}`), **but clicking, typing and screenshots of real apps need macOS permissions that only you can grant, so they have not been run.** Word is driven through its on-screen controls like any app; there is no Word-specific scripting yet.
 
+### Google accounts (Gmail and Calendar, read-only)
+
+Settings > Connectors lets you connect several Google accounts so chats and scheduled jobs can read mail and calendar, with the app closed. You bring your own Google client file: see [docs/google-connector.md](docs/google-connector.md). A job lists the accounts it may read; they are part of what you approve.
+
 ### Scheduled tasks (crons the model sets up for you)
 
 Ask the model to schedule something ("every weekday at 9, summarise the Hacker News front page", "in 20 minutes check whether the build page says passed") and it creates a **job**: a prompt plus a schedule. The chat store (`store/src/chatstore/schedule.py`) keeps the jobs in `~/.llama-ui-lab/schedule/jobs.json` and runs them when the time comes, with or without the app open, as long as the store is running.
