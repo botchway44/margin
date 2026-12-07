@@ -11,6 +11,7 @@
 		stopJob
 	} from '#lib/services/schedule.service.ts';
 	import { jobState, when, type JobRow, type RunRow } from '#lib/utils/schedule-tool.ts';
+	import { signedInMark } from '#lib/utils/schedule-label.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 
@@ -138,7 +139,7 @@
 				<p class="font-mono text-caption text-muted-foreground">
 					{job.schedule}{job.approved && job.enabled && job.nextRun
 						? ` · next ${when(job.nextRun)}`
-						: ''}{job.signedIn ? ' · signed-in browser' : ''}
+						: ''}{signedInMark(job)}
 				</p>
 
 				<p class="whitespace-pre-wrap rounded bg-muted p-2 text-caption">{job.prompt}</p>
