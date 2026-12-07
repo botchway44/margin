@@ -74,7 +74,7 @@
 
 	/** Put the live page exactly over the area below the toolbar: only the part of it that is on screen. */
 	function place(force = false) {
-		if (!area || sidePanel.covered > 0) return;
+		if (!area || sidePanel.covered > 0 || overlayOpen) return;
 
 		const r = area.getBoundingClientRect();
 		const top = Math.max(r.top, 0);
@@ -125,7 +125,33 @@
 	const current = $derived(tabs.find((t) => t.tab === active));
 	const isBookmarked = $derived(current ? bookmarks.some((b) => b.url === current.url) : false);
 
+	/** Any dialog or error box open in the chat page: the live page (a native layer above everything) steps aside. */
+	let overlayOpen = false;
+
+	function watchOverlays(): MutationObserver {
+		const check = () => {
+			const open = Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
+
+			if (open === overlayOpen) return;
+
+			overlayOpen = open;
+
+			if (open) {
+				last = '';
+				void call('undock');
+			} else place(true);
+		};
+		const observer = new MutationObserver(check);
+
+		observer.observe(document.body, { childList: true, subtree: true });
+
+		return observer;
+	}
+
+	let overlays: MutationObserver | undefined;
+
 	onMount(() => {
+		overlays = watchOverlays();
 		void refresh().then(() => place(true));
 		timer = setInterval(() => void refresh(), 1500);
 		frame = requestAnimationFrame(follow);
@@ -144,6 +170,7 @@
 	onDestroy(() => {
 		clearInterval(timer);
 		cancelAnimationFrame(frame);
+		overlays?.disconnect();
 		void call('undock');
 	});
 </script>

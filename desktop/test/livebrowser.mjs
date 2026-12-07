@@ -22,7 +22,7 @@ try {
 	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
 	await page.waitForTimeout(4000);
-	await page.getByTestId('side-panel-toggle').click();
+	if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
 	const panel = page.getByTestId('side-panel');
 	await panel.getByRole('tab', { name: 'Browser' }).click();
 	await page.waitForTimeout(1000);
@@ -49,6 +49,13 @@ try {
 	check('3b: when the panel\'s area moves (pushed down 120px), the live page moves with it, below the controls', Boolean(after) && Math.abs(after.bounds.y - Math.max(0, areaNow.y)) <= 2 && after.bounds.y > headerBottom);
 	await page.evaluate(() => { document.querySelector('[data-testid=live-browser]').style.paddingTop = ''; });
 	await page.waitForTimeout(400);
+	// an error box (any dialog) opens in the chat page: the live page steps aside so it can be read, then comes back
+	await page.evaluate(() => { const d = document.createElement('div'); d.setAttribute('role', 'alertdialog'); d.id = 'fake-error'; document.body.appendChild(d); });
+	await page.waitForTimeout(500);
+	check('3c: with a dialog open the live page is off the window', !(await views()).docked.some((d) => /example\.com/.test(d.url)));
+	await page.evaluate(() => document.getElementById('fake-error').remove());
+	await page.waitForTimeout(500);
+	check('3d: and back in place when the dialog closes', (await views()).docked.some((d) => /example\.com/.test(d.url)));
 	const handle = await page.getByTestId('side-panel-handle').boundingBox();
 	await page.mouse.move(handle.x + handle.width / 2, handle.y + 300);
 	await page.mouse.down();
