@@ -5,13 +5,29 @@
 //   store    the chat store on :8124 (chats, settings, jobs)       start/stop/restart  (ONLY=store run.sh)
 //   model    llama-server on :8123 (the chat model AND this page)  start/stop/restart  (ONLY=model run.sh)
 //   sandbox  the sandbox machine and its proxy (Docker)            start/stop/reset    (through the store)
+//   traces   Phoenix, the trace viewer, in Docker on 127.0.0.1:6026   start/stop/restart/open
 //   docker   OrbStack / Docker itself                              open                (open -a OrbStack)
 //
 // Stopping the model also takes this page away (llama-server serves it); the app shows its loading screen and
 // reloads the page by itself when the model is back.
 const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+
+// Phoenix (trace viewer): published on this Mac only. UI and OTLP/HTTP share the one port.
+const PHOENIX = { container: 'llama-phoenix', image: 'arizephoenix/phoenix:latest', port: 6026, inner: 6006 };
+PHOENIX.url = `http://127.0.0.1:${PHOENIX.port}`;
+
+/** The docker run arguments for Phoenix: 127.0.0.1-only publish, data kept in `dataDir` (PHOENIX_WORKING_DIR). */
+function phoenixRunArgs(dataDir) {
+	return ['run', '-d', '--name', PHOENIX.container, '--restart', 'no', '-p', `127.0.0.1:${PHOENIX.port}:${PHOENIX.inner}`,
+		'-v', `${dataDir}:/phoenix-data`, '-e', 'PHOENIX_WORKING_DIR=/phoenix-data', PHOENIX.image];
+}
+
+function findDocker(exists = fs.existsSync) {
+	return ['/usr/local/bin/docker', '/opt/homebrew/bin/docker', path.join(os.homedir(), '.orbstack/bin/docker'), '/Applications/OrbStack.app/Contents/MacOS/xbin/docker'].find((p) => exists(p)) ?? 'docker';
+}
 
 // What the Configure panel may set, and the only values each may take (run.sh reads ~/.llama-ui-lab/server.env).
 const CONFIG = {
@@ -43,7 +59,7 @@ function valid(key, value) {
 	return Boolean(rule) && typeof value === 'string' && (rule.values ? rule.values.includes(value) : rule.test(value));
 }
 
-function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, log = () => {} }) {
+function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, phoenixDir = path.join(os.homedir(), '.llama-ui-lab', 'phoenix'), docker = findDocker(), openUrl = () => {}, log = () => {} }) {
 	const started = new Set(); // process groups this controller started, stopped with the app
 
 	const ok = async (url) => {
@@ -77,6 +93,35 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		}
 		return false;
 	};
+	const dockerRun = (...args) =>
+		new Promise((resolve) => execFile(docker, args, { timeout: 120000 }, (error, stdout, stderr) => resolve({ error, out: String(stdout).trim(), err: String(stderr).trim() })));
+	const phoenixState = async () => {
+		const r = await dockerRun('inspect', '--format', '{{.State.Status}}', PHOENIX.container);
+		return r.error ? null : r.out;
+	};
+	async function phoenixStatus() {
+		const info = await dockerRun('info', '--format', '{{.ServerVersion}}');
+		if (info.error) return { running: false, detail: 'Docker is not running', actions: ['open-docker'], url: PHOENIX.url };
+		const state = await phoenixState();
+		const up = state === 'running' && (await ok(PHOENIX.url));
+		const detail = state === 'running' && !up ? 'starting' : undefined;
+		return { running: up, detail, url: PHOENIX.url, actions: state === 'running' ? ['open', 'restart', 'stop'] : ['start'] };
+	}
+	async function phoenixAct(action) {
+		if (action === 'open') {
+			openUrl(PHOENIX.url);
+			return;
+		}
+		if (action === 'stop' || action === 'restart') await dockerRun('rm', '-f', PHOENIX.container); // data is in the mount, not the container
+		if (action === 'start' || action === 'restart') {
+			fs.mkdirSync(phoenixDir, { recursive: true });
+			if ((await phoenixState()) === null) {
+				const r = await dockerRun(...phoenixRunArgs(phoenixDir));
+				if (r.error) throw new Error(`Phoenix did not start: ${r.err.slice(0, 200) || 'is Docker running?'}`);
+			} else await dockerRun('start', PHOENIX.container);
+			if (!(await waitFor(() => ok(PHOENIX.url), true, 60000))) throw new Error('Phoenix did not answer: see the logs');
+		}
+	}
 	const port = (url) => Number(new URL(url).port);
 
 	function startPart(only) {
@@ -111,6 +156,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 			}
 		}
 		return {
+			traces: await phoenixStatus(),
 			store: { running: store, actions: store ? ['restart', 'stop'] : ['start'] },
 			model: { running: model, actions: model ? ['restart', 'stop'] : ['start'] },
 			sandbox: !store
@@ -148,6 +194,10 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 			if (!['start', 'stop', 'reset'].includes(action)) throw new Error('the sandbox can be started, stopped or reset');
 			await json(`${storeUrl}/api/sandbox/${action}`, {});
 			return;
+		}
+		if (name === 'traces') {
+			if (!['start', 'stop', 'restart', 'open'].includes(action)) throw new Error('Phoenix can be started, stopped, restarted or opened');
+			return phoenixAct(action);
 		}
 		if (name === 'docker' && action === 'open-docker') {
 			spawn('open', ['-a', 'OrbStack'], { detached: true, stdio: 'ignore' }).unref();
@@ -194,4 +244,4 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 }
 
-module.exports = { createServicesController, readConfig, valid };
+module.exports = { createServicesController, readConfig, valid, phoenixRunArgs, findDocker, PHOENIX };

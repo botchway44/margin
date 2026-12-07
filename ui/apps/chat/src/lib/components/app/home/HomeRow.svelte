@@ -16,11 +16,13 @@
 		ontoggle?: () => void;
 		actions?: Snippet;
 		detail?: Snippet;
+		/** an address under the text, clickable (opens in the person's browser) */
+		link?: { text: string; onclick: () => void };
 		id?: string;
 		testid?: string;
 	}
 
-	let { actions, detail, dot = false, icon: Icon, id, ontoggle, open = false, status, subtitle = '', testid, title }: Props = $props();
+	let { actions, detail, dot = false, icon: Icon, id, link, ontoggle, open = false, status, subtitle = '', testid, title }: Props = $props();
 
 	const tones = {
 		attention: 'bg-primary/10 text-primary',
@@ -53,6 +55,10 @@
 
 			{#if actions}<div class="flex shrink-0 items-center gap-1.5">{@render actions()}</div>{/if}
 		</div>
+
+		{#if link}
+			<button class="block max-w-full truncate text-left text-caption text-primary underline underline-offset-2" data-testid="row-link" onclick={link.onclick} type="button">{link.text}</button>
+		{/if}
 
 		{#if open && detail}
 			<div class="pt-3">{@render detail()}</div>

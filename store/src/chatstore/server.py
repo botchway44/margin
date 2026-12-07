@@ -41,7 +41,7 @@ from .db import Conflict, Store
 from .memory import load_memory
 from .consolidate import Consolidator, notes_for
 from .episodes import SAFE_ID, save_episode
-from . import runlog
+from . import runlog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
 from .schedule import JobError, Scheduler
@@ -723,6 +723,7 @@ def main() -> None:
     parser.add_argument("--schedule-dir", default=str(Path.home() / ".llama-ui-lab" / "schedule"))
     parser.add_argument("--notebook-dir", default=str(Path.home() / ".llama-ui-lab" / "notebooks"), help="every chat written down, page by page")
     parser.add_argument("--prefs-file", default=str(Path.home() / ".llama-ui-lab" / "prefs.json"), help="the app's settings")
+    parser.add_argument("--traces-url", default="http://127.0.0.1:6026", help="Phoenix, the trace viewer: spans are sent while it answers here; empty turns tracing off")
     parser.add_argument("--log-dir", default=str(Path.home() / ".llama-ui-lab" / "logs"))
     parser.add_argument("--notes-dir", default=str(Path.home() / ".llama-ui-lab" / "workspaces"))
     parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
@@ -764,6 +765,7 @@ def main() -> None:
                     pass
 
         threading.Thread(target=stop_when_idle, daemon=True).start()
+    traces.configure(args.traces_url)
     scheduler = None
     if not args.no_schedule:
         from .agent_run import AgentRunner
