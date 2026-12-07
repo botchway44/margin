@@ -62,11 +62,21 @@ try {
 	const enabled = async (id) => !(await page.getByTestId(id).isDisabled());
 	const settle = () => page.waitForTimeout(700);
 	// the sidebar's own row; on a phone the sidebar sits under the page until the menu key slides it aside
-	const sidebar = async (w, label) => {
-		const row = page.locator('aside button').filter({ hasText: label }).first();
-		if (!(await row.isVisible())) { await page.getByRole('button', { name: 'Expand navigation' }).first().click(); await page.waitForTimeout(500); }
-		await row.click();
+	// Scheduled and Updates are rows of the desktop sidebar; the phone drawer has neither (Home's "Manage" opens Scheduled), so a
+	// phone walks Home -> Scheduled -> job -> run chat -> a new chat. Returns the page kind of the 2nd and 5th step.
+	const hasRow = (label) => page.locator('aside button').filter({ hasText: label }).first().isVisible();
+	const toScheduled = async () => {
+		if (await hasRow('Scheduled')) await page.locator('aside button').filter({ hasText: 'Scheduled' }).first().click();
+		else await page.getByRole('button', { name: /Manage/ }).first().click();
 		await settle();
+	};
+	const toLast = async () => {
+		if (await hasRow('Updates')) { await page.locator('aside button').filter({ hasText: 'Updates' }).first().click(); await settle(); return '#/updates'; }
+		await page.locator('[aria-label="Expand navigation"]:not([inert] *)').last().click();
+		await page.waitForTimeout(800);
+		await page.getByRole('button', { name: 'New chat' }).last().click();
+		await settle();
+		return null;
 	};
 
 	let first = true;
@@ -101,14 +111,14 @@ try {
 		const start = await hash();
 		if (first) check(`@${w}: a fresh window has nothing to go back or forward to (${start})`, !(await enabled('nav-back')) && !(await enabled('nav-forward')));
 		const trail = [start];
-		await sidebar(w, 'Scheduled'); trail.push(await hash());
+		await toScheduled(); trail.push(await hash());
 		check(`@${w}: Scheduled opened`, trail[1] === '#/scheduled');
 		await page.getByTestId('scheduled-card').first().locator('button').first().click(); await settle(); trail.push(await hash());
 		check(`@${w}: the job page opened`, trail[2] === `#/scheduled/${job.id}`);
 		await page.getByTestId('history-run').first().click(); await page.waitForURL(/#\/chat\//, { timeout: 20000 }); await settle(); trail.push(await hash());
 		check(`@${w}: the run's chat opened`, /^#\/chat\//.test(trail[3]));
-		await sidebar(w, 'Updates'); trail.push(await hash());
-		check(`@${w}: Updates opened`, trail[4] === '#/updates');
+		const lastWant = await toLast(); trail.push(await hash());
+		check(`@${w}: the fifth page opened (${trail[4]})`, lastWant ? trail[4] === lastWant : trail[4] !== trail[3]);
 		check(`@${w}: Back is on, Forward is off after the newest page`, (await enabled('nav-back')) && !(await enabled('nav-forward')));
 		for (let i = trail.length - 2; i >= 0; i--) {
 			await page.getByTestId('nav-back').click(); await settle();
@@ -123,8 +133,7 @@ try {
 		await page.keyboard.press('Meta+BracketLeft'); await settle();
 		check(`@${w}: Cmd+[ goes back to ${trail[1]} (${await hash()})`, (await hash()) === trail[1]);
 		// a new page after going back drops Forward
-		await sidebar(w, 'Updates');
-		await settle();
+		await toLast();
 		check(`@${w}: a new page after going back turns Forward off`, !(await enabled('nav-forward')));
 		first = false;
 	}
@@ -141,7 +150,16 @@ try {
 	};
 	await page.evaluate(() => { location.hash = '#/home'; });
 	await deadEnd('missing job page', '#/scheduled/does-not-exist', 'a link back to Scheduled or a retry');
-	await deadEnd('missing chat', '#/chat/does-not-exist', 'a link home or a retry');
+	// a chat that is gone sends the person to a new chat: that must REPLACE its entry, or Back from the new chat lands on it and bounces forward (a trap)
+	await size(1440, 900);
+	await page.evaluate(() => { location.hash = '#/home'; });
+	await page.waitForTimeout(1000);
+	await page.evaluate(() => { location.hash = '#/chat/does-not-exist'; });
+	await page.waitForTimeout(3000);
+	const afterGone = await hash();
+	check(`dead end missing chat: the person is not left on the missing chat (${afterGone})`, !afterGone.includes('does-not-exist'));
+	await page.getByTestId('nav-back').click(); await settle();
+	check(`dead end missing chat: Back from the new chat lands on Home, not on the missing chat again (${await hash()})`, (await hash()) === '#/home');
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);

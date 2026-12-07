@@ -39,6 +39,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - A failed action shows a visible reason and a way forward. Never a silent bounce or a bare error code.
 - Plain words in the UI. No jargon ("bad request: 'id'" is never acceptable to show a person).
 - No stubs: do not show a button, tab or route that does not work yet.
+- **Back must always work.** Every navigation pushes a history entry; replace only a redirect away from a page that cannot show (a missing chat), or Back lands on it and bounces forward. A page that waits on the store gives up after 15s into an error with Retry and a way back (never a skeleton for ever). (2026-12-07: "most times i cant go back", "its mostly stuck".)
 
 ## 5. Security rules
 - The model never gets more than the task was approved for. Approvals are a signature over exactly what the task can do (name, instructions, schedule, access). Change any of those and the approval is void.

@@ -1,4 +1,5 @@
 /** Runs the task tools and drives the task parts of the Home page. Everything lives in the chat store (tasks.py). */
+import { signalFor } from '#lib/utils/store-timeout.ts';
 import { approveJob, runJob } from './schedule.service';
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
@@ -10,7 +11,7 @@ async function ask(method: 'GET' | 'POST', path: string, body?: object, signal?:
 		body: body ? JSON.stringify(body) : undefined,
 		headers: body ? { 'content-type': 'application/json' } : undefined,
 		method,
-		signal
+		signal: signalFor(method, signal)
 	});
 	const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
 

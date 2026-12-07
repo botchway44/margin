@@ -2,6 +2,7 @@
  * Runs the scheduling tools and drives the Scheduled tasks panel. Everything lives in the chat store (schedule.py):
  * this page only asks it. A failure comes back as a tool error the model can read, never as a crash.
  */
+import { signalFor } from '#lib/utils/store-timeout.ts';
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
 import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
@@ -21,7 +22,7 @@ async function ask(method: 'GET' | 'POST', path: string, body?: object, signal?:
 		body: body ? JSON.stringify(body) : undefined,
 		headers: body ? { 'content-type': 'application/json' } : undefined,
 		method,
-		signal
+		signal: signalFor(method, signal)
 	});
 	const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
 
