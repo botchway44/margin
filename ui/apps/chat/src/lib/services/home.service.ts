@@ -93,7 +93,7 @@ export async function loadHome(): Promise<HomeSnapshot> {
 /** One thing on the activity row: a task, an update, a job waiting for you, or a file the assistant made. */
 export interface ActivityItem {
 	id: string;
-	kind: 'review' | 'approve' | 'update' | 'working' | 'file';
+	kind: 'review' | 'input' | 'approve' | 'update' | 'working' | 'file';
 	/** the short label over the title, e.g. "For you to review · email from a recruiter" */
 	label: string;
 	title: string;
@@ -112,7 +112,9 @@ export function activity(snap: HomeSnapshot): ActivityItem[] {
 	const from = (source: string | null | undefined) => (source ? ` · ${source}` : '');
 
 	for (const task of snap.tasks ?? []) {
-		if (task.status === 'review')
+		if (task.status === 'input')
+			items.push({ excerpt: task.note, href: `#/home?task=${task.id}`, id: `task-${task.id}`, kind: 'input', label: `Needs your input${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
+		else if (task.status === 'review')
 			items.push({ excerpt: task.note, href: `#/home?task=${task.id}`, id: `task-${task.id}`, kind: 'review', label: `For you to review${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
 		else if (task.status === 'todo' || task.status === 'doing')
 			items.push({ excerpt: task.details, href: `#/home?task=${task.id}`, id: `task-${task.id}`, kind: 'working', label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`, needsYou: false, time: task.updated, title: task.title });
@@ -123,7 +125,7 @@ export function activity(snap: HomeSnapshot): ActivityItem[] {
 			items.push({ excerpt: job.prompt, href: '#/home?settings=schedule', id: `job-${job.id}`, kind: 'approve', label: `Needs your approval · ${job.schedule}`, needsYou: true, time: job.lastRun ?? Date.now() / 1000, title: job.name });
 
 	for (const item of snap.updates?.items ?? [])
-		if (!item.read && !/^Ready for your review:/.test(item.title))
+		if (!item.read && !/^(Ready for your review|Needs your input):/.test(item.title))
 			items.push({ excerpt: item.body, href: `#/home?update=${item.id}`, id: `update-${item.id}`, kind: 'update', label: `Update · ${item.jobName}`, needsYou: true, time: item.time, title: item.title });
 
 	for (const file of snap.artifacts ?? [])

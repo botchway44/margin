@@ -14,7 +14,16 @@ export interface PartState {
 	actions: PartAction[];
 }
 
-export type SystemsState = Record<PartName, PartState> & { desktop: boolean };
+export type SystemsState = Record<PartName, PartState> & {
+	desktop: boolean;
+	/** the desktop app is open but its controls are not loaded yet (it was started before they existed): quit and reopen it */
+	controlsMissing?: boolean;
+};
+
+export interface ServerConfig {
+	config: Record<string, string>;
+	choices: Record<string, string[] | null>;
+}
 
 const ACTIONS = new Set<string>(['start', 'stop', 'restart', 'reset', 'open-docker']);
 
@@ -39,10 +48,17 @@ async function ok(url: string): Promise<boolean> {
 export async function systemsStatus(): Promise<SystemsState> {
 	const desktop = typeof window !== 'undefined' ? window.desktop?.services : undefined;
 
-	if (desktop) {
-		const result = await desktop.run('status');
+	let controlsMissing = false;
 
-		return { desktop: true, model: part(result.model), sandbox: part(result.sandbox), store: part(result.store) };
+	if (desktop) {
+		try {
+			const result = await desktop.run('status');
+
+			if (result.ok === true) return { desktop: true, model: part(result.model), sandbox: part(result.sandbox), store: part(result.store) };
+		} catch {
+			// the page reloads the bridge, but the app's own side only updates when the app is reopened
+		}
+		controlsMissing = true;
 	}
 
 	const [store, model] = await Promise.all([ok(`${STORE_URL}/health`), ok('/health')]);
@@ -61,7 +77,7 @@ export async function systemsStatus(): Promise<SystemsState> {
 		}
 	}
 
-	return { desktop: false, model: { actions: [], running: model }, sandbox, store: { actions: [], running: store } };
+	return { controlsMissing, desktop: false, model: { actions: [], running: model }, sandbox, store: { actions: [], running: store } };
 }
 
 /** Do one action on one part; returns an error text, or null when it worked. */
@@ -79,4 +95,34 @@ export async function systemsAct(name: PartName | 'docker' | 'logs', action: Par
 	const response = await fetch(`${STORE_URL}/api/sandbox/${action}`, { body: '{}', headers: { 'content-type': 'application/json' }, method: 'POST' });
 
 	return response.ok ? null : `the store said ${response.status}`;
+}
+
+/** The chat model's settings (context window, KV cache, ...), kept by the desktop app in ~/.llama-ui-lab/server.env. */
+export async function getServerConfig(): Promise<ServerConfig | null> {
+	const desktop = typeof window !== 'undefined' ? window.desktop?.services : undefined;
+
+	if (!desktop) return null;
+
+	try {
+		const result = await desktop.run('config-get');
+		const config = result.config;
+		const choices = result.choices;
+
+		if (result.ok !== true || typeof config !== 'object' || config === null || typeof choices !== 'object' || choices === null) return null;
+
+		return { choices: Object.fromEntries(Object.entries(choices).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : null])), config: Object.fromEntries(Object.entries(config).map(([k, v]) => [k, String(v)])) };
+	} catch {
+		return null;
+	}
+}
+
+/** Save the settings; returns an error text or null. They apply when the model restarts. */
+export async function setServerConfig(config: Record<string, string>): Promise<string | null> {
+	const desktop = typeof window !== 'undefined' ? window.desktop?.services : undefined;
+
+	if (!desktop) return 'Use the desktop app to change these.';
+
+	const result = await desktop.run('config-set', { config });
+
+	return result.ok === true ? null : String(result.error ?? 'it was not saved');
 }

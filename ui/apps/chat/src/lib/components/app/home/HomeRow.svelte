@@ -30,14 +30,14 @@
 	};
 </script>
 
-<div class="flex scroll-mt-24 items-start gap-3" data-testid={testid} {id}>
+<div class="flex min-w-0 scroll-mt-24 items-start gap-3" data-testid={testid} {id}>
 	<div class="mt-3 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
 		<Icon size={18} />
 	</div>
 
 	<div class="min-w-0 flex-1 border-b border-border py-3">
-		<div class="flex items-center gap-3">
-			<button aria-expanded={detail ? open : undefined} class="min-w-0 flex-1 text-left" disabled={!ontoggle} onclick={() => ontoggle?.()} type="button">
+		<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+			<button aria-expanded={detail ? open : undefined} class="min-w-0 flex-1 basis-56 text-left" disabled={!ontoggle} onclick={() => ontoggle?.()} type="button">
 				<span class="flex w-full min-w-0 items-center gap-1.5 text-body-sm font-medium">
 					{#if dot}<span class="size-1.5 shrink-0 rounded-full bg-primary"></span>{/if}
 

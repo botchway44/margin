@@ -13,7 +13,37 @@ const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, log = () => {} }) {
+// What the Configure panel may set, and the only values each may take (run.sh reads ~/.llama-ui-lab/server.env).
+const CONFIG = {
+	CONTEXT: { default: '65536', values: ['8192', '16384', '32768', '65536', '131072', '262144'] },
+	CACHE_TYPE: { default: 'q8_0', values: ['f16', 'q8_0', 'q4_0'] },
+	GPU_LAYERS: { default: '99', test: (v) => /^\d{1,3}$/.test(v) && Number(v) <= 999 },
+	PARALLEL: { default: '1', values: ['1', '2', '3', '4'] },
+	FLASH_ATTN: { default: 'on', values: ['on', 'off'] },
+	DRAFTER: { default: 'on', values: ['on', 'off'] },
+	SUMMARIZER: { default: '1', values: ['1', '0'] },
+	SUMMARY_IDLE: { default: '120', test: (v) => /^\d{1,5}$/.test(v) && Number(v) >= 10 }
+};
+
+function readConfig(file) {
+	const out = Object.fromEntries(Object.entries(CONFIG).map(([k, c]) => [k, c.default]));
+	try {
+		for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+			const [key, value] = line.split('=');
+			if (CONFIG[key] && valid(key, value)) out[key] = value;
+		}
+	} catch {
+		/* no file yet: the defaults */
+	}
+	return out;
+}
+
+function valid(key, value) {
+	const rule = CONFIG[key];
+	return Boolean(rule) && typeof value === 'string' && (rule.values ? rule.values.includes(value) : rule.test(value));
+}
+
+function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, log = () => {} }) {
 	const started = new Set(); // process groups this controller started, stopped with the app
 
 	const ok = async (url) => {
@@ -133,6 +163,18 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		async run(action, args = {}) {
 			try {
 				if (action === 'status') return { ok: true, ...(await status()) };
+				if (action === 'config-get') return { ok: true, config: readConfig(configFile), choices: Object.fromEntries(Object.entries(CONFIG).map(([k, c]) => [k, c.values ?? null])) };
+				if (action === 'config-set') {
+					const next = readConfig(configFile);
+					for (const [key, value] of Object.entries(args.config ?? {})) {
+						if (!valid(key, String(value))) throw new Error(`${key} cannot be "${value}"`);
+						next[key] = String(value);
+					}
+					fs.mkdirSync(path.dirname(configFile), { recursive: true });
+					fs.writeFileSync(configFile, Object.entries(next).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
+					log(`saved server settings: ${JSON.stringify(next)}`);
+					return { ok: true, config: next };
+				}
 				const result = await act(String(args.name), String(action));
 				return { ok: true, ...(result ?? {}), ...(await status()) };
 			} catch (error) {
@@ -152,4 +194,4 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 }
 
-module.exports = { createServicesController };
+module.exports = { createServicesController, readConfig, valid };

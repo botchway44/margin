@@ -15,6 +15,20 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export PATH="/opt/homebrew/opt/node@24/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
 
+# Settings saved from the desktop app's control panel (Home > Systems > Chat model > Configure):
+# ~/.llama-ui-lab/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
+# A variable set in the environment wins over the file.
+SERVER_ENV="${SERVER_ENV:-$HOME/.llama-ui-lab/server.env}"
+if [ -f "$SERVER_ENV" ]; then
+  while IFS='=' read -r key value; do
+    case "$key" in
+      CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE)
+        [[ "$value" =~ ^[A-Za-z0-9_.]+$ ]] || continue
+        [ -n "${!key:-}" ] || export "$key=$value" ;;
+    esac
+  done < "$SERVER_ENV"
+fi
+
 LLAMA_SERVER="${LLAMA_SERVER:-$HOME/.local/share/llama.cpp/bin/llama-server}"
 MODELS="${MODELS:-$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF}"
 MODEL="${MODEL:-$MODELS/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf}"
@@ -32,6 +46,11 @@ SUMMARIZER="${SUMMARIZER:-1}"
 # memory pressure on a Mac that is already swapping. Check ./status.sh after a restart before going higher:
 #   CONTEXT=131072 ./run.sh
 CONTEXT="${CONTEXT:-65536}"
+CACHE_TYPE="${CACHE_TYPE:-q8_0}"     # the KV cache's number format: f16 (biggest, exact), q8_0, q4_0 (smallest)
+GPU_LAYERS="${GPU_LAYERS:-99}"      # layers on the GPU (99 = all)
+PARALLEL="${PARALLEL:-1}"           # slots: how many answers at once (each gets CONTEXT / PARALLEL)
+FLASH_ATTN="${FLASH_ATTN:-on}"      # on / off
+DRAFTER="${DRAFTER:-on}"            # the MTP speed-up drafter: on / off
 PORT="${PORT:-8123}"
 STORE_PORT="${STORE_PORT:-8124}"
 TOOLS="${TOOLS:-all}"
@@ -89,9 +108,11 @@ pids+=($!)
 fi
 
 if [ "$ONLY" != "store" ]; then
+spec_args=()
+[ "$DRAFTER" = "on" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max 3)
 "$LLAMA_SERVER" -m "$MODEL" --mmproj "$MMPROJ" \
-  --spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max 3 \
-  -ngl 99 -c "$CONTEXT" -np 1 -fa on --cache-type-k q8_0 --cache-type-v q8_0 \
+  ${spec_args[@]+"${spec_args[@]}"} \
+  -ngl "$GPU_LAYERS" -c "$CONTEXT" -np "$PARALLEL" -fa "$FLASH_ATTN" --cache-type-k "$CACHE_TYPE" --cache-type-v "$CACHE_TYPE" \
   --no-reasoning-preserve --slot-save-path "$HOME/.cache/llama-slots" \
   --path "$DIST" --port "$PORT" ${tool_args[@]+"${tool_args[@]}"} > >(tee -a "$LOGDIR/llama-server.log") 2>&1 &
 pids+=($!)
