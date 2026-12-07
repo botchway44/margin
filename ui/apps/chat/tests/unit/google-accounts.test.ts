@@ -1,16 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { disconnectGoogle, listGoogleAccounts, removeGoogleClient } from '#lib/services/google.service.ts';
-import { accountLine, matchesFilter, type GoogleAccountRow } from '#lib/utils/google-tool.ts';
+import { accountLine, type GoogleAccountRow,matchesFilter } from '#lib/utils/google-tool.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /** A tiny fake store: accounts in a list, disconnect removes one by email, like /api/google/*. */
 function fakeStore(initial: GoogleAccountRow[]) {
 	let accounts = [...initial];
+
 	const calls: string[] = [];
 
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async (url: string, init?: { body?: string }) => {
 			calls.push(url.replace(/^.*\/api/, '/api'));
+
+			if (url.endsWith('/api/ui-token')) return Response.json({ token: 'test-token' }); // the page asks for its token first
 
 			if (url.endsWith('/api/google/accounts')) return Response.json({ accounts });
 
