@@ -19,6 +19,11 @@ rsync -a --exclude '__pycache__' "$REPO/browser" "$OUT/"
 rsync -a "$REPO/ui/apps/chat/dist" "$OUT/ui/apps/chat/"
 rsync -a "$REPO/docs" "$OUT/"
 cp "$REPO/ui/LICENSE.llama.cpp" "$OUT/ui/"
-cp "$REPO/LICENSE" "$REPO/NOTICE.md" "$OUT/"
+# The license texts and credits travel with the app (MIT/BSD/Apache/OFL/CC BY require them). Electron adds its own
+# LICENSE.electron.txt and LICENSES.chromium.html beside the app.
+for f in LICENSE NOTICE.md THIRD_PARTY_NOTICES.md; do
+	[ -f "$REPO/$f" ] || { echo "missing $f at the repository root" >&2; exit 1; }
+	cp "$REPO/$f" "$OUT/"
+done
 : > "$OUT/PACKAGED"   # run.sh: the store's venv goes outside the app
 echo "staged $OUT"

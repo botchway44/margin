@@ -42,6 +42,18 @@ Chats live in `~/.llama-ui-lab/chats.db`. By default the model can write files a
 
 Built with the help of Claude Code (Anthropic).
 
+## Credits
+
+Margin stands on open-source work, and thanks them:
+
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT): the chat UI is a modified copy of its web UI, and its `llama-server` runs the model.
+- [Electron](https://www.electronjs.org) (MIT, with Chromium): the desktop app.
+- [Svelte](https://svelte.dev) and SvelteKit (MIT), Tailwind CSS (MIT), bits-ui (MIT): the interface.
+- [Phosphor](https://phosphoricons.com) (MIT) and [Lucide](https://lucide.dev) (ISC): icons. [Liveline](https://github.com/benjitaylor/liveline) (MIT): charts.
+- [SearXNG](https://github.com/searxng/searxng) (AGPL-3.0) for web search and [Arize Phoenix](https://github.com/Arize-ai/phoenix) (Elastic License 2.0) for traces: optional, run as separate Docker containers, not bundled.
+
+Everything else, with licenses and copyright notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## License
 
-MIT ([LICENSE](LICENSE)). The chat UI is derived from llama.cpp's, a copy of which is in `ui/` (see `ui/LICENSE.llama.cpp`); see [NOTICE.md](NOTICE.md).
+MIT ([LICENSE](LICENSE)). The chat UI is derived from llama.cpp's, a copy of which is in `ui/` (see `ui/LICENSE.llama.cpp`); see [NOTICE.md](NOTICE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
