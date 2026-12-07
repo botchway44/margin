@@ -9,6 +9,16 @@ Margin is a local AI chat app for your Mac. The model runs on your own computer 
 - Optional read-only Google connector (Gmail, Calendar, Drive, Contacts, Tasks) using a client you create yourself.
 - Web search and a code sandbox through optional local containers.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Margin home: recent chats, tasks, a scheduled job and files the assistant made](docs/images/home.png) | ![A chat where the assistant ran a command and explained the error in a rendered answer](docs/images/chat.png) |
+| ![The side-panel browser showing example.com next to Home](docs/images/side-panel-browser.png) | ![Settings, Connectors: a demo Google account, read-only](docs/images/connectors.png) |
+| ![A scheduled job with its run history and instructions](docs/images/scheduled-job.png) | ![A scheduled run opened as a chat, with the Runs rail on the right](docs/images/scheduled-run.png) |
+
+All screenshots use invented demo content, made by `desktop/scripts/screenshots.mjs`.
+
 ## Quick start
 
 **Download a release.** Margin needs llama.cpp, a model file and uv on your Mac; the release is macOS (Apple Silicon) only and unsigned. Steps: [docs/INSTALL.md](docs/INSTALL.md). Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
