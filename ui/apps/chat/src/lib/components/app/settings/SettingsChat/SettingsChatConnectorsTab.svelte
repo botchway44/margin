@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SettingsChatBrowserLogins from './SettingsChatBrowserLogins.svelte';
 	import SettingsChatGoogleConnectDialog from './SettingsChatGoogleConnectDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
@@ -241,6 +242,8 @@
 			<p class="text-body-sm text-muted-foreground">Nothing matches "{query}".</p>
 		{/if}
 	{/if}
+
+	<SettingsChatBrowserLogins />
 </div>
 
 {#snippet stepsDetail()}
