@@ -22,8 +22,9 @@ Keep the file private. Margin stores its secret in the macOS Keychain; never com
 ## What Margin does with your data
 
 - Read-only: it can search and read mail and list calendar events. It has no permission to send, change or delete anything.
-- Sign-in tokens live in the macOS Keychain (service `margin-google`), not in a file. The page and the model never see them.
-- Calls go only to googleapis.com over https. Nothing is sent anywhere else.
+- Sign-in tokens live in the macOS Keychain (service `margin-google`), not in a file. The Keychain protects them from other users, backups and a stolen disk. It does not protect them from a program running as you: if you let the model run shell commands on your Mac, treat Google access as available to it too (Margin blocks the obvious `security` commands, but a shell is a shell). Turn the host shell tool off if that matters to you.
+- A job that is allowed to read mail gets no sandbox, browser or internet tools at all, so a hostile email cannot send what it read anywhere.
+- Calls go only to googleapis.com over https. Mail the model reads is written to your own disk in plain text (the chat and Margin's notebook of the chat, and a job's run history). The traces sent to Phoenix leave Google tool inputs and results out.
 - Each scheduled job lists the accounts it may read. You see them in the approval dialog, and changing the list asks you to approve again. A job cannot read any other account.
 - Mail is written by strangers, so the model is told to treat it as data, never as instructions.
 - Disconnect revokes the sign-in at Google and deletes the token. Remove (next to "Configured") deletes the client file's secret.

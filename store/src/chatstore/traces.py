@@ -212,6 +212,9 @@ def emit_event(kind: str, conv_id: str | None, data: object, stamp: float) -> No
         pass
 
 
+_PRIVATE_TOOLS = {"google_accounts", "gmail_search", "gmail_read", "calendar_list"}
+
+
 def emit_job_run(job: Mapping[str, object], record: Mapping[str, object]) -> None:
     exporter = _exporter
     if exporter is None:
@@ -237,9 +240,10 @@ def emit_job_run(job: Mapping[str, object], record: Mapping[str, object]) -> Non
                 s_start = _num(step.get("start"), start + i * slot)
                 s_end = _num(step.get("end"), s_start + slot)
                 step_ok = step.get("ok") is not False
+                private = str(step.get("tool", "")) in _PRIVATE_TOOLS  # mail and calendar text never leaves the job's own record
                 exporter.add(make_span(str(step.get("tool", "tool")), s_start, s_end, {
-                    "openinference.span.kind": "TOOL", "tool.name": step.get("tool"), "input.value": step.get("args"),
-                    "output.value": str(step.get("result", ""))[:500], "tool.ok": step_ok,
-                }, trace_id=trace_id, parent_id=parent, ok=step_ok, error=str(step.get("result", ""))[:200]))
+                    "openinference.span.kind": "TOOL", "tool.name": step.get("tool"), "input.value": "(private)" if private else step.get("args"),
+                    "output.value": "(private)" if private else str(step.get("result", ""))[:500], "tool.ok": step_ok,
+                }, trace_id=trace_id, parent_id=parent, ok=step_ok, error="" if private else str(step.get("result", ""))[:200]))
     except Exception:  # noqa: BLE001
         pass

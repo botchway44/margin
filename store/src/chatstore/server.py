@@ -9,8 +9,8 @@
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
     GET  /api/notebook?conv=&what=index|page|search | POST /api/notebook/sync {conv, messages}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
-    GET  /api/google/accounts | POST /api/google/connect|exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
-                          the read-only Gmail/Calendar tools (google.py). connect and exchange need the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
+    GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
+                          the read-only Gmail/Calendar tools (google.py). exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
@@ -292,7 +292,7 @@ def make_server(
                 return self._sandbox(parts[2])
             if parts == ["api", "browser", "run"]:
                 return self._headless()
-            if len(parts) == 3 and parts[:2] == ["api", "google"] and parts[2] in ("connect", "exchange", "disconnect", "tool", "client"):
+            if len(parts) == 3 and parts[:2] == ["api", "google"] and parts[2] in ("exchange", "disconnect", "tool", "client"):
                 return self._google_post(parts[2])
             if parts == ["api", "google", "client", "remove"]:
                 return self._google_post("client-remove")
@@ -590,12 +590,6 @@ def make_server(
                 body = json.loads(self.rfile.read(length) or b"{}")
                 if not isinstance(body, dict):
                     raise ValueError("a JSON object is needed")
-                if action == "connect":  # a refresh token: only the desktop app (which holds the pairing token) may hand one over
-                    if bridge is None:
-                        return self._send(404, {"error": "the desktop pairing is not enabled"})
-                    bridge.check(self.headers.get("x-bridge-token"))
-                    done = google.connect(body.get("email"), body.get("refresh_token"), body.get("scopes"), body.get("client_id"))
-                    return self._send(200, {"account": done})
                 if action == "exchange":
                     if bridge is None:
                         return self._send(404, {"error": "the desktop pairing is not enabled"})

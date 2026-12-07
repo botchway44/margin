@@ -143,7 +143,7 @@ export function blockedPrivatePaths(toolName: string, argsJson: string, scope: P
 		for (const token of shellPaths(args.command)) check(token, false);
 
 		// the approval key and the desktop app's own program: a shell has no business starting or reading them
-		if (/\belectron\b|Electron\.app|--inspect|--remote-debugging|\bsecurity\s+(?:find|dump|delete|add)-|schedule-approver|approver\.json/i.test(args.command)) {
+		if (/\belectron\b|Electron\.app|--inspect|--remote-debugging|\bsecurity\b|margin-google|schedule-approver|approver\.json/i.test(args.command)) {
 			blocked.push('the desktop app, its key store or the approval key');
 		}
 

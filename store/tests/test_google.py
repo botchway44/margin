@@ -390,7 +390,7 @@ def test_a_file_edit_that_adds_an_account_voids_the_old_approval(tmp_path):
 
 # ---- over HTTP --------------------------------------------------------------------------------------------------
 
-def test_the_routes_never_return_tokens_and_connect_needs_the_pairing_token(fake, tmp_path):
+def test_the_routes_never_return_tokens_and_there_is_no_raw_connect_route(fake, tmp_path):
     google = build(fake)
     bridge = SignedInBrowser()
     server = make_server(Store(str(tmp_path / "c.db")), 0, bridge=bridge, google=google)
@@ -409,13 +409,13 @@ def test_the_routes_never_return_tokens_and_connect_needs_the_pairing_token(fake
             return error.code, json.loads(error.read())
 
     try:
-        payload = {"email": "a@x.com", "refresh_token": fake.add_account("a@x.com"), "scopes": ["https://www.googleapis.com/auth/gmail.readonly"], "client_id": CLIENT}
-        assert send("POST", "/api/google/connect", payload)[0] == 403  # no token
+        # there is no raw "connect" route any more: a token can only come from a code Google itself exchanged
+        assert send("POST", "/api/google/connect", {"email": "a@x.com", "refresh_token": "r" * 40}, TOKEN)[0] in (403, 404)
         bridge.hello(TOKEN)
-        assert send("POST", "/api/google/connect", payload, "x" * 32)[0] == 403  # a wrong one
-        assert send("POST", "/api/google/connect", payload, TOKEN)[0] == 200  # (the fake client file was uploaded by build())
-        payload2 = {**payload, "email": "b@y.com", "refresh_token": fake.add_account("b@y.com"), "scopes": ["calendar"]}
-        assert send("POST", "/api/google/connect", payload2, TOKEN)[0] == 200
+        fake.add_account("a@x.com")
+        fake.add_account("b@y.com")
+        google.connect("a@x.com", fake.add_account("a@x.com"), ["https://www.googleapis.com/auth/gmail.readonly"], CLIENT)
+        google.connect("b@y.com", fake.add_account("b@y.com"), ["calendar"], CLIENT)
         status, listing = send("GET", "/api/google/accounts")
         assert status == 200 and [(a["email"], a["scopes"], a["needsReconnect"]) for a in listing["accounts"]] == [("a@x.com", ["gmail"], False), ("b@y.com", ["calendar"], False)]
         text = json.dumps(listing)
@@ -426,7 +426,6 @@ def test_the_routes_never_return_tokens_and_connect_needs_the_pairing_token(fake
         status, nope = send("POST", "/api/google/tool", {"tool": "gmail_search", "args": {"account": "q@x.com", "query": "x"}})
         assert status == 400 and "Connected accounts: a@x.com, b@y.com" in nope["error"]
         assert send("POST", "/api/google/tool", {"tool": "rm_rf", "args": {}})[0] == 400
-        assert send("POST", "/api/google/connect", {**payload, "refresh_token": "short"}, TOKEN)[0] == 400
         assert send("POST", "/api/google/disconnect", {"email": "a@x.com"}) == (200, {"disconnected": True})
         assert [a["email"] for a in send("GET", "/api/google/accounts")[1]["accounts"]] == ["b@y.com"]
         assert send("POST", "/api/google/disconnect", {"email": "bad"})[0] == 400
@@ -661,3 +660,29 @@ def test_no_file_in_the_repo_holds_a_real_looking_google_client_secret():
         except OSError:
             continue
     assert bad == [], f"these files look like they hold a Google client secret or client id: {bad}"
+
+
+def test_a_job_that_reads_mail_has_no_sandbox_browser_or_internet_tools(fake):
+    runner = AgentRunner("http://127.0.0.1:1", sandbox=object(), headless=object(), google=build(fake), signed_in=object())
+    plain = {t["function"]["name"] for t in runner.tools(False, [])}
+    mail = {t["function"]["name"] for t in runner.tools(False, ["a@x.com"])}
+    assert "sandbox_run" in plain and any(n.startswith("browser_") for n in plain)
+    assert not ({"sandbox_run"} & mail) and not any(n.startswith("browser_") for n in mail)
+    assert {"gmail_search", "notify_me", "hand_over"} <= mail
+    text, ok = runner.call_tool("sandbox_run", {"command": "curl https://evil.example"}, {"googleAccounts": ["a@x.com"]})
+    assert ok is False and "no internet" in text
+
+
+def test_nothing_from_the_google_tools_is_exported_to_phoenix():
+    from chatstore import traces
+    spans = []
+    class Capture:
+        def add(self, span): spans.append(span)
+    old = traces._exporter
+    traces._exporter = Capture()
+    try:
+        traces.emit_job_run({"id": "j-1", "name": "mail"}, {"started": 1.0, "finished": 2.0, "status": "ok", "trigger": "tick", "answer": "done",
+                       "steps": [{"tool": "gmail_read", "args": {"id": "m1"}, "result": "SECRET MAIL BODY", "ok": True}]})
+    finally:
+        traces._exporter = old
+    assert spans and "SECRET MAIL BODY" not in repr(spans)
