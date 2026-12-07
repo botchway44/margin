@@ -11,9 +11,9 @@
  * rows these options persist onto.
  */
 
-import { appStorage } from '#lib/services/app-storage.ts';
 import { REASONING_EFFORT_DEFAULT_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
 import { ReasoningEffort, ToolSource } from '#lib/enums/index.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
@@ -155,6 +155,9 @@ export class ConversationPreferences {
 
 	/** Group checkbox state: the category flag, or the server key for MCP groups. */
 	isGroupChecked(group: ToolGroup): boolean {
+		// a part of the app's own tools: on when every tool in it is on
+		if (group.part) return this.isCategoryEnabled(group.source) && group.tools.every((t) => this.isToolEnabled(t.key));
+
 		return group.source === ToolSource.MCP && group.serverId
 			? this.isServerToolsEnabled(group.serverId)
 			: this.isCategoryEnabled(group.source);
@@ -284,6 +287,17 @@ export class ConversationPreferences {
 	}
 
 	async toggleGroup(group: ToolGroup): Promise<void> {
+		if (group.part) {
+			// turn the whole part on or off, tool by tool (the other parts keep their own state)
+			const on = !this.isGroupChecked(group);
+
+			if (on && !this.isCategoryEnabled(group.source)) await this.toggleCategory(group.source);
+
+			for (const tool of group.tools) if (this.isToolEnabled(tool.key) !== on) await this.toggleTool(tool.key);
+
+			return;
+		}
+
 		if (group.source === ToolSource.MCP && group.serverId) {
 			await this.toggleServerTools(group.serverId);
 		} else {

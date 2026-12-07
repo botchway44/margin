@@ -33,6 +33,8 @@ export interface ToolGroup {
 	label: string;
 	/** For MCP groups, the server ID */
 	serverId?: string;
+	/** For the app's own tools: which part they belong to (tasks, scheduled jobs, ...); toggled tool by tool */
+	part?: string;
 	tools: ToolEntry[];
 }
 

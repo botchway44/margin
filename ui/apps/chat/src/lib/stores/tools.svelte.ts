@@ -225,15 +225,17 @@ class ToolsStore {
 		const byKey = new SvelteMap<string, ToolGroup>();
 
 		for (const entry of this.allTools) {
+			const part = entry.source === ToolSource.BROWSER ? appToolPart(entry.definition.function.name) : undefined;
 			const groupKey =
-				entry.source === ToolSource.MCP ? `mcp:${entry.serverId ?? ''}` : entry.source;
+				entry.source === ToolSource.MCP ? `mcp:${entry.serverId ?? ''}` : part ? `app:${part}` : entry.source;
 
 			let group = byKey.get(groupKey);
 
 			if (!group) {
 				group = {
 					key: groupKey,
-					label: this.groupLabel(entry),
+					label: part ?? this.groupLabel(entry),
+					part,
 					serverId: entry.serverId,
 					source: entry.source,
 					tools: []
@@ -762,3 +764,17 @@ class ToolsStore {
 }
 
 export const toolsStore = new ToolsStore();
+
+/** The app's own tools (run by the app, not the model server), named by the part of the app they belong to. */
+const APP_TOOL_PARTS: [RegExp, string][] = [
+	[/^task_/, 'Tasks'],
+	[/^schedule_/, 'Scheduled jobs'],
+	[/^notebook_/, 'Notebook'],
+	[/^sandbox/, 'Sandbox machine'],
+	[/^browser_/, 'Web browser'],
+	[/^computer_/, 'Computer control']
+];
+
+function appToolPart(name: string): string {
+	return APP_TOOL_PARTS.find(([pattern]) => pattern.test(name))?.[1] ?? 'Other app tools';
+}

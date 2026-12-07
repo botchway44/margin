@@ -84,9 +84,9 @@ export const UI_DATA_ATTRS = {
 } as const;
 
 export const TOOL_GROUP_LABELS = {
-	[ToolSource.BROWSER]: 'Browser',
+	[ToolSource.BROWSER]: 'App tools',
 	[ToolSource.CUSTOM]: 'JSON Schema',
-	[ToolSource.SERVER]: 'Server'
+	[ToolSource.SERVER]: 'Files and shell on this Mac'
 } as const;
 
 export const TOOL_SERVER_LABELS = {
