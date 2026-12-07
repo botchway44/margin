@@ -1,7 +1,7 @@
 'use strict';
 // The signed-in bridge's rules, with a fake browser and a fake store (no Electron): tabs belong to a run, at most 4,
 // passwords are never typed, `end` closes them, and the pairing token goes with every call. Also: the approval
-// fingerprint matches the store's (shared vectors in store/tests/fingerprint-vectors.json).
+// fingerprint matches the store's (shared vectors in store/tests/fingerprint-grants.json).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -25,12 +25,15 @@ function fakeBrowser() {
 	};
 }
 
-test('fingerprintOf matches the store for the shared vectors (signedIn true, false and absent)', () => {
-	const vectors = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/fingerprint-vectors.json'), 'utf8'));
+test('fingerprintOf matches the store for the shared vectors (grants, defaults, what is switched off)', () => {
+	const read = (name) => JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../store/tests/${name}`), 'utf8'));
+	const vectors = read('fingerprint-grants.json');
+	const connectors = read('connectors-describe.json');
 
-	assert.ok(vectors.length >= 3);
-	for (const { job, fingerprint } of vectors) assert.equal(fingerprintOf(job), fingerprint);
-	assert.notEqual(fingerprintOf({ ...vectors[0].job, signedIn: true }), fingerprintOf(vectors[0].job));
+	assert.ok(vectors.length >= 10);
+	for (const { job, fingerprint } of vectors) assert.equal(fingerprintOf(job, connectors), fingerprint, JSON.stringify(job.access));
+	assert.notEqual(fingerprintOf({ ...vectors[0].job, access: [...vectors[0].job.access, { connector: 'signed_in_browser' }] }, connectors), fingerprintOf(vectors[0].job, connectors));
+	assert.throws(() => fingerprintOf({ ...vectors[0].job, access: [{ connector: 'ghost' }] }, connectors), /does not know/);
 });
 
 test('a run opens hidden tabs, acts only on its own, and at most four', async () => {

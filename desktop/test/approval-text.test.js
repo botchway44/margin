@@ -4,12 +4,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { approvalDialog, answerOf, whenText, previewOf } = require('../schedule/approval-text');
 const { createScheduleController } = require('../schedule/controller');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// the store's own list of connectors (a store test keeps this file equal to the registry), plus one this app has never heard of by name
+const CONNECTORS = [
+	...JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/connectors-describe.json'), 'utf8')),
+	{ id: 'notes', label: 'Notebooks', description: 'Reads the notebooks you tick.', readOnly: true, hasAccounts: true, default: false, excludes: [{ id: 'sandbox', label: 'Sandbox machine' }], tag: 'notes' }
+];
 
 const LONG = Array.from({ length: 50 }, (_, i) => `Step ${i + 1}: check the thing and write down what you find, carefully.`).join('\n\n\n').slice(0, 2500);
-const base = { id: 'j1', name: 'Morning digest', prompt: 'Look at my mail and tell me what matters.', schedule: '0 */2 * * *', report: 'always' };
+const base = { id: 'j1', name: 'Morning digest', prompt: 'Look at my mail and tell me what matters.', schedule: '0 */2 * * *', report: 'always', access: [{ connector: 'web' }, { connector: 'sandbox' }] };
+const dialog = (job, extra = {}) => approvalDialog(job, { connectors: CONNECTORS, ...extra });
 
 test('a short job shows its whole instructions and no truncation notice', () => {
-	const d = approvalDialog(base);
+	const d = dialog(base);
 
 	assert.ok(d.detail.includes('Instructions: Look at my mail and tell me what matters.'));
 	assert.ok(!/not shown/.test(d.detail));
@@ -19,7 +28,7 @@ test('a short job shows its whole instructions and no truncation notice', () => 
 test('a long job shows at most 160 characters and says exactly how many are not shown', () => {
 	const collapsed = LONG.replace(/\s+/g, ' ').trim();
 	const { shown, hidden } = previewOf(LONG);
-	const d = approvalDialog({ ...base, prompt: LONG });
+	const d = dialog({ ...base, prompt: LONG });
 
 	assert.ok(shown.length <= 160);
 	assert.equal(shown.length + hidden, collapsed.length);
@@ -29,22 +38,25 @@ test('a long job shows at most 160 characters and says exactly how many are not 
 });
 
 test('the whole dialog stays under 900 characters for a 2500-character prompt, even with accounts', () => {
-	const d = approvalDialog({ ...base, prompt: LONG, googleAccounts: ['b@y.com', 'A@x.com'] }, { services: 'mail, calendar' });
+	const d = dialog({ ...base, prompt: LONG, access: [{ connector: 'web' }, { connector: 'google', accounts: ['a@x.com', 'b@y.com'] }] });
 
 	assert.ok(d.message.length + d.detail.length < 900, String(d.message.length + d.detail.length));
-	assert.ok(d.detail.includes('Reads your mail, calendar (read-only) for: a@x.com, b@y.com'));
+	assert.ok(d.detail.includes('Google (read-only): a@x.com, b@y.com'));
 });
 
-test('capability lines: Google accounts, signed-in, and neither', () => {
-	const neither = approvalDialog(base).detail;
-	const signed = approvalDialog({ ...base, signedIn: true }).detail;
-	const google = approvalDialog({ ...base, googleAccounts: ['a@x.com'] }, { services: 'mail' }).detail;
+test('it lists what the job may use, generically: by the store\'s label, and what the access switches off', () => {
+	const plain = dialog(base).detail;
+	const signed = dialog({ ...base, access: [...base.access, { connector: 'signed_in_browser' }] }).detail;
+	const google = dialog({ ...base, access: [...base.access, { connector: 'google', accounts: ['a@x.com'] }] }).detail;
+	const unknownToThisApp = dialog({ ...base, access: [{ connector: 'web' }, { connector: 'notes', accounts: ['work'] }] }).detail;
 
-	assert.ok(neither.includes('hidden browser, signed out') && !neither.includes('Reads your') && !neither.includes('act as you'));
-	assert.ok(signed.includes('act as you on sites you are logged in to') && signed.includes('only while this app is open') && !signed.includes('Reads your'));
-	assert.ok(google.includes('Reads your mail (read-only) for: a@x.com') && google.includes('hidden browser, signed out'));
+	assert.ok(plain.includes('  - Web (public sites)\n  - Sandbox machine') && !plain.includes('will not have'));
+	assert.ok(signed.includes('  - My signed-in browser'));
+	assert.ok(google.includes('  - Google (read-only): a@x.com') && google.includes('It will not have: Web (public sites), Sandbox machine, My signed-in browser'));
+	assert.ok(unknownToThisApp.includes('  - Notebooks (read-only): work') && unknownToThisApp.includes('It will not have: Sandbox machine'));
+	assert.ok(dialog({ ...base, access: [{ connector: 'ghost' }] }).detail.includes('  - ghost'), 'a connector the list lacks is shown by its id, never hidden');
 
-	for (const text of [neither, signed, google]) assert.ok(text.includes('It never uses your files or your Mac.'));
+	for (const text of [plain, signed, google]) assert.ok(text.includes('It never uses your files or your Mac.'));
 });
 
 test('schedule in words for exact shapes, the raw text otherwise; report in words', () => {
@@ -53,22 +65,22 @@ test('schedule in words for exact shapes, the raw text otherwise; report in word
 	assert.equal(whenText('30 8 * * *'), 'Every day at 08:30');
 	assert.equal(whenText('*/15 * * * *'), 'Every 15 minutes');
 	assert.equal(whenText('0 9 * * 1-5'), '0 9 * * 1-5');
-	assert.ok(approvalDialog(base).detail.includes('Reports: Tells you after every run'));
-	assert.ok(approvalDialog({ ...base, report: 'when_noticed' }).detail.includes('only when it sees something'));
+	assert.ok(dialog(base).detail.includes('Reports: Tells you after every run'));
+	assert.ok(dialog({ ...base, report: 'when_noticed' }).detail.includes('only when it sees something'));
 });
 
 test('Cancel is the default and Escape; Approve is never the default; the read button goes away once read', () => {
-	const d = approvalDialog(base);
+	const d = dialog(base);
 
 	assert.deepEqual(d.buttons, ['Approve', 'Cancel', 'Read full instructions']);
 	assert.equal(d.buttons[d.defaultId], 'Cancel');
 	assert.equal(d.buttons[d.cancelId], 'Cancel');
-	assert.deepEqual(approvalDialog(base, { readFirst: true }).buttons, ['Approve', 'Cancel']);
+	assert.deepEqual(dialog(base, { readFirst: true }).buttons, ['Approve', 'Cancel']);
 	assert.deepEqual([0, 1, 2, 7, undefined].map(answerOf), ['approve', 'cancel', 'read', 'cancel', 'cancel']);
 });
 
 test('the builder takes only the store record: extra renderer-style fields never appear in the text', () => {
-	const d = approvalDialog({ ...base, message: 'INJECTED-A', detail: 'INJECTED-B', text: 'INJECTED-C' });
+	const d = dialog({ ...base, message: 'INJECTED-A', detail: 'INJECTED-B', text: 'INJECTED-C' });
 
 	assert.ok(!/INJECTED/.test(d.message + d.detail));
 });
@@ -86,6 +98,7 @@ function harness(job) {
 		if (init.method === 'POST') calls.posts.push(route);
 		if (route === '/api/schedule/approver' && init.method !== 'POST') return ok({ public: null });
 		if (route === '/api/schedule') return ok({ jobs: [current] });
+		if (route === '/api/connectors') return ok({ connectors: CONNECTORS });
 		if (route === '/api/schedule/approve') return ok({ job: { ...current, approved: true } });
 
 		return ok({});

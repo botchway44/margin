@@ -1,0 +1,97 @@
+[
+ {
+  "id": "web",
+  "label": "Web (public sites)",
+  "description": "Opens public web pages in a hidden browser where nobody is signed in. It can read and click, but it cannot log in.",
+  "readOnly": false,
+  "hasAccounts": false,
+  "default": true,
+  "maxAccounts": 0,
+  "setupNeeded": null,
+  "hint": "",
+  "keywords": [],
+  "accounts": [],
+  "excludes": [],
+  "tag": "web"
+ },
+ {
+  "id": "sandbox",
+  "label": "Sandbox machine",
+  "description": "A small Linux machine in a container where it can run commands and keep files. It cannot reach your Mac or your files.",
+  "readOnly": false,
+  "hasAccounts": false,
+  "default": true,
+  "maxAccounts": 0,
+  "setupNeeded": null,
+  "hint": "",
+  "keywords": [],
+  "accounts": [],
+  "excludes": [],
+  "tag": "sandbox"
+ },
+ {
+  "id": "signed_in_browser",
+  "label": "My signed-in browser",
+  "description": "Opens pages as you, on sites you are already logged in to. It only works while the Margin app is open, and it never types a password.",
+  "readOnly": false,
+  "hasAccounts": false,
+  "default": false,
+  "maxAccounts": 0,
+  "setupNeeded": null,
+  "hint": "",
+  "keywords": [],
+  "accounts": [],
+  "excludes": [],
+  "tag": "signedIn"
+ },
+ {
+  "id": "google",
+  "label": "Google",
+  "description": "Reads the mail, calendar, files, contacts and tasks of the accounts you tick. Read-only: it cannot send, change or delete anything.",
+  "readOnly": true,
+  "hasAccounts": true,
+  "default": false,
+  "maxAccounts": 5,
+  "setupNeeded": "Google accounts are not enabled in this store.",
+  "hint": "Connect a Google account in Settings > Connectors first.",
+  "keywords": [
+   "gmail",
+   "e-?mail",
+   "inbox",
+   "calendar",
+   "drive",
+   "google"
+  ],
+  "accounts": [],
+  "excludes": [
+   {
+    "id": "web",
+    "label": "Web (public sites)"
+   },
+   {
+    "id": "sandbox",
+    "label": "Sandbox machine"
+   },
+   {
+    "id": "signed_in_browser",
+    "label": "My signed-in browser"
+   }
+  ],
+  "tag": "google"
+ },
+ {
+  "id": "memory",
+  "label": "Memory between runs",
+  "description": "Remembers what its last run reported and keeps a small notes file, so it does not repeat itself. Only this task can see its notes.",
+  "readOnly": false,
+  "hasAccounts": false,
+  "default": false,
+  "maxAccounts": 0,
+  "setupNeeded": null,
+  "hint": "",
+  "keywords": [],
+  "accounts": [],
+  "excludes": [],
+  "tag": "memory"
+ }
+]

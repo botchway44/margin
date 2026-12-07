@@ -182,26 +182,26 @@ test('the controller sends all five read-only scopes to the consent page when al
 	assert.ok(!scope.includes('auth/drive ') && !scope.endsWith('auth/drive') && !/\.send|\.modify|\.file/.test(scope)); // nothing that writes
 });
 
-test('fingerprintOf: google accounts are sorted and lowercased, an empty list changes nothing', () => {
-	const vectors = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/fingerprint-vectors.json'), 'utf8'));
-	const base = vectors[0].job;
+const CONNECTORS = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/connectors-describe.json'), 'utf8'));
 
-	for (const { job, fingerprint } of vectors) assert.equal(fingerprintOf(job), fingerprint);
-	assert.ok(vectors.some(({ job }) => job.googleAccounts?.length));
-	assert.equal(fingerprintOf({ ...base, googleAccounts: [] }), fingerprintOf(base));
-	assert.equal(fingerprintOf({ ...base, googleAccounts: ['B@y.com', 'a@x.com'] }), fingerprintOf({ ...base, googleAccounts: ['a@x.com', 'b@y.com'] }));
-	assert.notEqual(fingerprintOf({ ...base, googleAccounts: ['a@x.com'] }), fingerprintOf(base));
+test('fingerprintOf: accounts are sorted and lowercased, an empty list changes nothing', () => {
+	const base = { name: 'n', prompt: 'p', schedule: 'every 1h', access: [{ connector: 'web' }, { connector: 'sandbox' }] };
+	const withAccounts = (accounts) => ({ ...base, access: [...base.access, { connector: 'google', accounts }] });
+
+	assert.equal(fingerprintOf(withAccounts([]), CONNECTORS), fingerprintOf(base, CONNECTORS));
+	assert.equal(fingerprintOf(withAccounts(['B@y.com', 'a@x.com']), CONNECTORS), fingerprintOf(withAccounts(['a@x.com', 'b@y.com']), CONNECTORS));
+	assert.notEqual(fingerprintOf(withAccounts(['a@x.com']), CONNECTORS), fingerprintOf(base, CONNECTORS));
 });
 
-test('the approval dialog says near the top which accounts a job can read, and nothing for a job with none', async () => {
-	const job = { id: 'j-00000001', name: 'Mail', prompt: 'p', schedule: 'every 1h', report: 'always', googleAccounts: ['b@y.com', 'a@x.com'] };
+test('the approval dialog says which accounts a job can read, and nothing for a job with none', async () => {
+	const job = { id: 'j-00000001', name: 'Mail', prompt: 'p', schedule: 'every 1h', report: 'always', access: [{ connector: 'google', accounts: ['a@x.com', 'b@y.com'] }] };
 	const electron = { safeStorage: { isEncryptionAvailable: () => true, encryptString: (t) => Buffer.from(t), decryptString: (b) => b.toString() }, Notification: class {}, dialog: {}, app: {} };
 	const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'margin-gtest-'));
 	const posted = [];
 	const fetchImpl = async (url, init) => {
-		if (String(url).endsWith('/api/schedule/approver')) return Response.json({ public: init.method === 'POST' ? null : null });
-		if (String(url).endsWith('/api/google/accounts')) return Response.json({ accounts: [{ email: 'a@x.com', scopes: ['gmail', 'tasks'] }, { email: 'b@y.com', scopes: ['gmail', 'drive'] }, { email: 'c@z.com', scopes: ['contacts', 'calendar'] }] });
-		if (String(url).endsWith('/api/schedule') ) return Response.json({ jobs: [job] });
+		if (String(url).endsWith('/api/schedule/approver')) return Response.json({ public: null });
+		if (String(url).endsWith('/api/connectors')) return Response.json({ connectors: CONNECTORS });
+		if (String(url).endsWith('/api/schedule')) return Response.json({ jobs: [job] });
 		posted.push(JSON.parse(init.body));
 
 		return Response.json({ job });
@@ -214,11 +214,11 @@ test('the approval dialog says near the top which accounts a job can read, and n
 		const result = await controller.approve(job.id);
 
 		assert.equal(result.ok, true);
-		assert.ok(shown.detail.startsWith('Reads your mail, files, tasks (read-only) for: a@x.com, b@y.com')); // only what these two granted: no calendar, no contacts
-		assert.equal(posted[0].fingerprint, fingerprintOf(job)); // signed over what was shown, google part included
-		job.googleAccounts = [];
+		assert.ok(shown.detail.startsWith('It may use:\n  - Google (read-only): a@x.com, b@y.com'));
+		assert.equal(posted[0].fingerprint, fingerprintOf(job, CONNECTORS)); // signed over what was shown, the accounts included
+		job.access = [{ connector: 'web' }];
 		await controller.approve(job.id);
-		assert.ok(!shown.detail.includes('Reads your'));
+		assert.ok(!shown.detail.includes('Google'));
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}

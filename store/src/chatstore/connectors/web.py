@@ -116,8 +116,8 @@ class Web(BrowserConnector):
     id = "web"
     label = "Web (public sites)"
     description = "Opens public web pages in a hidden browser where nobody is signed in. It can read and click, but it cannot log in."
+    read_only = False  # it can click and fill in forms on public pages
     default = True
-    keywords = ()
 
     def prompt(self, grant: dict, job: dict) -> str:
         return f"You have a headless web browser (browser_open, browser_snapshot, browser_click, browser_type ...). Only public websites open. {BROWSER_NOTE}"

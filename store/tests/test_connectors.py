@@ -252,3 +252,12 @@ def test_notes_are_capped_and_a_job_without_memory_has_no_notes_tool(tmp_path):
         assert "update_notes" not in {t["function"]["name"] for t in runner.tools()}
     finally:
         model.shutdown()
+
+
+# ---- shared with the desktop app (it signs what it shows, so it computes the same thing itself) ----
+
+def test_the_shared_grant_vectors_and_registry_description_match_the_registry():
+    """desktop/test checks its own fingerprint code against these two files; this keeps them from drifting from the store."""
+    for item in json.loads((HERE / "fingerprint-grants.json").read_text()):
+        assert fingerprint(item["job"]) == item["fingerprint"], item["job"]["access"]
+    assert json.loads((HERE / "connectors-describe.json").read_text()) == default_registry().describe()
