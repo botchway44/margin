@@ -24,7 +24,6 @@ class SignedInBrowser(BrowserConnector):
         if value is None:
             return False, None
         if not isinstance(value, bool):
-
             raise ConnectorError("signedIn must be true or false")
         return True, ({"connector": self.id} if value else None)
 
