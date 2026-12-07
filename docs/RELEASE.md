@@ -60,5 +60,5 @@ With no llama.cpp or model under that temporary HOME, you should see the setup s
 ## Not done yet
 
 - An Apple Developer ID signature and notarization (needs a paid developer account).
-- An app icon.
+- The v0.1.0 files were built before the Margin icon was added. The next build includes it.
 - Intel (`x64`) builds.
