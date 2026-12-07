@@ -31,6 +31,8 @@ export interface ConnectorInfo {
 	accounts: ConnectorAccount[];
 	/** What is NOT available to a task while this is granted. */
 	excludes: { id: string; label: string }[];
+	/** The names of the tools it gives a run (so a run's steps can be tied back to it). */
+	tools: string[];
 	tag: string;
 }
 

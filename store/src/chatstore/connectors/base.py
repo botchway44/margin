@@ -108,6 +108,7 @@ class Connector:
                 "setupNeeded": self.setup_needed(), "hint": self.hint, "keywords": list(self.keywords),
                 "accounts": [a.to_json() for a in self.accounts()] if self.has_accounts else [],
                 "excludes": [{"id": c.id, "label": c.label} for c in registry.all() if c.id in self.excludes],
+                "tools": sorted(self.tool_names()),
                 "tag": self.signature_tag}
 
 

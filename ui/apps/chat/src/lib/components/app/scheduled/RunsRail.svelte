@@ -10,21 +10,17 @@
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import { CONNECTOR_LABELS, railData } from '#lib/utils/schedule-runs.ts';
+	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
+	import { railData } from '#lib/utils/schedule-runs.ts';
 	import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
-	import CalendarBlankIcon from 'phosphor-svelte/lib/CalendarBlankIcon';
-	import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon';
 	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
-	import EnvelopeSimpleIcon from 'phosphor-svelte/lib/EnvelopeSimpleIcon';
-	import FolderIcon from 'phosphor-svelte/lib/FolderIcon';
+	import PlugsConnectedIcon from 'phosphor-svelte/lib/PlugsConnectedIcon';
 	import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';
-	import UserIcon from 'phosphor-svelte/lib/UserIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import { resolve } from '$app/paths';
 	import { onDestroy } from 'svelte';
 
 	const ref = $derived(conversationsStore.activeConversation?.scheduledRun);
-	const icons = { calendar: CalendarBlankIcon, contacts: UserIcon, drive: FolderIcon, gmail: EnvelopeSimpleIcon, tasks: CheckSquareIcon };
 
 	let job = $state<JobRow | null>(null);
 	let runs = $state<RunRow[]>([]);
@@ -56,7 +52,7 @@
 	});
 	onDestroy(() => clearInterval(timer));
 
-	const data = $derived(railData(runs, job ?? {}, ref?.run ?? ''));
+	const data = $derived(railData(runs, job ?? {}, ref?.run ?? '', connectorsStore.list));
 
 	async function openRun(key: string) {
 		if (!ref || key === ref.run) return;
@@ -135,13 +131,11 @@
 					<h3 class="mb-1 text-label font-medium">Used in this session</h3>
 
 					<ul class="flex flex-wrap gap-2">
-						{#each data.connectors as connector (connector)}
-							{@const Icon = icons[connector]}
+						{#each data.connectors as connector (connector.id)}
+							<li class="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-caption" data-connector={connector.id}>
+								<PlugsConnectedIcon size={14} />
 
-							<li class="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-caption" data-connector={connector}>
-								<Icon size={14} />
-
-								{CONNECTOR_LABELS[connector]}
+								{connector.label}
 							</li>
 						{/each}
 					</ul>

@@ -19,7 +19,8 @@ export const NOTES: ConnectorInfo = {
 	maxAccounts: 5,
 	readOnly: true,
 	setupNeeded: null,
-	tag: 'notes'
+	tag: 'notes',
+	tools: ['notes_read']
 };
 
 export const STORE_CONNECTORS: ConnectorInfo[] = registry;

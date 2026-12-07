@@ -12,6 +12,18 @@
   "keywords": [],
   "accounts": [],
   "excludes": [],
+  "tools": [
+   "browser_back",
+   "browser_click",
+   "browser_close",
+   "browser_eval",
+   "browser_open",
+   "browser_press",
+   "browser_scroll",
+   "browser_select",
+   "browser_snapshot",
+   "browser_type"
+  ],
   "tag": "web"
  },
  {
@@ -27,6 +39,9 @@
   "keywords": [],
   "accounts": [],
   "excludes": [],
+  "tools": [
+   "sandbox_run"
+  ],
   "tag": "sandbox"
  },
  {
@@ -42,6 +57,18 @@
   "keywords": [],
   "accounts": [],
   "excludes": [],
+  "tools": [
+   "browser_back",
+   "browser_click",
+   "browser_close",
+   "browser_eval",
+   "browser_open",
+   "browser_press",
+   "browser_scroll",
+   "browser_select",
+   "browser_snapshot",
+   "browser_type"
+  ],
   "tag": "signedIn"
  },
  {
@@ -77,6 +104,16 @@
     "label": "My signed-in browser"
    }
   ],
+  "tools": [
+   "calendar_list",
+   "contacts_search",
+   "drive_read",
+   "drive_search",
+   "gmail_read",
+   "gmail_search",
+   "google_accounts",
+   "tasks_list"
+  ],
   "tag": "google"
  },
  {
@@ -92,6 +129,9 @@
   "keywords": [],
   "accounts": [],
   "excludes": [],
+  "tools": [
+   "update_notes"
+  ],
   "tag": "memory"
  }
 ]

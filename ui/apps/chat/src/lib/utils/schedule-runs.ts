@@ -5,26 +5,6 @@
 import { accessLines, switchedOffLabels, type ConnectorInfo } from './connectors.ts';
 import type { JobRow, RunRow } from './schedule-tool.ts';
 
-export type Connector = 'gmail' | 'calendar' | 'drive' | 'contacts' | 'tasks';
-
-export const CONNECTOR_LABELS: Record<Connector, string> = {
-	calendar: 'Calendar',
-	contacts: 'Contacts',
-	drive: 'Drive',
-	gmail: 'Gmail',
-	tasks: 'Tasks'
-};
-
-const TOOL_CONNECTOR: Record<string, Connector> = {
-	calendar_list: 'calendar',
-	contacts_search: 'contacts',
-	drive_read: 'drive',
-	drive_search: 'drive',
-	gmail_read: 'gmail',
-	gmail_search: 'gmail',
-	tasks_list: 'tasks'
-};
-
 /** The id the chat store knows a run by: its own id, else the file stem (start time in milliseconds). */
 export function runKey(run: Pick<RunRow, 'id' | 'started'>): string {
 	return run.id ?? String(Math.round(run.started * 1000));
@@ -46,14 +26,14 @@ export function producedUpdate(run: Pick<RunRow, 'status' | 'answer' | 'steps'>,
 	return run.status === 'ok' && (job.report ?? 'always') === 'always' && Boolean(run.answer);
 }
 
-/** The connectors a run used, in the order it first used them. */
-export function connectorsUsed(steps: RunRow['steps']): Connector[] {
-	const seen: Connector[] = [];
+/** The connectors a run used, once each, in the order it first used them (a tool call belongs to the connector whose `tools` lists it). */
+export function connectorsUsed(steps: RunRow['steps'], connectors: ConnectorInfo[] = []): { id: string; label: string }[] {
+	const seen: { id: string; label: string }[] = [];
 
 	for (const step of steps ?? []) {
-		const connector = TOOL_CONNECTOR[step.tool];
+		const connector = connectors.find((c) => c.tools.includes(step.tool));
 
-		if (connector && !seen.includes(connector)) seen.push(connector);
+		if (connector && !seen.some((s) => s.id === connector.id)) seen.push({ id: connector.id, label: connector.label });
 	}
 
 	return seen;
@@ -62,15 +42,15 @@ export function connectorsUsed(steps: RunRow['steps']): Connector[] {
 export interface RailData {
 	rows: { key: string; label: string; update: boolean; current: boolean; failed: boolean }[];
 	outputs: { name: string; url?: string; path?: string }[];
-	connectors: Connector[];
+	connectors: { id: string; label: string }[];
 }
 
 /** What the Runs rail shows for the open run: every run newest first, its outputs and the connectors it used. */
-export function railData(runs: RunRow[], job: Pick<JobRow, 'report'>, openRun: string): RailData {
+export function railData(runs: RunRow[], job: Pick<JobRow, 'report'>, openRun: string, connectors: ConnectorInfo[] = []): RailData {
 	const current = runs.find((run) => runKey(run) === openRun);
 
 	return {
-		connectors: connectorsUsed(current?.steps),
+		connectors: connectorsUsed(current?.steps, connectors),
 		outputs: current?.outputs ?? [],
 		rows: [...runs]
 			.sort((a, b) => b.started - a.started)

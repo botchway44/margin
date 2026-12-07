@@ -1,4 +1,5 @@
 import { approveCardState, jobIdFromResult } from '#lib/utils/schedule-approve.ts';
+import { FAKE_CONNECTORS } from './connectors-fixture.ts';
 import { connectorsUsed, producedUpdate, railData, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
 import type { RunRow } from '#lib/utils/schedule-tool.ts';
 import { describe, expect, it } from 'vitest';
@@ -19,27 +20,27 @@ describe('run ids and labels', () => {
 
 describe('rail data', () => {
 	const steps = [
-		{ ok: true, tool: 'gmail_search' },
-		{ ok: true, tool: 'gmail_read' },
-		{ ok: true, tool: 'drive_search' },
+		{ ok: true, tool: 'notes_read' },
+		{ ok: true, tool: 'browser_open' },
+		{ ok: true, tool: 'notes_read' },
 		{ ok: true, tool: 'exec_shell_command' }
 	];
 
 	it('finds the connectors a run used, once each, in order', () => {
-		expect(connectorsUsed(steps)).toEqual(['gmail', 'drive']);
+		expect(connectorsUsed(steps, FAKE_CONNECTORS)).toEqual([{ id: 'notes', label: 'Notebooks' }, { id: 'web', label: 'Web (public sites)' }]);
 		expect(connectorsUsed(undefined)).toEqual([]);
 	});
 
 	it('lists runs newest first, highlights the open one, and flags updates and failures', () => {
 		const runs = [run(100), run(300, { steps, outputs: [{ name: 'brief.md', path: '/x/brief.md' }] }), run(200, { status: 'error' })];
-		const data = railData(runs, { report: 'always' }, runKey(runs[1]));
+		const data = railData(runs, { report: 'always' }, runKey(runs[1]), FAKE_CONNECTORS);
 
 		expect(data.rows.map((r) => r.key)).toEqual(['300000', '200000', '100000']);
 		expect(data.rows.map((r) => r.current)).toEqual([true, false, false]);
 		expect(data.rows.map((r) => r.failed)).toEqual([false, true, false]);
 		expect(data.rows[1].update).toBe(false);
 		expect(data.outputs).toEqual([{ name: 'brief.md', path: '/x/brief.md' }]);
-		expect(data.connectors).toEqual(['gmail', 'drive']);
+		expect(data.connectors.map((c) => c.id)).toEqual(['notes', 'web']);
 	});
 
 	it('omits outputs the record does not have', () => {
@@ -70,7 +71,6 @@ describe('approve card rules', () => {
 });
 
 import { permissionLines } from '#lib/utils/schedule-runs.ts';
-import { FAKE_CONNECTORS } from './connectors-fixture.ts';
 
 describe('permissionLines', () => {
 	it('names what the task may use, and what that access switches off', () => {
