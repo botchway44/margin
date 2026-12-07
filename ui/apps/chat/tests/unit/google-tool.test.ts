@@ -8,17 +8,48 @@ import {
 	signInFailure,
 	formatGoogleReply,
 	GOOGLE_TOOLS,
+	PERMISSIONS,
 	scopeWords,
 	toGoogleRequest
 } from '#lib/utils/google-tool.ts';
 import { accountList, formatJob, toScheduleRequest, buildScheduleToolDefinitions } from '#lib/utils/schedule-tool.ts';
 
 describe('google tools', () => {
-	it('builds the four read-only tools and nothing that sends or changes mail', () => {
+	it('builds the eight read-only tools and nothing that sends or changes anything', () => {
 		const names = buildGoogleToolDefinitions().map((t) => t.function.name);
 
 		expect(names).toEqual([...GOOGLE_TOOLS]);
 		expect(names.some((n) => /send|delete|modify|write/.test(n))).toBe(false);
+		expect(names).toEqual(expect.arrayContaining(['drive_search', 'drive_read', 'contacts_search', 'tasks_list']));
+	});
+
+	it('asks the store for the Drive, Contacts and Tasks tools, clamping counts and refusing bad arguments', () => {
+		expect(toGoogleRequest('drive_search', { account: 'a@x.com', max_results: 99, query: " it's a \\ plan " })).toEqual({
+			body: { args: { account: 'a@x.com', max_results: 20, query: "it's a \\ plan" }, tool: 'drive_search' } // sent as typed: the store does the escaping
+		});
+		expect(toGoogleRequest('drive_read', { account: 'a@x.com', id: ' f1 ' })).toEqual({ body: { args: { account: 'a@x.com', id: 'f1' }, tool: 'drive_read' } });
+		expect(toGoogleRequest('contacts_search', { account: 'a@x.com', max_results: 0, query: 'kofi' })).toEqual({ body: { args: { account: 'a@x.com', max_results: 1, query: 'kofi' }, tool: 'contacts_search' } });
+		expect(toGoogleRequest('tasks_list', { account: 'a@x.com', list_title: ' Home ', max_results: 500, show_completed: true })).toEqual({
+			body: { args: { account: 'a@x.com', list_title: 'Home', max_results: 50, show_completed: true }, tool: 'tasks_list' }
+		});
+		expect(toGoogleRequest('tasks_list', { account: 'a@x.com', show_completed: 'yes' })).toEqual({ body: { args: { account: 'a@x.com', list_title: undefined, max_results: undefined, show_completed: undefined }, tool: 'tasks_list' } });
+		expect(toGoogleRequest('drive_search', { account: 'a@x.com', query: ' ' })).toHaveProperty('error');
+		expect(toGoogleRequest('drive_read', { account: 'a@x.com' })).toHaveProperty('error');
+		expect(toGoogleRequest('contacts_search', { query: 'x' })).toHaveProperty('error');
+	});
+
+	it('lists one line per service in the Connect dialog: a label and a hint of at most three words', () => {
+		expect(PERMISSIONS.map((p) => p.id)).toEqual(['gmail', 'calendar', 'drive', 'contacts', 'tasks']);
+
+		for (const p of PERMISSIONS) {
+			expect(p.label).toMatch(/^\w+$/);
+			expect(p.note.split(' ').length).toBeLessThanOrEqual(3);
+		}
+	});
+
+	it('says which services an account has in plain words', () => {
+		expect(scopeWords(['gmail', 'drive', 'tasks', 'evil'])).toBe('Gmail (read), Drive (read), Tasks (read)');
+		expect(accountLine({ connectedAt: null, email: 'a@x.com', needsReconnect: false, scopes: ['tasks', 'gmail'] })).toContain('Google \u00b7 Gmail, Tasks \u00b7 read-only');
 	});
 
 	it('asks the store for each tool and refuses bad arguments with a reason', () => {
@@ -70,7 +101,7 @@ describe('jobs and their Google accounts', () => {
 
 		expect(prop.type).toBe('array');
 		expect(prop.description).toContain('read-only');
-		expect(formatJob({ approved: true, enabled: true, googleAccounts: ['a@x.com'], id: 'j-1', lastAnswer: '', lastRun: null, lastStatus: null, name: 'n', nextRun: null, prompt: 'p', runs: 0, schedule: 'every 1h' })).toContain('may read mail and calendar of: a@x.com');
+		expect(formatJob({ approved: true, enabled: true, googleAccounts: ['a@x.com'], id: 'j-1', lastAnswer: '', lastRun: null, lastStatus: null, name: 'n', nextRun: null, prompt: 'p', runs: 0, schedule: 'every 1h' })).toContain('may read (read-only) mail, calendar, files, contacts, tasks of: a@x.com');
 	});
 });
 

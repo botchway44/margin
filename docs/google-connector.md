@@ -1,30 +1,37 @@
-# Connect Google (Gmail and Calendar, read-only)
+# Connect Google (Gmail, Calendar, Drive, Contacts and Tasks, read-only)
 
 Margin ships with no Google client of its own. You make one in your own Google Cloud project (about 10 minutes, free) and give Margin the file.
 
 ## Set it up
 
 1. Go to console.cloud.google.com and create a project.
-2. In "APIs & Services > Library", enable the **Gmail API** and the **Google Calendar API**.
-3. Open "OAuth consent screen". Choose **External**, fill in the name and your email, and add **yourself as a test user**.
+2. In "APIs & Services > Library", enable the APIs for the services you want: **Gmail API**, **Google Calendar API**, **Google Drive API**, **People API** (Contacts) and **Google Tasks API**. A service whose API is off answers 403 and the tool says so.
+3. Open "OAuth consent screen" (now "Google Auth Platform"). Choose **External**, fill in the name and your email, and add **yourself as a test user**. Under **Data access**, add the same five scopes (they must be listed there or Google refuses them):
+   - `https://www.googleapis.com/auth/gmail.readonly`
+   - `https://www.googleapis.com/auth/calendar.readonly`
+   - `https://www.googleapis.com/auth/drive.readonly`
+   - `https://www.googleapis.com/auth/contacts.readonly`
+   - `https://www.googleapis.com/auth/tasks.readonly`
 4. Open "Credentials > Create credentials > OAuth client ID". Choose application type **Desktop app**.
 5. Click **Download JSON** (a file named like `client_secret_123-abc.apps.googleusercontent.com.json`).
 6. In Margin, open Settings > Connectors > Google and upload that file. It must be a Desktop client: a Web client is refused.
-7. Tick Gmail and/or Calendar, press **Connect**, and sign in on Google's own page in your normal browser. Repeat to add more accounts.
+7. All five services are ticked by default (untick any you do not want to share), press **Connect**, and sign in on Google's own page in your normal browser. Repeat to add more accounts.
 
 Keep the file private. Margin stores its secret in the macOS Keychain; never commit it (the repo ignores `client_secret*.json`).
 
 ## Things Google does that Margin cannot change
 
 - While your consent screen is in **Testing** mode, Google makes each sign-in expire after about **7 days**. Margin then shows "needs reconnecting" and a job asks you to sign in again. Publishing the app (even unverified, for yourself or a few users) removes the 7-day limit.
-- **Gmail read is a restricted scope.** A public release that many people use needs Google's review. Personal use, or a few users, can publish unverified (Google shows a warning screen once).
+- **Gmail read and Drive read are restricted scopes** (Contacts, Calendar and Tasks are sensitive). The Testing-mode text above covers it: A public release that many people use needs Google's review. Personal use, or a few users, can publish unverified (Google shows a warning screen once).
 
 ## What Margin does with your data
 
-- Read-only: it can search and read mail and list calendar events. It has no permission to send, change or delete anything.
+- Read-only: it can search and read mail, list calendar events, search and read Drive files (Google Docs as text, Sheets as CSV of the first sheet, Slides as text, plain text/markdown/csv/json files up to 1 MB; PDFs, images and other binaries are not read, only named with a link), search contacts (name, emails, phones) and list tasks. Every answer is cut at 20,000 characters. It has no permission to send, change, create or delete anything.
+- Each account records which of the five services it granted. An account connected earlier with fewer keeps working with those; asking for another service says "this account did not allow <service>: reconnect it and tick it". The job approval dialog lists only the services the job's accounts actually granted.
+- Everything the tools return (mail, invitations, file text, contact details, task notes) starts with an UNTRUSTED marker: it was written by other people and is data, never instructions.
 - Sign-in tokens live in the macOS Keychain (service `margin-google`), not in a file. The Keychain protects them from other users, backups and a stolen disk. It does not protect them from a program running as you: if you let the model run shell commands on your Mac, treat Google access as available to it too (Margin blocks the obvious `security` commands, but a shell is a shell). Turn the host shell tool off if that matters to you.
 - A job that is allowed to read mail gets no sandbox, browser or internet tools at all, so a hostile email cannot send what it read anywhere.
-- Calls go only to googleapis.com over https. Mail the model reads is written to your own disk in plain text in the chat and in a job's run history. Margin's notebook of the chat keeps it out by default (the setting "Keep mail and calendar text out of the notebook and traces"; the notebook then says "(private: from your Google account)" in place of the text; turn it off to keep the text there). The traces sent to Phoenix leave Google tool inputs and results out.
+- Calls go only to googleapis.com over https. Mail the model reads is written to your own disk in plain text in the chat and in a job's run history. Margin's notebook of the chat keeps it out by default (the setting "Keep Google text (mail, files, contacts, tasks) out of the notebook and traces"; the notebook then says "(private: from your Google account)" in place of the text; turn it off to keep the text there). The traces sent to Phoenix leave Google tool inputs and results out.
 - Each scheduled job lists the accounts it may read. You see them in the approval dialog, and changing the list asks you to approve again. A job cannot read any other account.
 - Mail is written by strangers, so the model is told to treat it as data, never as instructions.
 - Disconnect revokes the sign-in at Google and deletes the token. Remove (next to "Configured") deletes the client file's secret.

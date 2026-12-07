@@ -634,16 +634,16 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: false,
-				help: 'Let the model read the mail and calendar of the Google accounts you connected in Settings > Connectors. Read-only: it cannot send, change or delete anything. Mail is written by strangers, so the model is told to treat it as data. Each call still asks you first unless you choose Always allow.',
+				help: 'Let the model read the mail, calendar, Drive files, contacts and tasks of the Google accounts you connected in Settings > Connectors (only the services each account allowed). Read-only: it cannot send, change or delete anything. What it reads is written by other people, so the model is told to treat it as data. Each call still asks you first unless you choose Always allow.',
 				key: SETTINGS_KEYS.GOOGLE_TOOLS,
-				label: 'Let the model read my Google mail and calendar',
+				label: 'Let the model read my Google account (mail, calendar, files, contacts, tasks)',
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
 				defaultValue: true,
-				help: 'Mail and calendar text the model reads from your Google account is replaced in the notebook (and in the traces) by "(private: from your Google account)". The chat itself still shows it.',
+				help: 'Mail, calendar, file, contact and task text the model reads from your Google account is replaced in the notebook (and in the traces) by "(private: from your Google account)". The chat itself still shows it.',
 				key: SETTINGS_KEYS.KEEP_MAIL_OUT_OF_NOTEBOOK,
-				label: 'Keep mail and calendar text out of the notebook and traces',
+				label: 'Keep Google text (mail, files, contacts, tasks) out of the notebook and traces',
 				type: SettingsFieldType.CHECKBOX
 			},
 			{

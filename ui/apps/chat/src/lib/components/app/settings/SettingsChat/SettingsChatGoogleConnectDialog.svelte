@@ -42,7 +42,7 @@
 			failure = null;
 			url = null;
 			copied = false;
-			ticked = reconnect ? [...reconnect.permissions] : [];
+			ticked = reconnect ? [...reconnect.permissions] : PERMISSIONS.map((p) => p.id); // a new account starts with every read-only service ticked
 
 			if (reconnect) void start();
 		});
@@ -131,7 +131,7 @@
 			<Dialog.Title class="text-title">{phase === 'form' ? 'Connect a Google account' : 'Sign in with Google'}</Dialog.Title>
 
 			<Dialog.Description class="text-body-sm text-muted-foreground">
-				{phase === 'form' ? 'Read-only. You can add as many accounts as you like.' : (reconnect?.email ?? 'Margin opens your browser for this.')}
+				{phase === 'form' ? 'Read-only. Untick anything you do not want to share.' : (reconnect?.email ?? 'Margin opens your browser for this.')}
 			</Dialog.Description>
 		</Dialog.Header>
 

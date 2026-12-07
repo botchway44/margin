@@ -56,9 +56,9 @@ Computer control setup (once): turn on "Let the model control this Mac" in Setti
 
 What is tested, and what is not: the hidden browser filled and submitted a real public form in a real container; the visible browser did the same in the real Electron app; the real Qwen model did both, and described a screenshot (`desktop/test/browser-model.mjs`, 9/9). Computer control's decisions, socket security and refusals are tested (`desktop/test/computer*.{mjs,js}`), **but clicking, typing and screenshots of real apps need macOS permissions that only you can grant, so they have not been run.** Word is driven through its on-screen controls like any app; there is no Word-specific scripting yet.
 
-### Google accounts (Gmail and Calendar, read-only)
+### Google accounts (Gmail, Calendar, Drive, Contacts and Tasks, read-only)
 
-Settings > Connectors lets you connect several Google accounts so chats and scheduled jobs can read mail and calendar, with the app closed. You bring your own Google client file: see [docs/google-connector.md](docs/google-connector.md). A job lists the accounts it may read; they are part of what you approve.
+Settings > Connectors lets you connect several Google accounts so chats and scheduled jobs can read mail, calendar, Drive files, contacts and tasks, with the app closed. You bring your own Google client file: see [docs/google-connector.md](docs/google-connector.md). A job lists the accounts it may read; they are part of what you approve.
 
 ### Scheduled tasks (crons the model sets up for you)
 
