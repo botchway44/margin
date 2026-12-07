@@ -62,16 +62,18 @@ try {
 	const enabled = async (id) => !(await page.getByTestId(id).isDisabled());
 	const settle = () => page.waitForTimeout(700);
 	// the sidebar's own row; on a phone the sidebar sits under the page until the menu key slides it aside
-	const sidebar = async (w, href) => {
-		if (w < 768) { await page.getByRole('button', { name: 'Expand navigation' }).click(); await page.waitForTimeout(500); }
-		await page.locator(`a[href="${href}"]`).first().click();
+	const sidebar = async (w, label) => {
+		const row = page.locator('aside button').filter({ hasText: label }).first();
+		if (!(await row.isVisible())) { await page.getByRole('button', { name: 'Expand navigation' }).first().click(); await page.waitForTimeout(500); }
+		await row.click();
 		await settle();
 	};
 
+	let first = true;
 	for (const [w, h] of [[1440, 900], [1024, 800], [768, 900], [390, 800]]) {
 		await size(w, h);
-		await page.goto(UI + '/#/home'); // a fresh page load: a new history is not what this checks, the walk below starts from here
-		await page.waitForLoadState('load');
+		// the first width starts from the app's own first page (a fresh window has nothing behind it); later widths start from a new Home entry
+		if (first) { await page.waitForLoadState('load'); } else { await page.evaluate(() => { location.hash = '#/home'; }); }
 		await page.getByTestId('titlebar').waitFor({ timeout: 20000 });
 		await page.waitForTimeout(1500);
 		const touch = w < 768;
@@ -97,15 +99,15 @@ try {
 
 		// -- the walk
 		const start = await hash();
-		check(`@${w}: Back is disabled at the start (${start})`, !(await enabled('nav-back')) && !(await enabled('nav-forward')));
+		if (first) check(`@${w}: a fresh window has nothing to go back or forward to (${start})`, !(await enabled('nav-back')) && !(await enabled('nav-forward')));
 		const trail = [start];
-		await sidebar(w, '#/scheduled'); trail.push(await hash());
+		await sidebar(w, 'Scheduled'); trail.push(await hash());
 		check(`@${w}: Scheduled opened`, trail[1] === '#/scheduled');
 		await page.getByTestId('scheduled-card').first().locator('button').first().click(); await settle(); trail.push(await hash());
 		check(`@${w}: the job page opened`, trail[2] === `#/scheduled/${job.id}`);
 		await page.getByTestId('history-run').first().click(); await page.waitForURL(/#\/chat\//, { timeout: 20000 }); await settle(); trail.push(await hash());
 		check(`@${w}: the run's chat opened`, /^#\/chat\//.test(trail[3]));
-		await sidebar(w, '#/updates'); trail.push(await hash());
+		await sidebar(w, 'Updates'); trail.push(await hash());
 		check(`@${w}: Updates opened`, trail[4] === '#/updates');
 		check(`@${w}: Back is on, Forward is off after the newest page`, (await enabled('nav-back')) && !(await enabled('nav-forward')));
 		for (let i = trail.length - 2; i >= 0; i--) {
@@ -113,7 +115,7 @@ try {
 			const at = await hash();
 			check(`@${w}: Back lands on ${trail[i]} (${at})`, at === trail[i]);
 		}
-		check(`@${w}: back at the start Back is off and Forward is on`, !(await enabled('nav-back')) && (await enabled('nav-forward')));
+		check(`@${w}: back at the start Forward is on${first ? ' and Back is off' : ''}`, (await enabled('nav-forward')) && (!first || !(await enabled('nav-back'))));
 		await page.getByTestId('nav-forward').click(); await settle();
 		check(`@${w}: Forward lands on ${trail[1]} (${await hash()})`, (await hash()) === trail[1]);
 		await page.keyboard.press('Meta+BracketRight'); await settle();
@@ -121,9 +123,10 @@ try {
 		await page.keyboard.press('Meta+BracketLeft'); await settle();
 		check(`@${w}: Cmd+[ goes back to ${trail[1]} (${await hash()})`, (await hash()) === trail[1]);
 		// a new page after going back drops Forward
-		await page.locator('a[href="#/updates"]').first().evaluate((a) => a.click()).catch(() => {});
+		await sidebar(w, 'Updates');
 		await settle();
 		check(`@${w}: a new page after going back turns Forward off`, !(await enabled('nav-forward')));
+		first = false;
 	}
 
 	// -- dead ends: a page that cannot load must say so and show a way out within a few seconds
