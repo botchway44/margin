@@ -221,9 +221,26 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		return dock && main && !main.isDestroyed() ? main : win;
 	}
 
+	let docks = 0; // how many times the page was placed (the side panel's flicker check)
+	let attaches = 0; // how many times a view was put on a window (each one can flash)
+
 	function placeActive() {
 		const main = parent();
+		const t0 = active && tabs.get(active);
+		const target0 = host();
 
+		// already on the right window: only move it (taking a view off and putting it back flashes)
+		if (t0 && target0 && !target0.isDestroyed() && target0.contentView.children.includes(t0.view)) {
+			const others = [...tabs.values()].filter((t) => t !== t0);
+			const stray = others.some((t) => [win, main].some((w) => w && !w.isDestroyed() && w.contentView.children.includes(t.view)));
+
+			if (!stray) {
+				if (target0 === win) layout();
+				else t0.view.setBounds(dock);
+
+				return;
+			}
+		}
 		for (const t of tabs.values()) {
 			for (const w of [win, main]) if (w && !w.isDestroyed() && w.contentView.children.includes(t.view)) w.contentView.removeChildView(t.view);
 		}
@@ -234,6 +251,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 
 		if (!target || target.isDestroyed()) return;
 		target.contentView.addChildView(t.view);
+		attaches += 1;
 		if (target === win) layout();
 		else t.view.setBounds(dock);
 	}
@@ -472,6 +490,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 			const n = (v) => Math.max(0, Math.round(Number(v) || 0));
 
 			dock = { x: n(args.x), y: n(args.y), width: Math.max(50, n(args.width)), height: Math.max(50, n(args.height)) };
+			docks += 1;
 			placeActive();
 
 			return { ok: true, active };
@@ -513,7 +532,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		if (action === 'tabs') {
 			const current = active && tabs.get(active)?.view.webContents;
 
-			return { ok: true, tabs: [...tabs.values()].map((t) => ({ tab: t.id, url: t.view.webContents.getURL(), title: t.view.webContents.getTitle() })), paused, active, canGoBack: Boolean(current?.navigationHistory.canGoBack()), canGoForward: Boolean(current?.navigationHistory.canGoForward()) };
+			return { ok: true, tabs: [...tabs.values()].map((t) => ({ tab: t.id, url: t.view.webContents.getURL(), title: t.view.webContents.getTitle() })), paused, active, docks, attaches, canGoBack: Boolean(current?.navigationHistory.canGoBack()), canGoForward: Boolean(current?.navigationHistory.canGoForward()) };
 		}
 		if (paused) {
 			needPerson('The agent is waiting for you to hand the browser back.');
