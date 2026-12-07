@@ -14,7 +14,6 @@
 	} from '#lib/components/app/index.ts';
 	import TitleBar from '#lib/components/app/misc/TitleBar.svelte';
 	import UpdatesPill from '#lib/components/app/misc/UpdatesPill.svelte';
-	import RunsRail from '#lib/components/app/scheduled/RunsRail.svelte';
 	import SidePanel from '#lib/components/app/side-panel/SidePanel.svelte';
 	import { PwaMetaTags, PwaRefreshAlert } from '#lib/components/pwa/index.ts';
 	import {
@@ -55,6 +54,7 @@
 	import { browser } from '$app/env';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { runPageRef } from '#lib/utils/run-page.ts';
 	import { mode, ModeWatcher } from 'mode-watcher';
 	import { untrack } from 'svelte';
 	import { onMount } from 'svelte';
@@ -79,6 +79,13 @@
 	let showBuildVersion = $derived(
 		settingsStore.config[SETTINGS_KEYS.SHOW_BUILD_VERSION] as boolean
 	);
+
+	// the side panel's Runs tab exists only on a scheduled run's own chat: decided from the route and the chat it shows
+	$effect(() => {
+		const chat = conversationsStore.conversations.find((c) => c.id === page.params.id);
+
+		sidePanel.setRun(runPageRef(page.route.id, page.params.id, chat));
+	});
 
 	// Keep the hook object intact: destructuring would read its getters once and freeze them
 	const pwa = usePwa();
@@ -461,9 +468,6 @@
 
 			{@render children?.()}
 		</div>
-
-		<!-- a scheduled run's chat: the Runs rail -->
-		<RunsRail />
 
 		{#if !deviceStore.isMobile}
 			<SidePanel />
