@@ -14,6 +14,8 @@ interface KeyboardShortcutsCallbacks {
 	openSearch?: () => void;
 	openSettings?: () => void;
 	toggleSidebar?: () => void;
+	goBack?: () => void;
+	goForward?: () => void;
 }
 
 export function useKeyboardShortcuts(callbacks: KeyboardShortcutsCallbacks) {
@@ -117,6 +119,17 @@ export function useKeyboardShortcuts(callbacks: KeyboardShortcutsCallbacks) {
 		if (isCmdOrCtrl && event.shiftKey && event.key === KeyboardKey.ARROW_DOWN) {
 			event.preventDefault();
 			callbacks.navigateToNextConversation?.();
+		}
+
+		// Back and Forward, as in a browser or Finder; the Alt+Shift pair below switches tabs
+		if (isCmdOrCtrl && !event.altKey && !event.shiftKey && event.code === KeyboardKey.BRACKET_LEFT) {
+			event.preventDefault();
+			callbacks.goBack?.();
+		}
+
+		if (isCmdOrCtrl && !event.altKey && !event.shiftKey && event.code === KeyboardKey.BRACKET_RIGHT) {
+			event.preventDefault();
+			callbacks.goForward?.();
 		}
 
 		if (isCmdOrCtrl && event.altKey && event.shiftKey && event.code === KeyboardKey.BRACKET_LEFT) {

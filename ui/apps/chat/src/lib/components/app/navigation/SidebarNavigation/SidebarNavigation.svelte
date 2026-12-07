@@ -606,7 +606,7 @@
 		bind:this={asideEl}
 		class={[
 			'fixed md:sticky top-0 left-0 md:top-2 md:left-0 md:ml-2 md:mt-2 pt-2 z-0 md:z-20 w-(--sidebar-reveal)',
-			'h-dvh md:h-[calc(100dvh-1.125rem)]',
+			'h-dvh md:h-[calc(var(--app-h)-1.125rem)]',
 			// phone: it stays put under the page, which slides aside to uncover it
 			isOnMobile && 'bg-(--sidebar-reveal-bg)',
 			'md:rounded-2xl',

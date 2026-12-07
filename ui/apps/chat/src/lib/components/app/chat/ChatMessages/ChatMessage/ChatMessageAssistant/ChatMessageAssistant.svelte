@@ -258,7 +258,7 @@
 				var(--assistant-margin-top, 1rem) + var(--chat-tabs-offset, 0px) +
 				var(--sent-message-top-offset)
 		);
-		min-height: calc(100dvh - var(--assistant-min-height-offset));
+		min-height: calc(var(--app-h) - var(--assistant-min-height-offset));
 
 		@media (width > 768px) {
 			--sent-message-top-offset: 0.5rem;

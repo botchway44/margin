@@ -780,7 +780,7 @@
 		// expanded, the form never outgrows the room under the tabs (the whole screen on a
 		// phone): the page never scrolls, the editor does
 		isExpanded &&
-			'max-h-[calc(100dvh-var(--chat-tabs-offset,0px)-var(--chat-form-padding-top)-2rem)] max-md:max-h-dvh',
+			'max-h-[calc(var(--app-h)-var(--chat-tabs-offset,0px)-var(--chat-form-padding-top)-2rem)] max-md:max-h-dvh',
 		className
 	]}
 	onfocusin={handleFocusIn}
@@ -832,7 +832,7 @@
 			// edge stays put. The collapsed height is held at the card's real one while it moves
 			'[--chat-form-expanded-min-height:calc(var(--chat-form-drop)+var(--chat-form-collapsed-height))]',
 			isExpanded
-				? 'min-h-[min(var(--chat-form-expanded-min-height,50dvh),calc(100dvh-var(--chat-tabs-offset,0px)-var(--chat-form-padding-top)-5rem))]'
+				? 'min-h-[min(var(--chat-form-expanded-min-height,50dvh),calc(var(--app-h)-var(--chat-tabs-offset,0px)-var(--chat-form-padding-top)-5rem))]'
 				: ['min-h-0', expandable && !isSingleRow && 'md:min-h-(--chat-form-collapsed-height)'],
 			// the phone sheet's fill is opaque, so Safari's toolbar strip can match it and it
 			// needs no backdrop blur, the costliest thing to repaint

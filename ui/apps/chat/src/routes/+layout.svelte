@@ -12,6 +12,7 @@
 		MenuIcon,
 		SidebarNavigation
 	} from '#lib/components/app/index.ts';
+	import TitleBar from '#lib/components/app/misc/TitleBar.svelte';
 	import UpdatesPill from '#lib/components/app/misc/UpdatesPill.svelte';
 	import RunsRail from '#lib/components/app/scheduled/RunsRail.svelte';
 	import SidePanel from '#lib/components/app/side-panel/SidePanel.svelte';
@@ -46,6 +47,7 @@
 		versionStore
 	} from '#lib/stores/index.ts';
 	import { initStores } from '#lib/stores/init.ts';
+	import { navHistory } from '#lib/stores/nav-history.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { hapticTap } from '#lib/utils/index.ts';
 	import { goto, syncLinkHistoryMode } from '#lib/utils/navigation.ts';
@@ -63,6 +65,11 @@
 
 	// migrations and store startup, ordered explicitly instead of import side effects
 	void initStores();
+
+	// the desktop app (macOS) has no native title bar: the page draws its own (TitleBar.svelte)
+	const hasTitlebar = browser && window.desktop?.titlebar === true;
+
+	if (hasTitlebar) document.documentElement.setAttribute('data-titlebar', '');
 
 	let innerHeight = $state<number | undefined>();
 	let innerWidth = $state(browser ? window.innerWidth : 0);
@@ -174,6 +181,8 @@
 	// Global keyboard shortcuts
 	const { handleKeydown } = useKeyboardShortcuts({
 		editActiveConversation: () => chatSidebar?.editActiveConversation?.(),
+		goBack: () => navHistory.back(),
+		goForward: () => navHistory.forward(),
 		navigateToNextConversation: () => navigateToConversation(1),
 		navigateToNextTab: () => navigateToTab(1),
 		navigateToPrevConversation: () => navigateToConversation(-1),
@@ -366,11 +375,15 @@
 />
 
 <Tooltip.Provider delayDuration={TOOLTIP_DELAY_DURATION}>
+	{#if hasTitlebar}
+		<TitleBar />
+	{/if}
+
 	<!-- clip, not hide: the page slid aside for the phone sidebar must not widen the document,
 		 or iOS pans it sideways and leaves it stuck there -->
 	<!-- desktop: the shell is exactly one viewport tall and never scrolls; the page column below is the
 		 one scroller (a phone keeps the document scroll, its bars are fixed to the screen) -->
-	<div class="flex flex-col overflow-x-clip md:h-dvh md:flex-row md:overflow-hidden">
+	<div class="flex flex-col overflow-x-clip md:h-(--app-h) md:flex-row md:overflow-hidden">
 		<SidebarNavigation />
 
 		<UpdatesPill />
@@ -384,7 +397,7 @@
 			data-app-scroll
 			data-testid="app-main"
 			class={[
-				'min-w-0 flex-1 md:h-dvh md:overflow-y-auto md:overscroll-contain',
+				'min-w-0 flex-1 md:h-(--app-h) md:overflow-y-auto md:overscroll-contain',
 				deviceStore.isMobile && 'relative z-10 bg-background',
 				// the installed iOS app sizes the locked, slid page to the screen less its status bar,
 				// so it reaches down by that much more; locked, it cannot scroll by it
