@@ -231,3 +231,41 @@ export function buildGoogleToolDefinitions(): OpenAIToolDefinition[] {
 		)
 	];
 }
+
+/**
+ * The one short block added to every request while Google accounts are connected and Google tools are on.
+ * The app writes it from the account list (never from user text); it is request-time context only and is
+ * never saved in the chat. Empty when there is nothing to say.
+ */
+export function googleHintText(emails: string[], enabled = true): string {
+	const list = emails.map((e) => e.trim()).filter(Boolean);
+
+	if (!enabled || !list.length) return '';
+
+	return `Connected Google accounts (read-only): ${list.join(', ')}. For anything about the person's email, calendar, files, contacts or tasks, call google_accounts / gmail_search / gmail_read / calendar_list / drive_* etc. FIRST. Do not look for mail on the disk or in the browser. When you create a scheduled job that needs these accounts, pass googleAccounts.`;
+}
+
+const GOOGLE_WORDS = /gmail|e-?mail|inbox|calendar|drive|google/i;
+
+/**
+ * A scheduled job about mail, calendar or files that names no Google account would only get shell and browser
+ * tools and fail silently. Returns the error text for the model, or null when the call may go ahead.
+ */
+export function scheduleGoogleGuard(tool: string, args: Record<string, unknown>, emails: string[]): string | null {
+	if (tool !== 'schedule_create' && tool !== 'schedule_update') return null;
+
+	if (!emails.length) return null;
+
+	// an update that does not touch googleAccounts keeps what the job has
+	if (tool === 'schedule_update' && !Array.isArray(args.googleAccounts)) return null;
+
+	const given = Array.isArray(args.googleAccounts) ? args.googleAccounts.filter((v) => typeof v === 'string' && v.trim()) : [];
+
+	if (given.length) return null;
+
+	const text = [args.name, args.prompt].filter((v): v is string => typeof v === 'string').join(' ');
+
+	if (!GOOGLE_WORDS.test(text)) return null;
+
+	return `Not created: this job reads mail, calendar or files, but googleAccounts is empty, so the run would have only shell and browser tools and would fail. Call ${tool} again with googleAccounts set to the connected account emails: ${emails.join(', ')} (see google_accounts).`;
+}

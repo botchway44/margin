@@ -4,6 +4,8 @@
  */
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
+import { toolsStore } from '#lib/stores/tools.svelte.ts';
+import { scheduleGoogleGuard } from '#lib/utils/google-tool.ts';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import {
 	formatScheduleReply,
@@ -33,6 +35,12 @@ export async function executeScheduleTool(
 	conversationId: string | null,
 	signal?: AbortSignal
 ): Promise<ToolExecutionResult> {
+	await toolsStore.refreshGoogleAccounts();
+
+	const blocked = scheduleGoogleGuard(toolName, args, toolsStore.googleEmails);
+
+	if (blocked) return { content: blocked, isError: true };
+
 	const built = toScheduleRequest(toolName, args);
 
 	if ('error' in built) return { content: built.error, isError: true };

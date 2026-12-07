@@ -59,6 +59,7 @@ class ToolsStore {
 	private _disabledTools = $state(new SvelteSet<string>());
 	private _error = $state<string | null>(null);
 	private _googleAccounts = $state(0);
+	private _googleEmails = $state<string[]>([]);
 	private _loading = $state(false);
 	private _serverHome = $state<string | null | undefined>(undefined);
 	private _serverHomeRequest: Promise<string | null> | null = null;
@@ -475,6 +476,11 @@ class ToolsStore {
 		return !this._disabledTools.has(key);
 	}
 
+	/** The emails of the connected Google accounts, as last read from the store. */
+	get googleEmails(): string[] {
+		return this._googleEmails;
+	}
+
 	/** How many Google accounts are connected (their tools are offered to the model when there is at least one). */
 	async refreshGoogleAccounts(): Promise<void> {
 		try {
@@ -482,6 +488,7 @@ class ToolsStore {
 			const data: { accounts?: unknown[] } = await response.json();
 
 			this._googleAccounts = Array.isArray(data.accounts) ? data.accounts.length : 0;
+			this._googleEmails = (Array.isArray(data.accounts) ? data.accounts : []).map((a) => (a && typeof a === 'object' && 'email' in a && typeof a.email === 'string' ? a.email : '')).filter(Boolean);
 		} catch {
 			// the store is not reachable: keep what we knew
 		}
