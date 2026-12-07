@@ -264,6 +264,24 @@
 	});
 
 	$effect(() => {
+		// desktop: the page column is the scroller (see routes/+layout.svelte); a phone scrolls the document
+		const scroller = deviceStore.isMobile
+			? null
+			: (stickPin?.closest<HTMLElement>('[data-app-scroll]') ?? null);
+		const content = scroller?.firstElementChild;
+
+		if (scroller && content instanceof HTMLElement) {
+			const onScroll = () => stick.handleScroll();
+
+			scroller.addEventListener('scroll', onScroll, { passive: true });
+			stick.attach(scroller, content, stickPin);
+
+			return () => {
+				scroller.removeEventListener('scroll', onScroll);
+				stick.detach();
+			};
+		}
+
 		stick.attach(document.documentElement, document.body, stickPin);
 
 		return () => stick.detach();

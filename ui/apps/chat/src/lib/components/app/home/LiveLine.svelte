@@ -69,4 +69,5 @@
 	});
 </script>
 
-<div bind:this={host} class="size-full"></div>
+<!-- clip: the chart draws its legend as one unwrappable row, which on a narrow column would widen the whole page -->
+<div bind:this={host} class="size-full min-w-0 overflow-hidden"></div>
