@@ -115,6 +115,7 @@ export const SETTINGS_KEYS = {
 	VOICE_TRANSCRIBE_MESSAGES: 'voiceTranscribeMessages',
 	VOICE_TRANSCRIPTION_LANGUAGE: 'voiceTranscriptionLanguage',
 	VOICE_TRANSCRIPTION_MODEL: 'voiceTranscriptionModel',
+	WEB_TOOLS: 'webTools',
 	XTC_PROBABILITY: 'xtc_probability',
 	XTC_THRESHOLD: 'xtc_threshold'
 } as const;
