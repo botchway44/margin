@@ -91,12 +91,17 @@ def make_server(
 
         def _send(self, status: int, body: object) -> None:
             data = json.dumps(body).encode()
-            self.send_response(status)
-            self._cors()
-            self.send_header("content-type", "application/json")
-            self.send_header("content-length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(status)
+                self._cors()
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                # the page stopped waiting (a reload, or its own time limit) before the answer was ready: nothing
+                # is lost, so a short line instead of a traceback
+                sys.stderr.write(f"chatstore: the page left before the answer to {self.path.split('?')[0]} was sent\n")
 
         def _artifact_file(self, query: str) -> None:
             """One artifact's bytes. Served under a CSP sandbox and nosniff, so even a file the model wrote to look

@@ -79,3 +79,20 @@ def test_log_tail_reads_only_the_listed_files(tmp_path: Path) -> None:
             urllib.request.urlopen(base + "/api/logs/tail?file=../../etc/passwd")
     finally:
         server.shutdown()
+
+
+def test_a_page_that_leaves_early_is_not_an_error(tmp_path: Path, capfd) -> None:
+    import socket
+    server = make_server(Store(str(tmp_path / "c.db")), 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        conn = socket.create_connection(("127.0.0.1", server.server_port))
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b"\x01\x00\x00\x00\x00\x00\x00\x00")  # reset on close
+        conn.sendall(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        conn.close()
+        import time; time.sleep(0.3)
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/health") as r:
+            assert json.load(r)["ok"] is True  # still serving
+        assert "Traceback" not in capfd.readouterr().err
+    finally:
+        server.shutdown()
