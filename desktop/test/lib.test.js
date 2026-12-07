@@ -33,6 +33,6 @@ test('only http(s) links are handed to the real browser', () => {
 });
 
 test('window title shows the folder', () => {
-	assert.equal(windowTitle(null), 'Llama Chat');
-	assert.equal(windowTitle('/Users/me/proj'), 'Llama Chat - proj (/Users/me/proj)');
+	assert.equal(windowTitle(null), 'Margin');
+	assert.equal(windowTitle('/Users/me/proj'), 'Margin - proj (/Users/me/proj)');
 });

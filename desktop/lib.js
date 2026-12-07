@@ -36,7 +36,7 @@ function isOpenableExternally(url) {
 }
 
 function windowTitle(folder) {
-	return folder ? `Llama Chat - ${path.basename(folder)} (${folder})` : 'Llama Chat';
+	return folder ? `Margin - ${path.basename(folder)} (${folder})` : 'Margin';
 }
 
 module.exports = { folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle };

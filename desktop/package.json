@@ -1,5 +1,6 @@
 {
   "name": "llama-chat-desktop",
+  "productName": "Margin",
   "version": "0.1.0",
   "private": true,
   "description": "Desktop shell for the Llama Chat lab: opens a project folder so the model's tools work on it.",

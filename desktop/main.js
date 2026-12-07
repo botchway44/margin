@@ -5,6 +5,8 @@
 // chat store on :8124). If they are not running it starts run.sh, and stops it again on quit.
 // If they were already running (you started run.sh in Terminal) it only attaches and leaves them.
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+
+app.setName('Margin'); // the app's name in the menu bar, the About box and notifications
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');

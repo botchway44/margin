@@ -8,4 +8,5 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 export PATH="/opt/homebrew/opt/node@24/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
 cd "$HERE/desktop"
 [ -d node_modules ] || npm install
-exec ./node_modules/electron/dist/Electron.app/Contents/MacOS/Electron . ${1:+"$(cd "$1" && pwd)"}
+bash scripts/make-app.sh  # build/Margin.app: shows as "Margin" in the Dock and in System Settings
+exec ./build/Margin.app/Contents/MacOS/Margin . ${1:+"$(cd "$1" && pwd)"}
