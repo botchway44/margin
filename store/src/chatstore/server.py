@@ -2,6 +2,7 @@
 
     POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files
     POST /api/browser/run {action, ...}   the headless browser (browser.py)
+    GET  /api/search/config | POST /api/search/config {ownUrl?, braveKey?, clearBrave?}   which search engine is used; the POST needs x-margin-ui, the Brave key goes to the Keychain and is never returned
     POST /api/web/fetch {url, maxChars} | /api/web/search {query, count}   read a page / search the web as text (webtools.py)
     GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
@@ -31,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import hmac
+import re
 import json
 import secrets
 from collections.abc import Callable
@@ -56,7 +58,7 @@ from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
-from .keychain import KeychainError
+from .keychain import Keychain, KeychainError, default_keychain
 from .schedule import JobError, Scheduler
 from .approval import ApprovalError
 from .tasks import TaskError
@@ -94,6 +96,7 @@ def make_server(
     google: GoogleAccounts | None = None,
     notebook_summarizer: Callable[[str], str] | None = None,
     model_idle: Callable[[], bool] | None = None,
+    keychain: Keychain | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -261,6 +264,8 @@ def make_server(
                 if allowed_origins is None or not origin or origin not in allowed_origins or self.headers.get("Sec-Fetch-Site") not in ("same-origin", "same-site"):
                     return self._send(403, {"error": "the page token is only given to the app's own page"})
                 return self._send(200, {"token": ui_token})
+            if parts == ["api", "search", "config"]:
+                return self._send(200, self._search_config())
             if parts == ["api", "google", "accounts"]:
                 if google is None:
                     return self._send(404, {"error": "Google accounts are not enabled"})
@@ -316,6 +321,8 @@ def make_server(
                 return self._schedule_post(parts[2])
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts == ["api", "search", "config"]:
+                return self._search_config_post()
             if parts == ["api", "web", "fetch"] or parts == ["api", "web", "search"]:
                 return self._web_post(parts[2])
             if parts == ["api", "notebook", "summarize"]:
@@ -501,9 +508,66 @@ def make_server(
                 if action == "fetch":
                     return self._send(200, {"content": webtools.fetch(str(body.get("url", "")), int(body.get("maxChars") or 12000))})
                 engine_url = prefs.all().get(webtools.SEARCH_URL_PREF, "") if prefs else ""
-                return self._send(200, {"content": webtools.search(str(body.get("query", "")), int(body.get("count") or 8), engine_url)})
+                return self._send(200, {"content": webtools.search(str(body.get("query", "")), int(body.get("count") or 8), engine_url, brave_key=self._brave_key() or "")})
             except (ValueError, TypeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
+
+        def _brave_key(self) -> str | None:
+            if keychain is None:
+                return None
+            try:
+                return keychain.get(*webtools.BRAVE_KEYCHAIN)
+            except KeychainError:
+                return None  # a Keychain that will not answer means "no key", not a failed search
+
+        def _search_config(self) -> dict[str, object]:
+            """Which engine search will use right now. Never the Brave key: only whether one is saved."""
+            own = prefs.all().get(webtools.SEARCH_URL_PREF, "") if prefs else ""
+            local = webtools.local_up()
+            brave = bool(self._brave_key())
+            picked = "local" if local else "own" if own else "brave" if brave else "duckduckgo"
+            return {"engine": picked, "local": {"running": local}, "own": own, "brave": {"configured": brave}}
+
+        def _search_config_post(self) -> None:
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("send an object")
+                own = body.get("ownUrl")
+                if own is not None:
+                    if not isinstance(own, str):
+                        raise ValueError("ownUrl must be text")
+                    own = own.strip()
+                    if own:
+                        parts = urlparse(own)
+                        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None or parts.password is not None:
+                            raise ValueError("ownUrl must be an http:// or https:// address with no user name or password")
+                        try:
+                            parts.port  # noqa: B018  a bad port raises here
+                        except ValueError as error:
+                            raise ValueError("ownUrl has a bad port") from error
+                    if prefs is None:
+                        return self._send(404, {"error": "settings are not kept here"})
+                    prefs.set(webtools.SEARCH_URL_PREF, own)  # a private address is fine: it is the person's own server
+                key = body.get("braveKey")
+                if key is not None or body.get("clearBrave") is True:
+                    if keychain is None:
+                        return self._send(404, {"error": "no Keychain here to keep the key"})
+                    if body.get("clearBrave") is True:
+                        keychain.delete(*webtools.BRAVE_KEYCHAIN)
+                    if key is not None:
+                        if not isinstance(key, str) or not re.fullmatch(r"[\x21-\x7e]{8,200}", key.strip()):
+                            raise ValueError("that does not look like a Brave API key")
+                        keychain.set(*webtools.BRAVE_KEYCHAIN, key.strip())
+                return self._send(200, self._search_config())
+            except (PrefsError, ValueError, TypeError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+            except KeychainError as error:
+                return self._send(500, {"error": str(error)})
 
         def _prefs_post(self, importing: bool) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -978,6 +1042,7 @@ def main() -> None:
         google,
         None,
         lambda: slots_idle(args.agent_url),
+        default_keychain(),
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below

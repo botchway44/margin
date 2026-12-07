@@ -5,7 +5,7 @@
  */
 import { STORE_URL } from './remote-db';
 
-export type PartName = 'store' | 'model' | 'sandbox' | 'traces';
+export type PartName = 'store' | 'model' | 'sandbox' | 'traces' | 'search';
 export type PartAction = 'start' | 'stop' | 'restart' | 'reset' | 'open-docker' | 'open';
 
 export interface PartState {
@@ -58,7 +58,7 @@ export async function systemsStatus(): Promise<SystemsState> {
 		try {
 			const result = await desktop.run('status');
 
-			if (result.ok === true) return { desktop: true, model: part(result.model), sandbox: part(result.sandbox), store: part(result.store), traces: part(result.traces) };
+			if (result.ok === true) return { desktop: true, model: part(result.model), sandbox: part(result.sandbox), store: part(result.store), traces: part(result.traces), search: part(result.search) };
 		} catch {
 			// the page reloads the bridge, but the app's own side only updates when the app is reopened
 		}
@@ -81,7 +81,7 @@ export async function systemsStatus(): Promise<SystemsState> {
 		}
 	}
 
-	return { controlsMissing, desktop: false, model: { actions: [], running: model }, sandbox, store: { actions: [], running: store }, traces: { actions: [], detail: 'Use the desktop app', running: false } };
+	return { controlsMissing, desktop: false, model: { actions: [], running: model }, sandbox, store: { actions: [], running: store }, traces: { actions: [], detail: 'Use the desktop app', running: false }, search: { actions: [], detail: 'Use the desktop app', running: false } };
 }
 
 /** Do one action on one part; returns an error text, or null when it worked. */

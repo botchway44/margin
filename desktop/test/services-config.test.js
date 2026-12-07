@@ -49,3 +49,57 @@ test('Phoenix "open" hands its address to the app, and other actions are refused
 	const status = await c.run('status');
 	assert.equal(status.traces.running, false); // no docker: reported as not running, not a crash
 });
+
+test('SearXNG runs from the one image, published on 127.0.0.1:8888 only, with its settings mounted', () => {
+	const { searxngRunArgs, SEARXNG } = require('../services/controller');
+	const args = searxngRunArgs('/data/searxng');
+	assert.equal(args[0], 'run');
+	assert.equal(args[args.indexOf('-p') + 1], '127.0.0.1:8888:8080'); // never 0.0.0.0
+	assert.equal(args[args.indexOf('-v') + 1], '/data/searxng:/etc/searxng');
+	assert.equal(args[args.indexOf('--name') + 1], 'llama-searxng');
+	assert.equal(args.at(-1), 'searxng/searxng:latest');
+	assert.equal(args.filter((a) => a === '-p').length, 1);
+	assert.equal(SEARXNG.url, 'http://127.0.0.1:8888');
+});
+
+test('the SearXNG settings.yml enables JSON, gets a random key once, never overwrites, and never logs the key', () => {
+	const { writeSearxngSettings } = require('../services/controller');
+	const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'svc-')), 'searxng');
+	const logged = [];
+	const realLog = console.log;
+	console.log = (...a) => logged.push(a.join(' '));
+	try {
+		assert.equal(writeSearxngSettings(dir, () => 'a'.repeat(64)), true);
+		const file = path.join(dir, 'settings.yml');
+		const text = fs.readFileSync(file, 'utf8');
+		assert.match(text, /use_default_settings: true/);
+		assert.match(text, /secret_key: "a{64}"/);
+		assert.match(text, /limiter: false/);
+		assert.match(text, /image_proxy: false/);
+		assert.match(text, /formats:\n    - html\n    - json/);
+		assert.match(text, /instance_name: "Margin search"/);
+		assert.equal((fs.statSync(file).mode & 0o777).toString(8), '600');
+		assert.equal(writeSearxngSettings(dir, () => 'b'.repeat(64)), false); // already there: left alone
+		assert.equal(fs.readFileSync(file, 'utf8'), text);
+	} finally {
+		console.log = realLog;
+	}
+	assert.equal(logged.join('').includes('a'.repeat(64)), false);
+	// the default generator is 32 random bytes as hex, different each time
+	const other = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'svc-')), 's');
+	const third = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'svc-')), 's');
+	writeSearxngSettings(other);
+	writeSearxngSettings(third);
+	const key = (d) => /secret_key: "([0-9a-f]{64})"/.exec(fs.readFileSync(path.join(d, 'settings.yml'), 'utf8'))?.[1];
+	assert.ok(key(other) && key(third) && key(other) !== key(third));
+});
+
+test('the search part refuses unknown actions and reports no Docker as not running', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const c = createServicesController({ runSh: '/x', logDir: dir, uiUrl: 'http://127.0.0.1:1', storeUrl: 'http://127.0.0.1:1', configFile: path.join(dir, 'e'), docker: '/nonexistent-docker', searxngDir: path.join(dir, 'sx') });
+	assert.equal((await c.run('open', { name: 'search' })).ok, false);
+	const status = await c.run('status');
+	assert.equal(status.search.running, false);
+	assert.deepEqual(status.search.actions, ['open-docker']);
+	assert.equal(fs.existsSync(path.join(dir, 'sx')), false); // nothing written by a status check
+});
