@@ -29,7 +29,6 @@
 	import CpuIcon from 'phosphor-svelte/lib/CpuIcon';
 	import CubeIcon from 'phosphor-svelte/lib/CubeIcon';
 	import DatabaseIcon from 'phosphor-svelte/lib/DatabaseIcon';
-	import EnvelopeSimpleIcon from 'phosphor-svelte/lib/EnvelopeSimpleIcon';
 	import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon';
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
@@ -300,7 +299,7 @@
 
 			<div class={grid}>
 				{#each toReview as task (task.id)}
-					<HomeRow icon={task.source && /mail/i.test(task.source) ? EnvelopeSimpleIcon : CheckSquareOffsetIcon} id="task-{task.id}" ontoggle={() => toggle(`task-${task.id}`)} open={open === `task-${task.id}`} status={{ text: 'Ready', tone: 'attention' }} subtitle={`${task.note.replace(/\s+/g, ' ')}`} title={task.title}>
+					<HomeRow icon={CheckSquareOffsetIcon} id="task-{task.id}" ontoggle={() => toggle(`task-${task.id}`)} open={open === `task-${task.id}`} status={{ text: 'Ready', tone: 'attention' }} subtitle={`${task.note.replace(/\s+/g, ' ')}`} title={task.title}>
 						{#snippet actions()}
 							<Button disabled={busy} onclick={() => act(() => setTask(task.id, { status: 'done' }), 'Closed.')} size="sm" variant="secondary">Looks good: close it</Button>
 
@@ -330,7 +329,7 @@
 				{/each}
 
 				{#each needInput as task (task.id)}
-					<HomeRow icon={task.source && /mail/i.test(task.source) ? EnvelopeSimpleIcon : QuestionIcon} id="task-{task.id}" ontoggle={() => toggle(`task-${task.id}`)} open={open === `task-${task.id}`} status={{ text: 'Needs your input', tone: 'attention' }} subtitle={task.note.replace(/\s+/g, ' ')} testid="input-row" title={task.title}>
+					<HomeRow icon={QuestionIcon} id="task-{task.id}" ontoggle={() => toggle(`task-${task.id}`)} open={open === `task-${task.id}`} status={{ text: 'Needs your input', tone: 'attention' }} subtitle={task.note.replace(/\s+/g, ' ')} testid="input-row" title={task.title}>
 						{#snippet actions()}
 							<Button disabled={busy} onclick={() => { sendingBack = task.id; comment = ''; open = `task-${task.id}`; }} size="sm" variant="secondary">Answer...</Button>
 						{/snippet}
@@ -377,7 +376,7 @@
 
 			<div class={grid}>
 				{#each onList as task (task.id)}
-					<HomeRow icon={task.source && /mail/i.test(task.source) ? EnvelopeSimpleIcon : ListChecksIcon} id="task-{task.id}" ontoggle={() => toggle(`task-${task.id}`)} open={open === `task-${task.id}`} status={task.status === 'doing' ? (task.job ? (jobFor(task.job)?.running ? { text: 'Running now', tone: 'good' } : !jobFor(task.job)?.approved ? { text: 'Scheduled · needs your approval', tone: 'attention' } : { text: `Scheduled ${relative(jobFor(task.job)?.nextRun)}`, tone: 'good' }) : { text: 'Working on it', tone: 'good' }) : { text: 'To do' }} subtitle={[task.source ? `From ${task.source}` : '', task.details].filter(Boolean).join(' · ') || `Added ${relative(task.created)}`} title={task.title}>
+					<HomeRow icon={ListChecksIcon} id="task-{task.id}" ontoggle={() => toggle(`task-${task.id}`)} open={open === `task-${task.id}`} status={task.status === 'doing' ? (task.job ? (jobFor(task.job)?.running ? { text: 'Running now', tone: 'good' } : !jobFor(task.job)?.approved ? { text: 'Scheduled · needs your approval', tone: 'attention' } : { text: `Scheduled ${relative(jobFor(task.job)?.nextRun)}`, tone: 'good' }) : { text: 'Working on it', tone: 'good' }) : { text: 'To do' }} subtitle={[task.source ? `From ${task.source}` : '', task.details].filter(Boolean).join(' · ') || `Added ${relative(task.created)}`} title={task.title}>
 						{#snippet actions()}
 							{#if task.status === 'todo'}
 								<Button disabled={busy} onclick={() => act(() => doInBackground(task.id).then((r) => { note = r.message; }), '')} size="sm" variant="secondary">Do it in the background</Button>

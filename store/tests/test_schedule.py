@@ -16,6 +16,7 @@ from chatstore.approval import approve_message
 from chatstore.cron import ScheduleError, next_run, parse_schedule
 from chatstore.db import Store
 from chatstore.updates import Updates
+from chatstore.tasks import TaskBook
 from chatstore.schedule import FAILURES_TO_PAUSE, GRACE_SECONDS, JobBook, JobError, RunResult, Scheduler
 from chatstore.server import make_server
 
@@ -871,3 +872,37 @@ def test_a_run_always_ends_its_private_browser_even_if_no_page_opened():
     assert browser.requests and browser.requests[-1]["action"] == "end"
     ids = {r["private"] for r in browser.requests}
     assert all(len(i.split("-", 2)[-1]) >= 16 for i in ids)  # unguessable: random, not a timestamp
+
+
+# ---- hand_over: a run puts work or a question on the person's list ----------------------------
+
+def test_a_run_can_hand_over_work_and_questions_at_most_three():
+    calls_in = [
+        call("hand_over", {"title": "Interview with Acme on Friday", "note": "Prep points: 1) their product 2) your project", "needs": "review", "urgent": True}, "h0"),
+        call("hand_over", {"title": "Which slot?", "note": "Thursday 10:00 or Friday 14:00?", "needs": "input"}, "h1"),
+        call("hand_over", {"title": "bad", "note": "", "needs": "review"}, "h2"),  # no note: refused, not counted
+        call("hand_over", {"title": "third", "note": "x", "needs": "maybe"}, "h3"),  # bad needs: refused
+        call("hand_over", {"title": "Third", "note": "ok", "needs": "review"}, "h4"),
+        call("hand_over", {"title": "Fourth", "note": "too many", "needs": "review"}, "h5"),
+    ]
+    model = FakeModel([{"content": "", "tool_calls": calls_in[:5]}, {"content": "", "tool_calls": calls_in[5:]}, {"content": "Checked. Handed over."}])
+    result = run_job(model)
+    assert [h["title"] for h in result.handovers] == ["Interview with Acme on Friday", "Which slot?", "Third"]
+    assert result.handovers[0]["urgent"] is True and result.handovers[1]["needs"] == "input"
+    assert "hand_over" in {t["function"]["name"] for t in model.requests[0]["tools"]}
+
+
+def test_handed_over_items_land_on_the_list_and_tell_the_person_even_for_a_quiet_watch(tmp_path):
+    handed = [{"title": "Interview prep", "note": "Points to learn: A, B", "needs": "review", "urgent": True},
+              {"title": "Reply needed", "note": "Accept the Friday slot?", "needs": "input", "urgent": False}]
+    sched, clock, _, updates = make(tmp_path, lambda job, stop: RunResult("ok", answer="checked", handovers=handed))
+    sched.tasks = TaskBook(tmp_path / "tasks.json")
+    job = yes(sched, sched.create("inbox watch", "p", "every 1h", "when_noticed")["id"])
+    run_once(sched, clock, job)
+    tasks = {t["title"]: t for t in sched.tasks.list()}
+    assert tasks["Interview prep"]["status"] == "review" and tasks["Interview prep"]["note"] == "Points to learn: A, B"
+    assert tasks["Reply needed"]["status"] == "input" and tasks["Reply needed"]["source"] == "scheduled job: inbox watch"
+    titles = {i["title"]: i for i in updates.list()["items"]}
+    assert titles["Ready for your review: Interview prep"]["urgent"] is True
+    assert "Needs your input: Reply needed" in titles
+    assert "inbox watch: done" not in titles  # when_noticed: the handovers count as noticed, the routine summary is skipped

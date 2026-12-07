@@ -58,6 +58,7 @@ class RunResult:
     error: str = ""
     steps: list[dict] = field(default_factory=list)
     alerts: list[dict] = field(default_factory=list)  # what the job's model asked to tell the person during the run
+    handovers: list[dict] = field(default_factory=list)  # work or questions the run put on the person's list (hand_over)
 
 
 Runner = Callable[[dict, Callable[[], bool]], RunResult]
@@ -379,6 +380,21 @@ class Scheduler:
             except Exception:  # noqa: BLE001  an inbox problem must never fail a run
                 pass
 
+    def _hand_over(self, job: dict, item: dict) -> None:
+        """A run handed something to the person: a task on their list (for review, or needing their input), and an update."""
+        if self.tasks is None:
+            self._tell(job, "alert" if item.get("needs") == "input" else "report", item.get("title"), item.get("note"), urgent=bool(item.get("urgent")))
+            return
+        try:
+            task = self.tasks.create(item.get("title"), "", "assistant", f"scheduled job: {job['name']}")
+            needs = "input" if item.get("needs") == "input" else "review"
+            self.tasks.update(task["id"], "assistant", status=needs, note=item.get("note"))
+        except Exception as error:  # noqa: BLE001  a full list must not lose the message: tell the person instead
+            self._tell(job, "problem", f"{job['name']}: could not add to your list", f"{error}. It was: {item.get('title')}: {item.get('note')}")
+            return
+        prefix = "Needs your input" if needs == "input" else "Ready for your review"
+        self._tell(job, "alert" if needs == "input" else "report", f"{prefix}: {task['title']}", str(item.get("note", ""))[:800], urgent=bool(item.get("urgent")))
+
     def _record_missed(self, job: dict, due: float) -> None:
         now = self.clock()
         self.book.add_run(job["id"], {"job": job["id"], "started": now, "finished": now, "status": "missed", "trigger": "schedule",
@@ -432,10 +448,12 @@ class Scheduler:
                     elif spec.kind == "at" and trigger != "manual":
                         changes.update(enabled=False, nextRun=None)  # a one-time job is finished
                     self.book.update(job_id, **changes)
+                for item in result.handovers[:MAX_ALERTS]:  # work done for the person, or a question for them: on their list
+                    self._hand_over(job, item)
                 for alert in result.alerts[:MAX_ALERTS]:  # the model saw what it was told to watch for
                     self._tell(job, "alert", alert.get("title"), alert.get("message"), urgent=bool(alert.get("urgent")))
                 mode = job.get("report", "always")
-                noticed = bool(result.alerts)
+                noticed = bool(result.alerts or result.handovers)
                 if job.get("task"):
                     pass  # the task's own "ready for review" update was sent above
                 elif ok and mode == "always":

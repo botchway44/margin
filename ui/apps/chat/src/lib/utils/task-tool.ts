@@ -109,7 +109,7 @@ export function buildTaskToolDefinitions(): OpenAIToolDefinition[] {
 			'File something that needs doing as a task on the person\'s Home page. Do this yourself whenever a chat (or something you read, like an email or a message) holds work: something to do now, to do later, or to remember. Starts as "to do". To have it done later on its own, schedule it with schedule_create and its task id.',
 			{
 				details: { description: 'What exactly is wanted, so it can be picked up later with no chat around it', type: JsonSchemaType.STRING },
-				source: { description: 'Where it came from, in a few words, if not this chat (e.g. "email from a recruiter at Acme", "Slack message from Ama")', type: JsonSchemaType.STRING },
+				source: { description: 'Where it came from, in a few words, if not this chat (e.g. "a page I was watching", "a scheduled job")', type: JsonSchemaType.STRING },
 				title: { description: 'What is to be done, in a few words', type: JsonSchemaType.STRING }
 			},
 			['title']
