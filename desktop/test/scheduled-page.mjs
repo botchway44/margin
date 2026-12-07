@@ -105,7 +105,7 @@ try {
 	await page.getByTestId('side-panel-toggle').click();
 	await page.getByTestId('runs-tab').waitFor({ timeout: 10000 });
 	await page.locator('[data-connector]').first().waitFor({ timeout: 10000 }).catch(() => {});
-	check('3b: the Runs tab lists both runs, the open one marked, and shows Gmail as used', (await page.getByTestId('runs-tab-run').count()) === 2 && (await page.locator('[data-testid=runs-tab-run][data-current=true]').count()) === 1 && (await page.getByTestId('runs-tab-connectors').innerText()).includes('Gmail'));
+	check('3b: the Runs tab lists both runs, the open one marked, and shows Google as used', (await page.getByTestId('runs-tab-run').count()) === 2 && (await page.locator('[data-testid=runs-tab-run][data-current=true]').count()) === 1 && (await page.getByTestId('runs-tab-connectors').innerText()).includes('Google'));
 	check('3c: the chat is not in Recents', (await page.getByTestId('runs-tab').count()) === 1 && !(await page.locator('aside').first().innerText()).includes('Read my unread mail'));
 	check('3d: no horizontal overflow on the run chat at 1440', await noOverflow());
 	await size(390, 800);
