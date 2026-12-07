@@ -1,6 +1,8 @@
 # Developing Margin
 
-How to run Margin from source, the tests with their exact commands, and the known limits. Back to the [README](../README.md).
+How to run Margin from source, the tests with their exact commands, and the known limits.
+
+Back to the [README](../README.md) or the [docs index](README.md).
 
 ## Run it
 
@@ -10,14 +12,21 @@ How to run Margin from source, the tests with their exact commands, and the know
     TOOLS=none ./run.sh                              # no tools
     TOOLS_RUNTIME=docker:ubuntu ./run.sh             # run the tools in a container, not on this Mac
 
-Then open http://127.0.0.1:8123. Chats live in `~/.llama-ui-lab/chats.db`, so they survive browser changes and restarts.
-By default the model can write files and run shell commands on this machine (`write_file`, `edit_file`, `exec_shell_command`, `background_task`). The chat UI asks before running a tool until you choose "always allow" for it. That allow-list is saved per browser, like the other settings (localStorage), so it is empty in a new browser or after clearing site data.
+Then open http://127.0.0.1:8123.
+
+Your chats are saved in `~/.llama-ui-lab/chats.db`. They survive browser changes and restarts.
+
+## Tools and approval
+
+- By default the model can write files and run shell commands on this machine (`write_file`, `edit_file`, `exec_shell_command`, `background_task`).
+- The chat UI asks you before it runs a tool, until you choose "always allow" for that tool.
+- The allow-list is saved per browser, like the other settings (localStorage). So it is empty in a new browser, or after you clear site data.
 
 ## Import chats exported from the UI
 
     cd store && uv run chatstore import ~/Downloads/<export>.zip
 
-Conversations that already exist are skipped, never overwritten. (Dropping the zip on the UI's import box also works.)
+Chats that already exist are skipped. They are never overwritten. (You can also drop the zip on the UI's import box.)
 
 ## Tests
 
@@ -32,7 +41,10 @@ Conversations that already exist are skipped, never overwritten. (Dropping the z
 
 ## Known limits
 
-- The store's `transaction()` is not atomic across calls (one person, one UI). See `remote-db.ts`.
-- Pre-existing: `npm run check` reports errors in `ui/lib/demo` (missing Playwright types). Nothing in our changes.
+- The store's `transaction()` is not atomic across calls. This is fine for one person with one UI. See `remote-db.ts`.
+- This was already there before our changes: `npm run check` reports errors in `ui/lib/demo` (missing Playwright types). They are not from our changes.
 
-Repo layout: see [Architecture](ARCHITECTURE.md). Releases: [RELEASE.md](RELEASE.md).
+## See also
+
+- Repo layout: [Architecture](ARCHITECTURE.md).
+- Releases: [RELEASE.md](RELEASE.md).
