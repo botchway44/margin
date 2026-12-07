@@ -263,6 +263,8 @@ async function createWindow() {
 		height: 860,
 		title: windowTitle(workspace),
 		backgroundColor: '#111111',
+		// the page draws the title bar (Back, Forward) beside the traffic lights; the strip around them drags the window
+		...(process.platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 16 } } : {}),
 		webPreferences: {
 			preload: path.join(__dirname, 'preload.js'),
 			contextIsolation: true,

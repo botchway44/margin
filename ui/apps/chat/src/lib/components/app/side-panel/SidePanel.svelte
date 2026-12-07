@@ -60,7 +60,7 @@
 </script>
 
 {#if sidePanel.isOpen}
-	<aside style:width="{sidePanel.clamp(sidePanel.width)}px" class="sticky top-0 flex h-dvh shrink-0 border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
+	<aside style:width="{sidePanel.clamp(sidePanel.width)}px" class="sticky top-(--titlebar-h) flex h-(--app-h) shrink-0 border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
 		<PanelResizeHandle bind:this={handle} label="Resize the side panel" max={sidePanel.maxWidth()} min={SIDE_PANEL_MIN} onresize={(w) => sidePanel.resize(w)} onsave={() => sidePanel.saveWidth()} testid="side-panel-handle" width={sidePanel.width} />
 
 		<div class="flex min-w-0 flex-1 flex-col">

@@ -6,6 +6,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { toast } from 'svelte-sonner';
 
 	let chatId = $derived(page.params.id);
 	let currentChatId: string | undefined = undefined;
@@ -100,7 +101,10 @@
 				const success = await conversationsStore.loadConversation(chatId);
 
 				if (!success) {
-					await goto(resolve(ROUTES.START));
+					// replace the dead entry, or Back from the new chat lands on it and bounces forward again (a trap);
+					// and say why the person is somewhere else
+					toast.info('That chat is no longer here. Here is a new one.');
+					await goto(resolve(ROUTES.START), { replace: true });
 
 					return;
 				}

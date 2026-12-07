@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 // The chat page can ask which folder is open or ask for the folder dialog. Nothing else.
 contextBridge.exposeInMainWorld('desktop', {
 	isDesktop: true,
+	// the window has no native title bar here (main.js): the page draws its own, with Back and Forward beside the traffic lights
+	titlebar: process.platform === 'darwin',
 	openFolder: () => ipcRenderer.invoke('desktop:open-folder'),
 	pickFolder: () => ipcRenderer.invoke('desktop:pick-folder'),
 	workspace: () => ipcRenderer.invoke('desktop:workspace'),

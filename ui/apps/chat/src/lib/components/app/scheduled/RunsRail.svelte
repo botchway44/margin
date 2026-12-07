@@ -80,7 +80,7 @@
 			<SidebarSimpleIcon size={18} />
 		</button>
 	{:else}
-		<aside style:width="{runsRail.clamp(runsRail.width)}px" class="fixed inset-y-0 right-0 z-40 flex max-w-full flex-col border-l border-border bg-background lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:shrink-0 {dragging ? 'select-none' : ''}" data-testid="runs-rail">
+		<aside style:width="{runsRail.clamp(runsRail.width)}px" class="fixed top-(--titlebar-h) bottom-0 right-0 z-40 flex max-w-full flex-col border-l border-border bg-background lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:shrink-0 {dragging ? 'select-none' : ''}" data-testid="runs-rail">
 			<PanelResizeHandle bind:this={handle} label="Resize the Runs panel" max={runsRail.maxWidth()} min={RUNS_RAIL_MIN} onresize={(w) => runsRail.resize(w)} onsave={() => runsRail.saveWidth()} testid="runs-rail-handle" width={runsRail.width} />
 
 			<div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" data-testid="runs-rail-body">

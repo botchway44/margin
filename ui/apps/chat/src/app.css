@@ -27,6 +27,10 @@
 	--corner-control-top: calc(1rem + var(--safe-area-top));
 	/* where a phone page's title starts: a row below the corner controls */
 	--page-top: calc(var(--corner-control-top) + 3.75rem);
+	/* the desktop app draws its own title bar (TitleBar.svelte): 0 everywhere else; --app-h is what the shell below it
+	   measures against instead of the whole window */
+	--titlebar-h: 0px;
+	--app-h: 100dvh;
 	/* expanded desktop sidebar width, overridden once the user drags its edge */
 	--sidebar-width: 18rem;
 	/* phone sidebar width, which the page slides aside to reveal */
@@ -67,7 +71,7 @@
 	--chat-form-single-row-radius: var(--sheet-group-radius);
 	/* the card's translucent fill over the page, made opaque: the phone sheet, and the page and Safari's bars around it */
 	--chat-form-sheet-fill: color-mix(in oklab, var(--surface-muted) 60%, var(--surface-page));
-	--max-message-height: max(24rem, min(80dvh, calc(100dvh - var(--chat-form-area-height) - 12rem)));
+	--max-message-height: max(24rem, min(80dvh, calc(var(--app-h) - var(--chat-form-area-height) - 12rem)));
 }
 
 /* iOS 26 gives an installed app with viewport-fit=cover and a translucent status bar a
@@ -413,5 +417,30 @@
 @media (hover: hover) and (prefers-reduced-motion: reduce) {
 	.message-meta {
 		transition: none;
+	}
+}
+
+/* the desktop app (macOS) has no native title bar: the page keeps clear of the strip TitleBar.svelte draws.
+   A phone-width window has the strip over the page, so its corner controls step below it; a wide one pushes the
+   whole shell down and the shell measures --app-h */
+html[data-titlebar] {
+	--titlebar-h: 44px;
+	--app-h: calc(100dvh - var(--titlebar-h));
+	--corner-control-top: calc(1rem + var(--safe-area-top) + var(--titlebar-h));
+}
+
+@media (min-width: 768px) {
+	html[data-titlebar] {
+		--corner-control-top: calc(1rem + var(--safe-area-top));
+	}
+
+	html[data-titlebar] body {
+		padding-top: var(--titlebar-h);
+	}
+}
+
+@media (max-width: 767px) {
+	html[data-titlebar] {
+		--app-h: 100dvh;
 	}
 }
