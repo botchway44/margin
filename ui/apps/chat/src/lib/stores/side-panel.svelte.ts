@@ -21,15 +21,22 @@ function storedTab(): SidePanelTab {
 }
 
 class SidePanelStore {
+	/** How many dialogs are open over the window: the live browser page (a native view) steps aside while any is. */
+	covered = $state(0);
 	/** the file shown in the Files tab (a path in the sandbox's /work), or null for the list */
 	file = $state<string | null>(null);
 	isOpen = $state(appStorage.getItem(OPEN_KEY) === '1');
 	tab = $state<SidePanelTab>(storedTab());
+
 	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
 
 	close() {
 		this.isOpen = false;
 		appStorage.setItem(OPEN_KEY, '0');
+	}
+
+	cover() {
+		this.covered += 1;
 	}
 
 	/** Set while dragging (not saved until the drag ends). */
@@ -56,6 +63,10 @@ class SidePanelStore {
 	toggle() {
 		if (this.isOpen) this.close();
 		else this.show(this.tab, this.file);
+	}
+
+	uncover() {
+		this.covered = Math.max(0, this.covered - 1);
 	}
 }
 

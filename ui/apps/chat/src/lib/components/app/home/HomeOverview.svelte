@@ -7,6 +7,7 @@
 	import ArtifactShelf from './ArtifactShelf.svelte';
 	import HomeRow from './HomeRow.svelte';
 	import LiveLine from './LiveLine.svelte';
+	import ModelConfigDialog from './ModelConfigDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import DialogSettingsChat from '#lib/components/app/dialogs/DialogSettingsChat.svelte';
 	import { appStorage } from '#lib/services/app-storage.ts';
@@ -152,38 +153,22 @@
 	}
 
 	let serverConfig = $state<ServerConfig | null>(null);
-	let draft = $state<Record<string, string> | null>(null);
-
-	const CONFIG_FIELDS: { key: string; label: string; help: string; show?: (v: string) => string }[] = [
-		{ help: 'How much of the chat the model sees at once. More uses more memory.', key: 'CONTEXT', label: 'Context window', show: (v) => `${Number(v) / 1024}K tokens` },
-		{ help: 'How the model\'s memory of the chat is stored. f16 is exact and biggest; q4_0 is smallest.', key: 'CACHE_TYPE', label: 'KV cache type' },
-		{ help: '99 puts every layer on the GPU (fastest).', key: 'GPU_LAYERS', label: 'GPU layers' },
-		{ help: 'Answers at once. Each one gets the context divided by this.', key: 'PARALLEL', label: 'Parallel slots' },
-		{ help: 'Faster attention; turn off only to rule it out.', key: 'FLASH_ATTN', label: 'Flash attention' },
-		{ help: 'A small helper that guesses ahead to write faster.', key: 'DRAFTER', label: 'Speed-up drafter' },
-		{ help: 'A small model writes summaries (1) or the chat model does (0).', key: 'SUMMARIZER', label: 'Summary model', show: (v) => (v === '1' ? 'on' : 'off') },
-		{ help: 'Seconds the summary model stays loaded after use.', key: 'SUMMARY_IDLE', label: 'Summary model idle (s)' }
-	];
+	let configOpen = $state(false);
 
 	async function openConfigure() {
-		if (open === 'configure') return void (open = null);
-
 		serverConfig = await getServerConfig();
-		draft = serverConfig ? { ...serverConfig.config } : null;
-		open = serverConfig ? 'configure' : null;
 
-		if (!serverConfig) note = 'Could not read the settings: quit and reopen the desktop app.';
+		if (serverConfig) configOpen = true;
+		else note = 'Could not read the settings: quit and reopen the desktop app.';
 	}
 
-	async function saveConfig(restart: boolean) {
-		if (!draft) return;
-
-		const error = await setServerConfig($state.snapshot(draft));
+	async function saveConfig(values: Record<string, string>, restart: boolean) {
+		const error = await setServerConfig(values);
 
 		if (error) return void (note = error);
 
 		serverConfig = await getServerConfig();
-		open = null;
+		configOpen = false;
 		note = restart ? 'Saved. Restarting the model...' : 'Saved. It applies the next time the model starts.';
 
 		if (restart) await control('model', 'restart', 'Restart the chat model');
@@ -545,44 +530,13 @@
 			{/snippet}
 
 			<div class={grid}>
-				<HomeRow icon={CpuIcon} open={open === 'configure'} status={!systems ? { text: 'Checking...' } : systems.model.running ? { text: modelActivity.busy ? 'Answering' : 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle={serverConfig ? `Qwen · ${Number(serverConfig.config.CONTEXT) / 1024}K context · KV ${serverConfig.config.CACHE_TYPE} · :8123` : 'Qwen on llama-server :8123. It also serves this page.'} testid="model-row" title="Chat model">
+				<HomeRow icon={CpuIcon} status={!systems ? { text: 'Checking...' } : systems.model.running ? { text: modelActivity.busy ? 'Answering' : 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle={serverConfig ? `Qwen · ${Number(serverConfig.config.CONTEXT) / 1024}K context · KV ${serverConfig.config.CACHE_TYPE} · :8123` : 'Qwen on llama-server :8123. It also serves this page.'} testid="model-row" title="Chat model">
 					{#snippet actions()}
 						{@render partButtons('model', systems?.model.actions ?? [])}
 
 						{#if systems?.desktop}<Button onclick={() => openConfigure()} size="sm" variant="ghost">Configure</Button>{/if}
 					{/snippet}
 
-					{#snippet detail()}
-						{#if draft}
-							<div class="space-y-3" data-testid="model-config">
-								<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-									{#each CONFIG_FIELDS as field (field.key)}
-										<label class="flex flex-col gap-1 text-caption text-muted-foreground">
-											<span>{field.label}</span>
-
-											{#if serverConfig?.choices[field.key]}
-												<select bind:value={draft[field.key]} class="rounded-lg border bg-background px-2 py-1.5 text-body-sm text-foreground" name={field.key}>
-													{#each serverConfig.choices[field.key] ?? [] as choice (choice)}<option value={choice}>{field.show ? field.show(choice) : choice}</option>{/each}
-												</select>
-											{:else}
-												<input bind:value={draft[field.key]} class="rounded-lg border bg-background px-2 py-1.5 text-body-sm text-foreground" inputmode="numeric" name={field.key} />
-											{/if}
-
-											<span class="text-caption-sm">{field.help}</span>
-										</label>
-									{/each}
-								</div>
-
-								<div class="flex flex-wrap gap-2">
-									<Button disabled={working !== null} onclick={() => saveConfig(true)} size="sm">Save and restart the model</Button>
-
-									<Button disabled={working !== null} onclick={() => saveConfig(false)} size="sm" variant="secondary">Save (applies at the next start)</Button>
-
-									<Button onclick={() => (open = null)} size="sm" variant="ghost">Cancel</Button>
-								</div>
-							</div>
-						{/if}
-					{/snippet}
 				</HomeRow>
 
 				<HomeRow icon={DatabaseIcon} status={!systems ? { text: 'Checking...' } : systems.store.running ? { text: 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle="Chats, settings, tasks and jobs (:8124)" title="Chat store">
@@ -606,5 +560,7 @@
 		</section>
 	{/if}
 </div>
+
+<ModelConfigDialog bind:open={configOpen} config={serverConfig} onsave={saveConfig} />
 
 <DialogSettingsChat bind:open={settingsOpen} initialSection={settingsSection} onOpenChange={() => { void refresh(); void updatesStore.refresh(); }} />

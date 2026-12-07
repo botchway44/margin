@@ -142,10 +142,10 @@ try {
 	// 7. Configure: the model's settings are saved to the (test's) server.env, with only allowed values
 	await page.getByTestId('model-row').getByRole('button', { name: 'Configure' }).click();
 	await page.waitForTimeout(1000);
-	check('7a: Configure shows the settings', (await page.getByTestId('model-config').count()) === 1);
+	check('7a: Configure opens the settings in a dialog', (await page.getByTestId('model-config').count()) === 1);
 	await page.getByTestId('model-config').locator('select[name=CONTEXT]').selectOption('32768');
 	await page.getByTestId('model-config').locator('select[name=CACHE_TYPE]').selectOption('q4_0');
-	await page.getByRole('button', { name: 'Save (applies at the next start)' }).click();
+	await page.getByTestId('model-config').getByRole('button', { name: 'Save', exact: true }).click();
 	await page.waitForTimeout(1500);
 	const env = fs.readFileSync(process.env.SERVER_ENV, 'utf8');
 	check('7b: they are saved to the settings file run.sh reads', /CONTEXT=32768/.test(env) && /CACHE_TYPE=q4_0/.test(env));

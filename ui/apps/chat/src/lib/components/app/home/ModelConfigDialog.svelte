@@ -1,0 +1,120 @@
+<script lang="ts">
+	/**
+	 * The chat model's settings, in a dialog: what the model can hold, how fast it runs, and the summary helper.
+	 * They are saved by the desktop app (~/.llama-ui-lab/server.env) and apply when the model starts.
+	 */
+	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
+	import type { ServerConfig } from '#lib/services/systems.service.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { untrack } from 'svelte';
+
+	interface Props {
+		open: boolean;
+		config: ServerConfig | null;
+		onsave: (values: Record<string, string>, restart: boolean) => void;
+	}
+
+	let { config, onsave, open = $bindable(false) }: Props = $props();
+	let draft = $state<Record<string, string>>({});
+
+	$effect(() => {
+		if (open && config) {
+			const values = config.config;
+
+			untrack(() => (draft = { ...values }));
+		}
+	});
+
+	// the live browser page sits over the window: it steps aside while this is open. Untracked: the counter is
+	// changed here, never read, or this would re-run itself forever
+	$effect(() => {
+		if (!open) return;
+
+		untrack(() => sidePanel.cover());
+
+		return () => untrack(() => sidePanel.uncover());
+	});
+
+	type Field = { key: string; label: string; hint: string; show?: (v: string) => string };
+
+	const SECTIONS: { title: string; fields: Field[] }[] = [
+		{
+			fields: [
+				{ hint: 'How much of the chat it sees at once', key: 'CONTEXT', label: 'Context window', show: (v) => `${Number(v) / 1024}K` },
+				{ hint: 'f16 exact, q4_0 smallest', key: 'CACHE_TYPE', label: 'KV cache' }
+			],
+			title: 'Memory'
+		},
+		{
+			fields: [
+				{ hint: '99 = all of them', key: 'GPU_LAYERS', label: 'GPU layers' },
+				{ hint: 'Answers at once', key: 'PARALLEL', label: 'Parallel slots' },
+				{ hint: '', key: 'FLASH_ATTN', label: 'Flash attention' },
+				{ hint: 'Guesses ahead to write faster', key: 'DRAFTER', label: 'Speed-up drafter' }
+			],
+			title: 'Speed'
+		},
+		{
+			fields: [
+				{ hint: 'A small model writes summaries', key: 'SUMMARIZER', label: 'Summary model', show: (v) => (v === '1' ? 'on' : 'off') },
+				{ hint: 'Seconds it stays loaded', key: 'SUMMARY_IDLE', label: 'Unload after' }
+			],
+			title: 'Summaries'
+		}
+	];
+
+	const changed = $derived(config ? Object.keys(draft).some((k) => draft[k] !== config.config[k]) : false);
+	/** a few short choices (on/off, 1-4, the cache types) read better as buttons than as a dropdown */
+	const isPair = (key: string) => (config?.choices[key]?.length ?? 0) <= 4;
+</script>
+
+<Dialog.Root bind:open>
+	<Dialog.Content class="gap-0 p-0 sm:max-w-lg" data-testid="model-config">
+		<Dialog.Header class="border-b border-border/40 p-5">
+			<Dialog.Title class="text-title">Chat model</Dialog.Title>
+
+			<Dialog.Description class="text-body-sm text-muted-foreground">Applies when the model starts.</Dialog.Description>
+		</Dialog.Header>
+
+		<div class="max-h-[60vh] space-y-6 overflow-y-auto p-5">
+			{#each SECTIONS as section (section.title)}
+				<section class="space-y-3">
+					<h3 class="text-caption font-medium tracking-wide text-muted-foreground uppercase">{section.title}</h3>
+
+					{#each section.fields as field (field.key)}
+						<div class="flex items-center justify-between gap-4">
+							<div class="min-w-0">
+								<div class="text-body-sm">{field.label}</div>
+
+								{#if field.hint}<div class="text-caption text-muted-foreground">{field.hint}</div>{/if}
+							</div>
+
+							{#if config?.choices[field.key] && isPair(field.key)}
+								<div class="flex shrink-0 rounded-lg bg-muted p-0.5">
+									{#each config.choices[field.key] ?? [] as choice (choice)}
+										<button aria-pressed={draft[field.key] === choice} class="rounded-md px-3 py-1 text-body-sm {draft[field.key] === choice ? 'bg-background text-foreground' : 'text-muted-foreground'}" name={field.key} onclick={() => (draft[field.key] = choice)} type="button">{field.show ? field.show(choice) : choice}</button>
+									{/each}
+								</div>
+							{:else if config?.choices[field.key]}
+								<select bind:value={draft[field.key]} class="min-w-24 shrink-0 rounded-lg border bg-background py-1.5 pr-8 pl-3 text-body-sm" name={field.key}>
+									{#each config.choices[field.key] ?? [] as choice (choice)}<option value={choice}>{field.show ? field.show(choice) : choice}</option>{/each}
+								</select>
+							{:else}
+								<input bind:value={draft[field.key]} class="w-20 shrink-0 rounded-lg border bg-background px-2.5 py-1.5 text-right text-body-sm" inputmode="numeric" name={field.key} />
+							{/if}
+						</div>
+					{/each}
+				</section>
+			{/each}
+		</div>
+
+		<Dialog.Footer class="gap-2 border-t border-border/40 p-4">
+			<Button onclick={() => (open = false)} variant="ghost">Cancel</Button>
+
+			<Button disabled={!changed} onclick={() => onsave($state.snapshot(draft), false)} variant="secondary">Save</Button>
+
+			<Button disabled={!changed} onclick={() => onsave($state.snapshot(draft), true)}>Save and restart</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>

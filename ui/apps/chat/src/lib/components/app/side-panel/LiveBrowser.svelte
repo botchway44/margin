@@ -69,7 +69,7 @@
 
 	/** Put the live page exactly over the area below the toolbar. */
 	function place() {
-		if (!area) return;
+		if (!area || sidePanel.covered > 0) return;
 
 		const r = area.getBoundingClientRect();
 
@@ -115,10 +115,12 @@
 		window.addEventListener('resize', place);
 	});
 
-	// the panel's width changes by dragging: follow it
+	// the panel's width changes by dragging: follow it; a dialog over the window: step aside until it closes
 	$effect(() => {
 		void sidePanel.width;
-		place();
+
+		if (sidePanel.covered > 0) void call('undock');
+		else place();
 	});
 
 	onDestroy(() => {
