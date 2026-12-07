@@ -7,6 +7,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
+// This test starts the REAL helper app, and macOS then asks the person for permission to control the Mac. So it only runs
+// when asked for: MARGIN_COMPUTER_TEST=1 node test/computer-helper.mjs
+if (process.env.MARGIN_COMPUTER_TEST !== '1') {
+	console.log('skipped: it starts the real helper (macOS would show a permission prompt). Run with MARGIN_COMPUTER_TEST=1.');
+	process.exit(0);
+}
+
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'computer-test-'));
 process.env.LLAMA_COMPUTER_DIR = home;
 const require = createRequire(import.meta.url);
