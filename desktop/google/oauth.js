@@ -116,12 +116,12 @@ function startLoopback({ state, timeoutMs = TIMEOUT_MS }) {
 			resolveStart({
 				redirectUri: `http://127.0.0.1:${server.address().port}/`,
 				done,
-				close: () => {
+				close: (reason = 'cancelled') => {
 					settled = true;
 					clearTimeout(timer);
 					server.close();
 					server.closeAllConnections?.();
-					fail(new Error('cancelled'));
+					fail(new Error(reason));
 				}
 			});
 		});
@@ -130,9 +130,10 @@ function startLoopback({ state, timeoutMs = TIMEOUT_MS }) {
 
 /**
  * The whole sign-in. `clientId` comes from the store, `openUrl` opens the person's own browser, `exchange(code, verifier, redirectUri)`
- * asks the store to finish it (and returns { email, scopes }). Nothing secret is returned or logged.
+ * asks the store to finish it (and returns { email, scopes }).
+ * `onPending({ url, cancel })` is called once the consent address exists; `cancel()` closes the loopback and rejects with 'Sign-in cancelled.'. Nothing secret is returned or logged.
  */
-async function connectGoogle({ clientId, scopes, loginHint, openUrl, exchange, authUrl, timeoutMs }) {
+async function connectGoogle({ clientId, scopes, loginHint, openUrl, exchange, authUrl, timeoutMs, onPending }) {
 	if (!clientId) throw new Error('Upload your Google client file first (Settings > Connectors).');
 	const verifier = makeVerifier();
 	const state = makeState();
@@ -141,6 +142,8 @@ async function connectGoogle({ clientId, scopes, loginHint, openUrl, exchange, a
 	try {
 		const url = buildAuthUrl({ clientId, redirectUri: loopback.redirectUri, scopes, state, challenge: challengeOf(verifier), loginHint, authUrl });
 
+		// the caller learns the address (and a way to cancel) before the browser opens, so the page can offer both
+		onPending?.({ url, cancel: () => loopback.close('Sign-in cancelled.') });
 		await openUrl(url);
 		const code = await loopback.done;
 

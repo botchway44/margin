@@ -175,3 +175,49 @@ test('a downloaded client file or token is ignored by git', () => {
 	}
 	assert.ok(crypto);
 });
+
+test('cancel closes the loopback, rejects the waiting connect and frees connecting; pending shows the address only while waiting', async () => {
+	const fetchImpl = async (url) => Response.json(String(url).endsWith('/api/google/client') ? { configured: true, projectId: 'p', clientIdTail: 'x', clientId: CLIENT } : {});
+	const opened = [];
+	const controller = createGoogleController({ storeUrl: 'http://store.test', token: () => 't', fetchImpl, openUrl: async (url) => void opened.push(url) });
+
+	assert.deepEqual(await controller.run('pending'), { ok: true, url: null });
+	const waiting = controller.run('connect', { scopes: ['gmail'] });
+
+	for (let i = 0; i < 50 && !opened.length; i++) await new Promise((r) => setTimeout(r, 20));
+	const { url } = await controller.run('pending');
+
+	assert.equal(url, opened[0]);
+	assert.match(url, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
+	assert.equal((await controller.run('status')).connecting, true);
+	assert.match((await controller.run('connect', { scopes: ['gmail'] })).error, /already open/);
+	const redirect = new URL(url).searchParams.get('redirect_uri');
+
+	assert.deepEqual(await controller.run('cancel'), { ok: true });
+	assert.deepEqual(await waiting, { ok: false, error: 'Sign-in cancelled.' });
+	assert.deepEqual(await controller.run('pending'), { ok: true, url: null });
+	assert.equal((await controller.run('status')).connecting, false);
+	await assert.rejects(fetch(redirect), /fetch failed/); // the loopback is closed
+	assert.deepEqual(await controller.run('cancel'), { ok: true }); // nothing waiting: harmless
+});
+
+test('open opens only the pending address', async () => {
+	const fetchImpl = async (url) => Response.json(String(url).endsWith('/api/google/client') ? { configured: true, projectId: 'p', clientIdTail: 'x', clientId: CLIENT } : {});
+	const opened = [];
+	const controller = createGoogleController({ storeUrl: 'http://store.test', token: () => 't', fetchImpl, openUrl: async (url) => void opened.push(url) });
+
+	assert.equal((await controller.run('open', { url: 'https://accounts.google.com/x' })).ok, false); // nothing pending
+	const waiting = controller.run('connect', { scopes: ['gmail'] });
+
+	for (let i = 0; i < 50 && !opened.length; i++) await new Promise((r) => setTimeout(r, 20));
+	const { url } = await controller.run('pending');
+
+	assert.equal((await controller.run('open', { url: 'https://evil.example/' })).ok, false);
+	assert.equal((await controller.run('open', {})).ok, false);
+	assert.equal(opened.length, 1);
+	assert.deepEqual(await controller.run('open', { url }), { ok: true });
+	assert.deepEqual(opened, [url, url]);
+	await controller.run('cancel');
+	await waiting;
+	assert.equal((await controller.run('open', { url })).ok, false); // after the sign-in ended
+});

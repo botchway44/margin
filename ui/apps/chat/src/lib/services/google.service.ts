@@ -62,3 +62,26 @@ export async function connectGoogle(permissions: GooglePermission[], loginHint?:
 
 	return (await bridge.run('connect', { loginHint, scopes: permissions })) as { ok: boolean; error?: string; account?: { email: string; scopes: string[] } };
 }
+
+// ---- the sign-in that is waiting for the browser (desktop/google/controller.js: pending, open, cancel) ----
+const bridgeAsk = async (action: string, args?: Record<string, unknown>): Promise<Record<string, unknown>> => {
+	const bridge = typeof window === 'undefined' ? undefined : window.desktop?.google;
+
+	return bridge ? bridge.run(action, args) : { error: 'Open Margin (the desktop app) to connect.', ok: false };
+};
+
+/** The Google address the waiting sign-in sent the browser to; null when none is waiting. */
+export async function pendingGoogleSignIn(): Promise<string | null> {
+	const reply = await bridgeAsk('pending');
+
+	return typeof reply.url === 'string' ? reply.url : null;
+}
+
+/** Opens the sign-in page again (the desktop app opens only the address that is pending). */
+export async function openGoogleSignIn(url: string): Promise<boolean> {
+	return (await bridgeAsk('open', { url })).ok === true;
+}
+
+export async function cancelGoogleSignIn(): Promise<void> {
+	await bridgeAsk('cancel');
+}

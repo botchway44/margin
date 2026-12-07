@@ -1,12 +1,13 @@
 'use strict';
 // The desktop side of "Connect Google" (the page reaches it through window.desktop.google, see preload.js and main.js).
-// Actions: connect { scopes: ['gmail', 'calendar'], loginHint? } and status. It only asks the store (which keeps the Google client
+// Actions: connect { scopes: ['gmail', 'calendar'], loginHint? }, status, pending (the waiting sign-in's address), open { url } (only that address) and cancel. It only asks the store (which keeps the Google client
 // and every token); the pairing token it sends is the signed-in bridge's (schedule/bridge.js), so the store knows the request
 // comes from this app and not from a web page.
 const { connectGoogle } = require('./oauth.js');
 
 function createGoogleController({ storeUrl, token, openUrl, fetchImpl = fetch, authUrl, timeoutMs, onLog = () => {} }) {
 	let connecting = false;
+	let pending = null; // { url, cancel } while a sign-in waits for the browser
 
 	const ask = async (method, route, body) => {
 		const response = await fetchImpl(`${storeUrl}${route}`, {
@@ -55,6 +56,7 @@ function createGoogleController({ storeUrl, token, openUrl, fetchImpl = fetch, a
 				openUrl,
 				authUrl,
 				timeoutMs,
+				onPending: (entry) => (pending = entry),
 				exchange: async (code, verifier, redirectUri) => (await askPaired('POST', '/api/google/exchange', { code, verifier, redirect_uri: redirectUri })).account
 			});
 
@@ -65,10 +67,30 @@ function createGoogleController({ storeUrl, token, openUrl, fetchImpl = fetch, a
 			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300) };
 		} finally {
 			connecting = false;
+			pending = null;
 		}
 	}
 
+	const pendingInfo = () => ({ ok: true, url: pending ? pending.url : null });
+
+	function cancel() {
+		pending?.cancel();
+
+		return { ok: true };
+	}
+
+	/** Opens the browser page only for the address that is pending now: this bridge never opens anything else. */
+	async function open({ url } = {}) {
+		if (!pending || typeof url !== 'string' || url !== pending.url) return { ok: false, error: 'There is no sign-in waiting for that address.' };
+		await openUrl(url);
+
+		return { ok: true };
+	}
+
 	function run(action, args = {}) {
+		if (action === 'pending') return Promise.resolve(pendingInfo());
+		if (action === 'cancel') return Promise.resolve(cancel());
+		if (action === 'open') return open(args).catch((error) => ({ ok: false, error: String(error.message || error) }));
 		if (action === 'connect') return connect(args);
 		if (action === 'status') return status().catch((error) => ({ ok: false, error: String(error.message || error) }));
 
