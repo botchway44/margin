@@ -32,7 +32,7 @@ let recent = [];
 let quitting = false;
 
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
-const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`) });
+const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel') });
 let services = null; // the control panel behind Home > Systems (desktop/services/controller.js)
 let googleConnect = null; // the Connect Google flow (desktop/google/controller.js)
 let signedInBridge = null; // lets scheduled jobs marked signed-in use the agent browser, while this app is open (desktop/schedule/bridge.js)

@@ -41,9 +41,9 @@ export const SETTINGS_KEYS = {
 	EXCLUDE_REASONING_FROM_CONTEXT: 'excludeReasoningFromContext',
 	FREQUENCY_PENALTY: 'frequency_penalty',
 	FULL_HEIGHT_CODE_BLOCKS: 'fullHeightCodeBlocks',
-	GOOGLE_TOOLS: 'googleTools',
-	KEEP_MAIL_OUT_OF_NOTEBOOK: 'keepMailOutOfNotebook',
+	GOOGLE_TOOLS: 'googleAccess', // (was 'googleTools', default off: a saved 'off' from then must not carry over)
 	GROUP_MODELS_BY_FAMILY: 'groupModelsByFamily',
+	KEEP_MAIL_OUT_OF_NOTEBOOK: 'keepMailOutOfNotebook',
 	LEARNING_MEMORY: 'learningMemory',
 	LIVE_MARKDOWN_PREVIEW: 'liveMarkdownPreview',
 	MAX_IMAGE_RESOLUTION: 'maxImageMPixels',

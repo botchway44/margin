@@ -136,6 +136,7 @@ declare global {
 			computer?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			google?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			schedule?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
+			onShowBrowserPanel?: (callback: () => void) => void;
 			services?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			browser?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			pickFolder?: () => Promise<string | null>;

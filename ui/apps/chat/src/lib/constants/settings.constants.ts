@@ -14,7 +14,6 @@ import Bell from '@lucide/svelte/icons/bell';
 import Box from '@lucide/svelte/icons/box';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import Code from '@lucide/svelte/icons/code';
-import Plug from '@lucide/svelte/icons/plug';
 import Database from '@lucide/svelte/icons/database';
 import FoldVertical from '@lucide/svelte/icons/fold-vertical';
 import FolderCheck from '@lucide/svelte/icons/folder-check';
@@ -24,6 +23,7 @@ import Mic from '@lucide/svelte/icons/mic';
 import Monitor from '@lucide/svelte/icons/monitor';
 import Moon from '@lucide/svelte/icons/moon';
 import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
+import Plug from '@lucide/svelte/icons/plug';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import ShieldQuestion from '@lucide/svelte/icons/shield-question';
 import SlidersVertical from '@lucide/svelte/icons/sliders-vertical';
@@ -633,10 +633,10 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
-				defaultValue: false,
-				help: 'Let the model read the mail, calendar, Drive files, contacts and tasks of the Google accounts you connected in Settings > Connectors (only the services each account allowed). Read-only: it cannot send, change or delete anything. What it reads is written by other people, so the model is told to treat it as data. Each call still asks you first unless you choose Always allow.',
+				defaultValue: true,
+				help: 'Let the model read the mail, calendar, Drive files, contacts and tasks of the Google accounts you connected in Settings > Connectors (only the services each account allowed). Read-only: it cannot send, change or delete anything. What it reads is written by other people, so the model is told to treat it as data. It is on by itself once you connect an account; untick this to switch it off.',
 				key: SETTINGS_KEYS.GOOGLE_TOOLS,
-				label: 'Let the model read my Google account (mail, calendar, files, contacts, tasks)',
+				label: 'Let the model use my connected Google accounts',
 				type: SettingsFieldType.CHECKBOX
 			},
 			{

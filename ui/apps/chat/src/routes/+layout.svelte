@@ -45,6 +45,7 @@
 		versionStore
 	} from '#lib/stores/index.ts';
 	import { initStores } from '#lib/stores/init.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { hapticTap } from '#lib/utils/index.ts';
 	import { goto, syncLinkHistoryMode } from '#lib/utils/navigation.ts';
 	import { serverUrl } from '#lib/utils/server-config.ts';
@@ -216,6 +217,9 @@
 
 	onMount(() => {
 		updateFavicon();
+
+		// the model opened a page in the app browser: show it in the side panel (never in a separate window)
+		window.desktop?.onShowBrowserPanel?.(() => sidePanel.show('browser'));
 
 		startHuggingFace();
 

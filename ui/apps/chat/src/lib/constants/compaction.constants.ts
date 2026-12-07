@@ -4,6 +4,10 @@ import { CONVERSATION_ID_SEPARATOR } from './stream.constants';
 const SUMMARY_PLACEHOLDER = '{{SUMMARY}}';
 
 export const COMPACTION = {
+	// Compact by itself before a message is sent once the chat would use this share of the window.
+	AUTO_THRESHOLD: 0.7,
+	// Rough sizes for the cap: real counts come from the server, this only decides what to keep.
+	CHARS_PER_TOKEN: 3.5,
 	CONTEXT_TEMPLATE: `This conversation was compacted. Summary of the earlier exchange:\n\n${SUMMARY_PLACEHOLDER}`,
 	// Steps a compaction keeps as written: a user message, or an assistant
 	// message with its tool results.
@@ -12,33 +16,29 @@ export const COMPACTION = {
 	// (one answer or one attached PDF can be thousands of tokens), so a compaction
 	// keeps as many of the last steps as fit in this many tokens, up to the step count.
 	DEFAULT_PRESERVED_TOKENS: 3000,
-	// The instruction for a summary written in the middle of a run that is still going on.
-	MIDRUN_PROMPT:
-		'Summarize the first part of a task that is still in progress, so that the work can continue from your summary alone. Write plain prose addressed to the assistant that will carry on. State only what the messages show. Include: (1) what the user asked for, in their own words where possible; (2) what has been done so far, step by step, with each result; (3) every file path, command, name and number that matters, exactly as they appeared; (4) problems that came up and how they were solved, so they are not repeated; (5) what still remains to be done. If an earlier summary is included, keep every concrete fact, path and number from it. Aim for 200 to 500 words. Return ONLY the summary.',
+	DEFAULT_PROMPT:
+		'Summarize this conversation so it can continue in a fresh context. Write plain prose addressed to the assistant that will resume. Rules: state only what the messages actually say. Never write that the user understood, ran, finished or agreed to something unless they said so in their own words; if it is not clear, write "not confirmed". Do not decide the next step yourself: the next step is only what the assistant last proposed, and it has NOT been accepted unless the user said so. Include: (1) the goal, and how the user wants things explained, in their own words where possible; (2) the order of the stages, lessons or steps that were planned, saying which one the user is on NOW and which are not started; (3) what has been covered, keeping names, terms and key numbers specific; (4) where it stopped: quote the user\'s last message and the assistant\'s last question or instruction; (5) anything the user said they did not understand. If the conversation starts with an earlier summary, keep every concrete fact, name, number, rule and decision from it and add the new material: never shrink it into general statements. If notes at the top of the conversation (rules, progress) disagree with the chat, say so instead of choosing. Aim for 300 to 600 words. Return ONLY the summary, nothing else.',
 	// Told to the model after the summary: where the original text of the summarized messages is.
 	EPISODES_HINT:
 		'\n\nThe original text of the earlier messages is saved word for word in files in {dir}/ (episode-01.transcript.md, episode-02.transcript.md, ...; the matching .summary.md files hold the summaries). If you need an exact detail the summary does not have, search those files with your file tools (grep_search, read_file) before you say you do not know.',
+	// Why the model stops once its output limit cut the answer.
+	FINISH_CUT: 'length',
 	// Each compaction keeps the earlier notes word for word and adds a summary of only the new
 	// part, so details cannot fade by being summarized again. Past this many tokens of notes the
 	// whole thing is condensed again (lossy), so the notes never crowd out the chat.
 	MAX_NOTES_TOKENS: 5000,
+	// The instruction for a summary written in the middle of a run that is still going on.
+	MIDRUN_PROMPT:
+		'Summarize the first part of a task that is still in progress, so that the work can continue from your summary alone. Write plain prose addressed to the assistant that will carry on. State only what the messages show. Include: (1) what the user asked for, in their own words where possible; (2) what has been done so far, step by step, with each result; (3) every file path, command, name and number that matters, exactly as they appeared; (4) problems that came up and how they were solved, so they are not repeated; (5) what still remains to be done. If an earlier summary is included, keep every concrete fact, path and number from it. Aim for 200 to 500 words. Return ONLY the summary.',
 	NOTES_SEPARATOR: '\n\n---\n\nLater in the conversation:\n\n',
-	// Compact by itself before a message is sent once the chat would use this share of the window.
-	AUTO_THRESHOLD: 0.7,
 	// Every request is shrunk (old tool output dropped) so it stays under this share of the window,
 	// leaving room for the answer.
 	REQUEST_LIMIT: 0.85,
-	// Rough sizes for the cap: real counts come from the server, this only decides what to keep.
-	CHARS_PER_TOKEN: 3.5,
-	TOKENS_PER_IMAGE: 1000,
-	DEFAULT_PROMPT:
-		'Summarize this conversation so it can continue in a fresh context. Write plain prose addressed to the assistant that will resume. Rules: state only what the messages actually say. Never write that the user understood, ran, finished or agreed to something unless they said so in their own words; if it is not clear, write "not confirmed". Do not decide the next step yourself: the next step is only what the assistant last proposed, and it has NOT been accepted unless the user said so. Include: (1) the goal, and how the user wants things explained, in their own words where possible; (2) the order of the stages, lessons or steps that were planned, saying which one the user is on NOW and which are not started; (3) what has been covered, keeping names, terms and key numbers specific; (4) where it stopped: quote the user\'s last message and the assistant\'s last question or instruction; (5) anything the user said they did not understand. If the conversation starts with an earlier summary, keep every concrete fact, name, number, rule and decision from it and add the new material: never shrink it into general statements. If notes at the top of the conversation (rules, progress) disagree with the chat, say so instead of choosing. Aim for 300 to 600 words. Return ONLY the summary, nothing else.',
-	// Why the model stops once its output limit cut the answer.
-	FINISH_CUT: 'length',
 	// Server stream sessions are matched by exact id or by the id::* prefix,
 	// so a prefixed identity keeps the summary stream inside the visibility
 	// kick and byte-offset resume machinery while the reload probe for the
 	// bare conversation id can never reattach it as a chat turn.
 	STREAM_ID_PREFIX: `compact${CONVERSATION_ID_SEPARATOR}`,
-	SUMMARY_PLACEHOLDER
+	SUMMARY_PLACEHOLDER,
+	TOKENS_PER_IMAGE: 1000
 } as const;

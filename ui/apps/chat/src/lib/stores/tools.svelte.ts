@@ -28,6 +28,7 @@ import {
 	ToolSource
 } from '#lib/enums/index.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
+import { STORE_URL } from '#lib/services/remote-db.ts';
 import { ToolsService } from '#lib/services/tools.service.ts';
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
@@ -35,6 +36,7 @@ import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '#lib/types/index.ts';
+import { buildGoogleToolDefinitions } from '#lib/utils/google-tool.ts';
 import {
 	ApiError,
 	buildBrowserToolDefinitions,
@@ -43,7 +45,6 @@ import {
 	buildSandboxToolDefinition,
 	buildScheduleToolDefinitions,
 	buildTaskToolDefinitions} from '#lib/utils/index.ts';
-import { buildGoogleToolDefinitions } from '#lib/utils/google-tool.ts';
 import { buildNotebookToolDefinitions } from '#lib/utils/notebook-tool.ts';
 import { buildWebToolDefinitions } from '#lib/utils/web-tool.ts';
 import { browser } from '$app/env';
@@ -57,11 +58,13 @@ class ToolsStore {
 	private _disabledToolCategories = $state(new SvelteSet<ToolSource>());
 	private _disabledTools = $state(new SvelteSet<string>());
 	private _error = $state<string | null>(null);
+	private _googleAccounts = $state(0);
 	private _loading = $state(false);
 	private _serverHome = $state<string | null | undefined>(undefined);
 	private _serverHomeRequest: Promise<string | null> | null = null;
 	private _serverTools = $state<OpenAIToolDefinition[]>([]);
 	private _toolsEndpointUnreachable = $state(false);
+
 	// server tools that resolve their paths against the working directory,
 	// as declared by the server in its `/tools` listing
 	private cwdAwareTools = $state(new SvelteSet<string>());
@@ -158,7 +161,8 @@ class ToolsStore {
 		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions());
 
 		// Google mail and calendar (read-only): off until the person turns it on; the tools say so when no account is connected
-		if (settingsStore.config.googleTools === true) tools.push(...buildGoogleToolDefinitions());
+		// on by itself once an account is connected (the setting can switch it off)
+		if (settingsStore.config.googleAccess !== false && this._googleAccounts > 0) tools.push(...buildGoogleToolDefinitions());
 
 		// computer control: off until the person turns it on, and only in the desktop app (which asks before every risky step)
 		if (settingsStore.config.computerControl === true && browser && window.desktop?.computer) tools.push(...buildComputerToolDefinitions());
@@ -444,6 +448,7 @@ class ToolsStore {
 		}
 
 		this.fetchServerTools();
+		void this.refreshGoogleAccounts();
 	}
 
 	isCategoryEnabled(source: ToolSource): boolean {
@@ -468,6 +473,18 @@ class ToolsStore {
 
 	isToolEnabled(key: string): boolean {
 		return !this._disabledTools.has(key);
+	}
+
+	/** How many Google accounts are connected (their tools are offered to the model when there is at least one). */
+	async refreshGoogleAccounts(): Promise<void> {
+		try {
+			const response = await fetch(`${STORE_URL}/api/google/accounts`, { signal: AbortSignal.timeout(3000) });
+			const data: { accounts?: unknown[] } = await response.json();
+
+			this._googleAccounts = Array.isArray(data.accounts) ? data.accounts.length : 0;
+		} catch {
+			// the store is not reachable: keep what we knew
+		}
 	}
 
 	/**

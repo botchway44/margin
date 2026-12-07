@@ -132,7 +132,7 @@ async function urlAllowed(raw) {
 
 // ---- the controller ----------------------------------------------------------------------------------
 
-function createBrowserController({ parent = () => null, onLog = () => {} } = {}) {
+function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {} } = {}) {
 	let win = null;
 	let bar = null;
 	const tabs = new Map(); // id -> { id, view }
@@ -264,7 +264,9 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		for (const t of tabs.values()) if (!(dock && t.id === active)) t.view.setBounds({ x: 0, y: BAR_HEIGHT, width: w, height: Math.max(0, h - BAR_HEIGHT) });
 	}
 
-	function ensureWindow() {
+	// The browser's own window is shown only when the person asks for it (the menu). Pages the model opens go into the
+	// chat window's side panel (the page is told to open it), so a model opening Gmail never throws a window on the screen.
+	function ensureWindow(explicit = false) {
 		if (win && !win.isDestroyed()) return;
 		const main = parent();
 		const where = main && !main.isDestroyed() ? main.getBounds() : null;
@@ -297,7 +299,9 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 			bar = null;
 		});
 		layout();
-		if (!dock) win.show(); // docked: the pages show in the side panel, the window stays out of the way
+		const main = parent();
+
+		if (explicit || !main || main.isDestroyed()) win.show(); // no chat window to put the page in (or the person asked): show the browser's own window
 	}
 
 	// A job's tab is attached to no visible window, and a page with no window does not lay out or take clicks and keys.
@@ -324,6 +328,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 	function addTab({ background = false, hidden = false } = {}) {
 		if (tabs.size >= MAX_TABS) throw new Error(`${MAX_TABS} tabs are open: close some first`);
 		if (!hidden) ensureWindow(); // a job's tab needs no window: it must not pop one up
+		if (!hidden) onWantPanel(); // and the person's page belongs in the side panel: open it there
 		const id = nextId++;
 		const view = new WebContentsView({ webPreferences: { session: ses(), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !hidden } });
 		const wc = view.webContents;
@@ -685,7 +690,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		newTab: () => bar_.newTab(),
 		closeTab: () => active && closeTab(active),
 		address: () => {
-			ensureWindow();
+			ensureWindow(true);
 			bar.webContents.focus();
 			bar.webContents.executeJavaScript("document.getElementById('url').focus(); document.getElementById('url').select();").catch(() => {});
 		},
@@ -694,7 +699,7 @@ function createBrowserController({ parent = () => null, onLog = () => {} } = {})
 		reload: () => bar_.reload(),
 		toggleControl: () => bar_.setPaused(!paused),
 		show: () => {
-			ensureWindow();
+			ensureWindow(true);
 			win.show();
 		},
 		focused: () => Boolean(win && !win.isDestroyed() && win.isFocused())

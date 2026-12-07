@@ -1,19 +1,19 @@
 <script lang="ts">
-	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
-	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
 	import SettingsChatGoogleConnectDialog from './SettingsChatGoogleConnectDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
+	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
+	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import { disconnectGoogle, getGoogleClient, listGoogleAccounts, removeGoogleClient, uploadGoogleClient } from '#lib/services/google.service.ts';
+	import { toolsStore } from '#lib/stores/index.ts';
 	import {
 		accountLine,
-		matchesFilter,
-		PERMISSIONS,
 		type GoogleAccountRow,
 		type GoogleClientInfo,
-		type GooglePermission
-	} from '#lib/utils/google-tool.ts';
+		type GooglePermission,
+		matchesFilter,
+		PERMISSIONS	} from '#lib/utils/google-tool.ts';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import GoogleLogoIcon from 'phosphor-svelte/lib/GoogleLogoIcon';
 	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
@@ -67,6 +67,7 @@
 		try {
 			[client, accounts] = await Promise.all([getGoogleClient(), listGoogleAccounts()]);
 			loadError = '';
+			void toolsStore.refreshGoogleAccounts(); // the model is offered the Google tools as soon as an account exists
 		} catch (error) {
 			loadError = error instanceof Error ? error.message : String(error);
 		}
@@ -155,7 +156,7 @@
 		<div class="relative">
 			<MagnifyingGlassIcon class="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
 
-			<Input aria-label="Filter connectors" bind:value={query} class="pl-9" data-testid="connectors-filter" placeholder="Filter connectors" />
+			<Input bind:value={query} aria-label="Filter connectors" class="pl-9" data-testid="connectors-filter" placeholder="Filter connectors" />
 		</div>
 
 		{#if message}
@@ -251,8 +252,8 @@
 {/snippet}
 
 <input
-	accept=".json,application/json"
 	bind:this={fileInput}
+	accept=".json,application/json"
 	class="sr-only"
 	data-testid="google-client-file"
 	onchange={(event) => {
