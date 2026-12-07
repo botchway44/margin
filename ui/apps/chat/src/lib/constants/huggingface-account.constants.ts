@@ -1,5 +1,5 @@
 /**
- * What Llama Chat tells Hugging Face about itself when it signs in, which it does to share a
+ * What Margin tells Hugging Face about itself when it signs in, which it does to share a
  * conversation as an agent trace.
  */
 
@@ -11,12 +11,10 @@ export const HUGGING_FACE_SCOPES = ['openid', 'profile', 'contribute-repos'] as 
 /** The scope a share cannot do without: creating a dataset and committing a trace. */
 export const HUGGING_FACE_REQUIRED_SCOPE = 'contribute-repos';
 /** The name the app registers under, shown on the Hugging Face authorization page. */
-export const HUGGING_FACE_CLIENT_NAME = 'Llama Chat';
-/** The app's icon, shown for it on Hugging Face (@ggml-org/llama-brand, from npm's CDN). */
-export const HUGGING_FACE_LOGO_URL =
-	'https://cdn.jsdelivr.net/npm/@ggml-org/llama-brand@0.1.0/logo/svg/app/web/maskable-icon-512x512.svg';
+export const HUGGING_FACE_CLIENT_NAME = 'Margin';
+/* No logo is sent: the repository is private, so Margin's icon has no public address, and the Llama mark is not ours to use. */
 /** The dataset a first share suggests, under the account's name. */
-export const HUGGING_FACE_DEFAULT_DATASET_NAME = 'llama-chat-traces';
+export const HUGGING_FACE_DEFAULT_DATASET_NAME = 'margin-chat-traces';
 /** How long a finished sign-in popup waits to close itself before saying it can be closed. */
 export const HUGGING_FACE_POPUP_CLOSE_GRACE_MS = 400;
 

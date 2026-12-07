@@ -14,7 +14,7 @@
 		if (!dropImport || files.length === 0) return;
 
 		for (const file of await dropImport.importExports(files)) {
-			toast.error(`${file.name} is not a Llama Chat export`);
+			toast.error(`${file.name} is not a Margin export`);
 		}
 	}
 
