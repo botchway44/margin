@@ -465,6 +465,66 @@ def test_the_memory_keychain_is_a_dict_and_never_a_file(tmp_path, monkeypatch):
     assert keychain.get("s", "a@x.com") is None and list(tmp_path.iterdir()) == []
 
 
+# ---- finishing a sign-in (the store trades the code, so the secret and the refresh token stay here) -------------
+
+def grant(fake: FakeGoogle, verifier: str, redirect: str, email: str = "new@x.com", code: str = "code-9") -> str:
+    import hashlib
+    fake.codes[code] = {"challenge": b64(hashlib.sha256(verifier.encode()).digest()), "method": "S256", "redirect": redirect, "client_id": CLIENT,
+                        "scope": "openid email https://www.googleapis.com/auth/gmail.readonly", "email": email}
+    return code
+
+
+def test_exchange_trades_the_code_with_the_verifier_and_the_uploaded_secret_and_keeps_the_account(fake):
+    google = build(fake)
+    redirect = "http://127.0.0.1:50123/"
+    done = google.exchange(grant(fake, "v" * 43, redirect), "v" * 43, redirect)
+    assert done == {"email": "new@x.com", "scopes": ["gmail"]}  # only what was granted
+    assert google.accounts()[0]["email"] == "new@x.com"
+    exchange = [r for r in fake.requests if r["path"] == "/token"][0]
+    assert exchange["form"]["client_id"] == CLIENT and exchange["has_secret"] is True and exchange["form"]["grant_type"] == "authorization_code"
+    fake.mail["new@x.com"] = [text_message("m1", "s@x.com", "Hello", "body")]
+    assert "Hello" in google.gmail_search("new@x.com", "body")  # the refresh token it got works
+
+
+def test_exchange_refuses_a_bad_verifier_a_foreign_redirect_and_a_missing_client(fake):
+    google = build(fake)
+    redirect = "http://127.0.0.1:50123/"
+    with pytest.raises(GoogleError, match="did not accept the sign-in"):
+        google.exchange(grant(fake, "v" * 43, redirect), "w" * 43, redirect)
+    for bad in ("https://evil.example/", "http://127.0.0.1.evil.example:5/", "http://localhost:5/", "http://127.0.0.1:5/path"):
+        with pytest.raises(GoogleError, match="loopback"):
+            google.exchange("c", "v", bad)
+    with pytest.raises(GoogleError, match="upload the Google client file"):
+        GoogleAccounts(MemoryKeychain()).exchange("c", "v", redirect)
+    assert google.accounts() == []
+
+
+def test_the_exchange_route_needs_the_pairing_token(fake, tmp_path):
+    google = build(fake)
+    bridge = SignedInBrowser()
+    server = make_server(Store(str(tmp_path / "c.db")), 0, bridge=bridge, google=google)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    redirect = "http://127.0.0.1:50123/"
+    body = json.dumps({"code": grant(fake, "v" * 43, redirect), "verifier": "v" * 43, "redirect_uri": redirect}).encode()
+
+    def post(token=None):
+        headers = {"content-type": "application/json", **({"x-bridge-token": token} if token else {})}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/google/exchange", body, headers, method="POST"), timeout=10) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read().decode()
+
+    try:
+        assert post()[0] == 403 and fake.requests == []
+        bridge.hello(TOKEN)
+        status, text = post(TOKEN)
+        assert status == 200 and json.loads(text) == {"account": {"email": "new@x.com", "scopes": ["gmail"]}}
+        assert "refresh" not in text and "fake-secret" not in text
+    finally:
+        server.shutdown()
+
+
 # ---- the uploaded client file -----------------------------------------------------------------------------------
 
 def edit(**changes):

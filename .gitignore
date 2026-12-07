@@ -7,3 +7,8 @@ __pycache__
 *.db
 *.db-*
 desktop/node_modules
+
+# a Google client file (Download JSON) or an env file with secrets must never be committed
+client_secret*.json
+*.apps.googleusercontent.com.json
+server.env

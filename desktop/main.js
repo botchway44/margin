@@ -15,6 +15,7 @@ const { createBrowserController } = require('./browser/controller');
 const { createComputerController } = require('./computer/controller');
 const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
+const { createGoogleController } = require('./google/controller');
 const { createServicesController } = require('./services/controller');
 const { folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle } = require('./lib');
 
@@ -33,6 +34,7 @@ let quitting = false;
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
 const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`) });
 let services = null; // the control panel behind Home > Systems (desktop/services/controller.js)
+let googleConnect = null; // the Connect Google flow (desktop/google/controller.js)
 let signedInBridge = null; // lets scheduled jobs marked signed-in use the agent browser, while this app is open (desktop/schedule/bridge.js)
 let scheduleJobs = null; // scheduled jobs: approvals and updates (desktop/schedule/controller.js)
 let computerControl = null; // created when the app is ready (it registers a global shortcut)
@@ -328,6 +330,7 @@ ipcMain.handle('desktop:services', async (event, action, args) => {
 	return result;
 });
 ipcMain.handle('desktop:schedule', (event, action, args) => (fromChat(event) && scheduleJobs ? scheduleJobs.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
+ipcMain.handle('desktop:google', (event, action, args) => (fromChat(event) && googleConnect ? googleConnect.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('desktop:browser', (event, action, args) => (fromChat(event) ? agentBrowser.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('bar:get-state', (event) => (fromBar(event) ? agentBrowser.state() : null));
 for (const [channel, act] of [
@@ -365,6 +368,7 @@ if (!single) {
 		scheduleJobs.start();
 		signedInBridge = createSignedInBridge({ storeUrl: STORE_URL, browser: agentBrowser, onLog: (line) => log(line) });
 		signedInBridge.start();
+		googleConnect = createGoogleController({ storeUrl: STORE_URL, token: () => signedInBridge.token(), openUrl: (url) => shell.openExternal(url), onLog: (line) => log(line) });
 		services = createServicesController({
 			runSh: RUN_SH,
 			logDir: path.join(os.homedir(), '.llama-ui-lab', 'logs'),

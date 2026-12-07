@@ -14,13 +14,20 @@ const path = require('node:path');
 const KEY_FILE = 'schedule-approver.key';
 
 /** The same fingerprint the store computes (schedule.py): length-prefixed name, prompt and schedule, all 256 bits. When the job
- *  uses the signed-in browser a fourth part is added (only then, so older jobs keep their fingerprint). Shared test vectors:
+ *  uses the signed-in browser a fourth part is added, and a part for its Google accounts (the sorted, lowercased emails) (only then, so older jobs keep their fingerprint). Shared test vectors:
  *  store/tests/fingerprint-vectors.json (both sides are tested against them).
  *  Computed HERE from the text the dialog shows, so the app never signs a fingerprint the store merely claims. */
+/** The job's Google accounts in the form that is signed and shown: lowercased, de-duplicated, sorted. */
+function googleAccountsOf(job) {
+	return Array.isArray(job.googleAccounts) ? [...new Set(job.googleAccounts.filter((a) => typeof a === 'string' && a.trim()).map((a) => a.trim().toLowerCase()))].sort() : [];
+}
+
 function fingerprintOf(job) {
 	const texts = [job.name, job.prompt, job.schedule];
 
 	if (job.signedIn === true) texts.push('signedIn:1');
+	// only when the list is not empty, so older jobs keep their fingerprint (store/src/chatstore/schedule.py does the same)
+	if (googleAccountsOf(job).length > 0) texts.push(`google:${googleAccountsOf(job).join(',')}`);
 	const parts = texts.map((text) => Buffer.from(String(text), 'utf8'));
 	const prefix = (n) => Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 
@@ -116,7 +123,9 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 		if (!job) return { ok: false, error: 'no such job' };
 
 		const signedIn = job.signedIn === true;
+		const google = googleAccountsOf(job);
 		const detail = [
+			...(google.length ? [`Can read mail and calendar of: ${google.join(', ')} (read-only)`, ''] : []),
 			...(signedIn ? ['Uses your signed-in browser: it can act as you on sites you are logged in to.', ''] : []),
 			`Name: ${job.name}`,
 			`Schedule: ${job.schedule}`,
@@ -219,4 +228,4 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	return { start, dispose, run, poll, register, approve, notifications, state, setConfirm: (fn) => { confirm = fn; } };
 }
 
-module.exports = { createScheduleController, fingerprintOf };
+module.exports = { createScheduleController, fingerprintOf, googleAccountsOf };

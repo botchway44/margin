@@ -261,6 +261,38 @@ class GoogleAccounts:
             self._access.pop(address, None)
         return {"email": address, "scopes": names}
 
+    def exchange(self, code: object, verifier: object, redirect_uri: object) -> dict:
+        """Finish a sign-in the desktop app started: trade the one-time code (and the PKCE verifier) for tokens HERE, so the client
+        secret stays in the store and the refresh token never travels to the desktop app. Called only with its pairing token."""
+        if not isinstance(code, str) or not isinstance(verifier, str) or not isinstance(redirect_uri, str) or not code or not verifier:
+            raise GoogleError("a code, a verifier and a redirect address are needed")
+        if not re.fullmatch(r"http://127\.0\.0\.1:\d{2,5}/", redirect_uri):
+            raise GoogleError("the redirect address must be this computer's loopback address")
+        client = self._client()
+        if client is None:
+            raise GoogleError("upload the Google client file first (Settings > Connectors)")
+        fields = {"client_id": client["client_id"], "code": code, "code_verifier": verifier, "redirect_uri": redirect_uri, "grant_type": "authorization_code"}
+        if isinstance(client.get("client_secret"), str):
+            fields["client_secret"] = client["client_secret"]
+        status, data = self._post_form(self.endpoints.token, fields)
+        refresh, id_token, scope = data.get("refresh_token"), data.get("id_token"), data.get("scope")
+        if status != 200 or not isinstance(refresh, str):
+            detail = data.get("error") if isinstance(data.get("error"), str) else str(status)
+            raise GoogleError(f"Google did not accept the sign-in ({detail})" if status != 200 else "Google did not give a lasting sign-in: try Connect again and tick the permissions")
+        email = self._email_of(id_token)
+        return self.connect(email, refresh, scope.split() if isinstance(scope, str) else [], client["client_id"])
+
+    @staticmethod
+    def _email_of(id_token: object) -> str:
+        """The account's address from the id_token Google just handed us over TLS (no signature check needed: it did not travel through anything else)."""
+        try:
+            claims = json.loads(_b64url(str(id_token).split(".")[1]))
+        except (IndexError, ValueError):
+            raise GoogleError("Google did not say which account signed in") from None
+        if not isinstance(claims, dict) or claims.get("email_verified") is False:
+            raise GoogleError("Google did not say which account signed in")
+        return normalize_email(claims.get("email"))
+
     def disconnect(self, email: object) -> bool:
         """Revoke at Google (best effort) and forget the token. True if the account was there."""
         address = normalize_email(email)

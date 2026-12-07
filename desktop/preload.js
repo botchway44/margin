@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('desktop', {
 	computer: { run: (action, args) => ipcRenderer.invoke('desktop:computer', action, args) },
 	// scheduled jobs (desktop/schedule/controller.js): approve (a native dialog, signed here), status, poll
 	schedule: { run: (action, args) => ipcRenderer.invoke('desktop:schedule', action, args) },
+	// Google sign-in (desktop/google/controller.js): connect { scopes }, status
+	google: { run: (action, args) => ipcRenderer.invoke('desktop:google', action, args) },
 	browser: { run: (action, args) => ipcRenderer.invoke('desktop:browser', action, args) },
 	// the control panel (desktop/services/controller.js): status, and start/stop/restart of the store, model, sandbox
 	services: { run: (action, args) => ipcRenderer.invoke('desktop:services', action, args) }

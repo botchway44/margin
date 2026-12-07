@@ -1,0 +1,177 @@
+'use strict';
+// Google sign-in: PKCE (RFC 7636 vector), the consent URL, the one-shot loopback server, the approval text and fingerprint for a
+// job's Google accounts, and the controller. No browser, no Google (the end-to-end check with a fake Google is google-local-check).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { buildAuthUrl, challengeOf, connectGoogle, makeState, makeVerifier, scopeList, startLoopback } = require('../google/oauth');
+const { createGoogleController } = require('../google/controller');
+const { createScheduleController, fingerprintOf } = require('../schedule/controller');
+
+const CLIENT = 'fake-123.apps.googleusercontent.com';
+
+test('the PKCE challenge is correct (the RFC 7636 appendix B example)', () => {
+	assert.equal(challengeOf('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+});
+
+test('verifiers and states are long, url-safe and different every time', () => {
+	const a = makeVerifier();
+
+	assert.match(a, /^[A-Za-z0-9_-]{43,128}$/);
+	assert.notEqual(a, makeVerifier());
+	assert.match(makeState(), /^[A-Za-z0-9_-]{32,}$/);
+	assert.notEqual(makeState(), makeState());
+});
+
+test('the consent URL has every required parameter and only the ticked scopes', () => {
+	const url = new URL(buildAuthUrl({ clientId: CLIENT, redirectUri: 'http://127.0.0.1:5555/', scopes: ['gmail'], state: 'st', challenge: 'ch', loginHint: 'a@x.com' }));
+	const q = Object.fromEntries(url.searchParams);
+
+	assert.equal(`${url.origin}${url.pathname}`, 'https://accounts.google.com/o/oauth2/v2/auth');
+	assert.deepEqual(q, {
+		client_id: CLIENT, redirect_uri: 'http://127.0.0.1:5555/', response_type: 'code', state: 'st', code_challenge: 'ch', code_challenge_method: 'S256',
+		access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', login_hint: 'a@x.com',
+		scope: 'openid email https://www.googleapis.com/auth/gmail.readonly'
+	});
+	assert.equal(new URL(buildAuthUrl({ clientId: CLIENT, redirectUri: 'http://127.0.0.1:1/', scopes: ['calendar', 'gmail'], state: 's', challenge: 'c' })).searchParams.has('login_hint'), false);
+	assert.deepEqual(scopeList(['calendar']), ['openid', 'email', 'https://www.googleapis.com/auth/calendar.readonly']);
+	assert.throws(() => scopeList([]), /at least one permission/);
+	assert.throws(() => scopeList(['drive', 'https://www.googleapis.com/auth/gmail.send']), /at least one permission/); // nothing outside the two read-only scopes
+});
+
+test('the loopback server answers one request with the right state, then closes', async () => {
+	const server = await startLoopback({ state: 'good-state' });
+
+	assert.match(server.redirectUri, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+	assert.equal((await fetch(`${server.redirectUri}favicon.ico`)).status, 404); // not the redirect: ignored, still waiting
+	const reply = await fetch(`${server.redirectUri}?code=the-code&state=good-state`);
+
+	assert.equal(reply.status, 200);
+	assert.equal(await server.done, 'the-code');
+	await assert.rejects(fetch(`${server.redirectUri}?code=again&state=good-state`), /fetch failed/); // closed
+});
+
+test('a wrong state is refused and also closes the server (no second chance for a forged redirect)', async () => {
+	const server = await startLoopback({ state: 'good-state' });
+	const reply = await fetch(`${server.redirectUri}?code=evil&state=other`);
+
+	assert.equal(reply.status, 400);
+	await assert.rejects(server.done, /did not match/);
+	await assert.rejects(fetch(`${server.redirectUri}?code=x&state=good-state`), /fetch failed/);
+});
+
+test('Google saying no, and a missing code, are errors; a quiet browser times out', async () => {
+	const denied = await startLoopback({ state: 's' });
+
+	await fetch(`${denied.redirectUri}?error=access_denied&state=s`);
+	await assert.rejects(denied.done, /did not allow/);
+	const slow = await startLoopback({ state: 's', timeoutMs: 50 });
+
+	await assert.rejects(slow.done, /within 5 minutes/);
+	await assert.rejects(fetch(slow.redirectUri), /fetch failed/);
+});
+
+test('connectGoogle: opens the consent URL, follows the redirect, hands the store the code and the verifier (which matches the challenge)', async () => {
+	let exchanged;
+	const account = await connectGoogle({
+		clientId: CLIENT,
+		scopes: ['gmail', 'calendar'],
+		openUrl: async (url) => {
+			const q = Object.fromEntries(new URL(url).searchParams);
+
+			// the scripted "browser": the person agrees, and Google redirects back
+			setTimeout(() => void fetch(`${q.redirect_uri}?code=abc&state=${q.state}`), 10);
+			connectGoogle.seen = q;
+		},
+		exchange: async (code, verifier, redirectUri) => {
+			exchanged = { code, verifier, redirectUri };
+
+			return { email: 'a@x.com', scopes: ['gmail', 'calendar'] };
+		}
+	});
+
+	assert.deepEqual(account, { email: 'a@x.com', scopes: ['gmail', 'calendar'] });
+	assert.equal(exchanged.code, 'abc');
+	assert.equal(challengeOf(exchanged.verifier), connectGoogle.seen.code_challenge);
+	assert.equal(exchanged.redirectUri, connectGoogle.seen.redirect_uri);
+	await assert.rejects(connectGoogle({ clientId: '', scopes: ['gmail'], openUrl() {}, exchange() {} }), /Upload your Google client file/);
+});
+
+test('the controller needs the uploaded client, asks the store with the pairing token, and never sees a secret', async () => {
+	const calls = [];
+	const fetchImpl = async (url, init) => {
+		calls.push({ url: String(url), method: init.method, token: init.headers['x-bridge-token'], body: init.body && JSON.parse(init.body) });
+		if (String(url).endsWith('/api/google/client')) return Response.json(calls.length < 3 ? { configured: false } : { configured: true, projectId: 'p', clientIdTail: 'x', clientId: CLIENT });
+		if (String(url).endsWith('/api/google/exchange')) return Response.json({ account: { email: 'a@x.com', scopes: ['gmail'] } });
+
+		return Response.json({ error: 'no' }, { status: 404 });
+	};
+	const controller = createGoogleController({
+		storeUrl: 'http://store.test', token: () => 'tok', fetchImpl,
+		openUrl: async (url) => { const q = Object.fromEntries(new URL(url).searchParams); setTimeout(() => void fetch(`${q.redirect_uri}?code=c1&state=${q.state}`), 10); }
+	});
+
+	assert.deepEqual(await controller.run('status'), { ok: true, configured: false, connecting: false });
+	assert.match((await controller.run('connect', { scopes: ['gmail'] })).error, /Upload your Google client file/);
+	const done = await controller.run('connect', { scopes: ['gmail'] });
+
+	assert.deepEqual(done, { ok: true, account: { email: 'a@x.com', scopes: ['gmail'] } });
+	const exchange = calls.find((c) => c.url.endsWith('/exchange'));
+
+	assert.equal(exchange.token, 'tok');
+	assert.deepEqual(Object.keys(exchange.body).sort(), ['code', 'redirect_uri', 'verifier']);
+	assert.ok(calls.every((c) => c.token === 'tok'));
+	assert.equal((await controller.run('bogus')).ok, false);
+});
+
+test('fingerprintOf: google accounts are sorted and lowercased, an empty list changes nothing', () => {
+	const vectors = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/fingerprint-vectors.json'), 'utf8'));
+	const base = vectors[0].job;
+
+	for (const { job, fingerprint } of vectors) assert.equal(fingerprintOf(job), fingerprint);
+	assert.ok(vectors.some(({ job }) => job.googleAccounts?.length));
+	assert.equal(fingerprintOf({ ...base, googleAccounts: [] }), fingerprintOf(base));
+	assert.equal(fingerprintOf({ ...base, googleAccounts: ['B@y.com', 'a@x.com'] }), fingerprintOf({ ...base, googleAccounts: ['a@x.com', 'b@y.com'] }));
+	assert.notEqual(fingerprintOf({ ...base, googleAccounts: ['a@x.com'] }), fingerprintOf(base));
+});
+
+test('the approval dialog says near the top which accounts a job can read, and nothing for a job with none', async () => {
+	const job = { id: 'j-00000001', name: 'Mail', prompt: 'p', schedule: 'every 1h', report: 'always', googleAccounts: ['b@y.com', 'a@x.com'] };
+	const electron = { safeStorage: { isEncryptionAvailable: () => true, encryptString: (t) => Buffer.from(t), decryptString: (b) => b.toString() }, Notification: class {}, dialog: {}, app: {} };
+	const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'margin-gtest-'));
+	const posted = [];
+	const fetchImpl = async (url, init) => {
+		if (String(url).endsWith('/api/schedule/approver')) return Response.json({ public: init.method === 'POST' ? null : null });
+		if (String(url).endsWith('/api/schedule') ) return Response.json({ jobs: [job] });
+		posted.push(JSON.parse(init.body));
+
+		return Response.json({ job });
+	};
+	const controller = createScheduleController({ keyDir: dir, storeUrl: 'http://store.test', parent: () => null, electron, fetchImpl });
+	let shown;
+
+	controller.setConfirm(async (options) => { shown = options; return true; });
+	try {
+		const result = await controller.approve(job.id);
+
+		assert.equal(result.ok, true);
+		assert.ok(shown.detail.startsWith('Can read mail and calendar of: a@x.com, b@y.com (read-only)'));
+		assert.equal(posted[0].fingerprint, fingerprintOf(job)); // signed over what was shown, google part included
+		job.googleAccounts = [];
+		await controller.approve(job.id);
+		assert.ok(!shown.detail.includes('Can read mail'));
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test('a downloaded client file or token is ignored by git', () => {
+	for (const where of ['../../.gitignore', '../.gitignore']) {
+		const text = fs.readFileSync(path.resolve(__dirname, where), 'utf8');
+
+		for (const pattern of ['client_secret*.json', '*.apps.googleusercontent.com.json', 'server.env']) assert.ok(text.split('\n').includes(pattern), `${where} lacks ${pattern}`);
+	}
+	assert.ok(crypto);
+});
