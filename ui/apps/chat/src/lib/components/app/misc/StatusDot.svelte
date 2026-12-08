@@ -1,11 +1,11 @@
 <script lang="ts" module>
 	export type DotState = 'running' | 'starting' | 'down' | 'stopped' | 'attention';
 
-	/** Shape AND colour, never colour alone: solid dark = running, pulsing = starting, red = down, hollow ring = stopped on purpose, solid brand = needs a look. */
+	/** Shape AND colour, never colour alone: solid GREEN = running/ready/on, pulsing = starting, red = down, hollow ring = stopped on purpose, solid brand = needs a look. */
 	export const DOT_CLASS: Record<DotState, string> = {
 		attention: 'bg-primary',
 		down: 'bg-destructive',
-		running: 'bg-foreground',
+		running: 'bg-emerald-500',
 		starting: 'bg-muted-foreground motion-safe:animate-pulse',
 		stopped: 'border border-muted-foreground bg-transparent'
 	};

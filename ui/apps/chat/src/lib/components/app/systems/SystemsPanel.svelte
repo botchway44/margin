@@ -108,15 +108,15 @@
 
 				<SystemsWatcherRow />
 
-				<HomeRow icon={CubeIcon} status={!systems ? { starting: true, text: 'Checking...' } : systems.sandbox.running ? { text: 'Running', tone: 'good' } : { text: systems.sandbox.detail ?? 'Stopped' }} subtitle="Where I run commands and the hidden browser" title="Sandbox machine">
+				<HomeRow icon={CubeIcon} status={!systems ? { starting: true, text: 'Checking...' } : systems.sandbox.running ? { text: 'Running', tone: 'good' } : { text: systems.sandbox.detail ?? 'Stopped', tone: systems.sandbox.detail === 'exited' ? 'bad' : 'quiet' }} subtitle="Where I run commands and the hidden browser" title="Sandbox machine">
 					{#snippet actions()}{@render partButtons('sandbox', systems?.sandbox.actions ?? [])}{/snippet}
 				</HomeRow>
 
-				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} status={!systems ? { starting: true, text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped' }} subtitle="See what the app and your jobs did" testid="traces-row" title="Traces (Phoenix)">
+				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} status={!systems ? { starting: true, text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped', tone: systems.traces.detail === 'exited' ? 'bad' : 'quiet' }} subtitle="See what the app and your jobs did" testid="traces-row" title="Traces (Phoenix)">
 					{#snippet actions()}{@render partButtons('traces', systems?.traces.actions ?? [])}{/snippet}
 				</HomeRow>
 
-				<HomeRow icon={GlobeIcon} status={!systems ? { starting: true, text: 'Checking...' } : systems.search.running ? { text: 'Running', tone: 'good' } : { text: systems.search.detail ?? 'Stopped' }} subtitle="Lets the model search the web without a key or an account" testid="search-row" title="Web search (SearXNG)">
+				<HomeRow icon={GlobeIcon} status={!systems ? { starting: true, text: 'Checking...' } : systems.search.running ? { text: 'Running', tone: 'good' } : { text: systems.search.detail ?? 'Stopped', tone: systems.search.detail === 'exited' ? 'bad' : 'quiet' }} subtitle="Lets the model search the web without a key or an account" testid="search-row" title="Web search (SearXNG)">
 					{#snippet actions()}{@render partButtons('search', systems?.search.actions ?? [])}{/snippet}
 				</HomeRow>
 

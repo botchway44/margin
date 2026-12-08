@@ -196,11 +196,11 @@ try {
 					const parts = [...row.querySelectorAll('[data-testid=status-dot]')].map((d) => ({ state: d.dataset.state, bg: getComputedStyle(d).backgroundColor, hidden: d.getAttribute('aria-hidden'), words: d.parentElement.innerText.trim(), w: d.getBoundingClientRect().width }));
 					const sentence = document.querySelector('[data-testid=home-systems-attention]');
 					const sd = sentence?.querySelector('[data-testid=status-dot]');
-					return { parts, destructive: probe('bg-destructive'), foreground: probe('bg-foreground'), sentence: sentence ? { text: sentence.innerText.trim(), state: sd?.dataset.state, bg: sd ? getComputedStyle(sd).backgroundColor : '' } : null };
+					return { parts, destructive: probe('bg-destructive'), green: probe('bg-emerald-500'), sentence: sentence ? { text: sentence.innerText.trim(), state: sd?.dataset.state, bg: sd ? getComputedStyle(sd).backgroundColor : '' } : null };
 				});
 				const down = dots.parts.filter((x) => x.state === 'down');
 				const up = dots.parts.filter((x) => x.state === 'running');
-				check(`19j@${width}/${mode}: every stopped system on the Home row has a RED dot (destructive token), every running one a foreground dot, each named in words and 8px`, down.length >= 1 && down.every((x) => x.bg === dots.destructive && /stopped|off/i.test(x.words) && x.hidden === 'true' && x.w === 8) && up.length >= 1 && up.every((x) => x.bg === dots.foreground && /running/i.test(x.words)) && dots.destructive !== dots.foreground);
+				check(`19j@${width}/${mode}: every stopped system on the Home row has a RED dot (destructive token), every running one a GREEN dot, each named in words and 8px`, down.length >= 1 && down.every((x) => x.bg === dots.destructive && /stopped|off/i.test(x.words) && x.hidden === 'true' && x.w === 8) && up.length >= 1 && up.every((x) => x.bg === dots.green && /running/i.test(x.words)) && dots.destructive !== dots.green);
 				check(`19k@${width}/${mode}: the one plain sentence has its own red dot before it`, Boolean(dots.sentence) && dots.sentence.state === 'down' && dots.sentence.bg === dots.destructive && dots.sentence.text.length > 10);
 				check(`19l@${width}/${mode}: no horizontal overflow with the dots`, await noOverflow());
 			}
