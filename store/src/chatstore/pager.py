@@ -46,6 +46,15 @@ def decode_cursor(token: str) -> list[object]:
     return key
 
 
+def not_newer(value: object, marker: object) -> bool:
+    """`value <= marker` for two sort values of the same kind (both numbers or both text); anything else is a bad cursor."""
+    if isinstance(value, (int, float)) and isinstance(marker, (int, float)) and not isinstance(value, bool) and not isinstance(marker, bool):
+        return value <= marker
+    if isinstance(value, str) and isinstance(marker, str):
+        return value <= marker
+    raise BadCursor("that page marker is not valid; start the list again")
+
+
 def paginate(
     newest_first: list[dict], key: Callable[[dict], list[object]], limit: int, cursor: str | None
 ) -> tuple[list[dict], str | None]:
@@ -63,10 +72,7 @@ def paginate(
         if after[1] in ids:
             start = ids.index(after[1]) + 1
         else:
-            try:
-                start = next((n for n, r in enumerate(newest_first) if key(r)[0] <= after[0]), len(newest_first))
-            except TypeError as error:
-                raise BadCursor("that page marker is not valid; start the list again") from error
+            start = next((n for n, r in enumerate(newest_first) if not_newer(key(r)[0], after[0])), len(newest_first))
     page = newest_first[start : start + limit]
     more = start + limit < len(newest_first)
     return page, (encode_cursor(key(page[-1])) if more and page else None)

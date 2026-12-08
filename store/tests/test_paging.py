@@ -194,3 +194,15 @@ def test_paginate_helper_orders_and_resumes():
     assert [r["t"] for r in items] == [9, 8, 7, 6] and nxt
     items, nxt = paginate(rows[::-1], lambda r: [r["t"], r["id"]], 4, nxt)
     assert [r["t"] for r in items] == [5, 4, 3, 2]
+
+
+def test_a_cursor_whose_sort_value_is_not_a_number_or_text_is_refused():
+    import pytest
+    from chatstore.pager import BadCursor, encode_cursor, paginate
+
+    rows = [{"t": 3, "id": "a"}, {"t": 2, "id": "b"}]
+    for marker in (True, [1], None):
+        with pytest.raises(BadCursor):
+            paginate(rows, lambda r: [r["t"], r["id"]], 1, encode_cursor([marker, "gone"]))
+    page, _ = paginate(rows, lambda r: [r["t"], r["id"]], 1, encode_cursor([2.5, "gone"]))
+    assert [r["id"] for r in page] == ["b"]
