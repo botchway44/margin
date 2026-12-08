@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * One task on its own page: the full text and the buttons for it. This is where a task with no run chat is answered,
 	 * closed or sent back (Home only lists tasks; a click opens this page or the chat of the run that made the task).
@@ -57,7 +58,7 @@
 			sendingBack = false;
 			await load();
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 		} finally {
 			busy = false;
 		}

@@ -12,6 +12,7 @@ import {
 	formatCheckResult,
 	formatRunResult
 } from '#lib/utils/sandbox-machine-tool.ts';
+import { describeError } from './store-error';
 
 async function post(path: string, body: object, signal?: AbortSignal): Promise<{ ok: boolean; data: Record<string, unknown> }> {
 	const response = await fetch(`${STORE_URL}/api/sandbox/${path}`, {
@@ -80,7 +81,7 @@ export async function executeSandboxMachineTool(
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
-		return { content: `Sandbox error: ${error instanceof Error ? error.message : String(error)}`, isError: true };
+		return { content: `Sandbox error: ${describeError(error)}`, isError: true };
 	}
 
 	return { content: `Unknown sandbox tool: ${toolName}`, isError: true };

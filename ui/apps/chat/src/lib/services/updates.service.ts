@@ -1,5 +1,6 @@
 /** The Updates inbox: what scheduled jobs found or finished (chat store, updates.py). */
 import { STORE_URL } from './remote-db';
+import { storeFailure, storeFetch } from './store-error';
 
 export interface UpdateItem {
 	id: string;
@@ -21,13 +22,13 @@ export interface UpdatesListing {
 }
 
 async function call(method: 'GET' | 'POST', path: string, body?: object): Promise<Record<string, unknown>> {
-	const response = await fetch(`${STORE_URL}${path}`, {
+	const response = await storeFetch(`${STORE_URL}${path}`, {
 		body: body ? JSON.stringify(body) : undefined,
 		headers: body ? { 'content-type': 'application/json' } : undefined,
 		method
 	});
 
-	if (!response.ok) throw new Error(`the chat store said ${response.status}`);
+	if (!response.ok) throw await storeFailure(response);
 
 	return (await response.json()) as Record<string, unknown>;
 }

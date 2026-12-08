@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * Home: what waits for you, what I am doing for you, what runs on a schedule, what I made, what happened, and a
 	 * control panel for the parts of the app. Every section is rows (icon, title, one line, status, action), shown as
@@ -117,7 +118,7 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 		try {
 			note = (await openUpdateTarget(item)) ?? '';
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 		}
 	}
 

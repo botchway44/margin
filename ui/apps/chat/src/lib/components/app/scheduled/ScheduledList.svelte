@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/** Scheduled tasks: one card per job. Run now, pause and delete are on each card's menu; approving is on the card too. */
 	import { approve, deny, remove, runNow, togglePaused } from './ScheduledJobActions.ts';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
@@ -36,7 +37,7 @@
 			jobs = await listJobs();
 			loadError = '';
 		} catch (error) {
-			loadError = error instanceof Error ? error.message : String(error);
+			loadError = describeError(error);
 		}
 	}
 

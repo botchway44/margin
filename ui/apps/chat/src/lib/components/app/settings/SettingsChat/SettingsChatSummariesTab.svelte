@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
@@ -49,7 +50,7 @@
 		try {
 			load(await getSummarizer());
 		} catch (error) {
-			loadError = error instanceof Error ? error.message : String(error);
+			loadError = describeError(error);
 		}
 	});
 
@@ -68,7 +69,7 @@
 			message = 'Saved. The next compaction uses this.';
 			messageIsError = false;
 		} catch (error) {
-			message = error instanceof Error ? error.message : String(error);
+			message = describeError(error);
 			messageIsError = true;
 		} finally {
 			busy = false;
@@ -84,7 +85,7 @@
 
 			message = `Works (${result.model}): "${result.summary.trim().slice(0, 160)}"`;
 		} catch (error) {
-			message = error instanceof Error ? error.message : String(error);
+			message = describeError(error);
 			messageIsError = true;
 		} finally {
 			busy = false;
@@ -105,7 +106,7 @@
 
 	{#if loadError}
 		<p class="text-body-sm text-destructive">
-			Cannot reach the chat store: {loadError}
+			{loadError}
 		</p>
 	{:else if !info}
 		<p class="text-body-sm text-muted-foreground">Loading...</p>

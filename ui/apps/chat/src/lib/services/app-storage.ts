@@ -13,6 +13,7 @@
  * (there is nowhere to save them) and the console says so.
  */
 import { STORE_URL } from './remote-db';
+import { storeFailure, storeFetch } from './store-error';
 
 const items = new Map<string, string>();
 let saving = false;
@@ -27,14 +28,14 @@ function isListing(value: object): value is PrefsListing {
 }
 
 async function call(path: string, body?: object): Promise<object | null> {
-	const response = await fetch(`${STORE_URL}${path}`, {
+	const response = await storeFetch(`${STORE_URL}${path}`, {
 		body: body ? JSON.stringify(body) : undefined,
 		headers: body ? { 'content-type': 'application/json' } : undefined,
 		method: body ? 'POST' : 'GET',
 		signal: AbortSignal.timeout(3000)
 	});
 
-	if (!response.ok) throw new Error(`the chat store said ${response.status}`);
+	if (!response.ok) throw await storeFailure(response);
 
 	const data: object | null = await response.json();
 

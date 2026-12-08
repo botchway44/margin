@@ -93,6 +93,7 @@ import {
 } from '#lib/utils/pinned-facts.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
+import { reportStoreError } from '#lib/services/store-error.ts';
 
 class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	chatReasoningStates = new SvelteMap<string, boolean>();
@@ -1567,7 +1568,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			logEvent('folder.transfer', conv.id, { copied: result.done.length, mode, skipped: result.skipped.length });
 			toast.success(describeTransfer(mode, target, result.done, result.skipped), { duration: 12000 });
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : String(error));
+			reportStoreError(error, () => void this.transferFolder(mode, argument));
 		}
 	}
 

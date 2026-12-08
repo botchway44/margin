@@ -7,6 +7,7 @@
  */
 import { setEpisodesDir } from '#lib/utils/episodes-dir.ts';
 import { STORE_URL } from './remote-db';
+import { storeFailure, storeFetch } from './store-error';
 
 let loaded: Promise<void> | null = null;
 let text = '';
@@ -49,8 +50,8 @@ export function refreshWorkspace(): Promise<void> {
 /** Resolves once the notes are loaded. A failed load is retried on the next call. */
 export function ensureLearningMemory(): Promise<void> {
 	loaded ??= Promise.all([
-		fetch(`${STORE_URL}/api/memory`).then(async (response) => {
-			if (!response.ok) throw new Error(`chat store said ${response.status}`);
+		storeFetch(`${STORE_URL}/api/memory`).then(async (response) => {
+			if (!response.ok) throw await storeFailure(response);
 
 			const body = (await response.json()) as {
 				text?: string;

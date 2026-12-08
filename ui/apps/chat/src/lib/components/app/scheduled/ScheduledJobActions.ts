@@ -1,6 +1,7 @@
 /** The things a job's menu and page can do, shared so the list and the detail page act the same way. */
 import { approveJob, deleteJob, runJob, setJobEnabled, setJobReport, stopJob } from '#lib/services/schedule.service.ts';
 import type { JobRow } from '#lib/utils/schedule-tool.ts';
+import { describeError } from '#lib/services/store-error.ts';
 
 export interface ActionResult {
 	message: string;
@@ -8,7 +9,7 @@ export interface ActionResult {
 	reload: boolean;
 }
 
-const failed = (error: unknown): ActionResult => ({ isError: true, message: error instanceof Error ? error.message : String(error), reload: false });
+const failed = (error: unknown): ActionResult => ({ isError: true, message: describeError(error), reload: false });
 
 export async function approve(job: JobRow): Promise<ActionResult> {
 	try {

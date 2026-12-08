@@ -9,7 +9,7 @@
  * request is atomic on the server. One person using one UI does not hit the gap; if that
  * changes, add a server-side batch endpoint.
  */
-import { explainStoreError } from './store-stale';
+import { offlineFailure, storeFailure, storeFetch } from './store-error';
 
 export const STORE_URL: string =
 	(import.meta.env.VITE_STORE_URL as string | undefined) ?? 'http://127.0.0.1:8124';
@@ -25,27 +25,20 @@ async function post<R>(table: string, action: string, body: object): Promise<R> 
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify(body)
 		});
-	} catch {
-		throw new Error(
-			`Cannot reach the chat store at ${STORE_URL}. Is it running? (run: chatstore)`
-		);
+	} catch (error) {
+		throw offlineFailure(error);
 	}
 	if (response.status === 409) throw new Error('ConstraintError: id already exists');
 	if (!response.ok) {
-		const text = await response.text();
-		const said = explainStoreError(response.status, text);
-
-		throw new Error(said === text ? `chat store said ${response.status}: ${text}` : said);
+		throw await storeFailure(response);
 	}
 	return (await response.json()) as R;
 }
 
 async function list<T>(table: string, order?: string): Promise<T[]> {
 	const query = order ? `?order=${encodeURIComponent(order)}` : '';
-	const response = await fetch(`${STORE_URL}/api/${table}${query}`).catch(() => {
-		throw new Error(`Cannot reach the chat store at ${STORE_URL}. Is it running? (run: chatstore)`);
-	});
-	if (!response.ok) throw new Error(`chat store said ${response.status}`);
+	const response = await storeFetch(`${STORE_URL}/api/${table}${query}`);
+	if (!response.ok) throw await storeFailure(response);
 	return (await response.json()) as T[];
 }
 
