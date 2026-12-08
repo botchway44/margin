@@ -1,10 +1,10 @@
 <script lang="ts">
 	/** The control panel for the parts of the app (model, store, sandbox, traces, search, approvals, logs). Shown when its fold on Home is opened. */
+	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import ModelActivityChart from '#lib/components/app/home/ModelActivityChart.svelte';
 	import ModelActivityDialog from '#lib/components/app/home/ModelActivityDialog.svelte';
 	import ModelConfigDialog from '#lib/components/app/home/ModelConfigDialog.svelte';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import type { HomeSnapshot } from '#lib/services/home.service.ts';
 	import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState } from '#lib/services/systems.service.ts';
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
@@ -80,6 +80,7 @@
 				{#each actions as a (a)}
 					{@const label = { open: 'Open', 'open-docker': 'Open Docker', reset: 'Reset', restart: 'Restart', start: 'Start', stop: 'Stop' }[a] ?? a}
 					<Button
+						class="max-lg:min-h-11"
 						disabled={working !== null}
 						onclick={() => control(a === 'open-docker' ? 'docker' : name, a as PartAction, `${label} ${name === 'store' ? 'the chat store' : name === 'model' ? 'the chat model' : name === 'traces' ? 'Phoenix' : name === 'search' ? 'web search' : 'the sandbox'}`)}
 						size="sm"
@@ -95,7 +96,7 @@
 					{#snippet actions()}
 						{@render partButtons('model', systems?.model.actions ?? [])}
 
-						{#if systems?.desktop}<Button onclick={() => openConfigure()} size="sm" variant="ghost">Configure</Button>{/if}
+						{#if systems?.desktop}<Button class="max-lg:min-h-11" onclick={() => openConfigure()} size="sm" variant="ghost">Configure</Button>{/if}
 					{/snippet}
 
 				</HomeRow>

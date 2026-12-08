@@ -1,8 +1,8 @@
 <script lang="ts">
 	/** Home's one compact Systems line: live health dots, a plain sentence when something needs attention, and a link to the Systems page. */
-	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import type { SystemsState } from '#lib/services/systems.service.ts';
 	import { systemsHealth } from '#lib/utils/home-brief.ts';
+	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 
 	interface Props {
 		systems: SystemsState | null;

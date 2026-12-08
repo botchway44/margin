@@ -5,6 +5,7 @@
 	 * is a quiet folded header below, each with a link to its own page. Every button here navigates; nothing expands a row.
 	 */
 	import ArtifactShelf from './ArtifactShelf.svelte';
+	import HomeBand from './HomeBand.svelte';
 	import HomeBrief from './HomeBrief.svelte';
 	import HomeFold from './HomeFold.svelte';
 	import HomeForYou from './HomeForYou.svelte';
@@ -126,13 +127,15 @@
 	const jobFor = (id: string | null) => (id ? jobs.find((j) => j.id === id) : undefined);
 </script>
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 pb-16 pt-(--page-top) md:px-8 md:pt-8">
+<HomeBand>
 	<HomeBrief {loaded} onrefresh={refresh} {refreshing} todos={forYou.length} topics={topics.length} {updatedAt} />
 
 	{#if note}<p class="-mt-6 text-caption text-muted-foreground" data-testid="home-note">{note}</p>{/if}
 
 	<HomeForYou items={forYou} {loaded} ondone={markDone} onopen={open} />
+</HomeBand>
 
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pb-16 pt-8 md:px-8">
 	<HomeTopics {loaded} onall={() => goto(resolve(ROUTES.UPDATES))} onopen={openTopic} {topics} />
 
 	<div class="flex flex-col gap-3" data-testid="home-more">

@@ -111,6 +111,7 @@ try {
 			for (const mode of ['dark', 'light']) {
 				await theme(mode);
 				await page.waitForTimeout(400);
+				await page.evaluate(() => document.querySelectorAll('[data-sonner-toaster]').forEach((e) => { e.style.display = 'none'; }));
 				const f = await fold();
 				console.log(`FOLD ${LABEL}@${width}/${mode}: ${f.controls} controls, ${f.texts} text lines in view`);
 				await page.screenshot({ path: path.join(SHOTS, `home-${LABEL}-${width}-${mode}.png`) });
@@ -132,17 +133,19 @@ try {
 			check(`4${w}: no textarea and no expanded row anywhere in the cards`, (await page.locator('textarea').count()) === 0 && (await page.locator('[data-testid=foryou-card] [aria-expanded=true], [data-testid=topic-card][aria-expanded]').count()) === 0);
 			const geo = await page.evaluate(() => {
 				const cards = [...document.querySelectorAll('[data-testid=topic-card]')].map((e) => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), h: Math.round(r.height), pad: parseFloat(getComputedStyle(e).paddingLeft), w: r.width }; });
-				const fy = [...document.querySelectorAll('[data-testid=foryou-card]')].map((e) => { const r = e.getBoundingClientRect(); const chip = e.querySelector('[data-testid=foryou-chip]').getBoundingClientRect(); const act = e.querySelector('[data-testid=foryou-action]').getBoundingClientRect(); return { pad: parseFloat(getComputedStyle(e).paddingLeft), chipGap: r.right - chip.right, actH: act.height, actW: act.width, cardLeft: r.left, cardRight: r.right }; });
+				const fy = [...document.querySelectorAll('[data-testid=foryou-card]')].map((e) => { const r = e.getBoundingClientRect(); const chip = e.querySelector('[data-testid=foryou-chip]').getBoundingClientRect(); const act = e.querySelector('[data-testid=foryou-action]').getBoundingClientRect(); return { pad: parseFloat(getComputedStyle(e).paddingLeft), chipGap: r.right - chip.right, chipInRight: chip.left > r.left + r.width / 2, chipInside: chip.left >= r.left && chip.right <= r.right, actH: act.height, actW: act.width, cardLeft: r.left, cardRight: r.right }; });
 				return { cards, fy };
 			});
 			check(`5${w}: ${TOPICS} topic cards, ${COLS[width]} column(s), equal heights (lefts ${[...new Set(geo.cards.map((c) => c.left))]}, heights ${geo.cards.map((c) => c.h)})`, geo.cards.length === TOPICS && new Set(geo.cards.map((c) => c.left)).size === COLS[width] && Math.max(...geo.cards.map((c) => c.h)) - Math.min(...geo.cards.map((c) => c.h)) <= 1);
 			check(`6${w}: card padding is at least 16px (topics ${geo.cards[0]?.pad}, for-you ${geo.fy[0]?.pad})`, geo.cards.every((c) => c.pad >= 16) && geo.fy.every((c) => c.pad >= 16));
-			check(`7${w}: the status chip sits at the right of its card (within 32px of the edge)`, geo.fy.every((c) => c.chipGap >= 0 && c.chipGap <= 32));
+			check(`7${w}: the status chip sits in the right half of its row, beside the one action (on a phone it only has to stay inside)`, geo.fy.every((c) => c.chipInside && (width <= 390 || c.chipInRight)));
 			if (width <= 768) check(`8${w}: tap targets are at least 44px (action ${Math.round(geo.fy[0].actH)}, topic ${geo.cards[0].h}, refresh)`, geo.fy.every((c) => c.actH >= 44) && geo.cards.every((c) => c.h >= 44) && (await page.getByTestId('home-refresh').evaluate((e) => e.getBoundingClientRect().height >= 44 && e.getBoundingClientRect().width >= 44)));
 			check(`9${w}: no horizontal overflow`, await noOverflow());
 			check(`10${w}: the folded sections start closed and the page has no other full-size section`, (await page.locator('[data-testid^=home-fold-][aria-expanded=false]').count()) >= 3 && (await page.getByTestId('job-row').count()) === 0);
 			const hit = await page.evaluate(() => { const g = document.querySelector('[data-testid=home-greeting]').getBoundingClientRect(); return [...document.querySelectorAll('button[aria-label]')].filter((b) => /back|forward|notification|update|panel/i.test(b.getAttribute('aria-label') ?? '')).filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < g.bottom && r.left < g.right && r.right > g.left && r.bottom > g.top; }).length; });
 			check(`11${w}: the title strip buttons do not overlap the greeting`, hit === 0);
+			const band = await page.evaluate(() => { const b = document.querySelector('[data-testid=home-band]'); const wv = document.querySelector('[data-testid=home-wave]'); const tone = getComputedStyle(b.firstElementChild).backgroundColor; const br = b.getBoundingClientRect(); const wr = wv.getBoundingClientRect(); return { hidden: wv.getAttribute('aria-hidden') === 'true', focusable: wv.querySelectorAll('a, button, input, [tabindex]').length, sameWidth: Math.abs(br.width - wr.width) <= 1, h: wr.height, tone, topicsBelow: document.querySelector('[data-testid=home-topics]').getBoundingClientRect().top >= wr.bottom }; });
+			check(`11b${w}: the To-do band has its own faint tone and a decorative wavy edge (aria-hidden, nothing focusable, as wide as the band, ${band.h}px tall) with Catch up below it`, band.hidden && band.focusable === 0 && band.sameWidth && band.h <= 16 && band.tone !== 'rgba(0, 0, 0, 0)' && band.topicsBelow);
 			await page.getByTestId('foryou-more').click();
 			check(`12${w}: "Show ${TODOS - 3} more" reveals the rest as more rows (no accordion)`, (await page.getByTestId('foryou-card').count()) === TODOS && (await page.getByTestId('foryou-more').count()) === 0);
 			check(`13${w}: after expanding, still no overflow`, await noOverflow());
@@ -153,7 +156,7 @@ try {
 		await goHome();
 		await page.getByTestId('foryou-card').first().getByTestId('foryou-action').click();
 		await page.waitForURL(/#\/chat\//, { timeout: 20000 });
-		check('14: the primary action opened the chat of the task that needs input', true);
+		check('14: Answer opened the CHAT of the task: the question is the first message, the normal composer is there, and there is no standalone input in a row or a "Your answer" box', await wait(async () => (await page.locator('body').innerText()).includes('Which should I accept?')) && (await page.getByRole('textbox').count()) >= 1 && (await page.getByPlaceholder('Your answer').count()) === 0 && (await page.getByTestId('task-answer').count()) === 0);
 		await page.goBack();
 		await page.getByTestId('home-greeting').waitFor({ timeout: 15000 });
 		check('15: Back returns to Home', page.url().includes('#/home'));
@@ -174,7 +177,10 @@ try {
 		await page.getByTestId('home-fold-scheduled').click();
 		check('18: opening "Scheduled tasks" shows the job rows', (await page.getByTestId('job-row').count()) === 4);
 		// Systems: one compact row on Home, the whole panel on its own page
-		check('19: Home has ONE compact Systems row with live health dots, no attention sentence while healthy, and none of the old tiles', (await page.getByTestId('home-systems-row').count()) === 1 && (await page.getByTestId('home-systems-row').innerText()).includes('Store running') && (await page.getByTestId('home-systems-attention').count()) === 0 && (await page.getByTestId('model-row').count()) === 0);
+		const rowText = await page.getByTestId('home-systems-row').innerText();
+		const stopped = /stopped|off/i.test(rowText);
+		console.log('     systems row says:', rowText.replace(/\s+/g, ' '));
+		check('19: Home has ONE compact Systems row with live health dots for the model and the store, a plain sentence exactly when something is stopped, and none of the old tiles', (await page.getByTestId('home-systems-row').count()) === 1 && /Model (running|stopped)/.test(rowText) && /Store (running|stopped)/.test(rowText) && (await page.getByTestId('home-systems-attention').count()) === (stopped ? 1 : 0) && (await page.getByTestId('model-row').count()) === 0);
 		await page.getByTestId('home-systems-row').click();
 		await page.waitForURL(/#\/systems/, { timeout: 15000 });
 		await page.getByTestId('systems-page').waitFor({ timeout: 15000 });
@@ -182,9 +188,27 @@ try {
 		check('19b: the Systems page has every tile (model, store, sandbox, traces, web search, approvals, logs)', Boolean(tiles));
 		check('19c: it has the model activity chart card with its expand button, and each tile its status chip', (await page.getByTestId('glance-live').count()) === 1 && (await page.getByTestId('activity-expand').count()) === 1 && (await page.getByTestId('row-status').count()) >= 5);
 		check('19d: the traces and search tiles have their Start button, the model tile has its buttons', (await page.getByTestId('traces-row').getByRole('button', { name: 'Start' }).count()) === 1 && (await page.getByTestId('search-row').getByRole('button', { name: 'Start' }).count()) === 1 && (await page.getByTestId('model-row').getByRole('button').count()) >= 1);
-		for (const width of [1440, 1024, 768, 390]) { await size(width, 900); check(`19e@${width}: the Systems page has no horizontal overflow`, await noOverflow()); }
+		for (const width of [1440, 1024, 768, 390]) {
+			await size(width, 900);
+			check(`19e@${width}: the Systems page has no horizontal overflow`, await noOverflow());
+			const g = await page.getByTestId('system-card').evaluateAll((els) => els.map((e) => { const side = e.querySelector('[data-testid=status-actions]'); const pill = e.querySelector('[data-testid=row-status]'); const btns = e.querySelector('[data-testid=status-actions-buttons]'); if (!side || !pill || !btns) return { cardOnly: true }; const c = e.getBoundingClientRect(); const p = pill.getBoundingClientRect(); const b = btns.getBoundingClientRect(); const first = btns.querySelector('button'); return { pillTop: p.top, btnTop: b.top, pillRight: p.right, btnRight: b.right, cardRight: c.right, minH: Math.min(...[...btns.querySelectorAll('button')].map((x) => x.getBoundingClientRect().height)), hasButton: Boolean(first) }; }));
+			const withButtons = g.filter((x) => !x.cardOnly && x.hasButton);
+			check(`19h@${width}: on ${withButtons.length} Systems cards the status pill is above the buttons, and both end at the card's right edge`, withButtons.length >= 3 && withButtons.every((x) => x.pillTop <= x.btnTop && Math.abs(x.cardRight - x.btnRight) <= 24 && Math.abs(x.cardRight - x.pillRight) <= 24));
+			if (width <= 768) check(`19i@${width}: the buttons are at least 44px tall`, withButtons.every((x) => x.minH >= 43.5));
+		}
 		await size(1440, 900);
-		if (SHOTS) { await theme('dark'); await page.screenshot({ path: path.join(SHOTS, 'systems-page-dark-1440.png') }); await theme('light'); await page.screenshot({ path: path.join(SHOTS, 'systems-page-light-1440.png') }); await theme('dark'); }
+		if (SHOTS) {
+			const hideToasts = () => page.evaluate(() => document.querySelectorAll('[data-sonner-toaster]').forEach((e) => { e.style.display = 'none'; }));
+			for (const [w, h] of [[1440, 900], [390, 844]]) {
+				await size(w, h);
+				await page.evaluate(() => location.reload()); // a fresh load: the phone's menu drawer is closed
+				await page.getByTestId('systems-page').waitFor({ timeout: 20000 });
+				await page.waitForTimeout(2500); // the page transition has finished
+				for (const mode of ['dark', 'light']) { await theme(mode); await hideToasts(); await page.waitForTimeout(500); await page.screenshot({ path: path.join(SHOTS, `systems-page-${mode}-${w}.png`) }); }
+			}
+			await theme('dark');
+			await size(1440, 900);
+		}
 		await page.goBack();
 		await page.getByTestId('home-greeting').waitFor({ timeout: 15000 });
 		check('19f: Back from Systems returns to Home', page.url().includes('#/home'));

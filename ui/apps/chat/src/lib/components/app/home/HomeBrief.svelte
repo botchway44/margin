@@ -33,12 +33,12 @@
 			{#if !loaded}
 				<span aria-hidden="true" class="inline-block h-5 w-64 max-w-full animate-pulse rounded bg-muted align-middle motion-reduce:animate-none"></span>
 			{:else}
-				{#each parts as part, i (i)}{#if part.strong}<strong class="font-medium text-foreground" data-testid={part.text.includes('topic') ? 'brief-topics' : 'brief-todos'}>{part.text}</strong>{:else}{part.text}{/if}{/each}
+				{#each parts as part, i (i)}{#if part.strong}<strong class="font-medium text-primary" data-testid={part.text.includes('topic') ? 'brief-topics' : 'brief-todos'}>{part.text}</strong>{:else}{part.text}{/if}{/each}
 			{/if}
 		</p>
 	</div>
 
-	<button class="-mr-2 flex min-h-11 min-w-11 items-center gap-1.5 rounded-full px-3 text-caption text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground lg:min-h-9" data-testid="home-refresh" onclick={onrefresh} type="button">
+	<button class="flex min-h-11 min-w-11 items-center gap-1.5 rounded-full bg-muted/60 px-4 text-caption text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground lg:min-h-9" data-testid="home-refresh" onclick={onrefresh} type="button">
 		<span data-testid="home-updated">{updatedLabel(now, updatedAt)}</span>
 
 		<ArrowsClockwiseIcon aria-label="Refresh" class={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} size={14} />

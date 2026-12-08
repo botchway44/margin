@@ -137,13 +137,14 @@ try {
 	await box3.press('Enter');
 	check('4c: replying in the task chat answers the task in the store', Boolean(await wait(async () => { const t = (await tasks()).find((x) => x.id === 't-00000003'); return t && t.status === 'todo' && t.log.some((l) => l.text === 'billing@example.com'); })));
 
-	// a review with no run: its own page, which has the buttons
+	// a review with no run: its own chat too (the note is the first message, the normal composer is there, no lone input)
 	await goHome();
 	await press(cards('Ready to review').first());
-	await page.waitForURL(/#\/tasks\/t-00000004/, { timeout: 20000 });
-	await page.getByTestId('task-page').waitFor({ timeout: 10000 });
-	check('4d: a review task with no run opened /tasks/<id> with the full text', (await page.getByTestId('task-note').innerText()).includes('Check the totals on page 2.'));
-	for (const width of [1440, 390]) { await size(width, 900); check(`4e@${width}: the task page has no horizontal overflow`, await noOverflow()); }
+	await page.waitForURL(/#\/chat\/task-t-00000004/, { timeout: 20000 });
+	await page.getByTestId('task-card').waitFor({ timeout: 15000 });
+	check('4d: a review task with no run opened its own chat with the note as the first message', await wait(async () => (await page.locator('body').innerText()).includes('Check the totals on page 2.')));
+	check('4d2: that chat has the normal composer and no lone answer box', (await page.getByRole('textbox').count()) >= 1 && (await page.getByTestId('task-answer').count()) === 0);
+	for (const width of [1440, 390]) { await size(width, 900); check(`4e@${width}: the task chat has no horizontal overflow`, await noOverflow()); }
 
 	// the run chat cannot be opened: a visible reason and a link to the job, not a silent bounce
 	await size(1440, 900);

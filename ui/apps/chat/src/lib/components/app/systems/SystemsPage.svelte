@@ -4,10 +4,10 @@
 	 * the sandbox, traces, web search, approvals, logs). It is the whole panel Home used to carry, unchanged; Home keeps one
 	 * compact row that links here.
 	 */
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import SystemsPanel from './SystemsPanel.svelte';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { loadHome } from '#lib/services/home.service.ts';
-	import { systemsStatus, type SystemsState } from '#lib/services/systems.service.ts';
+	import { type SystemsState,systemsStatus } from '#lib/services/systems.service.ts';
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
