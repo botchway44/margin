@@ -57,7 +57,8 @@ DMG="$OUT/Margin-$VERSION-mac-arm64.dmg"; ZIP="$OUT/Margin-$VERSION-mac-arm64.zi
 [ -d "$APP" ] && [ -f "$DMG" ] && [ -f "$ZIP" ] || die "electron-builder did not produce the app, dmg and zip in $OUT"
 
 step "5. check the bundle: no personal data, no secrets, no Llama mark, notices inside"
-python3 "$REPO/scripts/release_scan.py" bundle "$APP/Contents/Resources" "$BRAND"
+python3 "$REPO/scripts/release_scan.py" bundle "$APP/Contents/Resources/margin" "$BRAND"
+python3 "$REPO/scripts/release_scan.py" marks "$APP/Contents/Resources" "$BRAND"
 python3 "$REPO/scripts/release_scan.py" dist "$APP/Contents/Resources/margin/ui/apps/chat/dist" "$BRAND"
 codesign --verify --deep --strict "$APP" && echo "ad-hoc signature is consistent"
 if codesign -dv "$APP" 2>&1 | grep -q 'Authority=Developer ID'; then die "app carries a Developer ID: this release must be unsigned"; fi
@@ -67,7 +68,7 @@ MNT="$(mktemp -d "${TMPDIR:-/tmp}/margin-dmg-XXXXXX")"
 trap 'hdiutil detach "$MNT" -quiet 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT
 hdiutil attach "$DMG" -mountpoint "$MNT" -nobrowse -readonly -quiet
 [ -d "$MNT/Margin.app" ] || die "Margin.app is not in the dmg"
-python3 "$REPO/scripts/release_scan.py" bundle "$MNT/Margin.app/Contents/Resources" "$BRAND"
+python3 "$REPO/scripts/release_scan.py" bundle "$MNT/Margin.app/Contents/Resources/margin" "$BRAND"
 hdiutil detach "$MNT" -quiet
 unzip -l "$ZIP" | grep -q 'Margin.app/Contents/Resources/margin/THIRD_PARTY_NOTICES.md' || die "notices are not in the zip"
 

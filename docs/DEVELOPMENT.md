@@ -39,10 +39,21 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
     PREFS_FILE=<tmp>/prefs.json node desktop/test/prefs.mjs
     STORE_EXTRA_ARGS="--schedule-dir <tmp> --prefs-file <tmp>/prefs.json" node desktop/test/home-model.mjs
 
+## Type checks
+
+    scripts/typecheck.sh                              # all three
+    scripts/typecheck-store.sh                        # basedpyright, standard mode
+    cd desktop && npm run typecheck                   # tsc checkJs
+    cd ui/apps/chat && npx svelte-kit sync && npx svelte-check
+
+- The UI has 0 errors. Keep it at 0.
+- The store has a few known errors in `store/.basedpyright/baseline.json`. Only a new error fails. After fixing some, shrink it with `cd store && uv run basedpyright --writebaseline`. It must never grow.
+- Desktop has known errors in `desktop/typecheck-baseline.txt` (tests are not checked). Only a new error fails. Shrink it with `bash desktop/scripts/typecheck.sh --update` after fixing some.
+- No escape hatches: fix the type, do not add a suppression.
+
 ## Known limits
 
 - The store's `transaction()` is not atomic across calls. This is fine for one person with one UI. See `remote-db.ts`.
-- This was already there before our changes: `npm run check` reports errors in `ui/lib/demo` (missing Playwright types). They are not from our changes.
 
 ## See also
 

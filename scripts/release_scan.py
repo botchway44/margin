@@ -2,7 +2,8 @@
 """Checks on what a Margin release would ship. Standard library only.
 
   release_scan.py dist   <ui dist dir>            only 127.0.0.1:8124 is baked in; no Llama mark or name
-  release_scan.py bundle <Resources dir of .app>  no personal data, no secrets, no Llama mark, notices present
+  release_scan.py bundle <Resources/margin of .app>  no personal data, no secrets, no Llama mark, notices present
+  release_scan.py marks  <any folder>             no Llama mark (the whole Resources folder)
   release_scan.py selftest                        plants each problem in a temp folder and proves it is found
 
 Exit 0 = clean, 1 = a finding (printed), 2 = could not run. Never prints a secret value, only file and kind.
@@ -157,14 +158,14 @@ def selftest():
 def main(argv):
     if len(argv) >= 2 and argv[1] == "selftest":
         return selftest()
-    if len(argv) != 4 or argv[1] not in ("dist", "bundle"):
+    if len(argv) != 4 or argv[1] not in ("dist", "bundle", "marks"):
         print(__doc__, file=sys.stderr)
         return 2
     target, brand = Path(argv[2]), Path(argv[3])
     if not target.is_dir() or not brand.is_dir():
         print(f"not a folder: {target} or {brand}", file=sys.stderr)
         return 2
-    found = (check_dist if argv[1] == "dist" else check_bundle)(target, brand)
+    found = {"dist": check_dist, "bundle": check_bundle, "marks": lambda t, b: llama_marks(t, b)}[argv[1]](target, brand)
     for f in found:
         print("FINDING", f)
     print(f"{argv[1]} scan: {len(found)} findings")
