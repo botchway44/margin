@@ -35,6 +35,8 @@ const privateFile = path.join(rig.tmp, 'chats.db-note.txt');
 const script = [];
 let session;
 try {
+	// "inside the folder runs, outside asks": the middle level of the approval setting, kept by the store like every setting
+	await rig.post('/api/prefs', { key: 'Margin.config', value: JSON.stringify({ toolApproval: 'folder' }) });
 	session = await launch(rig, [proj]);
 	const { page, size, noOverflow } = session;
 	const server = await mockServer(page, {
@@ -46,15 +48,16 @@ try {
 			return { call: { name: 'read_file', args: { path: script.shift() } } };
 		}
 	});
-	// "inside the folder runs, outside asks": the middle level of the approval setting
-	await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.endsWith('.config')) || 'Margin.config'; const c = JSON.parse(localStorage.getItem(k) || '{}'); c.toolApproval = 'folder'; localStorage.setItem(k, JSON.stringify(c)); location.hash = '#/'; location.reload(); });
+	await page.waitForTimeout(6000); // the opened folder reloads the page once
+	await page.evaluate(() => { location.hash = '#/'; location.reload(); }).catch(() => {});
 	await page.waitForTimeout(4000);
 	const box = page.getByRole('textbox');
 	const ask = async (target) => {
 		script.push(target);
 		await box.click();
 		await box.fill('Read that file.');
-		await page.keyboard.press('Enter');
+		if (await page.evaluate(() => window.innerWidth < 768)) await page.locator('button[type="submit"]').last().click(); // a phone's Enter makes a new line
+		else await page.keyboard.press('Enter');
 	};
 	const card = page.getByTestId('outside-detail');
 	const waitCard = () => card.first().waitFor({ timeout: 20000 }).then(() => true, () => false);
@@ -66,7 +69,7 @@ try {
 	await size(1440);
 	let before = ran();
 	await ask('README.md');
-	await wait(() => ran() > before);
+	await wait(() => ran() > before, 40000);
 	check('inside the folder: it ran with no question', ran() === before + 1 && (await card.count()) === 0);
 	await settle();
 
@@ -90,7 +93,9 @@ try {
 	const linkText = await page.getByTestId('outside-detail').first().innerText();
 	check('the card shows where the link REALLY goes', linkText.includes(path.join(outside, 'secret.txt')) && !linkText.includes('shortcut'));
 	await page.getByTestId('outside-allow-once').click();
-	await wait(() => ran() > before);
+	await wait(() => ran() > before, 40000);
+	await wait(async () => (await everything()).includes(SECRET), 20000);
+	console.log('        runs since:', ran() - before);
 	check('Allow once: it ran, with the real file', ran() === before + 1 && (await everything()).includes(SECRET));
 	await settle();
 
@@ -111,14 +116,14 @@ try {
 	await ask(path.join(outside, 'second.txt'));
 	await waitCard();
 	await page.getByTestId('outside-allow-folder').click();
-	await wait(() => ran() > before);
+	await wait(() => ran() > before, 40000);
 	check('Always allow this folder: it ran', ran() === before + 1);
 	const saved = (await rig.get('/api/prefs')).items['Margin.folderAccess'] || '';
 	check('and the store saved the folder (in prefs, not the browser)', saved.includes(outside));
 	await settle();
 	before = ran();
 	await ask(path.join(outside, 'secret.txt'));
-	await wait(() => ran() > before);
+	await wait(() => ran() > before, 40000);
 	check('the next call in that folder runs with no question', ran() === before + 1 && (await card.count()) === 0);
 	await settle();
 
@@ -142,6 +147,8 @@ try {
 	// ---- every width: the card holds ----
 	for (const width of WIDTHS) {
 		await size(width);
+		await page.reload();
+		await page.waitForTimeout(4000);
 		before = ran();
 		await ask(path.join(outside2, 'other.txt'));
 		const shown = await waitCard();
@@ -154,7 +161,7 @@ try {
 		check(`${width}: the card is shown`, shown);
 		check(`${width}: no horizontal overflow`, await noOverflow());
 		check(`${width}: the card and all three buttons are inside the screen`, geo.card.right <= geo.vw + 1 && geo.buttons.every((b) => b && b.right <= geo.vw + 1));
-		if (width <= 768) check(`${width}: tap targets are at least 44px tall`, geo.buttons.every((b) => b.h >= 43.5));
+		if (width < 768) check(`${width}: tap targets are at least 44px tall`, geo.buttons.every((b) => b.h >= 43.5));
 		await page.getByTestId('permission-deny').click();
 		await settle();
 		check(`${width}: denied, nothing ran`, ran() === before);

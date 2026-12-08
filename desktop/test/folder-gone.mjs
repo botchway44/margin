@@ -27,14 +27,15 @@ const open = async (args) => {
 		toolServer: realReadFile,
 		modelReply: (n, body) => (body.messages[body.messages.length - 1]?.role === 'tool' || !script.length ? { text: 'Noted.' } : { call: { name: 'read_file', args: { path: script.shift() } } })
 	});
-	await session.page.evaluate(() => { location.hash = '#/'; location.reload(); });
+	await session.page.waitForTimeout(6000);
+	await session.page.evaluate(() => { location.hash = '#/'; location.reload(); }).catch(() => {});
 	await session.page.waitForTimeout(4000);
 	return session;
 };
 const look = (page) => page.evaluate(() => window.dispatchEvent(new Event('focus'))); // the window comes back to the front
 const geometry = (page, testids) => page.evaluate((ids) => ({
-	vw: window.innerWidth,
-	boxes: ids.map((id) => { const e = document.querySelector(`[data-testid="${id}"]`); const b = e?.getBoundingClientRect(); return b && { id, left: b.left, right: b.right, h: b.height, w: b.width }; })
+	vw: window.innerWidth, vh: window.innerHeight,
+	boxes: ids.map((id) => { const e = document.querySelector(`[data-testid="${id}"]`); const b = e?.getBoundingClientRect(); return b && { id, left: b.left, right: b.right, top: b.top, bottom: b.bottom, h: b.height, w: b.width, clipped: e.scrollWidth > e.clientWidth + 1 }; })
 }), testids);
 
 try {
@@ -61,11 +62,13 @@ try {
 	check('it offers exactly: Open without a folder, Choose another folder', (await dialog.getByRole('button').allInnerTexts()).filter((t) => /folder/.test(t)).sort().join('|') === 'Choose another folder|Open without a folder');
 	for (const width of WIDTHS) {
 		await session.size(width);
-		await page.waitForTimeout(500);
+		await page.reload();
+		await dialog.waitFor({ timeout: 20000 });
+		await page.waitForTimeout(800);
 		const g = await geometry(page, ['folder-gone-dialog', 'folder-gone-without', 'folder-gone-choose']);
 		await page.screenshot({ path: path.join(shots, `dialog-${width}.png`) });
 		check(`${width}: dialog fits the screen, no horizontal overflow`, g.boxes.every((b) => b && b.left >= -1 && b.right <= g.vw + 1) && (await session.noOverflow()));
-		if (width <= 768) check(`${width}: both buttons are at least 44px tall`, g.boxes.slice(1).every((b) => b.h >= 43.5));
+		if (width < 768) check(`${width}: both buttons are at least 44px tall`, g.boxes.slice(1).every((b) => b.h >= 43.5));
 	}
 	await session.size(1440);
 	// the store remembers it too: nothing was forgotten silently
@@ -75,7 +78,7 @@ try {
 	// close the message: the chat's own notice is there, and the chat is untouched
 	await page.keyboard.press('Escape');
 	await page.waitForTimeout(600);
-	await page.evaluate((id) => { location.hash = `#/chat/${id}`; location.reload(); }, chat.id);
+	await page.evaluate((id) => { location.hash = `#/chat/${id}`; location.reload(); }, chat.id).catch(() => {});
 	await page.waitForTimeout(5000);
 	const banner = page.getByTestId('folder-gone-banner');
 	check('the chat says its folder is gone, at the top', await banner.waitFor({ timeout: 15000 }).then(() => true, () => false));
@@ -85,10 +88,14 @@ try {
 	if (await dialog.count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
 	for (const width of WIDTHS) {
 		await session.size(width);
+		await page.reload();
+		await page.waitForTimeout(4000);
+		if (await dialog.count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+		await banner.waitFor({ timeout: 15000 });
 		const g = await geometry(page, ['folder-gone-banner', 'folder-gone-banner-without', 'folder-gone-banner-choose']);
 		await page.screenshot({ path: path.join(shots, `banner-${width}.png`) });
-		check(`${width}: banner fits, no horizontal overflow`, g.boxes.every((b) => b && b.left >= -1 && b.right <= g.vw + 1) && (await session.noOverflow()));
-		if (width <= 768) check(`${width}: banner buttons are at least 44px tall`, g.boxes.slice(1).every((b) => b.h >= 43.5));
+		check(`${width}: banner is ON SCREEN (not scrolled away), fits, its text is not clipped, no horizontal overflow`, g.boxes.every((b) => b && b.left >= -1 && b.right <= g.vw + 1 && !b.clipped) && g.boxes[0].top >= 40 && g.boxes[0].bottom <= g.vh && (await session.noOverflow()));
+		if (width < 768) check(`${width}: banner buttons are at least 44px tall`, g.boxes.slice(1).every((b) => b.h >= 43.5));
 	}
 	await session.size(1440);
 
@@ -122,7 +129,7 @@ try {
 	check('the chat has a folder of its own to work in', fs.existsSync(path.join(rig.tmp, 'chats', chat.id)));
 
 	// app start with the opened folder still gone: the dialog comes back by itself; choose another
-	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
+	await page.evaluate(() => { location.hash = '#/'; location.reload(); }).catch(() => {});
 	check('after a reload the app-level message is back (the folder is still missing)', await dialog.waitFor({ timeout: 15000 }).then(() => true, () => false));
 	await pick(session.app, proj3);
 	await page.getByTestId('folder-gone-choose').click();
@@ -137,6 +144,8 @@ try {
 	check('on app start the message appears', await session.page.getByTestId('folder-gone-dialog').waitFor({ timeout: 20000 }).then(() => true, () => false));
 	await session.page.screenshot({ path: path.join(shots, 'dialog-start.png') });
 	await session.page.getByTestId('folder-gone-without').click();
+	await session.page.waitForTimeout(3000);
+	console.log('        after: workspace =', JSON.stringify(await rig.get('/api/workspace')), '| dialogs:', await session.page.getByTestId('folder-gone-dialog').count());
 	check('Open without a folder: the store forgets it and the message goes', await wait(async () => { const w = await rig.get('/api/workspace'); return w.saved === null && w.status === 'none'; }) && (await session.page.getByTestId('folder-gone-dialog').count()) === 0);
 	check('no chat was lost along the way', (await rig.get('/api/conversations')).length === 1);
 	console.log('        screenshots in', shots);

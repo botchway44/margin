@@ -56,8 +56,10 @@
 </script>
 
 {#if problem}
+	<!-- sticky: a long chat is scrolled to its end, so a notice at the top would be out of sight -->
+	<div class="sticky top-(--page-top) z-20 -mx-4 bg-background px-4 pb-3 md:top-12 md:pt-2">
 	<div
-		class="mx-auto mb-3 flex w-full max-w-3xl items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-body-sm max-md:flex-col"
+		class="mx-auto flex w-full max-w-3xl items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-body-sm max-md:flex-col"
 		data-testid="folder-gone-banner"
 		role="status"
 	>
@@ -66,7 +68,7 @@
 		<div class="min-w-0 flex-1">
 			<p class="font-medium">This chat's folder is not available</p>
 
-			<p class="mt-0.5 break-words text-muted-foreground" data-testid="folder-gone-banner-text">
+			<p class="mt-0.5 break-all text-muted-foreground" data-testid="folder-gone-banner-text">
 				{folderProblemText(problem.status, problem.folder)} The chat is safe. Choose how to go on.
 			</p>
 		</div>
@@ -95,5 +97,6 @@
 				Open without a folder
 			</Button>
 		</div>
+	</div>
 	</div>
 {/if}

@@ -70,7 +70,7 @@
 				Your folder is not available
 			</AlertDialog.Title>
 
-			<AlertDialog.Description data-testid="folder-gone-text">
+			<AlertDialog.Description class="break-all" data-testid="folder-gone-text">
 				{problem ? folderProblemText(problem.status, problem.folder) : ''}
 				Your chats are safe.
 			</AlertDialog.Description>
