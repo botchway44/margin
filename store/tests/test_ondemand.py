@@ -170,7 +170,9 @@ finally:
 
 def alive(pid: int) -> bool:
     import subprocess
-    return subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
+    # A zombie (dead, not yet collected) is not alive. On a CI container nobody collects orphans, so `ps -p` alone says "alive".
+    out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    return out.returncode == 0 and not out.stdout.strip().startswith("Z")
 
 
 def run_helper(tmp_path: Path, fake, signals: str, after: str):

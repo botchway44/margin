@@ -90,6 +90,13 @@ jobs:
           cache-dependency-path: ui/apps/chat/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: ui/apps/chat
+      # remote-store.test.ts starts the real store with `uv run chatstore`, so uv must be there and warm.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: store/uv.lock
+      - run: uv sync --frozen
+        working-directory: store
       - name: Build
         working-directory: ui/apps/chat
         run: npm run build
