@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import {
 		getSandboxStatus,
@@ -42,7 +43,7 @@
 			status = await getSandboxStatus();
 			loadError = '';
 		} catch (error) {
-			loadError = error instanceof Error ? error.message : String(error);
+			loadError = describeError(error);
 		}
 	}
 
@@ -62,7 +63,7 @@
 			say('Saved. It applies to the next command the sandbox runs.');
 			await load();
 		} catch (error) {
-			say(error instanceof Error ? error.message : String(error), true);
+			say(describeError(error), true);
 		} finally {
 			busy = false;
 		}
@@ -76,7 +77,7 @@
 			say('The machine was thrown away. A fresh one starts at the next command. Files in /work stay.');
 			await load();
 		} catch (error) {
-			say(error instanceof Error ? error.message : String(error), true);
+			say(describeError(error), true);
 		} finally {
 			busy = false;
 		}
@@ -95,7 +96,7 @@
 	</div>
 
 	{#if loadError}
-		<p class="text-body-sm text-destructive">Cannot reach the chat store: {loadError}</p>
+		<p class="text-body-sm text-destructive">{loadError}</p>
 	{:else if !status}
 		<p class="text-body-sm text-muted-foreground">Loading...</p>
 	{:else}

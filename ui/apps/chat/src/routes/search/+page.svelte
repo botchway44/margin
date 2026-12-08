@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { SearchInput, SidebarNavigationSearchResults } from '#lib/components/app/index.ts';
 	import { APP_NAME, ROUTES } from '#lib/constants/index.ts';
+	import { DatabaseService } from '#lib/services/database.service.ts';
+	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { chatStore, conversationsStore, deviceStore } from '#lib/stores/index.ts';
 	import { goto, shouldReplaceHistory } from '#lib/utils/navigation.ts';
@@ -16,16 +18,34 @@
 
 	let currentChatId = $derived(page.params.id);
 
-	let filteredConversations = $derived.by(() => {
-		const query = searchQuery.trim().toLowerCase();
+	// the chat store answers the title search a page at a time; the end of the list loads the next page
+	let term = '';
+	const results = new InfiniteList<DatabaseConversation>(
+		(cursor) => DatabaseService.getConversationsPage({ archived: false, cursor, limit: 50, q: term, runs: false }),
+		(conversation) => conversation.id,
+		(conversation) => conversation.lastModified
+	);
 
-		if (query.length === 0) return [];
+	$effect(() => {
+		const query = searchQuery.trim();
 
-		// a filed-away chat rests out of the results; the search dialog is where it is found
-		return conversationsStore.conversations.filter(
-			(c) => !c.archived && c.name.toLowerCase().includes(query)
-		);
+		if (query.length === 0) {
+			term = '';
+			results.items = [];
+
+			return;
+		}
+
+		const timer = setTimeout(() => {
+			term = query;
+			void results.loadFirst();
+		}, 120);
+
+		return () => clearTimeout(timer);
 	});
+
+	// a filed-away chat rests out of the results; the search dialog is where it is found
+	let filteredConversations = $derived(searchQuery.trim().length === 0 ? [] : results.items);
 
 	// Search page is intended for mobile; on desktop the sidebar already exposes
 	// in-place search, so bounce back to a new-chat tab without a history entry.
@@ -76,6 +96,7 @@
 	<SidebarNavigationSearchResults
 		{currentChatId}
 		{filteredConversations}
+		pager={results}
 		onSelect={selectConversation}
 		onStop={handleStopGeneration}
 		{searchQuery}

@@ -309,6 +309,7 @@ export { SandboxService } from './sandbox.service';
 export { SearchChatsService } from './search-chats.service';
 export {
 	type ConversationContentMatch,
+	ConversationContentScan,
 	ConversationSearchService
 } from './conversation-search.service';
 

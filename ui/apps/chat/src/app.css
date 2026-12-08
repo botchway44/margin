@@ -444,3 +444,8 @@ html[data-titlebar] {
 		--app-h: 100dvh;
 	}
 }
+
+/* Toasts: wide enough to read (the stale-service notice is a card with two buttons). */
+[data-sonner-toaster][data-sonner-toaster] {
+	--width: 480px !important;
+}

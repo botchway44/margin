@@ -65,9 +65,21 @@ export const ICON_CLASS_SM = 'size-icon-sm';
 /** Extra-small Tailwind size class for inline icons. */
 export const ICON_CLASS_XS = 'size-icon-xs';
 
+/** THE hover and keyboard-focus fill of every list row in the app (Home, Scheduled, Updates, Runs, the sidebar's chats, Search). */
+export const ROW_FILL_CLASS = 'transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none';
+
+/** The fill while a row is "held": its menu is open, a finger rests on it, or it is selected for a bulk action. */
+export const ROW_HELD_CLASS = 'bg-muted/60';
+
 /** Every list row that gets a hover, selected or focus fill: the text and icons sit 12px inside the fill, 44px tall at least. */
-export const LIST_ROW_CLASS =
-	'min-h-11 rounded-lg px-3 py-2 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none';
+export const LIST_ROW_CLASS = `group/row min-h-11 rounded-lg px-3 py-2 ${ROW_FILL_CLASS}`;
+
+/** The same fill on a dense list (the sidebar, the search dialog) that sets its own height and padding. */
+export const LIST_ROW_COMPACT_CLASS = `group/row rounded-lg ${ROW_FILL_CLASS}`;
+
+/** The trailing chevron of a row that opens something: it appears on hover and keyboard focus (the row must carry LIST_ROW_CLASS or `group/row`). A touch screen has no hover, so it is not drawn there; the row's words say the same. */
+export const ROW_AFFORDANCE_CLASS =
+	'shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100 [@media(hover:none)]:hidden';
 
 /** Add to a row's outer wrapper so the fill reaches 12px beyond the content column and the text stays aligned with its neighbours. */
 export const LIST_ROW_GUTTER_CLASS = '-mx-3';

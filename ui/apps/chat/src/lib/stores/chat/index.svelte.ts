@@ -27,7 +27,7 @@ import { ChatService } from '#lib/services/chat.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
 import { mergedEarlierNotes, requestMerge } from '#lib/services/episode-merge.ts';
-import { saveEpisode } from '#lib/services/episodes.ts';
+import { saveEpisode, toEpisodeMessage } from '#lib/services/episodes.ts';
 import { findFolders, transferFiles } from '#lib/services/folder-transfer.ts';
 import {
 	ensureLearningMemory,
@@ -93,6 +93,7 @@ import {
 } from '#lib/utils/pinned-facts.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
+import { reportStoreError } from '#lib/services/store-error.ts';
 
 class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	chatReasoningStates = new SvelteMap<string, boolean>();
@@ -1567,7 +1568,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			logEvent('folder.transfer', conv.id, { copied: result.done.length, mode, skipped: result.skipped.length });
 			toast.success(describeTransfer(mode, target, result.done, result.skipped), { duration: 12000 });
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : String(error));
+			reportStoreError(error, () => void this.transferFolder(mode, argument));
 		}
 	}
 
@@ -2126,19 +2127,21 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 							m.type !== MessageType.ROOT &&
 							m.role !== MessageRole.SYSTEM
 					)
-					.map((m) => ({
-						content: [
-							m.content,
-							...(m.extra ?? []).map((e) =>
-								'content' in e && typeof e.content === 'string'
-									? `[attached: ${'name' in e ? e.name : 'file'}]\n${e.content}`
-									: ''
-							)
-						]
-							.filter(Boolean)
-							.join('\n\n'),
-						role: m.role
-					})),
+					.map((m) =>
+						toEpisodeMessage(
+							m,
+							[
+								m.content,
+								...(m.extra ?? []).map((e) =>
+									'content' in e && typeof e.content === 'string'
+										? `[attached: ${'name' in e ? e.name : 'file'}]\n${e.content}`
+										: ''
+								)
+							]
+								.filter(Boolean)
+								.join('\n\n')
+						)
+					),
 				summary
 			).then(async () => {
 				await refreshWorkspace();

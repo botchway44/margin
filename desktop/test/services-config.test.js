@@ -103,3 +103,25 @@ test('the search part refuses unknown actions and reports no Docker as not runni
 	assert.deepEqual(status.search.actions, ['open-docker']);
 	assert.equal(fs.existsSync(path.join(dir, 'sx')), false); // nothing written by a status check
 });
+
+test('the elapsed time of a process (ps etime) is read as seconds', () => {
+	const { elapsedSeconds } = require('../services/controller');
+	assert.equal(elapsedSeconds('  12:04\n'), 724);
+	assert.equal(elapsedSeconds('01:12:04'), 4324);
+	assert.equal(elapsedSeconds('3-01:12:04'), 3 * 86400 + 4324);
+	assert.equal(elapsedSeconds('00:09'), 9);
+});
+
+test('status reports when the store started, from the real process on its port', async () => {
+	const http = require('node:http');
+	const server = http.createServer((q, r) => r.end('{}'));
+	await new Promise((r) => server.listen(0, '127.0.0.1', r));
+	const url = `http://127.0.0.1:${server.address().port}`;
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const c = createServicesController({ runSh: '/nonexistent', logDir: dir, uiUrl: url, storeUrl: url, configFile: path.join(dir, 'server.env'), docker: '/nonexistent' });
+	const before = Math.floor(Date.now() / 1000);
+	const status = await c.run('status');
+	server.close();
+	assert.ok(status.model.running);
+	assert.ok(status.model.since >= before - 5 && status.model.since <= before + 1, `since ${status.model.since}`);
+});

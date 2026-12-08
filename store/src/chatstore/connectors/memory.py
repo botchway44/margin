@@ -35,6 +35,7 @@ class Memory(Connector):
     label = "Memory between runs"
     description = "Remembers what its last run reported and keeps a small notes file, so it does not repeat itself. Only this task can see its notes."
     read_only = False  # it writes its own notes file
+    private_data = False  # the task's own notes
 
     def tools(self) -> list[dict]:
         return [tool_definition("update_notes", f"Replace this job's notes (plain text, at most {MAX_NOTES} characters) that the NEXT run will be shown. Keep what the next run needs to avoid repeating itself, for example the items already reported. Send the whole notes text each time.",

@@ -13,6 +13,7 @@ import {
 	type BrowserToolName,
 	type BrowserWhere
 } from '#lib/utils/browser-tool.ts';
+import { describeError } from './store-error';
 
 type Reply = Record<string, unknown> & { ok?: boolean; error?: string; tab?: number; tabs?: { tab: number; url: string; title: string }[] };
 
@@ -85,6 +86,6 @@ export async function executeBrowserTool(
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
-		return { content: `Browser error: ${error instanceof Error ? error.message : String(error)}`, isError: true };
+		return { content: `Browser error: ${describeError(error)}`, isError: true };
 	}
 }

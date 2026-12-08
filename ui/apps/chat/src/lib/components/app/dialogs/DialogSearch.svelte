@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import {
 		Archive,
@@ -11,11 +12,14 @@
 		X
 	} from '@lucide/svelte';
 	import { ActionIcon, KeyboardShortcutInfo, ModelOrgAvatar } from '#lib/components/app/index.ts';
+	import { LIST_ROW_COMPACT_CLASS } from '#lib/constants/css-classes.constants.ts';
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import { ModelsDiscoverDetailsContainer } from '#lib/components/app/models/discover/index.ts';
 	import {
 		CONVERSATION_SEARCH_CONTENT_DEBOUNCE_MS,
 		CONVERSATION_SEARCH_CONTENT_LIMIT,
 		CONVERSATION_SEARCH_HUB_DEBOUNCE_MS,
+		CONVERSATION_SEARCH_TITLE_DEBOUNCE_MS,
 		CONVERSATION_SEARCH_HUB_LIMIT,
 		CONVERSATION_SEARCH_MATCH_LIMIT,
 		CONVERSATION_SEARCH_RECENT_LIMIT,
@@ -30,9 +34,11 @@
 	import { useDebouncedSearch } from '#lib/hooks/use-debounced-search.svelte.ts';
 	import {
 		type ConversationContentMatch,
-		ConversationSearchService,
+		ConversationContentScan,
 		HuggingFaceService
 	} from '#lib/services/index.ts';
+	import { DatabaseService } from '#lib/services/database.service.ts';
+	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import {
 		conversationsStore,
@@ -76,7 +82,18 @@
 		archivedToggle?: boolean;
 		/** Results still on their way; the section shows while they load. */
 		loading?: boolean;
+		/** More results exist: the section ends with Load more (scrolling to it loads them too). */
+		more?: PagedResults;
 		title: string;
+	}
+
+	/** What the end of a section needs to load its next page (see InfiniteSentinel). */
+	interface PagedResults {
+		error: string | null;
+		hasMore: boolean;
+		items: unknown[];
+		loadMore: () => Promise<void>;
+		loadingMore: boolean;
 	}
 
 	let query = $state('');
@@ -115,9 +132,36 @@
 		[...conversationsStore.conversations].sort((a, b) => b.lastModified - a.lastModified)
 	);
 
-	// a filed-away chat rests out of the results, reachable only through the archive toggle
+	// Titles are searched in the chat store a page at a time, so a thousand chats never load to answer a query
+	let titleTerm = '';
+	const titleList = new InfiniteList<DatabaseConversation>(
+		(cursor) =>
+			DatabaseService.getConversationsPage({
+				cursor,
+				limit: CONVERSATION_SEARCH_MATCH_LIMIT,
+				q: titleTerm,
+				runs: false
+			}),
+		(conversation) => conversation.id,
+		(conversation) => conversation.lastModified
+	);
+	const titleSearch = useDebouncedSearch({
+		canRun: () => open,
+		debounceMs: CONVERSATION_SEARCH_TITLE_DEBOUNCE_MS,
+		getQuery: () => query.trim(),
+		run: async (term, _signal, isCurrent) => {
+			titleTerm = term;
+			await titleList.loadFirst();
+
+			if (!isCurrent()) return;
+		}
+	});
+
+	// before typing, the newest chats already loaded; with a query, the store's answer
 	const titleMatches = $derived(
-		recentConversations.filter((conversation) => matches(conversation.name))
+		needle
+			? titleList.items.filter((conversation) => matches(conversation.name))
+			: recentConversations
 	);
 
 	// a filed-away chat counts toward the toggle whether the query met its title or its
@@ -150,37 +194,81 @@
 	const chatEntries = $derived(
 		titleMatches
 			.filter((conversation) => !conversation.archived)
-			.slice(0, limit)
+			.slice(0, needle ? undefined : limit)
 			.map((conversation) => chatEntry(conversation))
 	);
 
 	const archivedEntries = $derived(
 		showArchived
-			? archivedMatchConversations.slice(0, limit).map((conversation) => chatEntry(conversation))
+			? archivedMatchConversations.map((conversation) => chatEntry(conversation))
 			: []
 	);
 
-	// chats found by what was said in them, not by their title; scanned once typing settles
+	// chats found by what was said in them, not by their title; scanned once typing settles, a few at a time
 	let contentMatches = $state.raw<ConversationContentMatch[]>([]);
+	let contentScan: ConversationContentScan | null = null;
+	let contentDone = $state(true);
+	let contentLoadingMore = $state(false);
+	let contentError = $state<string | null>(null);
+
+	const contentMore: PagedResults = {
+		get error() {
+			return contentError;
+		},
+		get hasMore() {
+			return !contentDone;
+		},
+		get items() {
+			return contentMatches;
+		},
+		async loadMore() {
+			const scan = contentScan;
+
+			if (!scan || contentLoadingMore || scan.done) return;
+
+			contentLoadingMore = true;
+			contentError = null;
+
+			try {
+				const more = await scan.more(CONVERSATION_SEARCH_CONTENT_LIMIT);
+
+				if (scan === contentScan) {
+					contentMatches = [...contentMatches, ...more];
+					contentDone = scan.done;
+				}
+			} catch (error) {
+				contentError = describeError(error);
+			} finally {
+				contentLoadingMore = false;
+			}
+		},
+		get loadingMore() {
+			return contentLoadingMore;
+		}
+	};
 
 	const contentSearch = useDebouncedSearch({
 		canRun: () => open,
 		debounceMs: CONVERSATION_SEARCH_CONTENT_DEBOUNCE_MS,
 		getQuery: () => query.trim(),
 		run: async (term, _signal, isCurrent) => {
-			// a chat already listed by its title is not scanned again
-			const byTitle = new Set(titleMatches.map((conversation) => conversation.id));
+			const scan = new ConversationContentScan(term.toLowerCase());
 
 			try {
-				const found = await ConversationSearchService.searchContent(
-					recentConversations.filter((conversation) => !byTitle.has(conversation.id)),
-					term,
-					{ isCurrent, limit: CONVERSATION_SEARCH_CONTENT_LIMIT }
-				);
+				const found = await scan.more(CONVERSATION_SEARCH_CONTENT_LIMIT, isCurrent);
 
-				if (isCurrent()) contentMatches = found;
+				if (!isCurrent()) return;
+
+				contentScan = scan;
+				contentMatches = found;
+				contentDone = scan.done;
+				contentError = null;
 			} catch {
-				if (isCurrent()) contentMatches = [];
+				if (isCurrent()) {
+					contentScan = null;
+					contentMatches = [];
+					contentDone = true;
+				}
 			}
 		}
 	});
@@ -188,8 +276,9 @@
 	const contentEntries = $derived(
 		needle
 			? contentMatches
-					// a filed-away chat does not slip in through its messages: it shows in Archived
-					.filter(({ conversation }) => !conversation.archived)
+					// a filed-away chat does not slip in through its messages: it shows in Archived;
+					// a chat already listed by its title is not listed twice
+					.filter(({ conversation }) => !conversation.archived && !titleList.items.some((c) => c.id === conversation.id))
 					.map(({ conversation, snippet }) => ({
 						...chatEntry(conversation, snippet),
 						id: `message-${conversation.id}`
@@ -267,14 +356,19 @@
 
 		untrack(() => {
 			if (!isOpen || !term) {
+				titleSearch.cancel();
 				contentSearch.cancel();
 				hubSearch.cancel();
 				contentMatches = [];
+				contentScan = null;
+				contentDone = true;
 				hubResults = [];
 
 				return;
 			}
 
+			titleSearch.setLoading(true);
+			titleSearch.run(term);
 			contentSearch.setLoading(true);
 			contentSearch.run(term);
 
@@ -328,12 +422,15 @@
 			{
 				archivedToggle: hasArchivedMatches,
 				entries: chatEntries,
+				loading: titleSearch.isSearching && !!needle,
+				more: needle ? titleList : undefined,
 				title: needle ? 'Chats' : 'Recents'
 			},
 			...(archivedEntries.length > 0 ? [{ entries: archivedEntries, title: 'Archived' }] : []),
 			{
 				entries: contentEntries,
 				loading: contentSearch.isSearching && !!needle,
+				more: needle ? contentMore : undefined,
 				title: 'In messages'
 			},
 			{ entries: suggestedEntries, title: 'Suggested models' },
@@ -344,7 +441,7 @@
 				title: 'On Hugging Face'
 			}
 			// the Chats section stays for its archive toggle even with no chat of its own to show
-		].filter((section) => section.entries.length > 0 || section.loading || section.archivedToggle)
+		].filter((section) => section.entries.length > 0 || section.loading || section.archivedToggle || section.more?.hasMore)
 	);
 
 	const entries = $derived(sections.flatMap((section) => section.entries));
@@ -419,7 +516,7 @@
 {#snippet row(entry: SearchEntry, index: number | null, isActive: boolean)}
 	<button
 		aria-selected={isActive}
-		class="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-body-sm transition-colors max-md:rounded-xl max-md:py-3 max-md:text-body {isActive
+		class="flex w-full cursor-pointer items-center gap-2.5 px-2.5 py-2 text-left text-body-sm max-md:py-3 max-md:text-body {LIST_ROW_COMPACT_CLASS} {isActive
 			? 'bg-accent text-accent-foreground'
 			: ''}"
 		id={index === null ? undefined : `search-result-${index}`}
@@ -543,6 +640,10 @@
 						<!-- a phone has no keyboard to move a highlight with: no row is lit there -->
 						{@render row(entry, index, isActive)}
 					{/each}
+
+					{#if section.more}
+						<InfiniteSentinel list={section.more} rows={2} testid="search-{section.title === 'Chats' ? 'chats' : 'messages'}" />
+					{/if}
 
 					{#if section.archivedToggle}
 						<!-- the filed-away chats a query matched, one click away -->

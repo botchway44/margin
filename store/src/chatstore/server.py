@@ -51,9 +51,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .datadir import data_dir
+from .notify_guard import fallback_for
+from .notify_send import send_notification
 from .model_activity import ModelActivity
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError, slots_idle
 from . import webtools
+from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
@@ -274,7 +277,11 @@ def make_server(
                 if scheduler is None or scheduler.updates is None:
                     return self._send(404, {"error": "updates are not enabled"})
                 query = parse_qs(url.query)
-                return self._send(200, scheduler.updates.list(query.get("unread") == ["1"], 100, query.get("client") == ["desktop"]))
+                try:
+                    size = clamp_limit(query.get("limit", [None])[0], 100)
+                    return self._send(200, scheduler.updates.list(query.get("unread") == ["1"], size, query.get("client") == ["desktop"], query.get("cursor", [None])[0]))
+                except ValueError as error:
+                    return self._send(400, {"error": str(error)})
             if parts[:2] == ["api", "catchup"]:
                 return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:
@@ -319,6 +326,11 @@ def make_server(
             if len(parts) == 2 and parts[0] == "api":
                 query = parse_qs(url.query)
                 try:
+                    if "limit" in query or "cursor" in query:  # a page; without either, the old whole list (old clients)
+                        return self._send(200, store.page(parts[1], query.get("order", ["lastModified" if parts[1] == "conversations" else "id"])[0], query.get("desc", ["1"]) == ["1"],
+                                                          query.get("limit", [None])[0], query.get("cursor", [None])[0], query.get("only", [None])[0],
+                                                          None if "archived" not in query else query["archived"] == ["1"],
+                                                          None if "runs" not in query else query["runs"] == ["1"], query.get("q", [None])[0]))
                     return self._send(
                         200,
                         store.all(parts[1], query.get("order", [None])[0], query.get("desc") == ["1"]),
@@ -490,6 +502,8 @@ def make_server(
                     job_id = query.get("job", [""])[0]
                     scheduler.book.get(job_id)
                     limit = max(1, min(30, int(query.get("limit", ["10"])[0])))
+                    if "before" in query or query.get("paged") == ["1"]:  # a page of the history: runs, nextCursor, hasMore
+                        return self._send(200, scheduler.book.runs_page(job_id, limit, query.get("before", [None])[0], query.get("full") == ["1"]))
                 except (JobError, ValueError) as error:
                     return self._send(400, {"error": str(error)})
                 return self._send(200, {"runs": scheduler.book.runs(job_id, limit, query.get("full") == ["1"])})
@@ -690,9 +704,9 @@ def make_server(
                     before = tasks.get(task_id)["status"]
                     task = tasks.update(task_id, who, body.get("title"), body.get("details"), body.get("status"), body.get("note"), body.get("comment"))
                     if who == "assistant" and task["status"] == "review" and before != "review" and scheduler.updates is not None:
-                        scheduler.updates.add("task", "Tasks", f"Ready for your review: {task['title']}", task["note"], "report")
+                        scheduler.updates.add("task", "Tasks", f"Ready for your review: {task['title']}", task["note"], "report", task=task_id)
                     if who == "assistant" and task["status"] == "input" and before != "input" and scheduler.updates is not None:
-                        scheduler.updates.add("task", "Tasks", f"Needs your input: {task['title']}", task["note"], "alert")
+                        scheduler.updates.add("task", "Tasks", f"Needs your input: {task['title']}", task["note"], "alert", task=task_id)
                     return self._send(200, {"task": task})
                 if action == "delete":
                     tasks.delete(task_id, who)
@@ -977,7 +991,8 @@ def make_server(
                 if not isinstance(messages, list):
                     raise ValueError("messages must be a list")
                 paths = save_episode(
-                    episodes_dir, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", ""))
+                    episodes_dir, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", "")),
+                    keep_private=(prefs.all().get(KEEP_MAIL_PREF) != "0") if prefs else True,
                 )
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
@@ -1125,16 +1140,6 @@ def import_command(argv: list[str]) -> None:
     print(f"imported {result.imported} conversations ({result.messages} messages), skipped {result.skipped} already there")
 
 
-def mac_notification(title: str, body: str) -> None:
-    """A notification when a scheduled job finishes. The text goes in as arguments, never into the script."""
-    import subprocess
-
-    if sys.platform != "darwin":
-        return
-    script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
-    subprocess.run(["osascript", "-e", script, title[:100], body[:200] or "(no report)"], capture_output=True, timeout=10, check=False)
-
-
 def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "import":
         return import_command(sys.argv[2:])
@@ -1223,16 +1228,18 @@ def main() -> None:
         from .connectors import default_registry
 
         connectors = default_registry(sandbox=sandbox, headless=headless, signed_in=bridge, google=google)  # the one place that wires services to connectors
+        from .privacy import ToolPrivacy, configure
         from .toolsources import BuiltInSources, ToolCatalog
         from .toolsources.mcp import McpSources
 
+        configure(ToolPrivacy.from_registry(connectors))  # what counts as private data comes from this registry, for the notebook, episodes and traces
         own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
         catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)])
         from .catchup import CATCHUP_KIND, CatchupTools
 
         catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
         scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, system_tools={CATCHUP_KIND: catchup_tools}),
-                              Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
+                              Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
         scheduler.start()
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})

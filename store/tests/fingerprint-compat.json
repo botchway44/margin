@@ -170,7 +170,7 @@
  },
  {
   "job": {
-   "name": "héllo ✓",
+   "name": "h\u00e9llo \u2713",
    "prompt": "multi\nline",
    "schedule": "0 9 * * 1-5",
    "signedIn": true,

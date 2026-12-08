@@ -5,6 +5,8 @@
 	import SidebarNavigationSectionHeading from './SidebarNavigationSectionHeading.svelte';
 	import SidebarNavigationSelectionBar from './SidebarNavigationSelectionBar.svelte';
 	import SidebarNavigationShowMore from './SidebarNavigationShowMore.svelte';
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import { FolderPlus, MoreHorizontal, Pin } from '@lucide/svelte';
 	import { ContextMenuActions, DropdownMenuActions } from '#lib/components/app/index.ts';
@@ -117,6 +119,29 @@
 			({ conversation }) =>
 				!conversation.pinned && !conversation.archived && !groupsStore.groupIdOf(conversation)
 		)
+	);
+
+	// older chats come a page at a time: the end of Recent loads the next page (scrolling there, or the Load more button)
+	const pager = {
+		get error() {
+			return conversationsStore.list.error;
+		},
+		get hasMore() {
+			return conversationsStore.list.hasMore;
+		},
+		get items() {
+			return conversationsStore.list.items;
+		},
+		get loadingMore() {
+			return conversationsStore.list.loadingMore;
+		},
+		loadMore: () => conversationsStore.loadMoreConversations()
+	};
+
+	/** Recent shows its first rows until "Show more"; the next page is offered once the rows loaded are all in view. */
+	const recentEndVisible = $derived(
+		uiStore.isSidebarSectionExpanded(SIDEBAR_SECTION_IDS.RECENT) ||
+			unpinnedConversations.length <= SIDEBAR_SECTION_PREVIEW_COUNT
 	);
 
 	/** How long the other sections take to slide aside for a moved one. */
@@ -388,13 +413,25 @@
 						</li>
 					{/each}
 
-					{#if conversations.length === 0}
+					{#if !conversationsStore.list.loaded}
+						<li class="flex flex-col gap-1 p-0" data-testid="sidebar-loading">
+							{#each [0, 1, 2, 3, 4] as n (n)}
+								<SkeletonBlock class="h-9 w-full rounded-lg" />
+							{/each}
+						</li>
+					{:else if conversations.length === 0 && !conversationsStore.list.hasMore}
 						<li class="px-2 py-4 text-center">
 							<p class="mb-4 p-4 text-body-sm text-muted-foreground">No conversations yet</p>
 						</li>
 					{/if}
 
 					{@render showMore(SIDEBAR_SECTION_IDS.RECENT, unpinnedConversations.length)}
+
+					{#if recentEndVisible}
+						<li class="p-0">
+							<InfiniteSentinel list={pager} testid="sidebar" />
+						</li>
+					{/if}
 				</ul>
 			</Collapsible.Content></Collapsible.Root
 		>

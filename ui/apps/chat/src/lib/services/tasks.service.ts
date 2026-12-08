@@ -5,10 +5,11 @@ import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import { formatTaskReply, toTaskRequest, type TaskRow, type TaskToolName } from '#lib/utils/task-tool.ts';
-import { explainStoreError } from './store-stale';
+import { StoreError, storeFetch } from './store-error';
+import { describeError } from './store-error';
 
 async function ask(method: 'GET' | 'POST', path: string, body?: object, signal?: AbortSignal): Promise<Record<string, unknown>> {
-	const response = await fetch(`${STORE_URL}${path}`, {
+	const response = await storeFetch(`${STORE_URL}${path}`, {
 		body: body ? JSON.stringify(body) : undefined,
 		headers: body ? { 'content-type': 'application/json' } : undefined,
 		method,
@@ -16,7 +17,7 @@ async function ask(method: 'GET' | 'POST', path: string, body?: object, signal?:
 	});
 	const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
 
-	if (!response.ok) throw new Error(explainStoreError(response.status, String(data.error ?? `the chat store said ${response.status}`)));
+	if (!response.ok) throw new StoreError(response.status, String(data.error ?? `status ${response.status}`));
 
 	return data;
 }
@@ -35,7 +36,7 @@ export async function executeTaskTool(toolName: TaskToolName, args: Record<strin
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
-		return { content: `Task error: ${error instanceof Error ? error.message : String(error)}`, isError: true };
+		return { content: `Task error: ${describeError(error)}`, isError: true };
 	}
 }
 

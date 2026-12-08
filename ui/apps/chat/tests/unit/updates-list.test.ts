@@ -55,3 +55,13 @@ describe('which chat a row opens', () => {
 		expect(resolveUpdateTarget({ job: 'gone', run: '1' }, null)).toEqual({ kind: 'none' });
 	});
 });
+
+describe('an update about a TASK (no scheduled job behind it)', () => {
+	it('opens the task itself, not "nothing to open"', () => {
+		expect(resolveUpdateTarget({ job: 'task', task: 't-ab12' }, null)).toEqual({ kind: 'task', task: 't-ab12' });
+	});
+
+	it('a scheduled job that still exists keeps opening its run, even when the update also names a task', () => {
+		expect(resolveUpdateTarget({ job: 'j-1', run: '200000', task: 't-ab12' }, [run(200)])).toEqual({ job: 'j-1', kind: 'run', run: '200000' });
+	});
+});

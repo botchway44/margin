@@ -257,3 +257,19 @@ def test_two_jobs_started_at_the_same_moment_never_get_the_same_number(tmp_path:
     for t in threads:
         t.join()
     assert sorted(got) == list(range(1, 13))
+
+
+def test_since_is_when_the_container_started_and_none_when_it_is_not_running(tmp_path: Path):
+    script = tmp_path / "docker"
+    script.write_text('#!/bin/bash\n[ "$1" = "inspect" ] && echo "$FAKE_INSPECT" && exit 0\necho 29.0\n')
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    sb = Sandbox(tmp_path / "sb", docker=str(script))
+    import os
+    os.environ["FAKE_INSPECT"] = "true 2026-12-08T10:00:00.123456789Z"
+    try:
+        assert sb._since("x") == 1796724000.0
+        assert sb.status()["since"] == 1796724000.0
+        os.environ["FAKE_INSPECT"] = "false 2026-12-08T10:00:00.123456789Z"
+        assert sb._since("x") is None
+    finally:
+        del os.environ["FAKE_INSPECT"]
