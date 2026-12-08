@@ -10,6 +10,7 @@
 //   5. the person is not using the mouse or keyboard right now (then the model steps back);
 //   6. the helper (Swift, its own app, its own macOS permissions) does it, and the model is told what happened;
 //   7. the action is written to the run log (metadata only: what kind, which app, how long the text was, never the text).
+const { createNotifier } = require('../notify');
 const { BrowserWindow, Notification, app, dialog, globalShortcut, screen, shell } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -44,6 +45,7 @@ function createComputerController({ parent = () => null, onLog = () => {}, helpe
 	let stopped = false;
 	let overlay = null;
 	let overlayTimer = null;
+	const notifier = createNotifier({ Notification, app, parent, onLog });
 	let lastTold = 0;
 	let apps = [];
 	const lastShot = new Map(); // pid -> where the last screenshot sat
@@ -91,8 +93,7 @@ function createComputerController({ parent = () => null, onLog = () => {}, helpe
 	function tell(message) {
 		if (Date.now() - lastTold < 30_000) return;
 		lastTold = Date.now();
-		if (process.platform === 'darwin' && app.dock) app.dock.bounce('informational');
-		if (Notification.isSupported()) new Notification({ title: 'Computer control', body: message }).show();
+		notifier.notify({ title: 'Computer control', body: message, bounce: true });
 	}
 
 	// ---- the kill switch -----------------------------------------------------------------------------
@@ -102,7 +103,7 @@ function createComputerController({ parent = () => null, onLog = () => {}, helpe
 		helper.kill().catch(() => {}); // an action already under way (long typing) ends with the helper itself
 		limiter.reset();
 		onLog(`computer control ${reason}`);
-		if (Notification.isSupported()) new Notification({ title: 'Computer control stopped', body: 'The model can no longer control your Mac until you allow it again (Computer menu).' }).show();
+		notifier.notify({ title: 'Computer control stopped', body: 'The model can no longer control your Mac until you allow it again (Computer menu).' });
 	}
 
 	function allowAgain() {

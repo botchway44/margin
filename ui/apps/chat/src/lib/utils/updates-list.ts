@@ -21,15 +21,17 @@ export type UpdateTarget =
 	| { kind: 'run'; job: string; run: string }
 	/** The run cannot be found: open the job's page with a short note. */
 	| { kind: 'job'; job: string }
-	/** Not a scheduled job (tasks): nothing to open. */
+	/** An update about a task (no scheduled job behind it): the task's own page. */
+	| { kind: 'task'; task: string }
+	/** Nothing to open: the job is gone and there is no task. */
 	| { kind: 'none' };
 
 /**
  * The run behind an update: the one the update recorded; for an older update that did not record it, the job's latest
  * run. `runs` are the job's kept runs (null: the job is gone or could not be read).
  */
-export function resolveUpdateTarget(item: Pick<UpdateItem, 'job' | 'run'>, runs: RunRow[] | null): UpdateTarget {
-	if (runs === null) return { kind: 'none' };
+export function resolveUpdateTarget(item: Pick<UpdateItem, 'job' | 'run' | 'task'>, runs: RunRow[] | null): UpdateTarget {
+	if (runs === null) return item.task ? { kind: 'task', task: item.task } : { kind: 'none' };
 
 	const keys = runs.map(runKey);
 

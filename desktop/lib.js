@@ -9,7 +9,7 @@ function folderFromArgv(argv, cwd = process.cwd()) {
 	const here = path.resolve(__dirname);
 	const folders = argv
 		.slice(1)
-		.filter((a) => !a.startsWith('-'))
+		.filter((a) => !a.startsWith('-') && !a.includes('://')) // a margin:// link is not a folder
 		.map((a) => path.resolve(cwd, a))
 		.filter((a) => a !== here);
 
