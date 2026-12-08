@@ -67,7 +67,11 @@ export const ICON_CLASS_XS = 'size-icon-xs';
 
 /** Every list row that gets a hover, selected or focus fill: the text and icons sit 12px inside the fill, 44px tall at least. */
 export const LIST_ROW_CLASS =
-	'min-h-11 rounded-lg px-3 py-2 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none';
+	'group/row min-h-11 rounded-lg px-3 py-2 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none';
+
+/** The trailing chevron of a row that opens something: it appears on hover and keyboard focus (the row must carry LIST_ROW_CLASS or `group/row`). A touch screen has no hover, so it is not drawn there; the row's words say the same. */
+export const ROW_AFFORDANCE_CLASS =
+	'shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100 [@media(hover:none)]:hidden';
 
 /** Add to a row's outer wrapper so the fill reaches 12px beyond the content column and the text stays aligned with its neighbours. */
 export const LIST_ROW_GUTTER_CLASS = '-mx-3';

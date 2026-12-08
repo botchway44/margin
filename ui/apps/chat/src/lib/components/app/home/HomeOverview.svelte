@@ -25,6 +25,7 @@
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { accessMark } from '#lib/utils/connectors.ts';
 	import { type ForYouItem, forYouItems, type Topic, topicsToCatchUp } from '#lib/utils/home-brief.ts';
+	import { chatsSummary, filesSummary, jobsSummary, listSummary } from '#lib/utils/home-summary.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
@@ -139,7 +140,7 @@
 	<HomeTopics {loaded} onall={() => goto(resolve(ROUTES.UPDATES))} onopen={openTopic} {topics} />
 
 	<div class="flex flex-col gap-3" data-testid="home-more">
-		<HomeFold bind:open={opened.list} count={onList.length || undefined} hint="What I am working on" id="list" title="On my list">
+		<HomeFold bind:open={opened.list} count={onList.length || undefined} id="list" summary={listSummary(onList)} title="On my list">
 			{#if onList.length === 0}
 				<p class="py-2 text-body-sm text-muted-foreground">Nothing on my list. When a chat has work in it, I put it here.</p>
 			{/if}
@@ -149,7 +150,7 @@
 			{/each}
 		</HomeFold>
 
-		<HomeFold bind:open={opened.scheduled} count={jobs.length || undefined} hint="Your recurring tasks" id="scheduled" link={{ label: 'See all', onclick: () => showJobs() }} title="Scheduled tasks">
+		<HomeFold bind:open={opened.scheduled} count={jobs.length || undefined} id="scheduled" summary={jobsSummary(jobs, relative)} link={{ label: 'See all', onclick: () => showJobs() }} title="Scheduled tasks">
 			{#if snap && snap.jobs === null}
 				<p class="py-2 text-body-sm text-muted-foreground">The chat store is not running, so scheduled tasks cannot be shown.</p>
 			{:else if jobs.length === 0}
@@ -157,11 +158,11 @@
 			{/if}
 
 			{#each jobs as job (job.id)}
-				<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
+				<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { hint: job.nextRun ? `Active: next run ${relative(job.nextRun)}.` : undefined, text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
 			{/each}
 		</HomeFold>
 
-		<HomeFold bind:open={opened.files} count={files.length || undefined} hint="Files I made" id="files" link={{ label: 'See all', onclick: () => sidePanel.show('files') }} title="Made for you">
+		<HomeFold bind:open={opened.files} count={files.length || undefined} id="files" summary={filesSummary(files)} link={{ label: 'See all', onclick: () => sidePanel.show('files') }} title="Made for you">
 			<div data-testid="home-artifacts">
 				{#if files.length}
 					<ArtifactShelf artifacts={files} initial={query().get('artifact')} limit={6} />
@@ -171,14 +172,13 @@
 			</div>
 		</HomeFold>
 
-		<HomeFold bind:open={opened.chats} hint="Pick up where you left off" id="chats" title="Recent chats">
+		<HomeFold bind:open={opened.chats} id="chats" summary={chatsSummary(chats, relative)} title="Recent chats">
 			{#if chats.length === 0}<p class="py-2 text-body-sm text-muted-foreground">No chats yet.</p>{/if}
 
 			{#each chats as chat (chat.id)}
 				<HomeRow icon={ChatCircleIcon} onopen={() => goto(RouterService.chat(chat.id))} subtitle={relative(chat.lastModified / 1000)} title={chat.name || 'Untitled chat'} />
 			{/each}
 		</HomeFold>
-
 
 		<HomeSystemsRow onopen={() => goto(resolve(ROUTES.SYSTEMS))} {systems} />
 	</div>

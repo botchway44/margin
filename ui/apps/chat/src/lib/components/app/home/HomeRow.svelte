@@ -5,14 +5,17 @@
 	 * expands inside the list. A row of the control panel (Systems) has no `onopen` and keeps its buttons on the right.
 	 */
 	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
-	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS } from '#lib/constants/css-classes.constants.ts';
+	import Hint from '#lib/components/app/misc/Hint.svelte';
+	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS, ROW_AFFORDANCE_CLASS } from '#lib/constants/css-classes.constants.ts';
+	import { statusHint } from '#lib/utils/home-summary.ts';
+	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import type { Component, Snippet } from 'svelte';
 
 	interface Props {
 		icon: Component<{ size?: number | string }>;
 		title: string;
 		subtitle?: string;
-		status?: { text: string; tone?: 'attention' | 'quiet' | 'good' | 'bad'; starting?: boolean };
+		status?: { text: string; tone?: 'attention' | 'quiet' | 'good' | 'bad'; starting?: boolean; hint?: string };
 		/** a small dot before the title, e.g. an unread update */
 		dot?: boolean;
 		/** the row is a button that navigates */
@@ -48,7 +51,7 @@
 
 {#snippet chip()}
 	{#if status}
-		<span class="shrink-0 rounded-full px-2 py-0.5 text-caption {tones[status.tone ?? 'quiet']}" data-testid="row-status">{status.text}</span>
+		<Hint class="shrink-0 rounded-full px-2 py-0.5 text-caption {tones[status.tone ?? 'quiet']}" testid="row-status" text={status.hint ?? statusHint(status.text)}>{status.text}</Hint>
 	{/if}
 {/snippet}
 
@@ -62,6 +65,8 @@
 
 				<span class="ml-auto flex shrink-0">{@render chip()}</span>
 			</span>
+
+			<CaretRightIcon aria-hidden="true" class={ROW_AFFORDANCE_CLASS} data-testid="row-affordance" size={14} />
 		</button>
 	{:else}
 		<div class="mt-3 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">

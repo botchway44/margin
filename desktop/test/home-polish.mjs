@@ -83,10 +83,10 @@ const TOPICS = 4; // mail, weather, apps, backup have unread updates; the "Tasks
 const tasksNow = async () => (await (await fetch(STORE + '/api/tasks')).json()).tasks;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
+	const mainWin = async (fn, ...args) => (await app.browserWindow(page)).evaluate((w, [src, a]) => new Function('w', 'a', src)(w, a), [fn, args]); // the page's own window (the test-mode launcher keeps it off screen)
 	const size = async (width, height = 900) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const goHome = async () => { await page.evaluate(() => { location.hash = '#/home'; location.reload(); }); await page.waitForTimeout(2500); if (!ONLY_SHOTS) { await page.getByTestId('home-greeting').waitFor({ timeout: 20000 }); await page.getByTestId('brief-todos').waitFor({ timeout: 30000 }); } };
@@ -115,6 +115,15 @@ try {
 				const f = await fold();
 				console.log(`FOLD ${LABEL}@${width}/${mode}: ${f.controls} controls, ${f.texts} text lines in view`);
 				await page.screenshot({ path: path.join(SHOTS, `home-${LABEL}-${width}-${mode}.png`) });
+				// the folded sections: scrolled into view, "Scheduled tasks" open, the pointer resting on its first row
+				await page.getByTestId('home-fold-scheduled').click();
+				await page.getByTestId('home-more').scrollIntoViewIfNeeded();
+				await page.evaluate(() => document.querySelector('[data-testid=home-more]').scrollIntoView({ block: 'start' }));
+				await page.getByTestId('job-row').first().getByTestId('row-open').hover().catch(() => {});
+				await page.waitForTimeout(500);
+				await page.screenshot({ path: path.join(SHOTS, `home-folds-${LABEL}-${width}-${mode}.png`) });
+				await page.getByTestId('home-fold-scheduled').click();
+				await page.evaluate(() => window.scrollTo(0, 0));
 			}
 		}
 	}
@@ -148,6 +157,83 @@ try {
 			check(`11${w}: the title strip buttons do not overlap the greeting`, hit === 0);
 			const band = await page.evaluate(() => { const b = document.querySelector('[data-testid=home-band]'); const wv = document.querySelector('[data-testid=home-wave]'); const tone = getComputedStyle(b.firstElementChild).backgroundColor; const br = b.getBoundingClientRect(); const wr = wv.getBoundingClientRect(); return { hidden: wv.getAttribute('aria-hidden') === 'true', focusable: wv.querySelectorAll('a, button, input, [tabindex]').length, sameWidth: Math.abs(br.width - wr.width) <= 1, h: wr.height, tone, topicsBelow: document.querySelector('[data-testid=home-topics]').getBoundingClientRect().top >= wr.bottom }; });
 			check(`11b${w}: the To-do band has its own faint tone and a decorative wavy edge (aria-hidden, nothing focusable, as wide as the band, ${band.h}px tall) with Catch up below it`, band.hidden && band.focusable === 0 && band.sameWidth && band.h <= 16 && band.tone !== 'rgba(0, 0, 0, 0)' && band.topicsBelow);
+			// ---- the folded sections read as ONE structured unit, and every row/control says its state on hover ----
+			const sec = await page.evaluate(() => {
+				const px = (v) => parseFloat(v);
+				const out = {};
+				const catchUp = document.querySelector('[data-testid=home-topics] h2');
+				const cs = catchUp ? getComputedStyle(catchUp) : null;
+				for (const id of ['list', 'scheduled', 'files', 'chats']) {
+					const head = document.querySelector(`[data-testid=home-fold-head-${id}]`);
+					const h2 = document.querySelector(`[data-testid=home-fold-title-${id}]`);
+					const btn = document.querySelector(`[data-testid=home-fold-${id}]`);
+					const sum = document.querySelector(`[data-testid=home-fold-summary-${id}]`);
+					const hs = getComputedStyle(head), t = getComputedStyle(h2);
+					const clear = (e) => { const c = getComputedStyle(e); return c.backgroundColor === 'rgba(0, 0, 0, 0)' && px(c.borderTopLeftRadius) === 0 && px(c.borderTopWidth) === 0; };
+					out[id] = {
+						plain: clear(h2) && getComputedStyle(head).backgroundColor === 'rgba(0, 0, 0, 0)' && px(hs.borderTopLeftRadius) === 0 && !h2.closest('button'),
+						sameType: Boolean(cs) && t.fontSize === cs.fontSize && t.fontWeight === cs.fontWeight && t.color === cs.color,
+						divider: px(hs.borderBottomWidth) >= 1,
+						dividerAfterTitle: head.getBoundingClientRect().bottom >= btn.getBoundingClientRect().bottom - 1,
+						expanded: btn.getAttribute('aria-expanded'),
+						controls: btn.getAttribute('aria-controls') === `home-fold-body-${id}` && Boolean(document.getElementById(`home-fold-body-${id}`)),
+						label: btn.getAttribute('aria-label'),
+						btnW: btn.getBoundingClientRect().width, btnH: btn.getBoundingClientRect().height,
+						summary: sum ? sum.innerText.trim() : '',
+						summaryLeft: sum ? Math.round(sum.getBoundingClientRect().left) : -1, titleLeft: Math.round(h2.getBoundingClientRect().left)
+					};
+				}
+				return out;
+			});
+			const ids = ['list', 'scheduled', 'files', 'chats'];
+			check(`21${w}: all four section headings are plain (no fill, no radius, no border box, not inside a button) and in the same type as "Catch up"`, ids.every((i) => sec[i].plain && sec[i].sameType));
+			check(`22${w}: each has a thin divider under its heading line and a chevron button with aria-expanded=false, aria-controls and a "Show ..." label`, ids.every((i) => sec[i].divider && sec[i].dividerAfterTitle && sec[i].expanded === 'false' && sec[i].controls && /^Show /.test(sec[i].label)));
+			check(`23${w}: closed, each section shows ONE summary line aligned with its heading (${ids.map((i) => `${i}: "${sec[i].summary}"`).join('; ')})`, ids.every((i) => sec[i].summary.length > 3 && Math.abs(sec[i].summaryLeft - sec[i].titleLeft) <= 1) && sec.scheduled.summary === '4 needs your approval' && /to do/.test(sec.list.summary) && /^2 files, newest /.test(sec.files.summary) && /^Latest: Plan the trip to Kumasi/.test(sec.chats.summary));
+			if (width <= 768) check(`24${w}: the fold chevron is a 44px target on touch widths (${Math.round(sec.scheduled.btnW)}x${Math.round(sec.scheduled.btnH)})`, ids.every((i) => sec[i].btnW >= 43.5 && sec[i].btnH >= 43.5));
+			const fold = page.getByTestId('home-fold-scheduled');
+			await fold.focus();
+			await page.keyboard.press('Enter');
+			const opened = await page.evaluate(() => {
+				const btn = document.querySelector('[data-testid=home-fold-scheduled]');
+				const h2 = document.querySelector('[data-testid=home-fold-title-scheduled]').getBoundingClientRect();
+				const row = document.querySelector('[data-testid=job-row]');
+				const rb = row.querySelector('[data-testid=row-open]');
+				const icon = rb.querySelector('span').getBoundingClientRect();
+				const r = row.getBoundingClientRect();
+				const head = document.querySelector('[data-testid=home-fold-head-scheduled]').getBoundingClientRect();
+				return { expanded: btn.getAttribute('aria-expanded'), label: btn.getAttribute('aria-label'), rows: document.querySelectorAll('[data-testid=job-row]').length, summary: Boolean(document.querySelector('[data-testid=home-fold-summary-scheduled]')), rowLeft: Math.round(r.left), iconLeft: Math.round(icon.left), titleLeft: Math.round(h2.left), rowRight: Math.round(r.right), headRight: Math.round(head.right), under: r.top >= head.bottom - 1 };
+			});
+			check(`25${w}: Enter on the chevron opens it (aria-expanded=true, label "Hide ...", ${opened.rows} job rows, the summary line gone)`, opened.expanded === 'true' && /^Hide /.test(opened.label) && opened.rows === 4 && !opened.summary);
+			check(`26${w}: the rows sit directly under the heading on its left edge and span its width (row ${opened.rowLeft}, icon ${opened.iconLeft}, heading ${opened.titleLeft}; right ${opened.rowRight}/${opened.headRight})`, opened.under && opened.rowLeft === opened.titleLeft && Math.abs(opened.iconLeft - opened.titleLeft) <= 1 && Math.abs(opened.rowRight - opened.headRight) <= 1);
+			// hover: the whole row gets a soft rounded fill with padding, and its affordance appears
+			const rowBtn = page.getByTestId('job-row').first().getByTestId('row-open');
+			await page.mouse.move(2, 2);
+			await page.waitForTimeout(350);
+			const rest = await rowBtn.evaluate((e) => ({ bg: getComputedStyle(e).backgroundColor, aff: getComputedStyle(e.querySelector('[data-testid=row-affordance]')).opacity }));
+			await rowBtn.hover();
+			await page.waitForTimeout(350);
+			const hov = await rowBtn.evaluate((e) => { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); const icon = e.querySelector('span').getBoundingClientRect(); const aff = e.querySelector('[data-testid=row-affordance]'); const ar = aff.getBoundingClientRect(); return { bg: cs.backgroundColor, radius: parseFloat(cs.borderTopLeftRadius), padL: icon.left - r.left, padR: r.right - ar.right, aff: getComputedStyle(aff).opacity, affInside: ar.right <= r.right && ar.left >= r.left, h: r.height }; });
+			check(`27${w}: hovering a row fills the WHOLE row (${rest.bg} -> ${hov.bg}), rounded (${hov.radius}px), with ${Math.round(hov.padL)}px padding before the icon and ${Math.round(hov.padR)}px after the affordance`, rest.bg === 'rgba(0, 0, 0, 0)' && hov.bg !== rest.bg && hov.radius >= 8 && hov.padL >= 8 && hov.padR >= 8);
+			check(`28${w}: the chevron affordance is hidden at rest (${rest.aff}) and shown on hover (${hov.aff}), inside the row`, rest.aff === '0' && hov.aff === '1' && hov.affInside);
+			await page.keyboard.press('Tab').catch(() => {});
+			await rowBtn.focus();
+			await page.waitForTimeout(350);
+			check(`29${w}: keyboard focus gives the same fill and affordance`, await rowBtn.evaluate((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(e.querySelector('[data-testid=row-affordance]')).opacity === '1'));
+			// tooltips carry the STATE in words
+			const tip = async (loc) => { await page.mouse.move(2, 2); await page.waitForTimeout(300); await loc.hover(); const t = page.locator('[data-slot=tooltip-content]').first(); await t.waitFor({ timeout: 5000 }).catch(() => {}); const txt = (await t.innerText().catch(() => '')).trim(); await page.mouse.move(2, 2); await page.waitForTimeout(300); return txt; };
+			const chipTip = await tip(page.getByTestId('job-row').first().getByTestId('row-status'));
+			check(`30${w}: the status pill of a job row says its state in words on hover ("${chipTip}")`, /Waiting for you/.test(chipTip) && (await page.getByTestId('job-row').first().getByTestId('row-status').evaluate((e) => e.parentElement.innerText.length)) > 0);
+			const foldTip = await tip(fold);
+			check(`31${w}: the fold chevron has a tooltip naming what it does ("${foldTip}")`, foldTip === 'Hide Scheduled tasks');
+			const doneTip = await tip(page.getByTestId('foryou-done').first());
+			check(`32${w}: the Mark done icon button has a tooltip ("${doneTip}") and an aria-label`, /^Mark done/.test(doneTip) && (await page.getByTestId('foryou-done').first().getAttribute('aria-label')) === 'Mark done');
+			const aria = await page.getByTestId('job-row').first().getByTestId('row-status').evaluate((e) => e.nextElementSibling?.className.includes('sr-only') && /Waiting for you/.test(e.nextElementSibling.textContent));
+			check(`33${w}: touch and screen readers get the same words (sr-only text after the pill)`, aria === true);
+			const sysTip = await tip(page.getByTestId('home-systems-row').locator('[data-hint]').first());
+			check(`34${w}: the Systems row dots have a tooltip with the state ("${sysTip}")`, /Model|Store/.test(sysTip));
+			check(`35${w}: no horizontal overflow with a section open`, await noOverflow());
+			await fold.click(); // close again: later checks open it themselves
+			check(`36${w}: clicking the chevron closes it and the summary line returns`, (await fold.getAttribute('aria-expanded')) === 'false' && (await page.getByTestId('home-fold-summary-scheduled').count()) === 1);
 			await page.getByTestId('foryou-more').click();
 			check(`12${w}: "Show ${TODOS - 3} more" reveals the rest as more rows (no accordion)`, (await page.getByTestId('foryou-card').count()) === TODOS && (await page.getByTestId('foryou-more').count()) === 0);
 			check(`13${w}: after expanding, still no overflow`, await noOverflow());

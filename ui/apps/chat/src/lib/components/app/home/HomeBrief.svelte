@@ -38,7 +38,7 @@
 		</p>
 	</div>
 
-	<button class="flex min-h-11 min-w-11 items-center gap-1.5 rounded-full bg-muted/60 px-4 text-caption text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground lg:min-h-9" data-testid="home-refresh" onclick={onrefresh} type="button">
+	<button class="flex min-h-11 min-w-11 items-center gap-1.5 rounded-full bg-muted/60 px-4 text-caption text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:outline-none lg:min-h-9" data-testid="home-refresh" onclick={onrefresh} type="button">
 		<span data-testid="home-updated">{updatedLabel(now, updatedAt)}</span>
 
 		<ArrowsClockwiseIcon aria-label="Refresh" class={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} size={14} />
