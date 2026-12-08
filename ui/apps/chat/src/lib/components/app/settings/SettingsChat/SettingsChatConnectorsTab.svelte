@@ -1,14 +1,16 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	import SettingsChatBrowserLogins from './SettingsChatBrowserLogins.svelte';
 	import SettingsChatGoogleConnectDialog from './SettingsChatGoogleConnectDialog.svelte';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
 	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
+	import Loadable from '#lib/components/app/misc/Loadable.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { disconnectGoogle, getGoogleClient, listGoogleAccounts, removeGoogleClient, uploadGoogleClient } from '#lib/services/google.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
 	import {
 		accountLine,
@@ -22,8 +24,6 @@
 	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
-	import Loadable from '#lib/components/app/misc/Loadable.svelte';
-	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { toast } from 'svelte-sonner';
@@ -175,7 +175,7 @@
 				{#each expired as account (account.email)}
 					<HomeRow icon={GoogleLogoIcon} status={{ text: 'Sign-in expired', tone: 'attention' }} subtitle={accountLine(account)} testid="google-account" title={account.email}>
 						{#snippet actions()}
-							{#if desktop}<Button disabled={busy} onclick={() => startConnect(account)} size="sm" variant="secondary">Reconnect</Button>{/if}
+							{#if desktop}<ActionButton disabled={busy} onclick={() => startConnect(account)} variant="secondary" verb="Reconnect" />{/if}
 
 							<DropdownMenu.Root>
 								{@render menu(`More for ${account.email}`)}
@@ -193,9 +193,9 @@
 				{#if clientShown && !configured && desktop}
 					<HomeRow icon={KeyIcon} status={{ text: 'Not uploaded', tone: 'attention' }} subtitle="Google client file" testid="google-client-row" title="Google client file">
 						{#snippet actions()}
-							<Button onclick={() => (stepsOpen = true)} size="sm" variant="ghost">How to get it</Button>
+							<ActionButton onclick={() => (stepsOpen = true)} variant="ghost" verb="How to get it" />
 
-							<Button disabled={busy} onclick={() => fileInput?.click()} size="sm" variant="secondary">Upload</Button>
+							<ActionButton disabled={busy} onclick={() => fileInput?.click()} variant="secondary" verb="Upload" />
 						{/snippet}
 					</HomeRow>
 				{/if}

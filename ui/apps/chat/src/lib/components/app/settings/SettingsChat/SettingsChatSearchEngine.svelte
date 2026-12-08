@@ -1,10 +1,10 @@
 <script lang="ts">
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import { describeError } from '#lib/services/store-error.ts';
 	/** Settings > Tools: which engine the model's web search uses. Two inputs and a button; the Brave key is write-only. */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
 	import { Label } from '@ggml-org/llama-ui/ui/label';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import {
 		engineLine,
 		getSearchConfig,
@@ -12,9 +12,9 @@
 		removeBraveKey,
 		saveBraveKey,
 		saveOwnUrl,
-		startLocalSearch,
-		type SearchConfig
-	} from '#lib/services/search.service.ts';
+		type SearchConfig,
+		startLocalSearch	} from '#lib/services/search.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import { onMount } from 'svelte';
 
@@ -109,11 +109,11 @@
 			<div class="flex items-center gap-2" data-testid="search-brave-saved">
 				<span class="text-body-sm">Saved</span>
 
-				<Button disabled={busy} onclick={() => void act(removeBraveKey, 'Removed.')} size="sm" variant="ghost">Remove</Button>
+				<ActionButton disabled={busy} onclick={() => void act(removeBraveKey, 'Removed.')} variant="ghost" verb="Remove" />
 			</div>
 		{:else}
 			<div class="flex gap-2">
-				<Input autocomplete="off" bind:value={key} data-testid="search-brave" id="search-brave" type="password" />
+				<Input bind:value={key} autocomplete="off" data-testid="search-brave" id="search-brave" type="password" />
 
 				<Button
 					disabled={busy || key.trim().length < 8}

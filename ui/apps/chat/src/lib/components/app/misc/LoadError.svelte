@@ -4,6 +4,7 @@
 	 * for every loading screen, so a stalled page is never a skeleton for ever and never a dead end.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
@@ -24,7 +25,7 @@
 	<p>Could not load {what}. The chat store did not answer.</p>
 
 	<div class="flex flex-wrap gap-2">
-		<Button class="min-h-11 lg:min-h-9" data-testid="{testid}-retry" onclick={onretry} size="sm" variant="secondary">Retry</Button>
+		<ActionButton class="min-h-11 lg:min-h-9" data-testid="{testid}-retry" onclick={onretry} variant="secondary" verb="Retry" />
 
 		{#if back}
 			<Button class="min-h-11 lg:min-h-9" data-testid="{testid}-back" onclick={() => goto(resolve(ROUTES.HOME))} size="sm" variant="ghost">Go to Home</Button>

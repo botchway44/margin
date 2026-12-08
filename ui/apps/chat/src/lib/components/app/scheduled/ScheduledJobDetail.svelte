@@ -1,30 +1,31 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
 	import InstructionsText from './InstructionsText.svelte';
-	import { approve, deny, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
-	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
+	import { approve, deny, remove, REPORT_CHOICES, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
 	import ScheduledJobEdit from './ScheduledJobEdit.svelte';
-	import LoadError from '#lib/components/app/misc/LoadError.svelte';
-	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
-	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
+	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
-	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
-	import { goto } from '#lib/utils/navigation.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
-	import { jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
+	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
-	import { permissionLines, producedUpdate, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
+	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
+	import { goto } from '#lib/utils/navigation.ts';
 	import { wantsEdit } from '#lib/utils/schedule-edit.ts';
+	import { jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
+	import { permissionLines, producedUpdate, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
 	import { type JobRow, type RunRow, when } from '#lib/utils/schedule-tool.ts';
-	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
 	import { resolve } from '$app/paths';
+	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
 	import { onDestroy, onMount } from 'svelte';
 
 	let { id }: { id: string } = $props();
@@ -183,10 +184,10 @@
 						<Switch checked={!job.enabled} data-testid="paused-toggle" disabled={busy} onCheckedChange={() => act(() => togglePaused(job!))} />
 					</label>
 
-					<Button disabled={busy || job.running} onclick={() => act(() => runNow(job!))} variant="outline">Run now</Button>
+					<ActionButton disabled={busy || job.running} onclick={() => act(() => runNow(job!))} size="default" variant="outline" verb="Run now" />
 
 					{#if job.running}
-						<Button disabled={busy} onclick={() => act(() => stop(job!))} variant="outline">Stop</Button>
+						<ActionButton disabled={busy} onclick={() => act(() => stop(job!))} size="default" variant="outline" verb="Stop" />
 					{/if}
 				{:else}
 					<Button data-testid="detail-approve" disabled={busy} onclick={() => act(() => approve(job!))}>Approve...</Button>
@@ -194,9 +195,9 @@
 					<Button data-testid="detail-deny" disabled={busy} onclick={denyJob} variant="outline">Deny</Button>
 				{/if}
 
-				<Button data-testid="edit-job" disabled={busy} onclick={() => (editing = true)} variant="outline">Edit</Button>
+				<ActionButton data-testid="edit-job" disabled={busy} onclick={() => (editing = true)} size="default" variant="outline" verb="Edit" />
 
-				{#if !job.system}<Button class="text-destructive" data-testid="delete-job" disabled={busy} onclick={() => (deleting = true)} variant="outline">Delete</Button>{/if}
+				{#if !job.system}<ActionButton class="text-destructive" data-testid="delete-job" disabled={busy} onclick={() => (deleting = true)} size="default" variant="outline" verb="Delete" />{/if}
 			</div>
 		</div>
 
@@ -282,10 +283,10 @@
 </div>
 
 {#if job}
-	<ScheduledJobEdit {job} bind:open={editing} onsaved={(_saved, kind) => { note = kind === 'approval' ? 'Saved. This task waits for your approval before it runs again.' : 'Saved.'; noteIsError = false; void load(); }} />
+	<ScheduledJobEdit bind:open={editing} {job} onsaved={(_saved, kind) => { note = kind === 'approval' ? 'Saved. This task waits for your approval before it runs again.' : 'Saved.'; noteIsError = false; void load(); }} />
 {/if}
 
-<AlertDialog.Root open={deleting} onOpenChange={(value) => (deleting = value)}>
+<AlertDialog.Root onOpenChange={(value) => (deleting = value)} open={deleting}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete "{job?.name}"?</AlertDialog.Title>
