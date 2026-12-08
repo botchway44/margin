@@ -4,16 +4,25 @@
  * Compaction (a summary) runs before a message is sent, but inside one tool loop the context keeps
  * growing: every file the model reads is added. This runs on every request as it is built and, if
  * the request would not fit, shrinks it without calling a model:
- *   1. the oldest tool results (not the newest two) are replaced by a one-line note,
+ *   1. the oldest tool results (not the newest two) are replaced by a one-line note, ONCE AND DEEP:
+ *      down to TRIM_TARGET (70%) of the limit, not just under it, and
  *   2. if that is not enough, the biggest remaining tool result is cut down (head kept).
- * Nothing is removed from the stored chat, only from this request. A request that already fits is
- * returned untouched (same array), so the cache prefix stays identical from one request to the next.
+ * Why deep and sticky: the model (Qwen4) is a hybrid that cannot rewind to any position, only to a
+ * saved checkpoint, so changing an old message makes it re-read most of the chat (17k tokens, 19 s
+ * measured). Trimming a little at a time near the limit did that on every request. So a result that
+ * was stubbed stays stubbed in every later request of the run (`stubbedBefore`), the next several
+ * requests keep the same prefix (cache hit), and the next re-read happens only when the limit is
+ * passed again. docs/plans/gpu-offload.md, PR 3.
+ * Nothing is removed from the stored chat, only from this request. A request that already fits (and has
+ * nothing remembered to stub) is returned untouched (same array).
  */
 import { COMPACTION } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
 import { tokenScale } from './token-scale';
 
+/** Trim down to this share of the limit, so the next several requests fit without trimming again. */
+export const TRIM_TARGET = 0.7;
 const MIN_STUBBABLE_CHARS = 300;
 const KEEP_NEWEST_TOOL_RESULTS = 2;
 const MIN_KEPT_CHARS = 1500;
@@ -57,15 +66,22 @@ function toolResultIndexes(messages: ApiChatMessageData[]): number[] {
 	return found;
 }
 
+// Tool results already stubbed, so later requests stub them again and the prefix the model cached stays the same.
+// Keyed by tool call id + length + first characters, so another chat that reuses an id is not touched. Bounded.
+const stubbedBefore = new Set<string>();
+const MAX_REMEMBERED = 2000;
+const memoryKey = (m: ApiChatMessageData, text: string) => `${m.tool_call_id ?? ''}|${text.length}|${text.slice(0, 64)}`;
+
+export function resetTrimMemory(): void {
+	stubbedBefore.clear();
+}
+
 /** The request, shrunk to at most `limitTokens` (estimated) if it can be; otherwise as small as it gets. */
 export function fitToContext(
 	messages: ApiChatMessageData[],
 	limitTokens: number
 ): ApiChatMessageData[] {
 	let total = estimateRequestTokens(messages);
-
-	if (total <= limitTokens) return messages;
-
 	const out = [...messages];
 	const tools = toolResultIndexes(out);
 	const replace = (i: number, content: string) => {
@@ -74,14 +90,40 @@ export function fitToContext(
 		out[i] = { ...out[i], content };
 		total += estimateApiMessageTokens(out[i]) - before;
 	};
+	const stub = (i: number) => {
+		const text = out[i].content as string;
 
-	// 1. Oldest results first, keeping the newest ones the model is working with.
+		if (out[i].tool_call_id) {
+			if (stubbedBefore.size >= MAX_REMEMBERED) stubbedBefore.clear();
+
+			stubbedBefore.add(memoryKey(out[i], text));
+		}
+
+		replace(i, REMOVED_NOTE(text.length));
+	};
+	let changed = false;
+
+	// 0. What was stubbed before stays stubbed, so the prefix is the one the model already read.
+	for (const i of tools) {
+		const text = out[i].content as string;
+
+		if (out[i].tool_call_id && stubbedBefore.has(memoryKey(out[i], text))) {
+			replace(i, REMOVED_NOTE(text.length));
+			changed = true;
+		}
+	}
+
+	if (total <= limitTokens) return changed ? out : messages;
+
+	const target = Math.floor(limitTokens * TRIM_TARGET);
+
+	// 1. Oldest results first, keeping the newest ones the model is working with, down to the target.
 	for (const i of tools.slice(0, Math.max(0, tools.length - KEEP_NEWEST_TOOL_RESULTS))) {
-		if (total <= limitTokens) break;
+		if (total <= target) break;
 
 		const text = out[i].content as string;
 
-		if (text.length >= MIN_STUBBABLE_CHARS) replace(i, REMOVED_NOTE(text.length));
+		if (text.length >= MIN_STUBBABLE_CHARS) stub(i);
 	}
 
 	// 2. Still too big: cut the biggest tool result that is left.
