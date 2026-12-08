@@ -172,7 +172,7 @@
 			await setTask(item.target.task.id, { status: 'done' });
 			await refresh();
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 		}
 	}
 

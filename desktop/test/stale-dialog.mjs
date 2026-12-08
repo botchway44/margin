@@ -35,6 +35,7 @@ fs.writeFileSync(fake, `#!/bin/bash\n[ "$ONLY" = store ] || exit 1\ncd ${JSON.st
 const modelSrv = path.join(tmp, 'model.py');
 fs.writeFileSync(modelSrv, `from http.server import BaseHTTPRequestHandler, HTTPServer\nclass H(BaseHTTPRequestHandler):\n    def do_GET(self):\n        body = b'{"ok":true}' if self.path == '/health' else b'<title>fake chat</title><body style="font:16px sans-serif;padding:40px">Margin (test page)</body>'\n        self.send_response(200); self.send_header('content-length', str(len(body))); self.end_headers(); self.wfile.write(body)\n    def log_message(self, *a): pass\nHTTPServer(('127.0.0.1', 18123), H).serve_forever()\n`);
 
+let ourPid = 0; // the System Events calls only ever talk to the Electron process this test started (other agents may run Electron too)
 const procs = [];
 const start = (cmd, args, opts = {}) => { const p = spawn(cmd, args, { stdio: 'ignore', detached: true, ...opts }); procs.push(p); return p; };
 const launch = () => electron.launch({
@@ -43,7 +44,7 @@ const launch = () => electron.launch({
 	env: { ...process.env, LLAMA_UI_URL: 'http://127.0.0.1:18123', LLAMA_STORE_URL: 'http://127.0.0.1:18124', LLAMA_RUN_SH: fake }
 });
 /** The sheet's text and buttons, read through System Events. */
-const readSheet = () => osa(`tell application "System Events" to tell (first process whose name is "Electron") to tell window 1 to tell sheet 1 to return (value of every static text as string) & " | " & (name of every button as string)`);
+const readSheet = () => osa(`tell application "System Events" to tell (first process whose unix id is ${ourPid}) to tell window 1 to tell sheet 1 to return (value of every static text as string) & " | " & (name of every button as string)`);
 // only the Margin window, by its window id (never the whole screen: other windows can hold private text)
 const sheetPng = async (app, name) => {
 	fs.mkdirSync(shots, { recursive: true });
@@ -66,6 +67,7 @@ try {
 
 	// 1. the real dialog appears, unanswered
 	let app = await launch();
+	ourPid = app.process().pid;
 	let page = await app.firstWindow();
 	await page.waitForURL(/127\.0\.0\.1:18123/, { timeout: 60000 });
 	await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].focus(); });
@@ -85,18 +87,19 @@ try {
 	check('1c: while the dialog is open the old store is untouched', pidOn(18124) === oldPid && (await health(18124))?.build === 'old000000000');
 
 	// 2. click Not now for real (the default button is checked by stale.test.js and visible in the screenshot)
-	osa('tell application "System Events" to tell (first process whose name is "Electron") to tell window 1 to tell sheet 1 to click button "Not now"');
+	osa(`tell application "System Events" to tell (first process whose unix id is ${ourPid}) to tell window 1 to tell sheet 1 to click button "Not now"`);
 	check('2a: clicking Not now closed the dialog', await until(async () => readSheet().startsWith('ERR'), 6000));
 	check('2b: Not now left the old store running, same process and build', pidOn(18124) === oldPid && (await health(18124))?.build === 'old000000000');
 	await app.close();
 
 	// 3. a second launch, answer Restart with a real click
 	app = await launch();
+	ourPid = app.process().pid;
 	page = await app.firstWindow();
 	await page.waitForURL(/127\.0\.0\.1:18123/, { timeout: 60000 });
 	await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].focus(); });
 	await until(async () => !readSheet().startsWith('ERR'), 40000);
-	const restartClick = readable ? osa(`tell application "System Events" to tell (first process whose name is "Electron") to tell window 1 to tell sheet 1 to click button "Restart"`) : 'ERR skipped';
+	const restartClick = readable ? osa(`tell application "System Events" to tell (first process whose unix id is ${ourPid}) to tell window 1 to tell sheet 1 to click button "Restart"`) : 'ERR skipped';
 	check('3a: after Restart the store is on the build this app ships', await until(async () => (await health(18124))?.build === expected, 90000));
 	check('3b: it is a new process', pidOn(18124) !== oldPid && pidOn(18124) > 0);
 	const newPid = pidOn(18124);
@@ -104,6 +107,7 @@ try {
 
 	// 4. the same build again: a store that already matches this app must never raise the dialog
 	app = await launch();
+	ourPid = app.process().pid;
 	page = await app.firstWindow();
 	await page.waitForURL(/127\.0\.0\.1:18123/, { timeout: 60000 });
 	await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].focus(); });
