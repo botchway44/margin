@@ -56,6 +56,7 @@
 	{#snippet actions()}
 		{#if outside}
 			<Button
+				class="max-md:min-h-11"
 				data-testid="outside-allow-once"
 				onclick={() => onDecision(ToolPermissionDecision.ONCE)}
 				size="sm"
@@ -66,6 +67,7 @@
 
 			{#if outside.canRemember && outside.dirs.length > 0}
 				<Button
+					class="max-md:min-h-11"
 					data-testid="outside-allow-folder"
 					onclick={() => onDecision(ToolPermissionDecision.ALWAYS_FOLDER)}
 					size="sm"
@@ -122,6 +124,7 @@
 
 		<!-- outside the folder, Deny is the default: it has the focus, so Enter or Space refuses -->
 		<Button
+			class="max-md:min-h-11"
 			data-testid="permission-deny"
 			onclick={() => onDecision(ToolPermissionDecision.DENY)}
 			size="sm"

@@ -240,3 +240,13 @@ def test_a_broken_grant_list_means_no_grants(world, tmp_path):
     prefs.set("Margin.folderAccess", '{"%s": "/etc"}' % world["proj"].resolve())  # wrong shape
     assert access.granted(world["proj"]) == []
     assert os.path.exists(tmp_path / "prefs.json")
+
+
+def test_an_opened_folder_given_by_a_link_still_counts_as_that_folder(world):
+    link = world["home"] / "proj-link"
+    link.symlink_to(world["proj"])
+    assert run(world, "read_file", {"path": str(world["proj"] / "src" / "a.txt")}, folder=link)["verdict"] == "allow"
+    assert run(world, "read_file", {"path": str(world["other"] / "secret.txt")}, folder=link)["verdict"] == "ask"
+    grant_link = world["home"] / "other-link"
+    grant_link.symlink_to(world["other"])
+    assert run(world, "read_file", {"path": str(world["other"] / "secret.txt")}, grants=[str(grant_link)])["verdict"] == "allow"
