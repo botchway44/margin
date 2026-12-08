@@ -27,7 +27,7 @@ import { ChatService } from '#lib/services/chat.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
 import { mergedEarlierNotes, requestMerge } from '#lib/services/episode-merge.ts';
-import { saveEpisode } from '#lib/services/episodes.ts';
+import { saveEpisode, toEpisodeMessage } from '#lib/services/episodes.ts';
 import { findFolders, transferFiles } from '#lib/services/folder-transfer.ts';
 import {
 	ensureLearningMemory,
@@ -2126,19 +2126,21 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 							m.type !== MessageType.ROOT &&
 							m.role !== MessageRole.SYSTEM
 					)
-					.map((m) => ({
-						content: [
-							m.content,
-							...(m.extra ?? []).map((e) =>
-								'content' in e && typeof e.content === 'string'
-									? `[attached: ${'name' in e ? e.name : 'file'}]\n${e.content}`
-									: ''
-							)
-						]
-							.filter(Boolean)
-							.join('\n\n'),
-						role: m.role
-					})),
+					.map((m) =>
+						toEpisodeMessage(
+							m,
+							[
+								m.content,
+								...(m.extra ?? []).map((e) =>
+									'content' in e && typeof e.content === 'string'
+										? `[attached: ${'name' in e ? e.name : 'file'}]\n${e.content}`
+										: ''
+								)
+							]
+								.filter(Boolean)
+								.join('\n\n')
+						)
+					),
 				summary
 			).then(async () => {
 				await refreshWorkspace();

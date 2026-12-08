@@ -70,7 +70,6 @@ SCOPE_URLS = {
 }
 SCOPE_WORDS = {"gmail": "read Gmail", "calendar": "read Calendar", "drive": "read Drive files", "contacts": "read Contacts", "tasks": "read Tasks"}
 SERVICE_LABELS = {"gmail": "Gmail", "calendar": "Calendar", "drive": "Drive", "contacts": "Contacts", "tasks": "Tasks"}
-GOOGLE_TOOLS = ("google_accounts", "gmail_search", "gmail_read", "calendar_list", "drive_search", "drive_read", "contacts_search", "tasks_list")
 
 
 @dataclass(frozen=True)
@@ -707,4 +706,4 @@ TOOL_DEFINITIONS = [
 ]
 
 
-__all__ = ["GOOGLE_TOOLS", "TOOL_DEFINITIONS", "Endpoints", "GoogleAccounts", "GoogleError", "KeychainError", "UNTRUSTED", "normalize_email"]
+__all__ = ["TOOL_DEFINITIONS", "Endpoints", "GoogleAccounts", "GoogleError", "KeychainError", "UNTRUSTED", "normalize_email"]

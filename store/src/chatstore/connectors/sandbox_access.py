@@ -13,6 +13,7 @@ class Sandbox(Connector):
     description = "A small Linux machine in a container where it can run commands and keep files. It cannot reach your Mac or your files."
     read_only = False  # it can write files in its own /work folder
     default = True
+    private_data = False  # Margin's own container: it cannot see the person's accounts or files
 
     def __init__(self, sandbox: object | None = None) -> None:
         self.machine = sandbox

@@ -13,7 +13,10 @@ exact detail: it can search them with its file tools. Plain text, easy to read, 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
+
+from .privacy import ToolTraffic, is_private, redact_private_tool_output
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_MESSAGE_CHARS = 20_000  # one huge tool result must not make a huge file
@@ -33,9 +36,11 @@ def _text(content: object) -> str:
 
 
 def save_episode(
-    base: Path, conv_id: str, index: int, messages: list[dict], summary: str, title: str = ""
+    base: Path, conv_id: str, index: int, messages: list[dict], summary: str, title: str = "",
+    keep_private: bool = True, private_tool: Callable[[str], bool] = is_private,
 ) -> dict[str, str]:
-    """Write one episode. Returns the folder and the two file paths."""
+    """Write one episode. Returns the folder and the two file paths. The output of a private tool is replaced by the same
+    mark the notebook uses (privacy.py), unless `keep_private` is False (the person turned that rule off)."""
     if not SAFE_ID.match(conv_id):
         raise ValueError("bad conversation id")
     if not isinstance(index, int) or not 1 <= index <= 9999:
@@ -44,9 +49,14 @@ def save_episode(
     folder.mkdir(parents=True, exist_ok=True)
     name = f"episode-{index:02d}"
     lines = [f"# {title or conv_id}: episode {index}", "", f"Conversation {conv_id}. The messages below were summarized by compaction {index}, word for word.", ""]
+    names: dict[str, str] = {}
     for message in messages:
-        role = message.get("role") if message.get("role") in ROLES else "unknown"
+        said = message.get("role")
+        role = said if isinstance(said, str) and said in ROLES else "unknown"
         text = _text(message.get("content")).strip()
+        if keep_private:
+            calls, call_id = message.get("toolCalls"), message.get("toolCallId")
+            text = redact_private_tool_output(ToolTraffic(role, text, calls if isinstance(calls, str) else "", call_id if isinstance(call_id, str) else ""), names, private_tool).text
         if not text:
             continue
         if len(text) > MAX_MESSAGE_CHARS:
