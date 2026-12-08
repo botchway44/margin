@@ -58,11 +58,11 @@
 
 		busy = true;
 
-		const outcome = await approveJob(job.id).catch((error: unknown) => ({ cancelled: false, readFirst: false, error: describeError(error), ok: false }));
+		const outcome = await approveJob(job.id).catch((error: unknown) => ({ cancelled: false, keyChanged: false, readFirst: false, error: describeError(error), ok: false }));
 
 		if (outcome.readFirst) showFull = true;
 
-		note = outcome.ok ? '' : outcome.cancelled ? 'Not approved.' : (outcome.error ?? 'Not approved.');
+		note = outcome.ok ? '' : outcome.cancelled && !outcome.keyChanged ? 'Not approved.' : (outcome.error ?? 'Not approved.');
 		noteIsInfo = outcome.readFirst === true;
 		busy = false;
 		await load();

@@ -19,7 +19,7 @@ const APP_READY_TIMEOUT_MS = 90000;
 
 /** Seeds UI settings once per demo, so later reloads keep what the demo changed. */
 function seedSettings(config: Record<string, unknown>): void {
-	const key = 'LlamaUi.config';
+	const key = 'Margin.config';
 
 	if (localStorage.getItem(key) === null) {
 		localStorage.setItem(key, JSON.stringify(config));

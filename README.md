@@ -1,5 +1,7 @@
 # Margin
 
+[![CI](https://github.com/botchway44/margin/actions/workflows/ci.yml/badge.svg)](https://github.com/botchway44/margin/actions/workflows/ci.yml)
+
 Margin is an AI chat app that runs on your Mac. The model runs on your own computer (through llama.cpp). Nothing leaves your Mac unless you ask.
 
 - Your chats, notes and tasks are saved in a database on your disk, not in the browser.
@@ -29,7 +31,7 @@ All screenshots use invented demo content, made by `desktop/scripts/screenshots.
     ./run.sh                                         # then open http://127.0.0.1:8123
     ./desktop.sh                                     # or the Electron app
 
-Your chats are saved in `~/.llama-ui-lab/chats.db`. By default the model can write files and run shell commands. The chat asks you before each tool, until you choose "always allow". More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Your chats are saved in `~/.margin/chats.db`. By default the model can write files and run shell commands. The chat asks you before each tool, until you choose "always allow". More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Docs
 
@@ -59,3 +61,5 @@ Everything else, with licenses and copyright notices: [THIRD_PARTY_NOTICES.md](T
 ## License
 
 MIT ([LICENSE](LICENSE)). The chat UI comes from llama.cpp's UI. A copy of it is in `ui/` (see `ui/LICENSE.llama.cpp`). See also [NOTICE.md](NOTICE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md).

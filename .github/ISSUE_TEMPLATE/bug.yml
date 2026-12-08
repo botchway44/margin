@@ -1,0 +1,23 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: "1. Open ...\n2. Click ..."
+  - type: input
+    id: version
+    attributes:
+      label: Margin version and macOS version
+  - type: markdown
+    attributes:
+      value: Please do not paste passwords, keys, or private chats. If this is a security problem, do not file it here. See SECURITY.md.

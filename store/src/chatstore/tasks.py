@@ -1,6 +1,6 @@
 """The task list: things the assistant is doing for the person, and things waiting for the person to review.
 
-    ~/.llama-ui-lab/schedule/tasks.json   (0600)
+    ~/.margin/schedule/tasks.json   (0600)
 
 A task has a status: todo -> doing -> review -> done, or `input` when the assistant is stuck.
   todo / doing   the assistant's to do (doing with a `job`: it is scheduled to run on its own)

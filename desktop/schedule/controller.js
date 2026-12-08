@@ -13,8 +13,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { approvalDialog, answerOf } = require('./approval-text');
+const { fingerprintV2, isV2 } = require('./toolsigning');
 
-const KEY_FILE = 'schedule-approver.key';
+const { KEY_FILE, KEY_CHANGED_NOTE, oldKeyDirs, migrateKey, keyDecision, keyChangedDialog } = require('./key-migration');
 
 /** What the job's access adds to the fingerprint, in the store's connector order (store/src/chatstore/connectors/base.py,
  *  Registry.signature_parts). `connectors` is the store's list (GET /api/connectors: id, default, hasAccounts, excludes, tag).
@@ -52,6 +53,8 @@ function accessParts(job, connectors) {
  *  Shared test vectors: store/tests/fingerprint-grants.json (both sides are tested against them).
  *  Computed HERE from the job record the dialog is built from, so the app never signs a fingerprint the store merely claims. */
 function fingerprintOf(job, connectors) {
+	if (isV2(job)) return fingerprintV2(job); // a job that holds tools: every tool hash is recomputed from the record first (toolsigning.js)
+
 	const texts = [job.name, job.prompt, job.schedule, ...accessParts(job, connectors)];
 	const parts = texts.map((text) => Buffer.from(String(text), 'utf8'));
 	const prefix = (n) => Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
@@ -60,7 +63,7 @@ function fingerprintOf(job, connectors) {
 }
 const MAX_DETAIL = 4000; // the longest prompt a job can have
 
-function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, electron = require('electron'), pollMs = 30000, fetchImpl = fetch }) {
+function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, electron = require('electron'), pollMs = 30000, fetchImpl = fetch, oldKeyDirs: oldDirsOption }) {
 	const { safeStorage, Notification, dialog, app } = electron;
 	const state = { registered: false, mismatch: false, keyError: null, unread: 0 };
 	const shown = new Set();
@@ -70,6 +73,7 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	let publicHex = null;
 	let timer = null;
 	let confirm = null; // test hook: replaces the native dialog
+	let confirmKey = null; // test hook: replaces the native "replace the key?" dialog
 	let stopped = false;
 
 	const ask = async (method, route, body) => {
@@ -86,6 +90,14 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 		return data;
 	};
 
+	const defaultOldDirs = () => {
+		try {
+			return oldKeyDirs(app.getPath('appData'));
+		} catch {
+			return [];
+		}
+	};
+
 	function loadKey() {
 		if (priv) return true;
 
@@ -93,6 +105,11 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 			if (!safeStorage.isEncryptionAvailable()) throw new Error('macOS secure storage is not available, so approvals are off');
 
 			const file = path.join(keyDir, KEY_FILE);
+			const moved = migrateKey({ keyDir, oldDirs: oldDirsOption ?? defaultOldDirs(), safeStorage });
+
+			if (moved.status === 'migrated') onLog(`schedule: the approval key was copied from ${moved.from}`);
+			else if (moved.status === 'unreadable') onLog('schedule: an older approval key was found but this app cannot read it, so a new key is used');
+
 
 			if (fs.existsSync(file)) {
 				priv = crypto.createPrivateKey(safeStorage.decryptString(fs.readFileSync(file)));
@@ -123,9 +140,11 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 		try {
 			const current = (await ask('GET', '/api/schedule/approver')).public;
 
-			if (current === null) await ask('POST', '/api/schedule/approver', { public: publicHex });
+			const decision = keyDecision(current, publicHex);
 
-			state.mismatch = current !== null && current !== publicHex;
+			if (decision === 'register') await ask('POST', '/api/schedule/approver', { public: publicHex }); // first start only; a different key is never swapped in here
+
+			state.mismatch = decision === 'mismatch';
 			state.registered = !state.mismatch;
 		} catch (error) {
 			state.registered = false;
@@ -133,6 +152,33 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 		}
 
 		return state.registered;
+	}
+
+	/** The store holds a different public key than this app's. Ask the person ONCE, in plain words; only a yes goes on.
+	 *  The store then needs its own proof (a fresh nonce signed by the new key) and its own yes on this Mac. Replacing voids every
+	 *  earlier approval: tasks then show as needing approval and are never approved by this. */
+	async function replaceKey() {
+		const info = keyChangedDialog();
+		const answer = confirmKey
+			? await confirmKey(info)
+			: ((await dialog.showMessageBox(parent && parent(), { type: 'warning', buttons: info.buttons, defaultId: info.defaultId, cancelId: info.cancelId, message: info.message, detail: info.detail })).response === 0 ? 'replace' : 'cancel');
+
+		if (answer !== 'replace') return { ok: false, cancelled: true, keyChanged: true, error: KEY_CHANGED_NOTE };
+
+		try {
+			const { nonce } = await ask('POST', '/api/schedule/approver/challenge', { public: publicHex });
+
+			await ask('POST', '/api/schedule/approver/replace', { public: publicHex, nonce, proof: sign(`llama-ui-lab replace-confirm v1:${nonce}:${publicHex}`) });
+			state.mismatch = false;
+			state.registered = true;
+			onLog('schedule: the approval key was replaced; earlier approvals no longer count');
+
+			return { ok: true };
+		} catch (error) {
+			onLog(`schedule: the key was not replaced: ${error.message}`);
+
+			return { ok: false, keyChanged: true, error: `The approval key was not replaced: ${error.message}.` };
+		}
 	}
 
 	const sign = (message) => crypto.sign(null, Buffer.from(message), priv).toString('hex');
@@ -163,7 +209,11 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	async function approve(id) {
 		if (typeof id !== 'string') return { ok: false, error: 'a job id is needed' };
 		if (!(await register())) {
-			return { ok: false, error: state.mismatch ? 'approvals here are tied to a different key than this app has. Delete ~/.llama-ui-lab/schedule/approver.json (every job then needs approving again) and try again.' : (state.keyError || 'the chat store is not reachable') };
+			if (!state.mismatch) return { ok: false, error: state.keyError || 'the chat store is not reachable' };
+
+			const replaced = await replaceKey();
+
+			if (!replaced.ok) return replaced;
 		}
 
 		const job = ((await ask('GET', '/api/schedule')).jobs || []).find((j) => j.id === id);
@@ -263,13 +313,14 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 
 	async function run(action, args) {
 		if (action === 'approve') return approve(args.id);
+		if (action === 'replace-key') return state.mismatch && loadKey() ? replaceKey() : { ok: false, error: 'the approval key has not changed' };
 		if (action === 'poll') return { ok: true, ...(await poll()) };
 		if (action === 'status') return { ok: true, ...state, publicKey: publicHex };
 
 		return { ok: false, error: `unknown action: ${action}` };
 	}
 
-	return { start, dispose, run, poll, register, approve, notifications, state, setConfirm: (fn) => { confirm = fn; } };
+	return { start, dispose, run, poll, register, approve, notifications, state, setConfirm: (fn) => { confirm = fn; }, setConfirmKey: (fn) => { confirmKey = fn; } };
 }
 
 module.exports = { createScheduleController, fingerprintOf };

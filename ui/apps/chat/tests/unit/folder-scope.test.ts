@@ -174,3 +174,28 @@ describe('private files of the chat store', async () => {
 		expect(blockedPrivatePaths('read_file', 'not json', priv)).toEqual([]);
 	});
 });
+
+describe('the store folder under both of its names', async () => {
+	const { blockedPrivatePaths } = await import('#lib/utils/folder-scope.ts');
+	const moved = {
+		aliases: ['/Users/me/.llama-ui-lab'],
+		allowed: ['/Users/me/.margin/episodes/conv-1', '/Users/me/.margin/chats/conv-1'],
+		dataDir: '/Users/me/.margin',
+		folder: '/Users/me/code/proj' as string | null,
+		home: '/Users/me',
+		storeAddress: '127.0.0.1:8124'
+	};
+	const blocked = (tool: string, args: object) => blockedPrivatePaths(tool, JSON.stringify(args), moved);
+
+	it('blocks the database through the old name too (the old name is a link to the new folder)', () => {
+		expect(blocked('read_file', { path: '~/.llama-ui-lab/chats.db' })).toEqual(['/Users/me/.margin/chats.db']);
+		expect(blocked('read_file', { path: '/Users/me/.margin/chats.db' })).toEqual(['/Users/me/.margin/chats.db']);
+		expect(blocked('exec_shell_command', { command: 'cat $HOME/.llama-ui-lab/schedule/approver.json' })).not.toEqual([]);
+		expect(blocked('grep_search', { path: '/Users/me/.llama-ui-lab', pattern: 'x' })).not.toEqual([]);
+	});
+
+	it('still lets this chat use its own folder when it was recorded under the old name', () => {
+		expect(blocked('write_file', { path: '/Users/me/.llama-ui-lab/chats/conv-1/a.txt' })).toEqual([]);
+		expect(blocked('write_file', { path: '/Users/me/.llama-ui-lab/chats/conv-2/a.txt' })).toHaveLength(1);
+	});
+});

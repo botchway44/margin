@@ -1559,7 +1559,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			if (!from) return void toast.error('This chat has no working folder to take files from.');
 
 			// a chat's own scratch folder is all its own: it always carries everything
-			const own = from.includes('/.llama-ui-lab/chats/');
+			const own = /\/\.(?:margin|llama-ui-lab)\/chats\//.test(from);
 			const files = all || own ? [] : filesWrittenBy(conversationsStore.activeMessages, from);
 			const result = await transferFiles({ all: all || own, files, from, mode, to: target });
 

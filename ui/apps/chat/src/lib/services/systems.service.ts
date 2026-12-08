@@ -108,7 +108,7 @@ export async function systemsAct(name: PartName | 'docker' | 'logs', action: Par
 	return response.ok ? null : `the store said ${response.status}`;
 }
 
-/** The chat model's settings (context window, KV cache, ...), kept by the desktop app in ~/.llama-ui-lab/server.env. */
+/** The chat model's settings (context window, KV cache, ...), kept by the desktop app in ~/.margin/server.env. */
 export async function getServerConfig(): Promise<ServerConfig | null> {
 	const desktop = typeof window !== 'undefined' ? window.desktop?.services : undefined;
 

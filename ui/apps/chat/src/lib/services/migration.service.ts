@@ -12,6 +12,7 @@ import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	CONFIG_LOCALSTORAGE_KEY,
 	DB_APP_NAME_DEPRECATED,
+	DB_NAME,
 	DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY,
 	IDXDB_STORES,
 	IDXDB_STORES_V1,
@@ -169,7 +170,7 @@ const idxdbMigration: Migration = {
 		}
 
 		// Check if new database already has data
-		const newDb = new Dexie(STORAGE_APP_NAME);
+		const newDb = new Dexie(DB_NAME);
 
 		newDb.version(IDXDB_VERSION).stores(IDXDB_STORES);
 		const existingConvs = await newDb.table(IDXDB_TABLES.conversations).count();

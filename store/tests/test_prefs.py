@@ -16,10 +16,10 @@ from chatstore.server import make_server
 
 def test_set_get_remove_and_mode(tmp_path: Path) -> None:
     p = Prefs(tmp_path / "prefs.json")
-    p.set("LlamaUi.config", '{"theme":"dark"}')
-    p.set("LlamaUi.recentModels", "[]")
-    p.set("LlamaUi.recentModels", None)
-    assert p.all() == {"LlamaUi.config": '{"theme":"dark"}'}
+    p.set("Margin.config", '{"theme":"dark"}')
+    p.set("Margin.recentModels", "[]")
+    p.set("Margin.recentModels", None)
+    assert p.all() == {"Margin.config": '{"theme":"dark"}'}
     assert oct(os.stat(tmp_path / "prefs.json").st_mode & 0o777) == "0o600"
 
 
@@ -31,9 +31,9 @@ def test_refuses_bad_keys_and_values(tmp_path: Path, key: str, value: object) ->
 
 def test_import_only_into_an_empty_file(tmp_path: Path) -> None:
     p = Prefs(tmp_path / "prefs.json")
-    assert p.import_once({"LlamaUi.config": "{}", "bad key": "x", "n": 3}) == 1
-    assert p.import_once({"LlamaUi.config": "OVERWRITE"}) == 0
-    assert p.all() == {"LlamaUi.config": "{}"}
+    assert p.import_once({"Margin.config": "{}", "bad key": "x", "n": 3}) == 1
+    assert p.import_once({"Margin.config": "OVERWRITE"}) == 0
+    assert p.all() == {"Margin.config": "{}"}
 
 
 def test_a_broken_file_is_kept_aside(tmp_path: Path) -> None:
@@ -54,10 +54,10 @@ def test_over_http(tmp_path: Path) -> None:
             return json.load(r)
 
     try:
-        assert post("/api/prefs/import", {"items": {"LlamaUi.config": "{}"}}) == {"imported": 1}
-        post("/api/prefs", {"key": "LlamaUi.theme", "value": "dark"})
+        assert post("/api/prefs/import", {"items": {"Margin.config": "{}"}}) == {"imported": 1}
+        post("/api/prefs", {"key": "Margin.theme", "value": "dark"})
         with urllib.request.urlopen(base + "/api/prefs") as r:
-            assert json.load(r)["items"] == {"LlamaUi.config": "{}", "LlamaUi.theme": "dark"}
+            assert json.load(r)["items"] == {"Margin.config": "{}", "Margin.theme": "dark"}
     finally:
         server.shutdown()
 
@@ -96,3 +96,39 @@ def test_a_page_that_leaves_early_is_not_an_error(tmp_path: Path, capfd) -> None
         assert "Traceback" not in capfd.readouterr().err
     finally:
         server.shutdown()
+
+
+def test_old_llamaui_keys_are_read_as_margin_keys_and_kept(tmp_path):
+    path = tmp_path / "prefs.json"
+    path.write_text(json.dumps({"LlamaUi.config": '{"theme":"dark"}', "LlamaUi.sidePanelWidth": "420", "Other.key": "x"}))
+    p = Prefs(path)
+    items = p.all()
+    assert items["Margin.config"] == '{"theme":"dark"}'
+    assert items["Margin.sidePanelWidth"] == "420"
+    assert "Margin.key" not in items and "Margin.Other" not in items
+    on_disk = json.loads(path.read_text())
+    assert on_disk["LlamaUi.config"] == '{"theme":"dark"}'  # the old key is kept, so no setting can be lost
+    assert on_disk["Margin.config"] == '{"theme":"dark"}'  # and the copy is saved, so this happens once
+
+
+def test_a_margin_key_that_exists_is_never_overwritten_by_the_old_one(tmp_path):
+    path = tmp_path / "prefs.json"
+    path.write_text(json.dumps({"LlamaUi.config": "old", "Margin.config": "new"}))
+    items = Prefs(path).all()
+    assert items["Margin.config"] == "new"
+    assert json.loads(path.read_text())["LlamaUi.config"] == "old"
+
+
+def test_a_removed_margin_key_does_not_come_back_from_the_old_one(tmp_path):
+    path = tmp_path / "prefs.json"
+    path.write_text(json.dumps({"LlamaUi.config": "old"}))
+    p = Prefs(path)
+    assert p.all()["Margin.config"] == "old"
+    p.set("Margin.config", None)
+    assert "Margin.config" not in p.all()  # the person reset it: the old key must not resurrect it
+
+
+def test_import_once_brings_old_browser_keys_over_as_margin_keys(tmp_path):
+    p = Prefs(tmp_path / "prefs.json")
+    assert p.import_once({"LlamaUi.config": "{}"}) >= 1
+    assert p.all()["Margin.config"] == "{}"

@@ -1,6 +1,6 @@
 """Working memory for a folder: notes the assistant keeps with its own file tools.
 
-    ~/.llama-ui-lab/workspaces/<folder name>-<hash>/
+    ~/.margin/workspaces/<folder name>-<hash>/
         NOTES.md            the current state: goal, plan, decisions, commands that work. Always loaded.
         notes/history/      a copy of NOTES.md taken at every compaction (and before it is cut short)
         notes/              topic files the assistant moves finished items into

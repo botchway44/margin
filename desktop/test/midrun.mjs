@@ -6,6 +6,8 @@ import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
@@ -18,7 +20,7 @@ const lines = [];
 for (let i = 1; i <= 6000; i++) lines.push(`L${String(i).padStart(5, '0')} ${'abcdefghij'.repeat(4)}`); // 46 characters a line
 fs.writeFileSync(path.join(proj, 'big.txt'), lines.join('\n') + '\n');
 const previous = (await get('/api/workspace')).path;
-const wsBase = path.join(os.homedir(), '.llama-ui-lab', 'workspaces');
+const wsBase = path.join(dataDir(), 'workspaces');
 const wsBefore = new Set(fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []);
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const READS = 14;
@@ -101,7 +103,7 @@ try {
 	for (const c of (await get('/api/conversations')).filter((c) => !existing.has(c.id))) {
 		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
 		await post('/api/conversations/delete', { ids: [c.id] });
-		fs.rmSync(path.join(os.homedir(), '.llama-ui-lab', 'chats', c.id), { recursive: true, force: true });
+		fs.rmSync(path.join(dataDir(), 'chats', c.id), { recursive: true, force: true });
 	}
 	await post('/api/workspace', { path: previous || null });
 	for (const n of fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []) if (!wsBefore.has(n)) fs.rmSync(path.join(wsBase, n), { recursive: true, force: true });

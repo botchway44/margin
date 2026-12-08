@@ -4,6 +4,8 @@ import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
@@ -15,7 +17,7 @@ const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'wn-proj-'));
 fs.writeFileSync(path.join(proj, 'README.md'), '# A small demo project\n');
 const word = `ship-it-${Math.floor(1000 + Math.random() * 9000)}`;
 const previous = (await get('/api/workspace')).path;
-const base = path.join(os.homedir(), '.llama-ui-lab', 'workspaces');
+const base = path.join(dataDir(), 'workspaces');
 const before = new Set(fs.existsSync(base) ? fs.readdirSync(base) : []);
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Gather what the packaged app needs at runtime into desktop/build/stage/margin (electron-builder copies it
 # to Margin.app/Contents/Resources/margin): run.sh, scripts, the store's source, browser/, the built UI, docs.
-# No .venv, tests, caches or anything from ~/.llama-ui-lab. Run from anywhere; build the UI first.
+# No .venv, tests, caches or anything from ~/.margin. Run from anywhere; build the UI first.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
