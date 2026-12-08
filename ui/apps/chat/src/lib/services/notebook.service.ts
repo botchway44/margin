@@ -3,6 +3,7 @@ import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
 import type { DatabaseMessage, ToolExecutionResult } from '#lib/types/index.ts';
 import { formatNotebookReply, type NotebookToolName, toNotebookMessages, toNotebookRequest } from '#lib/utils/notebook-tool.ts';
+import { describeError } from './store-error';
 
 /** Send the chat's messages; the store writes down only the ones it does not have yet. Never throws. */
 export async function syncNotebook(conv: string, messages: DatabaseMessage[]): Promise<void> {
@@ -38,6 +39,6 @@ export async function executeNotebookTool(toolName: NotebookToolName, args: Reco
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
-		return { content: `Notebook error: ${error instanceof Error ? error.message : String(error)}`, isError: true };
+		return { content: `Notebook error: ${describeError(error)}`, isError: true };
 	}
 }

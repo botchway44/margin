@@ -31,14 +31,14 @@ Owner: "do the skeleton loader, i dont see where it is so please work on these".
 | Home Systems row | `HomeSystemsRow` | the words "Checking..." | skeleton bar |
 | New-chat greeting line | `HomeGreeting` | nothing, then the page moved | fixed slot with a skeleton |
 | New-chat Recent activity | `HomeRecentActivity` | nothing, then the page moved | three skeleton cards, cached after the first look |
-| Sidebar recents | `SidebarNavigationConversationList` | "No conversations yet" flash | handled by C-94 skeleton rows (its branch has `sidebar-loading`) |
+| Sidebar recents | `SidebarNavigationConversationList` | "No conversations yet" flash | skeleton rows (`SkeletonRows`) until the first page; a failed first page shows an error with Retry (`sidebar-error`), not "empty" |
 | Chat page opening a conversation | `ChatScreen`, `chat/[id]/+page` | old chat or blank | message skeletons; 15 s error with Retry and Go to Home |
 | Run chat page | same chat page | same | same |
 | Search page and dialog | `routes/search`, `DialogSearch` | local filter, nothing waits | handled by C-94 |
-| Updates | `UpdatesList` | skeleton (one frame) | handled by C-94 (it rewrites this file). After both merge, move it to `createLoadGate` for the minimum display and the 15 s error. Logged on the board. |
+| Updates | `UpdatesList` | skeleton (one frame) | `createLoadGate` (minimum display, 15 s into `LoadError` with Retry and a way back) |
 | Scheduled list | `ScheduledList` | skeleton (one frame) | gate: held, 15 s error, card height matches |
 | Scheduled detail | `ScheduledJobDetail` | skeleton (one frame) | gate and `SkeletonRows` |
-| Scheduled runs tab, Runs | `RunsTab`, run history | skeleton | handled by C-94 |
+| Scheduled runs tab, Runs | `RunsTab`, run history | skeleton | shared `SkeletonRows` (pagination itself stays in `InfiniteList`/`InfiniteSentinel`) |
 | Access tab | `AccessTab` | skeleton and error with Retry already | unchanged |
 | Task page | `TaskDetail` | skeleton (one frame) | gate, error with Retry |
 | Settings: Summaries, Sandbox, Connectors | `SettingsChat*Tab` | the words "Loading...", error text with no Retry | `Loadable`: skeleton, error with Retry |

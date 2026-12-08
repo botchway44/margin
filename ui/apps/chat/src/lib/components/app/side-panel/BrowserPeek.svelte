@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * The agent's browsers, and yours to drive: type an address (or pick a bookmark) and open it in the visible
 	 * window or the hidden browser the agent uses. The hidden browser's page is shown as a picture you can click and
@@ -33,7 +34,7 @@
 	const none = (): Record<string, unknown> => ({});
 	/** A failed call, with what went wrong in words (an app opened before this panel existed has no handler yet). */
 	const failed = (error: unknown): Record<string, unknown> => {
-		const text = error instanceof Error ? error.message : String(error);
+		const text = describeError(error);
 
 		return { error: /No handler registered|not allowed/i.test(text) ? 'The desktop app was opened before this existed: quit it (Cmd+Q) and open it again.' : text, ok: false };
 	};

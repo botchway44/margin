@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * The person edits a scheduled task: a wide dialog with four tabs (Instructions, Schedule, Access, Updates) and the name on top.
 	 * Saving sends only what changed. A change the store covers with its fingerprint voids the approval: the dialog says so before
@@ -100,7 +101,7 @@
 			open = false;
 			onsaved(saved, kind);
 		} catch (error) {
-			saveError = error instanceof Error ? error.message : String(error);
+			saveError = describeError(error);
 		} finally {
 			saving = false;
 		}

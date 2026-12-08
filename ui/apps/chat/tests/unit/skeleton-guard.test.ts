@@ -22,8 +22,8 @@ function svelteFiles(dir: string): string[] {
 
 /** places where the words describe a live action of the model (a tool running, a model starting), not data on its way to a list */
 const ACTION_WORDS = ['ChatMessageToolCall', 'ContextGaugeLoadModel', 'ChatMessageAssistant', 'ChatMessageCompaction', 'ModelLoad', 'ModelConfigurationActions', 'DialogConfirmDownload'];
-/** known, logged, and NOT to grow: SystemsPanel's "Checking..." shows only when the status call returned nothing (not while loading); PR C-94 edits those same lines, so they change there (then delete this entry) */
-const KNOWN = ['systems/SystemsPanel.svelte'];
+/** known, logged exceptions: none now (keep the list, and do not let it grow) */
+const KNOWN: string[] = [];
 
 describe('loading screens use skeletons, never words', () => {
 	const files = svelteFiles(SRC);

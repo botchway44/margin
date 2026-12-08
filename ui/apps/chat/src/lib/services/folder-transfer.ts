@@ -1,17 +1,16 @@
 /** `/move` and `/copy`: finding a folder from a short name and carrying files, through the chat store. */
 import { STORE_URL } from './remote-db';
+import { storeFailure, storeFetch } from './store-error';
 
 async function post<T>(path: string, body: object): Promise<T> {
-	const response = await fetch(`${STORE_URL}/api/folder/${path}`, {
+	const response = await storeFetch(`${STORE_URL}/api/folder/${path}`, {
 		body: JSON.stringify(body),
 		headers: { 'content-type': 'application/json' },
 		method: 'POST'
 	});
-	const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+	if (!response.ok) throw await storeFailure(response);
 
-	if (!response.ok) throw new Error(data.error ?? `chat store said ${response.status}`);
-
-	return data;
+	return (await response.json().catch(() => ({}))) as T;
 }
 
 export async function findFolders(text: string): Promise<string[]> {

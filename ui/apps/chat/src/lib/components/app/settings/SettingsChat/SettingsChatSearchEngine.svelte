@@ -1,5 +1,6 @@
 <script lang="ts">
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import { describeError } from '#lib/services/store-error.ts';
 	/** Settings > Tools: which engine the model's web search uses. Two inputs and a button; the Brave key is write-only. */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
@@ -36,7 +37,7 @@
 			message = done;
 		} catch (error) {
 			isError = true;
-			message = error instanceof Error ? error.message : String(error);
+			message = describeError(error);
 		}
 
 		busy = false;
@@ -48,7 +49,7 @@
 			own = config.own;
 		} catch (error) {
 			isError = true;
-			message = error instanceof Error ? error.message : String(error);
+			message = describeError(error);
 		}
 	}
 

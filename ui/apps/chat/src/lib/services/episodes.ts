@@ -8,6 +8,19 @@ import { STORE_URL } from './remote-db';
 export interface EpisodeMessage {
 	role: string;
 	content: string;
+	/** The calls an assistant message made, and the call a tool result answers: the store needs them to know whose output is private. */
+	toolCalls?: string;
+	toolCallId?: string;
+}
+
+/** What the store gets of one message: its words, and the tool call ids that tell it which tool a result came from. */
+export function toEpisodeMessage(m: { role: string; toolCalls?: string; toolCallId?: string }, content: string): EpisodeMessage {
+	return {
+		content,
+		role: m.role,
+		...(m.toolCalls ? { toolCalls: m.toolCalls } : {}),
+		...(m.toolCallId ? { toolCallId: m.toolCallId } : {})
+	};
 }
 
 export async function saveEpisode(

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	import SettingsChatBrowserLogins from './SettingsChatBrowserLogins.svelte';
 	import SettingsChatGoogleConnectDialog from './SettingsChatGoogleConnectDialog.svelte';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
@@ -75,7 +76,7 @@
 			loadError = '';
 			void toolsStore.refreshGoogleAccounts(); // the model is offered the Google tools as soon as an account exists
 		} catch (error) {
-			loadError = error instanceof Error ? error.message : String(error);
+			loadError = describeError(error);
 		}
 	}
 
@@ -93,7 +94,7 @@
 			say(done);
 			await load();
 		} catch (error) {
-			say(error instanceof Error ? error.message : String(error), true);
+			say(describeError(error), true);
 		} finally {
 			busy = false;
 		}

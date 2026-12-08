@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import {
 		getSandboxStatus,
@@ -46,7 +47,7 @@
 			status = await getSandboxStatus();
 			loadError = '';
 		} catch (error) {
-			loadError = error instanceof Error ? error.message : String(error);
+			loadError = describeError(error);
 		}
 	}
 
@@ -66,7 +67,7 @@
 			say('Saved. It applies to the next command the sandbox runs.');
 			await load();
 		} catch (error) {
-			say(error instanceof Error ? error.message : String(error), true);
+			say(describeError(error), true);
 		} finally {
 			busy = false;
 		}
@@ -80,7 +81,7 @@
 			say('The machine was thrown away. A fresh one starts at the next command. Files in /work stay.');
 			await load();
 		} catch (error) {
-			say(error instanceof Error ? error.message : String(error), true);
+			say(describeError(error), true);
 		} finally {
 			busy = false;
 		}

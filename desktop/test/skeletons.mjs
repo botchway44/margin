@@ -1,6 +1,6 @@
 // Skeleton loaders across the whole app, in the REAL Electron app (off screen: test-mode.js, MARGIN_TEST_OFFSCREEN), against a THROWAWAY store
-// (:8171), a throwaway data folder, a fake model/page server (:8172) and a temp profile with a mock keychain. Build the UI against the
-// throwaway store first:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8171 npm run build)
+// (:8471), a throwaway data folder, a fake model/page server (:8472) and a temp profile with a mock keychain. Build the UI against the
+// throwaway store first:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8471 npm run build)
 // The live store (:8124), llama-server (:8123) and ~/Library/Application Support/Margin* are never touched.
 //
 // For every major screen, at 1440 and 390: the store's first answers are held back 1500 ms (page.route), and the page must
@@ -22,8 +22,8 @@ const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
 const dist = path.resolve(dir, '../ui/apps/chat/dist');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'skeletons-'));
-const STORE = 'http://127.0.0.1:8171';
-const UIPORT = 8172;
+const STORE = 'http://127.0.0.1:8471';
+const UIPORT = 8472;
 const UI = `http://127.0.0.1:${UIPORT}`;
 const SHOTS = process.env.SHOTS;
 const ONLY = process.env.SCREENS ? process.env.SCREENS.split(',') : null;
@@ -47,7 +47,7 @@ const ui = http.createServer((req, res) => {
 	res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
 });
 await new Promise((r) => ui.listen(UIPORT, '127.0.0.1', r));
-const store = spawn('uv', ['run', '-q', 'chatstore', '--port', '8171', '--db', path.join(tmp, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', 'http://127.0.0.1:8173', '--allow-origin', UI], { cwd: storeDir, stdio: 'ignore', env: { ...process.env, MARGIN_DATA_DIR: tmp } });
+const store = spawn('uv', ['run', '-q', 'chatstore', '--port', '8471', '--db', path.join(tmp, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', 'http://127.0.0.1:8473', '--allow-origin', UI], { cwd: storeDir, stdio: 'ignore', env: { ...process.env, MARGIN_DATA_DIR: tmp } });
 await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => false));
 
 // ---- seed: shaped like real data, through the API where there is one ----
@@ -114,12 +114,13 @@ try {
 		{ id: 'home', hash: '#/home', patterns: [`${STORE}/**`], loading: 'foryou-loading', content: 'foryou-list', empties: ['Nothing needs you right now', 'You are up to date'], shape: [['[data-testid=home-brief]', '[data-testid=home-brief]'], ['[data-testid=foryou-loading] > div > :first-child', '[data-testid=foryou-list] > :first-child', '[data-testid=home-foryou]'], ['[data-testid=topics-loading] > :first-child', '[data-testid=topic-card]', '[data-testid=home-topics]']], error: 'home-error', retry: 'home-retry' },
 		{ id: 'scheduled', hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'scheduled-loading', content: 'scheduled-card', empties: ['No scheduled tasks yet'], shape: [['[data-testid=scheduled-loading] > :first-child', '[data-testid=scheduled-card]']], error: 'scheduled-error', retry: 'scheduled-retry', back: true },
 		{ id: 'scheduled-detail', hash: `#/scheduled/${jobs[0].id}`, patterns: [`${STORE}/**`], loading: 'scheduled-detail-loading', content: 'scheduled-breadcrumb', empties: ['This task is gone'], shape: [['[data-testid=scheduled-detail-loading] > :first-child', '[data-testid=scheduled-breadcrumb]']], error: 'scheduled-error', retry: 'scheduled-retry', back: true },
-		{ id: 'updates', hash: '#/updates', patterns: [`${STORE}/**`], loading: 'updates-loading', content: 'update-row', empties: ['Nothing new'], shape: [], error: null, retry: null },
+		{ id: 'updates', hash: '#/updates', patterns: [`${STORE}/**`], loading: 'updates-loading', content: 'update-row', empties: ['Nothing new'], shape: [], error: 'updates-error', retry: 'updates-retry', back: true },
 		{ id: 'systems', hash: '#/systems', patterns: [`${STORE}/**`], loading: 'systems-loading', content: 'model-row', empties: [], shape: [['[data-testid=systems-loading] > div:nth-child(1) > :first-child', '[data-testid=glance-live]'], ['[data-testid=systems-loading] > div:nth-child(2) > :first-child', '[data-testid=model-row]']], error: null, retry: null },
 		{ id: 'task', hash: `#/tasks/${task.id}`, patterns: [`${STORE}/**`], loading: 'task-loading', content: 'task-title', empties: ['This task is gone'], shape: [['[data-testid=task-loading] > :first-child', '[data-testid=task-title]']], error: 'task-error', retry: 'task-retry' },
 		{ id: 'models', hash: '#/models', patterns: ['**/v1/models*'], loading: 'models-loading', content: null, contentSel: 'main, body', waitText: 'skeleton-test-model', empties: ['No models yet'], shape: [], error: 'models-error', retry: 'models-retry', back: true },
 		{ id: 'new-chat', desktopOnly: true, hash: '#/', patterns: [`${STORE}/**`], loading: 'glance-loading', content: 'glance-artifacts', empties: [], shape: [['[data-testid=glance-slot]', '[data-testid=glance-slot]']], error: null, retry: null },
 		{ id: 'chat-open', hash: `#/chat/${chatId}`, patterns: [`${STORE}/api/conversations**`, `${STORE}/api/messages**`], loading: 'chat-opening', content: null, waitText: 'Plan the trip to Kumasi for two days.', empties: [], shape: [['[data-testid=chat-opening] .max-w-3xl', '.chat-messages .max-w-3xl']], error: 'chat-error', retry: 'chat-retry', back: true },
+		{ id: 'sidebar', desktopOnly: true, hash: '#/scheduled', patterns: [`${STORE}/api/conversations**`], loading: 'sidebar-loading', content: null, waitText: 'Plan the trip to Kumasi', empties: ['No conversations yet'], shape: [], error: null, retry: null },
 		{ id: 'side-files', desktopOnly: true, hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'side-files-loading', content: 'side-file', empties: ['No files yet'], shape: [['[data-testid=side-files-loading] > div > :first-child', '[data-testid=side-file]']], open: async () => { await openPanel(); await page.getByTestId('side-tab-files').click(); }, error: 'side-files-error', retry: 'side-files-retry' },
 		{ id: 'side-logs', desktopOnly: true, hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'logs-loading', content: 'logs-lines', empties: [], shape: [], open: async () => { await openPanel(); await page.getByTestId('side-tab-logs').click(); }, error: 'logs-error', retry: 'logs-retry' },
 		...['connectors', 'sandbox', 'summaries'].map((tab) => ({ id: `settings-${tab}`, hash: '#/settings', patterns: [`${STORE}/**`], stall: { connectors: [`${STORE}/api/google/**`], sandbox: [`${STORE}/api/sandbox*`], summaries: [`${STORE}/api/summarizer*`] }[tab], loading: `${tab}-loading`, content: null, waitGone: true, empties: [], shape: [], open: async () => { await page.locator('button:visible', { hasText: new RegExp({ connectors: 'Connectors', sandbox: 'Sandbox', summaries: 'Summaries' }[tab]) }).first().click(); }, error: `${tab}-error`, retry: `${tab}-retry` }))
@@ -235,6 +236,23 @@ try {
 			}
 		}
 	}
+	// a store that answers at once with an error is NOT "gone" or "empty": the chat page and the sidebar say what happened, with Retry
+	await size(1440, 900);
+	const FAIL500 = (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' });
+	await page.route(`${STORE}/api/conversations**`, FAIL500);
+	await open(`#/chat/${chatId}`);
+	const chatErr = await page.getByTestId('chat-error').first().waitFor({ timeout: 8000 }).then(() => true).catch(() => false);
+	check('F: a fast store failure opening a chat shows the error with Retry, not "no longer here"', chatErr && !(await bodyText()).includes('no longer here') && page.url().includes(`/chat/${chatId}`));
+	await page.unroute(`${STORE}/api/conversations**`);
+	await page.getByTestId('chat-retry').first().click({ timeout: 4000 }).catch(() => {});
+	check('F: Retry then opens the chat', await wait(async () => (await bodyText()).includes('Plan the trip to Kumasi for two days.'), 20000));
+	await page.route(`${STORE}/api/conversations**`, FAIL500);
+	await open('#/scheduled');
+	const sideErr = await page.getByTestId('sidebar-error').first().waitFor({ timeout: 8000 }).then(() => true).catch(() => false);
+	check('F: a failed first page in the sidebar shows an error, not "No conversations yet"', sideErr && !(await bodyText()).includes('No conversations yet'));
+	await page.unroute(`${STORE}/api/conversations**`);
+	await page.getByTestId('sidebar-retry').first().click({ timeout: 4000 }).catch(() => {});
+	check('F: Retry loads the sidebar list', await wait(async () => (await bodyText()).includes('Plan the trip to Kumasi'), 20000));
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);

@@ -52,7 +52,7 @@ test('it lists what the job may use, generically: by the store\'s label, and wha
 
 	assert.ok(plain.includes('  - Web (public sites)\n  - Sandbox machine') && !plain.includes('will not have'));
 	assert.ok(signed.includes('  - My signed-in browser'));
-	assert.ok(google.includes('  - Google (read-only): a@x.com') && google.includes('It will not have: Web (public sites), Sandbox machine, My signed-in browser'));
+	assert.ok(google.includes('  - Google (read-only): a@x.com') && !google.includes('will not have'), 'an account beside the web and sandbox switches nothing off: mixing is always allowed');
 	assert.ok(unknownToThisApp.includes('  - Notebooks (read-only): work') && unknownToThisApp.includes('It will not have: Sandbox machine'));
 	assert.ok(dialog({ ...base, access: [{ connector: 'ghost' }] }).detail.includes('  - ghost'), 'a connector the list lacks is shown by its id, never hidden');
 

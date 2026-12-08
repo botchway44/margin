@@ -4,6 +4,7 @@
  * or the model is down. In a plain browser only the sandbox can be controlled (through the store).
  */
 import { STORE_URL } from './remote-db';
+import { describeError } from './store-error';
 
 export type PartName = 'store' | 'model' | 'sandbox' | 'traces' | 'search';
 export type PartAction = 'start' | 'stop' | 'restart' | 'reset' | 'open-docker' | 'open';
@@ -94,7 +95,7 @@ export async function systemsAct(name: PartName | 'docker' | 'logs', action: Par
 
 			return result.ok === true ? null : String(result.error ?? 'it did not work');
 		} catch (error) {
-			const text = error instanceof Error ? error.message : String(error);
+			const text = describeError(error);
 
 			return /No handler registered/i.test(text) ? 'The desktop app was opened before these controls existed: quit it (Cmd+Q) and open it again.' : text;
 		}
@@ -138,6 +139,6 @@ export async function setServerConfig(config: Record<string, string>): Promise<s
 
 		return result.ok === true ? null : String(result.error ?? 'it was not saved');
 	} catch (error) {
-		return `It was not saved: ${error instanceof Error ? error.message : String(error)}`;
+		return `It was not saved: ${describeError(error)}`;
 	}
 }

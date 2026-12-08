@@ -22,18 +22,20 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from . import notebook_rank
+from .privacy import PRIVATE_MARK, ToolTraffic, is_private, redact_private_tool_output
+from .toolcalls import call_names, tool_names
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_TEXT = 20_000  # one message's text in the log and on a page
 MAX_MESSAGES = 200  # one sync
 PAGE_CHARS = 60_000  # a page read returns at most this much
 SNIPPET = 160
-KEEP_MAIL_PREF = "Margin.keepMailOutOfNotebook"  # the prefs key; "0" turns the privacy rule off, anything else (or nothing) leaves it on
-GOOGLE_TOOLS = frozenset({"gmail_search", "gmail_read", "calendar_list", "google_accounts", "drive_search", "drive_read", "contacts_search", "tasks_list"})
-PRIVATE = "(private: from your Google account)"
+KEEP_MAIL_PREF = "Margin.keepMailOutOfNotebook"  # the prefs key (the name is older than the rule); "0" turns the private-tool rule off, anything else (or nothing) leaves it on
+PRIVATE = PRIVATE_MARK  # kept under this name for the code and tests that import it from here
 PRIVATE_PREF = "Margin.notebookPrivateChats"  # prefs key: a JSON list of chat ids kept out of the notebook
 SUMMARY_INPUT = 6000  # characters of a page the small model reads
 SUMMARY_WORDS = 60
@@ -54,9 +56,10 @@ def _one_line(text: str, limit: int = 100) -> str:
 
 
 class Notebook:
-    def __init__(self, root: Path, prefs: object = None, keep_private: Callable[[], bool] = lambda: True) -> None:
+    def __init__(self, root: Path, prefs: object = None, keep_private: Callable[[], bool] = lambda: True, private_tool: Callable[[str], bool] = is_private) -> None:
         self.root = root
         self.keep_private = keep_private  # asked at every sync, so a changed setting applies at once
+        self.private_tool = private_tool  # is a tool's output and input private? (privacy.py: the connectors say)
         self.lock = threading.Lock()
         self.private: set[str] = set()  # chats whose words are not written down (see refresh_private)
         self.prefs = prefs  # a Prefs (anything with .all() -> dict[str, str]); read again at every sync
@@ -107,7 +110,7 @@ class Notebook:
             turn = max((e.get("page", 0) for e in entries), default=0)
             added = []
             private = self.keep_private()
-            names = self._call_names(entries) if private else {}
+            names = call_names(e.get("toolCalls") for e in entries) if private else {}
             for m in messages[:MAX_MESSAGES]:
                 if not isinstance(m, dict) or not isinstance(m.get("id"), str) or m["id"] in written:
                     continue
@@ -117,14 +120,14 @@ class Notebook:
                 if role == "user" and not m.get("synthetic"):
                     turn += 1  # the person spoke: a new page
                 turn = max(turn, 1)
-                entry = {"id": m["id"], "page": turn, "t": m.get("timestamp") if isinstance(m.get("timestamp"), (int, float)) else time.time() * 1000,
-                         "role": role, "text": _clip(m.get("content")), "reasoning": _clip(m.get("reasoning")),
-                         "toolCalls": _clip(m.get("toolCalls"), 8000), "toolCallId": m.get("toolCallId") if isinstance(m.get("toolCallId"), str) else None}
+                # redact BEFORE clipping: a call cut in the middle is no longer readable, and an unreadable call would be kept whole
+                raw = ToolTraffic(role, m["content"] if isinstance(m.get("content"), str) else "", m["toolCalls"] if isinstance(m.get("toolCalls"), str) else "",
+                                  m["toolCallId"] if isinstance(m.get("toolCallId"), str) else "")
                 if hidden:  # a private chat keeps the order of things, never the words
-                    entry.update(text="", reasoning="", toolCalls="", private=True)
-                elif private:
-                    names.update(self._call_names([entry]))
-                    self._hide_google(entry, names)
+                    entry = self._entry(m, turn, replace(raw, text="", tool_calls=""), reasoning="", private=True)
+                else:
+                    kept = redact_private_tool_output(raw, names, self.private_tool) if private else raw
+                    entry = self._entry(m, turn, kept, reasoning=_clip(m.get("reasoning")), private=False)
                 added.append(entry)
                 written.add(m["id"])
             if added:
@@ -143,38 +146,15 @@ class Notebook:
             return {"added": len(added), "pages": turn}
 
     @staticmethod
-    def _calls(entry: dict) -> list[dict]:
-        try:
-            calls = json.loads(entry.get("toolCalls") or "[]")
-        except ValueError:
-            return []
-        return [c for c in calls if isinstance(c, dict)] if isinstance(calls, list) else []
-
-    @classmethod
-    def _call_names(cls, entries: list[dict]) -> dict[str, str]:
-        """Tool call id -> tool name, from the assistant messages already written (or about to be)."""
-        return {c["id"]: str(c.get("function", {}).get("name", "")) for e in entries for c in cls._calls(e) if isinstance(c.get("id"), str)}
-
-    @classmethod
-    def _hide_google(cls, entry: dict, names: dict[str, str]) -> None:
-        """Mail and calendar text must not be copied into the notebook: say where it came from instead."""
-        if entry["role"] == "tool" and names.get(entry.get("toolCallId") or "") in GOOGLE_TOOLS:
-            entry["text"] = PRIVATE
-        calls = cls._calls(entry)
-        if any(c.get("function", {}).get("name") in GOOGLE_TOOLS for c in calls):
-            for c in calls:
-                function = c.get("function")
-                if isinstance(function, dict) and function.get("name") in GOOGLE_TOOLS:
-                    function["arguments"] = PRIVATE
-            entry["toolCalls"] = json.dumps(calls)
-
-    @staticmethod
-    def _tools_of(entry: dict) -> list[str]:
-        try:
-            calls = json.loads(entry.get("toolCalls") or "[]")
-        except ValueError:
-            return []
-        return [str(c.get("function", {}).get("name", "?")) for c in calls if isinstance(c, dict)]
+    def _entry(m: dict, turn: int, traffic: ToolTraffic, reasoning: str, private: bool) -> dict:
+        """One line of the log, built once from the message and what is kept of it."""
+        stamp = m.get("timestamp")
+        entry: dict = {"id": m["id"], "page": turn, "t": stamp if isinstance(stamp, (int, float)) else time.time() * 1000,
+                       "role": traffic.role, "text": _clip(traffic.text), "reasoning": reasoning,
+                       "toolCalls": _clip(traffic.tool_calls, 8000), "toolCallId": traffic.tool_call_id or None}
+        if private:
+            entry["private"] = True
+        return entry
 
     def _write_page(self, folder: Path, page: int, entries: list[dict]) -> None:
         parts = [f"# Page {page}", ""]
@@ -187,7 +167,7 @@ class Notebook:
                     parts += ["## Thinking", e["reasoning"], ""]
                 if e.get("text"):
                     parts += ["## Answer", e["text"], ""]
-                for name in self._tools_of(e):
+                for name in tool_names(e.get("toolCalls")):
                     parts += [f"## Tool call: {name}", e.get("toolCalls", ""), ""]
             elif e["role"] == "tool":
                 parts += ["## Tool result", e["text"], ""]
@@ -202,7 +182,7 @@ class Notebook:
         for page in sorted({e["page"] for e in entries}):
             on = [e for e in entries if e["page"] == page]
             asked = next((e["text"] for e in on if e["role"] == "user"), "") or ("(kept private)" if any(e.get("private") for e in on) else "(no message from the person)")
-            tools = sorted({t for e in on for t in self._tools_of(e)})
+            tools = sorted({t for e in on for t in tool_names(e.get("toolCalls"))})
             when = time.strftime("%m-%d %H:%M", time.localtime(on[0]["t"] / 1000))
             lines.append(f"{page} | {when} | {_one_line(asked)} | {', '.join(tools) or '-'}")
             summary = self._summary_path(folder, page)

@@ -11,6 +11,7 @@ import type { TaskRow } from '#lib/utils/task-tool.ts';
 import { goto } from '#lib/utils/navigation.ts';
 import { resolveTaskTarget } from '#lib/utils/task-target.ts';
 import { resolve } from '$app/paths';
+import { describeError } from './store-error';
 
 export const taskPage = (id: string) => resolve(ROUTES.TASK, { id });
 
@@ -23,7 +24,7 @@ export async function openTask(task: Pick<TaskRow, 'id' | 'fromJob' | 'fromRun' 
 
 		if (target.kind === 'chat') return void (await goto(RouterService.chat(await openTaskChat(target.id))));
 	} catch (error) {
-		const reason = error instanceof Error ? error.message : String(error);
+		const reason = describeError(error);
 
 		return void (await goto(`${taskPage(task.id)}?error=${encodeURIComponent(reason)}`));
 	}

@@ -9,7 +9,7 @@ describe('the Systems page keeps the whole old panel', () => {
 		expect(panel).toContain(`title="${title}"`);
 	});
 
-	it.each(['Configure', 'open-docker', 'Open Docker', 'Restart', 'Reset', 'Start', 'Stop', 'Checking...', 'Needs the desktop app', 'Not set up', 'Answering', 'Running', 'Stopped', 'controls-missing', 'activity-expand', 'glance-live', 'ModelActivityChart', 'ModelConfigDialog', 'ModelActivityDialog'])('keeps %s', (piece) => {
+	it.each(['Configure', 'open-docker', 'Open Docker', 'Restart', 'Reset', 'Start', 'Stop', 'Not reachable', 'Needs the desktop app', 'Not set up', 'Answering', 'Running', 'Stopped', 'controls-missing', 'activity-expand', 'glance-live', 'ModelActivityChart', 'ModelConfigDialog', 'ModelActivityDialog'])('keeps %s', (piece) => {
 		expect(panel).toContain(piece);
 	});
 

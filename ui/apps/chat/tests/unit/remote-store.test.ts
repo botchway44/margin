@@ -91,7 +91,7 @@ describe('DatabaseService over the chatstore server', () => {
 		const { DatabaseService } = await import('#lib/services/database.service.ts');
 		const conv = await DatabaseService.createConversation('Survives a restart');
 		await stopStore();
-		await expect(DatabaseService.getConversation(conv.id)).rejects.toThrow(/Cannot reach the chat store/);
+		await expect(DatabaseService.getConversation(conv.id)).rejects.toThrow(/reach the chat store/);
 		await startStore();
 		expect((await DatabaseService.getConversation(conv.id))?.name).toBe('Survives a restart');
 	}, 30000);

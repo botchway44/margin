@@ -85,17 +85,22 @@
 		const attempt = openingChat.begin(() => openChat(id));
 
 		let success = false;
+		let failed = false;
 
 		try {
 			success = await conversationsStore.loadConversation(id);
-		} catch {
-			// loadConversation answers false for a failure; a throw here is the same thing
+		} catch (error) {
+			// the store could not answer: that is not "the chat is gone", so show the error with Retry and stay here
+			console.error('Failed to load conversation:', error);
+			failed = true;
 		}
 
 		// a newer click opened another chat meanwhile: it owns the skeleton now
 		if (chatId !== id) return;
 
-		openingChat.end(attempt);
+		openingChat.end(attempt, failed);
+
+		if (failed) return;
 
 		if (!success) {
 			// replace the dead entry, or Back from the new chat lands on it and bounces forward again (a trap);

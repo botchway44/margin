@@ -6,6 +6,7 @@
 import { answerTask, listTasks, removeTask, setTask } from '#lib/services/tasks.service.ts';
 import { taskBelongsToRun } from '#lib/utils/task-target.ts';
 import type { TaskRow } from '#lib/utils/task-tool.ts';
+import { describeError } from '#lib/services/store-error.ts';
 
 class RunTaskStore {
 	dismiss = () => this.act((t) => removeTask(t.id));
@@ -68,7 +69,7 @@ class RunTaskStore {
 			this.task = null;
 			this.sendBackNext = false;
 		} catch (error) {
-			this.error = error instanceof Error ? error.message : String(error);
+			this.error = describeError(error);
 		}
 	}
 }

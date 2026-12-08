@@ -23,6 +23,7 @@ class BuiltInSource(ToolSource):
         self.has_instances = connector.has_accounts
         self.max_instances = connector.max_accounts
         self.excludes = connector.excludes
+        self.private_data = connector.private_data
 
     def available(self) -> bool:
         return self.connector.usable()

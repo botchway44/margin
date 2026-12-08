@@ -1,6 +1,7 @@
 /** The connector list, read from the chat store when something needs it (kept in memory only). */
 import { listConnectors } from '#lib/services/connectors.service.ts';
 import type { ConnectorInfo } from '#lib/utils/connectors.ts';
+import { describeError } from '#lib/services/store-error.ts';
 
 class ConnectorsStore {
 	list = $state<ConnectorInfo[]>([]);
@@ -16,7 +17,7 @@ class ConnectorsStore {
 				this.error = '';
 			})
 			.catch((error: unknown) => {
-				this.error = error instanceof Error ? error.message : String(error);
+				this.error = describeError(error);
 			})
 			.finally(() => {
 				this.loaded = true;

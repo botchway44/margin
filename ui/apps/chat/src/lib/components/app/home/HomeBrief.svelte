@@ -2,6 +2,8 @@
 	/** The top of Home: a time-of-day greeting, one line with the live counts as emphasised words, and how old the data is, with a refresh. */
 	import { briefLine, type CatchupNotice, type CatchupPill, greetingFor } from '#lib/utils/home-brief.ts';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import Hint from '#lib/components/app/misc/Hint.svelte';
+	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon';
 	
 	interface Props {
@@ -41,7 +43,7 @@
 		</p>
 	</div>
 
-	<button class="flex min-h-11 min-w-11 items-center gap-1.5 rounded-full bg-muted/60 px-4 text-caption text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground lg:min-h-9" data-testid="home-refresh" onclick={onrefresh} type="button">
+	<button class="flex min-h-11 min-w-11 items-center gap-1.5 rounded-full bg-muted/60 px-4 text-caption text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:outline-none lg:min-h-9" data-testid="home-refresh" onclick={onrefresh} type="button">
 		<span class="min-w-36 text-center" data-testid="home-updated">{pill.text}</span>
 
 		<ArrowsClockwiseIcon aria-label="Refresh" class={pill.state === 'checking' ? 'animate-spin motion-reduce:animate-none' : ''} size={14} />
@@ -50,12 +52,20 @@
 
 {#if notice}
 	<p class="-mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted-foreground" data-testid="catchup-notice" data-kind={notice.kind}>
-		<span class="rounded-full bg-muted px-3 py-1" data-testid="catchup-notice-text">{notice.text}</span>
+		<Hint class="rounded-full bg-muted px-3 py-1" testid="catchup-notice-text" text={notice.kind === 'waiting' ? 'Catch me up is waiting for your OK before it can run.' : notice.kind === 'failed' ? 'The last Catch me up run failed. Nothing was changed.' : notice.text}>{notice.text}</Hint>
 
 		{#if notice.kind === 'waiting'}
-			<button class="min-h-11 rounded-full bg-primary px-4 text-caption text-primary-foreground hover:bg-primary/90 lg:min-h-9" data-testid="catchup-approve" onclick={onapprove} type="button">Review and approve</button>
+			<Tooltip.Root>
+				<Tooltip.Trigger class="min-h-11 rounded-full bg-primary px-4 text-caption text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:bg-primary/85 focus-visible:outline-none lg:min-h-9" data-testid="catchup-approve" onclick={onapprove} type="button">Review and approve</Tooltip.Trigger>
+
+				<Tooltip.Content class="z-9999"><span>Opens Catch me up so you can read what it will do, then approve it</span></Tooltip.Content>
+			</Tooltip.Root>
 		{:else if notice.kind === 'failed' && notice.runId}
-			<button class="min-h-11 rounded-md px-1 underline underline-offset-4 hover:text-foreground lg:min-h-9" data-testid="catchup-open-run" onclick={() => onopenrun(notice.runId ?? '')} type="button">See what happened</button>
+			<Tooltip.Root>
+				<Tooltip.Trigger class="min-h-11 rounded-md px-2 underline underline-offset-4 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:outline-none lg:min-h-9" data-testid="catchup-open-run" onclick={() => onopenrun(notice.runId ?? '')} type="button">See what happened</Tooltip.Trigger>
+
+				<Tooltip.Content class="z-9999"><span>Opens the chat of the run that failed</span></Tooltip.Content>
+			</Tooltip.Root>
 		{/if}
 	</p>
 {/if}
