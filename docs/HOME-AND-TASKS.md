@@ -19,11 +19,22 @@ A card opens the right place on Home.
 
 Open it at `#/home`, or with Home in the sidebar.
 
-- A greeting, then one line with live counts: "You have 7 to-dos and 4 topics to catch up on." A small chip says when it was updated and refreshes on click.
+- A greeting, then one line with live counts: "You have 7 to-dos and 4 topics to catch up on." A small chip says when **Catch me up** last really ran ("Updated 12 minutes ago"), and a click runs it now.
 - **For you**: what needs an answer or an approval, as cards. Each has one button that opens the chat or page where you deal with it. Three show at first; "Show N more" shows the rest.
-- **Catch up**: your scheduled tasks' unread updates, one card for each task. A card opens the newest run.
+- **Catch up**: the topics **Catch me up** wrote (see below). A card opens the update, task or run it came from, and counts as seen. Before Catch me up has ever run, this shows the unread updates grouped by task instead, and nothing says "Updated".
 - Below, closed at first: On my list, Scheduled tasks, Made for you, Recent chats, each with a "See all".
 - One **Systems** row shows whether the model and the store run, and says so in plain words when something is stopped. It opens the Systems page.
+
+## Catch me up
+
+Home's to-dos and topics are made by a built-in scheduled task, **Catch me up**. It is on the Scheduled page like any task and its runs are in Runs.
+
+- It runs every 2 hours, and when the Mac wakes or the store starts after being down (however late: it is never "missed"). Change how often it runs, pause it or change what it may read on its Scheduled page. Its name and wording are fixed and it cannot be deleted.
+- Like any task it runs only after you approve it (the app's own dialog; changing the interval or access asks again). Until then Home says "Catch me up is waiting for your OK" with one button, and shows no made-up topics.
+- Each run looks at what changed (new updates, what other tasks reported, open tasks) and anything its access lets it read, then writes **topics** (a short title and summary, linked to the update, task or run it came from) and **to-dos** (input, review or to do) on your list. It never adds a to-do that is already open.
+- The refresh button on Home runs it now ("Checking..."). If a run cannot finish, Home says why in plain words with a link to that run's chat; the last good topics and time stay. A chat model that is simply off is not counted as a failure.
+- To keep it running while Margin is closed, turn on the [background watcher](WATCHER.md).
+- Store: `store/src/chatstore/catchup.py` (job, tools, `catchup.json`), `catchup_routes.py` (`GET /api/catchup`, `POST /api/catchup/run|seen`). Tests: `store/tests/test_catchup.py`, `ui/apps/chat/tests/unit/home-brief.test.ts`, and the real-app check `desktop/test/catchup.mjs`.
 
 ## Systems
 
