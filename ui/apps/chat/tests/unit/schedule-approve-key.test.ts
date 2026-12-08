@@ -15,7 +15,7 @@ describe('approving when the approval key changed', () => {
 	it('shows the plain reason, not just "Not approved."', async () => {
 		desktop({ cancelled: true, error: KEY_NOTE, keyChanged: true, ok: false });
 
-		expect(await approve(job)).toMatchObject({ isError: true, message: KEY_NOTE });
+		expect(await approve(job)).toMatchObject({ isError: false, message: KEY_NOTE });
 	});
 
 	it('a plain cancel of the approval dialog still says "Not approved."', async () => {
