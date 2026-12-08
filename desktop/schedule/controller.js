@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { approvalDialog, answerOf } = require('./approval-text');
+const { fingerprintV2, isV2 } = require('./toolsigning');
 
 const KEY_FILE = 'schedule-approver.key';
 
@@ -52,6 +53,8 @@ function accessParts(job, connectors) {
  *  Shared test vectors: store/tests/fingerprint-grants.json (both sides are tested against them).
  *  Computed HERE from the job record the dialog is built from, so the app never signs a fingerprint the store merely claims. */
 function fingerprintOf(job, connectors) {
+	if (isV2(job)) return fingerprintV2(job); // a job that holds tools: every tool hash is recomputed from the record first (toolsigning.js)
+
 	const texts = [job.name, job.prompt, job.schedule, ...accessParts(job, connectors)];
 	const parts = texts.map((text) => Buffer.from(String(text), 'utf8'));
 	const prefix = (n) => Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);

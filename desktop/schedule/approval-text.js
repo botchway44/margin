@@ -4,6 +4,8 @@
 // instructions with a count of what is not shown. The full instructions are one button away ("Read full instructions"
 // opens the job's page), and the person is told exactly how much the preview leaves out.
 
+const { verifyRecord, isV2 } = require('./toolsigning');
+
 const PREVIEW_CHARS = 160;
 const BUTTONS = { approve: 0, cancel: 1, read: 2 }; // the order in the dialog; Cancel is the default and what Escape does
 const REPORT_WORDS = { always: 'Tells you after every run', when_noticed: 'Tells you only when it sees something', never: 'Never tells you (except problems)' };
@@ -42,6 +44,31 @@ function switchedOff(job, connectors) {
 	const gone = goneIds(job, connectors);
 
 	return (Array.isArray(connectors) ? connectors : []).filter((c) => gone.has(c.id)).map((c) => c.label);
+}
+
+/**
+ * What a job that holds `tools` may use, for the dialog: each source with where it runs (an outside server's address is always shown),
+ * its accounts, and EVERY granted tool by name. A tool that only Margin's own code runs and that only reads is listed as "Only reads".
+ * An outside server's tool is always listed under "Can change things": when it says it only reads, that is added in words, but Margin
+ * cannot check it. Tool descriptions are never shown here (a stranger wrote them): the job's page shows them, marked as quoted.
+ */
+function toolLines(job) {
+	const lines = [];
+
+	for (const s of job.tools.sources) {
+		const own = s.identity.startsWith('builtin|');
+		const where = own ? '' : ` (${s.origin})`;
+		const who = s.instances.length ? `: ${s.instances.join(', ')}` : '';
+		const count = `${s.grants.length} tool${s.grants.length === 1 ? '' : 's'}`;
+		const reads = s.grants.filter((g) => g.readOnly === 'yes').map((g) => g.name);
+		const changes = s.grants.filter((g) => g.readOnly !== 'yes').map((g) => (g.readOnly === 'claimed' ? `${g.name} (the server says it only reads)` : g.name));
+
+		lines.push(`  - ${s.label}${where}${who}, ${count}`);
+		if (reads.length) lines.push(`      Only reads: ${reads.join(', ')}`);
+		if (changes.length) lines.push(`      Can change things: ${changes.join(', ')}`);
+	}
+
+	return lines.length ? lines : ['  - nothing but its own thinking'];
 }
 
 const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
@@ -85,12 +112,16 @@ function previewOf(prompt) {
  * "Read full instructions" button is then left out.
  */
 function approvalDialog(job, { connectors = [], readFirst = false } = {}) {
-	const grants = grantsOf(job, connectors);
-	const off = switchedOff(job, connectors);
+	const v2 = isV2(job);
+
+	if (v2) verifyRecord(job); // a record that does not check out gets no dialog at all (it throws)
+
+	const grants = v2 ? [] : grantsOf(job, connectors);
+	const off = v2 ? [] : switchedOff(job, connectors);
 	const { shown, hidden } = previewOf(job.prompt);
 	const lines = [
 		'It may use:',
-		...(grants.length ? grants.map((g) => `  - ${g.label}${g.readOnly ? ' (read-only)' : ''}${g.accounts.length ? `: ${g.accounts.join(', ')}` : ''}`) : ['  - nothing but its own thinking']),
+		...(v2 ? toolLines(job) : grants.length ? grants.map((g) => `  - ${g.label}${g.readOnly ? ' (read-only)' : ''}${g.accounts.length ? `: ${g.accounts.join(', ')}` : ''}`) : ['  - nothing but its own thinking']),
 		...(off.length ? [`It will not have: ${off.join(', ')}`] : []),
 		`Runs: ${whenText(job.schedule)}`,
 		`Reports: ${REPORT_WORDS[job.report] ?? job.report}`,
