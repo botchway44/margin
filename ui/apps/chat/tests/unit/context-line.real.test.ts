@@ -3,6 +3,8 @@
 // running llama-server (default http://127.0.0.1:8123): no files, no store, no accounts. Fake accounts and a fake Figma source.
 //   cd ui/apps/chat && REAL_MODEL=1 npx vitest run --project=unit tests/unit/context-line.real.test.ts
 // Env: REAL_MODEL_URL (default http://127.0.0.1:8123), SAMPLES (default 3), VARIANTS (comma list, default all).
+import { appendFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { buildGoogleToolDefinitions } from '#lib/utils/google-tool.ts';
@@ -37,11 +39,13 @@ const TOOLS = [
 	fn('web_search', 'Search the public web.', { query: str }, ['query']),
 	fn('sandbox_run', 'Run a shell command in the sandbox machine.', { command: str }, ['command'])
 ];
+const takesAccount = (name: string): boolean => Object.keys(TOOLS.find((t) => t.function.name === name)?.function.parameters.properties ?? {}).includes('account');
 const OFFERED = new Set(TOOLS.map((t) => t.function.name));
 const HINT = connectedSourcesHint([GOOGLE, FIGMA], OFFERED);
 
 const BASE = 'You are Margin, a helpful assistant on the person\'s computer. Use a tool when it can answer; otherwise answer directly. Be brief.';
 
+const GOOGLE_ASKS = new Set(['calendar_list', 'gmail_search', 'drive_search', 'tasks_list', 'contacts_search']);
 const ASKS: { ask: string; tool: string }[] = [
 	{ ask: "what's in my calendar tomorrow", tool: 'calendar_list' },
 	{ ask: 'open my Figma file Brand Guidelines', tool: 'figma_get_file' },
@@ -105,6 +109,7 @@ describe.skipIf(!process.env.REAL_MODEL)('REAL MODEL: connected-sources context 
 			let right = 0;
 			let account = 0;
 			let noTool = 0;
+			let discovery = 0;
 			let total = 0;
 			const wrong: string[] = [];
 
@@ -114,13 +119,17 @@ describe.skipIf(!process.env.REAL_MODEL)('REAL MODEL: connected-sources context 
 
 					total += 1;
 					if (pick.tool === tool) right += 1;
+					else if (pick.tool === 'google_accounts' && GOOGLE_ASKS.has(tool)) discovery += 1; // a sensible first step: ask which account, then call the tool
 					else { if (!pick.tool) noTool += 1; wrong.push(`"${ask}" -> ${pick.tool ?? 'no tool: ' + pick.text}`); }
-					if (pick.tool === tool && (pick.account === ACCOUNT || pick.account === 'sam-figma' || !('account' in (TOOLS.find((t) => t.function.name === tool)?.function.parameters.properties ?? {})))) account += 1;
+					if (pick.tool === tool && (pick.account === ACCOUNT || pick.account === 'sam-figma' || !takesAccount(tool))) account += 1;
 				}
 			}
-			lines.push(`${variant.padEnd(8)} right tool first try: ${right}/${total}  (and right account: ${account}/${total}; answered without a tool: ${noTool})`);
+			lines.push(`${variant.padEnd(8)} right tool first try: ${right}/${total}  (or google_accounts first, a fair first step: +${discovery} => ${right + discovery}/${total}; right account in the call: ${account}/${total}; answered without a tool: ${noTool})`);
 			for (const w of wrong.slice(0, 6)) lines.push(`    miss: ${w}`);
 		}
-		console.log(`\n${lines.join('\n')}\n`);
+		const report = `\n${lines.join('\n')}\n`;
+
+		console.log(report);
+		if (process.env.REAL_OUT) appendFileSync(process.env.REAL_OUT, report);
 	}, 3_600_000);
 });

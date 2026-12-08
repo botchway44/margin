@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const toast = vi.hoisted(() => ({ custom: vi.fn(() => 7), dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn() }));
+interface ToastOptions {
+	componentProps: { desktop: boolean; onDismiss: () => void; onRestart: () => void };
+	duration: number;
+}
+
+const toast = vi.hoisted(() => ({ custom: vi.fn((_component: object, _options?: ToastOptions) => 7), dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn() }));
 
 vi.mock('svelte-sonner', () => ({ toast }));
 
@@ -41,6 +46,7 @@ describe('a store older than the app', () => {
 		expect(toast.custom).toHaveBeenCalledTimes(1);
 		const [, options] = toast.custom.mock.calls[0];
 
+		if (!options) throw new Error('no options');
 		expect(options.componentProps.desktop).toBe(true);
 		expect(options.duration).toBe(Infinity);
 		options.componentProps.onDismiss();
@@ -50,6 +56,7 @@ describe('a store older than the app', () => {
 		explainStoreError(404, 'not found');
 		const [, options] = toast.custom.mock.calls[0];
 
+		if (!options) throw new Error('no options');
 		expect(options.componentProps.desktop).toBe(false);
 	});
 });

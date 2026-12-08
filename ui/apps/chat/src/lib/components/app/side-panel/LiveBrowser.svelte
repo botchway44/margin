@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * The agent's browser, live in the side panel: a real Chromium page (the desktop app's own engine, as in Chrome
 	 * and Edge) placed over this area, so you scroll, click, type and sign in as in any browser, and the agent can
@@ -62,7 +63,7 @@
 		try {
 			return await bridge.run(action, args);
 		} catch (error) {
-			const text = error instanceof Error ? error.message : String(error);
+			const text = describeError(error);
 
 			return { error: /No handler/i.test(text) ? 'Quit the desktop app (Cmd+Q) and open it again to use this.' : text, ok: false };
 		}

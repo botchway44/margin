@@ -49,7 +49,7 @@
 		try {
 			await goto(RouterService.chat(await openTaskChat(taskId)), { replace: false });
 		} catch (error) {
-			note = `Could not open the chat: ${error instanceof Error ? error.message : String(error)}. Try again.`;
+			note = `Could not open the chat: ${describeError(error)}. Try again.`;
 		} finally {
 			busy = false;
 		}

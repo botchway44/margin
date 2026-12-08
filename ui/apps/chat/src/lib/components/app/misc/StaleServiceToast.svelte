@@ -17,7 +17,7 @@
 </script>
 
 <div
-	class="flex w-full flex-col gap-3 rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-lg sm:flex-row sm:items-center sm:justify-between"
+	class="flex w-full flex-col gap-3 rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-(--elevation-surface) sm:flex-row sm:items-center sm:justify-between"
 	data-testid="stale-toast"
 >
 	<div class="min-w-0 flex-1">
