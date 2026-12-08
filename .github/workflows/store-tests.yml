@@ -7,7 +7,6 @@ on:
   pull_request:
     paths:
       - "store/**"
-      - ".github/workflows/store-tests.yml"
   workflow_dispatch:
 
 permissions:
