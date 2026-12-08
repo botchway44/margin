@@ -169,7 +169,8 @@ class AgentRunner:
             return f"Error: {error}", False
 
     def __call__(self, job: dict, should_stop: Callable[[], bool]) -> RunResult:
-        context = job.get("context") if isinstance(job.get("context"), dict) else {}
+        raw_context = job.get("context")
+        context: dict = raw_context if isinstance(raw_context, dict) else {}
         state: dict = {"run": f"{job.get('id', 'job')}-{secrets.token_hex(8)}", "waited": 0.0, "job": job.get("id"), "home": context.get("home"),
                        "access": self.connectors.grants_of(job)}
         try:
