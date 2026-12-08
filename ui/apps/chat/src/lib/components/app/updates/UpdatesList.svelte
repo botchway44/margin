@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { describeError } from '#lib/services/store-error.ts';
 	/** The Updates page: what scheduled tasks found or finished, newest first. A click opens the chat of the run that made it. */
+	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
@@ -12,6 +13,8 @@
 	import { useKeepScroll } from '#lib/utils/keep-scroll.ts';
 	import { loadState } from '#lib/utils/load-state.ts';
 	import { isFailure, sortUpdates } from '#lib/utils/updates-list.ts';
+	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS, ROW_AFFORDANCE_CLASS } from '#lib/constants/css-classes.constants.ts';
+	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import { onMount } from 'svelte';
 
@@ -27,6 +30,8 @@
 	const unread = $derived(updatesStore.unread);
 
 	const FAILURE_LABEL: Partial<Record<UpdateItem['kind'], string>> = { missed: 'Missed', problem: 'Failed', skipped: 'Not run' };
+
+	const FAILURE_HINT: Partial<Record<UpdateItem['kind'], string>> = { missed: 'The task was due while Margin was closed.', problem: 'The run stopped with an error. Open it to see why.', skipped: 'The task was due but did not start.' };
 
 	const view = $derived(loadState({ count: items.length, failed: updatesStore.failed, loaded: updatesStore.loaded }));
 
@@ -108,7 +113,7 @@
 		<ul class="flex flex-col">
 			{#each items as item (item.id)}
 				<li class="flex items-start gap-1 border-b border-border" data-read={item.read} data-testid="update-row">
-					<button class="flex min-h-11 min-w-0 flex-1 items-start gap-3 py-3 text-left" data-testid="update-open" onclick={() => open(item)} type="button">
+					<button class="flex min-w-0 flex-1 items-start gap-3 text-left {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS}" data-testid="update-open" onclick={() => open(item)} type="button">
 						<span aria-label={item.read ? 'Read' : 'Unread'} class="mt-2 size-2 shrink-0 rounded-full {item.read ? 'bg-transparent' : 'bg-primary'}" data-testid="update-dot"></span>
 
 						<span class="min-w-0 flex-1">
@@ -116,20 +121,22 @@
 								<span class="text-body {item.read ? '' : 'font-medium'} break-words">{item.title}</span>
 
 								{#if isFailure(item)}
-									<span class="rounded-full bg-destructive/10 px-2 py-0.5 text-caption text-destructive" data-testid="update-failed">{FAILURE_LABEL[item.kind]}</span>
+									<Hint class="rounded-full bg-destructive/10 px-2 py-0.5 text-caption text-destructive" testid="update-failed" text={FAILURE_HINT[item.kind] ?? 'This run did not finish.'}>{FAILURE_LABEL[item.kind]}</Hint>
 								{/if}
 
 								{#if item.urgent}
-									<span class="rounded-full bg-primary/10 px-2 py-0.5 text-caption text-primary" data-testid="update-urgent">Urgent</span>
+									<Hint class="rounded-full bg-primary/10 px-2 py-0.5 text-caption text-primary" testid="update-urgent" text="The task marked this as worth looking at soon.">Urgent</Hint>
 								{/if}
 							</span>
 
-							<span class="mt-0.5 block text-caption text-muted-foreground">{item.jobName} · {when(item.time)}</span>
+							<span class="mt-0.5 block text-caption text-muted-foreground">{item.jobName} · <Hint text={new Date(item.time * 1000).toLocaleString()}>{when(item.time)}</Hint></span>
 
 							{#if item.body}
 								<span class="mt-1 line-clamp-2 text-body-sm text-muted-foreground">{item.body}</span>
 							{/if}
 						</span>
+
+						<CaretRightIcon aria-hidden="true" class="{ROW_AFFORDANCE_CLASS} self-center" size={14} />
 					</button>
 
 					<DropdownMenu.Root>

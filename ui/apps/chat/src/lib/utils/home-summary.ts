@@ -85,3 +85,15 @@ const HINTS: Record<string, string> = {
 export function statusHint(text: string): string {
 	return HINTS[text] ?? text;
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The tooltip on a running part: "Running since 12:04." for a start today, "Running since Dec 6, 08:00." for an older one, plain "Running." when the start is not known. */
+export function runningHint(since: number | undefined, now: Date = new Date()): string {
+	if (!since) return 'Running.';
+
+	const start = new Date(since * 1000);
+	const clock = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+
+	return start.toDateString() === now.toDateString() ? `Running since ${clock}.` : `Running since ${MONTHS[start.getMonth()]} ${start.getDate()}, ${clock}.`;
+}

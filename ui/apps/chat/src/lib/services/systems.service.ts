@@ -12,6 +12,8 @@ export type PartAction = 'start' | 'stop' | 'restart' | 'reset' | 'open-docker' 
 export interface PartState {
 	running: boolean;
 	detail?: string;
+	/** when it started running (epoch seconds), for the "Running since 12:04" tooltip */
+	since?: number;
 	/** where it can be opened (Phoenix) */
 	url?: string;
 	actions: PartAction[];
@@ -39,7 +41,9 @@ function part(value: unknown): PartState {
 
 	const url = 'url' in value && typeof value.url === 'string' ? value.url : undefined;
 
-	return { actions, detail, running, url };
+	const since = 'since' in value && typeof value.since === 'number' && value.since > 0 ? value.since : undefined;
+
+	return { actions, detail, running, since, url };
 }
 
 async function ok(url: string): Promise<boolean> {
@@ -72,11 +76,11 @@ export async function systemsStatus(): Promise<SystemsState> {
 
 	if (store) {
 		try {
-			const s: { dockerUp?: boolean; sandbox?: string | null } = await (await fetch(`${STORE_URL}/api/sandbox`)).json();
+			const s: { dockerUp?: boolean; sandbox?: string | null; since?: number | null } = await (await fetch(`${STORE_URL}/api/sandbox`)).json();
 
 			sandbox = !s.dockerUp
 				? { actions: [], detail: 'Docker is not running', running: false }
-				: { actions: s.sandbox === 'running' ? ['stop', 'reset'] : ['start'], detail: s.sandbox ?? 'not created yet', running: s.sandbox === 'running' };
+				: { actions: s.sandbox === 'running' ? ['stop', 'reset'] : ['start'], detail: s.sandbox ?? 'not created yet', running: s.sandbox === 'running', since: s.since ?? undefined };
 		} catch {
 			sandbox = { actions: [], detail: 'not available', running: false };
 		}
