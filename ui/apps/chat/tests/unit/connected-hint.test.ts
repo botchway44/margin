@@ -30,7 +30,7 @@ describe('connectedSourcesHint', () => {
 		const text = connectedSourcesHint(FAKE_CONNECTORS, all(FAKE_CONNECTORS));
 
 		expect(text).toContain('Notebooks');
-		expect(text).toContain('Home');
+		expect(text).toContain('home (Plain text notes)');
 		expect(text).toContain('notes_read');
 	});
 	it('is empty when nothing is connected, or an account needs reconnecting, or its tools are not offered', () => {
