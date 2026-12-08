@@ -173,7 +173,7 @@ class JobBook:
                 continue
             if not full:
                 record = {k: v for k, v in record.items() if k != "steps"} | {"stepCount": len(record.get("steps", []))}
-            out.append(record)
+            out.append({**record, "id": record.get("id") or path.stem})  # the file name is the id a run is opened by
         return out
 
 

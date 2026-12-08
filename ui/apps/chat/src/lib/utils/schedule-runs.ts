@@ -7,7 +7,7 @@ import type { JobRow, RunRow } from './schedule-tool.ts';
 
 /** The id the chat store knows a run by: its own id, else the file stem (start time in milliseconds). */
 export function runKey(run: Pick<RunRow, 'id' | 'started'>): string {
-	return run.id ?? String(Math.round(run.started * 1000));
+	return run.id ?? String(Math.floor(run.started * 1000));
 }
 
 /** "Oct 1 at 8:53 AM" (the locale's order), with " · Manual" for a run started by hand. */
