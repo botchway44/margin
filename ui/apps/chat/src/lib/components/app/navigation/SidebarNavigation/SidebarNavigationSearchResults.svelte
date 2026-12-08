@@ -1,5 +1,6 @@
 <script lang="ts">
 	import SidebarNavigationConversationItem from './SidebarNavigationConversationItem.svelte';
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import { buildConversationTree } from '#lib/utils/index.ts';
 
 	interface Props {
@@ -15,6 +16,14 @@
 		onEnterSelectionMode?: (id: string) => void;
 		onSelectionClick?: (id: string, options: { shiftKey: boolean }) => void;
 		onRowMouseDown?: (id: string, event: MouseEvent) => void;
+		/** pages of the search: the end of the list loads the next one */
+		pager?: {
+			error: string | null;
+			hasMore: boolean;
+			items: unknown[];
+			loadMore: () => Promise<void>;
+			loadingMore: boolean;
+		};
 	}
 
 	let {
@@ -28,6 +37,7 @@
 		onSelectionClick,
 		onStop,
 		onToggleSelect,
+		pager,
 		searchQuery,
 		selectedIds = new Set<string>()
 	}: Props = $props();
@@ -73,6 +83,10 @@
 					/>
 				</li>
 			{/each}
+
+			{#if pager}
+				<li class="p-0"><InfiniteSentinel list={pager} testid="search-page" /></li>
+			{/if}
 
 			{#if tree.length === 0}
 				<li class="px-2 py-4 text-center">

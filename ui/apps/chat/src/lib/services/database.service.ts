@@ -12,7 +12,8 @@ import type { McpServerOverride } from '#lib/types/database.js';
 import type { ExportedConversation } from '#lib/types/database.js';
 import type { Group } from '#lib/types/groups.js';
 import { filterByLeafNodeId, findDescendantMessages, uuid } from '#lib/utils/index.ts';
-import { RemoteDatabase } from './remote-db.ts';
+import type { Page } from '#lib/utils/infinite-list.svelte.ts';
+import { type PageOptions, RemoteDatabase } from './remote-db.ts';
 
 type Tables = {
 	[IDXDB_TABLES.conversations]: DatabaseConversation;
@@ -520,6 +521,53 @@ export class DatabaseService {
 	 */
 	static async getAllConversations(): Promise<DatabaseConversation[]> {
 		return await db[IDXDB_TABLES.conversations].orderBy('lastModified').reverse().toArray();
+	}
+
+	/**
+	 * Every conversation of one fork family: the original the chat was forked from (up the chain) and every fork below it,
+	 * at any depth. Read from the store, not from the sidebar, which only holds the pages loaded so far.
+	 *
+	 * @returns IDs of the family, the original first
+	 */
+	static async getForkFamily(convId: string): Promise<string[]> {
+		const table = db[IDXDB_TABLES.conversations];
+		const seen = new Set<string>([convId]);
+		let rootId = convId;
+
+		for (let current = await table.get(convId); current?.forkedFromConversationId; ) {
+			const parent: DatabaseConversation | undefined = await table.get(current.forkedFromConversationId);
+
+			if (!parent || seen.has(parent.id)) break;
+
+			seen.add(parent.id);
+			rootId = parent.id;
+			current = parent;
+		}
+
+		const ids = [rootId];
+		const known = new Set(ids);
+
+		for (let from = 0; from < ids.length; ) {
+			const frontier = ids.slice(from, from + 100);
+
+			from += frontier.length;
+
+			for (const fork of await table.where('forkedFromConversationId').anyOf(frontier).toArray()) {
+				if (!known.has(fork.id)) {
+					known.add(fork.id);
+					ids.push(fork.id);
+				}
+			}
+		}
+
+		return ids;
+	}
+
+	/**
+	 * One page of conversations, newest first. The list the sidebar and search show is read this way: never all at once.
+	 */
+	static async getConversationsPage(options: PageOptions): Promise<Page<DatabaseConversation>> {
+		return await db[IDXDB_TABLES.conversations].page({ order: 'lastModified', ...options });
 	}
 
 	/**

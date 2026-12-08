@@ -12,6 +12,7 @@
 	import SettingsGroup from '#lib/components/app/settings/SettingsGroup.svelte';
 	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
 	import { ConversationSelectionMode, DataExportScope } from '#lib/enums/index.ts';
+	import { DatabaseService } from '#lib/services/database.service.ts';
 	import { ConversationTransferService } from '#lib/services/index.ts';
 	import { conversationsStore, settingsStore } from '#lib/stores/index.ts';
 	import { createMessageCountMap } from '#lib/utils/index.ts';
@@ -81,8 +82,9 @@
 				);
 				toast.success('Settings exported');
 			} else if (exportScope === DataExportScope.ALL) {
+				// "all" means all: the sidebar only holds the pages loaded so far, so ask the store for every id
 				const data = await conversationsStore.getConversationsForExport(
-					conversationsStore.conversations.map((conv) => conv.id)
+					(await DatabaseService.getAllConversations()).map((conv) => conv.id)
 				);
 
 				ConversationTransferService.downloadConversationsArchive(
@@ -102,7 +104,8 @@
 	}
 
 	async function openConversationPicker() {
-		const allConversations = conversationsStore.conversations;
+		// the picker lists every chat to choose from, not only the pages the sidebar has loaded
+		const allConversations = await DatabaseService.getAllConversations();
 
 		if (allConversations.length === 0) {
 			toast.info('No conversations to export');

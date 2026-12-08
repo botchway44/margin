@@ -4,11 +4,13 @@
 	import { approve, deny, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import ScheduledJobEdit from './ScheduledJobEdit.svelte';
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { allJobRuns, getJob, openRunChat } from '#lib/services/schedule.service.ts';
+	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
+	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
@@ -23,7 +25,9 @@
 	let { id }: { id: string } = $props();
 
 	let job = $state<JobRow | null>(null);
-	let runs = $state<RunRow[]>([]);
+	// the history comes a page at a time (the store keeps 30); the poll refreshes only the newest page
+	const runList = new InfiniteList<RunRow>((cursor) => jobRunsPage(id, cursor), runKey, (run) => run.started);
+	const runs = $derived([...runList.items].sort((a, b) => b.started - a.started));
 	let missing = $state(false);
 	let loadError = $state('');
 	let note = $state('');
@@ -45,7 +49,10 @@
 				return;
 			}
 
-			runs = (await allJobRuns(id)).sort((a, b) => b.started - a.started);
+			await runList.refreshHead();
+
+			if (runList.error && !runList.items.length) throw new Error(runList.error);
+
 			job = found; // after the runs, so the page never says "It has not run yet" while they load
 			loadError = '';
 		} catch (error) {
@@ -213,6 +220,8 @@
 						</li>
 					{/each}
 				</ul>
+
+				<InfiniteSentinel list={runList} rowClass="h-11" rows={2} testid="history" />
 			</section>
 
 			<section class="flex min-w-0 flex-col gap-5" data-testid="job-info">
