@@ -22,6 +22,7 @@
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
+    GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory                                the tutor notes (rules + progress) for the system message
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -60,6 +61,7 @@ from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
 from .memory import load_memory
+from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
 from .episodes import SAFE_ID, save_episode
 from . import runlog, traces
@@ -195,6 +197,8 @@ def make_server(
             parts = url.path.strip("/").split("/")
             if parts == ["health"]:
                 return self._send(200, {"ok": True, "build": build_id, "started": started_at})
+            if parts == ["api", "defaults"]:
+                return self._send(200, {"principles": CHAT_PRINCIPLES})
             if parts == ["api", "memory"]:
                 text, used = load_memory(memory_dir) if memory_dir else ("", [])
                 return self._send(
