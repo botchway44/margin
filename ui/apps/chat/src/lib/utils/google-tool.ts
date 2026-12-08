@@ -231,16 +231,3 @@ export function buildGoogleToolDefinitions(): OpenAIToolDefinition[] {
 		)
 	];
 }
-
-/**
- * The one short block added to every request while Google accounts are connected and Google tools are on.
- * The app writes it from the account list (never from user text); it is request-time context only and is
- * never saved in the chat. Empty when there is nothing to say.
- */
-export function googleHintText(emails: string[], enabled = true): string {
-	const list = emails.map((e) => e.trim()).filter(Boolean);
-
-	if (!enabled || !list.length) return '';
-
-	return `Connected Google accounts (read-only): ${list.join(', ')}. For anything about the person's email, calendar, files, contacts or tasks, call google_accounts / gmail_search / gmail_read / calendar_list / drive_* etc. FIRST. Do not look for mail on the disk or in the browser. When you create a scheduled job that needs these accounts, grant them in access: {"connector": "google", "accounts": [...]}.`;
-}

@@ -16,6 +16,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { decideBuild, verifiedStorePids } = require('../stale');
 
 // Phoenix (trace viewer): published on this Mac only. UI and OTLP/HTTP share the one port.
 const PHOENIX = { container: 'llama-phoenix', image: 'arizephoenix/phoenix:latest', port: 6026, inner: 6006 };
@@ -94,7 +95,7 @@ function valid(key, value) {
 	return Boolean(rule) && typeof value === 'string' && (rule.values ? rule.values.includes(value) : rule.test(value));
 }
 
-function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, phoenixDir = path.join(os.homedir(), '.llama-ui-lab', 'phoenix'), searxngDir = path.join(os.homedir(), '.llama-ui-lab', 'searxng'), docker = findDocker(), openUrl = () => {}, log = () => {} }) {
+function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, phoenixDir = path.join(os.homedir(), '.llama-ui-lab', 'phoenix'), searxngDir = path.join(os.homedir(), '.llama-ui-lab', 'searxng'), docker = findDocker(), openUrl = () => {}, log = () => {}, expectedBuild = () => null }) {
 	const started = new Set(); // process groups this controller started, stopped with the app
 
 	const ok = async (url) => {
@@ -228,8 +229,39 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		if (!gone) for (const pid of await pidsOn(p)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
 	}
 
+	/** Stops the chat store on its port, and ONLY if the process there really is the chat store (never llama-server or anything else). */
+	async function stopStore() {
+		const p = port(storeUrl);
+		const { ok: mine, foreign } = await verifiedStorePids(p);
+
+		if (!mine.length && foreign.length) throw new Error(`port ${p} is held by something that is not the chat store (process ${foreign.join(', ')}), so Margin left it alone`);
+		for (const pid of mine) {
+			try {
+				process.kill(pid, 'SIGTERM');
+			} catch {
+				/* already gone */
+			}
+		}
+		if (!(await waitFor(async () => (await pidsOn(p)).length === 0, true, 15000))) {
+			for (const pid of mine) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+			if (!(await waitFor(async () => (await pidsOn(p)).length === 0, true, 5000))) throw new Error(`the old chat store did not stop (port ${p} is still busy)`);
+		}
+	}
+
+	/** The store's own report of its build, compared with the build this app ships: 'ok' | 'stale' | 'down'. */
+	async function buildState() {
+		try {
+			const response = await fetch(`${storeUrl}/health`, { signal: AbortSignal.timeout(1500) });
+
+			return decideBuild(expectedBuild(), response.ok ? await response.json() : null);
+		} catch {
+			return decideBuild(expectedBuild(), null);
+		}
+	}
+
 	async function status() {
 		const [store, model] = await Promise.all([ok(`${storeUrl}/health`), ok(`${uiUrl}/health`)]);
+		const stale = store && (await buildState()) === 'stale';
 		let sandbox = null;
 		if (store) {
 			try {
@@ -241,7 +273,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		return {
 			traces: await phoenixStatus(),
 			search: await searchStatus(),
-			store: { running: store, actions: store ? ['restart', 'stop'] : ['start'] },
+			store: { running: store, detail: stale ? 'Older than this app. Restart it to use the newest features.' : undefined, stale, actions: store ? ['restart', 'stop'] : ['start'] },
 			model: { running: model, actions: model ? ['restart', 'stop'] : ['start'] },
 			sandbox: !store
 				? { running: false, detail: 'needs the chat store', actions: [] }
@@ -255,7 +287,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 
 	async function act(name, action) {
 		if (name === 'store') {
-			if (action === 'stop' || action === 'restart') await stopPort(port(storeUrl));
+			if (action === 'stop' || action === 'restart') await stopStore();
 			if (action === 'start' || action === 'restart') {
 				startPart('store');
 				if (!(await waitFor(() => ok(`${storeUrl}/health`), true, 60000))) throw new Error('the chat store did not start: see the logs');
@@ -301,6 +333,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		async run(action, args = {}) {
 			try {
 				if (action === 'status') return { ok: true, ...(await status()) };
+				if (action === 'build') return { ok: true, state: await buildState() };
 				if (action === 'config-get') return { ok: true, config: readConfig(configFile), choices: Object.fromEntries(Object.entries(CONFIG).map(([k, c]) => [k, c.values ?? null])) };
 				if (action === 'config-set') {
 					const next = readConfig(configFile);

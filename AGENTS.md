@@ -59,7 +59,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 
 ## 7. Running it
 - `./run.sh` starts the model and the store; `./desktop.sh` opens the app (it attaches to a running store).
-- **The store is a separate process and is NOT restarted when you quit the app.** After changing store code, restart the store, or the app talks to old code. (On 2026-12-07 a store from hours earlier gave "bad request: 'id'" for a route that already existed.)
+- **The store is a separate process and is NOT restarted when you quit the app.** After changing store code, restart the store, or the app talks to old code. (On 2026-12-07 a store from hours earlier gave "bad request: 'id'" for a route that already existed.) The store now reports a build id in `/health` (a hash of its source); the desktop app compares it with the source it ships and asks once "Restart it?" (`desktop/stale.js`). Never auto-kill: only the click restarts it, and only a process verified as the chat store is stopped.
 - Do not run `npm run build` against the main dist with a test port in the environment: the built UI must reference only `127.0.0.1:8124`.
 - Remove finished worktrees and stop servers you started when the task ends.
 

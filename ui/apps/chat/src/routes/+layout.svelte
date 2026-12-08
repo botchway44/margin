@@ -31,6 +31,7 @@
 	import { useKeyboardShortcuts } from '#lib/hooks/use-keyboard-shortcuts.svelte.ts';
 	import { usePwa } from '#lib/hooks/use-pwa.svelte.ts';
 	import { useSidebarReveal } from '#lib/hooks/use-sidebar-reveal.svelte.ts';
+	import { checkStoreBuild } from '#lib/services/store-stale.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { startHuggingFace } from '#lib/stores/huggingface.svelte.ts';
 	import {
@@ -240,6 +241,7 @@
 		window.desktop?.onShowBrowserPanel?.(() => sidePanel.show('browser'));
 
 		startHuggingFace();
+		void checkStoreBuild(); // so a 400 from a store older than this app can be explained
 
 		// snapshot of every backend running stream on first load, populates the sidebar spinners
 		// so the user sees each conv that has a live inference, even ones not opened yet
