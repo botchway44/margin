@@ -52,7 +52,7 @@ export function initStores(): Promise<void> {
  * store that never answers (the migrations read it) the window stayed blank for ever, with no skeleton, no error, no way
  * back. After this the page opens and shows its own skeleton, and its own error with Retry after 15 s.
  */
-export const BOOT_WAIT_MS = 4000;
+export const BOOT_WAIT_MS = 2000;
 
 /** Load shared by the app's pages: start the stores, then check the API key. */
 export async function loadAppRoute(fetch: typeof globalThis.fetch): Promise<void> {
