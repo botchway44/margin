@@ -47,10 +47,11 @@ try {
 	await page.waitForTimeout(3000);
 	check('1a: the Home entry in the sidebar opens the page', clicked && /#\/home/.test(page.url()));
 	if (!/#\/home/.test(page.url())) { await page.evaluate(() => { location.hash = '#/home'; location.reload(); }); await page.waitForTimeout(4000); }
-	for (const heading of ['For you to review', 'On my list for you', 'Scheduled tasks', 'Latest updates', 'Recent chats', 'Systems']) {
+	for (const heading of ['For you', 'Catch up', 'On my list', 'Scheduled tasks', 'Made for you', 'Recent chats', 'Systems']) {
 		check(`1b: the page has "${heading}"`, (await page.getByText(heading, { exact: false }).count()) > 0);
 	}
-	check('1c: the systems rows say the model and the store are running', (await page.getByText('Chat model').count()) > 0 && (await page.getByTestId('home-systems').getByText('Running').count()) >= 2);
+	check('1c: the Systems row says the model and the store are running, and the Systems page has the full panel', (await page.getByTestId('home-systems-row').innerText()).includes('Model running') && (await page.getByTestId('home-systems-row').innerText()).includes('Store running'));
+	const openSystems = async () => { await page.evaluate(() => { location.hash = '#/systems'; location.reload(); }); await page.getByTestId('systems-page').waitFor({ timeout: 20000 }); await page.waitForTimeout(1500); };
 
 	// 2. the model keeps the list and hands work back for review
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
@@ -86,7 +87,7 @@ try {
 	await page.waitForTimeout(2500);
 	check('2f: "Looks good" closes it', (await tasks()).find((t) => t.id === reviewed.id).status === 'done');
 	// an update opens when clicked: all of its text, and a way to the task it is about
-	await page.getByTestId('update-item').first().getByRole('button').first().click();
+	await page.getByTestId('topic-card').first().click();
 	await page.waitForTimeout(1000);
 	check('2g: clicking an update opens it', (await page.getByTestId('update-detail').count()) === 1);
 
@@ -142,6 +143,7 @@ try {
 	check('6d: the answer goes back to the assistant: the task is on its list again with "4 people" in its history', answered.status === 'todo' && answered.log.some((e) => e.who === 'person' && /4 people/.test(e.text)));
 
 	// 7. Configure: the model's settings are saved to the (test's) server.env, with only allowed values
+	await openSystems();
 	await page.getByTestId('model-row').getByRole('button', { name: 'Configure' }).click();
 	await page.waitForTimeout(1000);
 	check('7a: Configure opens the settings in a dialog', (await page.getByTestId('model-config').count()) === 1);
@@ -162,9 +164,8 @@ try {
 	await page.setViewportSize({ width: 1440, height: 900 });
 
 	// 5. the control panel: stop and start the sandbox, restart the chat store, all from Home > Systems
+	await openSystems();
 	const systems = page.getByTestId('home-systems');
-	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
-	await page.waitForTimeout(5000);
 	const sandboxRow = systems.getByText('Sandbox machine').locator('xpath=ancestor::div[contains(@class,"items-start")][1]');
 	await sandboxRow.getByRole('button', { name: 'Stop' }).click();
 	const stopped = await wait(async () => (await get('/api/sandbox')).sandbox !== 'running', 60000);

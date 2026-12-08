@@ -174,7 +174,7 @@ try {
 		await page.getByTestId('home-fold-scheduled').click();
 		check('18: opening "Scheduled tasks" shows the job rows', (await page.getByTestId('job-row').count()) === 4);
 		// Systems: one compact row on Home, the whole panel on its own page
-		check('19: Home has ONE compact Systems row with live health and a plain sentence when the model is stopped', (await page.getByTestId('home-systems-row').count()) === 1 && (await page.getByTestId('home-systems-row').innerText()).includes('Model stopped') && (await page.getByTestId('home-systems-attention').innerText()).includes('chat model is stopped') && (await page.getByTestId('model-row').count()) === 0);
+		check('19: Home has ONE compact Systems row with live health dots, no attention sentence while healthy, and none of the old tiles', (await page.getByTestId('home-systems-row').count()) === 1 && (await page.getByTestId('home-systems-row').innerText()).includes('Store running') && (await page.getByTestId('home-systems-attention').count()) === 0 && (await page.getByTestId('model-row').count()) === 0);
 		await page.getByTestId('home-systems-row').click();
 		await page.waitForURL(/#\/systems/, { timeout: 15000 });
 		await page.getByTestId('systems-page').waitFor({ timeout: 15000 });

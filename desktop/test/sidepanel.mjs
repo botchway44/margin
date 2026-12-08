@@ -18,6 +18,8 @@ try {
 	await page.waitForTimeout(5000);
 	const panel = page.getByTestId('side-panel');
 	check('1: the panel starts closed', (await panel.count()) === 0);
+	const files = page.getByTestId('home-fold-files');
+	if ((await files.getAttribute('aria-expanded')) !== 'true') await files.click();
 	await page.getByTestId('home-artifacts').getByTestId('artifact-card').first().click();
 	await page.waitForTimeout(1500);
 	check('2a: picking a file opens it in the side panel', (await panel.count()) === 1 && (await panel.getByTestId('artifact-viewer').count()) === 1);
