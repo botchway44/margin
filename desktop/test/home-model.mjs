@@ -5,6 +5,8 @@ import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 import { execSync } from 'node:child_process';
 
 const STORE = 'http://127.0.0.1:8124';
@@ -179,11 +181,11 @@ try {
 	}, 90000);
 	check('5c: "Restart" on the chat store row restarts it (a new process answers)', Boolean(storeBack));
 	const testPrefs = (process.env.STORE_EXTRA_ARGS.match(/--prefs-file (\S+)/) ?? [])[1];
-	await post('/api/prefs', { key: 'LlamaUi.restartMarker', value: 'yes' });
-	const inTest = testPrefs && fs.existsSync(testPrefs) && 'LlamaUi.restartMarker' in JSON.parse(fs.readFileSync(testPrefs, 'utf8'));
-	const real = path.join(os.homedir(), '.llama-ui-lab', 'prefs.json');
-	const inReal = fs.existsSync(real) && 'LlamaUi.restartMarker' in JSON.parse(fs.readFileSync(real, 'utf8'));
-	await post('/api/prefs', { key: 'LlamaUi.restartMarker', value: null });
+	await post('/api/prefs', { key: 'Margin.restartMarker', value: 'yes' });
+	const inTest = testPrefs && fs.existsSync(testPrefs) && 'Margin.restartMarker' in JSON.parse(fs.readFileSync(testPrefs, 'utf8'));
+	const real = path.join(dataDir(), 'prefs.json');
+	const inReal = fs.existsSync(real) && 'Margin.restartMarker' in JSON.parse(fs.readFileSync(real, 'utf8'));
+	await post('/api/prefs', { key: 'Margin.restartMarker', value: null });
 	check('5d: and the restarted store kept the test\'s own settings file (not the real one)', Boolean(inTest) && !inReal);
 } catch (error) {
 	console.log('FAIL', error);

@@ -27,7 +27,7 @@
 		url: string;
 	}
 
-	const BOOKMARKS_KEY = 'LlamaUi.bookmarks';
+	const BOOKMARKS_KEY = 'Margin.bookmarks';
 	const VIEW_WIDTH = 1280; // the hidden browser's page width (headless_daemon.py)
 	const none = (): Record<string, unknown> => ({});
 	/** A failed call, with what went wrong in words (an app opened before this panel existed has no handler yet). */

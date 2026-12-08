@@ -10,7 +10,7 @@ a normal network reaches this Mac's chat store at 0.250.250.254:8124; on an inte
 
 The sandbox container: root inside (so apt and pip work), but no capabilities beyond what apt needs, no new
 privileges, 2 GB of memory, 2 CPUs, at most 512 processes, and exactly one folder shared with the Mac
-(~/.llama-ui-lab/sandbox/work, as /work). Nothing else of the Mac is mounted. `reset` throws the machine
+(~/.margin/sandbox/work, as /work). Nothing else of the Mac is mounted. `reset` throws the machine
 away and starts a fresh one (the shared folder stays). Idle machines are stopped, not removed.
 
 Every command runs with a time limit that kills it, and its output is cut to a size a model can read.
@@ -55,7 +55,7 @@ class Sandbox:
     def __init__(self, home: Path, docker: str | None = None, proxy_script: Path | None = None, prefix: str = "llama-sandbox") -> None:
         # the prefix names the network and the containers: tests use their own, never the real ones
         self.network_name, self.sandbox_name, self.proxy_name = f"{prefix}-net", prefix, f"{prefix}-proxy"
-        self.home = home  # ~/.llama-ui-lab/sandbox
+        self.home = home  # ~/.margin/sandbox
         self.work = home / "work"
         self.config_path = home / "config.json"
         self.docker = docker or shutil.which("docker") or "docker"

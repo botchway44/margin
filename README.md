@@ -29,7 +29,7 @@ All screenshots use invented demo content, made by `desktop/scripts/screenshots.
     ./run.sh                                         # then open http://127.0.0.1:8123
     ./desktop.sh                                     # or the Electron app
 
-Your chats are saved in `~/.llama-ui-lab/chats.db`. By default the model can write files and run shell commands. The chat asks you before each tool, until you choose "always allow". More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Your chats are saved in `~/.margin/chats.db`. By default the model can write files and run shell commands. The chat asks you before each tool, until you choose "always allow". More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Docs
 

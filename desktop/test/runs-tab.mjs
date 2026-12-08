@@ -152,7 +152,7 @@ try {
 				await page.keyboard.press('ArrowRight');
 				const afterKey = Math.round((await page.getByTestId('side-panel').boundingBox()).width);
 				check(`@${w}: ArrowRight narrows it by 24 (${dragged} -> ${afterKey})`, Math.abs(dragged - afterKey - 24) <= 1);
-				const readSaved = () => fetch(STORE + '/api/prefs').then((r) => r.json()).then((j) => j.items?.['LlamaUi.sidePanelWidth']).catch(() => null);
+				const readSaved = () => fetch(STORE + '/api/prefs').then((r) => r.json()).then((j) => j.items?.['Margin.sidePanelWidth']).catch(() => null);
 				await wait(async () => (await readSaved()) === String(afterKey));
 				check(`@${w}: the width is kept in the store's prefs (${await readSaved()} vs ${afterKey})`, (await readSaved()) === String(afterKey));
 				await page.reload(); await page.waitForLoadState('load'); await page.waitForTimeout(1500);

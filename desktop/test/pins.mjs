@@ -4,10 +4,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
-const home = path.join(os.homedir(), '.llama-ui-lab');
+const home = dataDir();
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 const results = [];

@@ -10,9 +10,9 @@ import { clampPanelWidth } from '#lib/utils/panel-width.ts';
 /** 'runs' is not a normal tab: it exists only while a scheduled run's own chat is on screen. */
 export type SidePanelTab = 'files' | 'browser' | 'tasks' | 'logs' | 'runs';
 
-const OPEN_KEY = 'LlamaUi.sidePanelOpen';
-const WIDTH_KEY = 'LlamaUi.sidePanelWidth';
-const TAB_KEY = 'LlamaUi.sidePanelTab';
+const OPEN_KEY = 'Margin.sidePanelOpen';
+const WIDTH_KEY = 'Margin.sidePanelWidth';
+const TAB_KEY = 'Margin.sidePanelTab';
 
 export const SIDE_PANEL_MIN = 320;
 const CENTER_MIN = 520; // the chat column keeps at least this much

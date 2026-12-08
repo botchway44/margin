@@ -1,4 +1,4 @@
-"""The app's settings, kept in a file the store owns (~/.llama-ui-lab/prefs.json, mode 0600).
+"""The app's settings, kept in a file the store owns (~/.margin/prefs.json, mode 0600).
 
 The UI used to keep them in the browser's localStorage, which is lost with the browser profile and is not shared
 between the desktop app and a browser tab. Now every setting is one key with a string value (the same strings the
@@ -18,6 +18,9 @@ from pathlib import Path
 KEY = re.compile(r"^[A-Za-z0-9._:\-]{1,200}$")
 MAX_VALUE = 256 * 1024
 MAX_TOTAL = 4 * 1024 * 1024
+OLD_PREFIX = "LlamaUi."  # the app's old settings prefix
+NEW_PREFIX = "Margin."
+MOVED_MARK = "Margin._copiedFromLlamaUi"  # set once the old keys were copied: a setting the person resets later must not come back
 
 
 class PrefsError(ValueError):
@@ -53,9 +56,22 @@ class Prefs:
             os.fsync(f.fileno())
         os.replace(tmp, self.path)
 
+    def _copy_old_keys(self, data: dict[str, str]) -> bool:
+        """Once: every LlamaUi.x with no Margin.x gets a Margin.x copy. The old key stays, so no setting is ever lost."""
+        if MOVED_MARK in data or not any(key.startswith(OLD_PREFIX) for key in data):
+            return False
+        for key, value in list(data.items()):
+            if key.startswith(OLD_PREFIX):
+                data.setdefault(NEW_PREFIX + key[len(OLD_PREFIX):], value)
+        data[MOVED_MARK] = "1"
+        return True
+
     def all(self) -> dict[str, str]:
         with self.lock:
-            return self._read()
+            data = self._read()
+            if self._copy_old_keys(data):
+                self._write(data)
+            return data
 
     def set(self, key: object, value: object) -> None:
         """value None removes the key."""
@@ -88,5 +104,7 @@ class Prefs:
             for key, value in items.items():
                 if isinstance(key, str) and KEY.match(key) and isinstance(value, str) and len(value) <= MAX_VALUE:
                     data[key] = value
+            imported = len(data)
+            self._copy_old_keys(data)
             self._write(data)
-            return len(data)
+            return imported

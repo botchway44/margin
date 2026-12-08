@@ -8,7 +8,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Ask the model to schedule something. For example: "every weekday at 9, summarise the Hacker News front page", or "in 20 minutes check whether the build page says passed". The model creates a **job**, which is a prompt plus a schedule.
 
-The chat store (`store/src/chatstore/schedule.py`) keeps the jobs in `~/.llama-ui-lab/schedule/jobs.json`. It runs them when the time comes, with or without the app open, as long as the store is running.
+The chat store (`store/src/chatstore/schedule.py`) keeps the jobs in `~/.margin/schedule/jobs.json`. It runs them when the time comes, with or without the app open, as long as the store is running.
 
 ## Schedule text
 
@@ -34,7 +34,7 @@ Nobody watches a run, so jobs have strict rules.
   - Text with hidden or control characters is refused.
   - A job too long for the dialog cannot be approved.
 - You need the desktop app to approve. The Chrome version can look, but not approve.
-- If you ever wipe the app's profile, delete `~/.llama-ui-lab/schedule/approver.json`. Then every job needs approving again.
+- If you ever wipe the app's profile, delete `~/.margin/schedule/approver.json`. Then every job needs approving again.
 
 ### What this protects against, and what it does not
 
@@ -50,7 +50,7 @@ It stops:
 
 It does **not** stop a model that has a free shell on your Mac. Such a shell can write the public-key file, run the store's source, or start Electron itself and ask the Keychain for the key. All of that is the same user.
 
-The app's tool guard blocks the obvious ways: anything touching `~/.llama-ui-lab`, the store's port, `electron`, `--inspect`, `security find-...`. But that is a denylist, not a fence.
+The app's tool guard blocks the obvious ways: anything touching `~/.margin`, the store's port, `electron`, `--inspect`, `security find-...`. But that is a denylist, not a fence.
 
 **If you let the model run shell commands without asking ("Approve tool calls: everything"), treat scheduled jobs as trusting it. For the strong guarantee, use "Ask before tools run"** (or turn the shell tool off).
 
@@ -83,7 +83,7 @@ A run starts from nothing, so a task that checks something every morning would r
 - the report of the last run that finished (up to 3000 characters), and
 - a small notes file it keeps for itself (up to 4000 characters, plain text), which it can replace with the `update_notes` tool.
 
-The notes live in `~/.llama-ui-lab/schedule/notes/<job>.txt` and are deleted with the job. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
+The notes live in `~/.margin/schedule/notes/<job>.txt` and are deleted with the job. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
 
 #### Logged-in sites
 

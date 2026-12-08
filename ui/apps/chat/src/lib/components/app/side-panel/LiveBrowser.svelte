@@ -27,7 +27,7 @@
 		url: string;
 	}
 
-	const BOOKMARKS_KEY = 'LlamaUi.bookmarks';
+	const BOOKMARKS_KEY = 'Margin.bookmarks';
 	const bridge = typeof window !== 'undefined' ? window.desktop?.browser : undefined;
 
 	let area: HTMLDivElement | undefined = $state();

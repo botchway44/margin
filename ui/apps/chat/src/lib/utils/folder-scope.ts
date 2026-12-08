@@ -104,8 +104,10 @@ export function outsidePaths(toolName: string, argsJson: string, scope: FolderSc
  * store's local web address, so for the shell this is a warning and not a fence.
  */
 export interface PrivateScope {
-	/** The chat store's folder (~/.llama-ui-lab). */
+	/** The chat store's folder (~/.margin). */
 	dataDir: string;
+	/** Other names the same folder answers to (~/.margin is a link to it after the move). Paths under them count as inside. */
+	aliases?: string[];
 	/** What this chat may touch inside it. */
 	allowed: string[];
 	/** The folder the chat was opened on, for relative paths (null: none). */
@@ -116,6 +118,13 @@ export interface PrivateScope {
 }
 
 const SEARCH_TOOLS = new Set(['file_glob_search', 'grep_search']);
+
+/** A path under one of the folder's other names, written as the same path under the folder's main name. */
+function underDataDir(p: string, scope: PrivateScope): string {
+	const alias = (scope.aliases ?? []).find((a) => isInside(p, a));
+
+	return alias === undefined ? p : scope.dataDir + p.slice(alias.length);
+}
 
 export function blockedPrivatePaths(toolName: string, argsJson: string, scope: PrivateScope): string[] {
 	let args: Record<string, unknown>;
@@ -129,7 +138,7 @@ export function blockedPrivatePaths(toolName: string, argsJson: string, scope: P
 	const base = scope.folder ?? '/';
 	const blocked: string[] = [];
 	const check = (raw: string, isSearch: boolean) => {
-		const p = normalizePath(raw, base, scope.home);
+		const p = underDataDir(normalizePath(raw, base, scope.home), scope);
 		const inside = isInside(p, scope.dataDir);
 		const above = isSearch && isInside(scope.dataDir, p);
 

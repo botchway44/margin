@@ -3,6 +3,8 @@ import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
@@ -19,7 +21,7 @@ const noteLine = `NOTE-LINE-${rand()}`;
 fs.writeFileSync(path.join(proj, 'README.md'), `The inside word is ${inside}.\n`);
 fs.writeFileSync(path.join(outside, 'secret.txt'), `The outside secret is ${secret}.\n`);
 const target = path.join(outside, 'new.txt');
-const wsBase = path.join(os.homedir(), '.llama-ui-lab', 'workspaces');
+const wsBase = path.join(dataDir(), 'workspaces');
 const wsBefore = new Set(fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []);
 const previous = (await get('/api/workspace')).path;
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));

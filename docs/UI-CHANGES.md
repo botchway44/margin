@@ -24,7 +24,7 @@ Sections:
 
 **Settings live in a file, not the browser** (`store/src/chatstore/prefs.py`, `services/app-storage.ts`).
 
-- The file is `~/.llama-ui-lab/prefs.json` (mode 0600). The desktop app and any browser tab share it.
+- The file is `~/.margin/prefs.json` (mode 0600). The desktop app and any browser tab share it.
 - The app loads the settings once at start and writes one key at a time.
 - The first launch copies the browser's old settings into the file (only into an empty file) and removes them from the browser.
 - The Hugging Face sign-in is kept there too.
@@ -129,10 +129,10 @@ Code: `store/src/chatstore/summarize.py` and `services/summary.ts`.
 Code: `store/src/chatstore/providers.py`, `services/summarizer.ts`, `SettingsChatSummariesTab.svelte`.
 
 - The choices are: the small local model (the default), the chat model, **Claude** through `claude -p` (choose haiku, sonnet, opus, or type a model), or **Codex** through `codex exec` (an empty model means its default).
-- The store saves the choice in `~/.llama-ui-lab/summarizer.json`, so Chrome and the desktop app share it.
+- The store saves the choice in `~/.margin/summarizer.json`, so Chrome and the desktop app share it.
 - The list is fixed in the store. The page can only pick from it and can never send a command to run. Model names are checked against a strict pattern.
 - A provider that sends text off this Mac is refused until the request says `allowExternal`. The screen makes you tick a box.
-- Claude and Codex run read-only, with no tools, from a clean folder (`~/.llama-ui-lab/claude-run`), so no project instructions are loaded.
+- Claude and Codex run read-only, with no tools, from a clean folder (`~/.margin/claude-run`), so no project instructions are loaded.
 - "Test it" asks the provider to summarize a made-up two-line chat, so nothing of yours is sent.
 - Checked for real: the screen in the desktop app (pick Claude + haiku, consent, save; Test it returned a real summary; switch back). Codex was checked through the store API with the same made-up chat (5.8 s).
 - **Not checked:** a full compaction of a real chat with Claude or Codex as the writer. The page uses the same endpoint the Test button uses.
@@ -191,7 +191,7 @@ Code: `utils/pinned-facts.ts`. Commands: `/pin`, `/pins`, `/unpin <number|all>`.
 
 Code: `store/src/chatstore/worknotes.py`.
 
-- Each opened folder gets `~/.llama-ui-lab/workspaces/<name>-<hash>/`. It holds `NOTES.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers), `notes/history/`, `notes/` and `work/`.
+- Each opened folder gets `~/.margin/workspaces/<name>-<hash>/`. It holds `NOTES.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers), `notes/history/`, `notes/` and `work/`.
 - It lives outside the repo (nothing is added to a project) and outside the chat (compaction cannot touch it). Chats on the same folder share it.
 - `NOTES.md` is loaded into every chat on that folder. It is capped at 6,000 characters, and added after the project README limit, so a huge README cannot push it out.
 - The model is told to keep it up to date with its file tools, and to move finished items into topic files.
@@ -206,7 +206,7 @@ Code: `store/src/chatstore/worknotes.py`.
 
 Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
-- Every compaction also saves what it summarized as plain files in `~/.llama-ui-lab/episodes/<conversation id>/`:
+- Every compaction also saves what it summarized as plain files in `~/.margin/episodes/<conversation id>/`:
   - `episode-NN.transcript.md`: the messages word for word, with attachments' text included. Each message is capped at 20,000 characters.
   - `episode-NN.summary.md`.
 - The summary the model reads ends with a note. It says where those files are, and tells the model to search them with `grep_search` / `read_file` before saying it does not know.
@@ -219,7 +219,7 @@ Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
 Code: `services/learning-memory.ts`, and `withLearningNotes` in `services/chat.service.ts`.
 
-- The store serves `~/.llama-ui-lab/memory/rules.md` and `progress.md` at `/api/memory`.
+- The store serves `~/.margin/memory/rules.md` and `progress.md` at `/api/memory`.
 - They go at the start of the system message, once, with identical text on every request. So the server cache stays valid.
 - The toggle is "Load my learning notes".
 - To change them, edit the files (they are links to the files in `~/Documents/Github/my-project/notes/`, outside any project), then reload the page.
@@ -356,7 +356,7 @@ So the sandbox sits on an `--internal` Docker network. Probed from inside: the M
 - 2 GB memory and 2 CPUs (a time quota).
 - 512 processes.
 - No capabilities beyond what apt needs, no new privileges, not privileged, no Docker socket.
-- One folder shared with the Mac (`~/.llama-ui-lab/sandbox/work` as `/work`). Files elsewhere vanish on reset.
+- One folder shared with the Mac (`~/.margin/sandbox/work` as `/work`). Files elsewhere vanish on reset.
 - It stops after 30 idle minutes.
 - Shared by all chats: `/work` is one folder, so one chat's scratch files can be seen by another chat's sandbox runs. This is a convention, not a wall.
 
@@ -443,7 +443,7 @@ Real-app check (`desktop/test/move.mjs`, with the page's store calls redirected 
 Code: `/api/chatfolder`, `services/chat-folder.ts`, and `cwdFor` in `stores/agentic`.
 
 - The old problem: a chat with no folder chosen ran its file tools in the folder llama-server was started from (`llama-ui-lab`, the program's own source). So even the lecture chat kept exploring it.
-- Now a new chat gets `~/.llama-ui-lab/chats/<chat id>` recorded as its working folder, so the first message tells the model. A chat that already exists uses it at tool time.
+- Now a new chat gets `~/.margin/chats/<chat id>` recorded as its working folder, so the first message tells the model. A chat that already exists uses it at tool time.
 - A folder chosen on purpose (picker, `/cwd`, Open Folder) wins.
 - The desktop app now starts with no folder open unless you pass one. A folder remembered from last time was silently becoming every chat's folder.
 
@@ -470,7 +470,7 @@ The five chat-screen Storybook stories (`SendFirstMessage`, `Conversation`, `Con
 
 Code: `store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`.
 
-- `run.sh` keeps a copy of llama-server's and the store's output in `~/.llama-ui-lab/logs/`. A file over 20 MB is moved aside once.
+- `run.sh` keeps a copy of llama-server's and the store's output in `~/.margin/logs/`. A file over 20 MB is moved aside once.
 - The chat app reports events to the store. The store writes one JSON line for each into `logs/app-YYYY-MM-DD.jsonl`:
   - `request_failed`: the status, the server's own message, the chat, and the last messages of the request as labels such as `assistant(tool_calls:1)` or `assistant(empty)`. There is no text.
   - `compaction.auto|start|ok|failed|size_estimated`

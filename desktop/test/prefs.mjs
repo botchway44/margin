@@ -34,8 +34,8 @@ try {
 	await page.waitForTimeout(1500);
 	const after = await switchState(page);
 	check('1a: the switch changed in the UI', before !== after);
-	check('1b: the settings file now holds the config', typeof file()['LlamaUi.config'] === 'string');
-	check('1c: and nothing was left in the browser\'s storage', (await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('LlamaUi.config')).length)) === 0);
+	check('1b: the settings file now holds the config', typeof file()['Margin.config'] === 'string');
+	check('1c: and nothing was left in the browser\'s storage', (await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('Margin.config')).length)) === 0);
 	await app.close();
 
 	// 2. a brand-new profile (nothing in its browser storage) shows the same setting: it came from the file
@@ -46,15 +46,15 @@ try {
 
 	// 3. old browser settings move into an empty file once, then leave the browser
 	fs.writeFileSync(PREFS, '{}');
-	await page.evaluate(() => localStorage.setItem('LlamaUi.movedTest', 'hello'));
+	await page.evaluate(() => localStorage.setItem('Margin.movedTest', 'hello'));
 	await page.reload();
 	await page.waitForTimeout(4000);
-	check('3a: the old browser setting is now in the file', file()['LlamaUi.movedTest'] === 'hello');
-	check('3b: and gone from the browser', (await page.evaluate(() => localStorage.getItem('LlamaUi.movedTest'))) === null);
-	await page.evaluate(() => localStorage.setItem('LlamaUi.config', '{"overwrite":true}'));
+	check('3a: the old browser setting is now in the file', file()['Margin.movedTest'] === 'hello');
+	check('3b: and gone from the browser', (await page.evaluate(() => localStorage.getItem('Margin.movedTest'))) === null);
+	await page.evaluate(() => localStorage.setItem('Margin.config', '{"overwrite":true}'));
 	await page.reload();
 	await page.waitForTimeout(4000);
-	check('3c: a file that has settings is never overwritten by the browser', !String(file()['LlamaUi.config'] ?? '').includes('overwrite'));
+	check('3c: a file that has settings is never overwritten by the browser', !String(file()['Margin.config'] ?? '').includes('overwrite'));
 	await app.close();
 } catch (error) {
 	console.log('FAIL', error);

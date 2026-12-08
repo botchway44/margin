@@ -51,7 +51,7 @@ The rules are in `desktop/computer/policy.js`. They are applied in the main proc
 2. Choose **Computer > Set Up Permissions…**.
 3. Switch on `LlamaComputer` under Accessibility and under Screen Recording.
 
-The helper is built by `desktop/computer/helper/build.sh` (it needs Xcode's `swiftc`). It is built into `~/.llama-ui-lab/LlamaComputer.app`. It is rebuilt only when its source changes, because a rebuild makes macOS ask for permission again.
+The helper is built by `desktop/computer/helper/build.sh` (it needs Xcode's `swiftc`). It is built into `~/.margin/LlamaComputer.app`. It is rebuilt only when its source changes, because a rebuild makes macOS ask for permission again.
 
 ## What is tested, and what is not
 

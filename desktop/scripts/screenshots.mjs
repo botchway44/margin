@@ -3,7 +3,7 @@
 // Nothing of the person's machine is used: a temp HOME for the store, a temp Electron profile with --use-mock-keychain,
 // an in-memory Keychain holding an invented Google client and the account demo@example.com (screenshots-store.py),
 // the store on :8151 and the page server on :8152. The live store (:8124), llama-server (:8123) and the real
-// ~/.llama-ui-lab are never read. No model runs: the chats are written finished, with canned answers.
+// ~/.margin are never read. No model runs: the chats are written finished, with canned answers.
 // The UI is built here with the throwaway store baked in (VITE_STORE_URL), the way test/scheduled-page.mjs does it.
 import { _electron as electron } from 'playwright-core';
 import { spawn, spawnSync } from 'node:child_process';
@@ -47,7 +47,7 @@ const ui = http.createServer((req, res) => {
 await new Promise((r) => ui.listen(UIPORT, '127.0.0.1', r));
 
 // demo files for Home's shelf (the store lists the sandbox's work folder)
-const work = path.join(home, '.llama-ui-lab/sandbox/work');
+const work = path.join(home, '.margin/sandbox/work');
 fs.mkdirSync(work, { recursive: true });
 const demoFiles = {
 	'lisbon-itinerary.md': '# Lisbon, 4 days\n\n- Day 1: Alfama walk, tram 28, sunset at Miradouro\n- Day 2: Belem tower and pasteis\n- Day 3: Sintra day trip\n- Day 4: LX Factory, flight home\n',
@@ -127,7 +127,7 @@ try {
 	await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', 1440, 900);
 	const go = async (hash, theme = 'dark') => {
 		await app.evaluate(({ nativeTheme }, t) => { nativeTheme.themeSource = t; }, theme);
-		await page.evaluate(([h, t]) => { localStorage.setItem('mode-watcher-mode', t); localStorage.setItem('LlamaUi.config', JSON.stringify({ ...JSON.parse(localStorage.getItem('LlamaUi.config') || '{}'), theme: t })); location.hash = h; location.reload(); }, [hash, theme]);
+		await page.evaluate(([h, t]) => { localStorage.setItem('mode-watcher-mode', t); localStorage.setItem('Margin.config', JSON.stringify({ ...JSON.parse(localStorage.getItem('Margin.config') || '{}'), theme: t })); location.hash = h; location.reload(); }, [hash, theme]);
 		await page.waitForTimeout(6000);
 		await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop > 0) e.scrollTop = 0; });
 		await page.waitForTimeout(400);

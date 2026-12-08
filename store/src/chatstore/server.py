@@ -47,6 +47,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .datadir import data_dir
 from .model_activity import ModelActivity
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError, slots_idle
 from . import webtools
@@ -941,7 +942,7 @@ def import_command(argv: list[str]) -> None:
 
     parser = argparse.ArgumentParser(prog="chatstore import")
     parser.add_argument("file")
-    parser.add_argument("--db", default=str(Path.home() / ".llama-ui-lab" / "chats.db"))
+    parser.add_argument("--db", default=str(data_dir() / "chats.db"))
     args = parser.parse_args(argv)
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     store = Store(args.db)
@@ -965,25 +966,25 @@ def main() -> None:
         return import_command(sys.argv[2:])
     parser = argparse.ArgumentParser(prog="chatstore")
     parser.add_argument("--port", type=int, default=8124)
-    parser.add_argument("--db", default=str(Path.home() / ".llama-ui-lab" / "chats.db"))
+    parser.add_argument("--db", default=str(data_dir() / "chats.db"))
     parser.add_argument("--summary-url", default=None, help="a llama-server that writes compaction summaries, e.g. http://127.0.0.1:8125")
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
-    parser.add_argument("--chats-dir", default=str(Path.home() / ".llama-ui-lab" / "chats"))
+    parser.add_argument("--chats-dir", default=str(data_dir() / "chats"))
     parser.add_argument("--no-sandbox", action="store_true", help="do not offer the sandbox machine")
     parser.add_argument("--agent-url", default="http://127.0.0.1:8123", help="the chat model's llama-server, used by scheduled jobs")
     parser.add_argument("--no-schedule", action="store_true", help="do not offer scheduled jobs")
-    parser.add_argument("--schedule-dir", default=str(Path.home() / ".llama-ui-lab" / "schedule"))
-    parser.add_argument("--notebook-dir", default=str(Path.home() / ".llama-ui-lab" / "notebooks"), help="every chat written down, page by page")
-    parser.add_argument("--prefs-file", default=str(Path.home() / ".llama-ui-lab" / "prefs.json"), help="the app's settings")
+    parser.add_argument("--schedule-dir", default=str(data_dir() / "schedule"))
+    parser.add_argument("--notebook-dir", default=str(data_dir() / "notebooks"), help="every chat written down, page by page")
+    parser.add_argument("--prefs-file", default=str(data_dir() / "prefs.json"), help="the app's settings")
     parser.add_argument("--traces-url", default="http://127.0.0.1:6026", help="Phoenix, the trace viewer: spans are sent while it answers here; empty turns tracing off")
-    parser.add_argument("--log-dir", default=str(Path.home() / ".llama-ui-lab" / "logs"))
-    parser.add_argument("--notes-dir", default=str(Path.home() / ".llama-ui-lab" / "workspaces"))
-    parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
-    parser.add_argument("--summarizer-file", default=str(Path.home() / ".llama-ui-lab" / "summarizer.json"))
-    parser.add_argument("--workspace-file", default=str(Path.home() / ".llama-ui-lab" / "workspace.json"))
-    parser.add_argument("--memory-dir", default=str(Path.home() / ".llama-ui-lab" / "memory"))
+    parser.add_argument("--log-dir", default=str(data_dir() / "logs"))
+    parser.add_argument("--notes-dir", default=str(data_dir() / "workspaces"))
+    parser.add_argument("--episodes-dir", default=str(data_dir() / "episodes"))
+    parser.add_argument("--summarizer-file", default=str(data_dir() / "summarizer.json"))
+    parser.add_argument("--workspace-file", default=str(data_dir() / "workspace.json"))
+    parser.add_argument("--memory-dir", default=str(data_dir() / "memory"))
     parser.add_argument(
         "--allow-origin",
         action="append",
@@ -1005,7 +1006,7 @@ def main() -> None:
         if args.summary_model
         else None
     )
-    sandbox = None if args.no_sandbox else Sandbox(Path.home() / ".llama-ui-lab" / "sandbox")
+    sandbox = None if args.no_sandbox else Sandbox(data_dir() / "sandbox")
     headless = None if sandbox is None else HeadlessBrowser(sandbox)
     if sandbox is not None:
         import threading

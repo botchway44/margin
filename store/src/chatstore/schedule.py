@@ -1,7 +1,7 @@
 """Scheduled jobs: a prompt, a schedule, and a model that runs the prompt on its own when the time comes.
 
-    ~/.llama-ui-lab/schedule/jobs.json            the jobs (0600)
-    ~/.llama-ui-lab/schedule/runs/<job>/<t>.json   what each run did (the last KEEP_RUNS per job)
+    ~/.margin/schedule/jobs.json            the jobs (0600)
+    ~/.margin/schedule/runs/<job>/<t>.json   what each run did (the last KEEP_RUNS per job)
 
 THE RULES, because nobody is watching a run:
   * A job the model creates (or whose prompt or schedule it changes) does NOT run until the person approves

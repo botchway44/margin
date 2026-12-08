@@ -52,7 +52,7 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 
 	type Filter = 'all' | 'review' | 'list' | 'scheduled' | 'files' | 'updates' | 'systems';
 
-	const LAYOUT_KEY = 'LlamaUi.homeLayout';
+	const LAYOUT_KEY = 'Margin.homeLayout';
 	const FILTERS: { id: Filter; label: string }[] = [
 		{ id: 'all', label: 'All' },
 		{ id: 'review', label: 'To review' },
