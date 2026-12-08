@@ -1215,6 +1215,7 @@ def main() -> None:
         scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog), Updates(home / "updates.json", fallback=mac_notification),
                               tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         scheduler.start()
+    server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url)
     activity.start()
     server = make_server(
@@ -1239,9 +1240,12 @@ def main() -> None:
         default_keychain(),
         args.build_id,
         data_root=Path(args.db).parent,
-        watcher=Launchd(env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})}),
+        watcher=server_watcher,
         instance=instance,
     )
+    if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
+        scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",
+                              "The chat store stopped unexpectedly and the background watcher started it again. Any run that was in progress is marked interrupted on the Scheduled page.", "report")
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below
     try:

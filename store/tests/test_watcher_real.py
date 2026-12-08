@@ -85,7 +85,7 @@ def test_launchd_brings_a_killed_store_back(tmp_path: Path) -> None:
     data = tmp_path / "data"
     data.mkdir()
     agent = Launchd(label=label, directory=tmp_path / "agents", run_script=copy_of_the_app(tmp_path / "app"), log_dir=tmp_path / "logs",
-                    env={"MARGIN_DATA_DIR": str(data), "STORE_PORT": str(port), "SUMMARIZER": "0", "STORE_EXTRA_ARGS": f"--no-sandbox --traces-url="})
+                    env={"MARGIN_DATA_DIR": str(data), "STORE_PORT": str(port), "SUMMARIZER": "0", "MARGIN_WATCHER_LABEL": label, "MARGIN_WATCHER_DIR": str(tmp_path / "agents"), "STORE_EXTRA_ARGS": f"--no-sandbox --traces-url="})
     try:
         agent.install()
         assert agent.status().installed
@@ -101,6 +101,8 @@ def test_launchd_brings_a_killed_store_back(tmp_path: Path) -> None:
         events = read_events(data)
         assert events[-1]["reason"] == "restarted-after-crash" and events[-1]["previousExit"] == "crash" and events[-1]["pid"] == back
         assert agent.status().running
+        told = json.loads((data / "schedule" / "updates.json").read_text())
+        assert any(u["title"] == "The store restarted itself" for u in told)  # the person finds out in the app, unprompted
     finally:
         agent.remove()()
         agent.plist.unlink(missing_ok=True)

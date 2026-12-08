@@ -24,6 +24,10 @@ Use **File > Open Folder** (Cmd+O). There is also File > Open Recent and Close F
 - **The tools** are the ones from llama-server: `read_file`, `file_glob_search`, `grep_search`, `edit_file`, `write_file`, `exec_shell_command` and more. The UI asks "Allow once / always" before the first use of each one.
 - The Electron app has its own browser profile, so the allow-list starts empty (it is separate from Chrome). Chats are shared, because they live in the store.
 
+## Keep the store running
+
+Scheduled runs need the store running. Turn on the **Background watcher** on the Systems page and macOS starts the store at login and again if it stops. See [WATCHER.md](WATCHER.md).
+
 ## Honest limits
 
 - The file tools are checked against the folder by the chat store and ask before leaving it ([Security](SECURITY.md)). `exec_shell_command` is only scanned for obvious paths and can still reach anywhere your user can.

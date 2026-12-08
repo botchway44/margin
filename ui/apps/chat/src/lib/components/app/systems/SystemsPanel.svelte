@@ -5,6 +5,7 @@
 	import ModelActivityChart from '#lib/components/app/home/ModelActivityChart.svelte';
 	import ModelActivityDialog from '#lib/components/app/home/ModelActivityDialog.svelte';
 	import ModelConfigDialog from '#lib/components/app/home/ModelConfigDialog.svelte';
+	import SystemsWatcherRow from './SystemsWatcherRow.svelte';
 	import type { HomeSnapshot } from '#lib/services/home.service.ts';
 	import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState } from '#lib/services/systems.service.ts';
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
@@ -104,6 +105,8 @@
 				<HomeRow icon={DatabaseIcon} status={!systems ? { text: 'Checking...' } : systems.store.running ? { text: 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle="Chats, settings, tasks and jobs (:8124)" title="Chat store">
 					{#snippet actions()}{@render partButtons('store', systems?.store.actions ?? [])}{/snippet}
 				</HomeRow>
+
+				<SystemsWatcherRow />
 
 				<HomeRow icon={CubeIcon} status={!systems ? { text: 'Checking...' } : systems.sandbox.running ? { text: 'Running', tone: 'good' } : { text: systems.sandbox.detail ?? 'Stopped' }} subtitle="Where I run commands and the hidden browser" title="Sandbox machine">
 					{#snippet actions()}{@render partButtons('sandbox', systems?.sandbox.actions ?? [])}{/snippet}

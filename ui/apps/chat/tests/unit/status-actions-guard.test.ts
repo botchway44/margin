@@ -25,7 +25,7 @@ describe('the shared status-and-actions card layout', () => {
 	it('is reached by every place that gives HomeRow an actions snippet', () => {
 		const places = files.filter((f) => f.text.includes('<HomeRow') && f.text.includes('snippet actions()')).map((f) => f.path).sort();
 
-		expect(places).toEqual(['settings/SettingsChat/SettingsChatBrowserLogins.svelte', 'settings/SettingsChat/SettingsChatConnectorsTab.svelte', 'systems/SystemsPanel.svelte']);
+		expect(places).toEqual(['settings/SettingsChat/SettingsChatBrowserLogins.svelte', 'settings/SettingsChat/SettingsChatConnectorsTab.svelte', 'systems/SystemsPanel.svelte', 'systems/SystemsWatcherRow.svelte']);
 	});
 
 	it('is not copied: no other file builds that column', () => {
