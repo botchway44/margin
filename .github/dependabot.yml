@@ -1,0 +1,31 @@
+# Weekly update pull requests, grouped so there is one PR per ecosystem, not one per package.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /ui/apps/chat
+    schedule:
+      interval: weekly
+    groups:
+      ui-dependencies:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule:
+      interval: weekly
+    groups:
+      desktop-dependencies:
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: /store
+    schedule:
+      interval: weekly
+    groups:
+      store-dependencies:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

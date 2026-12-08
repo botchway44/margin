@@ -1,0 +1,122 @@
+{
+ "google/calendar_list": {
+  "contract": "1",
+  "schemaHash": "69f67e67348341a59b215c11b27edabf33ffc917db6a723b52b215998904c59e"
+ },
+ "google/contacts_search": {
+  "contract": "1",
+  "schemaHash": "4dc4a7c73b4e1fbee35d8f57982389e3aee2be1370606759609a7e6e7b5550a5"
+ },
+ "google/drive_read": {
+  "contract": "1",
+  "schemaHash": "5c793dc6ec8b8ddc1ff3e7bac816debebfe71bec2d18041c0abc0065b9e69b78"
+ },
+ "google/drive_search": {
+  "contract": "1",
+  "schemaHash": "4dc4a7c73b4e1fbee35d8f57982389e3aee2be1370606759609a7e6e7b5550a5"
+ },
+ "google/gmail_read": {
+  "contract": "1",
+  "schemaHash": "5c793dc6ec8b8ddc1ff3e7bac816debebfe71bec2d18041c0abc0065b9e69b78"
+ },
+ "google/gmail_search": {
+  "contract": "1",
+  "schemaHash": "4dc4a7c73b4e1fbee35d8f57982389e3aee2be1370606759609a7e6e7b5550a5"
+ },
+ "google/google_accounts": {
+  "contract": "1",
+  "schemaHash": "c8a1ac469a826ea3547ac220c7bbfdcd6b58080d4ec596ff2a0149c5ccb9b699"
+ },
+ "google/tasks_list": {
+  "contract": "1",
+  "schemaHash": "206ee7ec41998b05c32f6e4ea6c8aeb155a09596d7f92209e17a057a814ead5e"
+ },
+ "memory/update_notes": {
+  "contract": "1",
+  "schemaHash": "e3dce8d1afb8d03604af3bc6729219a5cd7df05558807b6e44e391d56fdf75d9"
+ },
+ "sandbox/sandbox_run": {
+  "contract": "1",
+  "schemaHash": "9ede7f7f39ae557c1dc15270a35f60cf79c05ed1a33a3472fdef6fe016f777b1"
+ },
+ "signed_in_browser/browser_back": {
+  "contract": "1",
+  "schemaHash": "39c7fdee4825a74fb187a7f58c275257910fd587985a32c1a64a0ae8df098820"
+ },
+ "signed_in_browser/browser_click": {
+  "contract": "1",
+  "schemaHash": "404edd73c9db05c7afa8a511e0fa859c891aab4cdf81387652553852d2dad790"
+ },
+ "signed_in_browser/browser_close": {
+  "contract": "1",
+  "schemaHash": "39c7fdee4825a74fb187a7f58c275257910fd587985a32c1a64a0ae8df098820"
+ },
+ "signed_in_browser/browser_eval": {
+  "contract": "1",
+  "schemaHash": "c70224da744e6650e3878550528d2a23bb97a5b91f7829bb0743b7aa78cbb5ed"
+ },
+ "signed_in_browser/browser_open": {
+  "contract": "1",
+  "schemaHash": "b2bc4e14629eaf8ef61bda177aa8adbc73be9ff46d060c622432cf57b867a625"
+ },
+ "signed_in_browser/browser_press": {
+  "contract": "1",
+  "schemaHash": "3f6819831322cd5508e508a32d2803b556dd6ced518e6683156fbdc2966d4a12"
+ },
+ "signed_in_browser/browser_scroll": {
+  "contract": "1",
+  "schemaHash": "21eb98b6622f083251e17e75e8786c5963b1725648456c5cad66c28a6f9792c8"
+ },
+ "signed_in_browser/browser_select": {
+  "contract": "1",
+  "schemaHash": "bd167150f9984e356e40d04975e745825f4498a1c51d512e4bb868cffd5d3528"
+ },
+ "signed_in_browser/browser_snapshot": {
+  "contract": "1",
+  "schemaHash": "39c7fdee4825a74fb187a7f58c275257910fd587985a32c1a64a0ae8df098820"
+ },
+ "signed_in_browser/browser_type": {
+  "contract": "1",
+  "schemaHash": "5e94dd3442553d6d586dce2b1bd1bb20dae8bec9c655d628eeffe7b5b0474f2d"
+ },
+ "web/browser_back": {
+  "contract": "1",
+  "schemaHash": "39c7fdee4825a74fb187a7f58c275257910fd587985a32c1a64a0ae8df098820"
+ },
+ "web/browser_click": {
+  "contract": "1",
+  "schemaHash": "404edd73c9db05c7afa8a511e0fa859c891aab4cdf81387652553852d2dad790"
+ },
+ "web/browser_close": {
+  "contract": "1",
+  "schemaHash": "39c7fdee4825a74fb187a7f58c275257910fd587985a32c1a64a0ae8df098820"
+ },
+ "web/browser_eval": {
+  "contract": "1",
+  "schemaHash": "c70224da744e6650e3878550528d2a23bb97a5b91f7829bb0743b7aa78cbb5ed"
+ },
+ "web/browser_open": {
+  "contract": "1",
+  "schemaHash": "b2bc4e14629eaf8ef61bda177aa8adbc73be9ff46d060c622432cf57b867a625"
+ },
+ "web/browser_press": {
+  "contract": "1",
+  "schemaHash": "3f6819831322cd5508e508a32d2803b556dd6ced518e6683156fbdc2966d4a12"
+ },
+ "web/browser_scroll": {
+  "contract": "1",
+  "schemaHash": "21eb98b6622f083251e17e75e8786c5963b1725648456c5cad66c28a6f9792c8"
+ },
+ "web/browser_select": {
+  "contract": "1",
+  "schemaHash": "bd167150f9984e356e40d04975e745825f4498a1c51d512e4bb868cffd5d3528"
+ },
+ "web/browser_snapshot": {
+  "contract": "1",
+  "schemaHash": "39c7fdee4825a74fb187a7f58c275257910fd587985a32c1a64a0ae8df098820"
+ },
+ "web/browser_type": {
+  "contract": "1",
+  "schemaHash": "5e94dd3442553d6d586dce2b1bd1bb20dae8bec9c655d628eeffe7b5b0474f2d"
+ }
+}

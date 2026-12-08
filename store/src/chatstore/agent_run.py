@@ -3,7 +3,8 @@
 It talks to the chat model's llama-server (OpenAI-style /v1/chat/completions) and loops: the model asks for a
 tool, we run it, we give the answer back, until it replies with plain text (the report). The tools are notify_me and
 hand_over, plus whatever the job's `access` grants (connectors/: each connector brings its own tools, its own paragraph
-of instructions, and may switch others off). This file knows no connector by name.
+of instructions, and may switch others off), or whatever the job's `tools` grant (toolsources/: a live catalog of sources, each
+tool approved by name and hash). This file knows no connector or source by name.
 
 Nothing else: not this Mac's files, not its screen, no visible browser, no questions to a person. Limits: MAX_STEPS
 tool calls and MAX_SECONDS in all; a call repeated three times in a row ends the run. Page text is marked as
@@ -23,6 +24,9 @@ from datetime import datetime
 from .connectors import Connector, ConnectorError, Registry, default_registry
 from .sandbox import SandboxError
 from .schedule import RunResult
+from .toolsources.catalog import ToolCatalog
+from .toolsources.jobtools import is_v2
+from .toolsources.runtime import RunTools, prepare_run
 
 MAX_STEPS = 25
 MAX_WAIT_FOR_MODEL = 30 * 60  # how long a job will wait for the person to stop using the model
@@ -66,9 +70,12 @@ class AgentRunner:
 
     def __init__(self, model_url: str, sandbox: object | None = None, headless: object | None = None,
                  clock: Callable[[], float] = time.monotonic, max_steps: int = MAX_STEPS, max_seconds: float = MAX_SECONDS,
-                 sleep: Callable[[float], None] = time.sleep, connectors: Registry | None = None, **services: object) -> None:
-        """`connectors` is what a job may be given (connectors/). Without it, the standard ones are built from the services given."""
+                 sleep: Callable[[float], None] = time.sleep, connectors: Registry | None = None, catalog: ToolCatalog | None = None,
+                 **services: object) -> None:
+        """`connectors` is what a job may be given (connectors/). Without it, the standard ones are built from the services given.
+        `catalog` is the live tool catalog that a job's `tools` are checked against at the start of every run."""
         self.sleep = sleep
+        self.catalog = catalog
         self.connectors = connectors or default_registry(sandbox=sandbox, headless=headless, **services)
         self.model_url = model_url.rstrip("/")
         self.clock = clock
@@ -146,6 +153,13 @@ class AgentRunner:
                     return 'hand_over needs a title, a note, and needs="review" or "input".', False
                 handed.append({"title": str(args["title"])[:120], "note": str(args["note"])[:4000], "needs": needs, "urgent": args.get("urgent") is True})
                 return "It is on the person's list and they will be told.", True
+            run_tools: RunTools | None = state.get("run_tools")
+            if run_tools is not None and name in run_tools.names:
+                try:
+                    return run_tools.call(name, args, state)
+                except ConnectorError as error:
+                    self._hand_over(error, state)
+                    return str(error), False
             active, owners = self.plan(state.get("access", []))
             owner = owners.get(name)
             if owner is None:
@@ -160,25 +174,37 @@ class AgentRunner:
             try:
                 return owner.run_tool(name, args, grant, state)
             except ConnectorError as error:
-                if error.handover:
-                    handed = state.setdefault("handovers", [])
-                    if len(handed) < 3 and not any(h.get("title") == error.handover.get("title") for h in handed):
-                        handed.append(error.handover)
+                self._hand_over(error, state)
                 return str(error), False
         except (SandboxError, ValueError, TypeError, KeyError) as error:
             return f"Error: {error}", False
 
+    @staticmethod
+    def _hand_over(error: ConnectorError, state: dict) -> None:
+        """A tool could not go on without the person: put the note it came with on their list (at most 3, none twice)."""
+        if error.handover:
+            handed = state.setdefault("handovers", [])
+            if len(handed) < 3 and not any(h.get("title") == error.handover.get("title") for h in handed):
+                handed.append(error.handover)
+
     def __call__(self, job: dict, should_stop: Callable[[], bool]) -> RunResult:
         raw_context = job.get("context")
         context: dict = raw_context if isinstance(raw_context, dict) else {}
+        v2 = is_v2(job)  # a job with `tools` has exactly those: none of the default connectors
         state: dict = {"run": f"{job.get('id', 'job')}-{secrets.token_hex(8)}", "waited": 0.0, "job": job.get("id"), "home": context.get("home"),
-                       "access": self.connectors.grants_of(job)}
+                       "access": [] if v2 else self.connectors.grants_of(job),
+                       "run_tools": prepare_run(job, self.catalog, context.get("reportToolChanges")) if v2 else None}
         try:
             result = self._loop(job, should_stop, state)
             result.alerts = state.get("alerts", [])
             result.handovers = state.get("handovers", [])
+            if state["run_tools"] is not None:
+                result.unavailable = state["run_tools"].unavailable
+                result.tool_changes = state["run_tools"].changes
             return result
         finally:
+            if state["run_tools"] is not None:
+                state["run_tools"].finish(state)
             _active, owners = self.plan(state["access"])
             for connector in {c.id: c for c in owners.values()}.values():  # always: a context may exist even when its first page failed to open
                 try:
@@ -189,9 +215,10 @@ class AgentRunner:
     def _loop(self, job: dict, should_stop: Callable[[], bool], state: dict) -> RunResult:
         started = self.clock()
         active, owners = self.plan(state["access"])
-        tools = self.tools(state["access"])
+        run_tools: RunTools | None = state["run_tools"]
+        tools = self.tools(state["access"]) + (run_tools.tools if run_tools is not None else [])
         shown = [c for c, _g in active if not c.tool_names() or any(owners.get(n) is c for n in c.tool_names())]
-        access_text = "\n".join(text for c, g in active if c in shown if (text := c.prompt(g, job)))
+        access_text = "\n".join([text for c, g in active if c in shown if (text := c.prompt(g, job))] + (run_tools.prompts if run_tools is not None else []))
         messages = [{"role": "system", "content": SYSTEM.format(name=job["name"], now=datetime.now().strftime("%A %Y-%m-%d %H:%M"), access=access_text)},
                     {"role": "user", "content": job["prompt"]}]
         steps: list[dict] = []
