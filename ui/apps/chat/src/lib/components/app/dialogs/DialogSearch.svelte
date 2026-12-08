@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import {
 		Archive,
@@ -235,7 +236,7 @@
 					contentDone = scan.done;
 				}
 			} catch (error) {
-				contentError = error instanceof Error ? error.message : String(error);
+				contentError = describeError(error);
 			} finally {
 				contentLoadingMore = false;
 			}
