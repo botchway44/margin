@@ -21,7 +21,7 @@ let failed = false;
 const check = (name, ok) => { console.log(ok ? 'ok  ' : 'FAIL', name); failed ||= !ok; };
 
 check('spare ports are free before launch', !(await up(18123)) && !(await up(18124)));
-const electronApp = await electron.launch({ executablePath: bin, args: [`--user-data-dir=${data}`], env, timeout: 60000 });
+const electronApp = await electron.launch({ executablePath: bin, args: [`--user-data-dir=${data}`, "--use-mock-keychain"], env, timeout: 60000 });
 try {
 	const win = await electronApp.firstWindow();
 	await win.waitForSelector('[data-testid="setup"]', { timeout: 30000 }).catch(() => {});
