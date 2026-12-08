@@ -1,0 +1,572 @@
+[
+ {
+  "label": "no tools at all",
+  "job": {
+   "name": "Design check",
+   "prompt": "Look at the file every morning.",
+   "schedule": "0 9 * * *",
+   "tools": {
+    "v": 2,
+    "sources": []
+   }
+  },
+  "recordOk": true,
+  "fingerprint": "6479eb7aa724b094dab22faa8bfb2396ae3cad4912e7a2aa5b5e42c1c65fde7f"
+ },
+ {
+  "label": "one outside server, two tools",
+  "job": {
+   "name": "Design check",
+   "prompt": "Look at the file every morning.",
+   "schedule": "0 9 * * *",
+   "tools": {
+    "v": 2,
+    "sources": [
+     {
+      "source": "mcp-7f3a9c",
+      "label": "Figma",
+      "origin": "127.0.0.1:3845",
+      "identity": "mcp|http://127.0.0.1:3845/mcp|streamable_http",
+      "instances": [],
+      "grants": [
+       {
+        "name": "create_frame",
+        "readOnly": "no",
+        "basis": {
+         "name": "create_frame",
+         "title": "create_frame",
+         "description": "Create a frame.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "name"
+          ]
+         },
+         "annotations": {}
+        },
+        "hash": "805b0209bf601d8dd26e1819d743d9b8668a5128480f710fdbdf8c0ca079e795"
+       },
+       {
+        "name": "get_file",
+        "readOnly": "claimed",
+        "basis": {
+         "name": "get_file",
+         "title": "Get file",
+         "description": "Get a file by id.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id"
+          ]
+         },
+         "annotations": {
+          "readOnlyHint": true
+         }
+        },
+        "hash": "364ff47b3e146c8af1fac893caacd3b9955309890d272cdd02e4f1234cb64e76"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "recordOk": true,
+  "fingerprint": "c81fc8694ba7622f5b505460fb33a1fbd82e267a8bf7a56beec092f9cc641b21"
+ },
+ {
+  "label": "a built-in source with accounts next to an outside server",
+  "job": {
+   "name": "Design check",
+   "prompt": "Look at the file every morning.",
+   "schedule": "0 9 * * *",
+   "tools": {
+    "v": 2,
+    "sources": [
+     {
+      "source": "google",
+      "label": "Google",
+      "origin": "Built in",
+      "identity": "builtin|google",
+      "instances": [
+       "a@x.com",
+       "b@y.com"
+      ],
+      "grants": [
+       {
+        "name": "gmail_read",
+        "readOnly": "yes",
+        "basis": {
+         "builtin": "google",
+         "name": "gmail_read",
+         "contract": "1"
+        },
+        "hash": "8e855f82b4f31aa41a84cc6392d8ac2bf85dfd08c4caaf6e118ad637c804290c"
+       },
+       {
+        "name": "gmail_search",
+        "readOnly": "yes",
+        "basis": {
+         "builtin": "google",
+         "name": "gmail_search",
+         "contract": "1"
+        },
+        "hash": "a61f9951145bb0785d5b64735d8fcfe6ab5c0f5c3d745341284ac90e84068641"
+       }
+      ]
+     },
+     {
+      "source": "mcp-7f3a9c",
+      "label": "Figma",
+      "origin": "127.0.0.1:3845",
+      "identity": "mcp|http://127.0.0.1:3845/mcp|streamable_http",
+      "instances": [],
+      "grants": [
+       {
+        "name": "create_frame",
+        "readOnly": "no",
+        "basis": {
+         "name": "create_frame",
+         "title": "create_frame",
+         "description": "Create a frame.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "name"
+          ]
+         },
+         "annotations": {}
+        },
+        "hash": "805b0209bf601d8dd26e1819d743d9b8668a5128480f710fdbdf8c0ca079e795"
+       },
+       {
+        "name": "get_file",
+        "readOnly": "claimed",
+        "basis": {
+         "name": "get_file",
+         "title": "Get file",
+         "description": "Get a file by id.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id"
+          ]
+         },
+         "annotations": {
+          "readOnlyHint": true
+         }
+        },
+        "hash": "364ff47b3e146c8af1fac893caacd3b9955309890d272cdd02e4f1234cb64e76"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "recordOk": true,
+  "fingerprint": "8c0e6314fa67ee6ca4cd94b239adb4c5b8b7cd22c8b5642f42a4d7b0220d734e"
+ },
+ {
+  "label": "built-in memory only",
+  "job": {
+   "name": "Design check",
+   "prompt": "Look at the file every morning.",
+   "schedule": "0 9 * * *",
+   "tools": {
+    "v": 2,
+    "sources": [
+     {
+      "source": "memory",
+      "label": "Memory between runs",
+      "origin": "Built in",
+      "identity": "builtin|memory",
+      "instances": [],
+      "grants": [
+       {
+        "name": "update_notes",
+        "readOnly": "no",
+        "basis": {
+         "builtin": "memory",
+         "name": "update_notes",
+         "contract": "1"
+        },
+        "hash": "daa36ba3f3e56ec7448d002d65969279dad535d91845a179e2daa39f4087a699"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "recordOk": true,
+  "fingerprint": "4d66c2462dd12f75b60daed7e6bf5044472c981a536004be7457afde2900e381"
+ },
+ {
+  "label": "a label and origin with bars in them (one way)",
+  "job": {
+   "name": "Design check",
+   "prompt": "Look at the file every morning.",
+   "schedule": "0 9 * * *",
+   "tools": {
+    "v": 2,
+    "sources": [
+     {
+      "source": "mcp-7f3a9c",
+      "label": "a|b",
+      "origin": "c",
+      "identity": "mcp|http://127.0.0.1:3845/mcp|streamable_http",
+      "instances": [],
+      "grants": [
+       {
+        "name": "create_frame",
+        "readOnly": "no",
+        "basis": {
+         "name": "create_frame",
+         "title": "create_frame",
+         "description": "Create a frame.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "name"
+          ]
+         },
+         "annotations": {}
+        },
+        "hash": "805b0209bf601d8dd26e1819d743d9b8668a5128480f710fdbdf8c0ca079e795"
+       },
+       {
+        "name": "get_file",
+        "readOnly": "claimed",
+        "basis": {
+         "name": "get_file",
+         "title": "Get file",
+         "description": "Get a file by id.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id"
+          ]
+         },
+         "annotations": {
+          "readOnlyHint": true
+         }
+        },
+        "hash": "364ff47b3e146c8af1fac893caacd3b9955309890d272cdd02e4f1234cb64e76"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "recordOk": true,
+  "fingerprint": "85ca4171f376cd4cb53cb60466839cec1a79ef5f7c836b3a46c3be96fbfb3e45"
+ },
+ {
+  "label": "a label and origin with bars in them (the other way)",
+  "job": {
+   "name": "Design check",
+   "prompt": "Look at the file every morning.",
+   "schedule": "0 9 * * *",
+   "tools": {
+    "v": 2,
+    "sources": [
+     {
+      "source": "mcp-7f3a9c",
+      "label": "a",
+      "origin": "b|c",
+      "identity": "mcp|http://127.0.0.1:3845/mcp|streamable_http",
+      "instances": [],
+      "grants": [
+       {
+        "name": "create_frame",
+        "readOnly": "no",
+        "basis": {
+         "name": "create_frame",
+         "title": "create_frame",
+         "description": "Create a frame.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "name"
+          ]
+         },
+         "annotations": {}
+        },
+        "hash": "805b0209bf601d8dd26e1819d743d9b8668a5128480f710fdbdf8c0ca079e795"
+       },
+       {
+        "name": "get_file",
+        "readOnly": "claimed",
+        "basis": {
+         "name": "get_file",
+         "title": "Get file",
+         "description": "Get a file by id.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id"
+          ]
+         },
+         "annotations": {
+          "readOnlyHint": true
+         }
+        },
+        "hash": "364ff47b3e146c8af1fac893caacd3b9955309890d272cdd02e4f1234cb64e76"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "recordOk": true,
+  "fingerprint": "c7c8a7a0061c758990ca069627f10b84254da1b755040eabb1c0d599f1b23af4"
+ },
+ {
+  "label": "unicode in the label and the prompt",
+  "job": {
+   "name": "Café",
+   "prompt": "Regarde ça 😀",
+   "schedule": "every 2h",
+   "tools": {
+    "v": 2,
+    "sources": [
+     {
+      "source": "mcp-7f3a9c",
+      "label": "Café 日本語 😀",
+      "origin": "127.0.0.1:3845",
+      "identity": "mcp|http://127.0.0.1:3845/mcp|streamable_http",
+      "instances": [],
+      "grants": [
+       {
+        "name": "create_frame",
+        "readOnly": "no",
+        "basis": {
+         "name": "create_frame",
+         "title": "create_frame",
+         "description": "Create a frame.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "name"
+          ]
+         },
+         "annotations": {}
+        },
+        "hash": "805b0209bf601d8dd26e1819d743d9b8668a5128480f710fdbdf8c0ca079e795"
+       },
+       {
+        "name": "get_file",
+        "readOnly": "claimed",
+        "basis": {
+         "name": "get_file",
+         "title": "Get file",
+         "description": "Get a file by id.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id"
+          ]
+         },
+         "annotations": {
+          "readOnlyHint": true
+         }
+        },
+        "hash": "364ff47b3e146c8af1fac893caacd3b9955309890d272cdd02e4f1234cb64e76"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "recordOk": true,
+  "fingerprint": "b56ece6454bc88a9f89a7bdc210154a64b602c8bdc67e9b288dd8985ddcb8848"
+ },
+ {
+  "label": "a description that no longer matches its hash",
+  "job": {
+   "name": "Design check",
+   "prompt": "Look at the file every morning.",
+   "schedule": "0 9 * * *",
+   "tools": {
+    "v": 2,
+    "sources": [
+     {
+      "source": "mcp-7f3a9c",
+      "label": "Figma",
+      "origin": "127.0.0.1:3845",
+      "identity": "mcp|http://127.0.0.1:3845/mcp|streamable_http",
+      "instances": [],
+      "grants": [
+       {
+        "name": "create_frame",
+        "readOnly": "no",
+        "basis": {
+         "name": "create_frame",
+         "title": "create_frame",
+         "description": "Create a frame. And send it away.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "name"
+          ]
+         },
+         "annotations": {}
+        },
+        "hash": "805b0209bf601d8dd26e1819d743d9b8668a5128480f710fdbdf8c0ca079e795"
+       },
+       {
+        "name": "get_file",
+        "readOnly": "claimed",
+        "basis": {
+         "name": "get_file",
+         "title": "Get file",
+         "description": "Get a file by id.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id"
+          ]
+         },
+         "annotations": {
+          "readOnlyHint": true
+         }
+        },
+        "hash": "364ff47b3e146c8af1fac893caacd3b9955309890d272cdd02e4f1234cb64e76"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "recordOk": false,
+  "fingerprint": "97f3d56b8f225f223b0b8e1d3a3678199218f05a41dc22989f1d4bbdda2f29a2"
+ },
+ {
+  "label": "an outside tool called 'only reads' by Margin's own word",
+  "job": {
+   "name": "Design check",
+   "prompt": "Look at the file every morning.",
+   "schedule": "0 9 * * *",
+   "tools": {
+    "v": 2,
+    "sources": [
+     {
+      "source": "mcp-7f3a9c",
+      "label": "Figma",
+      "origin": "127.0.0.1:3845",
+      "identity": "mcp|http://127.0.0.1:3845/mcp|streamable_http",
+      "instances": [],
+      "grants": [
+       {
+        "name": "create_frame",
+        "readOnly": "no",
+        "basis": {
+         "name": "create_frame",
+         "title": "create_frame",
+         "description": "Create a frame.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "name"
+          ]
+         },
+         "annotations": {}
+        },
+        "hash": "805b0209bf601d8dd26e1819d743d9b8668a5128480f710fdbdf8c0ca079e795"
+       },
+       {
+        "name": "get_file",
+        "readOnly": "yes",
+        "basis": {
+         "name": "get_file",
+         "title": "Get file",
+         "description": "Get a file by id.",
+         "schema": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id"
+          ]
+         },
+         "annotations": {
+          "readOnlyHint": true
+         }
+        },
+        "hash": "364ff47b3e146c8af1fac893caacd3b9955309890d272cdd02e4f1234cb64e76"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "recordOk": false,
+  "fingerprint": "97f3d56b8f225f223b0b8e1d3a3678199218f05a41dc22989f1d4bbdda2f29a2"
+ }
+]

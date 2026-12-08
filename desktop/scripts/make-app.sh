@@ -7,6 +7,9 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$HERE/node_modules/electron/dist/Electron.app"
 OUT="$HERE/build/Margin.app"
 VERSION="$(cat "$HERE/node_modules/electron/dist/version" 2>/dev/null || echo unknown)"
+# the stamp covers the icon too, so a new icon.icns re-makes the app (it used to keep Electron's icon after the swap)
+ICON_SUM="$(shasum "$HERE/assets/icon.icns" 2>/dev/null | cut -c1-12)"
+VERSION="$VERSION+icon.$ICON_SUM"
 if [ -f "$OUT/Contents/electron-version" ] && [ "$(cat "$OUT/Contents/electron-version")" = "$VERSION" ]; then exit 0; fi
 rm -rf "$OUT"
 mkdir -p "$HERE/build"
