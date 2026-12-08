@@ -1,4 +1,4 @@
-// Llama Chat desktop: a window around the chat app, plus "Open Folder" so the model's tools
+// Margin desktop: a window around the chat app, plus "Open Folder" so the model's tools
 // (read_file, grep_search, edit_file, exec_shell_command, ...) work on a project.
 //
 // It does not run a model itself. It uses what ../run.sh starts (llama-server on :8123 and the

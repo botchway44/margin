@@ -13,7 +13,7 @@ Margin does not include llama.cpp's `llama-server` program or any model. You ins
 `docs/INSTALL.md`); thank you to the llama.cpp project and everyone who builds and shares open models.
 
 Margin's own icon (`ui/apps/chat/static/margin-icon.svg`) is original artwork. The Llama logo (CC BY-NC 4.0, ggml-org)
-appears only to identify Llama and llama.cpp models, never as Margin's identity.
+is not used anywhere in Margin, and Margin is not made by or affiliated with Llama, ggml-org or Meta. llama.cpp is credited in text only.
 
 The desktop app is built on [Electron](https://www.electronjs.org/) (MIT). The rest of Margin is under the MIT license
 in `LICENSE`.

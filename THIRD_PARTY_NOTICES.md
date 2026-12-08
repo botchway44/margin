@@ -17,8 +17,9 @@ their own dependencies are in `ui/apps/chat/package-lock.json` and `desktop/pack
   `BRAND-USAGE.md` adds permission to redistribute the marks, commercially too, as part of software, to identify or
   refer to Llama.app and llama.cpp, with attribution by naming the repository (done below). It does not allow
   altering or combining the mark, implying sponsorship, endorsement or affiliation, or putting it on merchandise.
-  Margin uses the mark only to identify Llama or llama.cpp (the models list, the credits), never as Margin's own
-  identity. Margin's own icon (web favicons, PWA icons, the desktop app icon) is original artwork made for Margin
+  Margin ships no Llama mark anywhere in the app: the credits name llama.cpp in text only, and a test
+  (`ui/apps/chat/tests/unit/no-llama-brand.test.ts`) fails if the mark reaches the UI build, `static/` or the desktop
+  assets. It is never Margin's identity, and Margin does not imply it is made by or affiliated with Llama, ggml-org or Meta. Margin's own icon (web favicons, PWA icons, the desktop app icon) is original artwork made for Margin
   (`ui/apps/chat/static/margin-icon.svg`), not derived from the Llama mark or any third-party artwork. Do not use the
   Llama mark as Margin's icon, and do not alter or combine it with Margin's.
 - **SearXNG, AGPL-3.0** and **Phoenix, Elastic License 2.0**: Margin neither bundles nor modifies them. It starts
@@ -39,7 +40,7 @@ their own dependencies are in `ui/apps/chat/package-lock.json` and `desktop/pack
 | decimal.js | 10.6.0 | MIT | Michael Mclaughlin (2025) | https://github.com/MikeMcl/decimal.js | Vendored, used by nerdamer-prime | yes |
 | BigInteger.js (`big-integer`) | vendored snapshot | Unlicense (public domain) | Peter Olson | https://github.com/peterolson/BigInteger.js | Vendored, used by nerdamer-prime | no (kept anyway) |
 | Llama Sans and Llama Mono fonts | `ui/lib/ui/src/lib/assets/fonts/` | OFL-1.1 | The Geist Project Authors (2024), per the bundled `OFL.txt` | https://github.com/ggml-org/llama-brand | The app's typefaces (WOFF2 files shipped in the UI build) | yes |
-| @ggml-org/llama-brand | 0.1.0 | CC-BY-NC-4.0 (logo), MIT (CSS), OFL-1.1 (fonts) | ggml-org | https://github.com/ggml-org/llama-brand | `css/colors.css` (colours) and the llama mark (Models list, to identify Llama models only), bundled in the UI build | yes (CC BY: name the source, done here) |
+| @ggml-org/llama-brand | 0.1.0 | CC-BY-NC-4.0 (logo), MIT (CSS), OFL-1.1 (fonts) | ggml-org | https://github.com/ggml-org/llama-brand | `css/colors.css` (colours) only; the logo files are not used and do not reach the UI build (guard test), so no logo is redistributed | yes (CC BY: name the source, done here) |
 | Ed25519 (RFC 8032) | `store/src/chatstore/ed25519.py` | not copied from a package: written in Margin following the RFC's reference algorithm | Margin; RFC 8032 by the IETF | https://www.rfc-editor.org/rfc/rfc8032 | Verifies the signature on scheduled-job approvals | no |
 | Service and model marks | `ui/apps/chat/static/recommended-mcp/`, `ui/lib/ui/src/lib/assets/model-logos/`, `hf-logo.svg` (GitHub, Context7, Exa, Hugging Face; Gemma, GPT, Liquid, Meta, Qwen) | trademarks of their owners | their owners | | Shown only to identify those services and model families; no endorsement is implied | n/a (trademarks) |
 
@@ -686,6 +687,5 @@ KaTeX's math fonts are bundled with KaTeX (MIT, Copyright (c) 2013-2020 Khan Aca
 ### Creative Commons Attribution-NonCommercial 4.0 (Llama logo)
 
 The llama.cpp / Llama.app mark is by ggml-org, from https://github.com/ggml-org/llama-brand, licensed CC BY-NC 4.0
-(https://creativecommons.org/licenses/by-nc/4.0/legalcode), with the additional redistribution permission in that
-repository's `BRAND-USAGE.md`. Source named here as that license requires; no changes were made to the mark except
-recolouring to follow the text colour in the Models list.
+(https://creativecommons.org/licenses/by-nc/4.0/legalcode). Margin no longer shows the mark anywhere; this credit
+stays because the package is still a dependency (its colours) and for the history of earlier builds.

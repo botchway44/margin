@@ -18,6 +18,7 @@
 		ChevronUp,
 		Download,
 		EyeOff,
+		HardDrive,
 		Heart,
 		Power
 	} from '@lucide/svelte';
@@ -26,7 +27,6 @@
 		GroupedList,
 		type GroupedListGroup,
 		GroupedListUnit,
-		Logo,
 		ModelAvatar,
 		ModelsSection
 	} from '#lib/components/app/index.ts';
@@ -381,7 +381,7 @@
 					{:else if group.kind === ModelsTableGroupKind.HIDDEN}
 						<EyeOff class="size-icon-sm shrink-0" />
 					{:else if group.kind === ModelsTableGroupKind.LOCAL}
-						<Logo class="shrink-0" style="--size: 0.875rem" />
+						<HardDrive class="size-icon-sm shrink-0" />
 					{/if}
 				{/snippet}
 

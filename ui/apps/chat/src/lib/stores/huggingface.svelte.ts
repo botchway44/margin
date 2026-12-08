@@ -12,7 +12,6 @@ import { HUGGING_FACE_ENABLED } from '#lib/constants/app.constants.ts';
 import {
 	HUGGING_FACE_CLIENT_NAME,
 	HUGGING_FACE_DEFAULT_DATASET_NAME,
-	HUGGING_FACE_LOGO_URL,
 	HUGGING_FACE_POPUP_CLOSE_GRACE_MS,
 	HUGGING_FACE_REQUIRED_SCOPE,
 	HUGGING_FACE_SCOPES,
@@ -30,7 +29,6 @@ export const huggingFace = new HfAccount({
 	callbackUrl: () => `${window.location.origin}${withBase('/')}`,
 	clientName: HUGGING_FACE_CLIENT_NAME,
 	defaultDatasetName: HUGGING_FACE_DEFAULT_DATASET_NAME,
-	logoUrl: HUGGING_FACE_LOGO_URL,
 	requiredScope: HUGGING_FACE_REQUIRED_SCOPE,
 	scopes: HUGGING_FACE_SCOPES,
 	storagePrefix: STORAGE_APP_NAME
