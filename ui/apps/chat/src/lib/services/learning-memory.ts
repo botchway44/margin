@@ -11,6 +11,7 @@ import { storeFailure, storeFetch } from './store-error';
 
 let loaded: Promise<void> | null = null;
 let text = '';
+let principles = '';
 let folderText = '';
 let folderPath: string | null = null;
 let folderNotesDir: string | null = null;
@@ -47,6 +48,27 @@ export function refreshWorkspace(): Promise<void> {
 	return loadWorkspace();
 }
 
+/** Reads the built-in default principles from the store (one source: store/src/chatstore/principles.py). */
+async function loadDefaults(): Promise<void> {
+	try {
+		// An older store has no such endpoint: then there is simply no default.
+		const response = await fetch(`${STORE_URL}/api/defaults`);
+
+		if (!response.ok) return;
+
+		const body = (await response.json()) as { principles?: string };
+
+		principles = typeof body.principles === 'string' ? body.principles.trim() : '';
+	} catch {
+		/* keep what we had */
+	}
+}
+
+/** The built-in default principles, sent as the system message until the person writes their own. '' if not loaded. */
+export function defaultPrinciplesText(): string {
+	return principles;
+}
+
 /** Resolves once the notes are loaded. A failed load is retried on the next call. */
 export function ensureLearningMemory(): Promise<void> {
 	loaded ??= Promise.all([
@@ -63,7 +85,8 @@ export function ensureLearningMemory(): Promise<void> {
 			setEpisodesDir(typeof body.episodesDir === 'string' ? body.episodesDir : null);
 			notesMemoryDir = typeof body.memoryDir === 'string' ? body.memoryDir : null;
 		}),
-		loadWorkspace()
+		loadWorkspace(),
+		loadDefaults()
 	])
 		.then(() => undefined)
 		.catch((error) => {

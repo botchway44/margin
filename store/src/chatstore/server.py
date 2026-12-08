@@ -22,6 +22,7 @@
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
+    GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory                                the tutor notes (rules + progress) for the system message
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -50,6 +51,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .datadir import data_dir
+from .notify_guard import fallback_for
+from .notify_send import send_notification
 from .model_activity import ModelActivity
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError, slots_idle
 from . import webtools
@@ -58,6 +61,7 @@ from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
 from .memory import load_memory
+from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
 from .episodes import SAFE_ID, save_episode
 from . import runlog, traces
@@ -193,6 +197,8 @@ def make_server(
             parts = url.path.strip("/").split("/")
             if parts == ["health"]:
                 return self._send(200, {"ok": True, "build": build_id, "started": started_at})
+            if parts == ["api", "defaults"]:
+                return self._send(200, {"principles": CHAT_PRINCIPLES})
             if parts == ["api", "memory"]:
                 text, used = load_memory(memory_dir) if memory_dir else ("", [])
                 return self._send(
@@ -698,9 +704,9 @@ def make_server(
                     before = tasks.get(task_id)["status"]
                     task = tasks.update(task_id, who, body.get("title"), body.get("details"), body.get("status"), body.get("note"), body.get("comment"))
                     if who == "assistant" and task["status"] == "review" and before != "review" and scheduler.updates is not None:
-                        scheduler.updates.add("task", "Tasks", f"Ready for your review: {task['title']}", task["note"], "report")
+                        scheduler.updates.add("task", "Tasks", f"Ready for your review: {task['title']}", task["note"], "report", task=task_id)
                     if who == "assistant" and task["status"] == "input" and before != "input" and scheduler.updates is not None:
-                        scheduler.updates.add("task", "Tasks", f"Needs your input: {task['title']}", task["note"], "alert")
+                        scheduler.updates.add("task", "Tasks", f"Needs your input: {task['title']}", task["note"], "alert", task=task_id)
                     return self._send(200, {"task": task})
                 if action == "delete":
                     tasks.delete(task_id, who)
@@ -1134,16 +1140,6 @@ def import_command(argv: list[str]) -> None:
     print(f"imported {result.imported} conversations ({result.messages} messages), skipped {result.skipped} already there")
 
 
-def mac_notification(title: str, body: str) -> None:
-    """A notification when a scheduled job finishes. The text goes in as arguments, never into the script."""
-    import subprocess
-
-    if sys.platform != "darwin":
-        return
-    script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
-    subprocess.run(["osascript", "-e", script, title[:100], body[:200] or "(no report)"], capture_output=True, timeout=10, check=False)
-
-
 def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "import":
         return import_command(sys.argv[2:])
@@ -1243,7 +1239,7 @@ def main() -> None:
 
         catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
         scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, system_tools={CATCHUP_KIND: catchup_tools}),
-                              Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
+                              Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
         scheduler.start()
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})

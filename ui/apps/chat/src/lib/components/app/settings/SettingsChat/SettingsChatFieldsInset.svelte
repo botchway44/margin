@@ -9,6 +9,7 @@
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import { Textarea } from '@ggml-org/llama-ui/ui/textarea';
 	import { Check, FlaskConical, RotateCcw } from '@lucide/svelte';
+	import SettingsDefaultPrinciples from './SettingsDefaultPrinciples.svelte';
 	import McpLogo from '#lib/components/app/mcp/McpLogo.svelte';
 	import {
 		MANAGE_MCP_SERVERS_LABEL,
@@ -174,6 +175,11 @@
 								/>
 
 								{#if field.key === SETTINGS_KEYS.SYSTEM_MESSAGE}
+									<SettingsDefaultPrinciples
+										custom={valueOf(field.key)}
+										onReset={() => onConfigChange(field.key, '')}
+									/>
+
 									<InsetListRow as="label" bodyClass="gap-4 py-3">
 										<span class="flex-1">{SETTINGS_SHEET_TEXT.SHOW_SYSTEM_MESSAGE}</span>
 
