@@ -18,8 +18,8 @@ const files = svelteFiles(root).map((path) => ({ path: path.slice(root.length), 
 const using = (needle: string) => files.filter((f) => f.text.includes(needle)).map((f) => f.path).sort();
 
 describe('the shared status-and-actions card layout', () => {
-	it('is rendered by exactly one component, HomeRow', () => {
-		expect(using('<StatusActions')).toEqual(['home/HomeRow.svelte']);
+	it('is rendered by exactly two components, HomeRow and the Home For you card', () => {
+		expect(using('<StatusActions')).toEqual(['home/ForYouCard.svelte', 'home/HomeRow.svelte']);
 	});
 
 	it('is reached by every place that gives HomeRow an actions snippet', () => {

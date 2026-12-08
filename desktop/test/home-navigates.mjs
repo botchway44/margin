@@ -86,7 +86,8 @@ try {
 		check(`1@${width}: four input cards, and Home has no textarea, no "Send answer", no "Answer..." button, no expanded row`, (await inputCards().count()) === 4 && (await page.locator('textarea').count()) === 0 && (await page.getByRole('button', { name: /send answer|answer\.\.\./i }).count()) === 0 && (await page.locator('[data-testid=row-open][aria-expanded]').count()) === 0);
 		check(`1b@${width}: each card has exactly one primary button (a real button), and at 390 it is at least 44px tall`, await page.getByTestId('foryou-card').evaluateAll((els, w) => els.every((e) => { const b = e.querySelectorAll('[data-testid=foryou-action]'); return b.length === 1 && b[0].tagName === 'BUTTON' && (w > 768 || b[0].getBoundingClientRect().height >= 44); }), width));
 		check(`1c@${width}: no horizontal overflow`, await noOverflow());
-		await press(inputCards().first());
+		// the WHOLE card opens it: at 1440 click the empty padding of the card (not a button); at 390 press the Answer button
+		if (width === 1440) await inputCards().first().click({ position: { x: 6, y: 6 } }); else await press(inputCards().first());
 		await page.waitForTimeout(300);
 		check(`1d@${width}: clicking a row does not expand anything on Home or show a text box there`, !page.url().includes('#/home') || (await page.locator('textarea').count()) === 0);
 		await page.waitForURL(/#\/chat\//, { timeout: 20000 });
