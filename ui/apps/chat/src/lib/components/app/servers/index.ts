@@ -74,7 +74,7 @@ export { default as ServerErrorSplash } from './ServerErrorSplash.svelte';
  *
  * @example
  * ```svelte
- * <ServerLoadingSplash message="Connecting to server..." />
+ * <ServerLoadingSplash />
  * ```
  */
 export { default as ServerLoadingSplash } from './ServerLoadingSplash.svelte';

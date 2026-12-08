@@ -5,25 +5,35 @@
 	 * compact row that links here.
 	 */
 	import SystemsPanel from './SystemsPanel.svelte';
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import { loadHome } from '#lib/services/home.service.ts';
+	import Loadable from '#lib/components/app/misc/Loadable.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
+	import type { HomeSnapshot } from '#lib/services/home.service.ts';
+	import { loadHomeCached } from '#lib/services/home-cache.ts';
 	import { type SystemsState,systemsStatus } from '#lib/services/systems.service.ts';
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 
 	let systems = $state<SystemsState | null>(null);
-	let approvals = $state<Awaited<ReturnType<typeof loadHome>>['approvals'] | undefined>();
+	let approvals = $state<HomeSnapshot['approvals'] | undefined>();
 	let loaded = $state(false);
+	/** reading Home threw (it normally answers with parts missing instead) */
+	let failed = $state(false);
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let stopWatching: (() => void) | undefined;
 
 	async function refresh() {
-		const [status, snap] = await Promise.all([systemsStatus().catch(() => null), loadHome()]);
+		try {
+			const [status, snap] = await Promise.all([systemsStatus().catch(() => null), loadHomeCached()]);
 
-		systems = status;
-		approvals = snap.approvals;
-		loaded = true;
+			// this page is where "the store is down" is SHOWN, so a store that does not answer is content here, not an error
+			systems = status;
+			approvals = snap.approvals;
+			failed = false;
+			loaded = true;
+		} catch {
+			failed = true;
+		}
 	}
 
 	onMount(() => {
@@ -44,11 +54,10 @@
 		<button class="min-h-11 rounded-md px-1 text-body-sm text-muted-foreground hover:text-foreground lg:min-h-9" onclick={() => sidePanel.show('logs')} type="button">Logs</button>
 	</div>
 
-	{#if !loaded}
-		<div class="flex flex-col gap-3" data-testid="systems-loading">
-			{#each [0, 1, 2, 3] as n (n)}<SkeletonBlock class="h-16 w-full rounded-xl" />{/each}
-		</div>
-	{:else}
+	<Loadable onretry={refresh} state={{ count: loaded ? 1 : 0, failed, loaded }} testid="systems" what="the systems">
+		{#snippet skeleton()}<SkeletonRows count={1} gapClass="gap-3" rowClass="h-[11.125rem] rounded-xl" />
+			<SkeletonRows class="mt-2" count={4} gapClass="gap-0" rowClass="h-[6.3rem] rounded-none max-md:h-[9.8rem]" />{/snippet}
+
 		<SystemsPanel {approvals} onrefresh={refresh} {systems} />
-	{/if}
+	</Loadable>
 </div>

@@ -13,8 +13,11 @@
 	import HomeRow from './HomeRow.svelte';
 	import HomeSystemsRow from './HomeSystemsRow.svelte';
 	import HomeTopics from './HomeTopics.svelte';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
+	import { type HomeSnapshot } from '#lib/services/home.service.ts';
+	import { lastHome, loadHomeCached } from '#lib/services/home-cache.ts';
 	import { markTopicSeen, runCatchup } from '#lib/services/catchup.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { approveJob, openRunChat } from '#lib/services/schedule.service.ts';
@@ -31,6 +34,7 @@
 	import { accessMark } from '#lib/utils/connectors.ts';
 	import { catchupNotice, catchupPill, type ForYouItem, forYouItems, topicTarget, topicViews, type TopicView } from '#lib/utils/home-brief.ts';
 	import { chatsSummary, filesSummary, jobsSummary, listSummary } from '#lib/utils/home-summary.ts';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
@@ -38,7 +42,9 @@
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
 	import { onDestroy, onMount } from 'svelte';
 
-	let snap = $state<HomeSnapshot | null>(null);
+	let snap = $state<HomeSnapshot | null>(lastHome());
+	/** the store has answered at least once: what is held stays on screen if a later refresh fails */
+	let held = $state(lastHome() !== null);
 	let systems = $state<SystemsState | null>(null);
 	/** when the page last reloaded its data; only used for a store with no Catch me up */
 	let reloadedAt = $state<number | null>(null);
@@ -52,7 +58,15 @@
 	let gone = false;
 
 	async function refresh() {
-		[snap, systems] = await Promise.all([loadHome(), systemsStatus().catch(() => null)]);
+		const [next, state] = await Promise.all([loadHomeCached(), systemsStatus().catch(() => null)]);
+
+		systems = state;
+
+		// a refresh that cannot reach the store keeps what is on screen; only a first look with nothing held shows the error
+		if (next.store || !held) snap = next;
+
+		if (next.store) held = true;
+
 		reloadedAt = Date.now();
 	}
 
@@ -188,7 +202,9 @@
 		return seconds >= 0 ? `in ${text}` : `${text} ago`;
 	}
 
-	const loaded = $derived(snap !== null);
+	const gate = createLoadGate(() => ({ count: held ? 1 : 0, failed: snap !== null && !snap.store, loaded: snap !== null }));
+	/** false while the first answer has not come (skeletons); the empty messages below only ever show after it */
+	const loaded = $derived(gate.view !== 'loading');
 	const jobs = $derived(snap?.jobs ?? []);
 	const forYou = $derived(forYouItems(snap?.tasks ?? null, snap?.jobs ?? null));
 	const topics = $derived(topicViews(snap?.catchup ?? null, snap?.updates?.items ?? []).views);
@@ -201,19 +217,26 @@
 </script>
 
 <HomeBand>
-	<HomeBrief {loaded} {notice} onapprove={approveCatchup} onopenrun={openCatchupRun} onrefresh={checkNow} {pill} todos={forYou.length} topics={topics.length} />
+	<HomeBrief failed={gate.view === 'error'} {loaded} {notice} onapprove={approveCatchup} onopenrun={openCatchupRun} onrefresh={checkNow} {pill} todos={forYou.length} topics={topics.length} />
 
 	{#if note}<p class="-mt-6 text-caption text-muted-foreground" data-testid="home-note">{note}</p>{/if}
 
-	<HomeForYou items={forYou} {loaded} ondone={markDone} onopen={open} />
+	{#if gate.view === 'error'}
+		<LoadError back={false} onretry={() => gate.retry(refresh)} testid="home" what="Home" />
+	{:else}
+		<HomeForYou items={forYou} {loaded} ondone={markDone} onopen={open} />
+	{/if}
 </HomeBand>
 
+{#if gate.view !== 'error'}
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pb-16 pt-8 md:px-8">
 	<HomeTopics {loaded} onall={() => goto(resolve(ROUTES.UPDATES))} onopen={openTopic} {topics} />
 
 	<div class="flex flex-col gap-3" data-testid="home-more">
 		<HomeFold bind:open={opened.list} count={onList.length || undefined} id="list" summary={listSummary(onList)} title="On my list">
-			{#if onList.length === 0}
+			{#if !loaded}
+				<SkeletonRows class="py-2" count={2} rowClass="h-14 rounded-xl" />
+			{:else if onList.length === 0}
 				<p class="py-2 text-body-sm text-muted-foreground">Nothing on my list. When a chat has work in it, I put it here.</p>
 			{/if}
 
@@ -223,7 +246,9 @@
 		</HomeFold>
 
 		<HomeFold bind:open={opened.scheduled} count={jobs.length || undefined} id="scheduled" summary={jobsSummary(jobs, relative)} link={{ label: 'See all', onclick: () => showJobs() }} title="Scheduled tasks">
-			{#if snap && snap.jobs === null}
+			{#if !loaded}
+				<SkeletonRows class="py-2" count={2} rowClass="h-14 rounded-xl" />
+			{:else if snap && snap.jobs === null}
 				<p class="py-2 text-body-sm text-muted-foreground">The chat store is not running, so scheduled tasks cannot be shown.</p>
 			{:else if jobs.length === 0}
 				<p class="py-2 text-body-sm text-muted-foreground">None yet. Ask in a chat, e.g. "every morning at 8, tell me if it will rain".</p>
@@ -236,7 +261,9 @@
 
 		<HomeFold bind:open={opened.files} count={files.length || undefined} id="files" summary={filesSummary(files)} link={{ label: 'See all', onclick: () => sidePanel.show('files') }} title="Made for you">
 			<div data-testid="home-artifacts">
-				{#if files.length}
+				{#if !loaded}
+					<SkeletonRows class="py-2" count={1} rowClass="h-28 rounded-xl" />
+				{:else if files.length}
 					<ArtifactShelf artifacts={files} initial={query().get('artifact')} limit={6} />
 				{:else}
 					<p class="py-2 text-body-sm text-muted-foreground">Nothing yet. Files I make in the sandbox show up here.</p>
@@ -245,7 +272,11 @@
 		</HomeFold>
 
 		<HomeFold bind:open={opened.chats} id="chats" summary={chatsSummary(chats, relative)} title="Recent chats">
-			{#if chats.length === 0}<p class="py-2 text-body-sm text-muted-foreground">No chats yet.</p>{/if}
+			{#if !loaded}
+				<SkeletonRows class="py-2" count={3} rowClass="h-14 rounded-xl" />
+			{:else if chats.length === 0}
+				<p class="py-2 text-body-sm text-muted-foreground">No chats yet.</p>
+			{/if}
 
 			{#each chats as chat (chat.id)}
 				<HomeRow icon={ChatCircleIcon} onopen={() => goto(RouterService.chat(chat.id))} subtitle={relative(chat.lastModified / 1000)} title={chat.name || 'Untitled chat'} />
@@ -255,3 +286,4 @@
 		<HomeSystemsRow onopen={() => goto(resolve(ROUTES.SYSTEMS))} {systems} />
 	</div>
 </div>
+{/if}

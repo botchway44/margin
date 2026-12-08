@@ -3,13 +3,14 @@
 	/** Scheduled tasks: one card per job. Run now, pause and delete are on each card's menu; approving is on the card too. */
 	import { approve, deny, remove, runNow, togglePaused } from './ScheduledJobActions.ts';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { listJobs } from '#lib/services/schedule.service.ts';
-	import { loadState } from '#lib/utils/load-state.ts';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { jobDescription, jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
 	import { type JobRow, when } from '#lib/utils/schedule-tool.ts';
@@ -30,7 +31,9 @@
 	let denying = $state<JobRow | null>(null);
 	let timer: ReturnType<typeof setInterval> | undefined;
 
-	const view = $derived(loadState({ count: jobs?.length ?? 0, failed: loadError !== '', loaded: jobs !== null }));
+	/** loading -> loaded | empty | error: first load only, the skeleton held a moment, 15 s into the error */
+	const gate = createLoadGate(() => ({ count: jobs?.length ?? 0, failed: loadError !== '', loaded: jobs !== null }));
+	const view = $derived(gate.view);
 	const shown = $derived((jobs ?? []).filter((job) => job.name.toLowerCase().includes(search.trim().toLowerCase())));
 
 	async function load() {
@@ -96,19 +99,9 @@
 	{/if}
 
 	{#if view === 'error'}
-		<p class="text-body-sm text-muted-foreground" data-testid="scheduled-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={load} type="button">Retry</button></p>
+		<LoadError onretry={() => gate.retry(load)} testid="scheduled" what="the scheduled tasks" />
 	{:else if view === 'loading'}
-		<div class="flex w-full flex-col gap-3" data-testid="scheduled-loading">
-			{#each [0, 1, 2] as n (n)}
-				<div class="flex w-full flex-col gap-2 rounded-2xl border border-border bg-card p-4">
-					<SkeletonBlock class="h-6 w-1/2" />
-
-					<SkeletonBlock class="h-10 w-full" />
-
-					<SkeletonBlock class="h-4 w-2/3" />
-				</div>
-			{/each}
-		</div>
+		<div aria-busy="true" data-testid="scheduled-loading"><SkeletonRows count={3} gapClass="gap-0" rowClass="h-[7.06rem] rounded-none border-b border-border max-md:h-[8.81rem]" /></div>
 	{:else if view === 'empty'}
 		<p class="text-body-sm text-muted-foreground" data-testid="scheduled-empty">No scheduled tasks yet. Ask the model in a chat to set one up.</p>
 	{:else if shown.length === 0}

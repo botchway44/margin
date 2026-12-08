@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Loadable from '#lib/components/app/misc/Loadable.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import {
@@ -39,6 +41,8 @@
 	];
 
 	async function load() {
+		loadError = '';
+
 		try {
 			status = await getSandboxStatus();
 			loadError = '';
@@ -95,11 +99,10 @@
 		</p>
 	</div>
 
-	{#if loadError}
-		<p class="text-body-sm text-destructive">{loadError}</p>
-	{:else if !status}
-		<p class="text-body-sm text-muted-foreground">Loading...</p>
-	{:else}
+	<Loadable back={false} onretry={load} state={{ count: status ? 1 : 0, failed: loadError !== '', loaded: status !== null }} testid="sandbox" what="the sandbox">
+		{#snippet skeleton()}<SkeletonRows count={1} rowClass="h-24 rounded-lg" />{/snippet}
+
+{#if status}
 		<div class="rounded-lg border p-3 text-body-sm">
 			{#if !status.dockerUp}
 				<p class="text-amber-600 dark:text-amber-400">
@@ -176,5 +179,6 @@
 		{#if message}
 			<p class="text-body-sm {messageIsError ? 'text-destructive' : 'text-muted-foreground'}">{message}</p>
 		{/if}
-	{/if}
+{/if}
+	</Loadable>
 </div>

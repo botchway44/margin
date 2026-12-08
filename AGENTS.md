@@ -40,6 +40,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - **Never cram.** One decision per screen. A choice shows a label plus at most one short line; detail comes after the choice. If you must scroll to see all options before choosing, split it.
 - Wide dialogs, like Settings.
 - **Skeleton loaders** for anything that loads. No "Loading…" text.
+  - **One way, never hand-rolled (2026-12-08: "i dont see where it is").** A screen that waits on the store or the model wraps its content in `Loadable` (or calls `createLoadGate`): skeleton on the FIRST load only (held 150 ms, or a fast local store shows it for one frame and the owner sees none), content shown at once when it is already held, "empty" only after the first answer, and after 15 s the shared `LoadError` (Retry and a way back). Skeleton shapes come from `SkeletonRows`, `SkeletonText`, `SkeletonCard`, `SkeletonBlock`, sized like the real rows (layout shift under 2px). `tests/unit/skeleton-guard.test.ts` fails on "Loading..." words and hand-rolled lists; `desktop/test/skeletons.mjs` is the e2e. See `docs/SKELETON-AUDIT.md`.
 - **No `localStorage`.** Settings live in the store (`prefs`).
 - A failed action shows a visible reason and a way forward. Never a silent bounce or a bare error code.
 - Plain words in the UI. No jargon ("bad request: 'id'" is never acceptable to show a person).

@@ -5,10 +5,13 @@
 	import LiveBrowser from './LiveBrowser.svelte';
 	import LogsView from './LogsView.svelte';
 	import PanelResizeHandle from './PanelResizeHandle.svelte';
+	import Loadable from '#lib/components/app/misc/Loadable.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
-	import { type ArtifactRow, type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
+	import { type ArtifactRow, type HomeSnapshot } from '#lib/services/home.service.ts';
+	import { lastHome, loadHomeCached } from '#lib/services/home-cache.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
 	import { SIDE_PANEL_MIN, sidePanel, type SidePanelTab } from '#lib/stores/side-panel.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -26,7 +29,8 @@
 	import TableIcon from 'phosphor-svelte/lib/TableIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 
-	let snap = $state<HomeSnapshot | null>(null);
+	/** the last look at Home (kept across panels), so Files and Tasks show at once and refresh quietly */
+	let snap = $state<HomeSnapshot | null>(lastHome());
 	let handle = $state<PanelResizeHandle | null>(null);
 	const dragging = $derived(handle?.isDragging() ?? false);
 	/** the live page needs the desktop app; the hidden browser (the one scheduled jobs use) is shown as pictures */
@@ -43,11 +47,18 @@
 	const tabs = $derived(sidePanel.runRef ? [RUNS_TAB, ...TABS] : TABS);
 	const icons = { code: FileCodeIcon, data: TableIcon, document: FileTextIcon, image: ImageIcon, other: FileIcon, web: GlobeIcon };
 
+	/** a look that cannot reach the store keeps what is shown; with nothing held it is the error */
+	async function load(): Promise<void> {
+		const next = await loadHomeCached();
+
+		if (next.store || !snap) snap = next;
+	}
+
 	$effect(() => {
 		if (!sidePanel.isOpen) return;
 
-		void loadHome().then((s) => (snap = s));
-		const timer = setInterval(() => void loadHome().then((s) => (snap = s)), 15_000);
+		void load();
+		const timer = setInterval(() => void load(), 15_000);
 
 		return () => clearInterval(timer);
 	});
@@ -91,7 +102,10 @@
 						<FileViewer file={opened} onback={() => (sidePanel.file = null)} />
 					{:else}
 						<div class="h-full overflow-auto p-2" data-testid="side-files">
-							{#if snap && files.length === 0}<p class="p-2 text-body-sm text-muted-foreground">No files yet. What I make in the sandbox shows up here.</p>{/if}
+						<Loadable back={false} onretry={load} state={{ count: files.length, failed: snap !== null && snap.artifacts === null, loaded: snap !== null }} testid="side-files" what="the files">
+							{#snippet skeleton()}<SkeletonRows count={5} rowClass="h-[3.25rem] rounded-lg" />{/snippet}
+
+							{#if files.length === 0}<p class="p-2 text-body-sm text-muted-foreground">No files yet. What I make in the sandbox shows up here.</p>{/if}
 
 							{#each files as f (f.path)}
 								{@const Icon = icons[f.kind]}
@@ -105,6 +119,7 @@
 									</span>
 								</button>
 							{/each}
+						</Loadable>
 						</div>
 					{/if}
 				{:else if sidePanel.tab === 'browser'}
@@ -118,8 +133,11 @@
 				{:else if sidePanel.tab === 'logs'}
 					<LogsView />
 				{:else}
-					<div class="h-full overflow-auto p-2">
-						{#if snap && tasks.length === 0}<p class="p-2 text-body-sm text-muted-foreground">Nothing on the list. When a chat has work in it, I put it here.</p>{/if}
+					<div class="h-full overflow-auto p-2" data-testid="side-tasks">
+					<Loadable back={false} onretry={load} state={{ count: tasks.length, failed: snap !== null && snap.tasks === null, loaded: snap !== null }} testid="side-tasks" what="the tasks">
+						{#snippet skeleton()}<SkeletonRows count={5} rowClass="h-[3.25rem] rounded-lg" />{/snippet}
+
+						{#if tasks.length === 0}<p class="p-2 text-body-sm text-muted-foreground">Nothing on the list. When a chat has work in it, I put it here.</p>{/if}
 
 						{#each tasks as t (t.id)}
 							{@const needs = t.status === 'review' || t.status === 'input'}
@@ -135,6 +153,7 @@
 								</span>
 							</button>
 						{/each}
+					</Loadable>
 					</div>
 				{/if}
 			</div>

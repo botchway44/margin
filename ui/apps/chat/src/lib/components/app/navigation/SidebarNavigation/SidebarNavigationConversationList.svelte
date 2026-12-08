@@ -6,7 +6,7 @@
 	import SidebarNavigationSelectionBar from './SidebarNavigationSelectionBar.svelte';
 	import SidebarNavigationShowMore from './SidebarNavigationShowMore.svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import { FolderPlus, MoreHorizontal, Pin } from '@lucide/svelte';
 	import { ContextMenuActions, DropdownMenuActions } from '#lib/components/app/index.ts';
@@ -414,10 +414,14 @@
 					{/each}
 
 					{#if !conversationsStore.list.loaded}
-						<li class="flex flex-col gap-1 p-0" data-testid="sidebar-loading">
-							{#each [0, 1, 2, 3, 4] as n (n)}
-								<SkeletonBlock class="h-9 w-full rounded-lg" />
-							{/each}
+						<li aria-busy="true" class="p-0" data-testid="sidebar-loading">
+							<SkeletonRows count={5} gapClass="gap-1" rowClass="h-9 rounded-lg" />
+						</li>
+					{:else if conversations.length === 0 && conversationsStore.list.error}
+						<li class="px-2 py-4 text-center" data-testid="sidebar-error">
+							<p class="mb-2 text-body-sm text-muted-foreground">Can't reach the chat store.</p>
+
+							<button class="min-h-11 text-body-sm underline underline-offset-2" data-testid="sidebar-retry" onclick={() => void conversationsStore.loadConversations()} type="button">Retry</button>
 						</li>
 					{:else if conversations.length === 0 && !conversationsStore.list.hasMore}
 						<li class="px-2 py-4 text-center">

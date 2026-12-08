@@ -1,5 +1,6 @@
 <script lang="ts">
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
@@ -59,7 +60,9 @@
 			{/if}
 		</div>
 
-		{#if loaded && rows.length === 0}
+		{#if !loaded}
+			<SkeletonRows count={2} gapClass="gap-0" rowClass="h-[4.25rem] rounded-none" />
+		{:else if rows.length === 0}
 			<p class="text-body-sm text-muted-foreground" data-testid="browser-logins-empty">Nothing. Sign in to a site in the Browser tab and it appears here.</p>
 		{/if}
 

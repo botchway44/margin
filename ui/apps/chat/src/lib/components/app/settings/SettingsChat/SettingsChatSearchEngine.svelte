@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { describeError } from '#lib/services/store-error.ts';
 	/** Settings > Tools: which engine the model's web search uses. Two inputs and a button; the Brave key is write-only. */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
@@ -75,7 +76,11 @@
 		<h3 class="text-body-sm font-medium">Search engine</h3>
 	</div>
 
-	<p class="text-body-sm text-muted-foreground" data-testid="search-engine-line">{config ? engineLine(config.engine) : 'Checking...'}</p>
+	{#if config}
+		<p class="text-body-sm text-muted-foreground" data-testid="search-engine-line">{engineLine(config.engine)}</p>
+	{:else}
+		<div class="flex h-5 items-center" data-testid="search-engine-loading"><SkeletonBlock class="h-4 w-64 max-w-full" /></div>
+	{/if}
 
 	{#if desktop}
 		<Button data-testid="search-start-local" disabled={busy || config?.localRunning === true} onclick={() => void startLocal()} size="sm" variant="secondary">

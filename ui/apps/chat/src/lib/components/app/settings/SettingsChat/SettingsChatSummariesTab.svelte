@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Loadable from '#lib/components/app/misc/Loadable.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
@@ -46,13 +48,17 @@
 		allowExternal = next.allowExternal;
 	}
 
-	onMount(async () => {
+	async function read(): Promise<void> {
+		loadError = '';
+
 		try {
 			load(await getSummarizer());
 		} catch (error) {
 			loadError = describeError(error);
 		}
-	});
+	}
+
+	onMount(read);
 
 	function pick(id: string) {
 		provider = id;
@@ -104,13 +110,10 @@
 		</p>
 	</div>
 
-	{#if loadError}
-		<p class="text-body-sm text-destructive">
-			{loadError}
-		</p>
-	{:else if !info}
-		<p class="text-body-sm text-muted-foreground">Loading...</p>
-	{:else}
+	<Loadable back={false} onretry={read} state={{ count: info ? 1 : 0, failed: loadError !== '', loaded: info !== null }} testid="summaries" what="the summary settings">
+		{#snippet skeleton()}<SkeletonRows count={3} rowClass="h-[4.5rem] rounded-lg" />{/snippet}
+
+{#if info}
 		<div class="space-y-2" role="radiogroup" aria-label="Summary writer">
 			{#each info.providers as p (p.id)}
 				<label
@@ -201,5 +204,6 @@
 				{message}
 			</p>
 		{/if}
-	{/if}
+{/if}
+	</Loadable>
 </div>

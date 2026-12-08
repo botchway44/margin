@@ -4,7 +4,7 @@
 	 * what the run produced and which connectors it used.
 	 */
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
@@ -78,9 +78,7 @@
 	{/if}
 
 	{#if !loaded}
-		<div class="flex flex-col" data-testid="runs-tab-loading">
-			{#each [0, 1, 2] as n (n)}<div class="flex min-h-11 items-center px-3"><SkeletonBlock class="h-4 w-full" /></div>{/each}
-		</div>
+		<div aria-busy="true" data-testid="runs-tab-loading"><SkeletonRows count={3} gapClass="gap-0" rowClass="my-3 h-5 rounded-md" /></div>
 	{/if}
 
 	<ul class="flex flex-col">

@@ -3,6 +3,7 @@
 	/** The Updates page: what scheduled tasks found or finished, newest first. A click opens the chat of the run that made it. */
 	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
@@ -11,7 +12,7 @@
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { when } from '#lib/utils/schedule-tool.ts';
 	import { useKeepScroll } from '#lib/utils/keep-scroll.ts';
-	import { loadState } from '#lib/utils/load-state.ts';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { isFailure, sortUpdates } from '#lib/utils/updates-list.ts';
 	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS, ROW_AFFORDANCE_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
@@ -33,7 +34,9 @@
 
 	const FAILURE_HINT: Partial<Record<UpdateItem['kind'], string>> = { missed: 'The task was due while Margin was closed.', problem: 'The run stopped with an error. Open it to see why.', skipped: 'The task was due but did not start.' };
 
-	const view = $derived(loadState({ count: items.length, failed: updatesStore.failed, loaded: updatesStore.loaded }));
+
+	const gate = createLoadGate(() => ({ count: items.length, failed: updatesStore.failed, loaded: updatesStore.loaded }));
+	const view = $derived(gate.view);
 
 	onMount(() => updatesStore.refresh());
 
@@ -88,25 +91,27 @@
 	{#if note}<p class="text-body-sm text-muted-foreground" data-testid="updates-note">{note}</p>{/if}
 
 	{#if view === 'loading'}
-		<ul class="flex flex-col" data-testid="updates-loading">
-			{#each [0, 1, 2, 3] as n (n)}
-				<li class="flex items-start gap-3 border-b border-border py-3">
-					<SkeletonBlock class="mt-2 size-2 shrink-0 rounded-full" />
+		<div aria-busy="true" data-testid="updates-loading">
+			<ul class="flex flex-col">
+				{#each Array.from({ length: 4 }, (_, n) => n) as n (n)}
+					<li class="flex items-start gap-3 border-b border-border py-3">
+						<SkeletonBlock class="mt-2 size-2 shrink-0 rounded-full" />
 
-					<div class="flex min-w-0 flex-1 flex-col gap-2">
-						<SkeletonBlock class="h-5 w-2/3" />
+						<div class="flex min-w-0 flex-1 flex-col gap-2">
+							<SkeletonBlock class="h-5 w-2/3" />
 
-						<SkeletonBlock class="h-4 w-1/3" />
+							<SkeletonBlock class="h-4 w-1/3" />
 
-						<SkeletonBlock class="h-10 w-full" />
-					</div>
+							<SkeletonBlock class="h-10 w-full" />
+						</div>
 
-					<SkeletonBlock class="size-11 shrink-0" />
-				</li>
-			{/each}
-		</ul>
+						<SkeletonBlock class="size-11 shrink-0" />
+					</li>
+				{/each}
+			</ul>
+		</div>
 	{:else if view === 'error'}
-		<p class="text-body-sm text-muted-foreground" data-testid="updates-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={() => updatesStore.refresh(true)} type="button">Retry</button></p>
+		<LoadError onretry={() => gate.retry(() => updatesStore.refresh(true))} testid="updates" what="the updates" />
 	{:else if view === 'empty'}
 		<p class="text-body-sm text-muted-foreground" data-testid="updates-empty">Nothing new. Updates from your scheduled tasks show up here.</p>
 	{:else}

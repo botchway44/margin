@@ -655,36 +655,31 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	/**
 	 * Loads a specific conversation and its messages
 	 * @param convId - The conversation ID to load
-	 * @returns True if conversation was loaded successfully
+	 * @returns True if it was loaded, false if the store answered and the chat is not there. A store that cannot answer THROWS,
+	 * so the caller shows an error with Retry instead of saying the chat is gone.
 	 */
 	async loadConversation(convId: string): Promise<boolean> {
-		try {
-			const conversation = await DatabaseService.getConversation(convId);
+		const conversation = await DatabaseService.getConversation(convId);
 
-			if (!conversation) {
-				return false;
-			}
-
-			// Drop any cwd the user drafted on the empty new-chat screen -
-			// it doesn't belong to this conversation.
-			this.preferences.pendingCwd = null;
-
-			const allMessages = await DatabaseService.getConversationMessages(convId);
-
-			// set conversation and messages in one sync block so effects never see
-			// the new conversation with the previous conversation's messages
-			this.lastLoadedMessages = { convId, messages: allMessages };
-			this.activeConversation = conversation;
-			this.activeMessages = conversation.currNode
-				? (filterByLeafNodeId(allMessages, conversation.currNode, false) as DatabaseMessage[])
-				: allMessages;
-
-			return true;
-		} catch (error) {
-			console.error('Failed to load conversation:', error);
-
+		if (!conversation) {
 			return false;
 		}
+
+		// Drop any cwd the user drafted on the empty new-chat screen -
+		// it doesn't belong to this conversation.
+		this.preferences.pendingCwd = null;
+
+		const allMessages = await DatabaseService.getConversationMessages(convId);
+
+		// set conversation and messages in one sync block so effects never see
+		// the new conversation with the previous conversation's messages
+		this.lastLoadedMessages = { convId, messages: allMessages };
+		this.activeConversation = conversation;
+		this.activeMessages = conversation.currNode
+			? (filterByLeafNodeId(allMessages, conversation.currNode, false) as DatabaseMessage[])
+			: allMessages;
+
+		return true;
 	}
 
 	/**
