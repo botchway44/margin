@@ -145,7 +145,7 @@ try {
 	check(`14: launched by a margin:// link, the app opens straight on the item (${await hash()})`, (await hash()) === `#/tasks/${openTask.id}` && (await page.locator('body').innerText()).includes('Draft a polite decline'));
 	await kill(app);
 
-	// ---- the closed-app notifier, from the app MADE by make-app.sh (its shim, its plist), never shown and never handed to the OS ----
+	// ---- the closed-app notifier, from the app MADE by make-app.sh (its entry shim, its plist), never shown and never handed to the OS ----
 	execFileSync('bash', [path.join(dir, 'scripts/make-app.sh')], { stdio: 'ignore' });
 	const bin = path.join(dir, 'build/Margin.app/Contents/MacOS/Margin');
 	const plist = execFileSync('plutil', ['-p', path.join(dir, 'build/Margin.app/Contents/Info.plist')]).toString();

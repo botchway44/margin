@@ -4,14 +4,6 @@
 // It does not run a model itself. It uses what ../run.sh starts (llama-server on :8123 and the
 // chat store on :8124). If they are not running it starts run.sh, and stops it again on quit.
 // If they were already running (you started run.sh in Terminal) it only attaches and leaves them.
-// tests only: keep every window off screen and non-activating (desktop/test-mode.js; the shared launcher sets this)
-if (process.env.MARGIN_TEST_OFFSCREEN) require('./test-mode').install();
-// notify-only mode (the chat store runs it when the app is closed, so a notification still belongs to Margin): no window, no lock
-if (process.argv.includes('--notify-only')) {
-	require('./notify-helper').run(require('electron'));
-
-	return;
-}
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 
 app.setName('Margin'); // the app's name in the menu bar, the About box and notifications

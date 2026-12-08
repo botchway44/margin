@@ -38,10 +38,16 @@ async function openFromNotification({ parent, link }) {
 	return true;
 }
 
+/**
+ * @param {{ Notification: any, app: any, parent?: () => any, onLog?: (line: string) => void }} deps
+ */
 function createNotifier({ Notification, app, parent, onLog = () => {} }) {
 	const shown = [];
 
-	/** `link`: where a click goes. `bounce`: also bounce the Dock. Returns what was shown (for tests and the log). */
+	/**
+	 * `link`: where a click goes. `bounce`: also bounce the Dock. Returns what was shown (for tests and the log).
+	 * @param {{ title: string, body?: string, link?: string, silent?: boolean, bounce?: boolean }} options
+	 */
 	function notify({ title, body = '', link, silent = false, bounce = false }) {
 		const record = { title, body, link: link ?? null, shown: false, clicked: false };
 
