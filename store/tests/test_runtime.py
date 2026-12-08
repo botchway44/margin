@@ -56,17 +56,56 @@ def release(tmp_path: Path):
 
 
 @pytest.fixture(autouse=True)
-def long_test_paths(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest):
-    """pytest's temp folders are longer than a real data folder; the length rule has its own test."""
-    if "path_too_long" not in request.node.name:
-        monkeypatch.setattr(Lima, "SOCKET_LIMIT", 1000)
+def short_links_in_a_scratch_folder(monkeypatch: pytest.MonkeyPatch):
+    """The short links normally go in /tmp; tests put them in a scratch folder (also short) and remove it."""
+    import shutil
+    import tempfile
+
+    scratch = tempfile.mkdtemp(prefix="ml", dir="/tmp")
+    monkeypatch.setattr(Lima, "SHORT_BASE", scratch)
+    yield
+    shutil.rmtree(scratch, ignore_errors=True)
 
 
-def test_a_data_folder_path_too_long_for_the_engine_socket_is_refused_in_plain_words(tmp_path: Path, release: Manifest):
-    rt = runtime(tmp_path / ("x" * 90), release)
+def test_the_owners_real_long_home_folder_gets_a_short_engine_path(tmp_path: Path):
+    """/Users/emmanuelasamoahbotwe is a 20-letter user name: a socket under ~/.margin/runtime/managed/vm/... is over the 104-byte limit."""
+    real = Path("/Users/emmanuelasamoahbotwe/Library/Application Support/Margin/runtime")
+    lima = Lima(real, real.parent / "work")
+    assert len(str(lima.real_vm / "margin" / "sock" / "docker.sock")) > 104  # the problem is real for this person
+    assert len(str(lima.socket)) < 100  # and the path the engine and the Docker client use is not
+    assert str(lima.socket).startswith(f"{Lima.SHORT_BASE}/margin-")
+    assert Lima(real, real.parent / "work").vm_home == lima.vm_home  # the same every time, so a started engine is found again
+    assert Lima(real.parent / "other", real.parent / "work").vm_home != lima.vm_home  # one link per data folder
+
+
+def test_a_short_real_path_is_used_as_it_is(tmp_path: Path):
+    lima = Lima(Path("/Users/a/.margin/runtime"), Path("/Users/a/work"))
+    assert lima.vm_home == lima.real_vm
+
+
+def test_a_long_data_folder_installs_through_a_short_link_and_remove_takes_the_link_away(tmp_path: Path, release: Manifest):
+    rt = runtime(tmp_path / ("deep-" * 12), release)
+    assert rt.lima.vm_home != rt.lima.real_vm
     rt.install(confirm=True)
     rt.wait()
-    assert "too long" in rt.status()["error"]
+    assert rt.status()["state"] == "ready", rt.status()
+    link = rt.lima.vm_home
+    assert link.is_symlink() and link.resolve() == rt.lima.real_vm.resolve() and len(str(rt.lima.socket)) < 100
+    assert rt.ensure_ready().env()["DOCKER_HOST"] == f"unix://{rt.lima.socket}"
+    rt.remove(confirm=True)
+    assert not link.exists() and not link.is_symlink()
+
+
+def test_if_the_short_link_cannot_be_made_the_message_names_something_the_person_can_do(tmp_path: Path, release: Manifest, monkeypatch: pytest.MonkeyPatch):
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise OSError("read-only")
+
+    monkeypatch.setattr("chatstore.runtime_lima.os.symlink", refuse)
+    rt = runtime(tmp_path / ("deep-" * 12), release)
+    rt.install(confirm=True)
+    rt.wait()
+    error = rt.status()["error"]
+    assert "Try again" in error and "data folder" not in error and "shorter path" not in error
 
 
 def runtime(tmp_path: Path, manifest: Manifest, known: list | None = None, supported: bool = True) -> Runtime:

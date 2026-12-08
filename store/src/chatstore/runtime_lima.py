@@ -15,7 +15,9 @@ Ubuntu but its version is not pinned by Margin. Measured numbers: docs/RUNTIME-S
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tarfile
@@ -86,7 +88,9 @@ def _unpack(archive: Path, into: Path) -> None:
 
 
 class Lima:
-    SOCKET_LIMIT = 100  # a Unix socket path may not be much longer than 104 characters on macOS
+    SOCKET_LIMIT = 100  # a Unix socket path may not be much longer than 104 bytes on macOS
+    LONGEST_INSIDE = len(f"/{INSTANCE}/sock/docker.sock")  # the longest file the engine makes under its home folder
+    SHORT_BASE = "/tmp"  # short on purpose
 
     def __init__(self, home: Path, work_dir: Path, manifest: Manifest = PINNED, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run) -> None:
         self.root = home / "managed"
@@ -94,12 +98,37 @@ class Lima:
         self.share_dir = home / "share"  # Margin's scripts, read-only inside the VM
         self.manifest = manifest
         self._run = run
-        self.vm_home = self.root / "vm"  # LIMA_HOME: every VM file is under here
+        self.real_vm = self.root / "vm"  # where every VM file really lives
+        self.vm_home = self._short_home()  # LIMA_HOME: the real folder, or a short link to it when the real path is too long for a socket
         self.downloads = self.root / "downloads"
         self.limactl = self.root / "lima" / "bin" / "limactl"
         self.docker = self.root / "docker-cli" / "docker" / "docker"
         self.socket = self.vm_home / INSTANCE / "sock" / "docker.sock"
         self.marker = self.root / "installed.json"
+
+    def _short_home(self) -> Path:
+        """The engine's sockets must fit in about 104 bytes, and a real home folder can be long
+        (/Users/<long name>/...). If the real path fits it is used; if not, a short link to it is (the files stay where
+        they are: only the NAME the engine and the Docker client use is short). One link per data folder."""
+        if len(str(self.real_vm)) + self.LONGEST_INSIDE <= self.SOCKET_LIMIT:
+            return self.real_vm
+        tag = hashlib.sha1(str(self.root).encode()).hexdigest()[:8]
+        return Path(f"{self.SHORT_BASE}/margin-{os.getuid()}-{tag}")
+
+    def _ensure_link(self) -> None:
+        if self.vm_home == self.real_vm:
+            return
+        self.real_vm.mkdir(parents=True, exist_ok=True)
+        try:
+            if self.vm_home.is_symlink() and self.vm_home.resolve() == self.real_vm.resolve():
+                return
+            if self.vm_home.is_symlink() or self.vm_home.exists():
+                raise OSError("something else is at the short path")
+            os.symlink(self.real_vm, self.vm_home)
+        except OSError as error:
+            raise LimaError("Margin could not set up a short path for the engine's connection. Quit Margin, open it again and press Try again. If it keeps happening, the logs folder (Home, then Logs) has the details.") from error
+        if len(str(self.socket)) > self.SOCKET_LIMIT:
+            raise LimaError("Margin could not make the engine's connection path short enough. Quit Margin, open it again and press Try again.")
 
     # -- what is there -----------------------------------------------------------------------------
     def installed(self) -> bool:
@@ -112,6 +141,8 @@ class Lima:
         import os
 
         env = dict(os.environ)
+        if self.real_vm.exists():
+            self._ensure_link()
         env["LIMA_HOME"] = str(self.vm_home)
         return env
 
@@ -156,9 +187,8 @@ class Lima:
     def write_config(self) -> None:
         self.work_dir.mkdir(parents=True, exist_ok=True)
         self.share_dir.mkdir(parents=True, exist_ok=True)
-        self.vm_home.mkdir(parents=True, exist_ok=True)
-        if len(str(self.socket)) > self.SOCKET_LIMIT:
-            raise LimaError("The data folder's path is too long for the engine's connection file. Move the data folder somewhere with a shorter path.")
+        self.real_vm.mkdir(parents=True, exist_ok=True)
+        self._ensure_link()
         image = self.manifest.image
         (self.root / "margin.yaml").write_text(
             "minimumLimaVersion: 2.0.0\n"
@@ -199,4 +229,6 @@ class Lima:
         if self.limactl.is_file():
             self._lima("stop", INSTANCE, timeout=120)
             self._lima("delete", "--force", INSTANCE, timeout=120)
+        if self.vm_home != self.real_vm and self.vm_home.is_symlink():
+            self.vm_home.unlink()
         shutil.rmtree(self.root, ignore_errors=True)

@@ -60,7 +60,7 @@ FAKE_LIMACTL = """#!/bin/bash
 mkdir -p "$LIMA_HOME"
 echo "$LIMA_HOME :: $@" >> "$LIMA_HOME/calls.log"
 case "$1" in
-  start) [ -n "$FAKE_LIMA_FAIL" ] && { echo "boom: cannot start" >&2; exit 1; }
+  start) { [ -n "$FAKE_LIMA_FAIL" ] || [ -f "$LIMA_HOME/../fail" ]; } && { echo "boom: cannot start" >&2; exit 1; }
          mkdir -p "$LIMA_HOME/margin/sock"; touch "$LIMA_HOME/margin/sock/docker.sock"; echo Running > "$LIMA_HOME/state" ;;
   stop) echo Stopped > "$LIMA_HOME/state" ;;
   list) cat "$LIMA_HOME/state" 2>/dev/null || true ;;
