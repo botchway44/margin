@@ -1,8 +1,8 @@
-// Pagination in the REAL Electron app, against a THROWAWAY chat store (:8171) holding 2,000 chats made through the store's API, and this
+// Pagination in the REAL Electron app, against a THROWAWAY chat store (:8271) holding 2,000 chats made through the store's API, and this
 // worktree's UI build, which must have been built with the throwaway store baked in:
-//   (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8171 npm run build)
+//   (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8271 npm run build)
 // The live store (:8124), llama-server (:8123) and ~/Library/Application Support/Margin* are never touched: a temp profile, a temp store
-// folder, a fake page server on :8172 that answers /health and serves dist. MARGIN_TEST_OFFSCREEN keeps every window off all screens.
+// folder, a fake page server on :8272 that answers /health and serves dist. MARGIN_TEST_OFFSCREEN keeps every window off all screens.
 // Checks: the sidebar's first paint holds at most 50 chats (plus the pinned one, found deep in the history) and asked the store for a page;
 // scrolling to the end loads the next page by itself, without moving the rows above; the keyboard "Load more" works; the search dialog
 // (1440) and the search page (390) page their results; the Updates page shows 20 of 45, skeleton rows while the next page comes, a keyboard
@@ -18,8 +18,8 @@ const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
 const dist = path.resolve(dir, '../ui/apps/chat/dist');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pagination-'));
-const STORE = 'http://127.0.0.1:8171';
-const UIPORT = 8172;
+const STORE = 'http://127.0.0.1:8271';
+const UIPORT = 8272;
 const UI = `http://127.0.0.1:${UIPORT}`;
 const CHATS = 2000;
 const results = [];
@@ -39,7 +39,7 @@ const ui = http.createServer((req, res) => {
 	res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
 });
 await new Promise((r) => ui.listen(UIPORT, '127.0.0.1', r));
-const store = spawn('uv', ['run', '-q', 'chatstore', '--port', '8171', '--db', path.join(tmp, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--no-sandbox', '--agent-url', 'http://127.0.0.1:8173', '--allow-origin', UI], { cwd: storeDir, stdio: 'ignore' });
+const store = spawn('uv', ['run', '-q', 'chatstore', '--port', '8271', '--db', path.join(tmp, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--no-sandbox', '--agent-url', 'http://127.0.0.1:8273', '--allow-origin', UI], { cwd: storeDir, stdio: 'ignore' });
 await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => false));
 
 // 2,000 chats, newest first by number; the OLDEST (number 2000) is pinned, so it only shows if pinned chats are read on their own
