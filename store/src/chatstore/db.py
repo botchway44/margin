@@ -12,6 +12,8 @@ import sqlite3
 import threading
 from collections.abc import Iterable
 
+from .pager import MAX_PAGE, clamp_limit, decode_cursor, encode_cursor
+
 TABLES = {"conversations", "messages", "groups"}
 # Fields the UI queries or sorts by, per table. Anything else is rejected.
 FIELDS = {
@@ -32,6 +34,9 @@ CREATE INDEX IF NOT EXISTS docs_message_time ON docs (tbl, json_extract(data, '$
 CREATE INDEX IF NOT EXISTS docs_conv_modified ON docs (tbl, json_extract(data, '$.lastModified'));
 CREATE INDEX IF NOT EXISTS docs_name ON docs (tbl, json_extract(data, '$.name'));
 """
+
+
+__all__ = ["MAX_PAGE", "Conflict", "Store", "TABLES", "FIELDS"]
 
 
 class Conflict(Exception):
@@ -68,6 +73,57 @@ class Store:
             sql += f" ORDER BY json_extract(data, '$.{order}') {'DESC' if descending else 'ASC'}"
         with self._lock:
             return [json.loads(r[0]) for r in self._db.execute(sql, (table,))]
+
+    def page(
+        self,
+        table: str,
+        order: str,
+        descending: bool = True,
+        limit: object = None,
+        cursor: str | None = None,
+        only: str | None = None,
+        archived: bool | None = None,
+        runs: bool | None = None,
+        name_contains: str | None = None,
+    ) -> dict:
+        """One page of a table, by keyset: rows after `cursor` in (order, id) order, at most `limit` (never over MAX_PAGE).
+
+        only: "pinned" or "grouped" keeps just those chats. archived=False drops filed-away chats; runs=False drops the
+        chats a scheduled run made. name_contains matches the chat name, case-insensitively, as plain text."""
+        self._check(table, order)
+        size = clamp_limit(limit)
+        key = f"COALESCE(json_extract(data, '$.{order}'), 0)"
+        sign = "<" if descending else ">"
+        where, params = ["tbl = ?"], [table]
+        if cursor:
+            value, last = (decode_cursor(cursor) + [""])[:2]
+            where.append(f"({key} {sign} ? OR ({key} = ? AND id {sign} ?))")
+            params += [value, value, str(last)]
+        if only == "pinned":
+            where.append("json_extract(data, '$.pinned') = 1")
+        elif only == "grouped":
+            where.append("json_extract(data, '$.groupId') IS NOT NULL")
+        elif only is not None:
+            raise ValueError("only is pinned or grouped")
+        if archived is False:
+            where.append("COALESCE(json_extract(data, '$.archived'), 0) = 0")
+        if runs is False:
+            where.append("(json_extract(data, '$.scheduledRun') IS NULL OR json_extract(data, '$.scheduledRun') = 0)")
+        if name_contains:
+            escaped = name_contains.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            where.append("LOWER(COALESCE(json_extract(data, '$.name'), '')) LIKE ? ESCAPE '\\'")
+            params.append(f"%{escaped.lower()}%")
+        direction = "DESC" if descending else "ASC"
+        sql = f"SELECT data, {key} FROM docs WHERE {' AND '.join(where)} ORDER BY {key} {direction}, id {direction} LIMIT ?"
+        with self._lock:
+            rows = self._db.execute(sql, (*params, size + 1)).fetchall()
+        items = [json.loads(r[0]) for r in rows[:size]]
+        more = len(rows) > size
+        return {
+            "items": items,
+            "nextCursor": encode_cursor([rows[size - 1][1], items[-1]["id"]]) if more else None,
+            "hasMore": more,
+        }
 
     def get_many(self, table: str, ids: Iterable[str]) -> list[dict | None]:
         self._check(table)
