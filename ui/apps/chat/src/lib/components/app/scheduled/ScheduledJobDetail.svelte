@@ -189,7 +189,7 @@
 
 				<Button data-testid="edit-job" disabled={busy} onclick={() => (editing = true)} variant="outline">Edit</Button>
 
-				<Button class="text-destructive" data-testid="delete-job" disabled={busy} onclick={() => (deleting = true)} variant="outline">Delete</Button>
+				{#if !job.system}<Button class="text-destructive" data-testid="delete-job" disabled={busy} onclick={() => (deleting = true)} variant="outline">Delete</Button>{/if}
 			</div>
 		</div>
 

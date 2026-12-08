@@ -23,7 +23,8 @@ died. It is **off until you turn it on** (Systems page, "Background watcher").
 ## Turn it on and off
 
 Systems page, "Background watcher": **Turn on** (it asks first) or **Turn off**. Turning it off removes the login item.
-If the watcher itself started the store, the store stops with it; press Start on "Chat store" to bring it back.
+If the watcher itself started the store, the store stops with it; press Start on "Chat store" to bring it back. The card says so after Turn off, and only in that case (`store/tests/test_watcher.py` checks both).
+The pill has a dot before its words: a ring means Off, a solid dark dot means On, a pulsing dot means starting, a red dot means down. Colour is never the only sign.
 
 ## Where things are
 

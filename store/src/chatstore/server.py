@@ -9,6 +9,7 @@
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
+    GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
@@ -65,6 +66,7 @@ from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
+from . import catchup_routes
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
 from .runchat import NotFound, open_run
@@ -274,6 +276,8 @@ def make_server(
                     return self._send(200, scheduler.updates.list(query.get("unread") == ["1"], size, query.get("client") == ["desktop"], query.get("cursor", [None])[0]))
                 except ValueError as error:
                     return self._send(400, {"error": str(error)})
+            if parts[:2] == ["api", "catchup"]:
+                return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:
                 if scheduler is None or scheduler.tasks is None:
                     return self._send(404, {"error": "tasks are not enabled"})
@@ -365,6 +369,8 @@ def make_server(
                 return self._bridge_post(parts[2])
             if len(parts) == 4 and parts[:3] == ["api", "schedule", "approver"] and parts[3] in ("challenge", "replace"):
                 return self._approver_replace(parts[3])
+            if parts[:2] == ["api", "catchup"]:
+                return self._catchup_post(parts)
             if len(parts) == 3 and parts[:2] == ["api", "schedule"]:
                 return self._schedule_post(parts[2])
             if parts == ["api", "tools", "suggest"]:
@@ -767,6 +773,12 @@ def make_server(
                 return self._send(200, {"public": scheduler.approver.replace(body.get("public"), body.get("nonce"), body.get("proof"))})
             except (ApprovalError, json.JSONDecodeError) as error:
                 self._send(400, {"error": str(error)})
+
+        def _catchup_post(self, parts: list[str]) -> None:
+            body = self._json_body()
+            if body is None:
+                return
+            self._send(*catchup_routes.post(scheduler, parts, body))
 
         def _schedule_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -1224,8 +1236,12 @@ def main() -> None:
 
         own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
         catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)])
-        scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog), Updates(home / "updates.json", fallback=mac_notification),
-                              tasks=TaskBook(home / "tasks.json"), catalog=catalog)
+        from .catchup import CATCHUP_KIND, CatchupTools
+
+        catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
+        scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, system_tools={CATCHUP_KIND: catchup_tools}),
+                              Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
+        catchup_tools.bind(scheduler)
         scheduler.start()
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url)

@@ -1,14 +1,14 @@
 <script lang="ts">
-	/** "Catch up": the updates that came in, grouped into one card for each topic (a scheduled task). Equal-height cards in a calm grid. */
+	/** "Catch up": one card for each topic Catch me up wrote (before its first run: the updates, grouped). Equal-height cards in a calm grid. */
 	import HomeSection from './HomeSection.svelte';
 	import TopicCard from './TopicCard.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import type { Topic } from '#lib/utils/home-brief.ts';
+	import type { TopicView } from '#lib/utils/home-brief.ts';
 
 	interface Props {
-		topics: Topic[];
+		topics: TopicView[];
 		loaded: boolean;
-		onopen: (topic: Topic) => void;
+		onopen: (topic: TopicView) => void;
 		onall: () => void;
 	}
 
@@ -24,7 +24,7 @@
 		<p class="rounded-2xl bg-muted/40 p-6 text-body-sm text-muted-foreground" data-testid="topics-empty">You are up to date. What your scheduled tasks find shows up here.</p>
 	{:else}
 		<div class="grid auto-rows-fr grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-			{#each topics.slice(0, 6) as topic (topic.job)}
+			{#each topics.slice(0, 6) as topic (topic.key)}
 				<TopicCard onopen={() => onopen(topic)} {topic} />
 			{/each}
 		</div>

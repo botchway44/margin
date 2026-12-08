@@ -14,17 +14,21 @@
 	import HomeTopics from './HomeTopics.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
+	import { markTopicSeen, runCatchup } from '#lib/services/catchup.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
+	import { approveJob, openRunChat } from '#lib/services/schedule.service.ts';
 	import { type SystemsState,systemsStatus } from '#lib/services/systems.service.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
 	import { setTask } from '#lib/services/tasks.service.ts';
 	import { openUpdateTarget } from '#lib/services/update-nav.ts';
+	import type { UpdateItem } from '#lib/services/updates.service.ts';
 	import { markUpdatesRead } from '#lib/services/updates.service.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { accessMark } from '#lib/utils/connectors.ts';
-	import { type ForYouItem, forYouItems, type Topic, topicsToCatchUp } from '#lib/utils/home-brief.ts';
+	import { catchupNotice, catchupPill, type ForYouItem, forYouItems, topicTarget, topicViews, type TopicView } from '#lib/utils/home-brief.ts';
+	import { chatsSummary, filesSummary, jobsSummary, listSummary } from '#lib/utils/home-summary.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
@@ -34,20 +38,27 @@
 
 	let snap = $state<HomeSnapshot | null>(null);
 	let systems = $state<SystemsState | null>(null);
-	let updatedAt = $state<number | null>(null);
-	let refreshing = $state(false);
+	/** when the page last reloaded its data; only used for a store with no Catch me up */
+	let reloadedAt = $state<number | null>(null);
+	let now = $state(Date.now());
+	/** true from the click on the refresh button until the store says the run has started */
+	let checking = $state(false);
 	let note = $state('');
 	let opened = $state({ chats: false, files: false, list: false, scheduled: false });
-	let timer: ReturnType<typeof setInterval> | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let clock: ReturnType<typeof setInterval> | undefined;
+	let gone = false;
 
 	async function refresh() {
-		refreshing = true;
-		try {
-			[snap, systems] = await Promise.all([loadHome(), systemsStatus().catch(() => null)]);
-			updatedAt = Date.now();
-		} finally {
-			refreshing = false;
-		}
+		[snap, systems] = await Promise.all([loadHome(), systemsStatus().catch(() => null)]);
+		reloadedAt = Date.now();
+	}
+
+	/** Re-reads Home every 10 s, and every 2 s while Catch me up is running so the result appears as soon as it is ready. */
+	async function poll() {
+		await refresh().catch(() => undefined);
+
+		if (!gone) timer = setTimeout(poll, snap?.catchup?.status === 'running' ? 2_000 : 10_000);
 	}
 
 	/** The hash router keeps the query inside the hash (#/home?artifact=...). */
@@ -66,28 +77,86 @@
 			const update = (snap?.updates?.items ?? []).find((i) => i.id === q.get('update'));
 
 			if (task) void openTask(task);
-			else if (update) void openTopic({ latest: update, unread: update.read ? 0 : 1 });
+			else if (update) void openUpdate(update);
 
 			if (q.get('artifact')) opened.files = true;
 		});
-		timer = setInterval(refresh, 10_000);
+		timer = setTimeout(poll, 10_000);
+		clock = setInterval(() => (now = Date.now()), 20_000);
 	});
 	onDestroy(() => {
-		clearInterval(timer);
+		gone = true;
+		clearTimeout(timer);
+		clearInterval(clock);
 	});
 
-	/** Opening a topic marks what it holds read, then goes to the chat of the run behind its newest update. */
-	async function openTopic(topic: Pick<Topic, 'latest'> & { unread: number }) {
-		note = '';
+	const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-		const ids = (snap?.updates?.items ?? []).filter((i) => i.job === topic.latest.job && !i.read).map((i) => i.id);
+	/** Opens an update: marks what its job reported read, then goes to the chat of the run behind it. */
+	async function openUpdate(update: UpdateItem) {
+		const ids = (snap?.updates?.items ?? []).filter((i) => i.job === update.job && !i.read).map((i) => i.id);
 
 		if (ids.length) void markUpdatesRead(ids).then(() => Promise.all([refresh(), updatesStore.refresh()]));
 
 		try {
-			note = (await openUpdateTarget(topic.latest)) ?? '';
+			note = (await openUpdateTarget(update)) ?? '';
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = said(error);
+		}
+	}
+
+	/** Opening a topic goes to the thing it came from (the whole card is the button). A catch-up topic is marked seen. */
+	async function openTopic(view: TopicView) {
+		note = '';
+
+		if (view.origin.kind === 'updates') return openUpdate(view.origin.topic.latest);
+
+		const topic = view.origin.topic;
+
+		void markTopicSeen(topic.id).then(refresh);
+
+		const target = topicTarget(topic.source, snap?.updates?.items ?? [], snap?.tasks ?? []);
+
+		try {
+			if (target.kind === 'update') await openUpdate(target.item);
+			else if (target.kind === 'task') await openTask(target.task);
+			else if (target.kind === 'run') await goto(RouterService.chat(await openRunChat(target.job, target.run)));
+			else note = 'What this came from is gone, so there is nothing to open.';
+		} catch (error) {
+			note = said(error);
+		}
+	}
+
+	/** The refresh button runs Catch me up now (a store without it just reloads). A refusal is said in plain words. */
+	async function checkNow() {
+		note = '';
+
+		if (!snap?.catchup) return void (await refresh());
+
+		checking = true;
+
+		const outcome = await runCatchup();
+
+		checking = false;
+
+		if (!outcome.ok && !outcome.waiting) note = outcome.reason;
+
+		await refresh();
+	}
+
+	async function approveCatchup() {
+		const outcome = await approveJob(snap?.catchup?.jobId ?? '');
+
+		if (!outcome.ok && !outcome.cancelled) note = outcome.error ?? 'It was not approved.';
+
+		await refresh();
+	}
+
+	async function openCatchupRun(runId: string) {
+		try {
+			await goto(RouterService.chat(await openRunChat(snap?.catchup?.jobId ?? '', runId)));
+		} catch (error) {
+			note = said(error);
 		}
 	}
 
@@ -120,7 +189,9 @@
 	const loaded = $derived(snap !== null);
 	const jobs = $derived(snap?.jobs ?? []);
 	const forYou = $derived(forYouItems(snap?.tasks ?? null, snap?.jobs ?? null));
-	const topics = $derived(topicsToCatchUp(snap?.updates?.items ?? []));
+	const topics = $derived(topicViews(snap?.catchup ?? null, snap?.updates?.items ?? []).views);
+	const pill = $derived(catchupPill(snap?.catchup ?? null, now, checking, reloadedAt));
+	const notice = $derived(catchupNotice(snap?.catchup ?? null));
 	const onList = $derived((snap?.tasks ?? []).filter((t) => t.status === 'todo' || t.status === 'doing'));
 	const files = $derived(snap?.artifacts ?? []);
 	const chats = $derived(snap?.chats ?? []);
@@ -128,7 +199,7 @@
 </script>
 
 <HomeBand>
-	<HomeBrief {loaded} onrefresh={refresh} {refreshing} todos={forYou.length} topics={topics.length} {updatedAt} />
+	<HomeBrief {loaded} {notice} onapprove={approveCatchup} onopenrun={openCatchupRun} onrefresh={checkNow} {pill} todos={forYou.length} topics={topics.length} />
 
 	{#if note}<p class="-mt-6 text-caption text-muted-foreground" data-testid="home-note">{note}</p>{/if}
 
@@ -139,7 +210,7 @@
 	<HomeTopics {loaded} onall={() => goto(resolve(ROUTES.UPDATES))} onopen={openTopic} {topics} />
 
 	<div class="flex flex-col gap-3" data-testid="home-more">
-		<HomeFold bind:open={opened.list} count={onList.length || undefined} hint="What I am working on" id="list" title="On my list">
+		<HomeFold bind:open={opened.list} count={onList.length || undefined} id="list" summary={listSummary(onList)} title="On my list">
 			{#if onList.length === 0}
 				<p class="py-2 text-body-sm text-muted-foreground">Nothing on my list. When a chat has work in it, I put it here.</p>
 			{/if}
@@ -149,7 +220,7 @@
 			{/each}
 		</HomeFold>
 
-		<HomeFold bind:open={opened.scheduled} count={jobs.length || undefined} hint="Your recurring tasks" id="scheduled" link={{ label: 'See all', onclick: () => showJobs() }} title="Scheduled tasks">
+		<HomeFold bind:open={opened.scheduled} count={jobs.length || undefined} id="scheduled" summary={jobsSummary(jobs, relative)} link={{ label: 'See all', onclick: () => showJobs() }} title="Scheduled tasks">
 			{#if snap && snap.jobs === null}
 				<p class="py-2 text-body-sm text-muted-foreground">The chat store is not running, so scheduled tasks cannot be shown.</p>
 			{:else if jobs.length === 0}
@@ -157,11 +228,11 @@
 			{/if}
 
 			{#each jobs as job (job.id)}
-				<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
+				<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { hint: job.nextRun ? `Active: next run ${relative(job.nextRun)}.` : undefined, text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
 			{/each}
 		</HomeFold>
 
-		<HomeFold bind:open={opened.files} count={files.length || undefined} hint="Files I made" id="files" link={{ label: 'See all', onclick: () => sidePanel.show('files') }} title="Made for you">
+		<HomeFold bind:open={opened.files} count={files.length || undefined} id="files" summary={filesSummary(files)} link={{ label: 'See all', onclick: () => sidePanel.show('files') }} title="Made for you">
 			<div data-testid="home-artifacts">
 				{#if files.length}
 					<ArtifactShelf artifacts={files} initial={query().get('artifact')} limit={6} />
@@ -171,14 +242,13 @@
 			</div>
 		</HomeFold>
 
-		<HomeFold bind:open={opened.chats} hint="Pick up where you left off" id="chats" title="Recent chats">
+		<HomeFold bind:open={opened.chats} id="chats" summary={chatsSummary(chats, relative)} title="Recent chats">
 			{#if chats.length === 0}<p class="py-2 text-body-sm text-muted-foreground">No chats yet.</p>{/if}
 
 			{#each chats as chat (chat.id)}
 				<HomeRow icon={ChatCircleIcon} onopen={() => goto(RouterService.chat(chat.id))} subtitle={relative(chat.lastModified / 1000)} title={chat.name || 'Untitled chat'} />
 			{/each}
 		</HomeFold>
-
 
 		<HomeSystemsRow onopen={() => goto(resolve(ROUTES.SYSTEMS))} {systems} />
 	</div>

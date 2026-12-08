@@ -9,7 +9,7 @@
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { getWatcher, setWatcher, type WatcherInfo } from '#lib/services/watcher.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { ago, eventWords, watcherLine, watcherPill } from '#lib/utils/watcher-text.ts';
+	import { ago, eventWords, watcherLine, watcherNote, watcherPill } from '#lib/utils/watcher-text.ts';
 	import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon';
 	import { onDestroy, onMount, untrack } from 'svelte';
 
@@ -46,7 +46,7 @@
 		}
 
 		consentOpen = false;
-		note = result.error ?? (on ? 'On. Margin now starts the store at login and again if it stops.' : result.storeStops ? 'Off. The store was started by the watcher, so it stopped with it: press Start on Chat store above.' : 'Off. The login item is removed.');
+		note = result.error ?? (watcherNote(on, result.storeStops));
 		await refresh();
 	}
 

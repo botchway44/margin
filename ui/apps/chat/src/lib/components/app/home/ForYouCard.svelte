@@ -6,6 +6,7 @@
 	 * behind the buttons); the Answer button stays the keyboard and screen-reader target.
 	 */
 	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
+	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import type { ForYouItem } from '#lib/utils/home-brief.ts';
 	import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
@@ -31,11 +32,15 @@
 	<Button class="min-h-11 rounded-full px-5 lg:min-h-9" data-testid="foryou-action" onclick={onopen}>{item.action}</Button>
 
 	{#if ondone}
-		<button aria-label="Mark done" class="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:size-9" data-testid="foryou-done" onclick={ondone} title="Mark done" type="button"><CheckIcon size={18} /></button>
+		<Tooltip.Root>
+			<Tooltip.Trigger aria-label="Mark done" class="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:outline-none lg:size-9" data-testid="foryou-done" onclick={ondone} type="button"><CheckIcon size={18} /></Tooltip.Trigger>
+
+			<Tooltip.Content class="z-9999"><span>Mark done: closes this task without opening it</span></Tooltip.Content>
+		</Tooltip.Root>
 	{/if}
 {/snippet}
 
-<article class="group relative flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-5 transition-colors hover:bg-muted/40" data-testid="foryou-card" id={item.id}>
+<article class="group relative flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50" data-testid="foryou-card" id={item.id}>
 	<button aria-hidden="true" class="absolute inset-0 cursor-pointer focus:outline-none" data-testid="foryou-card-open" onclick={onopen} tabindex="-1" type="button"></button>
 
 	<div class="pointer-events-none relative min-w-0 basis-full md:flex-1 md:basis-0">
