@@ -52,6 +52,7 @@ class Connector:
     legacy_keys: tuple[str, ...] = ()  # job fields older versions used for this connector (read once, then dropped)
     tag: str | None = None  # the name in the approval signature; defaults to the id. NEVER change it once shipped.
     max_accounts = 5
+    contract = "1"  # raise it when one of this connector's tools gains power or changes its inputs: jobs that hold the tool then need a new yes
     keywords: tuple[str, ...] = ()  # words in a task that suggest it needs this connector (the chat checks them)
     hint = ""  # shown when it is not set up: how to set it up
 

@@ -124,6 +124,9 @@ class FakeMcp(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
+    def handle_error(self, request, client_address) -> None:  # a client that gave up (a timeout test) is not an error here
+        pass
+
     def page(self, cursor: str | None) -> dict:
         tools = [t if self.annotations else {k: v for k, v in t.items() if k != "annotations"} for t in self.tools]
         if not self.page_size:

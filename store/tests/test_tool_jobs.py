@@ -288,8 +288,8 @@ def test_a_run_gets_only_the_granted_tools_named_apart_from_other_sources_and_ca
         assert [c["arguments"] for c in figma.calls] == [{"id": "f1"}] and [c["arguments"] for c in notes.calls] == [{"id": "n1"}]
         results = {s["tool"]: s for s in run["steps"]}
         assert "FIGMA TEXT" in results["figma__get_file"]["result"] and "NOTE TEXT" in results["notes__get_file"]["result"]
-        assert results["figma__create_frame"]["ok"] is False and "Unknown tool" in results["figma__create_frame"]["result"]  # a tool of a granted source, not granted
-        assert results["get_file"]["ok"] is False
+        assert results["figma__create_frame"]["ok"] == "False" and "Unknown tool" in results["figma__create_frame"]["result"]  # a tool of a granted source, not granted
+        assert results["get_file"]["ok"] == "False"
         assert [c for c in figma.calls if c["name"] == "create_frame"] == []
     finally:
         notes.stop()
@@ -312,7 +312,7 @@ def test_required_inputs_are_checked_before_the_call_leaves_the_machine(tmp_path
     job = yes(sched, sched.create("n", "p", "every 1h", tools=["mcp-7f3a9c/get_file"])["id"])
     model = FakeModel([{"content": "", "tool_calls": [call("figma__get_file", {})]}, {"content": "Done."}])
     run = run_scheduled(sched, clock, model, catalog, job["id"])
-    assert run["steps"][0]["ok"] is False and "needs: id" in run["steps"][0]["result"] and figma.calls == []
+    assert run["steps"][0]["ok"] == "False" and "needs: id" in run["steps"][0]["result"] and figma.calls == []
 
 
 def test_a_changed_tool_is_still_offered_with_the_text_the_person_approved_and_one_note_is_written_per_change(tmp_path, figma):
@@ -333,7 +333,7 @@ def test_a_changed_tool_is_still_offered_with_the_text_the_person_approved_and_o
     items = [i for i in sched.updates.list()["items"] if "changed" in i["title"]]
     assert len(items) == 1 and items[0]["urgent"] is True and items[0]["kind"] == "alert" and items[0]["job"] == job["id"]
     assert "get_file" in items[0]["title"] and "Figma" in items[0]["title"]
-    assert "description" in items[0]["body"] or "what it does" in items[0]["body"]
+    assert "what it says it does" in items[0]["body"] and "what it asks for" in items[0]["body"]
     assert "token" in items[0]["body"] and "approve" in items[0]["body"].lower()
     assert list(sched.book.get(job["id"])["toolChanges"]) == ["mcp-7f3a9c/get_file"]  # the job page shows this
     assert sched.book.get(job["id"])["approved"] is True  # the approval is not voided: that was the owner's choice
@@ -372,7 +372,7 @@ def test_a_changed_tool_can_never_add_a_tool_or_a_source_that_was_not_approved(t
     model = FakeModel([{"content": "", "tool_calls": [call("figma__delete_everything", {})]}, {"content": "Done."}])
     run = run_scheduled(sched, clock, model, catalog, job["id"])
     assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "figma__get_file"}
-    assert run["steps"][0]["ok"] is False and not [c for c in figma.calls if c["name"] == "delete_everything"]
+    assert run["steps"][0]["ok"] == "False" and not [c for c in figma.calls if c["name"] == "delete_everything"]
 
 
 def test_a_tool_the_server_no_longer_has_is_not_offered_and_the_run_says_so(tmp_path, figma):
