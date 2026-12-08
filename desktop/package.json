@@ -14,7 +14,7 @@
     "dist": "bash scripts/stage-release.sh && electron-builder --mac zip dmg --arm64 --publish never"
   },
   "devDependencies": {
-    "electron": "^38.0.0",
+    "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.50.0"
   },
