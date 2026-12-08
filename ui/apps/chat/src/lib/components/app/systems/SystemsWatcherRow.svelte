@@ -6,10 +6,11 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { getWatcher, setWatcher, type WatcherInfo } from '#lib/services/watcher.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { ago, eventWords, watcherLine, watcherNote, watcherPill } from '#lib/utils/watcher-text.ts';
 	import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon';
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -78,11 +79,11 @@
 		{#snippet actions()}
 			{#if info?.supported}
 				{#if info.installed}
-					<Button class="max-lg:min-h-11" data-testid="watcher-restarts" onclick={() => (restartsOpen = true)} size="sm" variant="ghost">Recent restarts</Button>
+					<ActionButton data-testid="watcher-restarts" onclick={() => (restartsOpen = true)} variant="ghost" verb="Recent restarts" />
 
-					<Button class="min-w-28 max-lg:min-h-11" data-testid="watcher-off" disabled={working} onclick={() => change(false)} size="sm" variant="secondary">{working ? 'Turning off...' : 'Turn off'}</Button>
+					<ActionButton busy={working} busyLabel="Turning off..." class="min-w-28" data-testid="watcher-off" disabled={working} onclick={() => change(false)} variant="secondary" verb="Turn off" />
 				{:else}
-					<Button class="max-lg:min-h-11" data-testid="watcher-on" disabled={working} onclick={() => ((problem = ''), (consentOpen = true))} size="sm" variant="secondary">Turn on</Button>
+					<ActionButton data-testid="watcher-on" disabled={working} onclick={() => ((problem = ''), (consentOpen = true))} variant="secondary" verb="Turn on" />
 				{/if}
 			{/if}
 		{/snippet}

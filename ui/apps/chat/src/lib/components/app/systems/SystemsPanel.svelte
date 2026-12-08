@@ -1,16 +1,16 @@
 <script lang="ts">
 	/** The control panel for the parts of the app (model, store, sandbox, traces, search, approvals, logs). Shown when its fold on Home is opened. */
-	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import SystemsWatcherRow from './SystemsWatcherRow.svelte';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import ModelActivityChart from '#lib/components/app/home/ModelActivityChart.svelte';
 	import ModelActivityDialog from '#lib/components/app/home/ModelActivityDialog.svelte';
 	import ModelConfigDialog from '#lib/components/app/home/ModelConfigDialog.svelte';
-	import SystemsWatcherRow from './SystemsWatcherRow.svelte';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import type { HomeSnapshot } from '#lib/services/home.service.ts';
-	import { runningHint } from '#lib/utils/home-summary.ts';
 	import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState } from '#lib/services/systems.service.ts';
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { runningHint } from '#lib/utils/home-summary.ts';
 	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
 	import CpuIcon from 'phosphor-svelte/lib/CpuIcon';
 	import CubeIcon from 'phosphor-svelte/lib/CubeIcon';
@@ -28,6 +28,9 @@
 	}
 
 	let { approvals, onrefresh, systems }: Props = $props();
+
+	/** the words on a button while its action runs */
+	const BUSY: Record<string, string> = { open: 'Opening...', 'open-docker': 'Opening...', reset: 'Resetting...', restart: 'Restarting...', start: 'Starting...', stop: 'Stopping...' };
 
 	let note = $state('');
 	let working = $state<string | null>(null);
@@ -81,15 +84,15 @@
 			{#snippet partButtons(name: PartName, actions: string[])}
 				{#each actions as a (a)}
 					{@const label = { open: 'Open', 'open-docker': 'Open Docker', reset: 'Reset', restart: 'Restart', start: 'Start', stop: 'Stop' }[a] ?? a}
-					<Button
-						class="max-lg:min-h-11"
+					{@const key = a === 'open-docker' ? 'docker' : name}
+					<ActionButton
+						busy={working === `${key}:${a}`}
+						busyLabel={BUSY[a] ?? `${label}...`}
 						disabled={working !== null}
-						onclick={() => control(a === 'open-docker' ? 'docker' : name, a as PartAction, `${label} ${name === 'store' ? 'the chat store' : name === 'model' ? 'the chat model' : name === 'traces' ? 'Phoenix' : name === 'search' ? 'web search' : 'the sandbox'}`)}
-						size="sm"
+						onclick={() => control(key, a as PartAction, `${label} ${name === 'store' ? 'the chat store' : name === 'model' ? 'the chat model' : name === 'traces' ? 'Phoenix' : name === 'search' ? 'web search' : 'the sandbox'}`)}
 						variant={a === 'stop' ? 'ghost' : 'secondary'}
-					>
-						{working === `${a === 'open-docker' ? 'docker' : name}:${a}` ? '...' : label}
-					</Button>
+						verb={label}
+					/>
 				{/each}
 			{/snippet}
 
@@ -98,7 +101,7 @@
 					{#snippet actions()}
 						{@render partButtons('model', systems?.model.actions ?? [])}
 
-						{#if systems?.desktop}<Button class="max-lg:min-h-11" onclick={() => openConfigure()} size="sm" variant="ghost">Configure</Button>{/if}
+						{#if systems?.desktop}<ActionButton onclick={() => openConfigure()} variant="ghost" verb="Configure" />{/if}
 					{/snippet}
 
 				</HomeRow>

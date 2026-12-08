@@ -1,22 +1,23 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	/**
 	 * One task on its own page: the full text and the buttons for it. This is where a task with no run chat is answered,
 	 * closed or sent back (Home only lists tasks; a click opens this page or the chat of the run that made the task).
 	 */
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
 	import { doInBackground, listTasks, openTaskChat, removeTask, setTask } from '#lib/services/tasks.service.ts';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { when } from '#lib/utils/schedule-tool.ts';
 	import type { TaskRow } from '#lib/utils/task-tool.ts';
-	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import { resolve } from '$app/paths';
+	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import { onMount } from 'svelte';
 
 	let { id }: { id: string } = $props();
@@ -155,7 +156,7 @@
 			{/if}
 
 			{#if !task.job}
-				<Button class="min-h-11 sm:min-h-0" disabled={busy} onclick={() => act(() => removeTask(task!.id), true)} variant="ghost">Delete</Button>
+				<ActionButton class="min-h-11 sm:min-h-0" disabled={busy} onclick={() => act(() => removeTask(task!.id), true)} size="default" variant="ghost" verb="Delete" />
 			{/if}
 		</div>
 

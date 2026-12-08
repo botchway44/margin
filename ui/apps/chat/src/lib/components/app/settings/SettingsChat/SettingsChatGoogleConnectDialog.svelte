@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * "Connect a Google account": pick the permissions, press Connect, then wait here while the person signs in in
 	 * their browser. While waiting it shows the real sign-in address (from the desktop app), Open it again, Copy link
@@ -7,9 +6,11 @@
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import { cancelGoogleSignIn, connectGoogle, openGoogleSignIn, pendingGoogleSignIn } from '#lib/services/google.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { connectBlocker, PERMISSIONS, signInFailure, type GoogleClientInfo, type GooglePermission } from '#lib/utils/google-tool.ts';
+	import { connectBlocker, type GoogleClientInfo, type GooglePermission,PERMISSIONS, signInFailure } from '#lib/utils/google-tool.ts';
 	import CopyIcon from 'phosphor-svelte/lib/CopyIcon';
 	import SpinnerIcon from 'phosphor-svelte/lib/SpinnerIcon';
 	import { untrack } from 'svelte';
@@ -61,7 +62,9 @@
 	// while waiting, ask the desktop app once a second for the address (the first answer comes at once)
 	$effect(() => {
 		if (phase !== 'waiting') return;
+
 		let stopped = false;
+
 		const poll = async () => {
 			const next = await pendingGoogleSignIn().catch(() => null);
 
@@ -87,7 +90,7 @@
 		url = null;
 		copied = false;
 		phase = 'waiting';
-		const attempt = connectGoogle(ticked, reconnect?.email).catch((error) => (({ error: describeError(error), ok: false, account: undefined })));
+		const attempt = connectGoogle(ticked, reconnect?.email).catch((error) => (({ account: undefined, error: describeError(error), ok: false })));
 
 		running = attempt;
 		const result = await attempt;
@@ -115,6 +118,7 @@
 
 	async function copyLink() {
 		if (!url) return;
+
 		await navigator.clipboard.writeText(url);
 		copied = true;
 		setTimeout(() => (copied = false), 2000);
@@ -122,6 +126,7 @@
 
 	function onOpenChange(next: boolean) {
 		if (!next && phase === 'waiting') void cancel();
+
 		open = next;
 	}
 </script>
@@ -184,7 +189,7 @@
 			<div class="flex justify-end gap-3 border-t border-border/40 p-4">
 				<Button onclick={() => (open = false)} variant="ghost">Close</Button>
 
-				<Button data-testid="google-try-again" onclick={start}>Try again</Button>
+				<ActionButton data-testid="google-try-again" onclick={start} size="default" verb="Try again" />
 			</div>
 		{/if}
 	</Dialog.Content>
