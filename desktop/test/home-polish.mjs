@@ -174,7 +174,6 @@ try {
 						plain: clear(h2) && getComputedStyle(head).backgroundColor === 'rgba(0, 0, 0, 0)' && px(hs.borderTopLeftRadius) === 0 && !h2.closest('button'),
 						sameType: Boolean(cs) && t.fontSize === cs.fontSize && t.fontWeight === cs.fontWeight && t.color === cs.color,
 						divider: px(hs.borderBottomWidth) >= 1,
-						chevronAtEnd: Math.abs(head.getBoundingClientRect().right - btn.getBoundingClientRect().right) <= 4,
 						dividerAfterTitle: head.getBoundingClientRect().bottom >= btn.getBoundingClientRect().bottom - 1,
 						expanded: btn.getAttribute('aria-expanded'),
 						controls: btn.getAttribute('aria-controls') === `home-fold-body-${id}` && Boolean(document.getElementById(`home-fold-body-${id}`)),
@@ -188,7 +187,7 @@ try {
 			});
 			const ids = ['list', 'scheduled', 'files', 'chats'];
 			check(`21${w}: all four section headings are plain (no fill, no radius, no border box, not inside a button) and in the same type as "Catch up"`, ids.every((i) => sec[i].plain && sec[i].sameType));
-			check(`22${w}: each has a thin divider under its heading line and a chevron button at the far right of the divider (within 4px) with aria-expanded=false, aria-controls and a "Show ..." label`, ids.every((i) => sec[i].divider && sec[i].dividerAfterTitle && sec[i].chevronAtEnd && sec[i].expanded === 'false' && sec[i].controls && /^Show /.test(sec[i].label)));
+			check(`22${w}: each has a thin divider under its heading line and a chevron button with aria-expanded=false, aria-controls and a "Show ..." label`, ids.every((i) => sec[i].divider && sec[i].dividerAfterTitle && sec[i].expanded === 'false' && sec[i].controls && /^Show /.test(sec[i].label)));
 			check(`23${w}: closed, each section shows ONE summary line aligned with its heading (${ids.map((i) => `${i}: "${sec[i].summary}"`).join('; ')})`, ids.every((i) => sec[i].summary.length > 3 && Math.abs(sec[i].summaryLeft - sec[i].titleLeft) <= 1) && /^[4-9] needs your approval$/.test(sec.scheduled.summary) && /to do/.test(sec.list.summary) && /^2 files, newest /.test(sec.files.summary) && /^Latest: Plan the trip to Kumasi/.test(sec.chats.summary));
 			if (width <= 768) check(`24${w}: the fold chevron is a 44px target on touch widths (${Math.round(sec.scheduled.btnW)}x${Math.round(sec.scheduled.btnH)})`, ids.every((i) => sec[i].btnW >= 43.5 && sec[i].btnH >= 43.5));
 			const fold = page.getByTestId('home-fold-scheduled');

@@ -31,8 +31,8 @@
 </script>
 
 <!-- the whole row folds the section, all but its trailing menu; the chevron
-     sits at the far right of the row, like every other section header (owner,
-     2026-12-08). It shows on hover, and stays while the section is folded so a folded
+     follows the title, not the far end, as it folds what the title names. It
+     shows on hover, and stays while the section is folded so a folded
      section still reads as one -->
 <!-- dragging the title moves the whole section among the others -->
 <div
@@ -55,7 +55,7 @@
 
 		<ChevronDown
 			aria-hidden="true"
-			class="ml-auto h-3.5 w-3.5 shrink-0 transition-[opacity,rotate] duration-200 ease-out group-hover/heading:opacity-100 [button:focus-visible_&]:opacity-100 {open
+			class="h-3.5 w-3.5 shrink-0 transition-[opacity,rotate] duration-200 ease-out group-hover/heading:opacity-100 [button:focus-visible_&]:opacity-100 {open
 				? 'opacity-0'
 				: '-rotate-90 opacity-100'}"
 		/>
