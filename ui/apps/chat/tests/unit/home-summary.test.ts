@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatsSummary, filesSummary, jobsSummary, listSummary, statusHint } from '#lib/utils/home-summary.ts';
+import { chatsSummary, filesSummary, jobsSummary, listSummary, runningHint, statusHint } from '#lib/utils/home-summary.ts';
 
 const rel = (epoch: number | null | undefined) => (epoch ? 'in 90 min' : 'never');
 
@@ -42,5 +42,23 @@ describe('statusHint: what a status says to someone who hovers it', () => {
 		expect(statusHint('Needs your approval')).toMatch(/approve/i);
 		expect(statusHint('Failed 3 times')).toMatch(/paused|stopped/i);
 		expect(statusHint('Something new')).toBe('Something new');
+	});
+});
+
+describe('runningHint: the tooltip on a running part', () => {
+	const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo - 1, d, h, mi).getTime() / 1000;
+	const now = new Date(2026, 11, 8, 15, 30);
+
+	it('says "Running since 12:04" for a start today', () => {
+		expect(runningHint(at(2026, 12, 8, 12, 4), now)).toBe('Running since 12:04.');
+		expect(runningHint(at(2026, 12, 8, 9, 5), now)).toBe('Running since 09:05.');
+	});
+
+	it('names the day for an older start', () => {
+		expect(runningHint(at(2026, 12, 6, 8, 0), now)).toBe('Running since Dec 6, 08:00.');
+	});
+
+	it('says plain "Running" when the start time is not known', () => {
+		expect(runningHint(undefined, now)).toBe('Running.');
 	});
 });

@@ -30,6 +30,7 @@
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
+	import { scheduleText } from '#lib/utils/schedule-label.ts';
 	import { accessMark } from '#lib/utils/connectors.ts';
 	import { catchupNotice, catchupPill, type ForYouItem, forYouItems, topicTarget, topicViews, type TopicView } from '#lib/utils/home-brief.ts';
 	import { chatsSummary, filesSummary, jobsSummary, listSummary } from '#lib/utils/home-summary.ts';
@@ -254,7 +255,7 @@
 			{/if}
 
 			{#each jobs as job (job.id)}
-				<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { hint: job.nextRun ? `Active: next run ${relative(job.nextRun)}.` : undefined, text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
+				<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { hint: job.nextRun ? `Active: next run ${relative(job.nextRun)}.` : undefined, text: 'Active', tone: 'good' }} subtitle={`${scheduleText(job.schedule)}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
 			{/each}
 		</HomeFold>
 

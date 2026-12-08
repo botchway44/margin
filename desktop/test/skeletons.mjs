@@ -112,7 +112,7 @@ try {
 	/** one screen is reached the way a person reaches it (settings tabs are clicked) */
 	const SCREENS = [
 		{ id: 'home', hash: '#/home', patterns: [`${STORE}/**`], loading: 'foryou-loading', content: 'foryou-list', empties: ['Nothing needs you right now', 'You are up to date'], shape: [['[data-testid=home-brief]', '[data-testid=home-brief]'], ['[data-testid=foryou-loading] > div > :first-child', '[data-testid=foryou-list] > :first-child', '[data-testid=home-foryou]'], ['[data-testid=topics-loading] > :first-child', '[data-testid=topic-card]', '[data-testid=home-topics]']], error: 'home-error', retry: 'home-retry' },
-		{ id: 'scheduled', hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'scheduled-loading', content: 'scheduled-card', empties: ['No scheduled tasks yet'], shape: [['[data-testid=scheduled-loading] > :first-child', '[data-testid=scheduled-card]']], error: 'scheduled-error', retry: 'scheduled-retry', back: true },
+		{ id: 'scheduled', hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'scheduled-loading', content: 'scheduled-card', empties: ['No scheduled tasks yet'], shape: [['[data-testid=scheduled-loading] > div > :first-child', '[data-testid=scheduled-card]']], error: 'scheduled-error', retry: 'scheduled-retry', back: true },
 		{ id: 'scheduled-detail', hash: `#/scheduled/${jobs[0].id}`, patterns: [`${STORE}/**`], loading: 'scheduled-detail-loading', content: 'scheduled-breadcrumb', empties: ['This task is gone'], shape: [['[data-testid=scheduled-detail-loading] > :first-child', '[data-testid=scheduled-breadcrumb]']], error: 'scheduled-error', retry: 'scheduled-retry', back: true },
 		{ id: 'updates', hash: '#/updates', patterns: [`${STORE}/**`], loading: 'updates-loading', content: 'update-row', empties: ['Nothing new'], shape: [], error: 'updates-error', retry: 'updates-retry', back: true },
 		{ id: 'systems', hash: '#/systems', patterns: [`${STORE}/**`], loading: 'systems-loading', content: 'model-row', empties: [], shape: [['[data-testid=systems-loading] > div:nth-child(1) > :first-child', '[data-testid=glance-live]'], ['[data-testid=systems-loading] > div:nth-child(2) > :first-child', '[data-testid=model-row]']], error: null, retry: null },
@@ -157,6 +157,7 @@ try {
 			const appeared = await loading.waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
 			check(`${w}: while the store has not answered, a skeleton shows (${s.loading})`, appeared && (await page.getByTestId('skeleton').count()) > 0);
 			if (appeared) {
+				if (process.env.DUMP) console.log('DUMP', s.id, width, await page.evaluate((id) => document.querySelector(`[data-testid=${id}]`)?.outerHTML.slice(0, 700), s.loading));
 				const before = [];
 				for (const [skel, , rel] of s.shape) before.push(await geo(skel, rel));
 				if (SHOTS && ['home', 'scheduled', 'chat-open'].includes(s.id)) {

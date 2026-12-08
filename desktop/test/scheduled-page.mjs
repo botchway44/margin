@@ -50,10 +50,10 @@ record(now - 7200, 'schedule', 'Nothing needs a reply.', []);
 record(now - 600, 'manual', 'Two mails need a reply: the landlord and the bank.', [{ tool: 'gmail_search', ok: true }, { tool: 'gmail_read', ok: true }]);
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
+	const mainWin = async (fn, ...args) => (await app.browserWindow(page)).evaluate((w, [src, a]) => new Function('w', 'a', src)(w, a), [fn, args]);
 	const size = async (width, height) => {
 		await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height);
 		await page.waitForTimeout(500);
@@ -64,13 +64,13 @@ try {
 	for (const width of [1440, 390]) {
 		await size(width, 900);
 		await page.evaluate(() => { location.hash = '#/scheduled'; location.reload(); });
-		const card = page.getByTestId('scheduled-card').first();
+		const card = page.locator(`[data-testid=scheduled-card][data-job="${job.id}"]`);
 		await card.waitFor({ timeout: 20000 });
-		check(`1@${width}: the card shows the name, the instructions and the schedule in words`, (await card.innerText()).includes('Morning inbox') && (await card.innerText()).includes('Read my unread mail') && (await card.getByTestId('scheduled-schedule').innerText()) === 'At 08:52 AM and 06:52 PM, every day');
-		check(`1b@${width}: an unapproved job says it waits for approval`, (await card.getByTestId('scheduled-status').innerText()).includes('Waiting for your approval'));
+		check(`1@${width}: the card shows the name, the instructions and the schedule in words`, (await card.innerText()).includes('Morning inbox') && (await card.innerText()).includes('Read my unread mail') && (await card.innerText()).includes('At 08:52 AM and 06:52 PM, every day'));
+		check(`1b@${width}: an unapproved job says it waits for approval`, (await card.getByTestId('row-status').innerText()).includes('Needs your approval') && (await card.getByTestId('row-status').getAttribute('data-hint')).includes('Waiting for your approval'));
 		const heading = await page.locator('h1').first().evaluate((e) => e.parentElement.getBoundingClientRect().width);
-		check(`1d@${width}: the card takes the full width of the page column (>= 90% of the heading row)`, (await card.evaluate((e) => e.getBoundingClientRect().width)) >= heading * 0.9);
-		check(`1e@${width}: the description is a short clamped line (3 lines at most), not the whole prompt`, await card.getByTestId('scheduled-description').evaluate((e) => e.getBoundingClientRect().height <= parseFloat(getComputedStyle(e).lineHeight) * 3 + 1));
+		check(`1d@${width}: the row takes the full width of the page column (>= 90% of the heading row)`, (await card.evaluate((e) => e.getBoundingClientRect().width)) >= heading * 0.9);
+		check(`1e@${width}: the card's text is one short line under the name, not the whole prompt`, await card.getByTestId('row-open').evaluate((e) => e.getBoundingClientRect().height <= 110));
 		check(`1f@${width}: an unapproved card offers Approve and Deny`, (await card.getByTestId('scheduled-approve').count()) === 1 && (await card.getByTestId('scheduled-deny').count()) === 1);
 		check(`1c@${width}: no horizontal overflow on the list`, await noOverflow());
 
