@@ -32,6 +32,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 ## 4. Design rules (the owner has repeated these)
 - **Margin's own colours and tokens only.** No amber or gold. Red is only for failures and destructive actions.
 - **Never expand or answer inline in a list.** A row is a title, one short line and at most one status. Clicking it opens its own page, chat or dialog. No accordions, no in-row text boxes.
+- **Answering the model opens a chat, never a lone input box (VERY IMPORTANT).** Margin is a conversation that goes back and forth. Any Answer, Reply or "Needs your input" action must take the person to the run's or task's own chat, already holding that run's context, so they can keep talking. Never a single text field, in a row or alone on a page. (2026-12-08: "it should take me to a chat, of the run … not an input, raw input … that should be a very important rule".)
 - **Never cram.** One decision per screen. A choice shows a label plus at most one short line; detail comes after the choice. If you must scroll to see all options before choosing, split it.
 - Wide dialogs, like Settings.
 - **Skeleton loaders** for anything that loads. No "Loading…" text.
