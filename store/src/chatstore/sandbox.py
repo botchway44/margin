@@ -25,6 +25,8 @@ import threading
 import time
 from pathlib import Path
 
+from .runtime import Runtime, RuntimeNotReady
+
 NETWORK = "llama-sandbox-net"
 SANDBOX = "llama-sandbox"
 PROXY = "llama-sandbox-proxy"
@@ -52,22 +54,59 @@ def cut_output(text: str, limit: int = MAX_OUTPUT_CHARS) -> str:
 
 
 class Sandbox:
-    def __init__(self, home: Path, docker: str | None = None, proxy_script: Path | None = None, prefix: str = "llama-sandbox") -> None:
+    def __init__(self, home: Path, docker: str | None = None, proxy_script: Path | None = None, prefix: str = "llama-sandbox", runtime: Runtime | None = None) -> None:
         # the prefix names the network and the containers: tests use their own, never the real ones
         self.network_name, self.sandbox_name, self.proxy_name = f"{prefix}-net", prefix, f"{prefix}-proxy"
         self.home = home  # ~/.llama-ui-lab/sandbox
         self.work = home / "work"
         self.config_path = home / "config.json"
         self.docker = docker or shutil.which("docker") or "docker"
+        self.runtime = runtime  # when given, ITS engine runs everything (found, self-tested, maybe Margin's own); `docker` is then unused
         self.proxy_script = proxy_script or Path(__file__).with_name("egress_proxy.py")
         self._lock = threading.Lock()
         self._ids = threading.Lock()  # job numbers are handed out one at a time
         self.last_used = 0.0
 
     # -- docker --------------------------------------------------------------------------------------
+    def docker_bin(self) -> str:
+        """The program to run: the runtime's engine when there is one, else the `docker` this sandbox was given."""
+        engine = self.runtime.current() if self.runtime else None
+        return engine.docker if engine else self.docker
+
+    def docker_env(self) -> dict[str, str] | None:
+        """The environment for it (where the engine listens), or None to inherit this process's."""
+        engine = self.runtime.current() if self.runtime else None
+        return engine.env() if engine else None
+
+    def shared(self, path: Path) -> Path:
+        """A path the engine can bind-mount. An engine that shares the whole home folder (OrbStack, Docker Desktop)
+        sees `path` as it is. Margin's own engine is a VM that sees only its shared folder, so the script or folder is
+        copied there first (a path the VM cannot see would silently become an empty folder)."""
+        engine = self.runtime.current() if self.runtime else None
+        if self.runtime is None or engine is None or not engine.managed:
+            return path
+        target = self.runtime.share_dir / path.name
+        self.runtime.share_dir.mkdir(parents=True, exist_ok=True)
+        if path.is_dir():
+            shutil.copytree(path, target, dirs_exist_ok=True)
+        else:
+            shutil.copy2(path, target)
+        return target
+
+    def setup_needed(self) -> str | None:
+        """One plain sentence when the container engine is not ready (shown on the connectors), else None."""
+        if self.runtime is None:
+            return None
+        state = self.runtime.status()["state"]
+        if state == "installing":
+            return "The container engine is being set up."
+        if state in ("needs-install", "not-found", "failed-selftest"):
+            return "Needs a container engine. Open its setup to get one."
+        return None  # ready, or still looking: nothing for the person to do
+
     def _docker(self, *args: str, timeout: float = 60, check: bool = True) -> subprocess.CompletedProcess[str]:
         try:
-            done = subprocess.run([self.docker, *args], capture_output=True, text=True, timeout=timeout, check=False)
+            done = subprocess.run([self.docker_bin(), *args], capture_output=True, text=True, timeout=timeout, check=False, env=self.docker_env())
         except FileNotFoundError as error:
             raise SandboxError("the docker command was not found: install OrbStack or Docker") from error
         except subprocess.TimeoutExpired as error:
@@ -77,6 +116,8 @@ class Sandbox:
         return done
 
     def docker_up(self) -> bool:
+        if self.runtime is not None and self.runtime.current() is None:
+            return False
         try:
             return self._docker("info", "--format", "{{.ServerVersion}}", timeout=8, check=False).returncode == 0
         except SandboxError:
@@ -113,7 +154,7 @@ class Sandbox:
             "run", "-d", "--name", self.proxy_name, "--network", "bridge",
             "--memory", "256m", "--pids-limit", "128", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "-e", f"PROXY_MODE={self.mode()}",
-            "-v", f"{self.proxy_script}:/proxy.py:ro",
+            "-v", f"{self.shared(self.proxy_script)}:/proxy.py:ro",
             IMAGE, "python3", "/proxy.py",
         ]
 
@@ -133,8 +174,13 @@ class Sandbox:
     def ensure_network_and_proxy(self) -> None:
         """The part every container here needs: the internal network and the one proxy that leads out of it.
         The headless browser (browser.py) shares it, so it has exactly the sandbox's internet and no more."""
+        if self.runtime is not None:
+            try:
+                self.runtime.ensure_ready()  # finds an engine, starts Margin's own if stopped, refuses one that failed the self-test
+            except RuntimeNotReady as error:
+                raise SandboxError(str(error)) from error
         if not self.docker_up():
-            raise SandboxError("Docker is not running. Start OrbStack (open -a OrbStack) and try again.")
+            raise SandboxError("Docker is not running. Start OrbStack (open -a OrbStack) and try again." if self.runtime is None else "The container engine is not running. Open Home, then Container engine, and press Check again.")
         if self._docker("network", "inspect", self.network_name, check=False).returncode != 0:
             self._docker(*self.network_command())
         if self._state(self.proxy_name) is None:
@@ -186,8 +232,8 @@ class Sandbox:
             return {"job": job, "background": True, "logFile": log_file, "timeoutSeconds": timeout}
         try:
             done = subprocess.run(
-                [self.docker, "exec", "-w", "/work", self.sandbox_name, "timeout", "-s", "KILL", str(timeout), "sh", "-c", command],
-                capture_output=True, text=True, timeout=timeout + 15, check=False,
+                [self.docker_bin(), "exec", "-w", "/work", self.sandbox_name, "timeout", "-s", "KILL", str(timeout), "sh", "-c", command],
+                capture_output=True, text=True, timeout=timeout + 15, check=False, env=self.docker_env(),
             )
         except subprocess.TimeoutExpired:
             (self.work / ".runs" / f"{name}.log").write_text(f"[the command did not finish in {timeout} seconds and was stopped]", encoding="utf-8")

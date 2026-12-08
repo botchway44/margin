@@ -18,6 +18,7 @@
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
                           the read-only Gmail/Calendar tools (google.py). exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
+    GET  /api/runtime | POST /api/runtime/{install,remove,start,stop,check} {confirm?}   the container engine: found, self-tested, or Margin's own (runtime.py); install/remove/start/stop need x-margin-ui
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
@@ -70,6 +71,9 @@ from .tasks import TaskError
 from .approval import ApprovalError
 from .updates import Updates
 from .sandbox import Sandbox, SandboxError
+from .runtime import Runtime
+from .runtime_find import known_clients
+from .runtime_api import NEEDS_TOKEN, runtime_get, runtime_post
 from .workspace import WorkspaceFile, describe
 from .worknotes import ensure as ensure_notes, folder_dir, snapshot
 from .ondemand import OnDemandServer, exit_on_signals
@@ -102,6 +106,7 @@ def make_server(
     notebook_summarizer: Callable[[str], str] | None = None,
     model_idle: Callable[[], bool] | None = None,
     keychain: Keychain | None = None,
+    runtime: Runtime | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -215,6 +220,10 @@ def make_server(
                 return self._send(200, {"files": artifact_listing(sandbox.work), "root": str(sandbox.work)})
             if parts == ["api", "artifacts", "file"]:
                 return self._artifact_file(url.query)
+            if parts == ["api", "runtime"]:
+                if runtime is None:
+                    return self._send(404, {"error": "the container runtime is not enabled"})
+                return self._send(*runtime_get(runtime))
             if parts == ["api", "sandbox"]:
                 if sandbox is None:
                     return self._send(404, {"error": "the sandbox is not enabled"})
@@ -316,6 +325,8 @@ def make_server(
                 return self._chat_folder()
             if parts == ["api", "folder", "find"] or parts == ["api", "folder", "transfer"]:
                 return self._folders(parts[2])
+            if len(parts) == 3 and parts[:2] == ["api", "runtime"]:
+                return self._runtime(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "sandbox"] and parts[2] in ("run", "check", "reset", "mode", "stop", "start"):
                 return self._sandbox(parts[2])
             if parts == ["api", "browser", "run"]:
@@ -405,6 +416,21 @@ def make_server(
             except (ValueError, KeyError, OSError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
             self._send(200, {"path": str(folder.resolve())})
+
+        def _runtime(self, action: str) -> None:
+            if runtime is None:
+                return self._send(404, {"error": "the container runtime is not enabled"})
+            if action in NEEDS_TOKEN and not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("send an object")
+            except (ValueError, json.JSONDecodeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+            self._send(*runtime_post(runtime, action, body))
 
         def _sandbox(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -972,6 +998,10 @@ def main() -> None:
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
     parser.add_argument("--chats-dir", default=str(Path.home() / ".llama-ui-lab" / "chats"))
     parser.add_argument("--no-sandbox", action="store_true", help="do not offer the sandbox machine")
+    parser.add_argument("--no-runtime", action="store_true", help="do not look for or manage a container engine (the sandbox then uses a bare `docker`)")
+    parser.add_argument("--runtime-dir", default=None, help="where Margin keeps its own container engine (default: next to the sandbox folder)")
+    parser.add_argument("--runtime-manifest", default=None, help="a JSON file naming other downloads for Margin's own engine (a mirror, or a test server)")
+    parser.add_argument("--runtime-search-home", default=None, help="look for other engines only under this folder (tests): default is this Mac's usual places")
     parser.add_argument("--agent-url", default="http://127.0.0.1:8123", help="the chat model's llama-server, used by scheduled jobs")
     parser.add_argument("--no-schedule", action="store_true", help="do not offer scheduled jobs")
     parser.add_argument("--schedule-dir", default=str(Path.home() / ".llama-ui-lab" / "schedule"))
@@ -1005,7 +1035,19 @@ def main() -> None:
         if args.summary_model
         else None
     )
-    sandbox = None if args.no_sandbox else Sandbox(Path.home() / ".llama-ui-lab" / "sandbox")
+    sandbox_home = Path.home() / ".llama-ui-lab" / "sandbox"
+    runtime = None
+    if not args.no_runtime:
+        from .runtime_lima import PINNED, load_manifest
+
+        runtime_dir = Path(args.runtime_dir) if args.runtime_dir else sandbox_home.parent / "runtime"
+        fenced = Path(args.runtime_search_home) if args.runtime_search_home else None
+        runtime = Runtime(
+            runtime_dir, sandbox_home / "work", load_manifest(Path(args.runtime_manifest)) if args.runtime_manifest else PINNED,
+            search_path="" if fenced else None, known=known_clients(fenced, system=False) if fenced else None,
+        )
+        runtime.check()  # looks for an engine in the background: the screen shows a loader until it knows
+    sandbox = None if args.no_sandbox else Sandbox(sandbox_home, runtime=runtime)
     headless = None if sandbox is None else HeadlessBrowser(sandbox)
     if sandbox is not None:
         import threading
@@ -1017,6 +1059,8 @@ def main() -> None:
                 try:
                     headless.stop_idle(1800)  # the browser first: it needs the proxy the sandbox's stop would also stop
                     sandbox.stop_idle(1800)  # nobody used it for 30 minutes: stop it (it is not removed)
+                    if runtime is not None:
+                        runtime.stop_idle(max(sandbox.last_used, headless.last_used), 1800)  # Margin's own engine holds gigabytes while it runs
                 except Exception:  # noqa: BLE001  never let housekeeping kill the store
                     pass
 
@@ -1062,6 +1106,7 @@ def main() -> None:
         None,
         lambda: slots_idle(args.agent_url),
         default_keychain(),
+        runtime,
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below
@@ -1077,6 +1122,8 @@ def main() -> None:
             headless.stop()
         if sandbox is not None:
             sandbox.stop()
+        if runtime is not None:
+            runtime.stop()  # Margin's own engine (if it is installed and running) goes down with the store
 
 
 if __name__ == "__main__":

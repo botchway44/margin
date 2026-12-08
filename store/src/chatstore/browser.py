@@ -35,13 +35,16 @@ class HeadlessBrowser:
         self._lock = threading.Lock()
         self.last_used = 0.0
 
+    def setup_needed(self) -> str | None:
+        return self.sandbox.setup_needed()
+
     def container_command(self) -> list[str]:
         env = [x for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy") for x in ("-e", f"{k}=http://proxy:3128")]
         return [
             "run", "-d", "--name", self.name, "--network", self.sandbox.network_name,
             "--memory", "2g", "--memory-swap", "2g", "--cpus", "2", "--pids-limit", "512", "--shm-size", "1g",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "-v", f"{self.files}:{AGENT_DIR}:ro",
+            "-v", f"{self.sandbox.shared(self.files)}:{AGENT_DIR}:ro",
             *env, "-e", "PROXY_URL=http://proxy:3128", "-e", "NO_PROXY=localhost,127.0.0.1,proxy",
             BROWSER_IMAGE, "sleep", "infinity",
         ]
@@ -80,8 +83,8 @@ class HeadlessBrowser:
         self.ensure_up()
         try:
             done = subprocess.run(
-                [self.sandbox.docker, "exec", self.name, "python3", f"{AGENT_DIR}/headless_daemon.py", "call", json.dumps(request)],
-                capture_output=True, text=True, timeout=CALL_TIMEOUT, check=False,
+                [self.sandbox.docker_bin(), "exec", self.name, "python3", f"{AGENT_DIR}/headless_daemon.py", "call", json.dumps(request)],
+                capture_output=True, text=True, timeout=CALL_TIMEOUT, check=False, env=self.sandbox.docker_env(),
             )
         except subprocess.TimeoutExpired as error:
             raise SandboxError(f"the headless browser did not answer in {CALL_TIMEOUT} seconds") from error

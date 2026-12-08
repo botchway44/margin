@@ -54,6 +54,7 @@ class Connector:
     max_accounts = 5
     keywords: tuple[str, ...] = ()  # words in a task that suggest it needs this connector (the chat checks them)
     hint = ""  # shown when it is not set up: how to set it up
+    setup_route = ""  # an app page where it can be set up (a "Set up" button opens it); "" when the sentence is all there is
 
     # ---- what the job holds -------------------------------------------------------------------
     def normalize_account(self, raw: object) -> str:
@@ -105,7 +106,7 @@ class Connector:
     def describe(self, registry: Registry) -> dict:
         return {"id": self.id, "label": self.label, "description": self.description, "readOnly": self.read_only,
                 "hasAccounts": self.has_accounts, "default": self.default, "maxAccounts": self.max_accounts if self.has_accounts else 0,
-                "setupNeeded": self.setup_needed(), "hint": self.hint, "keywords": list(self.keywords),
+                "setupNeeded": self.setup_needed(), "setupRoute": self.setup_route if self.setup_needed() else "", "hint": self.hint, "keywords": list(self.keywords),
                 "accounts": [a.to_json() for a in self.accounts()] if self.has_accounts else [],
                 "excludes": [{"id": c.id, "label": c.label} for c in registry.all() if c.id in self.excludes],
                 "tools": sorted(self.tool_names()),

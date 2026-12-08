@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..sandbox import Sandbox as Machine
 from .base import Connector, ToolReply, tool_definition
 
 MAX_TOOL_SECONDS = 300
@@ -17,8 +18,13 @@ class Sandbox(Connector):
     def __init__(self, sandbox: object | None = None) -> None:
         self.machine = sandbox
 
+    setup_route = "/runtime"
+
     def usable(self) -> bool:
         return self.machine is not None
+
+    def setup_needed(self) -> str | None:
+        return self.machine.setup_needed() if isinstance(self.machine, Machine) else None
 
     def tools(self) -> list[dict]:
         return [tool_definition("sandbox_run", "Run a shell command in the sandbox machine and get its output.",

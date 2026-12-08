@@ -24,6 +24,7 @@ connect() {{ python3 -c "import socket,sys; socket.create_connection(('127.0.0.1
 case "$1" in
   info) if {up_test}; then echo 29.0; else echo "Cannot connect to the Docker daemon" >&2; exit 1; fi ;;
   image) exit 0 ;;
+  inspect) exit 1 ;;
   pull) exit 0 ;;
   network)
     case "$2" in
