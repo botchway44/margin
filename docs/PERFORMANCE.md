@@ -30,3 +30,27 @@ The 45-minute replies happened while Safari held about 33 GB across 165 web proc
 
 - `./status.sh` shows reclaimable memory, swap use and the number of web processes.
 - `./run.sh` warns you before it starts if memory is short.
+
+## Model settings
+
+`run.sh` passes four speed settings to llama-server. They are measured, not guessed: the benchmark scripts are in `docs/plans/gpu-offload-bench/` and the plan is `docs/plans/gpu-offload.md`. They are read from `~/.margin/server.env` (keys `UBATCH`, `DRAFT_N`, `CACHE_RAM`, `CHECKPOINT_STEP`), with no field in the Configure dialog. They apply when the model is restarted (Home > Systems > Chat model > Restart).
+
+| Setting | Default | Why |
+|---|---|---|
+| `UBATCH` (`-b` and `-ub`) | 2048 | reads a long prompt about 15% faster |
+| `DRAFT_N` (drafter guesses ahead) | 2 | writes about 19% faster, wastes about 40% fewer guesses |
+| `CACHE_RAM` (`--cache-ram`, MiB) | 8192 | keeps each chat's state, so a job or a title in between does not make the next turn re-read the whole chat (0.55 s against 11.4 s) |
+| `CHECKPOINT_STEP` (`-cms`) | 2048 | Qwen4 can only rewind to a saved point, so more points mean a smaller re-read after a change in the middle |
+
+Measured on the real model (Qwen4-35B-A3B Q4_K_M with the MTP drafter, one slot, a 10k-token prompt, then a 400-token answer):
+
+| Setting | Prompt read | Writing |
+|---|---|---|
+| Before (`-ub 512`, drafter 3) | 881-925 tokens/s | 62-64 tokens/s |
+| `-ub 2048 -b 2048` | 1,004 | 62.5 |
+| Drafter 2 | 958 | 70 |
+| Both | 1,059 | 74 |
+| Drafter off | 1,043 | 53 |
+| `--n-cpu-moe 40` (experts on the CPU) | 232 | 37 |
+
+There is no `--n-cpu-moe`. Apple Silicon has one shared memory, so putting experts on the CPU saves no space and only moves the work to a slower unit (4x slower reading, 40% slower writing). The small summary model (`ondemand.py`) has its own flags; they are handled in a later step of the plan.

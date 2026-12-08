@@ -125,3 +125,20 @@ test('status reports when the store started, from the real process on its port',
 	assert.ok(status.model.running);
 	assert.ok(status.model.since >= before - 5 && status.model.since <= before + 1, `since ${status.model.since}`);
 });
+
+test('server tuning keys have defaults, reject bad values, and run.sh uses every one (they cannot drift)', () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const file = path.join(dir, 'server.env');
+	const none = readConfig(file);
+	assert.deepEqual([none.UBATCH, none.DRAFT_N, none.CACHE_RAM, none.CHECKPOINT_STEP], ['2048', '2', '8192', '2048']);
+	fs.writeFileSync(file, 'UBATCH=1024\nDRAFT_N=3\nCACHE_RAM=0\nCHECKPOINT_STEP=4096\n');
+	const set = readConfig(file);
+	assert.deepEqual([set.UBATCH, set.DRAFT_N, set.CACHE_RAM, set.CHECKPOINT_STEP], ['1024', '3', '0', '4096']);
+	fs.writeFileSync(file, 'UBATCH=99\nDRAFT_N=$(x)\nCACHE_RAM=-1\nCHECKPOINT_STEP=7\n');
+	const bad = readConfig(file);
+	assert.deepEqual([bad.UBATCH, bad.DRAFT_N, bad.CACHE_RAM, bad.CHECKPOINT_STEP], ['2048', '2', '8192', '2048']);
+	const run = fs.readFileSync(path.join(__dirname, '..', '..', 'run.sh'), 'utf8');
+	const allow = run.match(/^\s*(CONTEXT\|[A-Z_|]+\))/m)[1];
+	for (const k of ['UBATCH', 'DRAFT_N', 'CACHE_RAM', 'CHECKPOINT_STEP']) assert.ok(allow.split('|').includes(k) || allow.includes(`|${k}|`) || allow.includes(`|${k})`), `${k} in the server.env allowlist`);
+	for (const flag of ['-b "$UBATCH"', '-ub "$UBATCH"', '--cache-ram "$CACHE_RAM"', '-cms "$CHECKPOINT_STEP"', '--spec-draft-n-max "$DRAFT_N"']) assert.ok(run.includes(flag), `run.sh passes ${flag}`);
+});
