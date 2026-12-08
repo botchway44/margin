@@ -70,7 +70,8 @@ hdiutil attach "$DMG" -mountpoint "$MNT" -nobrowse -readonly -quiet
 [ -d "$MNT/Margin.app" ] || die "Margin.app is not in the dmg"
 python3 "$REPO/scripts/release_scan.py" bundle "$MNT/Margin.app/Contents/Resources/margin" "$BRAND"
 hdiutil detach "$MNT" -quiet
-unzip -l "$ZIP" | grep -q 'Margin.app/Contents/Resources/margin/THIRD_PARTY_NOTICES.md' || die "notices are not in the zip"
+ZIPLIST="$(unzip -l "$ZIP")"   # not piped into grep -q: it would end the pipe early and fail under pipefail
+case "$ZIPLIST" in *Margin.app/Contents/Resources/margin/THIRD_PARTY_NOTICES.md*) ;; *) die "notices are not in the zip" ;; esac
 
 step "7. the packaged app starts on throwaway data"
 (cd "$REPO/desktop" && node scripts/release-smoke.mjs "$APP")
