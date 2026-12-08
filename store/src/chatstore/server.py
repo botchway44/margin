@@ -327,6 +327,8 @@ def make_server(
                 return self._google_post("client-remove")
             if parts == ["api", "bridge", "hello"] or parts == ["api", "bridge", "result"]:
                 return self._bridge_post(parts[2])
+            if len(parts) == 4 and parts[:3] == ["api", "schedule", "approver"] and parts[3] in ("challenge", "replace"):
+                return self._approver_replace(parts[3])
             if len(parts) == 3 and parts[:2] == ["api", "schedule"]:
                 return self._schedule_post(parts[2])
             if parts == ["api", "notebook", "sync"]:
@@ -659,6 +661,25 @@ def make_server(
                 return self._send(404, {"error": f"unknown action: {action}"})
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
+
+        def _approver_replace(self, step: str) -> None:
+            """Replace the approval key without a signature from the old one (its private half is gone). Only the desktop app's
+            main process may ask: a request that carries an Origin header came from a web page, even the app's own, and is refused."""
+            if self.headers.get("Origin") is not None or self.headers.get("Sec-Fetch-Site") not in (None, "none"):
+                return self._send(403, {"error": "the approval key can only be replaced by the desktop app itself, never from a web page"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if scheduler is None:
+                return self._send(404, {"error": "scheduled jobs are not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if not isinstance(body, dict):
+                    raise ApprovalError("send a JSON object")
+                if step == "challenge":
+                    return self._send(200, {"nonce": scheduler.approver.challenge(body.get("public"))})
+                return self._send(200, {"public": scheduler.approver.replace(body.get("public"), body.get("nonce"), body.get("proof"))})
+            except (ApprovalError, json.JSONDecodeError) as error:
+                self._send(400, {"error": str(error)})
 
         def _schedule_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
