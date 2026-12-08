@@ -8,6 +8,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - New abilities (Google, the signed-in browser, the sandbox, the web, and whatever comes next) are **connectors in a registry**. Adding one is one new entry. Generic code (the scheduler, the run loop, approvals, the UI) must not mention any connector by name.
 - Before building, ask: "If the person asks for something completely different, such as checking job applications every morning, does this still work?" If not, it is too narrow.
 - Reference apps (Codex and similar) set the quality bar for how a feature behaves, not the details to copy.
+- **Think wholistically (VERY IMPORTANT).** One request is a question about the whole system. Before changing the spot named, grep for every sibling with the same pattern (same component, class, input type, status colour, vendor name) and make them consistent through ONE shared component or function, or log each one on the board. The PR body ends with a line "Same pattern elsewhere: fixed / logged as C-nn". Briefs to builders say this. (2026-12-08: "when i ask you to do something, lets think wholistically than just focusing on just that part i asked you to change, thats why i always talk about consistency in the design".)
 
 ## 2. How we ship
 - Every change goes through a real GitHub pull request: `feature/…` or `fix/…` branch, own worktree (`../llama-ui-lab-wt/<name>`), pushed, then `gh pr create --base main`, checks run and numbers written in the PR, then `gh pr merge --merge --delete-branch`. Never merge locally. Never push to `main`.
@@ -32,7 +33,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - Report numbers honestly. Say what was NOT verified. Never fake or paraphrase a tool result.
 
 ## 4. Design rules (the owner has repeated these)
-- **Margin's own colours and tokens only.** No amber or gold. Red is only for failures and destructive actions.
+- **Margin's own colours and tokens only.** No amber or gold. Red is only for failures and destructive actions. Status uses colour AND shape: green dot = running/ready/on, red dot = down/exited/failed, hollow grey ring = stopped on purpose, pulsing grey = starting (`StatusDot`, one component). Green is allowed for healthy status only. (2026-12-08: "i also dont see the red and green on the statuses".)
 - **Never expand or answer inline in a list.** A row is a title, one short line and at most one status. Clicking it opens its own page, chat or dialog. No accordions, no in-row text boxes.
 - **Answering the model opens a chat, never a lone input box (VERY IMPORTANT).** Margin is a conversation that goes back and forth. Any Answer, Reply or "Needs your input" action must take the person to the run's or task's own chat, already holding that run's context, so they can keep talking. Never a single text field, in a row or alone on a page. (2026-12-08: "it should take me to a chat, of the run … not an input, raw input … that should be a very important rule".)
 - **Never cram.** One decision per screen. A choice shows a label plus at most one short line; detail comes after the choice. If you must scroll to see all options before choosing, split it.
@@ -74,3 +75,5 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - Explain simply. Say what is done, what is not, and what you did not verify.
 - When the owner reports a bug, find the real cause before answering, and say if it was your mistake.
 - A correction from the owner becomes a rule in this file, in the same change.
+- **When you brief another agent, put the wholistic rule in the brief (section 1: find every sibling of the pattern; one shared piece; list siblings in the PR).** An agent that only does the spot it was told to is a bug in the brief. The PR template has a "Same pattern elsewhere" section that must be filled.
+- "Not verified" is never the end of a report: verify it or fix it. List only what is physically impossible to check here, and say why. (2026-12-08: "dont tell me not checked and leave it, attend to it please".)

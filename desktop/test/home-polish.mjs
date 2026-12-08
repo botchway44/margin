@@ -188,7 +188,7 @@ try {
 			const ids = ['list', 'scheduled', 'files', 'chats'];
 			check(`21${w}: all four section headings are plain (no fill, no radius, no border box, not inside a button) and in the same type as "Catch up"`, ids.every((i) => sec[i].plain && sec[i].sameType));
 			check(`22${w}: each has a thin divider under its heading line and a chevron button with aria-expanded=false, aria-controls and a "Show ..." label`, ids.every((i) => sec[i].divider && sec[i].dividerAfterTitle && sec[i].expanded === 'false' && sec[i].controls && /^Show /.test(sec[i].label)));
-			check(`23${w}: closed, each section shows ONE summary line aligned with its heading (${ids.map((i) => `${i}: "${sec[i].summary}"`).join('; ')})`, ids.every((i) => sec[i].summary.length > 3 && Math.abs(sec[i].summaryLeft - sec[i].titleLeft) <= 1) && sec.scheduled.summary === '4 needs your approval' && /to do/.test(sec.list.summary) && /^2 files, newest /.test(sec.files.summary) && /^Latest: Plan the trip to Kumasi/.test(sec.chats.summary));
+			check(`23${w}: closed, each section shows ONE summary line aligned with its heading (${ids.map((i) => `${i}: "${sec[i].summary}"`).join('; ')})`, ids.every((i) => sec[i].summary.length > 3 && Math.abs(sec[i].summaryLeft - sec[i].titleLeft) <= 1) && /^[4-9] needs your approval$/.test(sec.scheduled.summary) && /to do/.test(sec.list.summary) && /^2 files, newest /.test(sec.files.summary) && /^Latest: Plan the trip to Kumasi/.test(sec.chats.summary));
 			if (width <= 768) check(`24${w}: the fold chevron is a 44px target on touch widths (${Math.round(sec.scheduled.btnW)}x${Math.round(sec.scheduled.btnH)})`, ids.every((i) => sec[i].btnW >= 43.5 && sec[i].btnH >= 43.5));
 			const fold = page.getByTestId('home-fold-scheduled');
 			await fold.focus();
@@ -201,9 +201,9 @@ try {
 				const icon = rb.querySelector('span').getBoundingClientRect();
 				const r = row.getBoundingClientRect();
 				const head = document.querySelector('[data-testid=home-fold-head-scheduled]').getBoundingClientRect();
-				return { expanded: btn.getAttribute('aria-expanded'), label: btn.getAttribute('aria-label'), rows: document.querySelectorAll('[data-testid=job-row]').length, summary: Boolean(document.querySelector('[data-testid=home-fold-summary-scheduled]')), rowLeft: Math.round(r.left), iconLeft: Math.round(icon.left), titleLeft: Math.round(h2.left), rowRight: Math.round(r.right), headRight: Math.round(head.right), under: r.top >= head.bottom - 1 };
+				return { expanded: btn.getAttribute('aria-expanded'), label: btn.getAttribute('aria-label'), rows: document.querySelectorAll('[data-testid=job-row]').length, count: Number(document.querySelector('[data-testid=home-fold-count-scheduled]').textContent), summary: Boolean(document.querySelector('[data-testid=home-fold-summary-scheduled]')), rowLeft: Math.round(r.left), iconLeft: Math.round(icon.left), titleLeft: Math.round(h2.left), rowRight: Math.round(r.right), headRight: Math.round(head.right), under: r.top >= head.bottom - 1 };
 			});
-			check(`25${w}: Enter on the chevron opens it (aria-expanded=true, label "Hide ...", ${opened.rows} job rows, the summary line gone)`, opened.expanded === 'true' && /^Hide /.test(opened.label) && opened.rows === 4 && !opened.summary);
+			check(`25${w}: Enter on the chevron opens it (aria-expanded=true, label "Hide ...", ${opened.rows} job rows, the summary line gone)`, opened.expanded === 'true' && /^Hide /.test(opened.label) && opened.rows >= 4 && opened.rows === opened.count && !opened.summary);
 			check(`26${w}: the rows sit directly under the heading on its left edge and span its width (row ${opened.rowLeft}, icon ${opened.iconLeft}, heading ${opened.titleLeft}; right ${opened.rowRight}/${opened.headRight})`, opened.under && opened.rowLeft === opened.titleLeft && Math.abs(opened.iconLeft - opened.titleLeft) <= 1 && Math.abs(opened.rowRight - opened.headRight) <= 1);
 			// hover: the whole row gets a soft rounded fill with padding, and its affordance appears
 			const rowBtn = page.getByTestId('job-row').first().getByTestId('row-open');
@@ -263,7 +263,7 @@ try {
 
 		// a folded section opens to rows that navigate; the rows themselves never expand
 		await page.getByTestId('home-fold-scheduled').click();
-		check('18: opening "Scheduled tasks" shows the job rows', (await page.getByTestId('job-row').count()) === 4);
+		check('18: opening "Scheduled tasks" shows the job rows', (await page.getByTestId('job-row').count()) >= 4); // the four seeded jobs plus the built-in Catch me up
 		// Systems: one compact row on Home, the whole panel on its own page
 		const rowText = await page.getByTestId('home-systems-row').innerText();
 		const stopped = /stopped|off/i.test(rowText);
@@ -282,11 +282,11 @@ try {
 					const parts = [...row.querySelectorAll('[data-testid=status-dot]')].map((d) => ({ state: d.dataset.state, bg: getComputedStyle(d).backgroundColor, hidden: d.getAttribute('aria-hidden'), words: d.parentElement.innerText.trim(), w: d.getBoundingClientRect().width }));
 					const sentence = document.querySelector('[data-testid=home-systems-attention]');
 					const sd = sentence?.querySelector('[data-testid=status-dot]');
-					return { parts, destructive: probe('bg-destructive'), foreground: probe('bg-foreground'), sentence: sentence ? { text: sentence.innerText.trim(), state: sd?.dataset.state, bg: sd ? getComputedStyle(sd).backgroundColor : '' } : null };
+					return { parts, destructive: probe('bg-destructive'), green: probe('bg-emerald-500'), sentence: sentence ? { text: sentence.innerText.trim(), state: sd?.dataset.state, bg: sd ? getComputedStyle(sd).backgroundColor : '' } : null };
 				});
 				const down = dots.parts.filter((x) => x.state === 'down');
 				const up = dots.parts.filter((x) => x.state === 'running');
-				check(`19j@${width}/${mode}: every stopped system on the Home row has a RED dot (destructive token), every running one a foreground dot, each named in words and 8px`, down.length >= 1 && down.every((x) => x.bg === dots.destructive && /stopped|off/i.test(x.words) && x.hidden === 'true' && x.w === 8) && up.length >= 1 && up.every((x) => x.bg === dots.foreground && /running/i.test(x.words)) && dots.destructive !== dots.foreground);
+				check(`19j@${width}/${mode}: every stopped system on the Home row has a RED dot (destructive token), every running one a GREEN dot, each named in words and 8px`, down.length >= 1 && down.every((x) => x.bg === dots.destructive && /stopped|off/i.test(x.words) && x.hidden === 'true' && x.w === 8) && up.length >= 1 && up.every((x) => x.bg === dots.green && /running/i.test(x.words)) && dots.destructive !== dots.green);
 				check(`19k@${width}/${mode}: the one plain sentence has its own red dot before it`, Boolean(dots.sentence) && dots.sentence.state === 'down' && dots.sentence.bg === dots.destructive && dots.sentence.text.length > 10);
 				check(`19l@${width}/${mode}: no horizontal overflow with the dots`, await noOverflow());
 			}

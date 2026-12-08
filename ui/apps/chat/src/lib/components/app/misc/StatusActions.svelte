@@ -29,7 +29,7 @@
 	const tones = {
 		attention: 'bg-primary/10 text-primary',
 		bad: 'bg-destructive/10 text-destructive',
-		good: 'bg-muted text-foreground',
+		good: 'bg-emerald-500/10 text-foreground',
 		quiet: 'bg-muted text-muted-foreground'
 	};
 </script>
