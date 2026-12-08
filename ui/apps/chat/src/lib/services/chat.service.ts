@@ -45,7 +45,7 @@ import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { describeTail, logEvent } from './runlog';
-import { learningMemoryText, workspaceText } from './learning-memory';
+import { defaultPrinciplesText, learningMemoryText, workspaceText } from './learning-memory';
 import type {
 	ApiChatCompletionToolCall,
 	ApiChatMessageContentPart,
@@ -103,11 +103,20 @@ export function withLearningNotes(
 	const learning = settingsStore.config.learningMemory === false ? '' : learningMemoryText();
 	// Same text on every request, so the server's cache stays valid. It changes only when the
 	// desktop app opens another folder (it reloads the page then).
-	const notes = [learning, workspaceText(), pinned, google].filter(Boolean).join('\n\n');
+	const first = messages[0];
+	const fallback = defaultPrinciplesText();
+	// The person's own system message wins: the default goes in only while theirs is empty. A message that
+	// already starts with the default is this function's own output, not theirs.
+	const own =
+		first?.role === MessageRole.SYSTEM &&
+		typeof first.content === 'string' &&
+		first.content.trim() !== '' &&
+		!first.content.startsWith(fallback);
+	const notes = [own ? '' : fallback, learning, workspaceText(), pinned, google]
+		.filter(Boolean)
+		.join('\n\n');
 
 	if (!notes) return messages;
-
-	const first = messages[0];
 
 	// A list can pass through here more than once (a request is rebuilt from its own output):
 	// the notes go in once.

@@ -7,6 +7,7 @@
 	import * as Select from '@ggml-org/llama-ui/ui/select';
 	import { Textarea } from '@ggml-org/llama-ui/ui/textarea';
 	import { FlaskConical, RotateCcw } from '@lucide/svelte';
+	import SettingsDefaultPrinciples from './SettingsDefaultPrinciples.svelte';
 	import McpLogo from '#lib/components/app/mcp/McpLogo.svelte';
 	import { SettingsChatParameterSourceIndicator } from '#lib/components/app/settings/index.ts';
 	import {
@@ -123,6 +124,11 @@
 				{/if}
 
 				{#if field.key === SETTINGS_KEYS.SYSTEM_MESSAGE}
+					<SettingsDefaultPrinciples
+						custom={String(localConfig[field.key] ?? '')}
+						onReset={() => onConfigChange(field.key, '')}
+					/>
+
 					<div class="mt-3 flex items-center gap-2">
 						<Checkbox
 							checked={Boolean(localConfig.showSystemMessage ?? true)}
