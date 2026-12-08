@@ -1,8 +1,8 @@
 """A run log: what happened, as it happens, in one file you can watch.
 
-    ~/.llama-ui-lab/logs/app-YYYY-MM-DD.jsonl    one JSON line per event from the chat app (this file)
-    ~/.llama-ui-lab/logs/llama-server.log        llama-server's own output (run.sh keeps a copy)
-    ~/.llama-ui-lab/logs/store.log               this store's own output (run.sh keeps a copy)
+    ~/.margin/logs/app-YYYY-MM-DD.jsonl    one JSON line per event from the chat app (this file)
+    ~/.margin/logs/llama-server.log        llama-server's own output (run.sh keeps a copy)
+    ~/.margin/logs/store.log               this store's own output (run.sh keeps a copy)
 
 The chat app reports events: a request the model server refused, a compaction (start, done, failed), a tool
 call blocked or asked about, a run stopped by the loop guard. `./logs.sh` follows all three files.

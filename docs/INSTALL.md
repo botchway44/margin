@@ -20,11 +20,11 @@ Margin also finds a build you made yourself in `~/.local/share/llama.cpp/bin/lla
 
 A model is one big `.gguf` file. A small one that needs no account to download is Qwen2.5 3B Instruct (about 2 GB, Apache-2.0 license):
 
-    mkdir -p ~/.llama-ui-lab/models
-    curl -L -o ~/.llama-ui-lab/models/qwen2.5-3b-instruct-q4_k_m.gguf \
+    mkdir -p ~/.margin/models
+    curl -L -o ~/.margin/models/qwen2.5-3b-instruct-q4_k_m.gguf \
       https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf
 
-Any other chat model in GGUF form works the same way. Put the file in `~/.llama-ui-lab/models` (or in LM Studio's folder, `~/.lmstudio/models`). Bigger models answer better, but they need more memory.
+Any other chat model in GGUF form works the same way. Put the file in `~/.margin/models` (or in LM Studio's folder, `~/.lmstudio/models`). Bigger models answer better, but they need more memory.
 
 Two extra files are optional:
 
@@ -68,13 +68,15 @@ You can let the model read your Gmail, Calendar, Drive, Contacts and Tasks (read
 
 ## Where your data lives
 
-Everything is on your Mac, in `~/.llama-ui-lab`:
+Everything is on your Mac, in `~/.margin`:
 
 - `chats.db`: your chats and notes
 - `schedule/`: scheduled jobs
 - `logs/`: what the app and the model server printed
 - `models/`: models you put there
 - `server.env`: model settings saved from Home > Systems
+
+The folder used to be `~/.llama-ui-lab`. The first time Margin starts with no store running, it moves that folder to `~/.margin` in one step (a rename, so nothing is copied and nothing is deleted), leaves a link at the old name so old scripts keep working, and writes a note called `MIGRATED` inside. If the store is still running, it does not move anything and tells you to quit first. If both folders exist, Margin uses `~/.margin`, warns, and never merges them.
 
 Margin itself sends nothing anywhere. The model runs locally. Google data is fetched only if you connect an account, and the Google sign-in secret is kept in the macOS Keychain.
 
@@ -91,4 +93,4 @@ You need Node 24 as well:
 ## Trouble
 
 - The setup screen keeps saying something is missing, even after you installed it: press Try again. Margin looks in your PATH, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`.
-- Logs: Services > Open the logs folder, or `~/.llama-ui-lab/logs`.
+- Logs: Services > Open the logs folder, or `~/.margin/logs`.

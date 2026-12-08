@@ -1,7 +1,7 @@
 """Scheduled jobs: a prompt, a schedule, and a model that runs the prompt on its own when the time comes.
 
-    ~/.llama-ui-lab/schedule/jobs.json            the jobs (0600)
-    ~/.llama-ui-lab/schedule/runs/<job>/<t>.json   what each run did (the last KEEP_RUNS per job)
+    ~/.margin/schedule/jobs.json            the jobs (0600)
+    ~/.margin/schedule/runs/<job>/<t>.json   what each run did (the last KEEP_RUNS per job)
 
 THE RULES, because nobody is watching a run:
   * A job the model creates (or whose prompt or schedule it changes) does NOT run until the person approves
@@ -206,6 +206,10 @@ class Scheduler:
         """Approved for real: this exact text, with a signature from the desktop app's key. A flag in the file is not enough."""
         return (job.get("approved") is True and job.get("approvedFingerprint") == fingerprint(job, self.book.registry)
                 and self.approver.verify(job["id"], job["approvedFingerprint"], job.get("approvalSig")))
+
+    def is_approved(self, job: dict) -> bool:
+        """What the job list shows: approved only while the signature still verifies against the CURRENT key (a replaced key voids them all)."""
+        return self._ok(job)
 
     @staticmethod
     def _report_mode(value: object) -> str:

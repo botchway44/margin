@@ -48,6 +48,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .datadir import data_dir
 from .model_activity import ModelActivity
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError, slots_idle
 from . import webtools
@@ -331,6 +332,8 @@ def make_server(
                 return self._google_post("client-remove")
             if parts == ["api", "bridge", "hello"] or parts == ["api", "bridge", "result"]:
                 return self._bridge_post(parts[2])
+            if len(parts) == 4 and parts[:3] == ["api", "schedule", "approver"] and parts[3] in ("challenge", "replace"):
+                return self._approver_replace(parts[3])
             if len(parts) == 3 and parts[:2] == ["api", "schedule"]:
                 return self._schedule_post(parts[2])
             if parts == ["api", "notebook", "sync"]:
@@ -441,7 +444,11 @@ def make_server(
                 return self._send(404, {"error": "scheduled jobs are not enabled"})
             running = set(scheduler.running())
             if what == "":
-                jobs = [{**j, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3)} for j in scheduler.book.list()]
+                jobs = [
+                    {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3)}
+                    for j in scheduler.book.list()
+                    for ok in [scheduler.is_approved(j)]
+                ]
                 return self._send(200, {"jobs": jobs, "now": scheduler.clock()})
             if what == "runs":
                 try:
@@ -663,6 +670,25 @@ def make_server(
                 return self._send(404, {"error": f"unknown action: {action}"})
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
+
+        def _approver_replace(self, step: str) -> None:
+            """Replace the approval key without a signature from the old one (its private half is gone). Only the desktop app's
+            main process may ask: a request that carries an Origin header came from a web page, even the app's own, and is refused."""
+            if self.headers.get("Origin") is not None or self.headers.get("Sec-Fetch-Site") not in (None, "none"):
+                return self._send(403, {"error": "the approval key can only be replaced by the desktop app itself, never from a web page"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if scheduler is None:
+                return self._send(404, {"error": "scheduled jobs are not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if not isinstance(body, dict):
+                    raise ApprovalError("send a JSON object")
+                if step == "challenge":
+                    return self._send(200, {"nonce": scheduler.approver.challenge(body.get("public"))})
+                return self._send(200, {"public": scheduler.approver.replace(body.get("public"), body.get("nonce"), body.get("proof"))})
+            except (ApprovalError, json.JSONDecodeError) as error:
+                self._send(400, {"error": str(error)})
 
         def _schedule_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -946,7 +972,7 @@ def import_command(argv: list[str]) -> None:
 
     parser = argparse.ArgumentParser(prog="chatstore import")
     parser.add_argument("file")
-    parser.add_argument("--db", default=str(Path.home() / ".llama-ui-lab" / "chats.db"))
+    parser.add_argument("--db", default=str(data_dir() / "chats.db"))
     args = parser.parse_args(argv)
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     store = Store(args.db)
@@ -970,26 +996,26 @@ def main() -> None:
         return import_command(sys.argv[2:])
     parser = argparse.ArgumentParser(prog="chatstore")
     parser.add_argument("--port", type=int, default=8124)
-    parser.add_argument("--db", default=str(Path.home() / ".llama-ui-lab" / "chats.db"))
+    parser.add_argument("--db", default=str(data_dir() / "chats.db"))
     parser.add_argument("--summary-url", default=None, help="a llama-server that writes compaction summaries, e.g. http://127.0.0.1:8125")
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
-    parser.add_argument("--chats-dir", default=str(Path.home() / ".llama-ui-lab" / "chats"))
+    parser.add_argument("--chats-dir", default=str(data_dir() / "chats"))
     parser.add_argument("--build-id", default=None, help="report this build id instead of the source hash (tests)")
     parser.add_argument("--no-sandbox", action="store_true", help="do not offer the sandbox machine")
     parser.add_argument("--agent-url", default="http://127.0.0.1:8123", help="the chat model's llama-server, used by scheduled jobs")
     parser.add_argument("--no-schedule", action="store_true", help="do not offer scheduled jobs")
-    parser.add_argument("--schedule-dir", default=str(Path.home() / ".llama-ui-lab" / "schedule"))
-    parser.add_argument("--notebook-dir", default=str(Path.home() / ".llama-ui-lab" / "notebooks"), help="every chat written down, page by page")
-    parser.add_argument("--prefs-file", default=str(Path.home() / ".llama-ui-lab" / "prefs.json"), help="the app's settings")
+    parser.add_argument("--schedule-dir", default=str(data_dir() / "schedule"))
+    parser.add_argument("--notebook-dir", default=str(data_dir() / "notebooks"), help="every chat written down, page by page")
+    parser.add_argument("--prefs-file", default=str(data_dir() / "prefs.json"), help="the app's settings")
     parser.add_argument("--traces-url", default="http://127.0.0.1:6026", help="Phoenix, the trace viewer: spans are sent while it answers here; empty turns tracing off")
-    parser.add_argument("--log-dir", default=str(Path.home() / ".llama-ui-lab" / "logs"))
-    parser.add_argument("--notes-dir", default=str(Path.home() / ".llama-ui-lab" / "workspaces"))
-    parser.add_argument("--episodes-dir", default=str(Path.home() / ".llama-ui-lab" / "episodes"))
-    parser.add_argument("--summarizer-file", default=str(Path.home() / ".llama-ui-lab" / "summarizer.json"))
-    parser.add_argument("--workspace-file", default=str(Path.home() / ".llama-ui-lab" / "workspace.json"))
-    parser.add_argument("--memory-dir", default=str(Path.home() / ".llama-ui-lab" / "memory"))
+    parser.add_argument("--log-dir", default=str(data_dir() / "logs"))
+    parser.add_argument("--notes-dir", default=str(data_dir() / "workspaces"))
+    parser.add_argument("--episodes-dir", default=str(data_dir() / "episodes"))
+    parser.add_argument("--summarizer-file", default=str(data_dir() / "summarizer.json"))
+    parser.add_argument("--workspace-file", default=str(data_dir() / "workspace.json"))
+    parser.add_argument("--memory-dir", default=str(data_dir() / "memory"))
     parser.add_argument(
         "--allow-origin",
         action="append",
@@ -1011,7 +1037,7 @@ def main() -> None:
         if args.summary_model
         else None
     )
-    sandbox = None if args.no_sandbox else Sandbox(Path.home() / ".llama-ui-lab" / "sandbox")
+    sandbox = None if args.no_sandbox else Sandbox(data_dir() / "sandbox")
     headless = None if sandbox is None else HeadlessBrowser(sandbox)
     if sandbox is not None:
         import threading

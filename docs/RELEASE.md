@@ -33,7 +33,7 @@ The output goes in `desktop/release/` (git ignores it):
 - Everything the app needs at runtime is in `Margin.app/Contents/Resources/margin`: run.sh, store/, browser/, scripts/, ui/apps/chat/dist, docs/ and licenses.
 - The app's own code is in `Resources/app`.
 - When packaged, `desktop/main.js` finds run.sh there. In development it uses the repository. `LLAMA_RUN_SH` overrides both.
-- The store's Python environment is created in `~/.llama-ui-lab/venv`, not inside the app.
+- The store's Python environment is created in `~/.margin/venv`, not inside the app.
 
 ## Check it
 

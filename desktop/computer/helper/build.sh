@@ -1,10 +1,12 @@
 #!/bin/bash
-# Builds LlamaComputer.app (the helper that talks to macOS) into ~/.llama-ui-lab/ and prints its path.
+# Builds LlamaComputer.app (the helper that talks to macOS) into ~/.margin/ and prints its path.
 # It rebuilds only when the source changed: a rebuild changes the app's signature, and macOS then asks for the
 # Accessibility and Screen Recording permissions again, so an unchanged helper must stay exactly as it is.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-dest="${LLAMA_COMPUTER_DIR:-$HOME/.llama-ui-lab}/LlamaComputer.app"
+# the same rule as desktop/datadir.js: ~/.margin, or ~/.llama-ui-lab while that is the only one
+base="$HOME/.margin"; [ -e "$base" ] || { [ -d "$HOME/.llama-ui-lab" ] && base="$HOME/.llama-ui-lab"; }
+dest="${LLAMA_COMPUTER_DIR:-$base}/LlamaComputer.app"
 sum="$(cat "$here/main.swift" "$here/Info.plist" | shasum -a 256 | cut -d' ' -f1)"
 
 if [ -f "$dest/Contents/.source-sum" ] && [ "$(cat "$dest/Contents/.source-sum")" = "$sum" ] && [ -x "$dest/Contents/MacOS/LlamaComputer" ]; then

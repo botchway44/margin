@@ -1,5 +1,5 @@
 /**
- * The app's settings, kept by the chat store in a file (~/.llama-ui-lab/prefs.json), not in the browser.
+ * The app's settings, kept by the chat store in a file (~/.margin/prefs.json), not in the browser.
  *
  * It has the three calls the app used on localStorage (getItem, setItem, removeItem), so every setting keeps its
  * key and its string value. Reads are instant: all settings are loaded once, before any other module runs (the

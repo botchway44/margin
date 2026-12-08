@@ -6,6 +6,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
@@ -67,7 +69,7 @@ try {
 	for (const c of (await get('/api/conversations')).filter((c) => !existing.has(c.id))) {
 		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
 		await post('/api/conversations/delete', { ids: [c.id] });
-		fs.rmSync(path.join(os.homedir(), '.llama-ui-lab', 'chats', c.id), { recursive: true, force: true });
+		fs.rmSync(path.join(dataDir(), 'chats', c.id), { recursive: true, force: true });
 	}
 	await post('/api/workspace', { path: previous || null });
 	for (const d of [path.dirname(ONE), path.dirname(TWO)]) fs.rmSync(d, { recursive: true, force: true });

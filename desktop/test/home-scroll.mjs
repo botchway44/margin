@@ -85,7 +85,7 @@ try {
 	for (const [theme, w, sidebar] of [...['light', 'dark'].flatMap((t) => [320, 390, 768, 1024, 1440].map((x) => [t, x, null])), ['light', 768, 355], ['light', 1024, 355], ['dark', 768, 355]]) {
 		{
 			await size(w, 900);
-			await page.evaluate((sw) => { if (sw) localStorage.setItem('LlamaUi.sidebarWidth', String(sw)); else localStorage.removeItem('LlamaUi.sidebarWidth'); }, sidebar);
+			await page.evaluate((sw) => { if (sw) localStorage.setItem('Margin.sidebarWidth', String(sw)); else localStorage.removeItem('Margin.sidebarWidth'); }, sidebar);
 			await open('#/home');
 			await page.evaluate((t) => document.documentElement.classList.toggle('dark', t === 'dark'), theme);
 			await page.waitForTimeout(400);

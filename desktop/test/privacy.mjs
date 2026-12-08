@@ -6,6 +6,8 @@ import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir: findDataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
@@ -14,7 +16,7 @@ const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-ty
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const home = os.homedir();
-const dataDir = path.join(home, '.llama-ui-lab');
+const dataDir = findDataDir();
 const progress = path.join(dataDir, 'memory', 'progress.md');
 const progressOriginal = fs.readFileSync(progress, 'utf8');
 const other = path.join(dataDir, 'episodes', 'zz-other-chat');
@@ -67,7 +69,7 @@ try {
 	for (let i = 0; i < 45; i++) { await page.waitForTimeout(2000); await allowAll(); if (/stage 3/i.test(await replies(t))) break; }
 	const reads = (await toolNames()).filter((n) => n.startsWith('read_file'));
 	console.log('        tool calls:', (await toolNames()).map((n) => n.slice(0, 110)).join(' | '));
-	check('2a: it read the progress notes file at its real path and answered', /stage 3/i.test(await replies(t)) && reads.some((r) => r.includes('/.llama-ui-lab/memory/progress.md')));
+	check('2a: it read the progress notes file at its real path and answered', /stage 3/i.test(await replies(t)) && reads.some((r) => /\/\.(margin|llama-ui-lab)\/memory\/progress\.md/.test(r)));
 	await page.waitForTimeout(12000);
 
 	// 3. the program's own folder open (the case that went wrong)

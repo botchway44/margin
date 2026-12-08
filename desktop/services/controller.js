@@ -16,6 +16,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { dataDir } = require('../datadir');
 const { decideBuild, verifiedStorePids } = require('../stale');
 
 // Phoenix (trace viewer): published on this Mac only. UI and OTLP/HTTP share the one port.
@@ -65,7 +66,7 @@ function findDocker(exists = fs.existsSync) {
 	return ['/usr/local/bin/docker', '/opt/homebrew/bin/docker', path.join(os.homedir(), '.orbstack/bin/docker'), '/Applications/OrbStack.app/Contents/MacOS/xbin/docker'].find((p) => exists(p)) ?? 'docker';
 }
 
-// What the Configure panel may set, and the only values each may take (run.sh reads ~/.llama-ui-lab/server.env).
+// What the Configure panel may set, and the only values each may take (run.sh reads ~/.margin/server.env).
 const CONFIG = {
 	CONTEXT: { default: '65536', values: ['8192', '16384', '32768', '65536', '131072', '262144'] },
 	CACHE_TYPE: { default: 'q8_0', values: ['f16', 'q8_0', 'q4_0'] },
@@ -95,7 +96,7 @@ function valid(key, value) {
 	return Boolean(rule) && typeof value === 'string' && (rule.values ? rule.values.includes(value) : rule.test(value));
 }
 
-function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, phoenixDir = path.join(os.homedir(), '.llama-ui-lab', 'phoenix'), searxngDir = path.join(os.homedir(), '.llama-ui-lab', 'searxng'), docker = findDocker(), openUrl = () => {}, log = () => {}, expectedBuild = () => null }) {
+function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, phoenixDir = path.join(dataDir(), 'phoenix'), searxngDir = path.join(dataDir(), 'searxng'), docker = findDocker(), openUrl = () => {}, log = () => {}, expectedBuild = () => null }) {
 	const started = new Set(); // process groups this controller started, stopped with the app
 
 	const ok = async (url) => {

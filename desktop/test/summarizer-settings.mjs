@@ -5,6 +5,8 @@ import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
@@ -12,7 +14,7 @@ const get = async () => (await fetch(`${STORE}/api/summarizer`)).json();
 const post = (b) => fetch(`${STORE}/api/summarizer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
-const file = path.join(os.homedir(), '.llama-ui-lab', 'summarizer.json');
+const file = path.join(dataDir(), 'summarizer.json');
 const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));

@@ -6,7 +6,10 @@
  */
 
 /** Name prefix for all localStorage keys */
-export const STORAGE_APP_NAME = 'LlamaUi';
+export const STORAGE_APP_NAME = 'Margin';
+
+// Settings saved under the old prefix `LlamaUi.` are copied to `Margin.` once by the chat store, which keeps the old
+// ones (store/src/chatstore/prefs.py), so nobody loses a setting.
 
 /** Deprecated localStorage key prefix (old app name) */
 export const STORAGE_APP_NAME_DEPRECATED = 'LlamaCppWebui';

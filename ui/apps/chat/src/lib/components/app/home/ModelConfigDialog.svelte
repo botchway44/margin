@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * The chat model's settings, in a dialog: what the model can hold, how fast it runs, and the summary helper.
-	 * They are saved by the desktop app (~/.llama-ui-lab/server.env) and apply when the model starts.
+	 * They are saved by the desktop app (~/.margin/server.env) and apply when the model starts.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';

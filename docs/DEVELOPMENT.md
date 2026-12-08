@@ -14,7 +14,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Then open http://127.0.0.1:8123.
 
-Your chats are saved in `~/.llama-ui-lab/chats.db`. They survive browser changes and restarts.
+Your chats are saved in `~/.margin/chats.db`. They survive browser changes and restarts.
 
 ## Tools and approval
 

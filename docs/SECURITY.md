@@ -8,11 +8,12 @@ This page is a map. The full rules are with each feature, linked below.
 
 ## What is stored where
 
-- Chats, notes and tasks: a SQLite database at `~/.llama-ui-lab/chats.db`, owned by the store (see [Architecture](ARCHITECTURE.md)).
-- Settings: `~/.llama-ui-lab/prefs.json` (mode 0600), shared by the desktop app and the browser ([UI changes](UI-CHANGES.md)).
-- Scheduled jobs: `~/.llama-ui-lab/schedule/jobs.json`. The approval public key is in `~/.llama-ui-lab/schedule/approver.json` ([Scheduled jobs](SCHEDULED-JOBS.md)).
-- Notebooks of your chats: `~/.llama-ui-lab/notebooks/<chat id>/` ([Notebook](NOTEBOOK.md)).
-- Working notes for each folder: `~/.llama-ui-lab/workspaces/<name>-<hash>/` ([UI changes](UI-CHANGES.md)).
+- Everything below lives in `~/.margin` (it was `~/.llama-ui-lab`; Margin moves it once and leaves a link at the old name, see [Install](INSTALL.md)). Tools that guard private files treat both names as the same folder.
+- Chats, notes and tasks: a SQLite database at `~/.margin/chats.db`, owned by the store (see [Architecture](ARCHITECTURE.md)).
+- Settings: `~/.margin/prefs.json` (mode 0600), shared by the desktop app and the browser ([UI changes](UI-CHANGES.md)).
+- Scheduled jobs: `~/.margin/schedule/jobs.json`. The approval public key is in `~/.margin/schedule/approver.json` ([Scheduled jobs](SCHEDULED-JOBS.md)).
+- Notebooks of your chats: `~/.margin/notebooks/<chat id>/` ([Notebook](NOTEBOOK.md)).
+- Working notes for each folder: `~/.margin/workspaces/<name>-<hash>/` ([UI changes](UI-CHANGES.md)).
 - Google sign-in tokens and the client secret: the macOS Keychain (service `margin-google`), never a file ([Google connector](google-connector.md)).
 - The scheduled-job approval key: an Ed25519 key inside the desktop app, encrypted with the macOS Keychain ([Scheduled jobs](SCHEDULED-JOBS.md)).
 

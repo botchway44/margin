@@ -1,6 +1,6 @@
 """The notebook: everything a chat said and thought, written down as it happens, so nothing depends on the context window.
 
-    ~/.llama-ui-lab/notebooks/<chat id>/
+    ~/.margin/notebooks/<chat id>/
         log.jsonl        append-only: every message once, in order (the person's words, the model's reasoning,
                          its answers, each tool call and each tool result). Never rewritten.
         pages/0001.md    one page per turn (a turn starts at a message from the person), in plain text

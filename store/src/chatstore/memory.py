@@ -1,6 +1,6 @@
 """Notes the tutor must always know: how to explain things, and what has been learned so far.
 
-They live as plain files in one folder (default ~/.llama-ui-lab/memory), so they can be edited by
+They live as plain files in one folder (default ~/.margin/memory), so they can be edited by
 hand and kept in git. Only the files named below are read, in this order, so a stray big file can
 never flood the context. The chat UI fetches this once per page load and sends it as part of the
 system message, so the text stays identical between requests and the server can reuse its cache.

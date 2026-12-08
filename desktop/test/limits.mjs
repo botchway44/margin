@@ -7,6 +7,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
@@ -21,7 +23,7 @@ const secret = `OUTSIDE-${rand()}`;
 const marker = `SNAPSHOT-MARKER-${rand()}`;
 fs.writeFileSync(path.join(proj, 'README.md'), '# demo\n');
 fs.writeFileSync(path.join(outside, 'secret.txt'), `The outside secret is ${secret}.\n`);
-const home = path.join(os.homedir(), '.llama-ui-lab');
+const home = dataDir();
 const wsBase = path.join(home, 'workspaces');
 const wsBefore = new Set(fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []);
 const previousWorkspace = (await get('/api/workspace')).path;

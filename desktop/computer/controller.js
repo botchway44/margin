@@ -14,10 +14,11 @@ const { BrowserWindow, Notification, app, dialog, globalShortcut, screen, shell 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { dataDir } = require('../datadir');
 const { createHelper } = require('./helper-client');
 const { RateLimiter, appDenied, approvalReason, riskyElement, toScreenPoint, DENIED_BUNDLES, DENIED_PREFIXES } = require('./policy');
 
-const ALLOW_FILE = path.join(process.env.LLAMA_COMPUTER_DIR || path.join(os.homedir(), '.llama-ui-lab'), 'computer.json');
+const ALLOW_FILE = path.join(process.env.LLAMA_COMPUTER_DIR || dataDir(), 'computer.json');
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
 const SETTINGS = {
 	accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
@@ -192,7 +193,7 @@ function createComputerController({ parent = () => null, onLog = () => {}, helpe
 		if (action === 'status') {
 			const r = await helper.request('status', {}, 10_000);
 
-			return { ...r, stopped, helperApp: path.join(process.env.LLAMA_COMPUTER_DIR || path.join(os.homedir(), '.llama-ui-lab'), 'LlamaComputer.app') };
+			return { ...r, stopped, helperApp: path.join(process.env.LLAMA_COMPUTER_DIR || dataDir(), 'LlamaComputer.app') };
 		}
 		if (action === 'permissions') {
 			await helper.request('permissions', {}, 10_000);

@@ -64,16 +64,32 @@ export async function executeScheduleTool(
 // ---- the panel ----
 export const listJobs = async () => ((await ask('GET', '/api/schedule')).jobs ?? []) as (JobRow & { lastRuns?: RunRow[] })[];
 export const jobRuns = async (id: string) => ((await ask('GET', `/api/schedule/runs?job=${encodeURIComponent(id)}&limit=10&full=1`)).runs ?? []) as RunRow[];
+/** What the desktop app answers to an approval. keyChanged: this computer's approval key differs from the one the store knows, and `error` says so in plain words. */
+export interface ApproveOutcome {
+	ok: boolean;
+	cancelled?: boolean;
+	error?: string;
+	keyChanged?: boolean;
+	readFirst?: boolean;
+}
 /**
  * Approving is done by the desktop app, never here: it shows a native dialog with the job's real text and signs the
  * approval with a key that stays inside the app. The page only asks for it.
  */
-export async function approveJob(id: string): Promise<{ ok: boolean; cancelled?: boolean; error?: string; readFirst?: boolean }> {
+export async function approveJob(id: string): Promise<ApproveOutcome> {
 	const bridge = typeof window === 'undefined' ? undefined : window.desktop?.schedule;
 
 	if (!bridge) return { error: 'Approving a job needs the desktop app: it asks you in a native macOS dialog.', ok: false };
 
-	return (await bridge.run('approve', { id })) as { ok: boolean; cancelled?: boolean; error?: string; readFirst?: boolean };
+	const reply = await bridge.run('approve', { id });
+
+	return {
+		cancelled: reply.cancelled === true,
+		error: typeof reply.error === 'string' ? reply.error : undefined,
+		keyChanged: reply.keyChanged === true,
+		ok: reply.ok === true,
+		readFirst: reply.readFirst === true
+	};
 }
 export const setJobReport = (id: string, report: string) => ask('POST', '/api/schedule/update', { id, report });
 /** Saves the person's edit: only the changed fields. The store answers with the job as it now is (approval voided when the fingerprint changed) or an error to show. */

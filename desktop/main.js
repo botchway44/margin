@@ -17,6 +17,7 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController } = require('./services/controller');
+const { dataDir } = require('./datadir');
 const { expectedBuildId, restartFailureText } = require('./stale');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, checkSetup, setupPage } = require('./lib');
 
@@ -24,7 +25,8 @@ const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
 const ROOT = resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath });
 const RUN_SH = process.env.LLAMA_RUN_SH || path.join(ROOT, 'run.sh');
-const LOG = path.join(os.homedir(), '.llama-ui-lab', 'desktop.log');
+const DATA = dataDir(); // ~/.margin (or ~/.llama-ui-lab until the store has moved it): datadir.js
+const LOG = path.join(DATA, 'desktop.log');
 const READY_TIMEOUT_MS = Number(process.env.LLAMA_READY_TIMEOUT_MS || 15 * 60 * 1000);
 
 let win = null;
@@ -169,7 +171,7 @@ function buildMenu() {
 					{ type: 'separator' },
 					{ label: 'Restart the chat store', click: () => services?.run('restart', { name: 'store' }) },
 					{ type: 'separator' },
-					{ label: 'Open the logs folder', click: () => shell.openPath(path.join(os.homedir(), '.llama-ui-lab', 'logs')) }
+					{ label: 'Open the logs folder', click: () => shell.openPath(path.join(DATA, 'logs')) }
 				]
 			},
 			{
@@ -257,7 +259,7 @@ async function waitForModel() {
 		showStatus('Loading the model', `${Math.round((Date.now() - begun) / 1000)}s so far. The chat comes back by itself.`);
 		await new Promise((resolve) => setTimeout(resolve, 2000));
 	}
-	showStatus('The model did not start', `See ${path.join(os.homedir(), '.llama-ui-lab', 'logs', 'desktop-services.log')}.`);
+	showStatus('The model did not start', `See ${path.join(DATA, 'logs', 'desktop-services.log')}.`);
 }
 
 /**
@@ -447,10 +449,10 @@ if (!single) {
 		googleConnect = createGoogleController({ storeUrl: STORE_URL, token: () => signedInBridge.token(), openUrl: (url) => shell.openExternal(url), onLog: (line) => log(line) });
 		services = createServicesController({
 			runSh: RUN_SH,
-			logDir: path.join(os.homedir(), '.llama-ui-lab', 'logs'),
+			logDir: path.join(DATA, 'logs'),
 			uiUrl: UI_URL,
 			storeUrl: STORE_URL,
-			configFile: process.env.SERVER_ENV || path.join(os.homedir(), '.llama-ui-lab', 'server.env'), // run.sh reads the same variable
+			configFile: process.env.SERVER_ENV || path.join(DATA, 'server.env'), // run.sh reads the same variable
 			openUrl: (url) => void shell.openExternal(url), // Phoenix's address, in the person's own browser
 			log,
 			// llama-server also serves the page: show the loading screen while it is away, and come back by itself

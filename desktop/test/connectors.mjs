@@ -3,7 +3,7 @@
 // connects a real account (shell.openExternal is hooked, so no browser opens; the one fake-code answer is rejected by Google).
 // The page comes from THIS worktree's built UI (ui/apps/chat/dist), served here with everything else passed to llama-server on :8123,
 // because the live llama-server serves the main checkout's older build. Needs: bash scripts/make-app.sh and (cd ui/apps/chat && npm run build).
-// It restores any LlamaUi.sidePanel* (or other) pref the run changed.
+// It restores any Margin.sidePanel* (or other) pref the run changed.
 import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import http from 'node:http';

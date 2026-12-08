@@ -8,6 +8,8 @@ import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
@@ -18,7 +20,7 @@ const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n)
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'lgs-proj-'));
 fs.writeFileSync(path.join(proj, 'README.md'), '# nothing to find here\n');
 const previous = (await get('/api/workspace')).path;
-const wsBase = path.join(os.homedir(), '.llama-ui-lab', 'workspaces');
+const wsBase = path.join(dataDir(), 'workspaces');
 const wsBefore = new Set(fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []);
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
