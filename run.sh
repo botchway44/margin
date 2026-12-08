@@ -31,7 +31,7 @@ SERVER_ENV="${SERVER_ENV:-$DATA_DIR/server.env}"
 if [ -f "$SERVER_ENV" ]; then
   while IFS='=' read -r key value; do
     case "$key" in
-      CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE)
+      CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE|UBATCH|DRAFT_N|CACHE_RAM|CHECKPOINT_STEP)
         [[ "$value" =~ ^[A-Za-z0-9_.]+$ ]] || continue
         [ -n "${!key:-}" ] || export "$key=$value" ;;
     esac
@@ -84,6 +84,15 @@ GPU_LAYERS="${GPU_LAYERS:-99}"      # layers on the GPU (99 = all)
 PARALLEL="${PARALLEL:-1}"           # slots: how many answers at once (each gets CONTEXT / PARALLEL)
 FLASH_ATTN="${FLASH_ATTN:-on}"      # on / off
 DRAFTER="${DRAFTER:-on}"            # the MTP speed-up drafter: on / off
+# Measured on this model (docs/PERFORMANCE.md "Model settings"): a bigger batch reads the prompt 15% faster,
+# a drafter that guesses 2 tokens ahead (not 3) writes 19% faster and wastes 40% fewer guesses.
+UBATCH="${UBATCH:-2048}"            # prompt tokens read per step (-b and -ub): 512 / 1024 / 2048
+DRAFT_N="${DRAFT_N:-2}"             # tokens the drafter guesses ahead: 1 to 4
+# Qwen4 can only rewind to a saved checkpoint, so a middle edit re-reads from the last one: every 2048 tokens
+# re-reads 2.4x less than the default. The host cache keeps each chat's state so a job or a title in between
+# does not make the next turn re-read everything (turn 2: 0.55 s with it, 11.4 s with --cache-ram 0).
+CACHE_RAM="${CACHE_RAM:-8192}"      # MiB of RAM the server keeps chat states in (0 = off)
+CHECKPOINT_STEP="${CHECKPOINT_STEP:-2048}"  # tokens between checkpoints
 PORT="${PORT:-8123}"
 STORE_PORT="${STORE_PORT:-8124}"
 TOOLS="${TOOLS:-all}"
@@ -151,12 +160,13 @@ fi
 
 if [ "$ONLY" != "store" ]; then
 spec_args=()
-[ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max 3)
+[ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max "$DRAFT_N")
 mm_args=()
 [ -n "$MMPROJ" ] && mm_args=(--mmproj "$MMPROJ")
 "$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
   ${spec_args[@]+"${spec_args[@]}"} \
   -ngl "$GPU_LAYERS" -c "$CONTEXT" -np "$PARALLEL" -fa "$FLASH_ATTN" --cache-type-k "$CACHE_TYPE" --cache-type-v "$CACHE_TYPE" \
+  -b "$UBATCH" -ub "$UBATCH" --cache-ram "$CACHE_RAM" -cms "$CHECKPOINT_STEP" \
   --no-reasoning-preserve --slot-save-path "$HOME/.cache/llama-slots" \
   --path "$DIST" --port "$PORT" ${tool_args[@]+"${tool_args[@]}"} > >(tee -a "$LOGDIR/llama-server.log") 2>&1 &
 pids+=($!)

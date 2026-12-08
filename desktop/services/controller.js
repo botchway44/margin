@@ -83,7 +83,12 @@ const CONFIG = {
 	FLASH_ATTN: { default: 'on', values: ['on', 'off'] },
 	DRAFTER: { default: 'on', values: ['on', 'off'] },
 	SUMMARIZER: { default: '1', values: ['1', '0'] },
-	SUMMARY_IDLE: { default: '120', test: (v) => /^\d{1,5}$/.test(v) && Number(v) >= 10 }
+	SUMMARY_IDLE: { default: '120', test: (v) => /^\d{1,5}$/.test(v) && Number(v) >= 10 },
+	// Speed settings: read from the file only, with no field in the Configure dialog (see docs/PERFORMANCE.md).
+	UBATCH: { default: '2048', values: ['512', '1024', '2048'] },
+	DRAFT_N: { default: '2', values: ['1', '2', '3', '4'] },
+	CACHE_RAM: { default: '8192', values: ['0', '4096', '8192', '16384'] },
+	CHECKPOINT_STEP: { default: '2048', values: ['1024', '2048', '4096', '8192'] }
 };
 
 function readConfig(file) {
