@@ -27,6 +27,51 @@ export interface ConversationContentSearchOptions {
 	isCurrent?: () => boolean;
 }
 
+/** How many conversations one request reads while a content scan walks the history. */
+const SCAN_PAGE = 200;
+
+/**
+ * A message search that walks the conversations a page at a time, newest first, and can be asked for more: it stops once
+ * `limit` chats matched, remembers where it was, and carries on from there on the next call. Nothing reads the whole history.
+ */
+export class ConversationContentScan {
+	/** every conversation has been looked at */
+	done = false;
+	private cursor: string | null = null;
+	private buffer: DatabaseConversation[] = [];
+	private started = false;
+
+	constructor(private readonly needle: string) {}
+
+	async more(limit: number, isCurrent: () => boolean = () => true): Promise<ConversationContentMatch[]> {
+		const found: ConversationContentMatch[] = [];
+
+		while (found.length < limit && isCurrent()) {
+			if (this.buffer.length === 0) {
+				if (this.started && this.cursor === null) break;
+
+				const page = await DatabaseService.getConversationsPage({ cursor: this.cursor, limit: SCAN_PAGE, runs: false });
+
+				this.started = true;
+				this.buffer = page.items;
+				this.cursor = page.nextCursor;
+
+				if (page.items.length === 0) break;
+			}
+
+			const conversation = this.buffer.shift();
+
+			if (!conversation) continue;
+
+			found.push(...(await ConversationSearchService.searchContent([conversation], this.needle, { isCurrent, limit: 1 })));
+		}
+
+		this.done = this.buffer.length === 0 && this.started && this.cursor === null;
+
+		return found;
+	}
+}
+
 export class ConversationSearchService {
 	/**
 	 * Conversations whose messages contain `query`, case-insensitively, in the order given.

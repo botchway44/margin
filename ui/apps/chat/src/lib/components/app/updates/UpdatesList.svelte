@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { describeError } from '#lib/services/store-error.ts';
 	/** The Updates page: what scheduled tasks found or finished, newest first. A click opens the chat of the run that made it. */
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
@@ -8,10 +9,13 @@
 	import { clearUpdates, markUpdatesRead, type UpdateItem } from '#lib/services/updates.service.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { when } from '#lib/utils/schedule-tool.ts';
+	import { useKeepScroll } from '#lib/utils/keep-scroll.ts';
 	import { loadState } from '#lib/utils/load-state.ts';
-	import { isFailure, sortUpdates, unreadCount } from '#lib/utils/updates-list.ts';
+	import { isFailure, sortUpdates } from '#lib/utils/updates-list.ts';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import { onMount } from 'svelte';
+
+	useKeepScroll('updates');
 
 	let busy = $state(false);
 	let note = $state('');
@@ -19,7 +23,8 @@
 	const MENU_CLOSE_MS = 250;
 
 	const items = $derived(sortUpdates(updatesStore.items));
-	const unread = $derived(unreadCount(updatesStore.items));
+	// the store counts every unread update, not only the pages loaded
+	const unread = $derived(updatesStore.unread);
 
 	const FAILURE_LABEL: Partial<Record<UpdateItem['kind'], string>> = { missed: 'Missed', problem: 'Failed', skipped: 'Not run' };
 
@@ -27,10 +32,12 @@
 
 	onMount(() => updatesStore.refresh());
 
-	async function act(work: () => Promise<unknown>) {
+	/** `local` changes the rows already on screen at once; the store is then asked only for the newest page and the count. */
+	async function act(work: () => Promise<unknown>, local?: () => void) {
 		busy = true;
 		try {
 			await work();
+			local?.();
 			await updatesStore.refresh();
 			updatesStore.refreshDock();
 		} catch (error) {
@@ -44,13 +51,13 @@
 	 * Menu actions change or remove the row that owns the open menu: running them at once leaves the menu half closed and the
 	 * page locked (the menu keeps the body from taking clicks until it has finished closing). Let it close first.
 	 */
-	const afterMenu = (work: () => Promise<unknown>) => setTimeout(() => void act(work), MENU_CLOSE_MS);
+	const afterMenu = (work: () => Promise<unknown>, local?: () => void) => setTimeout(() => void act(work, local), MENU_CLOSE_MS);
 
 	/** Marks the row read, then opens its run as a chat; with no run to open, the job's page (and a short note there). */
 	async function open(item: UpdateItem) {
 		note = '';
 
-		if (!item.read) void act(() => markUpdatesRead([item.id]));
+		if (!item.read) void act(() => markUpdatesRead([item.id]), () => updatesStore.setRead([item.id], true));
 
 		try {
 			note = (await openUpdateTarget(item)) ?? '';
@@ -66,9 +73,9 @@
 
 		{#if items.length}
 			<div class="flex gap-2">
-				<Button disabled={busy || unread === 0} onclick={() => act(() => markUpdatesRead('all'))} size="sm" variant="outline">Mark all read</Button>
+				<Button disabled={busy || unread === 0} onclick={() => act(() => markUpdatesRead('all'), () => updatesStore.setRead('all', true))} size="sm" variant="outline">Mark all read</Button>
 
-				<Button disabled={busy} onclick={() => act(() => clearUpdates('all'))} size="sm" variant="outline">Clear all</Button>
+				<Button disabled={busy} onclick={() => act(() => clearUpdates('all'), () => updatesStore.drop('all'))} size="sm" variant="outline">Clear all</Button>
 			</div>
 		{/if}
 	</div>
@@ -94,7 +101,7 @@
 			{/each}
 		</ul>
 	{:else if view === 'error'}
-		<p class="text-body-sm text-muted-foreground" data-testid="updates-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={() => updatesStore.refresh()} type="button">Retry</button></p>
+		<p class="text-body-sm text-muted-foreground" data-testid="updates-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={() => updatesStore.refresh(true)} type="button">Retry</button></p>
 	{:else if view === 'empty'}
 		<p class="text-body-sm text-muted-foreground" data-testid="updates-empty">Nothing new. Updates from your scheduled tasks show up here.</p>
 	{:else}
@@ -132,14 +139,16 @@
 
 						<DropdownMenu.Content align="end" class="min-w-40">
 							{#if !item.read}
-								<DropdownMenu.Item disabled={busy} onclick={() => afterMenu(() => markUpdatesRead([item.id]))}>Mark read</DropdownMenu.Item>
+								<DropdownMenu.Item disabled={busy} onclick={() => afterMenu(() => markUpdatesRead([item.id]), () => updatesStore.setRead([item.id], true))}>Mark read</DropdownMenu.Item>
 							{/if}
 
-							<DropdownMenu.Item disabled={busy} onclick={() => afterMenu(() => clearUpdates([item.id]))}>Dismiss</DropdownMenu.Item>
+							<DropdownMenu.Item disabled={busy} onclick={() => afterMenu(() => clearUpdates([item.id]), () => updatesStore.drop([item.id]))}>Dismiss</DropdownMenu.Item>
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
 				</li>
 			{/each}
 		</ul>
+
+		<InfiniteSentinel list={updatesStore.list} rowClass="h-20" testid="updates" />
 	{/if}
 </div>

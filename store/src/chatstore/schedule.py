@@ -31,6 +31,7 @@ from . import traces
 from .approval import Approver
 from .catchup import CatchupBook, after_run, ensure_job
 from .connectors import ConnectorError, Registry, default_registry
+from .pager import decode_cursor, encode_cursor
 from .tasks import TaskBook
 from .toolsources.catalog import ToolCatalog
 from .toolsources.runtime import WHAT
@@ -186,6 +187,27 @@ class JobBook:
                 record = {k: v for k, v in record.items() if k != "steps"} | {"stepCount": len(record.get("steps", []))}
             out.append({**record, "id": record.get("id") or path.stem})  # the file name is the id a run is opened by
         return out
+
+
+    def runs_page(self, job_id: str, limit: int, before: str | None, full: bool = False) -> dict:
+        """Runs newest first, `limit` at a time. `before` is the nextCursor of the page before (a run's file name)."""
+        folder = self.runs_dir / job_id
+        names = sorted((p.stem for p in folder.glob("*.json")), reverse=True) if folder.is_dir() else []
+        if before:
+            last = decode_cursor(before)[0]
+            names = [n for n in names if n < str(last)]
+        chosen = names[:limit]
+        out: list[dict] = []
+        for name in chosen:
+            try:
+                record = json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                continue
+            if not full:
+                record = {k: v for k, v in record.items() if k != "steps"} | {"stepCount": len(record.get("steps", []))}
+            out.append({**record, "id": record.get("id") or name})
+        more = len(names) > limit
+        return {"runs": out, "nextCursor": encode_cursor([chosen[-1]]) if more else None, "hasMore": more}
 
 
 class Scheduler:

@@ -16,8 +16,8 @@ import {
 	type RunRow,
 	type ScheduleToolName
 } from '#lib/utils/schedule-tool.ts';
-import { StoreError, storeFetch } from './store-error';
-import { describeError } from './store-error';
+import type { Page } from '#lib/utils/infinite-list.svelte.ts';
+import { describeError, StoreError, storeFetch } from './store-error';
 
 async function ask(method: 'GET' | 'POST', path: string, body?: object, signal?: AbortSignal): Promise<Record<string, unknown>> {
 	const response = await storeFetch(`${STORE_URL}${path}`, {
@@ -101,6 +101,18 @@ export const deleteJob = (id: string) => ask('POST', '/api/schedule/delete', { i
 export const setJobEnabled = (id: string, enabled: boolean) => ask('POST', '/api/schedule/update', { enabled, id });
 /** Every kept run of a job (the store keeps the latest 30), with the steps. */
 export const allJobRuns = async (id: string) => ((await ask('GET', `/api/schedule/runs?job=${encodeURIComponent(id)}&limit=30&full=1`)).runs ?? []) as RunRow[];
+/** Runs in one page of a job's history: older ones come with Load more. */
+export const RUNS_PAGE_SIZE = 10;
+/** One page of a job's run history, newest first (with the steps). `cursor` is the nextCursor of the page before. */
+export async function jobRunsPage(id: string, cursor: string | null): Promise<Page<RunRow>> {
+	const query = new URLSearchParams({ full: '1', job: id, limit: String(RUNS_PAGE_SIZE), paged: '1' });
+
+	if (cursor) query.set('before', cursor);
+
+	const reply = await ask('GET', `/api/schedule/runs?${query}`);
+
+	return { hasMore: reply.hasMore === true, items: (reply.runs ?? []) as RunRow[], nextCursor: typeof reply.nextCursor === 'string' ? reply.nextCursor : null };
+}
 /** One job from the store, by id; null when it is gone. */
 export async function getJob(id: string): Promise<(JobRow & { lastRuns?: RunRow[] }) | null> {
 	return (await listJobs()).find((job) => job.id === id) ?? null;

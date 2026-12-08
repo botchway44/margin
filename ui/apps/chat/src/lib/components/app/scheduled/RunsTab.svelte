@@ -3,15 +3,17 @@
 	 * The Runs tab of the side panel, present only on a scheduled run's own chat: the job's runs (the open one marked),
 	 * what the run produced and which connectors it used.
 	 */
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
-	import { allJobRuns, getJob, openRunChat } from '#lib/services/schedule.service.ts';
+	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import type { ScheduledRunRef } from '#lib/types/database.d.ts';
+	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import { railData } from '#lib/utils/schedule-runs.ts';
+	import { railData, runKey } from '#lib/utils/schedule-runs.ts';
 	import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
 	import { resolve } from '$app/paths';
 	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
@@ -21,7 +23,9 @@
 	let { runRef: ref }: { runRef: ScheduledRunRef } = $props();
 
 	let job = $state<JobRow | null>(null);
-	let runs = $state<RunRow[]>([]);
+	// the job's runs, a page at a time; the poll refreshes only the newest page
+	const runList = new InfiniteList<RunRow>((cursor) => jobRunsPage(ref.job, cursor), runKey, (run) => run.started);
+	const runs = $derived(runList.items);
 	/** the first answer has come: skeleton rows until then */
 	let loaded = $state(false);
 	let timer: ReturnType<typeof setInterval> | undefined;
@@ -31,11 +35,17 @@
 
 		clearInterval(timer);
 		loaded = false;
+		runList.items = [];
+		void runList.loadFirst();
 
 		const load = async () => {
 			try {
 				job = await getJob(jobId);
-				runs = await allJobRuns(jobId);
+				await runList.refreshHead();
+
+				// the open run may be an older one: its outputs and connectors come from its own record
+				for (let tries = 0; tries < 3 && runList.hasMore && !runList.items.some((run) => runKey(run) === ref.run); tries++) await runList.loadMore();
+
 				loaded = true;
 			} catch {
 				// the tab keeps what it had; the chat itself is unaffected
@@ -88,6 +98,8 @@
 			</li>
 		{/each}
 	</ul>
+
+	<InfiniteSentinel list={runList} rowClass="h-11" rows={2} testid="runs-tab" />
 
 	{#if data.outputs.length}
 		<div data-testid="runs-tab-outputs">

@@ -21,6 +21,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from .pager import paginate
+
 MAX_ITEMS = 200
 ACTIVE_SECONDS = 90
 UPDATE_ID = re.compile(r"^u-[0-9a-f]{8}$")
@@ -70,13 +72,15 @@ class Updates:
                 pass
         return item
 
-    def list(self, unread_only: bool = False, limit: int = 100, from_desktop: bool = False) -> dict:
+    def list(self, unread_only: bool = False, limit: int = 100, from_desktop: bool = False, cursor: str | None = None) -> dict:
+        """The newest `limit` items (a page), with `nextCursor` for the page after it; `unread` counts all of them."""
         if from_desktop:
             self._last_poll = self.clock()
         items = self._read()
         unread = sum(1 for i in items if not i["read"])
         shown = [i for i in items if not (unread_only and i["read"])]
-        return {"items": list(reversed(shown))[:limit], "unread": unread}
+        page, next_cursor = paginate(list(reversed(shown)), lambda i: [i.get("time", 0), i["id"]], limit, cursor)
+        return {"items": page, "unread": unread, "total": len(shown), "nextCursor": next_cursor, "hasMore": next_cursor is not None}
 
     def mark(self, ids: object = None, read: bool | None = None, notified: bool | None = None, everything: bool = False) -> int:
         wanted = {ids} if isinstance(ids, str) else set(ids) if isinstance(ids, list) else set()

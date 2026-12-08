@@ -9,6 +9,7 @@
  * request is atomic on the server. One person using one UI does not hit the gap; if that
  * changes, add a server-side batch endpoint.
  */
+import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 import { offlineFailure, storeFailure, storeFetch } from './store-error';
 
 export const STORE_URL: string =
@@ -40,6 +41,37 @@ async function list<T>(table: string, order?: string): Promise<T[]> {
 	const response = await storeFetch(`${STORE_URL}/api/${table}${query}`);
 	if (!response.ok) throw await storeFailure(response);
 	return (await response.json()) as T[];
+}
+
+/** What a page of a table is asked with. The store clamps `limit` to its own maximum. */
+export interface PageOptions {
+	cursor?: string | null;
+	limit: number;
+	order?: string;
+	/** keep only pinned chats, or only chats in a group */
+	only?: 'pinned' | 'grouped';
+	archived?: boolean;
+	/** false: leave out the chats a scheduled run made */
+	runs?: boolean;
+	/** chat names containing this text (a search) */
+	q?: string;
+}
+
+async function pageOf<T>(table: string, options: PageOptions): Promise<Page<T>> {
+	const query = new URLSearchParams({ desc: '1', limit: String(options.limit) });
+
+	if (options.order) query.set('order', options.order);
+	if (options.cursor) query.set('cursor', options.cursor);
+	if (options.only) query.set('only', options.only);
+	if (options.archived !== undefined) query.set('archived', options.archived ? '1' : '0');
+	if (options.runs !== undefined) query.set('runs', options.runs ? '1' : '0');
+	if (options.q) query.set('q', options.q);
+
+	const response = await storeFetch(`${STORE_URL}/api/${table}?${query}`);
+
+	if (!response.ok) throw await storeFailure(response);
+
+	return (await response.json()) as Page<T>;
 }
 
 /** A lazy result set. Mirrors the parts of Dexie's Collection the UI calls. */
@@ -194,6 +226,11 @@ export class Table<T extends Doc> {
 
 	toArray(): Promise<T[]> {
 		return list<T>(this.name);
+	}
+
+	/** One page, newest first, from the store's keyset paging. */
+	page(options: PageOptions): Promise<Page<T>> {
+		return pageOf<T>(this.name, options);
 	}
 
 	toCollection(): Collection<T> {

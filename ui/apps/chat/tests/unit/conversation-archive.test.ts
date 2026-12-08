@@ -10,6 +10,7 @@ vi.mock('#lib/services/database.service.ts', () => ({
 	DatabaseService: {
 		bulkSetConversationsArchived: vi.fn(),
 		bulkToggleConversationPins: vi.fn(),
+		getForkFamily: vi.fn(),
 		setConversationsGroup: vi.fn(),
 		toggleConversationPin: vi.fn()
 	}
@@ -18,6 +19,7 @@ vi.mock('#lib/services/database.service.ts', () => ({
 import { DatabaseService } from '#lib/services/database.service.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import type { DatabaseConversation } from '#lib/types/database.js';
+import { collectForkFamily } from '#lib/utils/conversation-utils.ts';
 
 const bulkSetConversationsArchivedMock = vi.mocked(DatabaseService.bulkSetConversationsArchived);
 const bulkToggleConversationPinsMock = vi.mocked(DatabaseService.bulkToggleConversationPins);
@@ -45,6 +47,9 @@ function showConversation(overrides: Partial<DatabaseConversation> = {}) {
 }
 
 beforeEach(() => {
+	// the family is read from the store in the app (getForkFamily has its own test); here the rows on screen stand in for it
+	vi.mocked(DatabaseService.getForkFamily).mockImplementation(async (id) => collectForkFamily(conversationsStore.conversations, id));
+
 	bulkSetConversationsArchivedMock.mockReset();
 	bulkSetConversationsArchivedMock.mockResolvedValue(undefined);
 
