@@ -1,0 +1,3 @@
+# file | word | why a vendor name is allowed there. One line each. A word that is not listed fails test_no_vendor_names_in_generic_code.
+store/src/chatstore/server.py | google | the Google connector's own routes (/api/google/*) and the wiring of its service
+store/src/chatstore/server.py | gmail | the docstring that describes those routes

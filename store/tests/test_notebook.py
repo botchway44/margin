@@ -9,6 +9,7 @@ import pytest
 
 from chatstore.db import Store
 from chatstore.notebook import PRIVATE_PREF, Notebook, NotebookError
+from chatstore.privacy import PRIVATE_MARK
 from chatstore.prefs import Prefs
 from chatstore.server import make_server
 
@@ -94,7 +95,7 @@ def test_google_text_is_replaced_by_default_in_the_log_and_the_pages(tmp_path: P
     nb.sync("c-1", google_msgs())  # the result arrives in a later sync: the call was found in the log
     everything = (tmp_path / "c-1" / "log.jsonl").read_text() + nb.page("c-1", 1) + nb.index("c-1")
     assert "SECRET-MAIL-BODY" not in everything and "m9" not in everything
-    assert "(private: from your Google account)" in nb.page("c-1", 1)
+    assert PRIVATE_MARK in nb.page("c-1", 1)
     assert "nums.txt" in nb.page("c-1", 1)  # other tools are kept as before
     assert "## Tool call: gmail_read" in nb.page("c-1", 1) and "gmail_read" in nb.index("c-1")
 

@@ -41,8 +41,9 @@ def test_the_same_jobs_written_as_grants_have_the_same_fingerprint():
     base = {"name": "n", "prompt": "p", "schedule": "every 1h"}
     old = fingerprint({**base, "signedIn": True, "googleAccounts": ["b@y.com", "a@x.com"]})
     new = fingerprint({**base, "access": [{"connector": "web"}, {"connector": "sandbox"}, {"connector": "signed_in_browser"}, {"connector": "google", "accounts": ["a@x.com", "b@y.com"]}]})
-    only = fingerprint({**base, "access": [{"connector": "signed_in_browser"}, {"connector": "google", "accounts": ["a@x.com", "b@y.com"]}]})  # web and sandbox absent: Google switches them off anyway
-    assert old == new == only
+    only = fingerprint({**base, "access": [{"connector": "signed_in_browser"}, {"connector": "google", "accounts": ["a@x.com", "b@y.com"]}]})
+    assert old == new
+    assert only != new  # Google no longer switches web and sandbox off (the person decided mixing is always allowed): leaving them out is a different task
     assert fingerprint({**base, "access": [{"connector": "web"}, {"connector": "sandbox"}]}) == fingerprint(base)
 
 
@@ -93,7 +94,7 @@ def test_the_registry_is_described_for_the_app():
     assert set(by_id) == {"web", "sandbox", "signed_in_browser", "google", "memory"}
     assert by_id["web"]["default"] is True and by_id["memory"]["default"] is False
     assert by_id["google"]["hasAccounts"] is True and by_id["google"]["setupNeeded"]  # no Google service wired: it says it is not set up
-    assert {e["id"] for e in by_id["google"]["excludes"]} == {"web", "sandbox", "signed_in_browser"}
+    assert by_id["google"]["excludes"] == []  # mixing private data with outside tools is always allowed (see test_privacy.py)
     assert all(c["description"] and isinstance(c["readOnly"], bool) for c in by_id.values())
 
 

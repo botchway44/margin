@@ -90,20 +90,7 @@
    "google"
   ],
   "accounts": [],
-  "excludes": [
-   {
-    "id": "web",
-    "label": "Web (public sites)"
-   },
-   {
-    "id": "sandbox",
-    "label": "Sandbox machine"
-   },
-   {
-    "id": "signed_in_browser",
-    "label": "My signed-in browser"
-   }
-  ],
+  "excludes": [],
   "tools": [
    "calendar_list",
    "contacts_search",

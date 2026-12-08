@@ -973,7 +973,8 @@ def make_server(
                 if not isinstance(messages, list):
                     raise ValueError("messages must be a list")
                 paths = save_episode(
-                    episodes_dir, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", ""))
+                    episodes_dir, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", "")),
+                    keep_private=(prefs.all().get(KEEP_MAIL_PREF) != "0") if prefs else True,
                 )
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
@@ -1219,9 +1220,11 @@ def main() -> None:
         from .connectors import default_registry
 
         connectors = default_registry(sandbox=sandbox, headless=headless, signed_in=bridge, google=google)  # the one place that wires services to connectors
+        from .privacy import ToolPrivacy, configure
         from .toolsources import BuiltInSources, ToolCatalog
         from .toolsources.mcp import McpSources
 
+        configure(ToolPrivacy.from_registry(connectors))  # what counts as private data comes from this registry, for the notebook, episodes and traces
         own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
         catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)])
         from .catchup import CATCHUP_KIND, CatchupTools

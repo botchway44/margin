@@ -39,7 +39,7 @@ def test_each_compaction_gets_its_own_files_and_old_ones_are_untouched(tmp_path:
 
 
 def test_a_huge_message_is_cut_and_says_so(tmp_path: Path):
-    paths = save_episode(tmp_path, CONV, 1, [{"role": "tool", "content": "x" * (MAX_MESSAGE_CHARS * 3)}], "s")
+    paths = save_episode(tmp_path, CONV, 1, [{"role": "assistant", "content": "x" * (MAX_MESSAGE_CHARS * 3)}], "s")
     text = Path(paths["transcript"]).read_text()
     assert "[cut:" in text and len(text) < MAX_MESSAGE_CHARS + 1000
 

@@ -101,8 +101,9 @@ def test_a_mistake_in_the_request_gets_a_plain_message(tmp_path, figma):
     assert "email" in refused(tools=["google/gmail_search"], instances={"google": ["nope"]})
     assert "either" in refused(tools=["mcp-7f3a9c/get_file"], access=[{"connector": "web"}])
     assert "at most" in refused(tools=[f"mcp-7f3a9c/t{i}" for i in range(101)])
-    assert "Google" in refused(tools=["google/gmail_search", "web/browser_open"], instances={"google": ["a@x.com"]}) and "together" in refused(tools=["google/gmail_search", "web/browser_open"], instances={"google": ["a@x.com"]})
     assert sched.book.list() == []  # nothing half-saved
+    mixed = sched.create("n", "p", "every 1h", tools=["google/gmail_search", "web/browser_open"], instances={"google": ["a@x.com"]})  # private data beside an outside tool is always allowed
+    assert {s["source"] for s in mixed["tools"]["sources"]} == {"google", "web"}
 
 
 def test_a_source_that_cannot_be_reached_or_cannot_run_unattended_cannot_be_granted(tmp_path, figma):
