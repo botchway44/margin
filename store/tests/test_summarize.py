@@ -93,8 +93,8 @@ def test_the_limit_comes_from_the_input_size_and_the_models_window():
     assert small >= 4096                      # never below what a real summary needs
     assert medium >= small                    # more to say when there is more input
     assert huge < small                       # but never more than the window leaves room for
-    assert 12_000 + medium <= SUMMARY_CONTEXT and huge >= 256
-    assert output_limit(SUMMARY_CONTEXT * 2) == 256  # absurd input: the floor, the model will report the overflow
+    assert 12_000 + medium <= SUMMARY_CONTEXT and huge >= 1024
+    assert output_limit(SUMMARY_CONTEXT * 2) == 1024  # absurd input: the floor, the model will report the overflow
 
 
 def test_the_request_asks_for_the_derived_limit_and_an_explicit_limit_wins():

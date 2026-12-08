@@ -4,6 +4,11 @@ Why: the main model thinks before it writes. Asked for a 1,500-token summary it 
 thinking and wrote nothing (measured 2026-12-05), and it takes the main model away from the chat.
 A small model with no thinking step gave a usable 283-word summary of a 28k-token chat in 19 s.
 
+Measured 2026-12-07: the small model (gemma-4 E4B) ALSO thinks first. llama-server returns that in `reasoning_content`
+and it counts against max_tokens, so a small limit leaves `content` empty with finish_reason "length". Turning the
+thinking off (`enable_thinking: false`) made it answer "no conversation provided" on a 24k-token chat, so it stays on
+and the limit leaves room for it.
+
 The UI sends the messages it would have sent to the main model plus the instruction. This calls
 the small model's own server (llama-server, OpenAI-compatible) and returns the text.
 """
@@ -24,9 +29,9 @@ log = logging.getLogger("chatstore.summarize")
 SUMMARY_CONTEXT = 32768
 MIN_OUTPUT_TOKENS = 4096   # 1,500 ran out on real chats; a real summary needs room
 MAX_OUTPUT_TOKENS = 8192
-FLOOR_OUTPUT_TOKENS = 256  # when the input leaves almost no room, ask for this and let the server report the overflow
+FLOOR_OUTPUT_TOKENS = 1024  # when the input leaves almost no room: the model reasons before it writes, so less than this cannot finish
 SAFETY_TOKENS = 1024       # token counts are estimated; keep a margin
-CHARS_PER_TOKEN = 3.5      # measured: the eval chats are 3.4 to 3.5 characters per token
+CHARS_PER_TOKEN = 4.0      # measured: 24,600 real tokens for 116,000 characters of English chat (4.7); 4 leaves a margin
 
 BRIEF_SUFFIX = (
     "\n\nIMPORTANT: your last answer was cut off because it was too long. Be brief this time: at most 250 words, "
