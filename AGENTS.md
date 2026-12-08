@@ -28,6 +28,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
   - Desktop: `cd desktop && node --test test/*.test.js`
   - Use `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`.
 - Report numbers honestly. Say what was NOT verified. Never fake or paraphrase a tool result.
+- **Do not report something as not verified if it can be verified: verify it (screenshot it, run it at 390, run it against the real model) or fix it. List only what is physically impossible, with the reason and the exact thing the owner must do.** (2026-12-07: "so verify them why say not verified and leave it knowing we have to verify them".)
 
 ## 4. Design rules (the owner has repeated these)
 - **Margin's own colours and tokens only.** No amber or gold. Red is only for failures and destructive actions.

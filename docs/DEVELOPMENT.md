@@ -39,6 +39,10 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
     PREFS_FILE=<tmp>/prefs.json node desktop/test/prefs.mjs
     STORE_EXTRA_ARGS="--schedule-dir <tmp> --prefs-file <tmp>/prefs.json" node desktop/test/home-model.mjs
 
+## Test-only switches
+
+- `MARGIN_STALE_ANSWER=restart|later`: answers the "background service is older" dialog without showing it, for tests that cannot click a native dialog (`desktop/test/stale-store.mjs`). Never set it for real use. The real dialog is checked by `desktop/test/stale-dialog.mjs`, which clicks it through System Events (needs Accessibility for your terminal) and saves a screenshot of the Margin window to `assets/screenshots/`.
+
 ## Known limits
 
 - The store's `transaction()` is not atomic across calls. This is fine for one person with one UI. See `remote-db.ts`.
