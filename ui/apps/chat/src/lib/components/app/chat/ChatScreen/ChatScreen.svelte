@@ -3,6 +3,7 @@
 	import ChatScreenDialogsAndAlerts from './ChatScreenDialogsAndAlerts.svelte';
 	import ChatScreenGreeting from './ChatScreenGreeting.svelte';
 	import ChatScreenMobileHeader from './ChatScreenMobileHeader.svelte';
+	import FolderGoneBanner from '#lib/components/app/folder/FolderGoneBanner.svelte';
 	import HomeRecentActivity from '#lib/components/app/home/HomeRecentActivity.svelte';
 	import {
 		ChatFormContextGauge,
@@ -41,6 +42,7 @@
 		settingsStore,
 		uiStore
 	} from '#lib/stores/index.ts';
+	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import { parseFilesToMessageExtras } from '#lib/utils/browser-only.ts';
 	import { disableScrollHandling, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -287,6 +289,13 @@
 		return () => stick.detach();
 	});
 
+	// a chat opened on a folder that is gone says so at the top (the store looks; nothing is kept in the browser)
+	$effect(() => {
+		const chat = conversationsStore.activeConversation;
+
+		if (chat) void folderState.refreshChat(chat.id, chat.cwd);
+	});
+
 	// the form growing (the editor expanding, more lines) keeps the latest message
 	// in view above it while the reader sits at the bottom
 	$effect(() => {
@@ -298,7 +307,15 @@
 	<ChatScreenDragOverlay />
 {/if}
 
-<svelte:window onkeydown={handleKeydown} onscroll={() => stick.handleScroll()} />
+<svelte:window
+	onfocus={() => {
+		const chat = conversationsStore.activeConversation;
+
+		if (chat) void folderState.refreshChat(chat.id, chat.cwd);
+	}}
+	onkeydown={handleKeydown}
+	onscroll={() => stick.handleScroll()}
+/>
 
 {#if isServerLoading}
 	<ServerLoadingSplash />
@@ -334,6 +351,8 @@
 				/>
 			</div>
 		{/if}
+
+		<FolderGoneBanner />
 
 		{#if !isEmpty}
 			<ChatMessages

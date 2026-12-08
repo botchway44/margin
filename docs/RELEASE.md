@@ -10,23 +10,35 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 The result is unsigned (ad-hoc signed only). See the release notes for how people open it.
 
-## Build
+## Build (one command)
 
-    # 1. build the chat UI
+    export PATH=/opt/homebrew/opt/node@24/bin:$PATH
+    scripts/release.sh --out /tmp/margin-release        # add --skip-tests to go faster
+
+It never tags, uploads or publishes. It does these steps and stops at the first failure:
+
+1. Proves the scanner can find planted problems (`scripts/release_scan.py selftest`).
+2. Builds the chat UI from a clean environment (no `VITE_*`, no test ports) and asserts that only `127.0.0.1:8124` is baked in, and no Llama mark or name.
+3. Runs the tests: the brand guard, the desktop node tests, and the store tests.
+4. Stages run.sh, store/, browser/, scripts/, the UI, docs and licenses, then runs electron-builder (unsigned dmg and zip, Apple Silicon).
+5. Scans the packaged app: no personal files (`.env`, `.db`, `.venv`, `client_secret*`, keys), no secrets, no Llama mark, and `LICENSE`, `NOTICE.md`, `THIRD_PARTY_NOTICES.md` inside. It also checks the ad-hoc signature and that there is no Developer ID.
+6. Mounts the dmg, checks `Margin.app` is in it and scans it again, and checks the zip holds the notices.
+7. Starts the packaged app on a throwaway HOME, user-data folder and spare ports (18123/18124) and checks that it opens on the setup screen.
+8. Writes `SHA256SUMS` and checks it.
+9. Writes `RELEASE-NOTES-DRAFT.md` from `RELEASE_NOTES.md` plus the checksums.
+
+Output folder: `Margin-<version>-mac-arm64.dmg`, `.zip`, `SHA256SUMS`, `RELEASE-NOTES-DRAFT.md`, `mac-arm64/Margin.app`.
+
+### On GitHub
+
+The **release** workflow (`.github/workflows/release.yml`) runs the same script on a macOS runner. Start it by hand (Actions > release > Run workflow). It uploads the files as workflow artifacts. If you type a tag (like `v0.1.1`) in the form, it also creates a **draft** release. It never publishes and never creates a tag by itself.
+
+### The steps by hand
+
     cd ui/apps/chat && npm ci && npm run build && cd ../../..
-
-    # 2. tests
     cd desktop && npm ci && node --test test/*.test.js
-    cd ../store && uv run pytest -q --deselect tests/test_browser_real.py
-
-    # 3. package (stages run.sh, store/, browser/, scripts/, the UI and docs, then runs electron-builder)
-    cd ../desktop && npm run dist
-
-The output goes in `desktop/release/` (git ignores it):
-
-- `Margin-<version>-mac-arm64.zip`
-- `Margin-<version>-mac-arm64.dmg`
-- `mac-arm64/Margin.app` (the unpacked app)
+    cd ../store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py
+    cd ../desktop && npm run dist          # output in desktop/release/
 
 ## What is inside the app
 
@@ -37,16 +49,11 @@ The output goes in `desktop/release/` (git ignores it):
 
 ## Check it
 
-    shasum -a 256 desktop/release/*.zip desktop/release/*.dmg
-    codesign --verify --deep --strict desktop/release/mac-arm64/Margin.app
-    find desktop/release/mac-arm64/Margin.app/Contents/Resources/margin -not -path '*/dist/*'   # nothing personal: no .env, .db, .venv, client_secret*
+`scripts/release.sh` does these checks. To repeat one on an existing build:
 
-Launch it on throwaway settings, so your own data and servers are untouched:
-
-    HOME=$(mktemp -d) LLAMA_UI_URL=http://127.0.0.1:18123 LLAMA_STORE_URL=http://127.0.0.1:18124 \
-      desktop/release/mac-arm64/Margin.app/Contents/MacOS/Margin --user-data-dir="$(mktemp -d)"
-
-With no llama.cpp or model under that temporary HOME, you should see the setup screen.
+    python3 scripts/release_scan.py bundle <Margin.app>/Contents/Resources/margin ui/apps/chat/node_modules/@ggml-org/llama-brand
+    (cd <output> && shasum -a 256 -c SHA256SUMS)
+    node desktop/scripts/release-smoke.mjs <Margin.app>
 
 ## Publish (by hand)
 
@@ -54,11 +61,10 @@ With no llama.cpp or model under that temporary HOME, you should see the setup s
 2. Tag it.
 3. Create a GitHub release.
 4. Upload the zip and the dmg.
-5. Paste `RELEASE_NOTES.md` into the release text.
-6. Put the sha256 sums in the release text.
+5. Use `RELEASE-NOTES-DRAFT.md` as the release text (it has the sha256 sums).
+6. Review the draft, then publish it. Only the owner does this.
 
 ## Not done yet
 
 - An Apple Developer ID signature and notarization (needs a paid developer account).
-- The v0.1.0 files were built before the Margin icon was added. The next build includes it.
 - Intel (`x64`) builds.

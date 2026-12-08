@@ -2,12 +2,11 @@ name: Electron end-to-end (nightly, manual)
 
 # These tests start the real Electron app, which needs a display and macOS.
 # macOS runners are slow and cost more, so this is not run on every pull request:
-# it runs once a night and on demand (Actions tab, "Run workflow").
+# it runs ONLY on demand (Actions tab, "Run workflow"). The nightly schedule was removed: one run can bill up to
+# 450 minutes (45 x the 10x macOS rate) and would use up the monthly free quota alone.
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "17 3 * * *"
 
 permissions:
   contents: read

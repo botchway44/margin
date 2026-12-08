@@ -1,12 +1,17 @@
 name: CI
 
-# Runs on every pull request and on every push to main.
-# Real-Electron tests are NOT here: they need a display. See electron-nightly.yml.
+# Runs on pull requests (not on every push to main: the PR already passed, and every run spends the GitHub minutes
+# quota; macOS minutes count 10x). Docs-only changes skip it. Store tests (the one macOS job) are in store-tests.yml
+# and only run when store/ changes. Real-Electron tests are NOT here: they need a display. See electron-nightly.yml.
+# Anyone can also run it by hand: Actions tab, "Run workflow".
 
 on:
   pull_request:
-  push:
-    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "**/*.png"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,24 +21,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  store-tests:
-    name: Store tests (pytest)
-    # macOS, because Margin is a macOS app and the store's orphan sweep assumes macOS process rules
-    # (an orphan is adopted by pid 1; on a Linux runner a helper process adopts it instead).
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          cache-dependency-glob: store/uv.lock
-      - name: Run pytest
-        working-directory: store
-        run: uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py
-
   desktop-tests:
     name: Desktop tests (node --test)
     runs-on: ubuntu-24.04

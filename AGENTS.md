@@ -13,6 +13,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - Every change goes through a real GitHub pull request: `feature/…` or `fix/…` branch, own worktree (`../llama-ui-lab-wt/<name>`), pushed, then `gh pr create --base main`, checks run and numbers written in the PR, then `gh pr merge --merge --delete-branch`. Never merge locally. Never push to `main`.
 - Commit trailer: `Co-Authored-By: Claude <noreply@anthropic.com>` (no model name). PR bodies end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 - Push every commit the day it is made.
+- **GitHub Actions minutes are a limited quota (private repo; macOS minutes bill 10x). Spend them like money (VERY IMPORTANT).** Test on this Mac first (store pytest, vitest, desktop node tests, real Electron under the lock); CI is the last gate, not the test bench. Push a branch without opening a PR until it is ready; push fewer, bigger commits to an open PR (each push re-runs CI); never re-run or re-trigger CI to "see if it passes"; cancel runs you made obsolete (`gh run cancel`). Only `store-tests.yml` is macOS and runs only when `store/` changes. No scheduled workflows. A new workflow must say what it costs in minutes. (2026-12-08: "you will let us run out of our github quota … we will need to find a better strategy but you keep doing it".)
 - Releases and tags are the owner's decision. Never tag or publish unprompted.
 - Every task gets a line on the board (`~/Documents/Github/harness-lab`, `python3 board/board.py add chat-app Next "<title>" --why "<why>"`) before work starts. Push the board after editing it.
 - Many agents are fine. Builders work in worktrees; one repo area per agent.
@@ -23,9 +24,10 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - **Never touch the live store, ports 8123/8124, or the owner's profile in a test.** Use throwaway data folders, ports and temp profiles. (Tests once wrote into the owner's real settings.)
 - Use data shaped like the REAL data, not hand-made records. (A route "worked" in tests and failed on real run files.)
 - Commands:
-  - UI: `cd ui/apps/chat && npx vitest run --project=unit` and `npx svelte-kit sync && npx svelte-check` (11 known errors, all under `lib/demo`)
+  - UI: `cd ui/apps/chat && npx vitest run --project=unit` and `npx svelte-kit sync && npx svelte-check` (0 errors; keep it 0)
   - Store: `cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py`
   - Desktop: `cd desktop && node --test test/*.test.js`
+  - Types: `scripts/typecheck.sh` (store and desktop have baselines that must not grow)
   - Use `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`.
 - Report numbers honestly. Say what was NOT verified. Never fake or paraphrase a tool result.
 - **Do not report something as not verified if it can be verified: verify it (screenshot it, run it at 390, run it against the real model) or fix it. List only what is physically impossible, with the reason and the exact thing the owner must do.** (2026-12-07: "so verify them why say not verified and leave it knowing we have to verify them".)
@@ -33,6 +35,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 ## 4. Design rules (the owner has repeated these)
 - **Margin's own colours and tokens only.** No amber or gold. Red is only for failures and destructive actions.
 - **Never expand or answer inline in a list.** A row is a title, one short line and at most one status. Clicking it opens its own page, chat or dialog. No accordions, no in-row text boxes.
+- **Answering the model opens a chat, never a lone input box (VERY IMPORTANT).** Margin is a conversation that goes back and forth. Any Answer, Reply or "Needs your input" action must take the person to the run's or task's own chat, already holding that run's context, so they can keep talking. Never a single text field, in a row or alone on a page. (2026-12-08: "it should take me to a chat, of the run … not an input, raw input … that should be a very important rule".)
 - **Never cram.** One decision per screen. A choice shows a label plus at most one short line; detail comes after the choice. If you must scroll to see all options before choosing, split it.
 - Wide dialogs, like Settings.
 - **Skeleton loaders** for anything that loads. No "Loading…" text.

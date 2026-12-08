@@ -12,6 +12,7 @@
 		MenuIcon,
 		SidebarNavigation
 	} from '#lib/components/app/index.ts';
+	import FolderGoneDialog from '#lib/components/app/folder/FolderGoneDialog.svelte';
 	import TitleBar from '#lib/components/app/misc/TitleBar.svelte';
 	import UpdatesPill from '#lib/components/app/misc/UpdatesPill.svelte';
 	import SidePanel from '#lib/components/app/side-panel/SidePanel.svelte';
@@ -528,6 +529,8 @@
 		theme={mode.current}
 		toastOptions={{ classes: { actionButton: 'min-h-11 min-w-11 lg:min-h-0 lg:min-w-0', cancelButton: 'min-h-11 min-w-11 lg:min-h-0 lg:min-w-0' } }}
 	/>
+
+	<FolderGoneDialog />
 
 	{#if dropImport.isDragOver}
 		<DropImportOverlay />

@@ -1,0 +1,37 @@
+browser/controller.js: error TS2339: Property 'port' does not exist on type 'string | AddressInfo'.
+browser/controller.js: error TS2554: Expected 0 arguments, but got 1.
+browser/controller.js: error TS2554: Expected 0 arguments, but got 1.
+browser/controller.js: error TS2554: Expected 0 arguments, but got 1.
+browser/controller.js: error TS2769: No overload matches this call.
+computer/controller.js: error TS2345: Argument of type '{ type: string; message: string; detail: any; buttons: string[]; defaultId: number; cancelId: number; noLink: boolean; }' is not assignable to parameter of type 'MessageBoxOptions'.
+computer/controller.js: error TS2345: Argument of type '{ type: string; message: string; detail: any; buttons: string[]; defaultId: number; cancelId: number; noLink: boolean; }' is not assignable to parameter of type 'MessageBoxOptions'.
+computer/controller.js: error TS2554: Expected 0 arguments, but got 1.
+computer/controller.js: error TS2554: Expected 0 arguments, but got 1.
+computer/policy.js: error TS2339: Property 'checkInAfter' does not exist on type 'RateLimiter'.
+computer/policy.js: error TS2339: Property 'minGapMs' does not exist on type 'RateLimiter'.
+computer/policy.js: error TS2339: Property 'now' does not exist on type 'RateLimiter'.
+computer/policy.js: error TS2339: Property 'perMinute' does not exist on type 'RateLimiter'.
+computer/policy.js: error TS2339: Property 'perMinute' does not exist on type 'RateLimiter'.
+google/controller.js: error TS2339: Property 'loginHint' does not exist on type '{}'.
+google/controller.js: error TS2339: Property 'scopes' does not exist on type '{}'.
+google/controller.js: error TS2339: Property 'url' does not exist on type '{}'.
+google/controller.js: error TS2554: Expected 0 arguments, but got 1.
+google/oauth.js: error TS2339: Property 'port' does not exist on type 'string | AddressInfo'.
+main.js: error TS2345: Argument of type '{ keyDir: string; storeUrl: string; parent: () => any; onLog: (line: any) => void; }' is not assignable to parameter of type '{ keyDir: any; storeUrl: any; parent: any; onLog?: () => void; electron?: typeof CrossProcessExports; pollMs?: number; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit): Promise<...>; (input: string | ... 1 more ... | Request, init?: RequestInit): Promise<...>; }; oldKeyDirs: any; }'.
+main.js: error TS2345: Argument of type '{ storeUrl: string; token: () => any; openUrl: (url: any) => Promise<void>; onLog: (line: any) => void; }' is not assignable to parameter of type '{ storeUrl: any; token: any; openUrl: any; fetchImpl?: { (input: URL | RequestInfo, init?: RequestInit): Promise<Response>; (input: string | URL | Request, init?: RequestInit): Promise<...>; }; authUrl: any; timeoutMs: any; onLog?: () => void; }'.
+main.js: error TS2345: Argument of type 'string | ((id: any) => void)' is not assignable to parameter of type 'string'.
+main.js: error TS2349: This expression is not callable.
+schedule/bridge.js: error TS2339: Property 'status' does not exist on type 'Error'.
+schedule/bridge.js: error TS2554: Expected 0 arguments, but got 1.
+schedule/bridge.js: error TS2554: Expected 0 arguments, but got 1.
+schedule/bridge.js: error TS2554: Expected 0 arguments, but got 1.
+schedule/controller.js: error TS2345: Argument of type 'string | NonSharedBuffer' is not assignable to parameter of type 'string'.
+schedule/controller.js: error TS2554: Expected 0 arguments, but got 1.
+schedule/controller.js: error TS2554: Expected 0 arguments, but got 1.
+schedule/controller.js: error TS2554: Expected 0 arguments, but got 1.
+schedule/controller.js: error TS2554: Expected 0 arguments, but got 1.
+schedule/controller.js: error TS2554: Expected 0 arguments, but got 1.
+schedule/controller.js: error TS2554: Expected 0 arguments, but got 1.
+services/controller.js: error TS2554: Expected 0 arguments, but got 1.
+services/controller.js: error TS2554: Expected 0 arguments, but got 1.
+services/controller.js: error TS2554: Expected 0 arguments, but got 1.

@@ -631,8 +631,8 @@ class GoogleAccounts:
             if not isinstance(person, dict):
                 continue
 
-            def values(key: str, field: str) -> str:
-                items = person.get(key)
+            def values(key: str, field: str, source: dict = person) -> str:
+                items = source.get(key)
                 return ", ".join(str(i.get(field, "")) for i in items if isinstance(i, dict)) if isinstance(items, list) else ""
 
             rows.append(f"name: {values('names', 'displayName')}\nemails: {values('emailAddresses', 'value')}\nphones: {values('phoneNumbers', 'value')}")
