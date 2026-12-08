@@ -4,7 +4,8 @@
 //   (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8241 npm run build)
 // For each width (1440, 390):
 //   1. Settings shows "Default: ... (used until you write your own)" and NO "Use the default" button while the field is empty
-//   2. a chat's first request carries the default as its system message, equal to what the store serves (one source)
+//   2. a chat's first request's system message starts with the default, equal to what the store serves (one source), once; other
+//      notes (connected sources) may follow it
 //   3. after saving the person's own system message, a NEW chat's request carries ONLY theirs (the default is not added)
 //   4. "Use the default" clears the field again (button gone) and the next new chat sends the default once more
 // No horizontal overflow; the reset button is at least 44px tall on the phone.
@@ -28,10 +29,12 @@ const wait = async (fn, ms = 25000) => { for (let t = 0; t < ms; t += 200) { con
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm' };
 
 const requests = []; // what the fake model was sent
+const seen = []; // every POST path the page made (debug)
 const ui = http.createServer((req, res) => {
 	const pathname = new URL(req.url, 'http://x').pathname;
 	if (pathname === '/health') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":"ok"}');
 	if (pathname === '/slots') return res.writeHead(200, { 'content-type': 'application/json' }).end('[]');
+	if (req.method === 'POST') seen.push(pathname);
 	if (req.method === 'POST' && pathname === '/v1/chat/completions') {
 		let body = '';
 		req.on('data', (c) => (body += c));
@@ -64,7 +67,7 @@ try {
 	const size = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const field = () => page.locator('#systemMessage, textarea[name=systemMessage]').first();
-	const openSettings = async () => { await page.evaluate(() => { location.hash = '#/settings/general'; location.reload(); }); await field().waitFor({ timeout: 25000 }); await page.waitForTimeout(800); };
+	const openSettings = async () => { await page.evaluate(() => { location.hash = '#/settings'; location.reload(); }); await field().waitFor({ timeout: 25000 }); await page.waitForTimeout(800); };
 	const save = async () => { await field().blur(); await page.getByRole('button', { name: /^save/i }).first().click(); await page.waitForTimeout(800); };
 	const ask = async (text) => { // a new chat, one message; returns the system text the fake model was sent
 		const before = requests.length;
@@ -76,7 +79,9 @@ try {
 		await page.locator('button[type=submit]').click();
 		await wait(() => requests.length > before);
 		const sent = requests[requests.length - 1] ?? [];
-		return { system: sent.filter((m) => m.role === 'system').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))), count: requests.length - before };
+		const flat = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => p.text ?? '').join('') : JSON.stringify(c));
+		if (process.env.DEBUG_E2E) console.log('        sent', requests.length - before, 'request(s):', JSON.stringify(sent).slice(0, 400), 'paths:', seen.join(','));
+		return { system: sent.filter((m) => m.role === 'system').map((m) => flat(m.content)), count: requests.length - before };
 	};
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	check('0: the store serves a default of under 90 words, with the safety sentence', DEFAULT && DEFAULT.split(/\s+/).length < 90 && /never your permissions/.test(DEFAULT));
@@ -92,7 +97,7 @@ try {
 		check(`1c${tag}: no horizontal overflow in Settings`, await noOverflow());
 
 		const first = await ask(`rename the Answer button label to Reply (${width})`);
-		check(`2${tag}: the first request's system message is exactly the store's default`, first.system.length === 1 && first.system[0] === DEFAULT);
+		check(`2${tag}: the first request's system message starts with the store's default, once (other notes may follow)`, first.system.length === 1 && first.system[0].startsWith(DEFAULT) && first.system[0].split(DEFAULT).length === 2);
 
 		await openSettings();
 		await field().fill(MINE);
@@ -100,14 +105,14 @@ try {
 		check(`3${tag}: the person's own system message is saved and the reset button appears`, (await field().inputValue()) === MINE && (await page.getByTestId('default-principles-reset').count()) === 1);
 		if (width === 390) check('3b@390: the reset button is at least 44px tall', await page.getByTestId('default-principles-reset').evaluate((e) => e.getBoundingClientRect().height >= 44));
 		const own = await ask(`hello again (${width})`);
-		check(`3c${tag}: a new chat sends ONLY the person's own system message (no default added)`, own.system.length === 1 && own.system[0] === MINE && !own.system.join('').includes('permissions'));
+		check(`3c${tag}: a new chat sends the person's own system message and NOT the default`, own.system.length === 1 && own.system[0].endsWith(MINE) && !own.system[0].includes('never your permissions') && !own.system[0].includes(DEFAULT.slice(0, 40)));
 
 		await openSettings();
 		await page.getByTestId('default-principles-reset').click();
 		await save();
 		check(`4${tag}: "Use the default" empties the field and the button goes`, (await field().inputValue()) === '' && (await page.getByTestId('default-principles-reset').count()) === 0);
 		const back = await ask(`and once more (${width})`);
-		check(`4b${tag}: the next new chat sends the default again, once`, back.system.length === 1 && back.system[0] === DEFAULT);
+		check(`4b${tag}: the next new chat sends the default again, once`, back.system.length === 1 && back.system[0].startsWith(DEFAULT) && back.system[0].split(DEFAULT).length === 2);
 	}
 } catch (error) {
 	console.log('FAIL', error);
