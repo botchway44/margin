@@ -1,0 +1,15 @@
+name: Feature request
+description: An idea for something Margin could do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: Describe the job you are trying to get done, not the button you imagine.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today?

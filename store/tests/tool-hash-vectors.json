@@ -1,0 +1,135 @@
+{
+ "vectors": [
+  {
+   "label": "key order",
+   "basis": {
+    "b": 1,
+    "a": 2,
+    "c": {
+     "z": [
+      3,
+      2,
+      1
+     ],
+     "y": null
+    }
+   },
+   "canonical": "{\"a\":2,\"b\":1,\"c\":{\"y\":null,\"z\":[3,2,1]}}",
+   "hash": "2be5966d860caf96f18b9b849e070e30580d1c7da7a66c0b11076406cf559da1"
+  },
+  {
+   "label": "unicode text",
+   "basis": {
+    "name": "café 日本語 😀",
+    "t": "título"
+   },
+   "canonical": "{\"name\":\"café 日本語 😀\",\"t\":\"título\"}",
+   "hash": "6736f8880a61c727562573457b2e697787c6394a1b39f27184dfb5a436042e27"
+  },
+  {
+   "label": "non-BMP and BMP keys sort by code point",
+   "basis": {
+    "😀": 1,
+    "～": 2,
+    "z": 3,
+    "é": 4
+   },
+   "canonical": "{\"z\":3,\"é\":4,\"～\":2,\"😀\":1}",
+   "hash": "9c6e2d73d638b0dfb902d52e050ed2cec7e9261725f07d81eee317297e542d1e"
+  },
+  {
+   "label": "escapes",
+   "basis": {
+    "q": "say \"hi\"",
+    "b": "back\\slash",
+    "n": "line\nbreak\ttab",
+    "c": "ctl\u0001\u001f",
+    "del": "del",
+    "ls": "a b"
+   },
+   "canonical": "{\"b\":\"back\\\\slash\",\"c\":\"ctl\\u0001\\u001f\",\"del\":\"del\",\"ls\":\"a b\",\"n\":\"line\\nbreak\\ttab\",\"q\":\"say \\\"hi\\\"\"}",
+   "hash": "fc8d0237589ed28036f0c7e84a87d8a9d898d508c671ecfc51eecc4e1591e2ff"
+  },
+  {
+   "label": "nested schema",
+   "basis": {
+    "name": "get_file",
+    "title": "Get file",
+    "description": "Get a file by id.",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "depth": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 10
+      },
+      "opts": {
+       "type": "object",
+       "properties": {
+        "deep": {
+         "type": "boolean"
+        }
+       },
+       "required": []
+      }
+     },
+     "required": [
+      "id"
+     ],
+     "additionalProperties": false
+    },
+    "annotations": {
+     "readOnlyHint": true
+    }
+   },
+   "canonical": "{\"annotations\":{\"readOnlyHint\":true},\"description\":\"Get a file by id.\",\"name\":\"get_file\",\"schema\":{\"additionalProperties\":false,\"properties\":{\"depth\":{\"maximum\":10,\"minimum\":0,\"type\":\"integer\"},\"id\":{\"maxLength\":64,\"minLength\":1,\"type\":\"string\"},\"opts\":{\"properties\":{\"deep\":{\"type\":\"boolean\"}},\"required\":[],\"type\":\"object\"}},\"required\":[\"id\"],\"type\":\"object\"},\"title\":\"Get file\"}",
+   "hash": "8a5e06f38d66269496d09cb2547b9c7adbe1b7c38b35e381d261f5c5be6045fa"
+  },
+  {
+   "label": "numbers",
+   "basis": {
+    "zero": 0,
+    "neg": -7,
+    "big": 9007199254740991,
+    "small": -9007199254740991,
+    "true": true,
+    "false": false
+   },
+   "canonical": "{\"big\":9007199254740991,\"false\":false,\"neg\":-7,\"small\":-9007199254740991,\"true\":true,\"zero\":0}",
+   "hash": "e16b32fa74860c35015e5219b83d5bd26a511c75428a0eca1f9d13356a788588"
+  },
+  {
+   "label": "empty",
+   "basis": {
+    "a": {},
+    "b": [],
+    "c": ""
+   },
+   "canonical": "{\"a\":{},\"b\":[],\"c\":\"\"}",
+   "hash": "e052004170cc85d084722ffe760c499548014bfdbdf5275548b688255770dfc2"
+  },
+  {
+   "label": "builtin basis",
+   "basis": {
+    "builtin": "web",
+    "name": "browser_open",
+    "contract": "1"
+   },
+   "canonical": "{\"builtin\":\"web\",\"contract\":\"1\",\"name\":\"browser_open\"}",
+   "hash": "9ff8d8f43aa0f2dc45494eec1b16643830dbc5bf65debc23892849ea7347b9e5"
+  }
+ ],
+ "refused": [
+  "1.5",
+  "0.25",
+  "{\"a\": [1, {\"b\": 2.5}]}",
+  "9007199254740993",
+  "-9007199254740993"
+ ]
+}

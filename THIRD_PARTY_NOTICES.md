@@ -151,9 +151,7 @@ to Margin, and Margin does not modify them.
 | @storybook/addon-svelte-csf | 5.1.6 | MIT | 2021 Storybook contributors | https://github.com/storybookjs/addon-svelte-csf | Dev only | yes |
 | @storybook/addon-vitest | 10.6.6 | MIT | Storybook contributors | https://github.com/storybookjs/storybook/tree/next/code/addons/vitest | Dev only | yes |
 | @storybook/sveltekit | 10.6.6 | MIT | Storybook contributors | https://github.com/storybookjs/storybook/tree/next/code/frameworks/sveltekit | Dev only | yes |
-| @sveltejs/adapter-auto | 8.0.0 | MIT | Svelte contributors (no license file in this checkout) | https://www.npmjs.com/package/@sveltejs/adapter-auto | Dev only | yes |
 | @sveltejs/load-config | 0.2.3 | MIT | 2020-Present these people | https://github.com/sveltejs/language-tools | Dev only | yes |
-| @sveltejs/package | 2.5.8 | MIT | Svelte contributors (no license file in this checkout) | https://www.npmjs.com/package/@sveltejs/package | Dev only | yes |
 | @types/mdast | 4.0.4 | MIT | Microsoft Corporation. | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/mdast | Dev only | yes |
 | @types/node | 24.13.0 | MIT | Microsoft Corporation. | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node | Dev only | yes |
 | @types/react | 19.3.3 | MIT | Microsoft Corporation. | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react | Dev only | yes |
@@ -171,23 +169,23 @@ to Margin, and Margin does not modify them.
 | globals | 16.5.0 | MIT | Sindre Sorhus | https://github.com/sindresorhus/globals | Dev only | yes |
 | http-server | 14.1.1 | MIT | 2011-2022 Charlie Robbins, Marak Squires, Jade Michael Thornton and the Contributors. | https://github.com/http-party/http-server | Dev only | yes |
 | playwright | 1.56.1 | Apache-2.0 | Microsoft Corporation | https://playwright.dev | Dev only | yes |
-| playwright-core | 1.56.1 | Apache-2.0 | Microsoft Corporation | https://playwright.dev | Dev only | yes |
+| playwright-core | 1.65.2 | Apache-2.0 | Microsoft Corporation | https://playwright.dev | Dev only | yes |
 | prettier | 3.8.3 | MIT | James Long and contributors | https://prettier.io | Dev only | yes |
 | prettier-plugin-svelte | 4.1.0 | MIT | 2019 Contributors | https://github.com/sveltejs/prettier-plugin-svelte#readme | Dev only | yes |
 | prettier-plugin-tailwindcss | 0.8.0 | MIT | Tailwind Labs Inc. | https://github.com/tailwindlabs/prettier-plugin-tailwindcss | Dev only | yes |
-| publint | 0.3.25 | MIT | publint contributors (no license file in this checkout) | https://www.npmjs.com/package/publint | Dev only | yes |
 | rehype-highlight | 7.0.2 | MIT | Titus Wormer | https://github.com/rehypejs/rehype-highlight | Dev only | yes |
 | remark-html | 16.0.1 | MIT | 2015 Titus Wormer | https://github.com/remarkjs/remark-html | Dev only | yes |
 | storybook | 10.6.6 | MIT | Storybook contributors | https://storybook.js.org | Dev only | yes |
 | svelte-check | 4.7.8 | MIT | 2020-Present these people | https://github.com/sveltejs/language-tools#readme | Dev only | yes |
 | typescript-eslint | 8.72.1 | MIT | 2019 typescript-eslint and other contributors | https://typescript-eslint.io/packages/typescript-eslint | Dev only | yes |
 | uuid | 13.0.2 | MIT | 2010-2020 Robert Kieffer and other contributors | https://github.com/uuidjs/uuid | Dev only | yes |
-| vite-plus | 1.3.0 | MIT | VoidZero Inc. (no license file in this checkout) | https://www.npmjs.com/package/vite-plus | Dev only | yes |
 | vitest | 4.1.12 | MIT | 2021-Present VoidZero Inc. and Vitest contributors | https://vitest.dev | Dev only | yes |
 | vitest-browser-svelte | 2.1.1 | MIT | Vitest Community (package author) | https://github.com/vitest-community/vitest-browser-svelte#readme | Dev only | yes |
 
 Store tests use pytest (MIT, https://github.com/pytest-dev/pytest, Copyright (c) 2004 Holger Krekel and others).
 Desktop tests use `playwright-core` (Apache-2.0, listed above).
+
+The UI lockfile also holds optional `@img/sharp-*` packages (the sharp image tool, used only at build time to make app icons). Their libvips binaries are LGPL-3.0-or-later. They are not bundled in the app or the UI build. This is a documented exception in `scripts/ci/license-allowlist.json`.
 
 ## Full texts of the licenses that require inclusion
 
