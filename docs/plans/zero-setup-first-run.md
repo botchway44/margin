@@ -2,6 +2,12 @@
 
 Status: plan only. Nothing here is built yet.
 
+## Owner decisions (2026-12-08)
+
+- **No Apple Developer ID for now.** The release stays unsigned (ad-hoc). "we wont be able to afford apple developer account for now, they will run it as unsigned because most people run their apps like that."
+- **Two routes, both supported:** the owner builds and runs from source ("for me we will build and run because it works and most people can also build it for themselves and use it"), and other people can download the unsigned dmg. So: no signing or notarization work in this plan; INSTALL.md documents both routes; the download route walks a non-developer past macOS "Open Anyway" with pictures; the bundled llama-server must still start when quarantined (test on a clean account; strip the quarantine flag from our own bundled files on first launch if needed).
+- Question 1 below is answered: unsigned. Questions 2-5 are still open.
+
 ## What the owner asked for (quoted)
 
 - A first-time person must NOT see "install llama.cpp / uv / a .gguf by hand" (today `desktop/lib.js` `setupPage` says that).
