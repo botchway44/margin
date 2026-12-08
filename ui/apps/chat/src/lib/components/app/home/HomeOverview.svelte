@@ -9,7 +9,7 @@
 	import HomeFold from './HomeFold.svelte';
 	import HomeForYou from './HomeForYou.svelte';
 	import HomeRow from './HomeRow.svelte';
-	import HomeSystems from './HomeSystems.svelte';
+	import HomeSystemsRow from './HomeSystemsRow.svelte';
 	import HomeTopics from './HomeTopics.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
@@ -20,7 +20,6 @@
 	import { openUpdateTarget } from '#lib/services/update-nav.ts';
 	import { markUpdatesRead } from '#lib/services/updates.service.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
-	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { accessMark } from '#lib/utils/connectors.ts';
@@ -37,9 +36,8 @@
 	let updatedAt = $state<number | null>(null);
 	let refreshing = $state(false);
 	let note = $state('');
-	let opened = $state({ chats: false, files: false, list: false, scheduled: false, systems: false });
+	let opened = $state({ chats: false, files: false, list: false, scheduled: false });
 	let timer: ReturnType<typeof setInterval> | undefined;
-	let stopWatching: (() => void) | undefined;
 
 	async function refresh() {
 		refreshing = true;
@@ -72,11 +70,9 @@
 			if (q.get('artifact')) opened.files = true;
 		});
 		timer = setInterval(refresh, 10_000);
-		stopWatching = modelActivity.watch();
 	});
 	onDestroy(() => {
 		clearInterval(timer);
-		stopWatching?.();
 	});
 
 	/** Opening a topic marks what it holds read, then goes to the chat of the run behind its newest update. */
@@ -180,8 +176,7 @@
 			{/each}
 		</HomeFold>
 
-		<HomeFold bind:open={opened.systems} hint="Model, store, sandbox" id="systems" link={{ label: 'Logs', onclick: () => sidePanel.show('logs') }} title="Systems">
-			<HomeSystems approvals={snap?.approvals} onrefresh={refresh} {systems} />
-		</HomeFold>
+
+		<HomeSystemsRow onopen={() => goto(resolve(ROUTES.SYSTEMS))} {systems} />
 	</div>
 </div>

@@ -4,6 +4,7 @@
  */
 import type { JobRow } from './schedule-tool.ts';
 import type { TaskRow } from './task-tool.ts';
+import type { SystemsState } from '#lib/services/systems.service.ts';
 import type { UpdateItem } from '#lib/services/updates.service.ts';
 
 /** Margin does not know the person's name from any real data, so the greeting is a time of day only. */
@@ -116,3 +117,34 @@ const ABOUT_A_TASK = /^(Ready for your review|Needs your input):/;
 
 /** The topics that still have something unread, newest first: what there is to catch up on. */
 export const topicsToCatchUp = (updates: UpdateItem[]): Topic[] => groupTopics(updates.filter((u) => !ABOUT_A_TASK.test(u.title))).filter((t) => t.unread > 0);
+
+export interface SystemsHealth {
+	/** one short label for each part that matters to chatting, with a dot colour */
+	parts: { label: string; ok: boolean }[];
+	/** plain words, only when something needs the person's attention */
+	attention: string[];
+}
+
+/** The compact Systems row on Home: model and store always, the sandbox when it says why it is not running. */
+export function systemsHealth(systems: SystemsState | null): SystemsHealth {
+	if (!systems) return { attention: [], parts: [] };
+
+	const parts = [
+		{ label: systems.model.running ? 'Model running' : 'Model stopped', ok: systems.model.running },
+		{ label: systems.store.running ? 'Store running' : 'Store stopped', ok: systems.store.running }
+	];
+	const attention: string[] = [];
+
+	if (!systems.model.running) attention.push('The chat model is stopped, so chats cannot answer.');
+
+	if (!systems.store.running) attention.push('The chat store is stopped, so chats, tasks and settings are not saved.');
+
+	if (systems.controlsMissing) attention.push('The desktop app needs to be quit and opened again to control these parts.');
+
+	if (!systems.sandbox.running && systems.sandbox.detail) {
+		parts.push({ label: 'Sandbox off', ok: false });
+		attention.push(`The sandbox is not running: ${systems.sandbox.detail}`);
+	}
+
+	return { attention, parts };
+}

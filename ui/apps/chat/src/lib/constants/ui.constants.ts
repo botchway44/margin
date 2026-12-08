@@ -11,6 +11,7 @@ import Search from '@lucide/svelte/icons/search';
 import Settings from '@lucide/svelte/icons/settings';
 import SquarePen from '@lucide/svelte/icons/square-pen';
 import BellIcon from 'phosphor-svelte/lib/BellIcon';
+import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
 import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 import { SidebarAction, ToolSource } from '#lib/enums/index.ts';
 import type { DesktopIconStripItem } from '#lib/types/index.ts';

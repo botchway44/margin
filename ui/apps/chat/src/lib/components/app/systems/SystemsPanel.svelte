@@ -1,9 +1,9 @@
 <script lang="ts">
 	/** The control panel for the parts of the app (model, store, sandbox, traces, search, approvals, logs). Shown when its fold on Home is opened. */
-	import HomeRow from './HomeRow.svelte';
-	import ModelActivityChart from './ModelActivityChart.svelte';
-	import ModelActivityDialog from './ModelActivityDialog.svelte';
-	import ModelConfigDialog from './ModelConfigDialog.svelte';
+	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
+	import ModelActivityChart from '#lib/components/app/home/ModelActivityChart.svelte';
+	import ModelActivityDialog from '#lib/components/app/home/ModelActivityDialog.svelte';
+	import ModelConfigDialog from '#lib/components/app/home/ModelConfigDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import type { HomeSnapshot } from '#lib/services/home.service.ts';
 	import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState } from '#lib/services/systems.service.ts';

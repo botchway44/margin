@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { UpdateItem } from '#lib/services/updates.service.ts';
 import type { JobRow } from '#lib/utils/schedule-tool.ts';
+import type { SystemsState } from '#lib/services/systems.service.ts';
 import type { TaskRow } from '#lib/utils/task-tool.ts';
-import { briefLine, forYouItems, greetingFor, groupTopics, topicIcon, topicsToCatchUp, updatedLabel } from '#lib/utils/home-brief.ts';
+import { briefLine, forYouItems, greetingFor, groupTopics, topicIcon, systemsHealth, topicsToCatchUp, updatedLabel } from '#lib/utils/home-brief.ts';
 
 const task = (id: string, status: TaskRow['status'], extra: Partial<TaskRow> = {}): TaskRow => ({ createdBy: 'assistant', created: 1, details: '', id, job: null, log: [], note: 'n', status, title: `Task ${id}`, updated: 1, ...extra });
 const job = (id: string, extra: Partial<JobRow & { pausedByFailure?: boolean }> = {}): JobRow & { pausedByFailure?: boolean } => ({ approved: true, enabled: true, id, lastAnswer: '', lastRun: null, lastStatus: null, name: `Job ${id}`, nextRun: null, prompt: 'Check the mail', runs: 0, schedule: 'every day', ...extra });
@@ -87,5 +88,27 @@ describe('topicsToCatchUp', () => {
 		]);
 
 		expect(topics.map((t) => t.job)).toEqual(['j-2']);
+	});
+});
+
+describe('systemsHealth', () => {
+	const part = (running: boolean, detail?: string) => ({ actions: [], detail, running });
+	const state = (extra: Partial<SystemsState> = {}): SystemsState => ({ controlsMissing: false, desktop: true, model: part(true), sandbox: part(true), search: part(false), store: part(true), traces: part(false), ...extra });
+
+	it('says nothing needs attention when the model and store run (traces and search being off is normal)', () => {
+		expect(systemsHealth(state())).toEqual({ attention: [], parts: [{ label: 'Model running', ok: true }, { label: 'Store running', ok: true }] });
+	});
+
+	it('says in plain words what is stopped', () => {
+		const health = systemsHealth(state({ model: part(false), store: part(false), controlsMissing: true, sandbox: part(false, 'Docker is not running') }));
+
+		expect(health.parts.map((p) => p.ok)).toEqual([false, false, false]);
+		expect(health.attention).toHaveLength(4);
+		expect(health.attention[0]).toContain('model is stopped');
+		expect(health.attention[3]).toContain('Docker is not running');
+	});
+
+	it('shows nothing while the status is unknown', () => {
+		expect(systemsHealth(null)).toEqual({ attention: [], parts: [] });
 	});
 });

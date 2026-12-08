@@ -1,0 +1,35 @@
+<script lang="ts">
+	/** Home's one compact Systems line: live health dots, a plain sentence when something needs attention, and a link to the Systems page. */
+	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
+	import type { SystemsState } from '#lib/services/systems.service.ts';
+	import { systemsHealth } from '#lib/utils/home-brief.ts';
+
+	interface Props {
+		systems: SystemsState | null;
+		onopen: () => void;
+	}
+
+	let { onopen, systems }: Props = $props();
+
+	const health = $derived(systemsHealth(systems));
+</script>
+
+<button class="flex min-h-14 w-full min-w-0 items-center gap-4 rounded-xl bg-muted/30 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none" data-testid="home-systems-row" onclick={onopen} type="button">
+	<span class="text-body-sm font-medium">Systems</span>
+
+	<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted-foreground">
+		{#if !systems}
+			<span>Checking...</span>
+		{:else}
+			{#each health.parts as part (part.label)}
+				<span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full {part.ok ? 'bg-foreground' : 'bg-destructive'}" data-ok={part.ok}></span>{part.label}</span>
+			{/each}
+		{/if}
+	</span>
+
+	<CaretRightIcon class="shrink-0 text-muted-foreground" size={14} />
+</button>
+
+{#if health.attention.length}
+	<p class="mt-2 px-4 text-caption text-muted-foreground" data-testid="home-systems-attention">{health.attention[0]}</p>
+{/if}

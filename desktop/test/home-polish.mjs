@@ -89,7 +89,7 @@ try {
 	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
 	const size = async (width, height = 900) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-	const goHome = async () => { await page.evaluate(() => { location.hash = '#/home'; location.reload(); }); await page.waitForTimeout(2500); if (!ONLY_SHOTS) await page.getByTestId('home-greeting').waitFor({ timeout: 20000 }); };
+	const goHome = async () => { await page.evaluate(() => { location.hash = '#/home'; location.reload(); }); await page.waitForTimeout(2500); if (!ONLY_SHOTS) { await page.getByTestId('home-greeting').waitFor({ timeout: 20000 }); await page.getByTestId('brief-todos').waitFor({ timeout: 30000 }); } };
 	const theme = (mode) => page.evaluate((m) => document.documentElement.classList.toggle('dark', m === 'dark'), mode);
 	/** what a person sees above the fold, inside the page (not the sidebar): controls and lines of text */
 	const fold = () => page.evaluate(() => {
@@ -107,6 +107,7 @@ try {
 		for (const width of [1440, 390]) {
 			await size(width, width === 1440 ? 900 : 844);
 			await goHome();
+			await page.getByTestId('brief-todos').waitFor({ timeout: 30000 }).catch(() => {});
 			for (const mode of ['dark', 'light']) {
 				await theme(mode);
 				await page.waitForTimeout(400);
@@ -172,8 +173,23 @@ try {
 		// a folded section opens to rows that navigate; the rows themselves never expand
 		await page.getByTestId('home-fold-scheduled').click();
 		check('18: opening "Scheduled tasks" shows the job rows', (await page.getByTestId('job-row').count()) === 4);
-		await page.getByTestId('home-fold-systems').click();
-		check('19: opening "Systems" shows the control panel rows', (await page.getByTestId('model-row').count()) === 1);
+		// Systems: one compact row on Home, the whole panel on its own page
+		check('19: Home has ONE compact Systems row with live health and a plain sentence when the model is stopped', (await page.getByTestId('home-systems-row').count()) === 1 && (await page.getByTestId('home-systems-row').innerText()).includes('Model stopped') && (await page.getByTestId('home-systems-attention').innerText()).includes('chat model is stopped') && (await page.getByTestId('model-row').count()) === 0);
+		await page.getByTestId('home-systems-row').click();
+		await page.waitForURL(/#\/systems/, { timeout: 15000 });
+		await page.getByTestId('systems-page').waitFor({ timeout: 15000 });
+		const tiles = await wait(async () => { const t = await page.getByTestId('systems-page').innerText(); return ['Chat model', 'Chat store', 'Sandbox machine', 'Traces (Phoenix)', 'Web search (SearXNG)', 'Approvals', 'Logs'].every((x) => t.includes(x)) ? t : null; });
+		check('19b: the Systems page has every tile (model, store, sandbox, traces, web search, approvals, logs)', Boolean(tiles));
+		check('19c: it has the model activity chart card with its expand button, and each tile its status chip', (await page.getByTestId('glance-live').count()) === 1 && (await page.getByTestId('activity-expand').count()) === 1 && (await page.getByTestId('row-status').count()) >= 5);
+		check('19d: the traces and search tiles have their Start button, the model tile has its buttons', (await page.getByTestId('traces-row').getByRole('button', { name: 'Start' }).count()) === 1 && (await page.getByTestId('search-row').getByRole('button', { name: 'Start' }).count()) === 1 && (await page.getByTestId('model-row').getByRole('button').count()) >= 1);
+		for (const width of [1440, 1024, 768, 390]) { await size(width, 900); check(`19e@${width}: the Systems page has no horizontal overflow`, await noOverflow()); }
+		await size(1440, 900);
+		if (SHOTS) { await theme('dark'); await page.screenshot({ path: path.join(SHOTS, 'systems-page-dark-1440.png') }); await theme('light'); await page.screenshot({ path: path.join(SHOTS, 'systems-page-light-1440.png') }); await theme('dark'); }
+		await page.goBack();
+		await page.getByTestId('home-greeting').waitFor({ timeout: 15000 });
+		check('19f: Back from Systems returns to Home', page.url().includes('#/home'));
+		check('19g: the sidebar has a Systems entry that opens the page', await (async () => { await page.getByRole('button', { name: 'Systems' }).first().click().catch(() => page.locator('aside').getByText('Systems').first().click()); return Boolean(await page.getByTestId('systems-page').waitFor({ timeout: 10000 }).then(() => true).catch(() => false)); })());
+		await goHome();
 
 		// the quiet action: mark done
 		const before2 = (await tasksNow()).filter((t) => t.status === 'review' || t.status === 'input').length;
