@@ -46,7 +46,7 @@ const plist = path.join(agents, `${LABEL}.plist`);
 
 const ui = http.createServer((req, res) => {
 	const pathname = new URL(req.url, 'http://x').pathname;
-	if (pathname === '/health') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":"ok"}');
+	if (pathname === '/health') return res.writeHead(fs.existsSync(path.join(tmp, 'model-down')) ? 503 : 200, { 'content-type': 'application/json' }).end('{"status":"ok"}'); // the model's health: a flag file takes it down
 	if (pathname === '/slots') return res.writeHead(200, { 'content-type': 'application/json' }).end('[]');
 	const file = path.join(dist, pathname === '/' ? 'index.html' : pathname);
 	if (req.method === 'GET' && file.startsWith(dist) && fs.existsSync(file) && fs.statSync(file).isFile()) {
@@ -67,7 +67,26 @@ try {
 	const page = await app.firstWindow();
 	const size = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+	// the status dot of a row: its state, painted colour, shape (hollow ring or solid), size, and the words that name the state
+	const dotOf = (rowTestId) => page.getByTestId(rowTestId).evaluate((row) => {
+		const d = row.querySelector('[data-testid=status-dot]');
+		const probe = (cls) => { const e = document.createElement('span'); e.className = cls; document.body.appendChild(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c; };
+		const cs = getComputedStyle(d);
+		const pill = row.querySelector('[data-testid=row-status]');
+		return { state: d.dataset.state, bg: cs.backgroundColor, border: cs.borderTopWidth, w: d.getBoundingClientRect().width, hidden: d.getAttribute('aria-hidden'), words: pill.innerText.trim(), pillBg: getComputedStyle(pill).backgroundColor, pillText: getComputedStyle(pill).color, destructive: probe('bg-destructive'), foreground: probe('bg-foreground'), animation: cs.animationName };
+	});
 	const goSystems = async () => { await page.evaluate(() => { location.hash = '#/systems'; location.reload(); }); await page.getByTestId('watcher-row').waitFor({ timeout: 25000 }); };
+	// the first-load skeleton: hold the watcher's first answer back, and the card must be a skeleton (not "Loading..." text, not a half card)
+	const skeletonFirst = async () => {
+		await page.route('**/api/watcher', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); });
+		await page.evaluate(() => { location.hash = '#/systems'; location.reload(); });
+		const sk = page.getByTestId('watcher-loading');
+		await sk.waitFor({ timeout: 25000 });
+		const during = await page.evaluate(() => ({ skeleton: document.querySelectorAll('[data-testid=watcher-loading]').length, row: document.querySelectorAll('[data-testid=watcher-row]').length, h: document.querySelector('[data-testid=watcher-loading]').getBoundingClientRect().height, text: document.querySelector('[data-testid=watcher-loading]').innerText.trim() }));
+		await page.getByTestId('watcher-row').waitFor({ timeout: 25000 });
+		await page.unroute('**/api/watcher');
+		return { during, after: await page.evaluate(() => ({ skeleton: document.querySelectorAll('[data-testid=watcher-loading]').length, row: document.querySelectorAll('[data-testid=watcher-row]').length })) };
+	};
 	const pill = () => page.getByTestId('watcher-row').getByTestId('row-status').innerText();
 	const events = path.join(tmp, 'watcher', 'events.jsonl');
 	page.on('pageerror', (e) => process.env.DEBUG_PAGE && console.log('PAGEERR', String(e).slice(0, 300)));
@@ -76,7 +95,18 @@ try {
 	for (const width of [1440, 390]) {
 		await size(width, 900);
 		await goSystems();
+		const first = await skeletonFirst();
+		check(`0@${width}: on first load the card is ONE skeleton block (no row yet, tall enough to hold the card, no "Loading" words), then the row replaces it`, first.during.skeleton === 1 && first.during.row === 0 && first.during.h >= 40 && !/loading/i.test(first.during.text) && first.after.skeleton === 0 && first.after.row === 1);
 		check(`1@${width}: the card says Off, offers Turn on, and nothing is installed`, (await pill()) === 'Off' && (await page.getByTestId('watcher-on').count()) === 1 && !fs.existsSync(plist) && callLog() === '');
+		const off = await dotOf('watcher-row');
+		check(`1b@${width}: Off is a hollow grey ring (transparent fill, a border), not red and not solid, 8px, with the words "Off" as its accessible text`, off.state === 'stopped' && off.bg === 'rgba(0, 0, 0, 0)' && parseFloat(off.border) >= 1 && off.w === 8 && off.hidden === 'true' && off.words === 'Off' && off.bg !== off.destructive);
+		const modelUp = await dotOf('model-row');
+		fs.writeFileSync(path.join(tmp, 'model-down'), '');
+		await goSystems();
+		const modelDown = await wait(async () => { const d = await dotOf('model-row'); return d.state === 'down' ? d : null; }, 15000);
+		fs.rmSync(path.join(tmp, 'model-down'));
+		check(`1c@${width}: the Chat model row is a foreground dot while it runs and a RED dot (destructive token, solid) with a destructive-tinted pill once it is down; the words say Running / Stopped`, modelUp.state === 'running' && modelUp.bg === modelUp.foreground && modelUp.words === 'Running' && Boolean(modelDown) && modelDown.bg === modelDown.destructive && modelDown.words === 'Stopped' && modelDown.pillText !== modelUp.pillText && modelDown.pillBg !== modelUp.pillBg);
+		await goSystems();
 		const box = await page.getByTestId('watcher-row').evaluate((row) => { const p = row.querySelector('[data-testid=row-status]').getBoundingClientRect(); const b = row.querySelector('[data-testid=status-actions-buttons]').getBoundingClientRect(); return { pillBottom: p.bottom, btnTop: b.top, pillRight: p.right, btnRight: b.right, btnH: Math.min(...[...row.querySelectorAll('button')].map((x) => x.getBoundingClientRect().height)) }; });
 		check(`2@${width}: the pill is above the buttons and both end at the same right edge`, box.pillBottom <= box.btnTop + 1 && Math.abs(box.pillRight - box.btnRight) <= 2);
 		if (width === 390) check('2b@390: the buttons are at least 44px tall', box.btnH >= 44);
@@ -133,6 +163,8 @@ try {
 		const busy = await wait(async () => { const t = await yes.innerText().catch(() => ''); return /Turning on/.test(t) ? await yes.evaluate((b) => ({ w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height, t: b.innerText })) : null; }, 6000);
 		check(`3h@${width}: while busy the button says "Turning on...", keeps its width, is not a dots-only square${width === 390 ? ' and is at least 44px tall' : ''}`, busy && /Turning on\.\.\./.test(busy.t) && Math.abs(busy.w - before.w) <= 1 && busy.w > 60 && (width > 768 || busy.h >= 44));
 		check(`4@${width}: confirming installs the plist with the test label and says On`, Boolean(await wait(async () => (await pill()) === 'On')) && fs.existsSync(plist) && fs.readFileSync(plist, 'utf8').includes(`<string>${LABEL}</string>`));
+		const on = await dotOf('watcher-row');
+		check(`4a@${width}: On is a solid calm dot in the foreground colour (not red, not a ring), the words say On`, on.state === 'running' && on.bg === on.foreground && on.bg !== on.destructive && parseFloat(on.border) === 0 && on.words === 'On');
 		const log = callLog();
 		check(`4b@${width}: it used bootstrap on the gui domain, never load or unload`, /bootstrap gui\/\d+ /.test(log) && !/^(load|unload) /m.test(log));
 

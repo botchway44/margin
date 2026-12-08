@@ -370,3 +370,32 @@ def test_the_routes_are_404_when_the_store_has_no_watcher(tmp_path: Path) -> Non
         assert call(f"http://127.0.0.1:{server.server_port}/api/watcher")[0] == 404
     finally:
         server.shutdown()
+
+
+def test_turn_off_by_the_job_that_started_this_store_says_the_store_stops_and_does_stop_the_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # launchd started this store (it sets XPC_SERVICE_NAME to the job label): removing the job ends this process, so the route says so
+    fake = FakeLaunchctl()
+    server, base = serve(tmp_path, fake)
+    try:
+        monkeypatch.setenv("XPC_SERVICE_NAME", "app.margin.store.test1")
+        assert call(f"{base}/api/watcher/install", {})[0] == 200
+        status, body = call(f"{base}/api/watcher/remove", {})
+        assert status == 200 and body == {"installed": False, "storeStops": True}
+        deadline = time.time() + 5
+        while ["bootout", "gui/501/app.margin.store.test1"] not in fake.calls and time.time() < deadline:
+            time.sleep(0.05)
+        assert ["bootout", "gui/501/app.margin.store.test1"] in fake.calls  # the job really was stopped, after the answer went out
+    finally:
+        server.shutdown()
+
+
+def test_turn_off_from_a_store_the_watcher_did_not_start_does_not_claim_the_store_stops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeLaunchctl()
+    server, base = serve(tmp_path, fake)
+    try:
+        monkeypatch.delenv("XPC_SERVICE_NAME", raising=False)
+        call(f"{base}/api/watcher/install", {})
+        status, body = call(f"{base}/api/watcher/remove", {})
+        assert status == 200 and body == {"installed": False}
+    finally:
+        server.shutdown()
