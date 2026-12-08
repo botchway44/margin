@@ -1,0 +1,46 @@
+name: Electron end-to-end (nightly, manual)
+
+# These tests start the real Electron app, which needs a display and macOS.
+# macOS runners are slow and cost more, so this is not run on every pull request:
+# it runs once a night and on demand (Actions tab, "Run workflow").
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  electron-e2e:
+    name: Real Electron specs (macOS)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            ui/apps/chat/package-lock.json
+            desktop/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: store/uv.lock
+      - run: npm ci --no-audit --no-fund
+        working-directory: ui/apps/chat
+      - name: Build the UI against the throwaway store the spec starts (:8211)
+        working-directory: ui/apps/chat
+        env:
+          VITE_STORE_URL: http://127.0.0.1:8211
+        run: npm run build
+      - run: npm ci --no-audit --no-fund
+        working-directory: desktop
+      - name: Home spec (real Electron app, throwaway store and temp profile)
+        working-directory: desktop
+        run: node test/home-navigates.mjs
