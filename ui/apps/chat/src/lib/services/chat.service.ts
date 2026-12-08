@@ -39,8 +39,9 @@ import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { fitToContext } from '#lib/utils/context-fit.ts';
-import { googleHintText } from '#lib/utils/google-tool.ts';
+import { connectedSourcesHint } from '#lib/utils/connected-hint.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
+import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { describeTail, logEvent } from './runlog';
@@ -97,7 +98,7 @@ function streamStorageKey(conversationId: string): string {
 export function withLearningNotes(
 	messages: ApiChatMessageData[],
 	pinned = '',
-	google = googleHintText(toolsStore.googleEmails, settingsStore.config.googleAccess !== false)
+	google = connectedSourcesHint(connectorsStore.list, new Set(toolsStore.browserTools.map((t) => t.function.name)))
 ): ApiChatMessageData[] {
 	const learning = settingsStore.config.learningMemory === false ? '' : learningMemoryText();
 	// Same text on every request, so the server's cache stays valid. It changes only when the
