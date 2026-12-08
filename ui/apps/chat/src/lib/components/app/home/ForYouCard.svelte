@@ -9,6 +9,10 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import type { ForYouItem } from '#lib/utils/home-brief.ts';
 	import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
+	import EyeIcon from 'phosphor-svelte/lib/EyeIcon';
+	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
+	import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon';
+	import WarningIcon from 'phosphor-svelte/lib/WarningIcon';
 
 	interface Props {
 		item: ForYouItem;
@@ -17,6 +21,10 @@
 	}
 
 	let { item, ondone, onopen }: Props = $props();
+
+	// the icon says what kind of thing waits, so the pill reads at a glance (the button is the verb)
+	const icons = { Answer: QuestionIcon, Approve: ShieldCheckIcon, Look: WarningIcon, Review: EyeIcon };
+	const icon = $derived(icons[item.action as keyof typeof icons] ?? QuestionIcon);
 </script>
 
 {#snippet buttons()}
@@ -27,7 +35,7 @@
 	{/if}
 {/snippet}
 
-<article class="group relative flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 transition-colors hover:bg-muted/40" data-testid="foryou-card" id={item.id}>
+<article class="group relative flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-5 transition-colors hover:bg-muted/40" data-testid="foryou-card" id={item.id}>
 	<button aria-hidden="true" class="absolute inset-0 cursor-pointer focus:outline-none" data-testid="foryou-card-open" onclick={onopen} tabindex="-1" type="button"></button>
 
 	<div class="pointer-events-none relative min-w-0 basis-full md:flex-1 md:basis-0">
@@ -38,5 +46,5 @@
 		{#if item.meta}<span class="mt-1.5 inline-block max-w-full truncate rounded-full bg-muted px-2.5 py-0.5 align-middle text-caption text-muted-foreground" data-testid="foryou-meta">{item.meta}</span>{/if}
 	</div>
 
-	<StatusActions actions={buttons} status={{ text: item.chip, tone: item.tone === 'bad' ? 'bad' : 'attention' }} />
+	<StatusActions actions={buttons} status={{ icon, text: item.chip, tone: item.tone === 'bad' ? 'bad' : 'attention' }} />
 </article>

@@ -4,12 +4,13 @@
 	 * aligned to the right edge. Used by HomeRow (so by the Systems page, the connectors and the browser logins) and by ForYouCard on Home. Do not copy
 	 * this markup into another place: use this component (tests/unit/status-actions-guard.test.ts lists the users).
 	 */
-	import type { Snippet } from 'svelte';
+	import type { Component, Snippet } from 'svelte';
 
 	export type Tone = 'attention' | 'quiet' | 'good' | 'bad';
 
 	interface Props {
-		status?: { text: string; tone?: Tone };
+		/** an optional icon before the words, so the state reads at a glance */
+		status?: { text: string; tone?: Tone; icon?: Component<{ size?: number | string }> };
 		actions?: Snippet;
 	}
 
@@ -23,8 +24,8 @@
 	};
 </script>
 
-<div class="relative ml-auto flex shrink-0 flex-col items-end gap-2" data-testid="status-actions">
-	{#if status}<span class="rounded-full px-2 py-0.5 text-caption {tones[status.tone ?? 'quiet']}" data-testid="row-status">{status.text}</span>{/if}
+<div class="relative ml-auto flex shrink-0 flex-col items-end gap-3" data-testid="status-actions">
+	{#if status}{@const Icon = status.icon}<span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-caption {tones[status.tone ?? 'quiet']}" data-testid="row-status">{#if Icon}<Icon size={14} />{/if}{status.text}</span>{/if}
 
-	{#if actions}<div class="flex flex-wrap justify-end gap-1.5" data-testid="status-actions-buttons">{@render actions()}</div>{/if}
+	{#if actions}<div class="flex flex-wrap items-center justify-end gap-2" data-testid="status-actions-buttons">{@render actions()}</div>{/if}
 </div>
