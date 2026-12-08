@@ -81,7 +81,15 @@ export async function approveJob(id: string): Promise<ApproveOutcome> {
 
 	if (!bridge) return { error: 'Approving a job needs the desktop app: it asks you in a native macOS dialog.', ok: false };
 
-	return (await bridge.run('approve', { id })) as ApproveOutcome;
+	const reply = await bridge.run('approve', { id });
+
+	return {
+		cancelled: reply.cancelled === true,
+		error: typeof reply.error === 'string' ? reply.error : undefined,
+		keyChanged: reply.keyChanged === true,
+		ok: reply.ok === true,
+		readFirst: reply.readFirst === true
+	};
 }
 export const setJobReport = (id: string, report: string) => ask('POST', '/api/schedule/update', { id, report });
 /** Saves the person's edit: only the changed fields. The store answers with the job as it now is (approval voided when the fingerprint changed) or an error to show. */
