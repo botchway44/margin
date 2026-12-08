@@ -124,7 +124,7 @@
 
 								<DropdownMenu.Item data-testid="scheduled-edit" onclick={() => goto(`${resolve(ROUTES.SCHEDULED)}/${job.id}?edit=1`)}>Edit</DropdownMenu.Item>
 
-								<DropdownMenu.Item class="text-destructive" onclick={() => (deleting = job)}>Delete</DropdownMenu.Item>
+								{#if !job.system}<DropdownMenu.Item class="text-destructive" onclick={() => (deleting = job)}>Delete</DropdownMenu.Item>{/if}
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
 					</div>

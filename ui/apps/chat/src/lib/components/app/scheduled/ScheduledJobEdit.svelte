@@ -118,7 +118,7 @@
 			<label class="flex flex-col gap-1 text-body-sm">
 				Name
 
-				<Input bind:value={draft.name} data-testid="edit-name" maxlength={MAX_NAME} />
+				<Input bind:value={draft.name} data-testid="edit-name" disabled={Boolean(job.system)} maxlength={MAX_NAME} />
 			</label>
 		</Dialog.Header>
 
@@ -138,7 +138,9 @@
 					<label class="flex flex-col gap-2 text-body-sm">
 						What should this task do each time it runs?
 
-						<Textarea bind:value={draft.prompt} class="min-h-64 text-body-sm" data-testid="edit-prompt" />
+						<Textarea bind:value={draft.prompt} class="min-h-64 text-body-sm" data-testid="edit-prompt" readonly={Boolean(job.system)} />
+
+					{#if job.system}<p class="text-caption text-muted-foreground" data-testid="edit-built-in">This task is built in, so its wording is fixed. You can change how often it runs and what it may read.</p>{/if}
 					</label>
 
 					<p class="mt-1 flex justify-between text-caption {promptError ? 'text-destructive' : 'text-muted-foreground'}" data-testid="edit-prompt-count">

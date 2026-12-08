@@ -63,6 +63,8 @@ try {
 		for (const [w, h] of widths) {
 			await size(w, h);
 			await open(hash);
+			// "On my list" is a folded section on Home: open it so the seeded tasks make the page tall
+			if (tall) { const fold = page.getByTestId('home-fold-list'); await fold.waitFor({ timeout: 20000 }); if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click(); await page.waitForTimeout(300); }
 			const before = await measure();
 			await wheel(w, h);
 			const after = await measure();

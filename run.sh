@@ -38,10 +38,13 @@ if [ -f "$SERVER_ENV" ]; then
   done < "$SERVER_ENV"
 fi
 
-# llama-server: the one you point at, else the PATH (Homebrew), else a build in ~/.local/share/llama.cpp/bin.
+# llama-server: the one you point at, else your own build in ~/.local/share/llama.cpp/bin (newer than Homebrew's: it knows
+# newer models, e.g. "unknown pre-tokenizer type 'qwen4'" with Homebrew's build), else the PATH (Homebrew).
+# 2026-12-08: the app's Restart button used Homebrew's older build, which cannot load the owner's model.
 if [ -z "${LLAMA_SERVER:-}" ]; then
-  LLAMA_SERVER="$(command -v llama-server || true)"
-  [ -n "$LLAMA_SERVER" ] || LLAMA_SERVER="$HOME/.local/share/llama.cpp/bin/llama-server"
+  OWN_BUILD="$HOME/.local/share/llama.cpp/bin/llama-server"
+  if [ -x "$OWN_BUILD" ]; then LLAMA_SERVER="$OWN_BUILD"; else LLAMA_SERVER="$(command -v llama-server || true)"; fi
+  [ -n "$LLAMA_SERVER" ] || LLAMA_SERVER="$OWN_BUILD"
 fi
 # The chat model: MODEL if set, else the first .gguf (not a vision or drafter file, first shard only) under MODELS.
 # MODELS defaults to ~/.margin/models, then ~/.lmstudio/models.
@@ -89,12 +92,15 @@ case "$ONLY" in ""|store|model) ;; *) echo "ONLY is store or model" >&2; exit 1 
 TOOLS_RUNTIME="${TOOLS_RUNTIME:-}"
 DIST="$HERE/ui/apps/chat/dist"
 
+# ONLY=store (the background watcher starts it this way at login) needs none of the model, the vision file or the built page.
+if [ "$ONLY" != "store" ]; then
 [ -x "$LLAMA_SERVER" ] || { echo "llama-server not found. Install it (brew install llama.cpp) or set LLAMA_SERVER. See docs/INSTALL.md" >&2; exit 1; }
 [ -e "$MODEL" ] || { echo "no model found. Put a .gguf file in ~/.margin/models or set MODEL. See docs/INSTALL.md" >&2; exit 1; }
 [ -n "$MMPROJ" ] && [ -e "$MMPROJ" ] || { MMPROJ=""; echo "no vision file (mmproj*.gguf) next to the model: images are off" >&2; }
 [ -n "$MTP" ] && [ -e "$MTP" ] || { MTP=""; DRAFTER=off; }
+fi
 command -v uv >/dev/null 2>&1 || { echo "uv not found. Install it (brew install uv). See docs/INSTALL.md" >&2; exit 1; }
-[ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
+[ "$ONLY" = "store" ] || [ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
 [ "$SUMMARIZER" = "1" ] && [ ! -e "$SUMMARY_MODEL" ] && { echo "no summary model at $SUMMARY_MODEL: summaries will use the main model" >&2; SUMMARIZER=0; }
 check_ports=("$PORT" "$STORE_PORT")
 [ "$ONLY" = "store" ] && check_ports=("$STORE_PORT")

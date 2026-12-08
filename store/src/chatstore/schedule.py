@@ -29,6 +29,7 @@ from pathlib import Path
 
 from . import traces
 from .approval import Approver
+from .catchup import CatchupBook, after_run, ensure_job
 from .connectors import ConnectorError, Registry, default_registry
 from .tasks import TaskBook
 from .toolsources.catalog import ToolCatalog
@@ -65,6 +66,7 @@ class RunResult:
     handovers: list[dict] = field(default_factory=list)  # work or questions the run put on the person's list (hand_over)
     unavailable: list[dict] = field(default_factory=list)  # tools or sources a job holds that this run could not use, each with a plain reason
     tool_changes: list[dict] = field(default_factory=list)  # granted tools the server changed since the person approved them
+    system: dict[str, list[dict]] = field(default_factory=dict)  # what a built-in job's own tools made, by name (catchup.py)
 
 
 Runner = Callable[[dict, Callable[[], bool]], RunResult]
@@ -198,6 +200,7 @@ class Scheduler:
         catalog: ToolCatalog | None = None,
     ) -> None:
         self.tasks = tasks
+        self.catchup = CatchupBook(book.home / "catchup.json", clock)  # what the built-in 'Catch me up' job wrote (catchup.py)
         self.catalog = catalog  # the live tool catalog: what a job may hold as `tools`
         self.book = book
         self.runner = runner
@@ -353,6 +356,8 @@ class Scheduler:
                 changes["approved"] = False  # different access is a different job: a new yes
                 if was_v2:
                     changes["tools"] = None  # and back to the older form
+        if job.get("system") and ((name is not None and name != job["name"]) or (prompt is not None and prompt != job["prompt"])):
+            raise JobError("this task is built in: its name and wording cannot be changed. You can pause it, change how often it runs, and change what it may read")
         if name is not None or prompt is not None:
             label, text = self._check_text(name if name is not None else job["name"], prompt if prompt is not None else job["prompt"])
             changes["name"] = label
@@ -384,7 +389,13 @@ class Scheduler:
             raise JobError("this one-time job's moment has passed: change its schedule")
         return armed
 
+    def ensure_system_jobs(self) -> None:
+        """The built-in jobs exist (made if missing). Called at start and before the Catch-me-up routes answer."""
+        ensure_job(self)
+
     def delete(self, job_id: str) -> None:
+        if self.book.get(job_id).get("system"):
+            raise JobError("this task is built in, so it cannot be deleted: pause it instead")
         self.stop(job_id)
         self.book.delete(job_id)
 
@@ -433,7 +444,7 @@ class Scheduler:
             if job.get("lastRun") and now - job["lastRun"] < MIN_GAP:  # the floor holds even when the clock jumps back
                 self.book.update(job["id"], nextRun=job["lastRun"] + MIN_GAP)
                 continue
-            if now - due > GRACE_SECONDS:
+            if now - due > GRACE_SECONDS and not job.get("system"):  # a built-in job runs when the Mac wakes, however long it slept
                 self._record_missed(job, due)
                 continue
             with self._guard:
@@ -477,6 +488,48 @@ class Scheduler:
         self.book.update(job["id"], nextRun=None if once else next_run(spec, now), lastRun=now, lastStatus="missed",
                          enabled=job["enabled"] and not once)
 
+    def recover(self, store_started: float) -> int:
+        """A store that stopped mid-run (killed, crashed, the Mac lost power) left run records with no `finished`. Mark each one
+        'interrupted' with a plain reason, tell the person once, and keep the job going. Call this BEFORE the first tick, so the
+        order is: interrupted runs are marked, then missed runs are caught up (tick). Returns how many runs were marked."""
+        marked = 0
+        for job in self.book.list():
+            folder = self.book.runs_dir / job["id"]
+            for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+                try:
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                except (json.JSONDecodeError, OSError):
+                    continue
+                if not isinstance(record, dict) or record.get("finished") is not None or not isinstance(record.get("started"), (int, float)) or record["started"] >= store_started:
+                    continue
+                now = self.clock()
+                reason = "The store stopped while this run was in progress (it was closed, crashed or the Mac lost power). The run did not finish."
+                self.book.add_run(job["id"], {**record, "finished": now, "status": "interrupted", "error": reason})
+                self._tell(job, "interrupted", f"{job['name']}: interrupted", reason, run=run_key(record["started"]))
+                self._after_interrupted(job["id"], record, now)
+                marked += 1
+        return marked
+
+    def _after_interrupted(self, job_id: str, record: dict, now: float) -> None:
+        with self.book._lock:
+            try:
+                current = self.book.get(job_id)
+            except JobError:
+                return
+            changes: dict[str, object] = {"lastRun": record["started"], "lastStatus": "interrupted", "lastAnswer": "Interrupted: the store stopped during this run."}
+            if current.get("task"):
+                changes.update(enabled=False, nextRun=None)  # a job made for one task runs once, however it ends
+                if self.tasks is not None:
+                    self.tasks.finish_job(current["task"], False, "The store stopped while this ran, so it did not finish.")
+            elif current["enabled"] and self._ok(current):
+                spec = self._spec(current)
+                due = current.get("nextRun")
+                if spec.kind == "at":
+                    changes.update(enabled=False, nextRun=None)
+                elif due is None:
+                    changes["nextRun"] = next_run(spec, now)  # a time already due is left alone: the catch-up that follows decides on it
+            self.book.update(job_id, **changes)
+
     def _context(self, job_id: str) -> dict:
         """What a run may be told about the job's past (a connector decides whether to use it): where the job's files are, and the
         last run that finished with a report."""
@@ -518,6 +571,8 @@ class Scheduler:
                     self._tell(job, "skipped", f"{job['name']}: not run", "It was changed or paused before its turn, so it needs your approval again.", run=run_key(now))
                     return
                 started = self.clock()
+                # written BEFORE the run so a store that dies mid-run leaves a record to find (recover): the finished record replaces it
+                self.book.add_run(job_id, {"job": job_id, "started": started, "status": "running", "trigger": trigger, "answer": "", "error": "", "steps": []})
                 try:
                     result = self.runner({**job, "context": self._context(job_id)}, flag.is_set)
                 except Exception as error:  # noqa: BLE001  a crash in a run is a failed run, never a dead scheduler
@@ -551,6 +606,11 @@ class Scheduler:
                     elif spec.kind == "at" and trigger != "manual":
                         changes.update(enabled=False, nextRun=None)  # a one-time job is finished
                     self.book.update(job_id, **changes)
+                if job.get("system"):
+                    try:
+                        after_run(self, job, run_id, result, trigger, finished)
+                    except Exception as error:  # noqa: BLE001  a problem writing Home's topics must not kill the scheduler
+                        self._tell(job, "problem", f"{job['name']}: could not save what it found", str(error), run=run_id)
                 for item in result.handovers[:MAX_ALERTS]:  # work done for the person, or a question for them: on their list
                     self._hand_over(job, item, run_id)
                 for alert in result.alerts[:MAX_ALERTS]:  # the model saw what it was told to watch for
@@ -561,7 +621,7 @@ class Scheduler:
                     pass  # the task's own "ready for review" update was sent above
                 elif ok and mode == "always":
                     self._tell(job, "report", f"{job['name']}: done", result.answer, run=run_id)
-                elif not ok and result.status not in ("stopped",):
+                elif not ok and (result.status not in ("stopped",) and not (job.get("system") and result.status == "busy")):  # a built-in job never nags about a model that is off
                     self._tell(job, "problem", f"{job['name']}: {result.status}" + (" (paused after repeated failures)" if paused else ""), result.error or result.answer, run=run_id)
                 elif ok and mode == "when_noticed" and not noticed:
                     pass  # it looked and saw nothing: say nothing
@@ -572,6 +632,9 @@ class Scheduler:
     # ---- the clock ----------------------------------------------------------------------------
 
     def start(self) -> None:
+        self.ensure_system_jobs()
+        self.recover(self.clock())  # the runs the last store left unfinished are marked before anything is caught up
+
         def loop() -> None:
             while not self._stopped.wait(TICK_SECONDS):
                 try:

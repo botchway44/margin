@@ -75,7 +75,7 @@ Each item is a **connector**. The ones that come with the app:
 
 The Access tab shows one section for each connector, with a plain line saying what it does. A connector that is not set up yet (for example, no Google account is connected) says what to do instead of showing a switch.
 
-Some connectors switch others off. While Google access is on, the task has no web, sandbox or signed-in browser, so a hostile email cannot send what it read anywhere. The Access tab and the approval dialog tell you this.
+A connector may switch others off (`excludes`), and the Access tab and the approval dialog say so. None of the built-in ones does: mixing a connector that reads private data (an account) with the web, the sandbox or the signed-in browser is always allowed (the owner's decision, 2026-12-08).
 
 Whatever the access, a run **never** touches your files, your screen or the visible browser, and it cannot ask you questions. It also has `notify_me` and `hand_over`.
 
@@ -101,6 +101,7 @@ A connector says:
 - `id`, `label`, one plain `description` line, and `read_only`;
 - whether it has accounts (`has_accounts`) and how to list them (`accounts()`);
 - `default`: whether a new task has it;
+- `private_data`: `True` by default. What its tools bring back, and what the model sent them, is kept out of the notebook, the saved episodes and the exported traces (`privacy.py`). Only a connector whose tools touch nothing of the person's (the public web, the sandbox, a task's own notes) says `False`. Forgetting to say fails safe (private). A tool name shared by a public and a private connector (the web and the signed-in browser share `browser_*`) counts as private;
 - `excludes`: the ids of connectors that are switched off while this one is on (declared, never checked by name);
 - its tools (`tools()`), how they run (`run_tool()`), and the paragraph of instructions the model gets (`prompt()`);
 - `setup_needed()`: a sentence when it is not ready;

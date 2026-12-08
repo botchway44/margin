@@ -9,6 +9,7 @@
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
+    GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
@@ -64,6 +65,7 @@ from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
+from . import catchup_routes
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
 from .runchat import NotFound, open_run
@@ -80,6 +82,8 @@ from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
 from .transfer import TransferError, find_folders, transfer
 from .buildid import source_build_id
+from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
+from .launchagent import Launchd, WatcherError
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
 
@@ -111,6 +115,8 @@ def make_server(
     build: str | None = None,
     data_root: Path | None = None,
     home: Path | None = None,
+    watcher: Launchd | None = None,
+    instance: Instance | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -203,7 +209,7 @@ def make_server(
                         "notesDir": str(folder_dir(notes_dir, Path(folder))) if folder and notes_dir else None,
                         "recent": workspace.recent() if workspace else [],
                         "saved": workspace.saved() if workspace else None,  # the folder that was opened, even if it is gone now
-                        "status": folder_status(workspace.saved()) if workspace and workspace.saved() else "none",
+                        "status": folder_status(saved) if (saved := workspace.saved() if workspace else None) else "none",
                     },
                 )
             if parts == ["api", "episodes"]:
@@ -265,6 +271,8 @@ def make_server(
                     return self._send(404, {"error": "updates are not enabled"})
                 query = parse_qs(url.query)
                 return self._send(200, scheduler.updates.list(query.get("unread") == ["1"], 100, query.get("client") == ["desktop"]))
+            if parts[:2] == ["api", "catchup"]:
+                return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:
                 if scheduler is None or scheduler.tasks is None:
                     return self._send(404, {"error": "tasks are not enabled"})
@@ -284,6 +292,8 @@ def make_server(
                 if allowed_origins is None or not origin or origin not in allowed_origins or self.headers.get("Sec-Fetch-Site") not in ("same-origin", "same-site"):
                     return self._send(403, {"error": "the page token is only given to the app's own page"})
                 return self._send(200, {"token": ui_token})
+            if parts == ["api", "watcher"]:
+                return self._watcher_info()
             if parts == ["api", "search", "config"]:
                 return self._send(200, self._search_config())
             if parts == ["api", "google", "accounts"]:
@@ -349,12 +359,16 @@ def make_server(
                 return self._bridge_post(parts[2])
             if len(parts) == 4 and parts[:3] == ["api", "schedule", "approver"] and parts[3] in ("challenge", "replace"):
                 return self._approver_replace(parts[3])
+            if parts[:2] == ["api", "catchup"]:
+                return self._catchup_post(parts)
             if len(parts) == 3 and parts[:2] == ["api", "schedule"]:
                 return self._schedule_post(parts[2])
             if parts == ["api", "tools", "suggest"]:
                 return self._tools_suggest()
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts in (["api", "watcher", "install"], ["api", "watcher", "remove"]):
+                return self._watcher_post(parts[2])
             if parts == ["api", "search", "config"]:
                 return self._search_config_post()
             if parts == ["api", "web", "fetch"] or parts == ["api", "web", "search"]:
@@ -566,6 +580,35 @@ def make_server(
             picked = "local" if local else "own" if own else "brave" if brave else "duckduckgo"
             return {"engine": picked, "local": {"running": local}, "own": own, "brave": {"configured": brave}}
 
+        def _watcher_info(self) -> None:
+            if watcher is None:
+                return self._send(404, {"error": "the background watcher is not offered by this store"})
+            status = watcher.status()
+            summary = instance.summary() if instance is not None else {"lastStart": None, "restartCount": 0, "events": []}
+            self._send(200, {"supported": status.supported, "installed": status.installed, "running": status.running, "label": status.label, "plist": status.plist,
+                             "logs": str(watcher.log_dir), **summary})
+
+        def _watcher_post(self, action: str) -> None:
+            """Turn the login item on or off. It changes what starts at login, so it needs the app page's own token."""
+            if watcher is None:
+                return self._send(404, {"error": "the background watcher is not offered by this store"})
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._json_body() is None:
+                return
+            try:
+                if action == "install":
+                    watcher.install()
+                    return self._send(200, {"installed": True})
+                finish = watcher.remove()
+            except WatcherError as error:
+                return self._send(409, {"error": str(error)})
+            if not watcher.is_own_job():
+                finish()
+                return self._send(200, {"installed": False})
+            self._send(200, {"installed": False, "storeStops": True})  # launchd started this store: stopping its job ends it, so answer first
+            finish()
+
         def _search_config_post(self) -> None:
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
                 return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
@@ -718,6 +761,12 @@ def make_server(
                 return self._send(200, {"public": scheduler.approver.replace(body.get("public"), body.get("nonce"), body.get("proof"))})
             except (ApprovalError, json.JSONDecodeError) as error:
                 self._send(400, {"error": str(error)})
+
+        def _catchup_post(self, parts: list[str]) -> None:
+            body = self._json_body()
+            if body is None:
+                return
+            self._send(*catchup_routes.post(scheduler, parts, body))
 
         def _schedule_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -924,7 +973,8 @@ def make_server(
                 if not isinstance(messages, list):
                     raise ValueError("messages must be a list")
                 paths = save_episode(
-                    episodes_dir, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", ""))
+                    episodes_dir, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", "")),
+                    keep_private=(prefs.all().get(KEEP_MAIL_PREF) != "0") if prefs else True,
                 )
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
@@ -1117,6 +1167,15 @@ def main() -> None:
     if not args.allow_origin:
         args.allow_origin = ["http://127.0.0.1:8123", "http://localhost:8123"]
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        lock = acquire_lock(Path(args.db).parent)  # one store per data folder, whoever started it (instance.py)
+    except AlreadyRunning as error:
+        print(f"chatstore: {error}", file=sys.stderr)
+        sys.exit(0)
+    build = args.build_id or source_build_id(Path(__file__).parent)
+    instance = Instance(Path(args.db).parent, build, boot_time=boot_time())
+    started = instance.record_start()
+    print(f"chatstore: start recorded ({started['reason']})", file=sys.stderr)
     on_demand = (
         OnDemandServer(
             args.llama_server,
@@ -1161,14 +1220,21 @@ def main() -> None:
         from .connectors import default_registry
 
         connectors = default_registry(sandbox=sandbox, headless=headless, signed_in=bridge, google=google)  # the one place that wires services to connectors
+        from .privacy import ToolPrivacy, configure
         from .toolsources import BuiltInSources, ToolCatalog
         from .toolsources.mcp import McpSources
 
+        configure(ToolPrivacy.from_registry(connectors))  # what counts as private data comes from this registry, for the notebook, episodes and traces
         own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
         catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)])
-        scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog), Updates(home / "updates.json", fallback=mac_notification),
-                              tasks=TaskBook(home / "tasks.json"), catalog=catalog)
+        from .catchup import CATCHUP_KIND, CatchupTools
+
+        catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
+        scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, system_tools={CATCHUP_KIND: catchup_tools}),
+                              Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
+        catchup_tools.bind(scheduler)
         scheduler.start()
+    server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url)
     activity.start()
     server = make_server(
@@ -1193,12 +1259,18 @@ def main() -> None:
         default_keychain(),
         args.build_id,
         data_root=Path(args.db).parent,
+        watcher=server_watcher,
+        instance=instance,
     )
+    if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
+        scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",
+                              "The chat store stopped unexpectedly and the background watcher started it again. Any run that was in progress is marked interrupted on the Scheduled page.", "report")
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below
     try:
         server.serve_forever()
     finally:
+        instance.mark_clean_exit()  # the next start reads this as a clean restart, not a crash
         if scheduler:
             scheduler.close()
         if on_demand:

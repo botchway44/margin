@@ -3,6 +3,7 @@
  * chats, sandbox), the model server (is it answering?) and, in the desktop app, the approval key. A part that cannot
  * be reached comes back as null: the page says so for that part and shows the rest.
  */
+import { type CatchupState, getCatchup } from './catchup.service';
 import { STORE_URL } from './remote-db';
 import type { UpdatesListing } from './updates.service';
 import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
@@ -30,6 +31,8 @@ export function artifactUrl(path: string): string {
 }
 
 export interface HomeSnapshot {
+	/** the built-in Catch me up task; null when this store has none */
+	catchup: CatchupState | null;
 	artifacts: ArtifactRow[] | null;
 	/** when every chat was last touched (ms), for the week's activity */
 	chatTimes: number[];
@@ -55,7 +58,7 @@ async function json<T>(url: string): Promise<T | null> {
 }
 
 export async function loadHome(): Promise<HomeSnapshot> {
-	const [jobs, updates, tasks, chats, sandbox, slots, approver, health, artifacts] = await Promise.all([
+	const [jobs, updates, tasks, chats, sandbox, slots, approver, health, artifacts, catchup] = await Promise.all([
 		json<{ jobs: HomeSnapshot['jobs'] }>(`${STORE_URL}/api/schedule`),
 		json<UpdatesListing>(`${STORE_URL}/api/updates`),
 		json<{ tasks: TaskRow[] }>(`${STORE_URL}/api/tasks`),
@@ -64,7 +67,8 @@ export async function loadHome(): Promise<HomeSnapshot> {
 		json<{ is_processing?: boolean }[]>('/slots'),
 		json<{ public: string | null }>(`${STORE_URL}/api/schedule/approver`),
 		json<{ ok: boolean }>(`${STORE_URL}/health`),
-		json<{ files: ArtifactRow[] }>(`${STORE_URL}/api/artifacts`)
+		json<{ files: ArtifactRow[] }>(`${STORE_URL}/api/artifacts`),
+		getCatchup()
 	]);
 	const desktop = typeof window === 'undefined' ? undefined : window.desktop?.schedule;
 
@@ -79,6 +83,7 @@ export async function loadHome(): Promise<HomeSnapshot> {
 	return {
 		approvals,
 		artifacts: artifacts?.files ?? null,
+		catchup,
 		chats: chats ? chats.slice(0, 6) : null,
 		chatTimes: chats ? chats.map((c) => c.lastModified) : [],
 		jobs: jobs?.jobs ?? null,
