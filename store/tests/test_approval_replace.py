@@ -173,8 +173,8 @@ def serve(tmp_path, answer=True):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
 
-    def send(path, body, headers=None):
-        request = urllib.request.Request(base + path, json.dumps(body).encode(), {"content-type": "application/json", **(headers or {})})
+    def send(path, body=None, headers=None):
+        request = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(), {"content-type": "application/json", **(headers or {})})
         try:
             with urllib.request.urlopen(request) as response:
                 return response.status, json.loads(response.read())
@@ -199,5 +199,21 @@ def test_over_http_the_app_can_replace_and_a_web_page_cannot(tmp_path):
         assert status == 200 and done == {"public": NEW_PUB}
         assert approver.public() == NEW_PUB
         assert send("/api/schedule/approver/replace", {"public": NEW_PUB, "nonce": nonce, "proof": "00"})[0] == 400
+    finally:
+        server.shutdown()
+
+
+def test_after_a_replacement_the_job_list_shows_the_task_as_needing_approval(tmp_path):
+    approver, person, send, server = serve(tmp_path)
+    try:
+        job = send("/api/schedule/create", {"name": "n", "prompt": "do it", "schedule": "every 1h"})[1]["job"]
+        signature = ed25519.sign(OLD, approve_message(job["id"], job["fingerprint"])).hex()
+        assert send("/api/schedule/approve", {"id": job["id"], "fingerprint": job["fingerprint"], "signature": signature})[1]["job"]["approved"] is True
+        assert send("/api/schedule")[1]["jobs"][0]["approved"] is True
+        nonce = send("/api/schedule/approver/challenge", {"public": NEW_PUB})[1]["nonce"]
+        assert send("/api/schedule/approver/replace", {"public": NEW_PUB, "nonce": nonce, "proof": proof(NEW, nonce, NEW_PUB)})[0] == 200
+        listed = send("/api/schedule")[1]["jobs"][0]
+        assert listed["approved"] is False and listed["nextRun"] is None  # shown as needing approval, never run
+        assert send("/api/schedule/run", {"id": job["id"]})[0] == 400
     finally:
         server.shutdown()

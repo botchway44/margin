@@ -207,6 +207,10 @@ class Scheduler:
         return (job.get("approved") is True and job.get("approvedFingerprint") == fingerprint(job, self.book.registry)
                 and self.approver.verify(job["id"], job["approvedFingerprint"], job.get("approvalSig")))
 
+    def is_approved(self, job: dict) -> bool:
+        """What the job list shows: approved only while the signature still verifies against the CURRENT key (a replaced key voids them all)."""
+        return self._ok(job)
+
     @staticmethod
     def _report_mode(value: object) -> str:
         if value is None:

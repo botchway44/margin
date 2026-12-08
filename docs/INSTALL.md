@@ -76,6 +76,8 @@ Everything is on your Mac, in `~/.margin`:
 - `models/`: models you put there
 - `server.env`: model settings saved from Home > Systems
 
+The folder used to be `~/.llama-ui-lab`. The first time Margin starts with no store running, it moves that folder to `~/.margin` in one step (a rename, so nothing is copied and nothing is deleted), leaves a link at the old name so old scripts keep working, and writes a note called `MIGRATED` inside. If the store is still running, it does not move anything and tells you to quit first. If both folders exist, Margin uses `~/.margin`, warns, and never merges them.
+
 Margin itself sends nothing anywhere. The model runs locally. Google data is fetched only if you connect an account, and the Google sign-in secret is kept in the macOS Keychain.
 
 Chats and logs are not encrypted on disk. Treat the folder as private. Do not share it or commit it.

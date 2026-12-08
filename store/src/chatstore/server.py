@@ -439,7 +439,11 @@ def make_server(
                 return self._send(404, {"error": "scheduled jobs are not enabled"})
             running = set(scheduler.running())
             if what == "":
-                jobs = [{**j, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3)} for j in scheduler.book.list()]
+                jobs = [
+                    {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3)}
+                    for j in scheduler.book.list()
+                    for ok in [scheduler.is_approved(j)]
+                ]
                 return self._send(200, {"jobs": jobs, "now": scheduler.clock()})
             if what == "runs":
                 try:

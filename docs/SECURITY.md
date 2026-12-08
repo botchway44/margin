@@ -8,6 +8,7 @@ This page is a map. The full rules are with each feature, linked below.
 
 ## What is stored where
 
+- Everything below lives in `~/.margin` (it was `~/.llama-ui-lab`; Margin moves it once and leaves a link at the old name, see [Install](INSTALL.md)). Tools that guard private files treat both names as the same folder.
 - Chats, notes and tasks: a SQLite database at `~/.margin/chats.db`, owned by the store (see [Architecture](ARCHITECTURE.md)).
 - Settings: `~/.margin/prefs.json` (mode 0600), shared by the desktop app and the browser ([UI changes](UI-CHANGES.md)).
 - Scheduled jobs: `~/.margin/schedule/jobs.json`. The approval public key is in `~/.margin/schedule/approver.json` ([Scheduled jobs](SCHEDULED-JOBS.md)).

@@ -34,7 +34,10 @@ Nobody watches a run, so jobs have strict rules.
   - Text with hidden or control characters is refused.
   - A job too long for the dialog cannot be approved.
 - You need the desktop app to approve. The Chrome version can look, but not approve.
-- If you ever wipe the app's profile, delete `~/.margin/schedule/approver.json`. Then every job needs approving again.
+- If this computer's approval key changes (the app was renamed, or its profile was wiped), the store still holds the old public key. Margin never swaps it by itself. The next time you press Approve, one dialog asks: "This computer's approval key changed. Existing approvals will stop counting until you approve each task again. Replace the key?" Cancel changes nothing.
+- If you choose "Replace and re-approve", Margin asks the store for a one-time code, signs it with the new key, and then the store shows its own macOS dialog. Only a click on its Replace button changes the key. A web page, a model or another program can start the question, but cannot answer it.
+- After a replace, every task you approved before shows as needing approval and does not run, until you approve it again.
+- When the app moves to a new name it also looks for the old key file (in the old app folders) and copies it, if the new app can open it. The old file is left where it was.
 
 ### What this protects against, and what it does not
 
