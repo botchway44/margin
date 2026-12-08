@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ChevronLeft, CircleAlert, Loader2 } from '@lucide/svelte';
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { CollapsibleSection } from '#lib/components/app/index.ts';
 	import { modelsStore } from '#lib/stores/index.ts';
 	import type { Snippet } from 'svelte';
@@ -89,7 +90,7 @@
 		{/if}
 
 		{#if count !== undefined}
-			<span class="shrink-0 text-caption text-muted-foreground/70">{count}</span>
+			<CountBadge {count} tone="quiet" />
 		{/if}
 	{/snippet}
 

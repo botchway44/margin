@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import type { MCPConnectionLog } from '#lib/types/index.ts';
 	import { formatTime, getMcpLogLevelClass, getMcpLogLevelIcon } from '#lib/utils/index.ts';
 
@@ -40,7 +41,9 @@
 					<ChevronRight class="size-icon-sm" />
 				{/if}
 
-				<span>Connection Log ({logs.length})</span>
+				<span>Connection Log</span>
+
+				<CountBadge count={logs.length} tone="quiet" />
 
 				{#if connectionTimeMs !== undefined}
 					<span class="ml-1">· Connected in {connectionTimeMs}ms</span>

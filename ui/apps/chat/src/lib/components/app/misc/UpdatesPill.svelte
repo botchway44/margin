@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Bell } from '@lucide/svelte';
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { deviceStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
@@ -37,7 +38,7 @@
 		>
 			<Bell class="size-4" />
 
-			<span class="font-medium">{updatesStore.unread}</span>
+			<CountBadge count={updatesStore.unread} data-testid="updates-pill-count" />
 		</button>
 	{/if}
 
