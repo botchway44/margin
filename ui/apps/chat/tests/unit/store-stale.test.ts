@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
+const toast = vi.hoisted(() => ({ custom: vi.fn(() => 7), dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn() }));
 
 vi.mock('svelte-sonner', () => ({ toast }));
 
@@ -11,6 +11,8 @@ describe('a store older than the app', () => {
 		resetStoreStaleForTests();
 		toast.error.mockClear();
 		toast.info.mockClear();
+		toast.custom.mockClear();
+		toast.dismiss.mockClear();
 		delete (globalThis as { window?: unknown }).window;
 	});
 
@@ -30,23 +32,24 @@ describe('a store older than the app', () => {
 
 		expect(explainStoreError(400, "bad request: 'id'")).toBe(NEWER_SERVICE_TEXT);
 	});
-	it('asks once with a Restart button in the desktop app, and not again', () => {
+	it('asks once, as a neutral notice (not an error toast), and not again', () => {
 		(globalThis as { window?: unknown }).window = { desktop: { services: { run: vi.fn() } } };
 		explainStoreError(404, 'not found');
 		explainStoreError(404, 'not found');
 
-		expect(toast.error).toHaveBeenCalledTimes(1);
-		const [message, options] = toast.error.mock.calls[0];
+		expect(toast.error).not.toHaveBeenCalled(); // not a failure: never the red variant
+		expect(toast.custom).toHaveBeenCalledTimes(1);
+		const [, options] = toast.custom.mock.calls[0];
 
-		expect(String(message)).toMatch(/background service/i);
-		expect(options.action.label).toBe('Restart');
-		expect(options.cancel.label).toBe('Not now');
+		expect(options.componentProps.desktop).toBe(true);
+		expect(options.duration).toBe(Infinity);
+		options.componentProps.onDismiss();
+		expect(toast.dismiss).toHaveBeenCalledWith(7);
 	});
-	it('outside the desktop app there is no button, only how to do it by hand', () => {
+	it('outside the desktop app there is no Restart, only how to do it by hand', () => {
 		explainStoreError(404, 'not found');
-		const [, options] = toast.error.mock.calls[0];
+		const [, options] = toast.custom.mock.calls[0];
 
-		expect(options.action).toBeUndefined();
-		expect(String(options.description)).toContain('./run.sh');
+		expect(options.componentProps.desktop).toBe(false);
 	});
 });

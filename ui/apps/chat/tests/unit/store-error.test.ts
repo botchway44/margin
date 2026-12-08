@@ -1,7 +1,7 @@
 // ONE friendly-error path for everything the chat store can say. Per service: fake store replies, never a bare key name.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const toast = vi.hoisted(() => ({ dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn() }));
+const toast = vi.hoisted(() => ({ custom: vi.fn(() => 1), dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn() }));
 
 vi.mock('svelte-sonner', () => ({ toast }));
 
