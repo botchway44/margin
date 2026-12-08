@@ -8,6 +8,7 @@
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
+	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
 	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
@@ -208,7 +209,7 @@
 				<ul class="flex flex-col">
 					{#each runs as run (runKey(run))}
 						<li class="border-b border-border">
-							<button class="flex min-h-11 w-full items-center gap-2 py-2 text-left text-body-sm hover:text-foreground" data-testid="history-run" onclick={() => openRun(run)} type="button">
+							<button class="flex items-center gap-2 text-left text-body-sm {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS} w-[calc(100%+1.5rem)]" data-testid="history-run" onclick={() => openRun(run)} type="button">
 								<span class="min-w-0 flex-1 truncate">{runLabel(run)}</span>
 
 								{#if run.status !== 'ok' && run.status !== 'stopped'}

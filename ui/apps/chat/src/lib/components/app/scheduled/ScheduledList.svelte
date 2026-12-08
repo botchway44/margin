@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** Scheduled tasks: one card per job. Run now, pause and delete are on each card's menu; approving is on the card too. */
 	import { approve, deny, remove, runNow, togglePaused } from './ScheduledJobActions.ts';
+	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
@@ -58,6 +59,21 @@
 		if (result.reload) await load();
 	}
 
+	/** the one status chip of a row: short words on the chip, the full state (next run time) in its tooltip */
+	function rowStatus(job: JobRow) {
+		const hint = jobStatusText(job, when);
+
+		if (job.running) return { hint, text: 'Running', tone: 'good' as const };
+
+		if (!job.approved) return { hint, text: 'Needs your approval', tone: 'attention' as const };
+
+		if (job.pausedByFailure) return { hint, text: 'Failed 3 times', tone: 'bad' as const };
+
+		if (!job.enabled) return { hint, text: 'Paused' };
+
+		return job.nextRun ? { hint, text: 'Active', tone: 'good' as const } : { hint, text: 'Finished' };
+	}
+
 	const open = (job: JobRow) => goto(`${resolve(ROUTES.SCHEDULED)}/${job.id}`);
 </script>
 
@@ -97,18 +113,12 @@
 	{:else if shown.length === 0}
 		<p class="text-body-sm text-muted-foreground">Nothing matches "{search}".</p>
 	{:else}
-		<div class="flex w-full flex-col gap-3">
+		<div class="flex w-full flex-col" data-testid="scheduled-list">
 			{#each shown as job (job.id)}
-				<div class="relative flex w-full min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-4" data-testid="scheduled-card" data-job={job.id}>
-					<div class="flex items-start justify-between gap-2">
-						<button class="min-w-0 flex-1 text-left" onclick={() => open(job)} type="button">
-							<span class="block truncate text-body font-medium">{job.name}</span>
-
-							<span class="mt-1 line-clamp-2 text-body-sm text-muted-foreground" data-testid="scheduled-description">{jobDescription(job.prompt)}</span>
-						</button>
-
+				<HomeRow data={{ 'data-job': job.id }} icon={ClockIcon} onopen={() => open(job)} status={rowStatus(job)} subtitle={`${scheduleText(job.schedule)} · ${jobDescription(job.prompt)}`} testid="scheduled-card" title={job.name}>
+					{#snippet trailing()}
 						<DropdownMenu.Root>
-							<DropdownMenu.Trigger aria-label="Actions for {job.name}" class="-mr-1 -mt-1 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="scheduled-menu">
+							<DropdownMenu.Trigger aria-label="Actions for {job.name}" class="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="scheduled-menu">
 								<DotsThreeIcon size={20} weight="bold" />
 							</DropdownMenu.Trigger>
 
@@ -126,26 +136,18 @@
 								{#if !job.system}<DropdownMenu.Item class="text-destructive" onclick={() => (deleting = job)}>Delete</DropdownMenu.Item>{/if}
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
-					</div>
+					{/snippet}
 
-					<div class="mt-auto flex flex-col gap-0.5 text-caption text-muted-foreground">
-						<span class="flex items-center gap-1.5 {job.approved ? '' : 'text-foreground'}" data-testid="scheduled-status">
-							<ClockIcon size={14} />
+					{#snippet below()}
+						{#if !job.approved}
+							<div class="flex gap-2 pb-2">
+								<Button disabled={busy} onclick={() => act(() => approve(job))} size="sm" data-testid="scheduled-approve">Approve</Button>
 
-							{jobStatusText(job, when)}
-						</span>
-
-						<span data-testid="scheduled-schedule">{scheduleText(job.schedule)}</span>
-					</div>
-
-					{#if !job.approved}
-						<div class="mt-1 flex gap-2">
-							<Button disabled={busy} onclick={() => act(() => approve(job))} size="sm" data-testid="scheduled-approve">Approve</Button>
-
-							<Button disabled={busy} onclick={() => (denying = job)} size="sm" variant="outline" data-testid="scheduled-deny">Deny</Button>
-						</div>
-					{/if}
-				</div>
+								<Button disabled={busy} onclick={() => (denying = job)} size="sm" variant="outline" data-testid="scheduled-deny">Deny</Button>
+							</div>
+						{/if}
+					{/snippet}
+				</HomeRow>
 			{/each}
 		</div>
 	{/if}

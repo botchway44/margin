@@ -21,13 +21,19 @@
 		/** the row is a button that navigates */
 		onopen?: () => void;
 		actions?: Snippet;
+		/** a small control at the row's far end that is not part of the open button (a ... menu); only on a row with `onopen` */
+		trailing?: Snippet;
+		/** under the row, inside its divider (buttons the row's state asks for, e.g. Approve); only on a row with `onopen` */
+		below?: Snippet;
+		/** extra data-* attributes on the row (e.g. which job it is) */
+		data?: Record<string, string>;
 		/** an address under the text, clickable (opens in the person's browser) */
 		link?: { text: string; onclick: () => void };
 		id?: string;
 		testid?: string;
 	}
 
-	let { actions, dot = false, icon: Icon, id, link, onopen, status, subtitle = '', testid, title }: Props = $props();
+	let { actions, below, data, dot = false, icon: Icon, id, link, onopen, status, subtitle = '', testid, title, trailing }: Props = $props();
 
 	const tones = {
 		attention: 'bg-primary/10 text-primary',
@@ -55,8 +61,9 @@
 	{/if}
 {/snippet}
 
-<div class="flex min-w-0 scroll-mt-24 items-start gap-3 border-b border-border py-1" data-testid={testid} {id}>
+<div class="flex min-w-0 scroll-mt-24 {onopen && below ? 'flex-col' : 'items-start'} gap-3 border-b border-border py-1" data-testid={testid} {id} {...data}>
 	{#if onopen}
+		<div class="flex w-full min-w-0 items-center gap-1">
 		<button class="flex min-w-0 flex-1 items-center gap-3 text-left {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS}" data-testid="row-open" onclick={onopen} type="button">
 			<span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"><Icon size={18} /></span>
 
@@ -68,6 +75,11 @@
 
 			<CaretRightIcon aria-hidden="true" class={ROW_AFFORDANCE_CLASS} data-testid="row-affordance" size={14} />
 		</button>
+
+		{@render trailing?.()}
+		</div>
+
+		{@render below?.()}
 	{:else}
 		<div class="mt-3 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
 			<Icon size={18} />
