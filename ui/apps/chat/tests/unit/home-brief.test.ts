@@ -3,7 +3,8 @@ import type { UpdateItem } from '#lib/services/updates.service.ts';
 import type { JobRow } from '#lib/utils/schedule-tool.ts';
 import type { SystemsState } from '#lib/services/systems.service.ts';
 import type { TaskRow } from '#lib/utils/task-tool.ts';
-import { briefLine, forYouItems, greetingFor, groupTopics, topicIcon, systemsHealth, topicsToCatchUp, updatedLabel } from '#lib/utils/home-brief.ts';
+import type { CatchupState, CatchupTopic } from '#lib/services/catchup.service.ts';
+import { briefLine, catchupNotice, catchupPill, topicTarget, topicViews, forYouItems, greetingFor, groupTopics, topicIcon, systemsHealth, topicsToCatchUp, updatedLabel } from '#lib/utils/home-brief.ts';
 
 const task = (id: string, status: TaskRow['status'], extra: Partial<TaskRow> = {}): TaskRow => ({ createdBy: 'assistant', created: 1, details: '', id, job: null, log: [], note: 'n', status, title: `Task ${id}`, updated: 1, ...extra });
 const job = (id: string, extra: Partial<JobRow & { pausedByFailure?: boolean }> = {}): JobRow & { pausedByFailure?: boolean } => ({ approved: true, enabled: true, id, lastAnswer: '', lastRun: null, lastStatus: null, name: `Job ${id}`, nextRun: null, prompt: 'Check the mail', runs: 0, schedule: 'every day', ...extra });
@@ -110,5 +111,86 @@ describe('systemsHealth', () => {
 
 	it('shows nothing while the status is unknown', () => {
 		expect(systemsHealth(null)).toEqual({ attention: [], parts: [] });
+	});
+});
+
+const topic = (id: string, extra: Partial<CatchupTopic> = {}): CatchupTopic => ({ created: 1, id, seen: false, source: { id: 'u1', kind: 'update' }, summary: `About ${id}`, title: `Topic ${id}`, ...extra });
+const catchup = (extra: Partial<CatchupState> = {}): CatchupState => ({ approved: true, enabled: true, jobId: 'j-ca7c4a00', nextRun: null, reason: '', runAt: 1000, runId: '1000000', schedule: 'every 2h', status: 'ok', todosAdded: 0, topics: [], version: 1, ...extra });
+
+describe('topicViews with a catch-up', () => {
+	it('shows the catch-up task\'s own topics that you have not opened, once it has really run', () => {
+		const { fresh, views } = topicViews(catchup({ topics: [topic('c-1'), topic('c-2', { seen: true }), topic('c-3', { source: { id: 't-1', kind: 'task' } })] }), [update('u9', 5)]);
+
+		expect(fresh).toBe(true);
+		expect(views.map((v) => v.key)).toEqual(['c-1', 'c-3']);
+		expect(views.map((v) => v.icon)).toEqual(['report', 'alert']);
+		expect(views[0].chip).toBe('New');
+	});
+
+	it('says "up to date" (no topics) when the catch-up ran and found nothing, even if old updates are unread', () => {
+		expect(topicViews(catchup({ topics: [] }), [update('u9', 5)]).views).toEqual([]);
+	});
+
+	it('falls back to the update-derived topics, and calls nothing fresh, until a catch-up has ever run', () => {
+		for (const state of [null, catchup({ runAt: null, status: 'never' }), catchup({ runAt: null, status: 'waiting' })]) {
+			const { fresh, views } = topicViews(state, [update('u1', 10, { job: 'j-2', jobName: 'Weather' })]);
+
+			expect(fresh).toBe(false);
+			expect(views.map((v) => v.title)).toEqual(['Weather']);
+			expect(views[0].chip).toBe('1 new');
+		}
+	});
+});
+
+describe('catchupPill', () => {
+	const NOW = 10_000_000;
+
+	it('is the finish time of the last real run, not the time the page reloaded', () => {
+		expect(catchupPill(catchup({ runAt: (NOW - 5 * 60_000) / 1000 }), NOW, false, NOW).text).toBe('Updated 5 minutes ago');
+		expect(catchupPill(catchup({ runAt: (NOW - 3 * 3_600_000) / 1000 }), NOW, false, NOW).text).toBe('Updated 3 hours ago');
+	});
+
+	it('says Checking... while it runs (a click, or the store says running) and "Not checked yet" before the first run', () => {
+		expect(catchupPill(catchup(), NOW, true, NOW)).toEqual({ state: 'checking', text: 'Checking...' });
+		expect(catchupPill(catchup({ status: 'running' }), NOW, false, NOW).state).toBe('checking');
+		expect(catchupPill(catchup({ runAt: null, status: 'never' }), NOW, false, NOW).text).toBe('Not checked yet');
+	});
+
+	it('keeps the old reload time only for a store that has no Catch me up', () => {
+		expect(catchupPill(null, NOW, false, NOW - 120_000).text).toBe('Updated 2 minutes ago');
+	});
+
+	it('a failed run keeps showing the last good time', () => {
+		expect(catchupPill(catchup({ reason: 'The chat model is not running.', runAt: (NOW - 3_600_000) / 1000, status: 'failed' }), NOW, false, NOW).text).toBe('Updated 1 hour ago');
+	});
+});
+
+describe('catchupNotice', () => {
+	it('asks for the OK in plain words, with no run to open', () => {
+		expect(catchupNotice(catchup({ status: 'waiting' }))).toEqual({ kind: 'waiting', runId: null, text: 'Catch me up is waiting for your OK' });
+	});
+
+	it('gives a failure its plain reason and the run whose chat explains it', () => {
+		expect(catchupNotice(catchup({ reason: 'The chat model is not running.', runId: '99', status: 'failed' }))).toEqual({ kind: 'failed', runId: '99', text: 'The chat model is not running.' });
+	});
+
+	it('says nothing when all is well, or the store has no Catch me up', () => {
+		expect(catchupNotice(catchup())).toBeNull();
+		expect(catchupNotice(null)).toBeNull();
+	});
+});
+
+describe('topicTarget', () => {
+	it('finds what a topic came from by its id, and says gone when it no longer exists', () => {
+		expect(topicTarget({ id: 'u1', kind: 'update' }, [update('u1', 1)], [])).toMatchObject({ item: { id: 'u1' }, kind: 'update' });
+		expect(topicTarget({ id: 't-1', kind: 'task' }, [], [task('t-1', 'review')])).toMatchObject({ kind: 'task', task: { id: 't-1' } });
+		expect(topicTarget({ id: '123', job: 'j-1', kind: 'run' }, [], [])).toEqual({ job: 'j-1', kind: 'run', run: '123' });
+		expect(topicTarget({ id: 'u-gone', kind: 'update' }, [update('u1', 1)], [])).toEqual({ kind: 'gone' });
+	});
+});
+
+describe('forYouItems and the built-in task', () => {
+	it('does not list Catch me up as a job to approve: Home has its own line for that', () => {
+		expect(forYouItems([], [job('j-ca7c4a00', { approved: false, system: 'catchup' }), job('j2', { approved: false })]).map((i) => i.id)).toEqual(['job-j2']);
 	});
 });
