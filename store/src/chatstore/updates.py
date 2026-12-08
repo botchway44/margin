@@ -34,8 +34,17 @@ def clean(text: object, limit: int) -> str:
     return CONTROL.sub("", str(text)).strip()[:limit]
 
 
+def item_link(item: dict) -> str:
+    """The margin:// link a notification for this update carries: clicking it opens (or launches) Margin on the item itself."""
+    from urllib.parse import urlencode
+
+    fields = {"update": item.get("id"), "job": item.get("job"), "run": item.get("run"), "task": item.get("task")}
+    plain = {k: str(v) for k, v in fields.items() if v and re.fullmatch(r"[A-Za-z0-9._:-]{1,120}", str(v))}
+    return "margin://open" + ("?" + urlencode(plain) if plain else "")
+
+
 class Updates:
-    def __init__(self, file: Path, fallback: Callable[[str, str], None] | None = None, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, file: Path, fallback: Callable[[str, str, str], None] | None = None, clock: Callable[[], float] = time.time) -> None:
         self.file = file
         self.fallback = fallback
         self.clock = clock
@@ -59,14 +68,14 @@ class Updates:
     def desktop_active(self) -> bool:
         return self.clock() - self._last_poll < ACTIVE_SECONDS
 
-    def add(self, job_id: str, job_name: str, title: object, body: object, kind: str = "report", urgent: bool = False, run: str = "") -> dict:
+    def add(self, job_id: str, job_name: str, title: object, body: object, kind: str = "report", urgent: bool = False, run: str = "", task: str = "") -> dict:
         item = {"id": "u-" + secrets.token_hex(4), "time": self.clock(), "job": job_id, "jobName": clean(job_name, 80), "run": clean(run, 80),
-                "kind": kind, "urgent": bool(urgent), "title": clean(title, 100) or "Update", "body": clean(body, 800), "read": False, "notified": False}
+                "kind": kind, "task": clean(task, 80), "urgent": bool(urgent), "title": clean(title, 100) or "Update", "body": clean(body, 800), "read": False, "notified": False}
         with self._lock:
             self._write(self._read() + [item])
         if not self.desktop_active() and self.fallback:
             try:
-                self.fallback(item["title"], item["body"])
+                self.fallback(item["title"], item["body"], item_link(item))
                 self.mark(item["id"], notified=True)
             except Exception:  # noqa: BLE001  a failed notification must never fail the run
                 pass

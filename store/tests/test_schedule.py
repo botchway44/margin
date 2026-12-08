@@ -738,7 +738,7 @@ def test_a_missed_run_is_told_to_the_person(tmp_path):
 def test_read_notified_clear_and_the_cap(tmp_path):
     clock = Clock()
     seen: list[tuple[str, str]] = []
-    inbox = Updates(tmp_path / "u.json", fallback=lambda t, b: seen.append((t, b)), clock=clock)
+    inbox = Updates(tmp_path / "u.json", fallback=lambda t, b, link="": seen.append((t, b)), clock=clock)
     a = inbox.add("j-1", "J", "first", "body")
     b = inbox.add("j-1", "J", "second\x00\x07", "x" * 2000, urgent=True)
     assert b["title"] == "second" and len(b["body"]) == 800  # control characters out, long text cut

@@ -20,6 +20,7 @@ function install() {
 		if (app.dock) app.dock.bounce = () => 0;
 	}
 	app.focus = () => {};
+	app.setAsDefaultProtocolClient = () => true; // never take over the person's margin:// handler from a test
 
 	class QuietWindow extends BrowserWindow {
 		constructor(options = {}) {
@@ -42,7 +43,37 @@ function install() {
 		center() {}
 	}
 
-	const quiet = new Proxy(electron, { get: (target, key) => (key === 'BrowserWindow' ? QuietWindow : target[key]) });
+	// a notification never reaches the OS in a test: it is recorded (global.__testNotifications, and MARGIN_TEST_LOG as JSON lines), and a test
+	// clicks it with .emit('click') / .emit('action'); MARGIN_TEST_AUTOCLICK=1 clicks each one after it is shown
+	const { EventEmitter } = require('node:events');
+	const log = (entry) => process.env.MARGIN_TEST_LOG && require('node:fs').appendFileSync(process.env.MARGIN_TEST_LOG, `${JSON.stringify(entry)}\n`);
+	global.__testNotifications = [];
+	global.__testOpened = [];
+
+	class QuietNotification extends EventEmitter {
+		static isSupported() {
+			return true;
+		}
+
+		constructor(options = {}) {
+			super();
+			this.options = options;
+		}
+
+		show() {
+			global.__testNotifications.push(this);
+			log({ notification: { title: this.options.title, body: this.options.body } });
+			setTimeout(() => this.emit('show'), 0);
+			if (process.env.MARGIN_TEST_AUTOCLICK) setTimeout(() => this.emit('click'), 200);
+		}
+
+		close() {}
+	}
+
+	// margin:// links are never handed to the OS in a test (that would launch the person's real Margin): they are recorded
+	const quietShell = new Proxy(electron.shell, { get: (target, key) => (key === 'openExternal' ? async (url) => { if (String(url).startsWith('margin://')) { global.__testOpened.push(url); log({ opened: url }); return; } return target.openExternal(url); } : target[key]) });
+	const replaced = { BrowserWindow: QuietWindow, Notification: QuietNotification, shell: quietShell };
+	const quiet = new Proxy(electron, { get: (target, key) => (key in replaced ? replaced[key] : target[key]) });
 	const load = Module._load;
 
 	Module._load = function (request, ...rest) {

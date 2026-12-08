@@ -26,17 +26,17 @@ def suppressed(home: Path, env: Mapping[str, str] | None = None) -> bool:
     return temp in Path(home).resolve().parents or Path(home).resolve() == temp
 
 
-def fallback_for(home: Path, send: Callable[[str, str], None], env: Mapping[str, str] | None = None) -> Callable[[str, str], None]:
+def fallback_for(home: Path, send: Callable[[str, str, str], None], env: Mapping[str, str] | None = None) -> Callable[[str, str, str], None]:
     """The function the update inbox calls when the desktop app is not running: `send` for real, a recorder under test."""
 
-    def notify(title: str, body: str) -> None:
+    def notify(title: str, body: str, link: str = "") -> None:
         if not suppressed(home, env):
-            send(title, body)
+            send(title, body, link)
             return
         try:
             Path(home).mkdir(parents=True, exist_ok=True)
             with (Path(home) / LOG_NAME).open("a", encoding="utf-8") as log:
-                log.write(json.dumps({"time": time.time(), "title": title, "body": body}) + "\n")
+                log.write(json.dumps({"time": time.time(), "title": title, "body": body, "link": link}) + "\n")
         except OSError:
             pass  # recording is only for tests; never fail a run over it
 

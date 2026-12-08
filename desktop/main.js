@@ -6,6 +6,12 @@
 // If they were already running (you started run.sh in Terminal) it only attaches and leaves them.
 // tests only: keep every window off screen and non-activating (desktop/test-mode.js; the shared launcher sets this)
 if (process.env.MARGIN_TEST_OFFSCREEN) require('./test-mode').install();
+// notify-only mode (the chat store runs it when the app is closed, so a notification still belongs to Margin): no window, no lock
+if (process.argv.includes('--notify-only')) {
+	require('./notify-helper').run(require('electron'));
+
+	return;
+}
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 
 app.setName('Margin'); // the app's name in the menu bar, the About box and notifications
@@ -20,6 +26,8 @@ const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController } = require('./services/controller');
 const { dataDir } = require('./datadir');
+const { linkFromArgv, parseLink } = require('./deeplink');
+const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText } = require('./stale');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, checkSetup, setupPage } = require('./lib');
 
@@ -372,7 +380,8 @@ async function startUp() {
 	if (await waitUntilReady()) {
 		await readState();
 		refresh();
-		if (win) await win.loadURL(UI_URL);
+		if (win) await win.loadURL(takePendingHash(UI_URL));
+		applyPendingLink();
 		void checkStoreBuild();
 	}
 }
@@ -427,6 +436,53 @@ for (const [channel, act] of [
 
 
 
+// ---- margin:// links: a notification's click opens or raises Margin and lands on the item ----
+let pendingHash = null; // a link that arrived before the page could take it (cold start, or the model's page still loading)
+
+/** The page is the real app (not the setup or loading screen), so a route can be set now. */
+const pageReady = () => Boolean(win && !win.isDestroyed() && win.webContents.getURL().startsWith(UI_URL) && !win.webContents.isLoading());
+
+async function openLink(link) {
+	const hash = parseLink(link);
+
+	if (!hash) return false;
+
+	log(`link: ${link.split('?')[0]}`);
+	showWindow(win);
+
+	if (pageReady()) return goTo(win, hash);
+
+	pendingHash = hash;
+
+	return true;
+}
+
+/** The page address for a load: the waiting link's route on the end, once. */
+function takePendingHash(base) {
+	const hash = pendingHash;
+
+	pendingHash = null;
+
+	return hash ? `${base}/${hash}` : base;
+}
+
+function applyPendingLink() {
+	if (!pendingHash || !pageReady()) return;
+
+	const hash = pendingHash;
+
+	pendingHash = null;
+	void goTo(win, hash);
+}
+
+app.on('open-url', (event, url) => { // macOS: a margin:// link, also before the window exists
+	event.preventDefault();
+	void openLink(url);
+});
+if (!process.env.MARGIN_TEST_OFFSCREEN && !app.isDefaultProtocolClient('margin')) {
+	app.setAsDefaultProtocolClient('margin');
+}
+
 const single = app.requestSingleInstanceLock();
 
 if (!single) {
@@ -437,6 +493,10 @@ if (!single) {
 			if (win.isMinimized()) win.restore();
 			win.focus();
 		}
+		const link = linkFromArgv(argv);
+
+		if (link) void openLink(link);
+
 		const folder = folderFromArgv(argv);
 
 		if (folder) setWorkspace(folder).catch((e) => log(`open failed: ${e.message}`));
@@ -472,11 +532,14 @@ if (!single) {
 		// carried silently into new chats (that is how every chat ended up working in the program's own source).
 		if (!requested && workspace) await setWorkspace(null).catch(() => {});
 
+		const startLink = linkFromArgv(process.argv);
+
+		if (startLink) pendingHash = parseLink(startLink); // the first load of the page starts on the item (a route set after the load loses to the app's own redirect to Home)
 		await createWindow();
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 
 		// For the end-to-end test only: lets a script drive the same functions the menu uses.
-		global.__desktop = { checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
+		global.__desktop = { openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 	});
 
 	app.on('before-quit', () => {

@@ -8,6 +8,8 @@ export interface UpdateItem {
 	jobName: string;
 	/** The run that made it; empty for an older update (the page then uses the job's latest run). */
 	run?: string;
+	/** The task it is about (for "Ready for your review" and "Needs your input" from the task list, which have no job). */
+	task?: string;
 	kind: 'report' | 'alert' | 'problem' | 'missed' | 'skipped';
 	urgent: boolean;
 	title: string;

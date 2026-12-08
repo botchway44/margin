@@ -30,6 +30,14 @@
     "directories": {
       "output": "release"
     },
+    "protocols": [
+      {
+        "name": "Margin link",
+        "schemes": [
+          "margin"
+        ]
+      }
+    ],
     "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
     "files": [
       "**/*",
