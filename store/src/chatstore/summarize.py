@@ -25,8 +25,8 @@ SUMMARY_CONTEXT = 32768
 MIN_OUTPUT_TOKENS = 4096   # 1,500 ran out on real chats; a real summary needs room
 MAX_OUTPUT_TOKENS = 8192
 FLOOR_OUTPUT_TOKENS = 256  # when the input leaves almost no room, ask for this and let the server report the overflow
-SAFETY_TOKENS = 512        # token counts are estimated; keep a margin
-CHARS_PER_TOKEN = 3.0      # pessimistic on purpose (English is nearer 4, numbers and names nearer 2)
+SAFETY_TOKENS = 1024       # token counts are estimated; keep a margin
+CHARS_PER_TOKEN = 3.5      # measured: the eval chats are 3.4 to 3.5 characters per token
 
 BRIEF_SUFFIX = (
     "\n\nIMPORTANT: your last answer was cut off because it was too long. Be brief this time: at most 250 words, "
