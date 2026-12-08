@@ -11,6 +11,7 @@ const Module = require('node:module');
 const OFF = -30000;
 
 function install() {
+	process.env.MARGIN_NO_NOTIFY = '1'; // a store started from this app only records its fallback notifications (store/src/chatstore/notify_guard.py)
 	const { app, BrowserWindow } = electron;
 
 	if (process.platform === 'darwin') {

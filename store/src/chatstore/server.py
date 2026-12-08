@@ -50,6 +50,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .datadir import data_dir
+from .notify_guard import fallback_for
 from .model_activity import ModelActivity
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError, slots_idle
 from . import webtools
@@ -1243,7 +1244,7 @@ def main() -> None:
 
         catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
         scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, system_tools={CATCHUP_KIND: catchup_tools}),
-                              Updates(home / "updates.json", fallback=mac_notification), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
+                              Updates(home / "updates.json", fallback=fallback_for(home, mac_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
         scheduler.start()
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
