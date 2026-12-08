@@ -82,12 +82,12 @@ def test_overlapping_uses_share_one_process_and_it_stays_until_the_last_one_fini
     def long_user():
         with server.use():
             inside.set()
-            release.wait(5)
+            release.wait(60)
 
     thread = threading.Thread(target=long_user)
     try:
         thread.start()
-        assert inside.wait(5)
+        assert inside.wait(30)  # the first start can be slow on a busy CI machine
         with server.use():  # a second request while the first is still running
             pass
         time.sleep(0.8)  # longer than the idle time: still running, the first user is not done

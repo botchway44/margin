@@ -1,3 +1,10 @@
 # Use the default gitleaks rules. Add allowlist entries here only with a reason.
 [extend]
 useDefault = true
+
+# store/tests/test_mcp.py holds a made-up token ("SECRET") that the tests use to prove a real token is never
+# written to a fingerprint, log or response. It is not a credential.
+[[allowlists]]
+description = "fake token used by the MCP no-leak tests"
+paths = ['''store/tests/test_mcp\.py''']
+rules = ["generic-api-key"]
