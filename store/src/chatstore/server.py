@@ -977,7 +977,8 @@ def make_server(
                 allowed += [folder_dir(notes_dir, Path(p)) for p in {folder, workspace.current() if workspace else None} if p]
             roots = GuardRoots(data_dir=data_root, allowed_private=allowed)
             granted = folder_access.granted(Path(folder)) if folder_access else []
-            self._send(200, guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted))
+            answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
+            self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 
         def _set_workspace(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":

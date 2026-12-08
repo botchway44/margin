@@ -8,6 +8,7 @@
 	import { TOOL_SERVER_LABELS } from '#lib/constants/index.ts';
 	import { ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
+	import type { OutsideRequest } from '#lib/types/agentic.js';
 
 	interface Props {
 		toolName: string;
@@ -17,8 +18,8 @@
 		 * show the model's own description of it, which is not what gets executed.
 		 */
 		command?: string;
-		/** The call reaches outside the opened folder: say where, offer only once or deny. */
-		outside?: { folder: string; paths: string[] };
+		/** The call reaches outside the opened folder: say where, offer once, always for that folder, or deny. */
+		outside?: OutsideRequest;
 		onDecision: (decision: ToolPermissionDecision) => void;
 	}
 
@@ -28,8 +29,7 @@
 <ChatMessageActionCard icon={ShieldQuestion}>
 	{#snippet message()}
 		{#if outside}
-			<span class="font-semibold">{toolName}</span> wants to reach outside the opened folder. Allow it
-			this once?
+			<span class="font-semibold">{toolName}</span> wants to use a place outside the opened folder.
 		{:else}
 			Allow use of <span class="font-semibold">{toolName}</span>{#if serverLabel}
 				&nbsp;from <span class="font-semibold">{serverLabel}</span>{/if}?
@@ -38,12 +38,12 @@
 
 	{#snippet detail()}
 		{#if outside}
-			<div class="mb-3 space-y-1 text-caption text-muted-foreground">
-				<p>Opened folder: <span class="font-mono">{outside.folder}</span></p>
-
+			<div class="mb-3 space-y-1 text-caption text-muted-foreground" data-testid="outside-detail">
 				{#each outside.paths as path (path)}
-					<p>Reaches: <span class="font-mono text-foreground">{path}</span></p>
+					<p class="break-all">Path: <span class="font-mono text-foreground">{path}</span></p>
 				{/each}
+
+				<p class="break-all">Opened folder: <span class="font-mono">{outside.folder}</span></p>
 			</div>
 		{/if}
 
@@ -55,9 +55,25 @@
 
 	{#snippet actions()}
 		{#if outside}
-			<Button onclick={() => onDecision(ToolPermissionDecision.ONCE)} size="sm" variant="outline">
+			<Button
+				data-testid="outside-allow-once"
+				onclick={() => onDecision(ToolPermissionDecision.ONCE)}
+				size="sm"
+				variant="outline"
+			>
 				Allow once
 			</Button>
+
+			{#if outside.canRemember && outside.dirs.length > 0}
+				<Button
+					data-testid="outside-allow-folder"
+					onclick={() => onDecision(ToolPermissionDecision.ALWAYS_FOLDER)}
+					size="sm"
+					variant="outline"
+				>
+					Always allow this folder
+				</Button>
+			{/if}
 		{:else}
 		<DropdownMenu.Root>
 			<ButtonGroup.Root>
@@ -104,7 +120,16 @@
 		</DropdownMenu.Root>
 		{/if}
 
-		<Button onclick={() => onDecision(ToolPermissionDecision.DENY)} size="sm" variant="destructive">
+		<!-- outside the folder, Deny is the default: it has the focus, so Enter or Space refuses -->
+		<Button
+			data-testid="permission-deny"
+			onclick={() => onDecision(ToolPermissionDecision.DENY)}
+			size="sm"
+			variant="destructive"
+			{@attach (node: HTMLElement) => {
+				if (outside) node.focus({ preventScroll: true });
+			}}
+		>
 			Deny
 		</Button>
 	{/snippet}

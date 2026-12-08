@@ -12,6 +12,7 @@
 		MenuIcon,
 		SidebarNavigation
 	} from '#lib/components/app/index.ts';
+	import FolderGoneDialog from '#lib/components/app/folder/FolderGoneDialog.svelte';
 	import TitleBar from '#lib/components/app/misc/TitleBar.svelte';
 	import UpdatesPill from '#lib/components/app/misc/UpdatesPill.svelte';
 	import SidePanel from '#lib/components/app/side-panel/SidePanel.svelte';
@@ -519,6 +520,8 @@
 	<ModeWatcher />
 
 	<Toaster closeButton richColors theme={mode.current} />
+
+	<FolderGoneDialog />
 
 	{#if dropImport.isDragOver}
 		<DropImportOverlay />

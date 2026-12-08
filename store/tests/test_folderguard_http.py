@@ -50,6 +50,12 @@ def test_check_allows_asks_and_blocks(app):
     assert guard(app, "read_file", {"path": str(app["data"] / "chats.db")})["verdict"] == "blocked"
 
 
+def test_check_also_says_when_the_chats_folder_is_gone(app):
+    assert guard(app, "read_file", {"path": "x"})["folderStatus"] == "ok"
+    gone = app["tmp"] / "was-here"
+    assert guard(app, "read_file", {"path": "x"}, folder=gone)["folderStatus"] == "missing"
+
+
 def test_this_chats_own_folder_and_notes_are_not_blocked_but_another_chats_is(app):
     assert guard(app, "read_file", {"path": str(app["data"] / "chats" / "c1" / "a")})["verdict"] == "allow"
     assert guard(app, "read_file", {"path": str(app["data"] / "episodes" / "c1" / "ep-01.md")})["verdict"] == "allow"
