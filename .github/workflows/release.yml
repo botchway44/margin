@@ -1,0 +1,60 @@
+# Builds the UNSIGNED Margin release (Apple Silicon) with scripts/release.sh and uploads the files as workflow
+# artifacts. Optionally creates a DRAFT GitHub release. It is started by hand only. It never publishes, and it
+# creates no tag unless the owner types a tag name into the form. Even then the release stays a draft.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft_tag:
+        description: "Optional. Type a tag (for example v0.1.1) to also create a DRAFT release for it. Leave empty to only upload artifacts."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 60
+    permissions:
+      contents: write   # only used by the draft step, and only when draft_tag is typed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v5
+      - name: Validate the tag input
+        env:
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+        run: |
+          if [ -n "$DRAFT_TAG" ] && ! printf '%s' "$DRAFT_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$'; then
+            echo "draft_tag must look like v0.1.1" >&2; exit 1
+          fi
+      - name: Build, check and package (unsigned)
+        run: scripts/release.sh --out "$RUNNER_TEMP/margin-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: margin-unsigned-arm64
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/margin-release/*.dmg
+            ${{ runner.temp }}/margin-release/*.zip
+            ${{ runner.temp }}/margin-release/SHA256SUMS
+            ${{ runner.temp }}/margin-release/RELEASE-NOTES-DRAFT.md
+      - name: Create a DRAFT release (only when a tag was typed)
+        if: ${{ inputs.draft_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_TAG: ${{ inputs.draft_tag }}
+        run: |
+          cd "$RUNNER_TEMP/margin-release"
+          gh release create "$DRAFT_TAG" --draft --target "$GITHUB_SHA" --title "Margin $DRAFT_TAG" \
+            --notes-file RELEASE-NOTES-DRAFT.md ./*.dmg ./*.zip SHA256SUMS
