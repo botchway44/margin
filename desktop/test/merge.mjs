@@ -8,6 +8,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const mode = process.argv[2] === 'off' ? 'off' : 'on';
 const STORE = 'http://127.0.0.1:8124';
@@ -113,7 +115,7 @@ try {
 	await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: convId });
 	await post('/api/conversations/delete', { ids: [convId] });
 	fs.rmSync(path.dirname(base), { recursive: true, force: true });
-	fs.rmSync(path.join(os.homedir(), '.llama-ui-lab', 'chats', convId), { recursive: true, force: true });
+	fs.rmSync(path.join(dataDir(), 'chats', convId), { recursive: true, force: true });
 	fs.rmSync(profile, { recursive: true, force: true });
 }
 process.exit(results.every(Boolean) ? 0 : 1);

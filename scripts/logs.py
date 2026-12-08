@@ -14,7 +14,10 @@ import time
 from datetime import date
 from pathlib import Path
 
-LOGS = Path.home() / ".llama-ui-lab" / "logs"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "store" / "src" / "chatstore"))
+from datadir import data_dir  # noqa: E402  the one rule for where Margin keeps its files (stdlib only)
+
+LOGS = data_dir() / "logs"
 RED, YELLOW, DIM, RESET = "\033[31m", "\033[33m", "\033[2m", "\033[0m"
 # llama-server prints " W " / " E " after the time stamp; the store prints Python tracebacks
 LEVEL = re.compile(r"^\S+\s+(?:\d+\s+)?([WE])\s")

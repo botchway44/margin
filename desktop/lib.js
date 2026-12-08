@@ -99,7 +99,7 @@ function findModels(dir, fsApi, depth = 4) {
 function modelDirs(env) {
 	const home = env.HOME || '';
 
-	return [env.MODELS, path.join(home, '.llama-ui-lab/models'), path.join(home, '.lmstudio/models'), path.join(home, '.cache/llama.cpp'), path.join(home, 'Library/Caches/llama.cpp')].filter(Boolean);
+	return [env.MODELS, path.join(home, '.margin/models'), path.join(home, '.llama-ui-lab/models'), path.join(home, '.lmstudio/models'), path.join(home, '.cache/llama.cpp'), path.join(home, 'Library/Caches/llama.cpp')].filter(Boolean);
 }
 
 /** The chat model run.sh would use: MODEL if it exists, else the first usable .gguf in modelDirs, else null. */
@@ -155,7 +155,7 @@ function checkSetup(env, fsApi) {
 			ok: Boolean(model),
 			label: 'A model file (.gguf)',
 			found: model,
-			help: 'Download a .gguf model and put it in the folder ~/.llama-ui-lab/models (create it if needed).'
+			help: 'Download a .gguf model and put it in the folder ~/.margin/models (create it if needed).'
 		},
 		{
 			id: 'uv',

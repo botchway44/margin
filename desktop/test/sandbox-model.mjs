@@ -4,10 +4,12 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
-const home = path.join(os.homedir(), '.llama-ui-lab');
+const home = dataDir();
 const runsDir = path.join(home, 'sandbox', 'work', '.runs');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -54,7 +56,7 @@ try {
 	check('1b: and got the right answer from it', /333333833333500000|333,333,833,333,500,000/.test(await replies(t)));
 	check('1c: the sandbox containers now exist in OrbStack', docker('ps', '--format', '{{.Names}}').includes('llama-sandbox') && docker('ps', '--format', '{{.Names}}').includes('llama-sandbox-proxy'));
 	const { convs } = await mine();
-	check('1d: the chat has a folder of its own recorded', Boolean(convs[0]?.cwd) && convs[0].cwd.includes('/.llama-ui-lab/chats/'));
+	check('1d: the chat has a folder of its own recorded', Boolean(convs[0]?.cwd) && /\/\.(margin|llama-ui-lab)\/chats\//.test(convs[0].cwd));
 	await page.waitForTimeout(8000);
 
 	// 2. a background job it checks on later

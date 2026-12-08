@@ -16,7 +16,7 @@ export async function approve(job: JobRow): Promise<ActionResult> {
 
 		if (result.ok) return { isError: false, message: `Approved "${job.name}".`, reload: true };
 
-		return { isError: !result.cancelled && result.readFirst !== true, message: result.cancelled ? 'Not approved.' : (result.error ?? 'Not approved.'), reload: true };
+		return { isError: !result.cancelled && result.readFirst !== true, message: result.cancelled && !result.keyChanged ? 'Not approved.' : (result.error ?? 'Not approved.'), reload: true };
 	} catch (error) {
 		return failed(error);
 	}

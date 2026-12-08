@@ -1,6 +1,6 @@
 # store
 
-`chatstore` is a small Python service. It owns Margin's SQLite database (`~/.llama-ui-lab/chats.db`) and the chat features: schedule, tasks, notebook, sandbox and browser control.
+`chatstore` is a small Python service. It owns Margin's SQLite database (`~/.margin/chats.db`) and the chat features: schedule, tasks, notebook, sandbox and browser control.
 
 Back to the [root README](../README.md) or the [docs index](../docs/README.md).
 

@@ -491,6 +491,7 @@ class AgenticStore {
 		if (!episodes) return [];
 
 		const dataDir = episodes.replace(/\/[^/]+\/?$/, '');
+		const aliases = ['.margin', '.llama-ui-lab'].map((name) => dataDir.replace(/[^/]+$/, name)).filter((alias) => alias !== dataDir);
 		const memory = learningMemoryDir();
 		const notes = workspaceNotesDir();
 		const folder = await this.cwdFor(conversationId);
@@ -502,6 +503,7 @@ class AgenticStore {
 				...(notes ? [notes] : []),
 				...(memory ? [`${memory}/rules.md`, `${memory}/progress.md`] : [])
 			],
+			aliases,
 			dataDir,
 			folder: folder ?? null,
 			home: await toolsStore.resolveServerHome(),

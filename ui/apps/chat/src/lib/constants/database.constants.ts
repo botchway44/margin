@@ -5,10 +5,11 @@
  * naming changes.
  */
 
-import { STORAGE_APP_NAME } from './storage.constants';
-
-/** IndexedDB database name */
-export const DB_NAME = STORAGE_APP_NAME;
+/**
+ * IndexedDB database name. Deliberately NOT renamed with the app: a browser that still holds chats in `LlamaUi` would
+ * lose sight of them under a new name.
+ */
+export const DB_NAME = 'LlamaUi';
 
 /** IndexedDB store / table names */
 export const IDXDB_TABLES = {

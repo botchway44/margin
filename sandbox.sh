@@ -11,6 +11,6 @@ case "${1:-status}" in
   status) curl -s "$STORE/api/sandbox" | python3 -m json.tool ;;
   mode)   post mode "{\"mode\": \"${2:?open or allowlist}\"}" ;;
   reset)  post reset '{}' ;;
-  files)  open "$HOME/.llama-ui-lab/sandbox/work" ;;
+  files)  open "$(python3 "$(cd "$(dirname "$0")" && pwd)/store/src/chatstore/datadir.py" --print)/sandbox/work" ;;
   *) sed -n 2,9p "$0" ;;
 esac

@@ -1,5 +1,5 @@
 // Starts LlamaComputer (the Swift helper), and talks to it over its Unix socket: one JSON line out, one back.
-// The helper is built once by helper/build.sh into ~/.llama-ui-lab/ and is only rebuilt when its source changes
+// The helper is built once by helper/build.sh into ~/.margin/ and is only rebuilt when its source changes
 // (a rebuild would make macOS ask for the permissions again).
 const { execFile, spawn } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -7,8 +7,9 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { dataDir } = require('../datadir');
 
-const HOME = process.env.LLAMA_COMPUTER_DIR || path.join(os.homedir(), '.llama-ui-lab');
+const HOME = process.env.LLAMA_COMPUTER_DIR || dataDir();
 const BUILD = path.join(__dirname, 'helper', 'build.sh');
 
 function createHelper({ allowPeers = [process.execPath], allowPid = process.pid, deny = [], denyPrefixes = [], onLog = () => {} } = {}) {

@@ -1,5 +1,5 @@
 /**
- * A folder of its own for every chat (~/.llama-ui-lab/chats/<chat id>), made by the chat store.
+ * A folder of its own for every chat (~/.margin/chats/<chat id>), made by the chat store.
  *
  * A chat with no folder chosen used to run its file tools in whatever folder llama-server was started from,
  * which for this app is the program's own source. Now it works in its own folder instead. A folder chosen on

@@ -1,6 +1,6 @@
 """The Updates inbox: what scheduled jobs want the person to know. Shown when the app opens and sent as notifications.
 
-    ~/.llama-ui-lab/schedule/updates.json    the newest MAX_ITEMS items (0600)
+    ~/.margin/schedule/updates.json    the newest MAX_ITEMS items (0600)
 
 An item comes from two places: the report at the end of a run (depending on the job's `report` setting) and a
 notify_me call the job's model makes DURING a run when it sees what it was told to watch for. Each item has: run (the id of the run that made it, "" when there is none or the item is old: the page then uses the job's latest run),

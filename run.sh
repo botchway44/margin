@@ -15,10 +15,19 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export PATH="/opt/homebrew/opt/node@24/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
 
+# Margin's data folder is ~/.margin (it was ~/.llama-ui-lab). The one rule lives in store/src/chatstore/datadir.py: it moves
+# the old folder once (never while a store runs, never deleting anything, leaving a link at the old name) and says what it did.
+# Another port or ONLY=model never moves it: a test instance must not touch the real folder.
+DATADIR_PY="$HERE/store/src/chatstore/datadir.py"
+if [ "${STORE_PORT:-8124}" = "8124" ] && [ "${ONLY:-}" != "model" ] && [ -z "${MARGIN_DATA_DIR:-}" ]; then
+  python3 "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true
+fi
+DATA_DIR="$(python3 "$DATADIR_PY" --print)"
+
 # Settings saved from the desktop app's control panel (Home > Systems > Chat model > Configure):
-# ~/.llama-ui-lab/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
+# ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
 # A variable set in the environment wins over the file.
-SERVER_ENV="${SERVER_ENV:-$HOME/.llama-ui-lab/server.env}"
+SERVER_ENV="${SERVER_ENV:-$DATA_DIR/server.env}"
 if [ -f "$SERVER_ENV" ]; then
   while IFS='=' read -r key value; do
     case "$key" in
@@ -35,7 +44,7 @@ if [ -z "${LLAMA_SERVER:-}" ]; then
   [ -n "$LLAMA_SERVER" ] || LLAMA_SERVER="$HOME/.local/share/llama.cpp/bin/llama-server"
 fi
 # The chat model: MODEL if set, else the first .gguf (not a vision or drafter file, first shard only) under MODELS.
-# MODELS defaults to ~/.llama-ui-lab/models, then ~/.lmstudio/models.
+# MODELS defaults to ~/.margin/models, then ~/.lmstudio/models.
 # (A model that was already set up in LM Studio's folder under its old default name is still preferred.)
 LEGACY_MODEL="$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
 if [ -z "${MODEL:-}" ] && [ -z "${MODELS:-}" ] && [ -e "$LEGACY_MODEL" ]; then MODEL="$LEGACY_MODEL"; fi
@@ -43,13 +52,13 @@ if [ -z "${MODEL:-}" ]; then
   # the same folders, in the same order, as the desktop app's first-run check (desktop/lib.js modelDirs)
   model_dirs=()
   [ -n "${MODELS:-}" ] && model_dirs+=("$MODELS")
-  model_dirs+=("$HOME/.llama-ui-lab/models" "$HOME/.lmstudio/models" "$HOME/.cache/llama.cpp" "$HOME/Library/Caches/llama.cpp")
+  model_dirs+=("$DATA_DIR/models" "$HOME/.lmstudio/models" "$HOME/.cache/llama.cpp" "$HOME/Library/Caches/llama.cpp")
   for d in "${model_dirs[@]}"; do
     [ -d "$d" ] || continue
     MODEL="$(find -L "$d" -maxdepth 5 -name '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' ! -name '*-000[0-9][2-9]-of-*' ! -name '*-000[1-9]0-of-*' 2>/dev/null | sort | head -n 1 || true)"
     if [ -n "$MODEL" ]; then echo "model: using $MODEL (set MODEL=/path/to/file.gguf to choose another)" >&2; break; fi
   done
-  MODEL="${MODEL:-${MODELS:-$HOME/.llama-ui-lab/models}/model.gguf}"
+  MODEL="${MODEL:-${MODELS:-$DATA_DIR/models}/model.gguf}"
 fi
 MODELS="${MODELS:-$(dirname "$MODEL")}"
 # Vision (MMPROJ) and the speed-up drafter (MTP) are optional: used when a matching file sits next to the model.
@@ -81,7 +90,7 @@ TOOLS_RUNTIME="${TOOLS_RUNTIME:-}"
 DIST="$HERE/ui/apps/chat/dist"
 
 [ -x "$LLAMA_SERVER" ] || { echo "llama-server not found. Install it (brew install llama.cpp) or set LLAMA_SERVER. See docs/INSTALL.md" >&2; exit 1; }
-[ -e "$MODEL" ] || { echo "no model found. Put a .gguf file in ~/.llama-ui-lab/models or set MODEL. See docs/INSTALL.md" >&2; exit 1; }
+[ -e "$MODEL" ] || { echo "no model found. Put a .gguf file in ~/.margin/models or set MODEL. See docs/INSTALL.md" >&2; exit 1; }
 [ -n "$MMPROJ" ] && [ -e "$MMPROJ" ] || { MMPROJ=""; echo "no vision file (mmproj*.gguf) next to the model: images are off" >&2; }
 [ -n "$MTP" ] && [ -e "$MTP" ] || { MTP=""; DRAFTER=off; }
 command -v uv >/dev/null 2>&1 || { echo "uv not found. Install it (brew install uv). See docs/INSTALL.md" >&2; exit 1; }
@@ -108,7 +117,7 @@ esac
 [ -n "$TOOLS_RUNTIME" ] && [ "$TOOLS" != "none" ] && tool_args+=(--tools-runtime "$TOOLS_RUNTIME")
 
 # Keep a copy of what both servers print, so an error can be looked at after the fact (./logs.sh follows them).
-LOGDIR="$HOME/.llama-ui-lab/logs"
+LOGDIR="$DATA_DIR/logs"
 mkdir -p "$LOGDIR"
 # A new file when it passes 20 MB: the old one is kept once as .1 (llama-server is chatty).
 for f in llama-server.log store.log; do
@@ -125,8 +134,8 @@ if [ "$SUMMARIZER" = "1" ]; then
 fi
 
 # Inside the packaged app the folder is not ours to write in (it is signed, and may be read-only):
-# the store's Python environment goes to ~/.llama-ui-lab/venv instead.
-[ -f "$HERE/PACKAGED" ] && export UV_PROJECT_ENVIRONMENT="$HOME/.llama-ui-lab/venv"
+# the store's Python environment goes to ~/.margin/venv instead.
+[ -f "$HERE/PACKAGED" ] && export UV_PROJECT_ENVIRONMENT="$DATA_DIR/venv"
 
 if [ "$ONLY" != "model" ]; then
 (cd "$HERE/store" && exec uv run -q chatstore --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
@@ -148,8 +157,8 @@ pids+=($!)
 fi
 
 echo "chat app:   http://127.0.0.1:$PORT   (loading the model takes a few minutes)"
-echo "chat store: http://127.0.0.1:$STORE_PORT   database: ~/.llama-ui-lab/chats.db"
-echo "logs:       ./logs.sh follows ~/.llama-ui-lab/logs (errors and what the app did)"
+echo "chat store: http://127.0.0.1:$STORE_PORT   database: $DATA_DIR/chats.db"
+echo "logs:       ./logs.sh follows $DATA_DIR/logs (errors and what the app did)"
 echo "tools:      $TOOLS${TOOLS_RUNTIME:+ (in $TOOLS_RUNTIME)}"
 [ "$TOOLS" = "all" ] && echo "            the model can write files and run shell commands here; the UI asks first"
 [ "$SUMMARIZER" = "1" ] && echo "summaries:  small model, loaded when needed, unloaded after ${SUMMARY_IDLE}s idle" || echo "summaries:  main model"

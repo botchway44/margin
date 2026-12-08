@@ -37,7 +37,7 @@ We want a **live tool catalog**:
 - Each server is `{id, name, displayName, url, enabled, headers, iconUrl, useProxy}` (`ui/apps/chat/src/lib/types/mcp.d.ts` `MCPServerSettingsEntry`).
 - The list is a JSON string under the setting `mcpServers` (`constants/settings-keys.constants.ts:53`).
 - All settings are saved as one JSON value under the prefs key `LlamaUi.config` (`constants/storage.constants.ts:19`, `services/settings.service.ts:69-76`).
-- Prefs live in the store's file `~/.llama-ui-lab/prefs.json`, mode 0600 (`store/src/chatstore/prefs.py:1-60`).
+- Prefs live in the store's file `~/.margin/prefs.json`, mode 0600 (`store/src/chatstore/prefs.py:1-60`).
 - So **MCP auth headers sit in plain text in prefs.json**. The settings export drops them unless asked (`stores/settings/index.svelte.ts:94-109`), but the file holds them.
 - The store already keeps another secret (the Brave key) in the macOS Keychain (`store/src/chatstore/server.py:525-574`, `keychain.py`). That is the precedent.
 

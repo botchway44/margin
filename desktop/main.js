@@ -17,13 +17,16 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController } = require('./services/controller');
+const { dataDir } = require('./datadir');
+const { expectedBuildId, restartFailureText } = require('./stale');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, checkSetup, setupPage } = require('./lib');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
 const ROOT = resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath });
 const RUN_SH = process.env.LLAMA_RUN_SH || path.join(ROOT, 'run.sh');
-const LOG = path.join(os.homedir(), '.llama-ui-lab', 'desktop.log');
+const DATA = dataDir(); // ~/.margin (or ~/.llama-ui-lab until the store has moved it): datadir.js
+const LOG = path.join(DATA, 'desktop.log');
 const READY_TIMEOUT_MS = Number(process.env.LLAMA_READY_TIMEOUT_MS || 15 * 60 * 1000);
 
 let win = null;
@@ -31,6 +34,8 @@ let child = null; // run.sh, only when this app started it
 let workspace = null;
 let recent = [];
 let quitting = false;
+let staleAsked = false; // the "background service is older" question is asked once per time the app is open
+let expectedBuild; // the build id of the store source this app ships (computed on first use)
 
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
 const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel') });
@@ -166,7 +171,7 @@ function buildMenu() {
 					{ type: 'separator' },
 					{ label: 'Restart the chat store', click: () => services?.run('restart', { name: 'store' }) },
 					{ type: 'separator' },
-					{ label: 'Open the logs folder', click: () => shell.openPath(path.join(os.homedir(), '.llama-ui-lab', 'logs')) }
+					{ label: 'Open the logs folder', click: () => shell.openPath(path.join(DATA, 'logs')) }
 				]
 			},
 			{
@@ -254,7 +259,42 @@ async function waitForModel() {
 		showStatus('Loading the model', `${Math.round((Date.now() - begun) / 1000)}s so far. The chat comes back by itself.`);
 		await new Promise((resolve) => setTimeout(resolve, 2000));
 	}
-	showStatus('The model did not start', `See ${path.join(os.homedir(), '.llama-ui-lab', 'logs', 'desktop-services.log')}.`);
+	showStatus('The model did not start', `See ${path.join(DATA, 'logs', 'desktop-services.log')}.`);
+}
+
+/**
+ * The chat store is its own process and survives Cmd+Q, so it can be older than this app. Asked once per app run, and
+ * only when the store reports a different build. Nothing is stopped without the click on Restart.
+ * MARGIN_STALE_ANSWER (restart | later) answers for the end-to-end test, which cannot click a native dialog.
+ */
+async function checkStoreBuild() {
+	if (staleAsked || !services || !win || win.isDestroyed()) return;
+	if ((await services.run('build')).state !== 'stale') return;
+	staleAsked = true;
+	log('chat store is older than this app');
+	const preset = process.env.MARGIN_STALE_ANSWER;
+	const choice = preset
+		? preset === 'restart' ? 0 : 1
+		: (await dialog.showMessageBox(win, {
+				type: 'question',
+				message: "Margin's background service is older than this app. Restart it?",
+				detail: 'It keeps running after you quit Margin, so it can be left over from an older version. Restarting takes a few seconds. Your chats are not touched and the model keeps running.',
+				buttons: ['Restart', 'Not now'],
+				defaultId: 0,
+				cancelId: 1
+			})).response;
+
+	if (choice !== 0) return; // Not now: keep working; Home > Systems keeps showing it
+	const result = await services.run('restart', { name: 'store' });
+
+	if (result.ok) {
+		log('chat store restarted');
+		if (win && !win.isDestroyed()) await win.loadURL(UI_URL);
+
+		return;
+	}
+	log(`chat store restart failed: ${result.error}`);
+	if (!preset) await dialog.showMessageBox(win ?? undefined, { type: 'warning', message: 'The background service did not restart', detail: restartFailureText(String(result.error)), buttons: ['OK'] });
 }
 
 async function createWindow() {
@@ -331,6 +371,7 @@ async function startUp() {
 		await readState();
 		refresh();
 		if (win) await win.loadURL(UI_URL);
+		void checkStoreBuild();
 	}
 }
 
@@ -408,17 +449,18 @@ if (!single) {
 		googleConnect = createGoogleController({ storeUrl: STORE_URL, token: () => signedInBridge.token(), openUrl: (url) => shell.openExternal(url), onLog: (line) => log(line) });
 		services = createServicesController({
 			runSh: RUN_SH,
-			logDir: path.join(os.homedir(), '.llama-ui-lab', 'logs'),
+			logDir: path.join(DATA, 'logs'),
 			uiUrl: UI_URL,
 			storeUrl: STORE_URL,
-			configFile: process.env.SERVER_ENV || path.join(os.homedir(), '.llama-ui-lab', 'server.env'), // run.sh reads the same variable
+			configFile: process.env.SERVER_ENV || path.join(DATA, 'server.env'), // run.sh reads the same variable
 			openUrl: (url) => void shell.openExternal(url), // Phoenix's address, in the person's own browser
 			log,
 			// llama-server also serves the page: show the loading screen while it is away, and come back by itself
 			onModelGone: (action) => {
 				if (win) void win.loadFile(path.join(__dirname, 'loading.html')).then(() => showStatus(action === 'stop' ? 'The model is stopped' : 'Restarting the model', action === 'stop' ? 'Start it again from the menu: Services > Start the model.' : 'Loading the model takes a minute or two.'));
 			},
-			onModelBack: () => void waitForModel()
+			onModelBack: () => void waitForModel(),
+			expectedBuild: () => (expectedBuild === undefined ? (expectedBuild = expectedBuildId(ROOT)) : expectedBuild)
 		});
 		buildMenu();
 		await readState();
@@ -432,7 +474,7 @@ if (!single) {
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 
 		// For the end-to-end test only: lets a script drive the same functions the menu uses.
-		global.__desktop = { agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
+		global.__desktop = { checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 	});
 
 	app.on('before-quit', () => {
