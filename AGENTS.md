@@ -75,3 +75,5 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - Explain simply. Say what is done, what is not, and what you did not verify.
 - When the owner reports a bug, find the real cause before answering, and say if it was your mistake.
 - A correction from the owner becomes a rule in this file, in the same change.
+- **When you brief another agent, put the wholistic rule in the brief (section 1: find every sibling of the pattern; one shared piece; list siblings in the PR).** An agent that only does the spot it was told to is a bug in the brief. The PR template has a "Same pattern elsewhere" section that must be filled.
+- "Not verified" is never the end of a report: verify it or fix it. List only what is physically impossible to check here, and say why. (2026-12-08: "dont tell me not checked and leave it, attend to it please".)
