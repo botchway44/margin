@@ -76,14 +76,14 @@ class FakeLaunchctl:
 
 
 def launchd(tmp_path: Path, fake: FakeLaunchctl, label: str = "app.margin.store.test1") -> Launchd:
-    return Launchd(run=fake, uid=501, label=label, directory=tmp_path / "agents", run_script=tmp_path / "run.sh", log_dir=tmp_path / "logs")
+    return Launchd(run=fake, uid=501, label=label, directory=tmp_path / "agents", run_script=tmp_path / "run.sh", log_dir=tmp_path / "logs", settle=0)
 
 
 def test_install_uses_bootstrap_and_remove_uses_bootout_never_load_or_unload(tmp_path: Path) -> None:
     fake = FakeLaunchctl()
     agent = launchd(tmp_path, fake)
     assert agent.status().installed is False
-    agent.install()
+    agent.install(settle=0)
     plist = tmp_path / "agents" / "app.margin.store.test1.plist"
     assert plist.is_file() and plistlib.loads(plist.read_bytes())["Label"] == "app.margin.store.test1"
     assert ["bootstrap", "gui/501", str(plist)] in fake.calls
@@ -99,8 +99,8 @@ def test_install_twice_does_not_stack_and_remove_without_install_is_fine(tmp_pat
     fake = FakeLaunchctl()
     agent = launchd(tmp_path, fake)
     agent.remove()()  # nothing installed: no error
-    agent.install()
-    agent.install()
+    agent.install(settle=0)
+    agent.install(settle=0)
     assert fake.loaded == {"app.margin.store.test1"}
 
 
@@ -109,8 +109,26 @@ def test_a_failed_bootstrap_says_why_and_leaves_no_plist(tmp_path: Path) -> None
     fake.fail_bootstrap = True
     agent = launchd(tmp_path, fake)
     with pytest.raises(WatcherError, match="could not turn on"):
-        agent.install()
+        agent.install(settle=0)
     assert not (tmp_path / "agents" / "app.margin.store.test1.plist").exists()
+
+
+def test_a_folder_macos_will_not_let_launchd_read_is_said_plainly_and_nothing_stays_installed(tmp_path: Path) -> None:
+    fake = FakeLaunchctl()
+    agent = launchd(tmp_path, fake)
+
+    def blocked(args: list[str]) -> tuple[int, str]:
+        code, text = fake(args)
+        if args[0] == "bootstrap":  # what launchd's bash prints when macOS says no
+            (tmp_path / "logs").mkdir(exist_ok=True)
+            with open(tmp_path / "logs" / "watcher-launchd.log", "a") as f:
+                f.write("/bin/bash: /Users/x/Documents/margin/run.sh: Operation not permitted\n")
+        return code, text
+
+    agent.run = blocked
+    with pytest.raises(WatcherError, match="Move Margin out of Documents"):
+        agent.install(settle=2)
+    assert not agent.plist.exists() and fake.loaded == set()
 
 
 # ---- one store at a time ------------------------------------------------------------------------
@@ -226,7 +244,7 @@ def test_a_run_that_was_in_flight_when_the_store_died_is_marked_interrupted(tmp_
     record = sched.book.runs(job["id"])[0]
     assert record["status"] == "interrupted" and record["finished"] == clock.t
     assert "stopped" in record["error"] and record["error"].endswith(".")
-    updates = sched.updates.list(False, 20, False)
+    updates = sched.updates.list(False, 20, False)["items"]
     assert any(u["kind"] == "interrupted" and "morning" in u["title"] for u in updates)
     after = sched.book.get(job["id"])
     assert after["lastStatus"] == "interrupted" and after["enabled"] is True and after["nextRun"] > clock.t
@@ -247,6 +265,7 @@ def test_interrupted_is_marked_first_and_then_the_missed_run_is_caught_up(tmp_pa
     sched, clock, ran = make(tmp_path)
     mid = yes(sched, sched.create("was running", "p1", "every 1h")["id"])
     due = yes(sched, sched.create("was due", "p2", "every 1h")["id"])
+    sched.book.update(mid["id"], nextRun=clock.t + 7200)  # a tick moves the next time forward BEFORE it starts a run
     sched.book.add_run(mid["id"], {"job": mid["id"], "started": clock.t + 3590, "status": "running", "trigger": "schedule", "answer": "", "error": "", "steps": []})
     clock.t += 3600 + 600  # the store was off: "was due" is 10 minutes late (inside the grace), "was running" died at +3590
     sched.recover(clock.t)
@@ -282,14 +301,22 @@ def serve(tmp_path: Path, fake: FakeLaunchctl):
     agent = launchd(tmp_path, fake)
     inst = Instance(tmp_path, build="b1")
     inst.record_start()
-    server = make_server(Store(str(tmp_path / "c.db")), 0, watcher=agent, instance=inst)
+    server = make_server(Store(str(tmp_path / "c.db")), 0, allowed_origins={UI}, watcher=agent, instance=inst)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_port}"
 
 
-def call(url: str, body: object | None = None):
+UI = "http://ui.test"
+PAGE = {"Origin": UI, "Sec-Fetch-Site": "same-origin"}
+
+
+def call(url: str, body: object | None = None, token: bool = True):
     data = None if body is None else json.dumps(body).encode()
-    request = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET", headers={"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if body is not None and token:
+        base = url.split("/api/")[0]
+        headers["x-margin-ui"] = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/ui-token", headers=PAGE)))["token"]
+    request = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET", headers=headers)
     try:
         with urllib.request.urlopen(request) as r:
             return r.status, json.load(r)
@@ -310,6 +337,17 @@ def test_routes_install_report_and_remove(tmp_path: Path) -> None:
         assert call(f"{base}/api/watcher/remove", {})[0] == 200
         _, body = call(f"{base}/api/watcher")
         assert body["installed"] is False and body["running"] is False
+    finally:
+        server.shutdown()
+
+
+def test_install_and_remove_need_the_app_pages_token(tmp_path: Path) -> None:
+    fake = FakeLaunchctl()
+    server, base = serve(tmp_path, fake)
+    try:
+        assert call(f"{base}/api/watcher/install", {}, token=False)[0] == 403
+        assert call(f"{base}/api/watcher/remove", {}, token=False)[0] == 403
+        assert not [c for c in fake.calls if c[0] == "bootstrap"]
     finally:
         server.shutdown()
 
