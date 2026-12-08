@@ -160,7 +160,8 @@ try {
 		check(`U5@${width}: keyboard Load more brought the last 5 and the button went away`, Boolean(await wait(async () => (await updateRows()) === 45)) && (await page.getByTestId('updates-load-more').count()) === 0);
 		check(`U6@${width}: no horizontal overflow`, await noOverflow());
 		// Back keeps the place: scroll down to a row, open it, go Back
-		await page.getByTestId('update-row').nth(30).scrollIntoViewIfNeeded();
+		// the row goes to the middle of the screen, as a person scrolling to it would leave it: at the very top edge it sits under the phone's fixed top bar, and Playwright's click then scrolls it clear of the bar before the press (moving the place being measured)
+		await page.getByTestId('update-row').nth(30).evaluate((row) => row.scrollIntoView({ block: 'center' }));
 		await page.waitForTimeout(400);
 		const placed = await scrollPos();
 		await page.getByTestId('update-open').nth(30).click();
