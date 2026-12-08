@@ -31,6 +31,8 @@
 			"clsx/*": ["./node_modules/clsx/*"],
 			"highlight.js": ["./node_modules/highlight.js"],
 			"highlight.js/*": ["./node_modules/highlight.js/*"],
+			"@playwright/test": ["./node_modules/@playwright/test"],
+			"@playwright/test/*": ["./node_modules/@playwright/test/*"],
 			"@ggml-org/llama-brand": ["./node_modules/@ggml-org/llama-brand"],
 			"@ggml-org/llama-brand/*": ["./node_modules/@ggml-org/llama-brand/*"],
 			"lowlight": ["./node_modules/lowlight"],

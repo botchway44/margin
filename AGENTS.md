@@ -24,9 +24,10 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - **Never touch the live store, ports 8123/8124, or the owner's profile in a test.** Use throwaway data folders, ports and temp profiles. (Tests once wrote into the owner's real settings.)
 - Use data shaped like the REAL data, not hand-made records. (A route "worked" in tests and failed on real run files.)
 - Commands:
-  - UI: `cd ui/apps/chat && npx vitest run --project=unit` and `npx svelte-kit sync && npx svelte-check` (11 known errors, all under `lib/demo`)
+  - UI: `cd ui/apps/chat && npx vitest run --project=unit` and `npx svelte-kit sync && npx svelte-check` (0 errors; keep it 0)
   - Store: `cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py`
   - Desktop: `cd desktop && node --test test/*.test.js`
+  - Types: `scripts/typecheck.sh` (store and desktop have baselines that must not grow)
   - Use `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`.
 - Report numbers honestly. Say what was NOT verified. Never fake or paraphrase a tool result.
 

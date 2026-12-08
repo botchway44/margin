@@ -11,12 +11,15 @@
     "test": "node --test test/*.test.js",
     "e2e": "node test/e2e.mjs",
     "stage": "bash scripts/stage-release.sh",
-    "dist": "bash scripts/stage-release.sh && electron-builder --mac zip dmg --arm64 --publish never"
+    "dist": "bash scripts/stage-release.sh && electron-builder --mac zip dmg --arm64 --publish never",
+    "typecheck": "bash scripts/typecheck.sh"
   },
   "devDependencies": {
+    "@types/node": "^24.19.4",
     "electron": "^38.0.0",
     "electron-builder": "^26.18.0",
-    "playwright-core": "^1.50.0"
+    "playwright-core": "^1.50.0",
+    "typescript": "^6.0.3"
   },
   "license": "MIT",
   "author": "Margin contributors",
@@ -34,7 +37,9 @@
       "!build/**",
       "!release/**",
       "!scripts/**",
-      "!node_modules/.cache/**"
+      "!node_modules/.cache/**",
+      "!tsconfig.json",
+      "!typecheck-baseline.txt"
     ],
     "extraResources": [
       {

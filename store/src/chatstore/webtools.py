@@ -56,7 +56,7 @@ def system_resolve(host: str, port: int) -> list[str]:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except socket.gaierror as error:
         raise WebError(f"{host} could not be found ({error})") from error
-    return list(dict.fromkeys(i[4][0] for i in infos))
+    return list(dict.fromkeys(str(i[4][0]) for i in infos))
 
 
 EXTRA_CA_FILES = ("/opt/homebrew/etc/ca-certificates/cert.pem", "/usr/local/etc/ca-certificates/cert.pem", "/etc/ssl/cert.pem")
