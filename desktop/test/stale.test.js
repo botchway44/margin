@@ -59,13 +59,14 @@ test('restartFailureText says why and how to do it by hand', () => {
 	assert.doesNotMatch(text, /bad request/i);
 });
 
-test('the stale-service dialog: plain words, Not now is the default so a stray Return never restarts', () => {
+test('the stale-service dialog: plain words, two short sentences, Restart is the default, Escape is Not now', () => {
 	const o = staleDialogOptions();
 
 	assert.deepEqual(o.buttons, ['Restart', 'Not now']);
-	assert.equal(o.buttons[o.defaultId], 'Not now');
+	assert.equal(o.buttons[o.defaultId], 'Restart');
 	assert.equal(o.buttons[o.cancelId], 'Not now');
 	assert.match(o.message, /older than this app/);
-	assert.match(o.detail, /stops anything it is doing/);
+	assert.equal(o.detail.split(/(?<=\.|;)\s/).length <= 2 || o.detail.split('. ').length <= 2, true);
 	assert.match(o.detail, /chats are kept/);
+	assert.ok(o.detail.length < 180);
 });

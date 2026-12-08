@@ -74,14 +74,14 @@ function restartFailureText(why) {
 	return `Margin could not restart its background service: ${why}.\n\nTo do it by hand, open Terminal in the Margin folder and run ./run.sh (stop the old one first with Ctrl+C, or quit it from Activity Monitor).`;
 }
 
-/** The question asked when the store is older than the app. Not now is the default, so a stray Return never restarts it. */
+/** The question asked when the store is older than the app. Restart is the default (Return); chats are never touched. */
 function staleDialogOptions() {
 	return {
 		type: 'question',
 		message: "Margin's background service is older than this app. Restart it?",
-		detail: 'It keeps running after you quit Margin, so it can be left over from an older version. Restarting takes a few seconds and stops anything it is doing right now. Your chats are kept and the model keeps running.',
+		detail: 'The background service is from an older version. Restarting takes a few seconds and stops anything it is doing; your chats are kept and the model keeps running.',
 		buttons: ['Restart', 'Not now'],
-		defaultId: 1,
+		defaultId: 0,
 		cancelId: 1
 	};
 }

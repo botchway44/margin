@@ -99,6 +99,18 @@ try {
 	const restartClick = readable ? osa(`tell application "System Events" to tell (first process whose name is "Electron") to tell window 1 to tell sheet 1 to click button "Restart"`) : 'ERR skipped';
 	check('3a: after Restart the store is on the build this app ships', await until(async () => (await health(18124))?.build === expected, 90000));
 	check('3b: it is a new process', pidOn(18124) !== oldPid && pidOn(18124) > 0);
+	const newPid = pidOn(18124);
+	await app.close();
+
+	// 4. the same build again: a store that already matches this app must never raise the dialog
+	app = await launch();
+	page = await app.firstWindow();
+	await page.waitForURL(/127\.0\.0\.1:18123/, { timeout: 60000 });
+	await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].focus(); });
+	await sleep(12000);
+	check('4a: the app sees the store as the same build (no "stale")', (await app.evaluate(() => global.__desktop.services.run('build'))).state === 'ok');
+	check('4b: no dialog appears for a store that matches the app', readSheet().startsWith('ERR'));
+	check('4c: the matching store was not restarted again', pidOn(18124) === newPid);
 	await app.close();
 } finally {
 	for (const port of [18123, 18124]) { const p = pidOn(port); if (p) try { process.kill(p, 'SIGTERM'); } catch {} }
