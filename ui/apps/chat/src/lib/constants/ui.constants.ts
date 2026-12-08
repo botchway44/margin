@@ -181,7 +181,8 @@ export const SIDEBAR_ACTIONS_ITEMS: DesktopIconStripItem[] = [
 	},
 	{ action: SidebarAction.SEARCH, icon: Search, keys: SHORTCUT_SEARCH, tooltip: 'Search' },
 	{ action: SidebarAction.SCHEDULED, activeRoutePrefix: ROUTES.SCHEDULED, icon: ClockIcon, tooltip: 'Scheduled' },
-	{ action: SidebarAction.UPDATES, activeRoutePrefix: ROUTES.UPDATES, icon: BellIcon, tooltip: 'Updates' }
+	{ action: SidebarAction.UPDATES, activeRoutePrefix: ROUTES.UPDATES, icon: BellIcon, tooltip: 'Updates' },
+	{ action: SidebarAction.SYSTEMS, activeRoutePrefix: ROUTES.SYSTEMS, icon: PulseIcon, tooltip: 'Systems' }
 ];
 
 /** The sidebar's footer: managing the app around the chats. */
