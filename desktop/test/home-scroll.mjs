@@ -7,7 +7,7 @@
 //   - the document does not scroll (documentElement.scrollHeight <= clientHeight)
 //   - after mouse-wheel scrolling over the main content, window.scrollY is 0 and the sidebar top has not moved
 //   - with enough tasks seeded that Home is taller than the window, the MAIN content area scrolls (scrollTop changes) and the sidebar stays put
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

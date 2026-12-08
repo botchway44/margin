@@ -1,6 +1,7 @@
 // The side panel: files open there (not inside the page), it is resized by dragging its edge, the width and
 // open state are kept, and the Browser and Tasks tabs work. Run against a throwaway store (--prefs-file <temp>).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +14,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 try {
 	const page = await app.firstWindow();
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
 	await page.waitForTimeout(5000);
 	const panel = page.getByTestId('side-panel');

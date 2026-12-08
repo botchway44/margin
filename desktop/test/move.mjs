@@ -1,6 +1,7 @@
 // /move and /copy in the real app. The page's calls to the chat store are redirected to a separate throwaway store
 // (its own temporary database), so the running store and the real chats are never touched. The model is not used.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -47,7 +48,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	// every call to the real store's address goes to the throwaway one
 	await page.route('http://127.0.0.1:8124/**', (route) => route.continue({ url: route.request().url().replace('http://127.0.0.1:8124', TEST) }));
 	const run = async (id, command) => {

@@ -1,13 +1,13 @@
 // "Approve tool calls": the default runs everything without asking and the chat store's private files stay blocked;
 // the middle level still asks when a call leaves the folder. Only the model is scripted; the tool server is real.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -48,7 +48,7 @@ async function scenario(page, level) {
 }
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	await page.waitForTimeout(5000);
 	await page.route('**/v1/chat/completions', async (route) => {

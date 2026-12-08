@@ -2,7 +2,8 @@
 // store (new code, fake `claude`) answering /api/episodes*. Run: node test/merge.mjs on | off
 //   on : /compact starts from the merged notes, saves episode 3, asks for a merge WITH allowExternal, and the merge covers 3.
 //   off: the same chat compacts from its own notes and no merge is requested (control).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -12,7 +13,6 @@ import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const mode = process.argv[2] === 'off' ? 'off' : 'on';
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 const get = async (p) => (await fetch(STORE + p)).json();
@@ -49,7 +49,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 const mergeCalls = [];
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate((m) => {
 		const k = Object.keys(localStorage).find((x) => x.endsWith('.config')) ?? 'LlamaCppWebui.config';
 		const c = JSON.parse(localStorage.getItem(k) || '{}');

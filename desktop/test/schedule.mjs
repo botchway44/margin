@@ -2,7 +2,8 @@
 // the native approval dialog and its signature, forgeries refused, and a job's alert reaching a native notification
 // and the Dock badge. The "model" is a tiny fake server so the test is quick and exact; the real model is tested in
 // schedule-model.mjs.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI } from './helpers/stack.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

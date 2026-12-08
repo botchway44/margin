@@ -1,14 +1,14 @@
 // The Summaries settings screen, in the real app against the real store. It picks Claude, ticks the
 // consent box, saves, presses "Test it" (a made-up two-line chat, nothing of the user's is sent), then
 // puts the choice back. The store's own file is restored at the end.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async () => (await fetch(`${STORE}/api/summarizer`)).json();
 const post = (b) => fetch(`${STORE}/api/summarizer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -21,7 +21,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/settings'; location.reload(); });
 	await page.waitForTimeout(4000);
 	await page.getByText('Summaries', { exact: true }).first().click();

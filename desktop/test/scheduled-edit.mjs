@@ -6,7 +6,7 @@
 // "Waiting for your approval" with Approve and Deny; only the report setting changed -> still approved; the card's menu opens the
 // dialog (?edit=1); Escape with unsaved changes asks first; the dialog tells about re-approval before saving; a bad schedule
 // shows its error inline; no horizontal overflow and reachable fields at 1440 and 390.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

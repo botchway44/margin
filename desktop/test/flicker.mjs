@@ -1,7 +1,8 @@
 // The live browser must not flash while a reply is being processed: the page stays on the chat window and is not
 // re-attached or re-placed when only the chat text changes. Samples the window's child views every few ms while the
 // chat page streams text and the panel's tab list refreshes.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,7 +15,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 try {
 	const page = await app.firstWindow();
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
 	await page.waitForTimeout(4000);
 	if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
@@ -26,7 +27,7 @@ try {
 	await page.waitForTimeout(5000);
 	// sample in the main process every 4ms: how often the docked page leaves the window or changes bounds
 	await app.evaluate(({ BrowserWindow }) => {
-		const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('127.0.0.1:8123'));
+		const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(new URL(process.env.LLAMA_UI_URL).host));
 		const log = { samples: 0, missing: 0, boundsChanges: 0, blank: 0, last: '' };
 		globalThis.__flick = log;
 		globalThis.__flickTimer = setInterval(() => {

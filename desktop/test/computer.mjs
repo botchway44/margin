@@ -1,7 +1,8 @@
 // Computer control through the real desktop app, with no macOS permission granted: everything the person decides
 // (approval, the never-list, the kill switch, pace) is checked in the main process before the helper is ever asked.
 // What needs a granted permission (really clicking, typing, seeing the screen) cannot be checked here; see the README.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,7 +20,7 @@ const asked = () => app.evaluate(() => global.__asked);
 
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.waitForTimeout(3000);
 
 	const labels = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((i) => i.label));

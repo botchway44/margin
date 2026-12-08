@@ -1,0 +1,34 @@
+// The ONE way a desktop spec starts the real Electron app. It keeps the window off every display and non-activating
+// (MARGIN_TEST_OFFSCREEN, see desktop/test-mode.js), so a run never pops a window up or takes the focus, and it refuses to
+// start against live data (guard.mjs). Playwright drives these windows exactly as before: set a viewport with
+// page.setViewportSize for 1440 / 1024 / 768 / 390.
+//   import { electron } from './helpers/launch.mjs';   // same shape as playwright's `_electron`: electron.launch({ args, env })
+// MARGIN_TEST_VISIBLE=1 turns the quiet mode off (only for the positive control of prove-quiet.mjs).
+// A spec that needs a visible window must say so with { visible: true } AND be listed in VISIBLE_SPECS (the reason is
+// next to it); the unit test checks that list.
+import { _electron } from 'playwright-core';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { assertThrowaway } from './guard.mjs';
+
+const dir = path.resolve(import.meta.dirname, '../..');
+const EXE = path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron');
+
+/** Specs that need a window on a real display, and why. Empty when every spec can run off screen. */
+export const VISIBLE_SPECS = {};
+
+export const electron = {
+	/** Same options as playwright's electron.launch; fills in what a throwaway run needs. */
+	async launch(options = {}) {
+		const args = options.args ?? [dir];
+		const withProfile = args.some((a) => a.startsWith('--user-data-dir=')) ? args : [...args, `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'))}`];
+		const env = { ...process.env, ...(options.env ?? {}), ...(options.visible || process.env.MARGIN_TEST_VISIBLE ? {} : { MARGIN_TEST_OFFSCREEN: '1' }) };
+
+		if (!env.MARGIN_DATA_DIR) env.MARGIN_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-data-'));
+		assertThrowaway({ env, args: withProfile });
+		const { visible, ...rest } = options;
+
+		return _electron.launch({ executablePath: EXE, ...rest, args: withProfile, env });
+	}
+};

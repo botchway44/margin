@@ -4,7 +4,7 @@
 // Checks: no textarea / "Send answer" / aria-expanded rows in Home; a click on the row lands in the run chat (instructions, answer, card);
 // a task with only a job opens that job's latest run; a task with neither opens /tasks/<id> (full text + answer box, on that page);
 // replying in the chat answers the task (it leaves "For you to review", the reply is on the task); Mark as done; no horizontal overflow at 1440 and 390.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

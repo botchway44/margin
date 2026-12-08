@@ -3,7 +3,8 @@
 // the bridge for a job (`signedInBridge.execute`, the exact code the long-poll calls). The page is https://httpbin.org
 // (public: the controller's urlAllowed refuses loopback, and that stays unchanged). Needs the internet.
 // A throwaway store on :8131 is started only because the app waits for its store before it is ready; no model is used.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI } from './helpers/stack.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

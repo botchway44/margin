@@ -5,7 +5,7 @@
 // Checks:
 //   - hovering a Home job row (1440 and 390) and a Runs tab row (1440): the fill (the button) has >= 8px between its edge and the first and last child
 //   - the job chip stays inside the panel; no horizontal overflow
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

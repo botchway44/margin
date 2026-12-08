@@ -8,7 +8,7 @@
 //   - leaving the run chat returns the panel to the tab it had before
 //   - at 1440 the panel drags, an arrow key moves it, the width is kept in the store's prefs and survives a reload
 //   - Back/Forward walk through run chat -> Home -> /scheduled -> normal chat and back; no overflow, no overlap of the top-right keys with the panel
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

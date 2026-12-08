@@ -1,13 +1,13 @@
 // Two things, in the real app, with the model server replaced where it would only get in the way:
 //  A. a request the server refuses (the exact 400 from the user's log) is written to the run log with the shape of the request
 //  B. after a compaction while the model is busy, the context gauge no longer shows the old size (the node gets an estimate)
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -23,7 +23,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 let synthetic = null;
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(4000);
 	const box = page.getByRole('textbox');

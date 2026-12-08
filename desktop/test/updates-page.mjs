@@ -5,7 +5,7 @@
 // Checks: /updates lists the seeded updates newest first with the unread badge in the sidebar; a click on a row marks it read and opens the
 // chat of the run that made it (the Runs rail is there); an update whose run is gone opens the job's page with a note; an old update without
 // a run id opens the job's latest run; Settings no longer has Updates or Scheduled tasks; no horizontal overflow at 1440 and 390.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

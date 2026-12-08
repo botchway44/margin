@@ -8,7 +8,7 @@
 //   - Home -> Scheduled -> a job -> a run's chat -> Updates, then Back x4 lands on each page in turn, Forward once, Cmd+[ and Cmd+] work
 //   - Back is disabled at the start and Forward after the newest page; states are read from the buttons, not from text
 //   - dead ends: a job and a chat that do not exist show a visible way out (a link or key that leads somewhere), not a forever skeleton
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

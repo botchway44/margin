@@ -1,26 +1,26 @@
 // A page the MODEL opens in the app browser goes into the side panel (the panel opens its Browser tab), and no separate
 // browser window appears. Runs with a temp profile against the live store (read-only use; the side panel keys it changes
 // in the settings file are restored by the caller / the runner below).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
-const STORE = 'http://127.0.0.1:8124';
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const before = (await (await fetch(`${STORE}/api/prefs`)).json()).items;
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'))}`] });
 const state = () => app.evaluate(({ BrowserWindow }) => {
 	const all = BrowserWindow.getAllWindows();
-	const main = all.find((w) => w.webContents.getURL().includes('127.0.0.1:8123'));
+	const main = all.find((w) => w.webContents.getURL().includes(new URL(process.env.LLAMA_UI_URL).host));
 	return { visibleOthers: all.filter((w) => w !== main && w.isVisible()).length, docked: main.contentView.children.map((v) => v.webContents.getURL()).filter(Boolean) };
 });
 try {
 	const page = await app.firstWindow();
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(4000);
 	check('1: the side panel starts closed', (await page.getByTestId('side-panel').count()) === 0);
@@ -40,7 +40,7 @@ try {
 	const s2 = await state();
 	check('6: with the panel closed, a second page reopens it and shows there', (await page.getByTestId('live-browser').count()) === 1 && s2.docked.some((u) => /example\.org/.test(u)));
 	check('7: still no separate window', s2.visibleOthers === 0);
-	const menuShown = await app.evaluate(async ({ BrowserWindow }) => { global.__desktop.agentBrowser.menu.show(); await new Promise((r) => setTimeout(r, 500)); return BrowserWindow.getAllWindows().some((w) => !w.webContents.getURL().includes('127.0.0.1:8123') && w.isVisible()); });
+	const menuShown = await app.evaluate(async ({ BrowserWindow }) => { global.__desktop.agentBrowser.menu.show(); await new Promise((r) => setTimeout(r, 500)); return BrowserWindow.getAllWindows().some((w) => !w.webContents.getURL().includes(new URL(process.env.LLAMA_UI_URL).host) && w.isVisible()); });
 	check('8: the menu\'s "Show Agent Browser" still shows the browser window when the person asks for it', menuShown === true);
 } catch (error) {
 	console.log('FAIL', error);

@@ -1,7 +1,8 @@
 // The Home page with the REAL model and the real app: the overview shows tasks split into "for you to review" and
 // "on my list", the model keeps the list itself and hands work back for review, the person closes it, and a task the
 // person adds can be done in the background after the native approval.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +10,6 @@ import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 import { execSync } from 'node:child_process';
 
-const STORE = 'http://127.0.0.1:8124';
 if (!process.env.SERVER_ENV) throw new Error('set SERVER_ENV to a temp file (the Configure step writes it)');
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
@@ -25,7 +25,7 @@ const wait = async (fn, ms = 300000) => { for (let t = 0; t < ms; t += 2000) { c
 const mine = async () => (await tasks()).filter((t) => !before.has(t.id));
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(5000);
 

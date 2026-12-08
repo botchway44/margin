@@ -5,7 +5,7 @@
 // Checks: /scheduled lists a seeded job as a card, the card opens the job, its history shows the runs, clicking a run opens the run as a chat
 // (needs the store's POST /api/schedule/run-chat) with the instructions, "Ran on schedule" and the answer, with the Runs rail; no horizontal
 // overflow at 1440 and 390.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

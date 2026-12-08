@@ -5,7 +5,7 @@
 // with >= 12px inset, is not clipped by the window, is >= 44px, is labelled "Close", and the title does not run under it; Escape closes.
 // Home rows with a status chip: the chip's right edge is within 16px of the row's right edge and its centre is in the row's middle third (1440);
 // rows stay >= 44px; no horizontal overflow.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

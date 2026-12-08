@@ -1,7 +1,8 @@
 // REAL check of signed-in jobs: the real Electron app (temp profile) and a real throwaway chat store on :8131, a fake model.
 // The person "signs in" by visiting a page in the visible agent browser that sets a cookie. A signedIn job then reads
 // https://httpbin.org/cookies through the bridge and sees it; a job that is not signedIn does not. Needs the internet.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI } from './helpers/stack.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

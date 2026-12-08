@@ -4,7 +4,7 @@
 // The page comes from THIS worktree's built UI (ui/apps/chat/dist), served here with everything else passed to llama-server on :8123,
 // because the live llama-server serves the main checkout's older build. Needs: bash scripts/make-app.sh and (cd ui/apps/chat && npm run build).
 // It restores any Margin.sidePanel* (or other) pref the run changed.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';

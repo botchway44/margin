@@ -1,6 +1,6 @@
 // The app starts run.sh when the servers are down, waits for them, and stops them when it quits.
 // Uses a fake run.sh on spare ports, so the real model is not touched.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

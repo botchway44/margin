@@ -7,7 +7,7 @@
 // heard of); a connector that is not set up says so; ticking a "notes" account saves exactly that grant and voids the approval; the
 // approval dialog lists the grant generically and the store accepts the app's signature over a fingerprint that includes it; the job
 // page lists the access; no horizontal overflow, inside-the-screen fields and 44px tap rows at 1440 and 390.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
