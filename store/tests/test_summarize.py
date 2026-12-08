@@ -11,16 +11,18 @@ from chatstore.server import make_server
 from chatstore.summarize import SummaryTruncated, SummaryUnavailable, flatten, summarize
 
 
-def fake_model(reply: str, finish: str = "stop"):
-    """A stand-in for the small model's server. Records the request it received."""
+def fake_model(reply: str, finish: str = "stop", script: list[tuple[str, str]] | None = None):
+    """A stand-in for the small model's server. Records the request it received.
+    `script` is a list of (reply, finish_reason), one per request; the last one repeats."""
     seen: list[dict] = []
 
     class H(BaseHTTPRequestHandler):
         def do_POST(self):
             seen.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+            this_reply, this_finish = (script[min(len(seen), len(script)) - 1] if script else (reply, finish))
             body = json.dumps(
                 {"model": "/models/gemma.gguf", "usage": {"prompt_tokens": 42},
-                 "choices": [{"message": {"content": reply}, "finish_reason": finish}]}
+                 "choices": [{"message": {"content": this_reply}, "finish_reason": this_finish}]}
             ).encode()
             self.send_response(200); self.send_header("content-length", str(len(body))); self.end_headers(); self.wfile.write(body)
 
@@ -50,13 +52,66 @@ def test_the_instruction_goes_last_and_images_become_a_marker():
         model.shutdown()
 
 
-def test_a_summary_that_hit_the_token_limit_is_an_error_not_a_half_summary():
-    model, _, url = fake_model("It was going to say", finish="length")
+def test_a_summary_that_hit_the_token_limit_twice_is_an_error_not_a_half_summary():
+    model, seen, url = fake_model("It was going to say", finish="length")
     try:
         with pytest.raises(SummaryTruncated):
             summarize(url, [{"role": "user", "content": "hi"}], "Summarize.")
+        assert len(seen) == 2  # one retry, then give up
     finally:
         model.shutdown()
+
+
+def test_a_truncated_summary_is_retried_once_with_a_be_brief_instruction(caplog):
+    model, seen, url = fake_model("", script=[("It was going to say", "length"), ("A short, complete summary.", "stop")])
+    try:
+        with caplog.at_level("WARNING", logger="chatstore.summarize"):
+            result = summarize(url, [{"role": "user", "content": "hi"}], "Summarize.")
+        assert result.text == "A short, complete summary."
+        assert len(seen) == 2
+        first, second = seen[0]["messages"][-1]["content"], seen[1]["messages"][-1]["content"]
+        assert first == "Summarize."
+        assert second.startswith("Summarize.") and "brief" in second.lower() and "keep every name and number" in second.lower()
+        assert any("ran out of tokens" in r.message and "retry" in r.message for r in caplog.records)
+    finally:
+        model.shutdown()
+
+
+def test_giving_up_after_the_retry_says_so_plainly_in_the_log(caplog):
+    model, _, url = fake_model("cut", finish="length")
+    try:
+        with caplog.at_level("WARNING", logger="chatstore.summarize"), pytest.raises(SummaryTruncated):
+            summarize(url, [{"role": "user", "content": "hi"}], "Summarize.")
+        assert any("falling back" in r.message.lower() for r in caplog.records)
+    finally:
+        model.shutdown()
+
+
+def test_the_limit_comes_from_the_input_size_and_the_models_window():
+    from chatstore.summarize import SUMMARY_CONTEXT, output_limit
+    small, medium, huge = output_limit(500), output_limit(12_000), output_limit(SUMMARY_CONTEXT - 100)
+    assert small >= 4096                      # never below what a real summary needs
+    assert medium >= small                    # more to say when there is more input
+    assert huge < small                       # but never more than the window leaves room for
+    assert 12_000 + medium <= SUMMARY_CONTEXT and huge >= 256
+    assert output_limit(SUMMARY_CONTEXT * 2) == 256  # absurd input: the floor, the model will report the overflow
+
+
+def test_the_request_asks_for_the_derived_limit_and_an_explicit_limit_wins():
+    model, seen, url = fake_model("ok")
+    try:
+        summarize(url, [{"role": "user", "content": "x" * 30_000}], "Summarize.")
+        derived = seen[0]["max_tokens"]
+        assert derived == output_limit_for(30_000 + len("Summarize."))
+        summarize(url, [{"role": "user", "content": "hi"}], "Summarize.", max_tokens=300)
+        assert seen[1]["max_tokens"] == 300
+    finally:
+        model.shutdown()
+
+
+def output_limit_for(chars: int) -> int:
+    from chatstore.summarize import estimate_tokens, output_limit
+    return output_limit(estimate_tokens(chars))
 
 
 def test_an_empty_summary_is_an_error():

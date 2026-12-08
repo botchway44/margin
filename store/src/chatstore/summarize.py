@@ -11,10 +11,40 @@ the small model's own server (llama-server, OpenAI-compatible) and returns the t
 from __future__ import annotations
 
 import json
+import logging
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+
+
+log = logging.getLogger("chatstore.summarize")
+
+# The small model's window (the `-c` the store starts it with; see ondemand.py) and what is kept free.
+SUMMARY_CONTEXT = 32768
+MIN_OUTPUT_TOKENS = 4096   # 1,500 ran out on real chats; a real summary needs room
+MAX_OUTPUT_TOKENS = 8192
+FLOOR_OUTPUT_TOKENS = 256  # when the input leaves almost no room, ask for this and let the server report the overflow
+SAFETY_TOKENS = 512        # token counts are estimated; keep a margin
+CHARS_PER_TOKEN = 3.0      # pessimistic on purpose (English is nearer 4, numbers and names nearer 2)
+
+BRIEF_SUFFIX = (
+    "\n\nIMPORTANT: your last answer was cut off because it was too long. Be brief this time: at most 250 words, "
+    "plain sentences, no headings or lists. Keep every name and number, and every decision, exactly as written; "
+    "leave out detail that is not one of those. Finish the summary."
+)
+
+
+def estimate_tokens(chars: int) -> int:
+    return int(chars / CHARS_PER_TOKEN) + 1
+
+
+def output_limit(input_tokens: int) -> int:
+    """How many tokens the summary may use: more when there is more to say (a quarter of the input),
+    never below a real summary's needs, never above what the window leaves after the input."""
+    wanted = max(MIN_OUTPUT_TOKENS, min(MAX_OUTPUT_TOKENS, input_tokens // 4))
+    room = SUMMARY_CONTEXT - input_tokens - SAFETY_TOKENS
+    return max(FLOOR_OUTPUT_TOKENS, min(wanted, room))
 
 
 class SummaryUnavailable(Exception):
@@ -50,8 +80,22 @@ def flatten(content: object) -> str:
 
 
 def summarize(
-    summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int = 4096, timeout: float = 600
+    summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int | None = None, timeout: float = 600
 ) -> Summary:
+    """Write the summary. The limit is derived from the input size unless given. A reply cut by the limit
+    (or empty) is retried once with a stricter "be brief" instruction; a second cut raises SummaryTruncated."""
+    try:
+        return _ask(summary_url, messages, prompt, max_tokens, timeout)
+    except SummaryTruncated as first:
+        log.warning("summary model ran out of tokens (%s); making one retry with a stricter be-brief instruction", first)
+        try:
+            return _ask(summary_url, messages, prompt + BRIEF_SUFFIX, max_tokens, timeout)
+        except SummaryTruncated:
+            log.warning("summary model ran out of tokens again after the retry; falling back (the chat model, or an error if none is allowed)")
+            raise
+
+
+def _ask(summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int | None, timeout: float) -> Summary:
     if not summary_url:
         raise SummaryUnavailable("no summary server is configured (start the store with --summary-url)")
     wire = [
@@ -60,6 +104,8 @@ def summarize(
         if m.get("role") in ("system", "user", "assistant") and flatten(m.get("content")).strip()
     ]
     wire.append({"role": "user", "content": prompt})
+    if max_tokens is None:
+        max_tokens = output_limit(estimate_tokens(sum(len(m["content"]) for m in wire)))
     request = urllib.request.Request(
         summary_url.rstrip("/") + "/v1/chat/completions",
         json.dumps({"messages": wire, "max_tokens": max_tokens, "stream": False}).encode(),

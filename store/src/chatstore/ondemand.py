@@ -21,7 +21,7 @@ import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
 
-from .summarize import SummaryUnavailable
+from .summarize import SUMMARY_CONTEXT, SummaryUnavailable
 
 
 def free_port() -> int:
@@ -84,7 +84,7 @@ class OnDemandServer:
         pid_path: Path | None = None,
         # The small model's window. providers.py limits one summary request to 24,000 tokens, about 75% of it:
         # change both together.
-        extra_args: tuple[str, ...] = ("-c", "32768", "-np", "1", "-ngl", "99", "-fa", "on", "--jinja"),
+        extra_args: tuple[str, ...] = ("-c", str(SUMMARY_CONTEXT), "-np", "1", "-ngl", "99", "-fa", "on", "--jinja"),
     ) -> None:
         self.binary, self.model = binary, model
         self.idle_seconds, self.start_timeout = idle_seconds, start_timeout
