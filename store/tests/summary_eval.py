@@ -118,16 +118,17 @@ def main() -> None:
                 messages, facts = make_chat(seed, args.turns)
                 started = time.monotonic()
                 with server.use() as url:
+                    real = 0
                     try:
                         result = module.summarize(url, messages, prompt)
-                        text, status = result.text, "complete"
+                        text, status, real = result.text, "complete", result.prompt_tokens
                     except module.SummaryTruncated as error:
                         text, status = "", f"FALLBACK ({error})"
                 found = [f for _, f in facts if survives(f, text)]
                 done += status == "complete"
                 kept += len(found)
                 total += len(facts)
-                print(f"chat {seed}: {status}; prompt~{sum(len(m['content']) for m in messages) // 4} tok; "
+                print(f"chat {seed}: {status}; prompt {real} tok; "
                       f"{len(text.split())} words; facts {len(found)}/{len(facts)}; {time.monotonic() - started:.0f}s", flush=True)
         finally:
             server.close()
