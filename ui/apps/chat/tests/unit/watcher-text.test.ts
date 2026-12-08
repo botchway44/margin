@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseWatcher, type WatcherInfo } from '../../src/lib/services/watcher.service';
-import { ago, eventWords, watcherLine, watcherPill } from '../../src/lib/utils/watcher-text';
+import { ago, eventWords, watcherLine, watcherNote, watcherPill } from '../../src/lib/utils/watcher-text';
 
 const NOW = 1_000_000;
 const info = (over: Partial<WatcherInfo> = {}): WatcherInfo => ({ events: [], installed: true, label: 'x', lastStart: null, logs: '', plist: '', restartCount: 0, running: true, supported: true, ...over });
@@ -45,5 +45,14 @@ describe('the background watcher card words', () => {
 		expect(parsed?.restartCount).toBe(2);
 		expect(parseWatcher({ error: 'nope' })).toBeNull();
 		expect(parseWatcher(null)).toBeNull();
+	});
+});
+
+describe('watcherNote', () => {
+	it('says the store stopped only when the watcher had started it, and tells the person how to bring it back', () => {
+		expect(watcherNote(false, true)).toMatch(/stopped with it.*press Start on Chat store/);
+		expect(watcherNote(false, false)).toBe('Off. The login item is removed.');
+		expect(watcherNote(false, false)).not.toMatch(/stopped/);
+		expect(watcherNote(true, false)).toMatch(/^On\./);
 	});
 });

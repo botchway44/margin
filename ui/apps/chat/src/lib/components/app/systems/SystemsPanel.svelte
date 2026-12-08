@@ -93,7 +93,7 @@
 			{/snippet}
 
 			<div class="flex min-w-0 flex-col">
-				<HomeRow icon={CpuIcon} status={!systems ? { text: 'Checking...' } : systems.model.running ? { text: modelActivity.busy ? 'Answering' : 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle={serverConfig ? `Qwen · ${Number(serverConfig.config.CONTEXT) / 1024}K context · KV ${serverConfig.config.CACHE_TYPE} · :8123` : 'Qwen on llama-server :8123. It also serves this page.'} testid="model-row" title="Chat model">
+				<HomeRow icon={CpuIcon} status={!systems ? { starting: true, text: 'Checking...' } : systems.model.running ? { text: modelActivity.busy ? 'Answering' : 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle={serverConfig ? `Qwen · ${Number(serverConfig.config.CONTEXT) / 1024}K context · KV ${serverConfig.config.CACHE_TYPE} · :8123` : 'Qwen on llama-server :8123. It also serves this page.'} testid="model-row" title="Chat model">
 					{#snippet actions()}
 						{@render partButtons('model', systems?.model.actions ?? [])}
 
@@ -102,21 +102,21 @@
 
 				</HomeRow>
 
-				<HomeRow icon={DatabaseIcon} status={!systems ? { text: 'Checking...' } : systems.store.running ? { text: 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle="Chats, settings, tasks and jobs (:8124)" title="Chat store">
+				<HomeRow icon={DatabaseIcon} status={!systems ? { starting: true, text: 'Checking...' } : systems.store.running ? { text: 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle="Chats, settings, tasks and jobs (:8124)" title="Chat store">
 					{#snippet actions()}{@render partButtons('store', systems?.store.actions ?? [])}{/snippet}
 				</HomeRow>
 
 				<SystemsWatcherRow />
 
-				<HomeRow icon={CubeIcon} status={!systems ? { text: 'Checking...' } : systems.sandbox.running ? { text: 'Running', tone: 'good' } : { text: systems.sandbox.detail ?? 'Stopped' }} subtitle="Where I run commands and the hidden browser" title="Sandbox machine">
+				<HomeRow icon={CubeIcon} status={!systems ? { starting: true, text: 'Checking...' } : systems.sandbox.running ? { text: 'Running', tone: 'good' } : { text: systems.sandbox.detail ?? 'Stopped' }} subtitle="Where I run commands and the hidden browser" title="Sandbox machine">
 					{#snippet actions()}{@render partButtons('sandbox', systems?.sandbox.actions ?? [])}{/snippet}
 				</HomeRow>
 
-				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} status={!systems ? { text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped' }} subtitle="See what the app and your jobs did" testid="traces-row" title="Traces (Phoenix)">
+				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} status={!systems ? { starting: true, text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped' }} subtitle="See what the app and your jobs did" testid="traces-row" title="Traces (Phoenix)">
 					{#snippet actions()}{@render partButtons('traces', systems?.traces.actions ?? [])}{/snippet}
 				</HomeRow>
 
-				<HomeRow icon={GlobeIcon} status={!systems ? { text: 'Checking...' } : systems.search.running ? { text: 'Running', tone: 'good' } : { text: systems.search.detail ?? 'Stopped' }} subtitle="Lets the model search the web without a key or an account" testid="search-row" title="Web search (SearXNG)">
+				<HomeRow icon={GlobeIcon} status={!systems ? { starting: true, text: 'Checking...' } : systems.search.running ? { text: 'Running', tone: 'good' } : { text: systems.search.detail ?? 'Stopped' }} subtitle="Lets the model search the web without a key or an account" testid="search-row" title="Web search (SearXNG)">
 					{#snippet actions()}{@render partButtons('search', systems?.search.actions ?? [])}{/snippet}
 				</HomeRow>
 

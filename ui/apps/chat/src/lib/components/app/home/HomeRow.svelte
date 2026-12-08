@@ -12,7 +12,7 @@
 		icon: Component<{ size?: number | string }>;
 		title: string;
 		subtitle?: string;
-		status?: { text: string; tone?: 'attention' | 'quiet' | 'good' | 'bad' };
+		status?: { text: string; tone?: 'attention' | 'quiet' | 'good' | 'bad'; starting?: boolean };
 		/** a small dot before the title, e.g. an unread update */
 		dot?: boolean;
 		/** the row is a button that navigates */

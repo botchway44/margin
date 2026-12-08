@@ -28,6 +28,20 @@ describe('the shared status-and-actions card layout', () => {
 		expect(places).toEqual(['settings/SettingsChat/SettingsChatBrowserLogins.svelte', 'settings/SettingsChat/SettingsChatConnectorsTab.svelte', 'systems/SystemsPanel.svelte', 'systems/SystemsWatcherRow.svelte']);
 	});
 
+	it('has ONE status dot (StatusDot), drawn by the shared pill and Home\'s compact Systems row and nowhere else', () => {
+		expect(using('<StatusDot')).toEqual(['home/HomeSystemsRow.svelte', 'misc/StatusActions.svelte']);
+		expect(using('data-testid="status-dot"')).toEqual(['misc/StatusDot.svelte']);
+	});
+
+	it('draws a down system with the destructive token, a stopped one as a hollow ring and a starting one pulsing only when motion is allowed', () => {
+		const dot = files.find((f) => f.path === 'misc/StatusDot.svelte')?.text ?? '';
+
+		expect(dot).toMatch(/down: 'bg-destructive'/);
+		expect(dot).toMatch(/stopped: 'border border-muted-foreground bg-transparent'/);
+		expect(dot).toMatch(/motion-safe:animate-pulse/);
+		expect(dot).toMatch(/aria-hidden="true"/);
+	});
+
 	it('is not copied: no other file builds that column', () => {
 		expect(using('data-testid="status-actions"')).toEqual(['misc/StatusActions.svelte']);
 		expect(using('system-side')).toEqual([]);

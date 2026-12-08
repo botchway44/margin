@@ -26,13 +26,13 @@ export function eventWords(event: WatcherEvent): string {
 	return WORDS[event.reason];
 }
 
-export type Pill = { text: string; tone: 'attention' | 'quiet' | 'good' | 'bad' };
+export type Pill = { text: string; tone: 'attention' | 'quiet' | 'good' | 'bad'; starting?: boolean };
 
 const RECENT_SECONDS = 600;
 
 /** The one pill on the card: Off, On, or "Restarted 2 min ago" for ten minutes after the watcher brought the store back. */
 export function watcherPill(info: WatcherInfo | null, now: number): Pill {
-	if (!info) return { text: 'Checking...', tone: 'quiet' };
+	if (!info) return { starting: true, text: 'Checking...', tone: 'quiet' };
 
 	if (!info.supported) return { text: 'Not available', tone: 'quiet' };
 
@@ -42,7 +42,7 @@ export function watcherPill(info: WatcherInfo | null, now: number): Pill {
 
 	if (last && last.reason === 'restarted-after-crash' && now - last.t <= RECENT_SECONDS) return { text: `Restarted ${ago(last.t, now)}`, tone: 'attention' };
 
-	return info.running ? { text: 'On', tone: 'good' } : { text: 'On, starting', tone: 'quiet' };
+	return info.running ? { text: 'On', tone: 'good' } : { starting: true, text: 'On, starting', tone: 'quiet' };
 }
 
 export function watcherLine(info: WatcherInfo | null): string {
@@ -55,4 +55,11 @@ export function watcherLine(info: WatcherInfo | null): string {
 	const n = info.restartCount;
 
 	return `Starts the store at login and again if it stops · ${n === 0 ? 'no restarts' : n === 1 ? '1 restart' : `${n} restarts`} in the last day`;
+}
+
+/** What the card says under itself after Turn on / Turn off. `storeStops`: the watcher itself had started this store, so it stopped with the login item. */
+export function watcherNote(on: boolean, storeStops: boolean): string {
+	if (on) return 'On. Margin now starts the store at login and again if it stops.';
+
+	return storeStops ? 'Off. The store was started by the watcher, so it stopped with it: press Start on Chat store above.' : 'Off. The login item is removed.';
 }

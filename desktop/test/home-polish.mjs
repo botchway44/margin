@@ -28,7 +28,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
 
 const ui = http.createServer((req, res) => {
 	const pathname = new URL(req.url, 'http://x').pathname;
-	if (pathname === '/health') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":"ok"}');
+	if (pathname === '/health') return res.writeHead(fs.existsSync(path.join(tmp, 'model-down')) ? 503 : 200, { 'content-type': 'application/json' }).end('{"status":"ok"}'); // the model's health: a flag file takes it down
 	if (pathname === '/slots') return res.writeHead(200, { 'content-type': 'application/json' }).end('[]');
 	const file = path.join(dist, pathname === '/' ? 'index.html' : pathname);
 	if (req.method === 'GET' && file.startsWith(dist) && fs.existsSync(file) && fs.statSync(file).isFile()) {
@@ -183,6 +183,32 @@ try {
 		const stopped = /stopped|off/i.test(rowText);
 		console.log('     systems row says:', rowText.replace(/\s+/g, ' '));
 		check('19: Home has ONE compact Systems row with live health dots for the model and the store, a plain sentence exactly when something is stopped, and none of the old tiles', (await page.getByTestId('home-systems-row').count()) === 1 && /Model (running|stopped)/.test(rowText) && /Store (running|stopped)/.test(rowText) && (await page.getByTestId('home-systems-attention').count()) === (stopped ? 1 : 0) && (await page.getByTestId('model-row').count()) === 0);
+		// status dots: colour AND shape; the model is stopped in this throwaway setup, the store runs
+		fs.writeFileSync(path.join(tmp, 'model-down'), ''); // the page server's /health (the model's health here) now answers 503
+		await goHome();
+		await page.getByTestId('home-systems-attention').waitFor({ timeout: 20000 });
+		for (const width of [1440, 390]) {
+			await size(width, 900);
+			for (const mode of ['light', 'dark']) {
+				await theme(mode);
+				const dots = await page.getByTestId('home-systems-row').evaluate((row) => {
+					const probe = (cls) => { const e = document.createElement('span'); e.className = cls; document.body.appendChild(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c; };
+					const parts = [...row.querySelectorAll('[data-testid=status-dot]')].map((d) => ({ state: d.dataset.state, bg: getComputedStyle(d).backgroundColor, hidden: d.getAttribute('aria-hidden'), words: d.parentElement.innerText.trim(), w: d.getBoundingClientRect().width }));
+					const sentence = document.querySelector('[data-testid=home-systems-attention]');
+					const sd = sentence?.querySelector('[data-testid=status-dot]');
+					return { parts, destructive: probe('bg-destructive'), foreground: probe('bg-foreground'), sentence: sentence ? { text: sentence.innerText.trim(), state: sd?.dataset.state, bg: sd ? getComputedStyle(sd).backgroundColor : '' } : null };
+				});
+				const down = dots.parts.filter((x) => x.state === 'down');
+				const up = dots.parts.filter((x) => x.state === 'running');
+				check(`19j@${width}/${mode}: every stopped system on the Home row has a RED dot (destructive token), every running one a foreground dot, each named in words and 8px`, down.length >= 1 && down.every((x) => x.bg === dots.destructive && /stopped|off/i.test(x.words) && x.hidden === 'true' && x.w === 8) && up.length >= 1 && up.every((x) => x.bg === dots.foreground && /running/i.test(x.words)) && dots.destructive !== dots.foreground);
+				check(`19k@${width}/${mode}: the one plain sentence has its own red dot before it`, Boolean(dots.sentence) && dots.sentence.state === 'down' && dots.sentence.bg === dots.destructive && dots.sentence.text.length > 10);
+				check(`19l@${width}/${mode}: no horizontal overflow with the dots`, await noOverflow());
+			}
+		}
+		fs.rmSync(path.join(tmp, 'model-down'));
+		await theme('dark');
+		await size(1440, 900);
+		await goHome();
 		await page.getByTestId('home-systems-row').click();
 		await page.waitForURL(/#\/systems/, { timeout: 15000 });
 		await page.getByTestId('systems-page').waitFor({ timeout: 15000 });

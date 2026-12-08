@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Home's one compact Systems line: live health dots, a plain sentence when something needs attention, and a link to the Systems page. */
+	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
 	import type { SystemsState } from '#lib/services/systems.service.ts';
 	import { systemsHealth } from '#lib/utils/home-brief.ts';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
@@ -19,10 +20,10 @@
 
 	<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted-foreground">
 		{#if !systems}
-			<span>Checking...</span>
+			<span class="flex items-center gap-1.5"><StatusDot state="starting" />Checking...</span>
 		{:else}
 			{#each health.parts as part (part.label)}
-				<span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full {part.ok ? 'bg-foreground' : 'bg-destructive'}" data-ok={part.ok}></span>{part.label}</span>
+				<span class="flex items-center gap-1.5"><StatusDot state={part.ok ? 'running' : 'down'} />{part.label}</span>
 			{/each}
 		{/if}
 	</span>
@@ -31,5 +32,5 @@
 </button>
 
 {#if health.attention.length}
-	<p class="mt-2 px-4 text-caption text-muted-foreground" data-testid="home-systems-attention">{health.attention[0]}</p>
+	<p class="mt-2 flex items-center gap-1.5 px-4 text-caption text-muted-foreground" data-testid="home-systems-attention"><StatusDot state="down" />{health.attention[0]}</p>
 {/if}
