@@ -13,6 +13,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 
 - [BROWSER-AND-COMPUTER](BROWSER-AND-COMPUTER.md): the hidden browser, the visible browser, and computer control.
 - [SCHEDULED-JOBS](SCHEDULED-JOBS.md): tasks that run on a timer, and how you approve them.
+- [WATCHER](WATCHER.md): the background login item that keeps the store running, and how to remove it by hand.
 - [HOME-AND-TASKS](HOME-AND-TASKS.md): the Home page, the task list, files made for you, and the control panel.
 - [NOTEBOOK](NOTEBOOK.md): how each chat is saved as a notebook the model can search.
 - [google-connector](google-connector.md): connect Google, read-only.

@@ -80,6 +80,8 @@ from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
 from .transfer import TransferError, find_folders, transfer
 from .buildid import source_build_id
+from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
+from .launchagent import Launchd, WatcherError
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
 
@@ -111,6 +113,8 @@ def make_server(
     build: str | None = None,
     data_root: Path | None = None,
     home: Path | None = None,
+    watcher: Launchd | None = None,
+    instance: Instance | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -203,7 +207,7 @@ def make_server(
                         "notesDir": str(folder_dir(notes_dir, Path(folder))) if folder and notes_dir else None,
                         "recent": workspace.recent() if workspace else [],
                         "saved": workspace.saved() if workspace else None,  # the folder that was opened, even if it is gone now
-                        "status": folder_status(workspace.saved()) if workspace and workspace.saved() else "none",
+                        "status": folder_status(saved) if (saved := workspace.saved() if workspace else None) else "none",
                     },
                 )
             if parts == ["api", "episodes"]:
@@ -284,6 +288,8 @@ def make_server(
                 if allowed_origins is None or not origin or origin not in allowed_origins or self.headers.get("Sec-Fetch-Site") not in ("same-origin", "same-site"):
                     return self._send(403, {"error": "the page token is only given to the app's own page"})
                 return self._send(200, {"token": ui_token})
+            if parts == ["api", "watcher"]:
+                return self._watcher_info()
             if parts == ["api", "search", "config"]:
                 return self._send(200, self._search_config())
             if parts == ["api", "google", "accounts"]:
@@ -355,6 +361,8 @@ def make_server(
                 return self._tools_suggest()
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts in (["api", "watcher", "install"], ["api", "watcher", "remove"]):
+                return self._watcher_post(parts[2])
             if parts == ["api", "search", "config"]:
                 return self._search_config_post()
             if parts == ["api", "web", "fetch"] or parts == ["api", "web", "search"]:
@@ -565,6 +573,35 @@ def make_server(
             brave = bool(self._brave_key())
             picked = "local" if local else "own" if own else "brave" if brave else "duckduckgo"
             return {"engine": picked, "local": {"running": local}, "own": own, "brave": {"configured": brave}}
+
+        def _watcher_info(self) -> None:
+            if watcher is None:
+                return self._send(404, {"error": "the background watcher is not offered by this store"})
+            status = watcher.status()
+            summary = instance.summary() if instance is not None else {"lastStart": None, "restartCount": 0, "events": []}
+            self._send(200, {"supported": status.supported, "installed": status.installed, "running": status.running, "label": status.label, "plist": status.plist,
+                             "logs": str(watcher.log_dir), **summary})
+
+        def _watcher_post(self, action: str) -> None:
+            """Turn the login item on or off. It changes what starts at login, so it needs the app page's own token."""
+            if watcher is None:
+                return self._send(404, {"error": "the background watcher is not offered by this store"})
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._json_body() is None:
+                return
+            try:
+                if action == "install":
+                    watcher.install()
+                    return self._send(200, {"installed": True})
+                finish = watcher.remove()
+            except WatcherError as error:
+                return self._send(409, {"error": str(error)})
+            if not watcher.is_own_job():
+                finish()
+                return self._send(200, {"installed": False})
+            self._send(200, {"installed": False, "storeStops": True})  # launchd started this store: stopping its job ends it, so answer first
+            finish()
 
         def _search_config_post(self) -> None:
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
@@ -1117,6 +1154,15 @@ def main() -> None:
     if not args.allow_origin:
         args.allow_origin = ["http://127.0.0.1:8123", "http://localhost:8123"]
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        lock = acquire_lock(Path(args.db).parent)  # one store per data folder, whoever started it (instance.py)
+    except AlreadyRunning as error:
+        print(f"chatstore: {error}", file=sys.stderr)
+        sys.exit(0)
+    build = args.build_id or source_build_id(Path(__file__).parent)
+    instance = Instance(Path(args.db).parent, build, boot_time=boot_time())
+    started = instance.record_start()
+    print(f"chatstore: start recorded ({started['reason']})", file=sys.stderr)
     on_demand = (
         OnDemandServer(
             args.llama_server,
@@ -1169,6 +1215,7 @@ def main() -> None:
         scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog), Updates(home / "updates.json", fallback=mac_notification),
                               tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         scheduler.start()
+    server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url)
     activity.start()
     server = make_server(
@@ -1193,12 +1240,18 @@ def main() -> None:
         default_keychain(),
         args.build_id,
         data_root=Path(args.db).parent,
+        watcher=server_watcher,
+        instance=instance,
     )
+    if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
+        scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",
+                              "The chat store stopped unexpectedly and the background watcher started it again. Any run that was in progress is marked interrupted on the Scheduled page.", "report")
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below
     try:
         server.serve_forever()
     finally:
+        instance.mark_clean_exit()  # the next start reads this as a clean restart, not a crash
         if scheduler:
             scheduler.close()
         if on_demand:
