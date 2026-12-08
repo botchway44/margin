@@ -1,15 +1,18 @@
 <script lang="ts">
 	/**
-	 * A quiet section below the briefing: one soft header line (title, count, and a link to its own page). Opening it
-	 * shows the section's rows below the header; the rows themselves never expand. The state is only for this visit.
+	 * A folded section below the briefing, drawn as ONE unit with its rows: a plain heading (the same type as "For you" and "Catch up", no fill, no box),
+	 * the count in muted text, a small chevron button right after the title that folds it, the "See all" link at the far right, a thin divider under
+	 * all of that, and the rows directly below on the same left edge. Closed, ONE muted line says what is inside. Folding hides a whole section; no row
+	 * ever expands (AGENTS.md "never expand inline in a list": the rows stay plain links to their own pages). The state is only for this visit.
 	 */
+	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
 		title: string;
-		/** a few words that say what is inside, shown while closed */
-		hint?: string;
+		/** one muted line that says what is inside, shown while closed */
+		summary?: string;
 		count?: number;
 		link?: { label: string; onclick: () => void };
 		open?: boolean;
@@ -17,23 +20,33 @@
 		children: Snippet;
 	}
 
-	let { children, count, hint = '', id, link, open = $bindable(false), title }: Props = $props();
+	let { children, count, id, link, open = $bindable(false), summary = '', title }: Props = $props();
+
+	const verb = $derived(`${open ? 'Hide' : 'Show'} ${title}`);
 </script>
 
 <section class="min-w-0" data-testid="home-section-{id}">
-	<div class="flex min-h-12 min-w-0 items-center gap-2 rounded-xl bg-muted/30 pr-3 transition-colors hover:bg-muted/50">
-		<button aria-expanded={open} class="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-4 text-left focus-visible:outline-none" data-testid="home-fold-{id}" onclick={() => (open = !open)} type="button">
-			<span class="text-body-sm font-medium">{title}</span>
+	<div class="flex min-w-0 items-center gap-1 border-b border-border" data-testid="home-fold-head-{id}">
+		<h2 class="text-body font-medium text-muted-foreground" data-testid="home-fold-title-{id}">{title}</h2>
 
-			{#if count}<span class="text-caption text-muted-foreground">{count}</span>{/if}
+		{#if count}<span class="text-body-sm text-muted-foreground" data-testid="home-fold-count-{id}">{count}</span>{/if}
 
-			{#if hint && !open}<span class="min-w-0 truncate text-caption text-muted-foreground max-md:hidden">{hint}</span>{/if}
+		<Tooltip.Root>
+			<Tooltip.Trigger aria-controls="home-fold-body-{id}" aria-expanded={open} aria-label={verb} class="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:outline-none lg:size-8" data-testid="home-fold-{id}" onclick={() => (open = !open)} type="button">
+				<CaretDownIcon class="transition-transform motion-reduce:transition-none {open ? 'rotate-180' : ''}" size={14} />
+			</Tooltip.Trigger>
 
-			<CaretDownIcon class="ml-auto shrink-0 text-muted-foreground transition-transform {open ? 'rotate-180' : ''}" size={14} />
-		</button>
+			<Tooltip.Content class="z-9999"><span>{verb}</span></Tooltip.Content>
+		</Tooltip.Root>
 
-		{#if link}<button class="min-h-11 shrink-0 rounded-md px-1 text-body-sm text-muted-foreground hover:text-foreground md:min-h-9" onclick={link.onclick} type="button">{link.label}</button>{/if}
+		{#if link}<button class="ml-auto min-h-11 shrink-0 rounded-md px-2 text-body-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:outline-none lg:min-h-8" data-testid="home-fold-link-{id}" onclick={link.onclick} type="button">{link.label}</button>{/if}
 	</div>
 
-	{#if open}<div class="mt-3 min-w-0 px-1">{@render children()}</div>{/if}
+	<div class="min-w-0" data-testid="home-fold-body-{id}" id="home-fold-body-{id}">
+		{#if open}
+			<div class="pt-1">{@render children()}</div>
+		{:else if summary}
+			<p class="py-3 text-body-sm text-muted-foreground" data-testid="home-fold-summary-{id}">{summary}</p>
+		{/if}
+	</div>
 </section>
