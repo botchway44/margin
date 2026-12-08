@@ -1,7 +1,9 @@
 import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
-import { estimateRequestTokens, fitToContext } from '#lib/utils/context-fit.ts';
-import { describe, expect, it } from 'vitest';
+import { estimateRequestTokens, fitToContext, resetTrimMemory, TRIM_TARGET } from '#lib/utils/context-fit.ts';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+beforeEach(() => resetTrimMemory());
 
 const K = 3500; // characters of 1000 tokens
 const m = (role: string, chars: number, extra: object = {}) =>
@@ -81,6 +83,54 @@ describe('fitToContext', () => {
 		const list = [m(MessageRole.USER, 100 * K)];
 
 		expect(fitToContext(list, 1000)).toEqual(list);
+	});
+});
+
+// a chat in a tool loop: system, user, then n x (assistant, tool of 1000 tokens), every tool result with its own id
+function longLoop(n: number): ApiChatMessageData[] {
+	const list = [m(MessageRole.SYSTEM, 350), m(MessageRole.USER, 350)];
+
+	for (let i = 0; i < n; i++) list.push(m(MessageRole.ASSISTANT, 35), m(MessageRole.TOOL, K + i, { tool_call_id: `t${i}` }));
+
+	return list;
+}
+const stubbedCount = (list: ApiChatMessageData[]) => list.filter((x) => x.role === MessageRole.TOOL && text(x).includes('removed to fit')).length;
+
+describe('fitToContext trims once and deep', () => {
+	it('when it must trim, goes down to 70% of the limit, not just under it', () => {
+		const out = fitToContext(longLoop(20), 15_000); // ~20,000 tokens in
+
+		expect(TRIM_TARGET).toBe(0.7);
+		expect(estimateRequestTokens(out)).toBeLessThanOrEqual(15_000 * 0.7);
+		expect(estimateRequestTokens(out)).toBeGreaterThan(15_000 * 0.7 - 1500); // and not far below it
+	});
+
+	it('the next requests keep the same stubbed prefix: nothing more is removed while they still fit', () => {
+		const first = fitToContext(longLoop(20), 15_000);
+		const stubsBefore = stubbedCount(first);
+
+		for (let n = 21; n <= 24; n++) {
+			const next = fitToContext(longLoop(n), 15_000);
+
+			expect(stubbedCount(next)).toBe(stubsBefore);
+			// the oldest messages are byte-identical to the first request's, so the model's cached prefix is reused
+			expect(JSON.stringify(next.slice(0, first.length - 4))).toBe(JSON.stringify(first.slice(0, first.length - 4)));
+		}
+	});
+
+	it('trims again, deep, only once the limit is passed again', () => {
+		const first = fitToContext(longLoop(20), 15_000);
+		const later = fitToContext(longLoop(32), 15_000); // far past the limit again
+
+		expect(estimateRequestTokens(later)).toBeLessThanOrEqual(15_000 * 0.7);
+		expect(stubbedCount(later)).toBeGreaterThan(stubbedCount(first));
+	});
+
+	it('a different chat that reuses a tool call id is not stubbed by another chat\'s memory', () => {
+		fitToContext(longLoop(20), 15_000);
+		const other = [m(MessageRole.USER, 35), m(MessageRole.ASSISTANT, 35), m(MessageRole.TOOL, 700, { tool_call_id: 't0' })];
+
+		expect(fitToContext(other, 15_000)).toBe(other);
 	});
 });
 

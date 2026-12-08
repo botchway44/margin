@@ -1,4 +1,4 @@
-"""C-113 measurements against a THROWAWAY llama-server on :8561 (never 8123/8124/~/.margin).
+"""C-113 measurements against a THROWAWAY llama-server on :8561 (or $BENCH_PORT) (never 8123/8124/~/.margin).
 
 Builds requests shaped like Margin's real ones (CHAT_PRINCIPLES, the UI's real tool definitions dumped from the
 source, agent_run.SYSTEM) and reports token counts, prefix overlap, and timings with/without cache_prompt.
@@ -6,7 +6,7 @@ source, agent_run.SYSTEM) and reports token counts, prefix overlap, and timings 
 import json, os, sys, time, urllib.request
 from datetime import datetime, timedelta
 
-BASE = "http://127.0.0.1:8561"
+BASE = f"http://127.0.0.1:{os.environ.get('BENCH_PORT', '8561')}"
 HERE = sys.argv[1]
 WT = sys.argv[2]
 sys.path.insert(0, f"{WT}/store/src")
