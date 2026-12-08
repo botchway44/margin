@@ -288,6 +288,16 @@ def test_only_the_last_runs_are_kept_and_a_broken_file_is_survived(tmp_path):
     assert sched.book.list() == []  # no crash: the scheduler keeps ticking
 
 
+def test_a_run_is_listed_under_the_id_it_is_opened_by_even_when_the_start_time_has_decimals(tmp_path):
+    from chatstore.schedule import run_key
+    sched, _, _, _ = make(tmp_path)
+    job = sched.create("j", "p", "every 1h")
+    started = 1796684406.800766  # a real start: the file name cuts the decimals (…800), rounding would say …801
+    sched.book.add_run(job["id"], {"job": job["id"], "started": started, "status": "ok", "steps": []})
+    listed = sched.book.runs(job["id"])[0]
+    assert listed["id"] == run_key(started) == "1796684406800"
+
+
 # ---- what the security review found ----------------------------------------------------------
 
 def test_a_queued_job_edited_after_approval_runs_nothing_that_was_not_approved(tmp_path):

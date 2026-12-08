@@ -10,6 +10,7 @@ describe('run ids and labels', () => {
 	it('uses the record id, else the file stem in milliseconds', () => {
 		expect(runKey(run(1700000000.25))).toBe('1700000000250');
 		expect(runKey({ id: 'r-1', started: 5 })).toBe('r-1');
+		expect(runKey(run(1796684406.800766))).toBe('1796684406800'); // cut, never rounded up to ...801
 	});
 
 	it('marks manual runs', () => {
