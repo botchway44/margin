@@ -73,7 +73,7 @@ try {
 		const probe = (cls) => { const e = document.createElement('span'); e.className = cls; document.body.appendChild(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c; };
 		const cs = getComputedStyle(d);
 		const pill = row.querySelector('[data-testid=row-status]');
-		return { state: d.dataset.state, bg: cs.backgroundColor, border: cs.borderTopWidth, w: d.getBoundingClientRect().width, hidden: d.getAttribute('aria-hidden'), words: pill.innerText.trim(), pillBg: getComputedStyle(pill).backgroundColor, pillText: getComputedStyle(pill).color, destructive: probe('bg-destructive'), foreground: probe('bg-foreground'), animation: cs.animationName };
+		return { state: d.dataset.state, bg: cs.backgroundColor, border: cs.borderTopWidth, w: d.getBoundingClientRect().width, hidden: d.getAttribute('aria-hidden'), words: pill.innerText.trim(), pillBg: getComputedStyle(pill).backgroundColor, pillText: getComputedStyle(pill).color, destructive: probe('bg-destructive'), green: probe('bg-emerald-500'), animation: cs.animationName };
 	});
 	const goSystems = async () => { await page.evaluate(() => { location.hash = '#/systems'; location.reload(); }); await page.getByTestId('watcher-row').waitFor({ timeout: 25000 }); };
 	// the first-load skeleton: hold the watcher's first answer back, and the card must be a skeleton (not "Loading..." text, not a half card)
@@ -105,7 +105,7 @@ try {
 		await goSystems();
 		const modelDown = await wait(async () => { const d = await dotOf('model-row'); return d.state === 'down' ? d : null; }, 15000);
 		fs.rmSync(path.join(tmp, 'model-down'));
-		check(`1c@${width}: the Chat model row is a foreground dot while it runs and a RED dot (destructive token, solid) with a destructive-tinted pill once it is down; the words say Running / Stopped`, modelUp.state === 'running' && modelUp.bg === modelUp.foreground && modelUp.words === 'Running' && Boolean(modelDown) && modelDown.bg === modelDown.destructive && modelDown.words === 'Stopped' && modelDown.pillText !== modelUp.pillText && modelDown.pillBg !== modelUp.pillBg);
+		check(`1c@${width}: the Chat model row is a GREEN dot while it runs and a RED dot (destructive token, solid) with a destructive-tinted pill once it is down; the words say Running / Stopped`, modelUp.state === 'running' && modelUp.bg === modelUp.green && modelUp.words === 'Running' && Boolean(modelDown) && modelDown.bg === modelDown.destructive && modelDown.words === 'Stopped' && modelDown.pillText !== modelUp.pillText && modelDown.pillBg !== modelUp.pillBg);
 		await goSystems();
 		const box = await page.getByTestId('watcher-row').evaluate((row) => { const p = row.querySelector('[data-testid=row-status]').getBoundingClientRect(); const b = row.querySelector('[data-testid=status-actions-buttons]').getBoundingClientRect(); return { pillBottom: p.bottom, btnTop: b.top, pillRight: p.right, btnRight: b.right, btnH: Math.min(...[...row.querySelectorAll('button')].map((x) => x.getBoundingClientRect().height)) }; });
 		check(`2@${width}: the pill is above the buttons and both end at the same right edge`, box.pillBottom <= box.btnTop + 1 && Math.abs(box.pillRight - box.btnRight) <= 2);
@@ -164,7 +164,7 @@ try {
 		check(`3h@${width}: while busy the button says "Turning on...", keeps its width, is not a dots-only square${width === 390 ? ' and is at least 44px tall' : ''}`, busy && /Turning on\.\.\./.test(busy.t) && Math.abs(busy.w - before.w) <= 1 && busy.w > 60 && (width > 768 || busy.h >= 44));
 		check(`4@${width}: confirming installs the plist with the test label and says On`, Boolean(await wait(async () => (await pill()) === 'On')) && fs.existsSync(plist) && fs.readFileSync(plist, 'utf8').includes(`<string>${LABEL}</string>`));
 		const on = await dotOf('watcher-row');
-		check(`4a@${width}: On is a solid calm dot in the foreground colour (not red, not a ring), the words say On`, on.state === 'running' && on.bg === on.foreground && on.bg !== on.destructive && parseFloat(on.border) === 0 && on.words === 'On');
+		check(`4a@${width}: On is a solid GREEN dot (not red, not a ring), the words say On`, on.state === 'running' && on.bg === on.green && on.bg !== on.destructive && parseFloat(on.border) === 0 && on.words === 'On');
 		const log = callLog();
 		check(`4b@${width}: it used bootstrap on the gui domain, never load or unload`, /bootstrap gui\/\d+ /.test(log) && !/^(load|unload) /m.test(log));
 
