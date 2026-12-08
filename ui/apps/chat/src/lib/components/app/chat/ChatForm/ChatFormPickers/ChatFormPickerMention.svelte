@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	import * as Popover from '@ggml-org/llama-ui/ui/popover';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import { File, Folder } from '@lucide/svelte';
@@ -124,7 +125,7 @@
 				if (!isCurrent() || signal.aborted) return;
 
 				searchResults = [];
-				searchError = err instanceof Error ? err.message : String(err);
+				searchError = describeError(err);
 			}
 		}
 	});

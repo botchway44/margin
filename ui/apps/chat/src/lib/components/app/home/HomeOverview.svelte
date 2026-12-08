@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * Home is a briefing, not a control board. Above the fold: a greeting with the live counts, "For you" (what needs an
 	 * answer or an approval, three cards then "Show N more") and "Catch up" (updates grouped into topics). Everything else
@@ -90,7 +91,7 @@
 		clearInterval(clock);
 	});
 
-	const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
+	const said = (error: unknown) => describeError(error);
 
 	/** Opens an update: marks what its job reported read, then goes to the chat of the run behind it. */
 	async function openUpdate(update: UpdateItem) {
@@ -171,7 +172,7 @@
 			await setTask(item.target.task.id, { status: 'done' });
 			await refresh();
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 		}
 	}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * "Connect a Google account": pick the permissions, press Connect, then wait here while the person signs in in
 	 * their browser. While waiting it shows the real sign-in address (from the desktop app), Open it again, Copy link
@@ -86,7 +87,7 @@
 		url = null;
 		copied = false;
 		phase = 'waiting';
-		const attempt = connectGoogle(ticked, reconnect?.email).catch((error) => (({ error: error instanceof Error ? error.message : String(error), ok: false, account: undefined })));
+		const attempt = connectGoogle(ticked, reconnect?.email).catch((error) => (({ error: describeError(error), ok: false, account: undefined })));
 
 		running = attempt;
 		const result = await attempt;

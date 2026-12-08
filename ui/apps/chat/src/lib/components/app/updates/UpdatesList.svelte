@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/** The Updates page: what scheduled tasks found or finished, newest first. A click opens the chat of the run that made it. */
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
@@ -40,7 +41,7 @@
 			await updatesStore.refresh();
 			updatesStore.refreshDock();
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 		} finally {
 			busy = false;
 		}
@@ -61,7 +62,7 @@
 		try {
 			note = (await openUpdateTarget(item)) ?? '';
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 		}
 	}
 </script>

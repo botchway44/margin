@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
 	import InstructionsText from './InstructionsText.svelte';
 	import { approve, deny, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
@@ -56,7 +57,7 @@
 			job = found; // after the runs, so the page never says "It has not run yet" while they load
 			loadError = '';
 		} catch (error) {
-			loadError = error instanceof Error ? error.message : String(error);
+			loadError = describeError(error);
 		}
 	}
 
@@ -115,7 +116,7 @@
 		try {
 			goto(RouterService.chat(await openRunChat(id, runKey(run))));
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 			noteIsError = true;
 		}
 	}
