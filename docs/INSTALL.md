@@ -54,13 +54,41 @@ Margin is not signed with an Apple Developer ID. So macOS blocks it the first ti
 
 You only do this once.
 
-## Optional: Docker features
+## Optional: the container engine (sandbox and hidden browser)
 
-These run in containers: the sandbox where the model can run code, the Phoenix trace viewer, and local web search (SearXNG).
+Some features run in a small isolated machine, called a container engine:
 
-To use them, install OrbStack (https://orbstack.dev) or Docker Desktop, and start it. Margin starts the containers itself from Home > Systems.
+- the **sandbox**, where the model can run commands and code;
+- the **hidden browser** the model uses to read public web pages (the Web connector for scheduled tasks);
+- the Phoenix trace viewer and local web search (SearXNG). These two still need an engine you install yourself (OrbStack or Docker Desktop).
 
-Without Docker, everything else still works. Web search then needs a search key instead (see the release notes).
+Chat, the notebook, scheduled tasks that need no sandbox or web, and Google all work without it.
+
+Margin finds an engine for you. It looks in the usual places, not only your PATH, so it works when you open Margin from the Finder. If you already run an engine, Margin uses that one.
+
+**Before Margin uses any engine, it tests it.** The test checks that code in the sandbox cannot reach your Mac, your network or Margin's own chat store, and that the folders Margin shares really are shared. An engine that fails is not used, and Margin tells you why. The result is remembered; **Check again** repeats it.
+
+What was checked:
+
+- OrbStack: tested with the real test (it passes).
+- Margin's own engine (below): tested with the real test and by running the sandbox and the hidden browser on it (it passes).
+- Docker Desktop, Colima, Rancher Desktop, Podman: **not tested by us.** Margin tries them and uses one only if it passes the same test.
+- Intel Macs: Margin's own engine is not offered. Install OrbStack or Docker Desktop.
+
+### If you have no engine: Margin can install a small one
+
+Open **Home**, then **Container engine** (a "Set up" button also appears where the sandbox or Web is switched on and no engine is ready). Margin asks one question at a time:
+
+1. Why it is needed.
+2. What it will download: about 1 GB, about 4 GB of disk, roughly 5 minutes. Nothing is downloaded until you press **Install**.
+3. Progress. You can leave the page. If the line drops, press **Try again**: finished downloads are kept and checked.
+4. Ready. From here you can **Check again**, **Stop** or **Remove**.
+
+What it installs: Lima (a small Linux machine program), Docker's command-line program, and a small Linux image. Each download is checked against a fixed SHA-256 before use. The Docker engine itself is installed inside that machine from Ubuntu's own package archive the first time it starts. Everything lives in one folder in Margin's data folder. It needs no password. **Remove** deletes it all. Your chats and the sandbox's work folder stay.
+
+It uses a lot of memory while it runs (about 2 to 5 GB), so Margin stops it after 30 idle minutes and starts it again when needed (about 10 seconds). A short link in `/tmp` makes the connection path short enough for macOS; it is removed with the engine.
+
+Measured details: [RUNTIME-SPIKE.md](RUNTIME-SPIKE.md).
 
 ## Optional: connect Google
 
@@ -90,5 +118,6 @@ You need Node 24 as well:
 
 ## Trouble
 
+- The sandbox says it needs a container engine: Home, then Container engine.
 - The setup screen keeps saying something is missing, even after you installed it: press Try again. Margin looks in your PATH, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`.
 - Logs: Services > Open the logs folder, or `~/.llama-ui-lab/logs`.

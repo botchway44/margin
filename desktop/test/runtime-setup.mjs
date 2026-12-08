@@ -3,7 +3,7 @@
 // a temp profile and temp data folders. The live store (:8124), llama-server (:8123) and the real profile are never touched. NO real
 // download and NO real VM: the "release" is three tiny fake files, `limactl` and `docker` are pretend scripts (store/tests/runtime_fakes.py),
 // and no other engine is looked for (--runtime-search-home points at an empty folder).
-// At 1440 and 390, for the whole guided flow:
+// At 1440, 768 and 390, for the whole guided flow:
 //   Home > Container engine row > "why" > "size" (what it downloads) > Install > the first try fails (the pretend engine will not start):
 //   a plain reason + Try again > the second try resumes (finished files are kept) and shows progress > ready (engine tested) > Remove asks first >
 //   back to "why". Each screen: no horizontal overflow, one decision, the right Back, tap targets >= 44px on the phone width.
@@ -78,14 +78,18 @@ try {
 	const screenIs = (name, ms = 30000) => wait(async () => (await page.getByTestId('runtime-page').getAttribute('data-screen').catch(() => null)) === name, ms);
 	const hash = () => page.evaluate(() => location.hash.split('?')[0]);
 	const smallTargets = (width) => page.evaluate(({ width }) => width > 500 ? [] : [...document.querySelectorAll('[data-testid="runtime-page"] button')].filter((b) => b.getBoundingClientRect().height < 44 && b.getBoundingClientRect().height > 0).map((b) => b.textContent.trim()), { width });
-	const shot = async (name, w) => page.screenshot({ path: path.join(tmp, `${name}-${w}.png`) }).catch(() => {});
+	const shotDir = process.env.SHOT_DIR || tmp;
+	fs.mkdirSync(shotDir, { recursive: true });
+	// the window is hidden, so the page is captured from inside Electron (a hidden window cannot be screenshotted from outside)
+	const shot = async (name, w) => { const b64 = await mainWin('return w.webContents.capturePage().then((i) => i.toPNG().toString("base64"));'); fs.writeFileSync(path.join(shotDir, `${name}-${w}.png`), Buffer.from(b64, 'base64')); };
 	const failFlag = path.join(runtimeDir, 'managed', 'fail');
 
-	for (const w of [1440, 390]) {
-		await size(w, w === 1440 ? 900 : 844);
+	for (const w of [1440, 768, 390]) {
+		await size(w, w === 390 ? 844 : 900);
 		// Home > the Container engine row opens the setup (a visible way in)
 		await page.evaluate(() => { location.hash = '#/home'; });
 		await page.getByTestId('runtime-row').waitFor({ timeout: 20000 });
+		await shot('home', w);
 		check(`@${w}: Home shows the Container engine row with a "Set up" chip`, (await page.getByTestId('runtime-row').innerText()).includes('Set up'));
 		await page.getByTestId('runtime-row').click();
 		check(`@${w}: the row opens the setup page (${await hash()})`, (await hash()) === '#/runtime');

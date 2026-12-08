@@ -84,7 +84,7 @@
 
 <div class="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8" data-screen={screen} data-testid="runtime-page">
 	<div>
-		<Button class="-ml-2" data-testid="runtime-back" onclick={back} size="sm" variant="ghost"><ArrowLeftIcon size={16} /> Back</Button>
+		<Button class="-ml-2 max-md:min-h-11" data-testid="runtime-back" onclick={back} size="sm" variant="ghost"><ArrowLeftIcon size={16} /> Back</Button>
 	</div>
 
 	<h1 class="font-serif text-display font-normal tracking-tight">Container engine</h1>
@@ -105,7 +105,7 @@
 
 			<p class="text-body-sm text-muted-foreground">Check that the store is running, then try again.</p>
 
-			<div><Button onclick={load}>Try again</Button></div>
+			<div><Button class="max-md:min-h-11" onclick={load}>Try again</Button></div>
 		</div>
 	{:else if screen === 'checking' && status}
 		<div class="flex flex-col gap-3" data-testid="runtime-checking">
@@ -122,9 +122,9 @@
 			<p class="text-body-sm text-muted-foreground">It keeps the code the model runs apart from your files and apps. Chat, search and everything else work without it.</p>
 
 			<div class="flex flex-wrap gap-2">
-				{#if status.canInstall}<Button data-testid="runtime-continue" onclick={() => (step = 'size')}>Continue</Button>{/if}
+				{#if status.canInstall}<Button class="max-md:min-h-11" data-testid="runtime-continue" onclick={() => (step = 'size')}>Continue</Button>{/if}
 
-				<Button disabled={working} onclick={() => act('check')} variant="outline">Check again</Button>
+				<Button class="max-md:min-h-11" disabled={working} onclick={() => act('check')} variant="outline">Check again</Button>
 			</div>
 		</div>
 	{:else if screen === 'size' && status}
@@ -136,9 +136,9 @@
 			<p class="text-body-sm text-muted-foreground">Everything goes in one folder inside Margin's data. It needs no password, and Remove deletes it all.</p>
 
 			<div class="flex flex-wrap gap-2">
-				<Button data-testid="runtime-install" disabled={working} onclick={() => act('install')}>Install</Button>
+				<Button class="max-md:min-h-11" data-testid="runtime-install" disabled={working} onclick={() => act('install')}>Install</Button>
 
-				<Button onclick={() => (step = 'why')} variant="outline">Not now</Button>
+				<Button class="max-md:min-h-11" onclick={() => (step = 'why')} variant="outline">Not now</Button>
 			</div>
 		</div>
 	{:else if screen === 'installing' && status}
@@ -159,7 +159,7 @@
 
 			<p class="text-body-sm text-muted-foreground">What was already downloaded is kept, so trying again carries on where it stopped.</p>
 
-			<div><Button disabled={working} onclick={() => act('install')}>Try again</Button></div>
+			<div><Button class="max-md:min-h-11" disabled={working} onclick={() => act('install')}>Try again</Button></div>
 		</div>
 	{:else if screen === 'unsafe' && status}
 		<div class="flex flex-col gap-4" data-testid="runtime-unsafe">
@@ -168,9 +168,9 @@
 			<p class="text-body-sm text-destructive">{status.message}</p>
 
 			<div class="flex flex-wrap gap-2">
-				<Button disabled={working} onclick={() => act('check')} variant="outline">Check again</Button>
+				<Button class="max-md:min-h-11" disabled={working} onclick={() => act('check')} variant="outline">Check again</Button>
 
-				{#if status.canInstall}<Button onclick={() => (step = 'size')}>Use Margin's own engine instead</Button>{/if}
+				{#if status.canInstall}<Button class="max-md:min-h-11" onclick={() => (step = 'size')}>Use Margin's own engine instead</Button>{/if}
 			</div>
 		</div>
 	{:else if screen === 'missing' && status}
@@ -179,7 +179,7 @@
 
 			<p class="text-body-sm text-muted-foreground">{status.message}</p>
 
-			<div><Button disabled={working} onclick={() => act('check')}>Check again</Button></div>
+			<div><Button class="max-md:min-h-11" disabled={working} onclick={() => act('check')}>Check again</Button></div>
 		</div>
 	{:else if screen === 'ready' && status}
 		<div class="flex flex-col gap-4" data-testid="runtime-ready">
@@ -188,11 +188,11 @@
 			<p class="text-body-sm text-muted-foreground">The sandbox and the hidden browser use it. It passed the test that keeps them away from your Mac.</p>
 
 			<div class="flex flex-wrap gap-2">
-				<Button disabled={working} onclick={() => act('check')} variant="outline">Check again</Button>
+				<Button class="max-md:min-h-11" disabled={working} onclick={() => act('check')} variant="outline">Check again</Button>
 
-				{#if actions.canStop}<Button disabled={working} onclick={() => act('stop')} variant="outline">Stop</Button>{/if}
+				{#if actions.canStop}<Button class="max-md:min-h-11" disabled={working} onclick={() => act('stop')} variant="outline">Stop</Button>{/if}
 
-				{#if actions.canRemove}<Button data-testid="runtime-remove" onclick={() => (step = 'remove')} variant="ghost">Remove</Button>{/if}
+				{#if actions.canRemove}<Button class="max-md:min-h-11" data-testid="runtime-remove" onclick={() => (step = 'remove')} variant="ghost">Remove</Button>{/if}
 			</div>
 		</div>
 	{:else if screen === 'remove' && status}
@@ -202,9 +202,9 @@
 			<p class="text-body-sm text-muted-foreground">This deletes the engine and everything it downloaded. Your chats and the sandbox's work folder stay. The sandbox and hidden browser stop working until you set an engine up again.</p>
 
 			<div class="flex flex-wrap gap-2">
-				<Button data-testid="runtime-remove-confirm" disabled={working} onclick={() => act('remove')} variant="destructive">Remove</Button>
+				<Button class="max-md:min-h-11" data-testid="runtime-remove-confirm" disabled={working} onclick={() => act('remove')} variant="destructive">Remove</Button>
 
-				<Button onclick={() => (step = 'why')} variant="outline">Keep it</Button>
+				<Button class="max-md:min-h-11" onclick={() => (step = 'why')} variant="outline">Keep it</Button>
 			</div>
 		</div>
 	{/if}
