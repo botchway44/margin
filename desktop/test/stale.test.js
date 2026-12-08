@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { sourceBuildId, decideBuild, verifiedStorePids, restartFailureText, STORE_SRC } = require('../stale');
+const { sourceBuildId, decideBuild, verifiedStorePids, restartFailureText, STORE_SRC, staleDialogOptions } = require('../stale');
 
 test('the build id matches the one the store computes for the same source', () => {
 	const buildid = path.join(STORE_SRC(path.resolve(__dirname, '..', '..')), 'buildid.py');
@@ -57,4 +57,16 @@ test('restartFailureText says why and how to do it by hand', () => {
 	assert.match(text, /port 8124 is held/);
 	assert.match(text, /\.\/run\.sh/);
 	assert.doesNotMatch(text, /bad request/i);
+});
+
+test('the stale-service dialog: plain words, two short sentences, Restart is the default, Escape is Not now', () => {
+	const o = staleDialogOptions();
+
+	assert.deepEqual(o.buttons, ['Restart', 'Not now']);
+	assert.equal(o.buttons[o.defaultId], 'Restart');
+	assert.equal(o.buttons[o.cancelId], 'Not now');
+	assert.match(o.message, /older than this app/);
+	assert.equal(o.detail.split(/(?<=\.|;)\s/).length <= 2 || o.detail.split('. ').length <= 2, true);
+	assert.match(o.detail, /chats are kept/);
+	assert.ok(o.detail.length < 180);
 });

@@ -5,6 +5,7 @@
  */
 import { canonicalAccess, sameAccess, type Grant } from './connectors.ts';
 import { scheduleText } from './schedule-label.ts';
+import { describeError } from '#lib/services/store-error.ts';
 
 export interface EditJob {
 	name: string;
@@ -255,7 +256,7 @@ export function validateSchedule(schedule: string, now = Date.now() / 1000): str
 
 		return null;
 	} catch (error) {
-		return error instanceof Error ? error.message : String(error);
+		return describeError(error);
 	}
 }
 

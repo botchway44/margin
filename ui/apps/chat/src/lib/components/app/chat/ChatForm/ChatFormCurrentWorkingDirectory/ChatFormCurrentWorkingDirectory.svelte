@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	import ChatFormCurrentWorkingDirectoryChip from './ChatFormCurrentWorkingDirectoryChip.svelte';
 	import ChatFormCurrentWorkingDirectoryResultsList from './ChatFormCurrentWorkingDirectoryResultsList.svelte';
 	import { SearchInput } from '@ggml-org/llama-ui/app/forms';
@@ -192,7 +193,7 @@
 
 				queryResults = [];
 				nav.reset(-1);
-				searchError = err instanceof Error ? err.message : String(err);
+				searchError = describeError(err);
 			}
 		}
 	});

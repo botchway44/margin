@@ -5,6 +5,7 @@
  * does the restart (desktop/services/controller.js: it stops only a process it verified is the chat store).
  */
 import { toast } from 'svelte-sonner';
+import StaleServiceToast from '#lib/components/app/misc/StaleServiceToast.svelte';
 
 export const NEWER_SERVICE_TEXT = 'This needs the newer background service. Restart it and try again.';
 
@@ -68,12 +69,10 @@ function ask(): void {
 
 	asked = true;
 	const desktop = typeof window !== 'undefined' && window.desktop?.services !== undefined;
-
-	toast.error("Margin's background service is older than this app.", {
-		action: desktop ? { label: 'Restart', onClick: () => void restart() } : undefined,
-		cancel: desktop ? { label: 'Not now', onClick: () => {} } : undefined,
-		description: desktop ? 'It was started before the app was updated. Restarting takes a few seconds.' : BY_HAND,
-		duration: Infinity
+	const id = toast.custom(StaleServiceToast, {
+		componentProps: { desktop, onDismiss: () => toast.dismiss(id), onRestart: () => { toast.dismiss(id); void restart(); } },
+		duration: Infinity,
+		unstyled: true
 	});
 }
 

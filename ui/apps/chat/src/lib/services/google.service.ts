@@ -14,7 +14,8 @@ import {
 	type GooglePermission,
 	type GoogleToolName
 } from '#lib/utils/google-tool.ts';
-import { explainStoreError } from './store-stale';
+import { StoreError, storeFetch } from './store-error';
+import { describeError } from './store-error';
 
 const uiToken = createUiToken(STORE_URL);
 
@@ -26,7 +27,7 @@ async function ask(method: 'GET' | 'POST', path: string, body?: string, signal?:
 
 	if (method === 'POST') headers[UI_TOKEN_HEADER] = await uiToken.get(signal);
 
-	const response = await fetch(`${STORE_URL}${path}`, { body, headers, method, signal });
+	const response = await storeFetch(`${STORE_URL}${path}`, { body, headers, method, signal });
 
 	if (response.status === 403 && method === 'POST' && !retried) {
 		uiToken.reset(); // the store may have been restarted: one fresh token, one more try
@@ -36,7 +37,7 @@ async function ask(method: 'GET' | 'POST', path: string, body?: string, signal?:
 
 	const data: Record<string, unknown> = await response.json().catch(() => ({}));
 
-	if (!response.ok) throw new Error(explainStoreError(response.status, String(data.error ?? `the chat store said ${response.status}`)));
+	if (!response.ok) throw new StoreError(response.status, String(data.error ?? `status ${response.status}`));
 
 	return data;
 }
@@ -55,7 +56,7 @@ export async function executeGoogleTool(toolName: GoogleToolName, args: Record<s
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
-		return { content: `Google error: ${error instanceof Error ? error.message : String(error)}`, isError: true };
+		return { content: `Google error: ${describeError(error)}`, isError: true };
 	}
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * Home is a briefing, not a control board. Above the fold: a greeting with the live counts, "For you" (what needs an
 	 * answer or an approval, three cards then "Show N more") and "Catch up" (updates grouped into topics). Everything else
@@ -26,6 +27,7 @@
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
+	import { scheduleText } from '#lib/utils/schedule-label.ts';
 	import { accessMark } from '#lib/utils/connectors.ts';
 	import { catchupNotice, catchupPill, type ForYouItem, forYouItems, topicTarget, topicViews, type TopicView } from '#lib/utils/home-brief.ts';
 	import { chatsSummary, filesSummary, jobsSummary, listSummary } from '#lib/utils/home-summary.ts';
@@ -90,7 +92,7 @@
 		clearInterval(clock);
 	});
 
-	const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
+	const said = (error: unknown) => describeError(error);
 
 	/** Opens an update: marks what its job reported read, then goes to the chat of the run behind it. */
 	async function openUpdate(update: UpdateItem) {
@@ -171,7 +173,7 @@
 			await setTask(item.target.task.id, { status: 'done' });
 			await refresh();
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 		}
 	}
 
@@ -228,7 +230,7 @@
 			{/if}
 
 			{#each jobs as job (job.id)}
-				<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { hint: job.nextRun ? `Active: next run ${relative(job.nextRun)}.` : undefined, text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
+				<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { hint: job.nextRun ? `Active: next run ${relative(job.nextRun)}.` : undefined, text: 'Active', tone: 'good' }} subtitle={`${scheduleText(job.schedule)}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
 			{/each}
 		</HomeFold>
 

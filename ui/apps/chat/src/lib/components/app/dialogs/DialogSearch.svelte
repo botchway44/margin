@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import {
 		Archive,
@@ -11,6 +12,7 @@
 		X
 	} from '@lucide/svelte';
 	import { ActionIcon, KeyboardShortcutInfo, ModelOrgAvatar } from '#lib/components/app/index.ts';
+	import { LIST_ROW_COMPACT_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import { ModelsDiscoverDetailsContainer } from '#lib/components/app/models/discover/index.ts';
 	import {
@@ -235,7 +237,7 @@
 					contentDone = scan.done;
 				}
 			} catch (error) {
-				contentError = error instanceof Error ? error.message : String(error);
+				contentError = describeError(error);
 			} finally {
 				contentLoadingMore = false;
 			}
@@ -514,7 +516,7 @@
 {#snippet row(entry: SearchEntry, index: number | null, isActive: boolean)}
 	<button
 		aria-selected={isActive}
-		class="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-body-sm transition-colors max-md:rounded-xl max-md:py-3 max-md:text-body {isActive
+		class="flex w-full cursor-pointer items-center gap-2.5 px-2.5 py-2 text-left text-body-sm max-md:py-3 max-md:text-body {LIST_ROW_COMPACT_CLASS} {isActive
 			? 'bg-accent text-accent-foreground'
 			: ''}"
 		id={index === null ? undefined : `search-result-${index}`}

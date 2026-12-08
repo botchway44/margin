@@ -31,6 +31,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
   - Types: `scripts/typecheck.sh` (store and desktop have baselines that must not grow)
   - Use `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`.
 - Report numbers honestly. Say what was NOT verified. Never fake or paraphrase a tool result.
+- **Do not report something as not verified if it can be verified: verify it (screenshot it, run it at 390, run it against the real model) or fix it. List only what is physically impossible, with the reason and the exact thing the owner must do.** (2026-12-07: "so verify them why say not verified and leave it knowing we have to verify them".)
 
 ## 4. Design rules (the owner has repeated these)
 - **Margin's own colours and tokens only.** No amber or gold. Red is only for failures and destructive actions. Status uses colour AND shape: green dot = running/ready/on, red dot = down/exited/failed, hollow grey ring = stopped on purpose, pulsing grey = starting (`StatusDot`, one component). Green is allowed for healthy status only. (2026-12-08: "i also dont see the red and green on the statuses".)

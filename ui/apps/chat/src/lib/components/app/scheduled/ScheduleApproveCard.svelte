@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * Under a schedule_create call: the job as the chat store holds it (fetched by the id the store made, never taken
 	 * from the model's text), with Approve and Deny (Deny discards the job: it never ran). Approve is the same native confirmation and signature as in
@@ -57,7 +58,7 @@
 
 		busy = true;
 
-		const outcome = await approveJob(job.id).catch((error: unknown) => ({ cancelled: false, keyChanged: false, readFirst: false, error: error instanceof Error ? error.message : String(error), ok: false }));
+		const outcome = await approveJob(job.id).catch((error: unknown) => ({ cancelled: false, keyChanged: false, readFirst: false, error: describeError(error), ok: false }));
 
 		if (outcome.readFirst) showFull = true;
 

@@ -28,7 +28,7 @@ const { createServicesController } = require('./services/controller');
 const { dataDir } = require('./datadir');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
-const { expectedBuildId, restartFailureText } = require('./stale');
+const { expectedBuildId, restartFailureText, staleDialogOptions } = require('./stale');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, checkSetup, setupPage } = require('./lib');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
@@ -285,14 +285,7 @@ async function checkStoreBuild() {
 	const preset = process.env.MARGIN_STALE_ANSWER;
 	const choice = preset
 		? preset === 'restart' ? 0 : 1
-		: (await dialog.showMessageBox(win, {
-				type: 'question',
-				message: "Margin's background service is older than this app. Restart it?",
-				detail: 'It keeps running after you quit Margin, so it can be left over from an older version. Restarting takes a few seconds. Your chats are not touched and the model keeps running.',
-				buttons: ['Restart', 'Not now'],
-				defaultId: 0,
-				cancelId: 1
-			})).response;
+		: (await dialog.showMessageBox(win, staleDialogOptions())).response;
 
 	if (choice !== 0) return; // Not now: keep working; Home > Systems keeps showing it
 	const result = await services.run('restart', { name: 'store' });

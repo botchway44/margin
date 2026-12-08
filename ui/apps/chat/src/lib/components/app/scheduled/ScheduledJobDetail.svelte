@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
 	import InstructionsText from './InstructionsText.svelte';
 	import { approve, deny, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
@@ -8,6 +9,7 @@
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
+	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
 	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
@@ -56,7 +58,7 @@
 			job = found; // after the runs, so the page never says "It has not run yet" while they load
 			loadError = '';
 		} catch (error) {
-			loadError = error instanceof Error ? error.message : String(error);
+			loadError = describeError(error);
 		}
 	}
 
@@ -115,7 +117,7 @@
 		try {
 			goto(RouterService.chat(await openRunChat(id, runKey(run))));
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 			noteIsError = true;
 		}
 	}
@@ -208,7 +210,7 @@
 				<ul class="flex flex-col">
 					{#each runs as run (runKey(run))}
 						<li class="border-b border-border">
-							<button class="flex min-h-11 w-full items-center gap-2 py-2 text-left text-body-sm hover:text-foreground" data-testid="history-run" onclick={() => openRun(run)} type="button">
+							<button class="flex items-center gap-2 text-left text-body-sm {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS} w-[calc(100%+1.5rem)]" data-testid="history-run" onclick={() => openRun(run)} type="button">
 								<span class="min-w-0 flex-1 truncate">{runLabel(run)}</span>
 
 								{#if run.status !== 'ok' && run.status !== 'stopped'}
