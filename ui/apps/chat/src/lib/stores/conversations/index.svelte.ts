@@ -29,7 +29,6 @@ import {
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { tabsStore } from '#lib/stores/tabs.svelte.ts';
 import {
-	collectForkFamily,
 	filterByLeafNodeId,
 	findLeafNode,
 	generateConversationTitle
@@ -264,9 +263,9 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	async bulkSetConversationsArchived(convIds: string[], archived: boolean): Promise<void> {
 		if (convIds.length === 0) return;
 
-		const ids = [...new Set(convIds.flatMap((id) => collectForkFamily(this.conversations, id)))];
-
 		try {
+			const ids = [...new Set((await Promise.all(convIds.map((id) => DatabaseService.getForkFamily(id)))).flat())];
+
 			await DatabaseService.bulkSetConversationsArchived(ids, archived);
 
 			for (const id of ids) this.applyConversationUpdate(id, { archived });
@@ -810,9 +809,9 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 * @param archived - True to archive, false to restore
 	 */
 	async setConversationArchived(convId: string, archived: boolean): Promise<void> {
-		const ids = collectForkFamily(this.conversations, convId);
-
 		try {
+			const ids = await DatabaseService.getForkFamily(convId);
+
 			await DatabaseService.bulkSetConversationsArchived(ids, archived);
 
 			for (const id of ids) this.applyConversationUpdate(id, { archived });
@@ -831,9 +830,9 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 * @param groupId - Target group, null to take the conversations out of their group
 	 */
 	async setConversationGroup(convId: string, groupId: string | null): Promise<void> {
-		const ids = new Set(collectForkFamily(this.conversations, convId));
-
 		try {
+			const ids = new Set(await DatabaseService.getForkFamily(convId));
+
 			await DatabaseService.setConversationsGroup([...ids], groupId);
 
 			for (const conversation of this.conversations) {

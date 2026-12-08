@@ -28,23 +28,31 @@
 
 	let end = $state<HTMLElement | null>(null);
 
+	/** New rows slide or fade in; watching starts after them, or the end still looks close and the next page loads at once. */
+	const SETTLE_MS = 400;
+
 	// a new observer after every page: an element still in view fires again, so a short page chains into the next
 	$effect(() => {
 		void list.items.length;
 
 		if (!end || typeof IntersectionObserver === 'undefined') return;
-		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
 		const observer = new IntersectionObserver(
 			(entries) => {
+				// asked for at the moment it matters: someone who reduces motion gets a page only from the button
+				if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
 				if (entries.some((entry) => entry.isIntersecting)) void list.loadMore();
 			},
 			{ rootMargin: '240px' }
 		);
 
-		observer.observe(end);
+		const target = end;
+		const timer = setTimeout(() => observer.observe(target), SETTLE_MS);
 
-		return () => observer.disconnect();
+		return () => {
+			clearTimeout(timer);
+			observer.disconnect();
+		};
 	});
 </script>
 

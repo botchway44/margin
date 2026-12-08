@@ -17,7 +17,7 @@ from .pager import MAX_PAGE, clamp_limit, decode_cursor, encode_cursor
 TABLES = {"conversations", "messages", "groups"}
 # Fields the UI queries or sorts by, per table. Anything else is rejected.
 FIELDS = {
-    "conversations": {"id", "lastModified", "name", "currNode"},
+    "conversations": {"id", "lastModified", "name", "currNode", "forkedFromConversationId"},
     "messages": {"id", "convId", "timestamp", "type", "role", "parent"},
     "groups": {"id", "name", "updatedAt"},
 }

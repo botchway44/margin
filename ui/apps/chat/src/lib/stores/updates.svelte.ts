@@ -62,6 +62,19 @@ class UpdatesStore {
 		}
 	}
 
+	/** Marks rows read or unread in the pages already loaded, so changing one row does not send the person back to page one. */
+	setRead(ids: string[] | 'all', read: boolean): void {
+		const wanted = new Set(ids === 'all' ? this.list.items.map((i) => i.id) : ids);
+
+		this.list.items = this.list.items.map((item) => (wanted.has(item.id) ? { ...item, read } : item));
+	}
+
+	/** Takes rows out of the pages already loaded (dismissed or cleared). */
+	drop(ids: string[] | 'all'): void {
+		if (ids === 'all') this.list.items = [];
+		else this.list.remove(ids);
+	}
+
 	refreshDock(): void {
 		void window.desktop?.schedule?.run('poll');
 	}
