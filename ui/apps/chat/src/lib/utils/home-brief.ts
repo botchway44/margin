@@ -4,6 +4,7 @@
  */
 import type { JobRow } from './schedule-tool.ts';
 import type { TaskRow } from './task-tool.ts';
+import type { CatchupState, CatchupTopic } from '#lib/services/catchup.service.ts';
 import type { SystemsState } from '#lib/services/systems.service.ts';
 import type { UpdateItem } from '#lib/services/updates.service.ts';
 
@@ -38,7 +39,7 @@ export function forYouItems(tasks: TaskRow[] | null, jobs: HomeJob[] | null): Fo
 	for (const t of (tasks ?? []).filter((x) => x.status === 'review'))
 		items.push({ action: 'Review', chip: 'Ready to review', id: `task-${t.id}`, meta: t.source ? `From ${t.source}` : '', summary: oneLine(t.note), target: { kind: 'task', task: t }, title: t.title, tone: 'attention' });
 
-	for (const j of (jobs ?? []).filter((x) => !x.approved))
+	for (const j of (jobs ?? []).filter((x) => !x.approved && !x.system)) // the built-in Catch me up has its own line at the top
 		items.push({ action: 'Approve', chip: 'Needs your approval', id: `job-${j.id}`, meta: 'Scheduled task', summary: oneLine(j.prompt), target: { job: j.id, kind: 'job' }, title: j.name, tone: 'attention' });
 
 	for (const j of (jobs ?? []).filter((x) => x.approved && x.pausedByFailure))
@@ -77,6 +78,55 @@ export function groupTopics(updates: UpdateItem[]): Topic[] {
 		.sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.time - a.time);
 }
 
+/** One card in "Catch up", whichever way it was made: from the catch-up task's own topics, or (before it has ever run) from updates. */
+export interface TopicView {
+	key: string;
+	title: string;
+	summary: string;
+	icon: TopicIconName;
+	bad: boolean;
+	chip: string;
+	origin: { kind: 'updates'; topic: Topic } | { kind: 'catchup'; topic: CatchupTopic };
+}
+
+const sourceIcon = (topic: CatchupTopic): TopicIconName => (topic.source.kind === 'task' ? 'alert' : 'report');
+
+/**
+ * The topics Home shows. Once Catch me up has really run, they are ITS topics you have not opened yet. Until then they are the
+ * update-derived ones, and `fresh` is false so nothing on screen claims they were just worked out.
+ */
+export function topicViews(catchup: CatchupState | null, updates: UpdateItem[]): { views: TopicView[]; fresh: boolean } {
+	if (catchup && catchup.runAt !== null)
+		return {
+			fresh: true,
+			views: catchup.topics.filter((t) => !t.seen).map((t) => ({ bad: false, chip: 'New', icon: sourceIcon(t), key: t.id, origin: { kind: 'catchup', topic: t }, summary: t.summary, title: t.title }))
+		};
+
+	return {
+		fresh: false,
+		views: topicsToCatchUp(updates).map((t) => ({ bad: t.latest.kind === 'problem', chip: `${t.unread} new`, icon: topicIcon(t.latest.kind), key: t.job, origin: { kind: 'updates', topic: t }, summary: t.summary, title: t.title }))
+	};
+}
+
+export type TopicTarget = { kind: 'update'; item: UpdateItem } | { kind: 'task'; task: TaskRow } | { kind: 'run'; job: string; run: string } | { kind: 'gone' };
+
+/** What a catch-up topic opens: the thing it came from, found by the id it was written with. `gone` when that thing no longer exists. */
+export function topicTarget(source: CatchupTopic['source'], updates: UpdateItem[], tasks: TaskRow[]): TopicTarget {
+	if (source.kind === 'update') {
+		const item = updates.find((u) => u.id === source.id);
+
+		return item ? { item, kind: 'update' } : { kind: 'gone' };
+	}
+
+	if (source.kind === 'task') {
+		const task = tasks.find((t) => t.id === source.id);
+
+		return task ? { kind: 'task', task } : { kind: 'gone' };
+	}
+
+	return source.job ? { job: source.job, kind: 'run', run: source.id } : { kind: 'gone' };
+}
+
 export interface BriefPart {
 	text: string;
 	strong?: boolean;
@@ -110,6 +160,43 @@ export function updatedLabel(now: number, at: number | null): string {
 	const hours = Math.round(minutes / 60);
 
 	return hours < 36 ? `Updated ${plural(hours, 'hour', 'hours')} ago` : `Updated ${plural(Math.round(hours / 24), 'day', 'days')} ago`;
+}
+
+export interface CatchupPill {
+	text: string;
+	/** checking: a run is going now. updated: the text is the age of the last real run. plain: anything else. */
+	state: 'checking' | 'updated' | 'plain';
+}
+
+/** The text on Home's refresh button. "Updated" is the finish time of the last REAL catch-up run, never the time the page reloaded. */
+export function catchupPill(catchup: CatchupState | null, now: number, checking: boolean, reloadedAt: number | null): CatchupPill {
+	if (checking || catchup?.status === 'running') return { state: 'checking', text: 'Checking...' };
+
+	if (!catchup) return { state: 'updated', text: updatedLabel(now, reloadedAt) };
+
+	if (catchup.runAt === null) return { state: 'plain', text: 'Not checked yet' };
+
+	return { state: 'updated', text: updatedLabel(now, catchup.runAt * 1000) };
+}
+
+export interface CatchupNotice {
+	kind: 'waiting' | 'failed' | 'paused';
+	text: string;
+	/** the run whose own chat explains it (failed only) */
+	runId: string | null;
+}
+
+/** The one line under the headline when Catch me up needs the person or did not work. Null when all is well. */
+export function catchupNotice(catchup: CatchupState | null): CatchupNotice | null {
+	if (!catchup) return null;
+
+	if (catchup.status === 'waiting') return { kind: 'waiting', runId: null, text: 'Catch me up is waiting for your OK' };
+
+	if (catchup.status === 'failed') return { kind: 'failed', runId: catchup.runId, text: catchup.reason || 'The last check did not work.' };
+
+	if (catchup.status === 'paused') return { kind: 'paused', runId: null, text: catchup.reason || 'Catch me up is paused.' };
+
+	return null;
 }
 
 /** Updates the task list wrote about itself ("Ready for your review: ...") are already in "For you": they are not topics. */

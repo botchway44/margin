@@ -36,6 +36,8 @@ export interface JobRow {
 	fingerprint?: string;
 	report?: string;
 	pausedByFailure?: boolean;
+	/** Set for a task Margin ships with ("catchup"): it cannot be deleted or reworded. */
+	system?: string;
 	/** What the task may use (connectors): the public web, the sandbox, accounts... */
 	access?: Grant[];
 }
