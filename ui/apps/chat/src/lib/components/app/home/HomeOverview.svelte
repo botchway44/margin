@@ -233,7 +233,7 @@
 	<HomeTopics {loaded} onall={() => goto(resolve(ROUTES.UPDATES))} onopen={openTopic} {topics} />
 
 	<div class="flex flex-col gap-3" data-testid="home-more">
-		<HomeFold bind:open={opened.list} count={onList.length || undefined} id="list" summary={listSummary(onList)} title="On my list">
+		<HomeFold bind:open={opened.list} count={onList.length || undefined} id="list" summary={listSummary(onList)} title="On my list" tone="default">
 			{#if !loaded}
 				<SkeletonRows class="py-2" count={2} rowClass="h-14 rounded-xl" />
 			{:else if onList.length === 0}
