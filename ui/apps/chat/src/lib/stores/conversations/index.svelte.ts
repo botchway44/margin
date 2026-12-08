@@ -16,6 +16,8 @@ import {
 	refreshWorkspace,
 	workspacePath
 } from '#lib/services/learning-memory.ts';
+import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
+import { loadConversationPage } from '#lib/services/conversation-pages.ts';
 import { MigrationService } from '#lib/services/migration.service.ts';
 import { RouterService } from '#lib/services/router.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
@@ -47,8 +49,24 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	/** Messages in the active conversation (filtered by currNode path) */
 	activeMessages = $state<DatabaseMessage[]>([]);
 
-	/** List of all conversations */
-	conversations = $state<DatabaseConversation[]>([]);
+	/**
+	 * The conversations loaded so far, newest first: the first page, every pinned and grouped chat (their sections
+	 * must be whole), and each page the person scrolled to. Never "all of them": see {@link ConversationsStore.list}.
+	 */
+	get conversations(): DatabaseConversation[] {
+		return this.list.items;
+	}
+
+	set conversations(next: DatabaseConversation[]) {
+		this.list.items = next;
+	}
+
+	/** Pages of the sidebar's chats (a scheduled run's chat lives on its job's page, so it never takes a slot). */
+	readonly list = new InfiniteList<DatabaseConversation>(
+		(cursor) => loadConversationPage(cursor),
+		(conversation) => conversation.id,
+		(conversation) => conversation.lastModified
+	);
 
 	/** Whether the store has been initialized */
 	isInitialized = $state(false);
@@ -671,14 +689,22 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	}
 
 	/**
-	 * Loads all conversations from the database
+	 * Loads the first page of conversations (plus every pinned and grouped one) from the database
 	 */
 	async loadConversations(): Promise<void> {
-		const conversations = await DatabaseService.getAllConversations();
+		await this.list.loadFirst();
 
-		this.conversations = conversations;
+		if (this.list.error) throw new Error(this.list.error);
+
 		// pinned facts reach every request through this map
-		for (const c of conversations) setPinnedFacts(c.id, c.pinnedFacts);
+		for (const c of this.conversations) setPinnedFacts(c.id, c.pinnedFacts);
+	}
+
+	/** Adds the next page of older chats to the sidebar. */
+	async loadMoreConversations(): Promise<void> {
+		await this.list.loadMore();
+
+		for (const c of this.conversations) setPinnedFacts(c.id, c.pinnedFacts);
 	}
 
 	/**
@@ -890,6 +916,9 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			const updatedConv = this.conversations.splice(chatIndex, 1)[0];
 
 			this.conversations = [updatedConv, ...this.conversations];
+		} else if (this.activeConversation?.id === targetId) {
+			// an older chat, not in the pages loaded yet, was just written in: it goes to the top
+			this.list.prepend({ ...this.activeConversation, lastModified: now });
 		}
 
 		if (this.activeConversation?.id === targetId) {

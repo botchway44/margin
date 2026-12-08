@@ -12,7 +12,8 @@ import type { McpServerOverride } from '#lib/types/database.js';
 import type { ExportedConversation } from '#lib/types/database.js';
 import type { Group } from '#lib/types/groups.js';
 import { filterByLeafNodeId, findDescendantMessages, uuid } from '#lib/utils/index.ts';
-import { RemoteDatabase } from './remote-db.ts';
+import type { Page } from '#lib/utils/infinite-list.svelte.ts';
+import { type PageOptions, RemoteDatabase } from './remote-db.ts';
 
 type Tables = {
 	[IDXDB_TABLES.conversations]: DatabaseConversation;
@@ -520,6 +521,13 @@ export class DatabaseService {
 	 */
 	static async getAllConversations(): Promise<DatabaseConversation[]> {
 		return await db[IDXDB_TABLES.conversations].orderBy('lastModified').reverse().toArray();
+	}
+
+	/**
+	 * One page of conversations, newest first. The list the sidebar and search show is read this way: never all at once.
+	 */
+	static async getConversationsPage(options: PageOptions): Promise<Page<DatabaseConversation>> {
+		return await db[IDXDB_TABLES.conversations].page({ order: 'lastModified', ...options });
 	}
 
 	/**

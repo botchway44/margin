@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** The Updates page: what scheduled tasks found or finished, newest first. A click opens the chat of the run that made it. */
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
@@ -7,8 +8,9 @@
 	import { clearUpdates, markUpdatesRead, type UpdateItem } from '#lib/services/updates.service.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { when } from '#lib/utils/schedule-tool.ts';
+	import { keepPageScroll } from '#lib/utils/keep-scroll.ts';
 	import { loadState } from '#lib/utils/load-state.ts';
-	import { isFailure, sortUpdates, unreadCount } from '#lib/utils/updates-list.ts';
+	import { isFailure, sortUpdates } from '#lib/utils/updates-list.ts';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import { onMount } from 'svelte';
 
@@ -18,7 +20,8 @@
 	const MENU_CLOSE_MS = 250;
 
 	const items = $derived(sortUpdates(updatesStore.items));
-	const unread = $derived(unreadCount(updatesStore.items));
+	// the store counts every unread update, not only the pages loaded
+	const unread = $derived(updatesStore.unread);
 
 	const FAILURE_LABEL: Partial<Record<UpdateItem['kind'], string>> = { missed: 'Missed', problem: 'Failed', skipped: 'Not run' };
 
@@ -30,7 +33,7 @@
 		busy = true;
 		try {
 			await work();
-			await updatesStore.refresh();
+			await updatesStore.refresh(true);
 			updatesStore.refreshDock();
 		} catch (error) {
 			note = error instanceof Error ? error.message : String(error);
@@ -59,7 +62,7 @@
 	}
 </script>
 
-<div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8" data-testid="updates-page">
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8" data-testid="updates-page" use:keepPageScroll={'updates'}>
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<h1 class="font-serif text-display font-normal tracking-tight">Updates</h1>
 
@@ -93,7 +96,7 @@
 			{/each}
 		</ul>
 	{:else if view === 'error'}
-		<p class="text-body-sm text-muted-foreground" data-testid="updates-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={() => updatesStore.refresh()} type="button">Retry</button></p>
+		<p class="text-body-sm text-muted-foreground" data-testid="updates-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={() => updatesStore.refresh(true)} type="button">Retry</button></p>
 	{:else if view === 'empty'}
 		<p class="text-body-sm text-muted-foreground" data-testid="updates-empty">Nothing new. Updates from your scheduled tasks show up here.</p>
 	{:else}
@@ -140,5 +143,7 @@
 				</li>
 			{/each}
 		</ul>
+
+		<InfiniteSentinel list={updatesStore.list} rowClass="h-20" testid="updates" />
 	{/if}
 </div>
