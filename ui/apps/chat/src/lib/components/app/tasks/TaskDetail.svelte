@@ -3,7 +3,9 @@
 	 * One task on its own page: the full text and the buttons for it. This is where a task with no run chat is answered,
 	 * closed or sent back (Home only lists tasks; a click opens this page or the chat of the run that made the task).
 	 */
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
@@ -27,6 +29,9 @@
 	const openError = typeof location === 'undefined' ? '' : (new URLSearchParams(location.hash.split('?')[1] ?? '').get('error') ?? '');
 
 	const STATUS: Record<TaskRow['status'], string> = { doing: 'Working on it', done: 'Done', input: 'Needs your input', review: 'Ready for your review', todo: 'To do' };
+
+	/** loading -> loaded | empty (gone) | error: first load only, the skeleton held a moment, 15 s into the error */
+	const gate = createLoadGate(() => ({ count: task ? 1 : 0, failed, loaded }));
 
 	async function load() {
 		try {
@@ -84,7 +89,7 @@
 		</p>
 	{/if}
 
-	{#if !loaded}
+	{#if gate.view === 'loading'}
 		<div class="flex flex-col gap-3" data-testid="task-loading">
 			<SkeletonBlock class="h-8 w-2/3" />
 
@@ -92,8 +97,8 @@
 
 			<SkeletonBlock class="h-24 w-full" />
 		</div>
-	{:else if failed}
-		<p class="text-body-sm text-muted-foreground" data-testid="task-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={load} type="button">Retry</button></p>
+	{:else if gate.view === 'error'}
+		<LoadError back={false} onretry={() => gate.retry(load)} testid="task" what="this task" />
 	{:else if !task}
 		<p class="text-body-sm text-muted-foreground" data-testid="task-missing">This task is gone.</p>
 	{:else}

@@ -7,6 +7,7 @@
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { getWatcher, setWatcher, type WatcherInfo } from '#lib/services/watcher.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { ago, eventWords, watcherLine, watcherNote, watcherPill } from '#lib/utils/watcher-text.ts';
@@ -66,9 +67,11 @@
 	});
 
 	const pill = $derived(watcherPill(info, now));
+	/** first load only, held a moment so it is seen; the card has no error of its own (a missing answer leaves it out) */
+	const gate = createLoadGate(() => ({ count: info ? 1 : 0, failed: false, loaded }));
 </script>
 
-{#if !loaded}
+{#if gate.view === 'loading'}
 	<div data-testid="watcher-loading"><SkeletonBlock class="my-2 h-16 w-full rounded-xl" /></div>
 {:else if info !== null}
 	<HomeRow icon={ArrowsClockwiseIcon} status={pill} subtitle={watcherLine(info)} testid="watcher-row" title="Background watcher">

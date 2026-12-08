@@ -2,8 +2,10 @@
 	import { DialogModelNotAvailable } from '#lib/components/app/index.ts';
 	import { APP_NAME, ROUTES, URL_PARAMS } from '#lib/constants/index.ts';
 	import { chatStore, conversationsStore, modelsStore } from '#lib/stores/index.ts';
+	import { openingChat } from '#lib/stores/opening-chat.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { afterNavigate } from '$app/navigation';
+	import { onDestroy } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
@@ -75,6 +77,46 @@
 		urlParamsProcessed = true;
 	}
 
+	// leaving the chat pages: nothing is being opened any more, or the next page would show a skeleton for ever
+	onDestroy(() => openingChat.end());
+
+	/** Reads the chat from the store, then attaches to its stream. Messages are skeletons until it is here (`openingChat`). */
+	async function openChat(id: string): Promise<void> {
+		const attempt = openingChat.begin(() => openChat(id));
+
+		let success = false;
+
+		try {
+			success = await conversationsStore.loadConversation(id);
+		} catch {
+			// loadConversation answers false for a failure; a throw here is the same thing
+		}
+
+		// a newer click opened another chat meanwhile: it owns the skeleton now
+		if (chatId !== id) return;
+
+		openingChat.end(attempt);
+
+		if (!success) {
+			// replace the dead entry, or Back from the new chat lands on it and bounces forward again (a trap);
+			// and say why the person is somewhere else
+			toast.info('That chat is no longer here. Here is a new one.');
+			await goto(resolve(ROUTES.START), { replace: true });
+
+			return;
+		}
+
+		chatStore.syncLoadingStateForChat(id);
+		// server probe (with localStorage fallback) and attach
+		await chatStore.discoverActiveStream(id);
+		// a message queued here may have finished its turn while another chat was open
+		await chatStore.flushPendingMessage(id);
+
+		if ((qParam !== null || modelParam !== null) && !urlParamsProcessed) {
+			await handleUrlParams();
+		}
+	}
+
 	afterNavigate(() => {
 		setTimeout(() => {
 			void modelsStore.selectModelFromLastAssistantResponse();
@@ -97,28 +139,7 @@
 				return;
 			}
 
-			(async () => {
-				const success = await conversationsStore.loadConversation(chatId);
-
-				if (!success) {
-					// replace the dead entry, or Back from the new chat lands on it and bounces forward again (a trap);
-					// and say why the person is somewhere else
-					toast.info('That chat is no longer here. Here is a new one.');
-					await goto(resolve(ROUTES.START), { replace: true });
-
-					return;
-				}
-
-				chatStore.syncLoadingStateForChat(chatId);
-				// server probe (with localStorage fallback) and attach
-				await chatStore.discoverActiveStream(chatId);
-				// a message queued here may have finished its turn while another chat was open
-				await chatStore.flushPendingMessage(chatId);
-
-				if ((qParam !== null || modelParam !== null) && !urlParamsProcessed) {
-					await handleUrlParams();
-				}
-			})();
+			void openChat(chatId);
 		}
 	});
 

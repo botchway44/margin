@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Home's one compact Systems line: live health dots, a plain sentence when something needs attention, and a link to the Systems page. */
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
 	import type { SystemsState } from '#lib/services/systems.service.ts';
 	import { systemsHealth } from '#lib/utils/home-brief.ts';
@@ -20,7 +21,7 @@
 
 	<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted-foreground">
 		{#if !systems}
-			<span class="flex items-center gap-1.5"><StatusDot state="starting" />Checking...</span>
+			<SkeletonBlock class="h-4 w-40 max-w-full" />
 		{:else}
 			{#each health.parts as part (part.label)}
 				<span class="flex items-center gap-1.5"><StatusDot state={part.ok ? 'running' : 'down'} />{part.label}</span>

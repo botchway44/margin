@@ -1,13 +1,28 @@
 <script lang="ts">
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import Loadable from '#lib/components/app/misc/Loadable.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import ModelsManager from '#lib/components/app/models/ModelsManager/ModelsManager.svelte';
 	import { APP_NAME, DISCOVER_ICON } from '#lib/constants/index.ts';
 	import { modelsStore, uiStore } from '#lib/stores/index.ts';
 	import { onMount } from 'svelte';
 
+	/** the first look at the list has finished (so "No models yet" is only ever said after it); a list already held counts */
+	let attempted = $state(modelsStore.models.length > 0);
+
 	// a direct load lands here before any chat has listed the models, and the root
 	// layout fetches the router details once that list arrives. An already loaded
 	// list only needs the router fetch as a sync point (a no-op outside router mode)
+	async function load(): Promise<void> {
+		try {
+			await modelsStore.fetch();
+		} catch (error) {
+			console.error('Unable to load models:', error);
+		} finally {
+			attempted = true;
+		}
+	}
+
 	onMount(() => {
 		if (modelsStore.models.length > 0) {
 			void modelsStore.fetchRouterModels();
@@ -15,7 +30,7 @@
 			return;
 		}
 
-		modelsStore.fetch().catch((error) => console.error('Unable to load models:', error));
+		void load();
 	});
 </script>
 
@@ -49,5 +64,14 @@
 		{/if}
 	</div>
 
-	<ModelsManager class="min-h-0" />
+	<Loadable
+		onretry={load}
+		state={{ count: modelsStore.models.length, failed: attempted && modelsStore.error !== null, loaded: attempted }}
+		testid="models"
+		what="the models"
+	>
+		{#snippet skeleton()}<SkeletonRows count={6} rowClass="h-14 rounded-lg" />{/snippet}
+
+		<ModelsManager class="min-h-0" />
+	</Loadable>
 </div>

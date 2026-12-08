@@ -21,6 +21,8 @@
 	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
+	import Loadable from '#lib/components/app/misc/Loadable.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { toast } from 'svelte-sonner';
@@ -66,6 +68,8 @@
 	const activeCount = $derived(active.length + (clientShown && configured ? 1 : 0));
 
 	async function load() {
+		loadError = '';
+
 		try {
 			[client, accounts] = await Promise.all([getGoogleClient(), listGoogleAccounts()]);
 			loadError = '';
@@ -146,11 +150,9 @@
 		{/if}
 	</div>
 
-	{#if loadError}
-		<p class="text-body-sm text-destructive">Cannot reach the chat store: {loadError}</p>
-	{:else if client === null}
-		<p class="text-body-sm text-muted-foreground">Loading...</p>
-	{:else}
+	<Loadable back={false} onretry={load} state={{ count: client ? 1 : 0, failed: loadError !== '', loaded: client !== null }} testid="connectors" what="the connectors">
+		{#snippet skeleton()}<SkeletonRows count={3} rowClass="h-16 rounded-xl" />{/snippet}
+
 		{#if !desktop}
 			<p class="text-body-sm text-muted-foreground">Open Margin (the desktop app) to connect.</p>
 		{/if}
@@ -244,7 +246,7 @@
 		{#if attentionCount + activeCount === 0 && query !== ''}
 			<p class="text-body-sm text-muted-foreground">Nothing matches "{query}".</p>
 		{/if}
-	{/if}
+	</Loadable>
 
 	<SettingsChatBrowserLogins />
 </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** The top of Home: a time-of-day greeting, one line with the live counts as emphasised words, and how old the data is, with a refresh. */
 	import { briefLine, type CatchupNotice, type CatchupPill, greetingFor } from '#lib/utils/home-brief.ts';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon';
 	
 	interface Props {
@@ -8,6 +9,8 @@
 		topics: number;
 		/** false until the first answer from the store: the line is a skeleton, not a wrong zero */
 		loaded: boolean;
+		/** the store did not answer: no line at all (a zero would be a lie), the page shows the error under it */
+		failed?: boolean;
 		/** the refresh button's text: how old the last real catch-up is, or "Checking..." while it runs */
 		pill: CatchupPill;
 		/** Catch me up needs the person, or did not work: one plain line with one way forward */
@@ -17,7 +20,7 @@
 		onopenrun: (runId: string) => void;
 	}
 
-	let { loaded, notice, onapprove, onopenrun, onrefresh, pill, todos, topics }: Props = $props();
+	let { failed = false, loaded, notice, onapprove, onopenrun, onrefresh, pill, todos, topics }: Props = $props();
 
 	const parts = $derived(briefLine(todos, topics));
 </script>
@@ -27,8 +30,10 @@
 		<h1 class="font-serif text-display font-normal tracking-tight" data-testid="home-greeting">{greetingFor(new Date().getHours())}</h1>
 
 		<p class="mt-2 text-title font-normal text-muted-foreground" data-testid="home-brief">
-			{#if !loaded}
-				<span aria-hidden="true" class="inline-block h-5 w-64 max-w-full animate-pulse rounded bg-muted align-middle motion-reduce:animate-none"></span>
+			{#if failed}
+				&nbsp;
+			{:else if !loaded}
+				<SkeletonBlock class="inline-block h-5 w-64 max-w-full align-middle" />
 			{:else}
 				{#each parts as part, i (i)}{#if part.strong}<strong class="font-medium text-primary" data-testid={part.text.includes('topic') ? 'brief-topics' : 'brief-todos'}>{part.text}</strong>{:else}{part.text}{/if}{/each}
 			{/if}

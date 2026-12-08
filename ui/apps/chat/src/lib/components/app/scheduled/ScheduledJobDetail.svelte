@@ -4,7 +4,10 @@
 	import { approve, deny, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import ScheduledJobEdit from './ScheduledJobEdit.svelte';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import { ROUTES } from '#lib/constants/index.ts';
@@ -113,15 +116,17 @@
 		}
 	}
 
+	/** loading -> loaded | error: first load only, the skeleton held a moment, 15 s into the error */
+	const gate = createLoadGate(() => ({ count: job ? 1 : 0, failed: loadError !== '', loaded: job !== null }));
 	const permissions = $derived(job ? permissionLines(job, connectorsStore.list) : []);
 </script>
 
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8" data-testid="scheduled-detail">
 	{#if missing}
 		<p class="text-body-sm text-muted-foreground">This task is gone. <a class="underline" href={resolve(ROUTES.SCHEDULED)}>Back to Scheduled tasks</a></p>
-	{:else if loadError && !job}
-		<p class="text-body-sm text-muted-foreground" data-testid="scheduled-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={load} type="button">Retry</button></p>
-	{:else if !job}
+	{:else if gate.view === 'error'}
+		<LoadError onretry={() => gate.retry(load)} testid="scheduled" what="this task" />
+	{:else if gate.view === 'loading' || !job}
 		<div class="flex flex-col gap-6" data-testid="scheduled-detail-loading">
 			<SkeletonBlock class="h-5 w-48" />
 
@@ -131,7 +136,7 @@
 				<div class="flex flex-col gap-2">
 					<SkeletonBlock class="h-6 w-24" />
 
-					{#each [0, 1, 2] as n (n)}<SkeletonBlock class="h-11 w-full" />{/each}
+					<SkeletonRows count={3} gapClass="gap-2" rowClass="h-11" />
 				</div>
 
 				<div class="flex flex-col gap-5">

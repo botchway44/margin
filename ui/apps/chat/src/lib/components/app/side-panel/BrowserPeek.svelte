@@ -5,6 +5,7 @@
 	 * type into, so you can take it somewhere yourself (and sign in to a site) before handing it to the agent.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
 	import AppWindowIcon from 'phosphor-svelte/lib/AppWindowIcon';
@@ -217,7 +218,7 @@
 			{/if}
 		{:else}
 			{#if tabs === null}
-				<p class="text-body-sm text-muted-foreground">Loading...</p>
+				<SkeletonRows count={2} gapClass="gap-1" rowClass="h-[3.25rem] rounded-lg" />
 			{:else if tabs.length === 0}
 				<p class="text-body-sm text-muted-foreground">No pages open. Type an address above, or ask me to browse for you.</p>
 			{/if}
