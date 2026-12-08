@@ -8,6 +8,10 @@
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import { ROUTES } from '#lib/constants/index.ts';
+	import { goto } from '#lib/utils/navigation.ts';
+	import { resolve } from '$app/paths';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { grantOf, setAccount, setConnector, switchedOffIds, type ConnectorInfo, type Grant } from '#lib/utils/connectors.ts';
 
 	let {
@@ -17,6 +21,9 @@
 		error,
 		onretry
 	}: { access: Grant[]; connectors: ConnectorInfo[]; loaded: boolean; error: string; onretry: () => void } = $props();
+
+	/** The app page a connector's "Set up" button opens. Only pages listed here can be opened: the store names one, it never supplies an address. */
+	const setupPage = (route: string) => (route === '/runtime' ? resolve(ROUTES.RUNTIME) : null);
 
 	const off = $derived(switchedOffIds(access, connectors));
 	const labelOf = (id: string) => connectors.find((c) => c.id === id)?.label ?? id;
@@ -58,6 +65,8 @@
 
 					{#if connector.setupNeeded && accountsOf(connector).length === 0}
 						<p class="text-body-sm text-muted-foreground" data-testid="access-setup">{connector.setupNeeded}</p>
+
+						{#if setupPage(connector.setupRoute)}<div><Button data-testid="access-setup-link" onclick={() => goto(setupPage(connector.setupRoute) ?? '')} size="sm" variant="outline">Set up</Button></div>{/if}
 					{:else}
 						{#each accountsOf(connector) as account (account.id)}
 							<label class="flex min-h-11 items-start gap-3 text-body-sm">
@@ -93,6 +102,10 @@
 							onCheckedChange={(on) => (access = setConnector(access, connector.id, on))}
 						/>
 					</label>
+
+					{#if connector.setupNeeded && setupPage(connector.setupRoute)}
+						<div><Button data-testid="access-setup-link" onclick={() => goto(setupPage(connector.setupRoute) ?? '')} size="sm" variant="outline">Set up</Button></div>
+					{/if}
 				{/if}
 
 				{#if grantOf(access, connector.id) && connector.excludes.length}

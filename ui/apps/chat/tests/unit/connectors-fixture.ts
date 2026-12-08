@@ -19,6 +19,7 @@ export const NOTES: ConnectorInfo = {
 	maxAccounts: 5,
 	readOnly: true,
 	setupNeeded: null,
+	setupRoute: '',
 	tag: 'notes',
 	tools: ['notes_read']
 };

@@ -26,6 +26,8 @@ export interface ConnectorInfo {
 	maxAccounts: number;
 	/** null when ready, else one plain sentence saying what to do first. */
 	setupNeeded: string | null;
+	/** an app page where it can be set up ("/runtime"), or "" when the sentence is all there is */
+	setupRoute: string;
 	hint: string;
 	keywords: string[];
 	accounts: ConnectorAccount[];

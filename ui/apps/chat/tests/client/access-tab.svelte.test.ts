@@ -56,6 +56,18 @@ describe('Access tab', () => {
 		expect(screen.container.querySelectorAll('[data-testid="access-account"]').length).toBe(0);
 	});
 
+	it('a connector that is not set up and names a setup page offers a Set up button; one without a page does not', async () => {
+		const withPage: ConnectorInfo = { ...sandbox, setupNeeded: 'Needs a container engine. Open its setup to get one.', setupRoute: '/runtime' };
+		const screen = render(AccessTabHarness, { connectors: [withPage, { ...web, setupNeeded: 'Something else.', setupRoute: '' }], initial: [] });
+
+		await tick();
+		const links = screen.container.querySelectorAll('[data-testid="access-setup-link"]');
+
+		expect(links.length).toBe(1);
+		expect(links[0].textContent?.trim()).toBe('Set up');
+		expect(screen.container.querySelector('[data-connector="sandbox"] [data-testid="access-setup-link"]')).not.toBeNull();
+	});
+
 	it('shows skeletons while loading and a retry when the list did not load', async () => {
 		const loading = render(AccessTabHarness, { connectors: [], loaded: false });
 

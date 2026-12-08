@@ -56,3 +56,13 @@ def test_pick_prefers_a_running_engine_over_a_stopped_one_and_keeps_path_order(t
     assert pick([a, b, c]) is b
     assert pick([a]) is None  # a stopped engine cannot be used
     assert pick([]) is None
+
+
+def test_a_docker_on_path_that_is_a_link_into_an_app_is_named_after_the_app(tmp_path: Path):
+    app = tmp_path / "OrbStack.app" / "xbin"
+    fake_docker(app)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "docker").symlink_to(app / "docker")
+    (found,) = find_engines(tmp_path / "home", path=str(bindir), known=[], sockets=[])
+    assert found.name == "OrbStack"

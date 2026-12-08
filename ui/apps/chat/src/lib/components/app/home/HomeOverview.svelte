@@ -24,6 +24,8 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
+	import { getRuntime, type RuntimeStatus } from '#lib/services/runtime.service.ts';
+	import { runtimeRowStatus } from '#lib/utils/runtime-screen.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { accessMark } from '#lib/utils/connectors.ts';
 		import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
@@ -35,6 +37,7 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 	import CheckSquareOffsetIcon from 'phosphor-svelte/lib/CheckSquareOffsetIcon';
 	import CpuIcon from 'phosphor-svelte/lib/CpuIcon';
 	import CubeIcon from 'phosphor-svelte/lib/CubeIcon';
+	import HardDrivesIcon from 'phosphor-svelte/lib/HardDrivesIcon';
 	import DatabaseIcon from 'phosphor-svelte/lib/DatabaseIcon';
 	import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon';
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
@@ -65,6 +68,7 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 
 	let snap = $state<HomeSnapshot | null>(null);
 	let systems = $state<SystemsState | null>(null);
+	let runtime = $state<RuntimeStatus | null>(null);
 	let note = $state('');
 	let search = $state('');
 	let filter = $state<Filter>('all');
@@ -74,7 +78,7 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 	let stopWatching: (() => void) | undefined;
 
 	async function refresh() {
-		[snap, systems] = await Promise.all([loadHome(), systemsStatus().catch(() => null)]);
+		[snap, systems, runtime] = await Promise.all([loadHome(), systemsStatus().catch(() => null), getRuntime()]);
 
 		if (systems?.desktop && !serverConfig) serverConfig = await getServerConfig();
 	}
@@ -402,6 +406,8 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 				<HomeRow icon={CubeIcon} status={!systems ? { text: 'Checking...' } : systems.sandbox.running ? { text: 'Running', tone: 'good' } : { text: systems.sandbox.detail ?? 'Stopped' }} subtitle="Where I run commands and the hidden browser" title="Sandbox machine">
 					{#snippet actions()}{@render partButtons('sandbox', systems?.sandbox.actions ?? [])}{/snippet}
 				</HomeRow>
+
+				<HomeRow icon={HardDrivesIcon} onopen={() => goto(resolve(ROUTES.RUNTIME))} status={runtimeRowStatus(runtime)} subtitle="What the sandbox and the hidden browser run in" testid="runtime-row" title="Container engine" />
 
 				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} status={!systems ? { text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped' }} subtitle="See what the app and your jobs did" testid="traces-row" title="Traces (Phoenix)">
 					{#snippet actions()}{@render partButtons('traces', systems?.traces.actions ?? [])}{/snippet}

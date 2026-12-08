@@ -22,6 +22,8 @@ export const ROUTES = {
 	HOME: '/home',
 	/** Models manager. */
 	MODELS: '/models',
+	/** The container engine the sandbox and hidden browser run in: find, test, or install one. */
+	RUNTIME: '/runtime',
 	/** Scheduled tasks: the jobs the assistant runs on a schedule. */
 	SCHEDULED: '/scheduled',
 	/** One scheduled job and its runs. */

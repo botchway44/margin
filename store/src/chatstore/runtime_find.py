@@ -86,6 +86,15 @@ def _ask(program: str, host: str | None) -> tuple[bool, str]:
     return done.returncode == 0, done.stdout.strip()
 
 
+def _name_from_path(program: Path) -> str:
+    """A docker found on PATH is often a link into an app (/usr/local/bin/docker -> OrbStack.app): name it after the app."""
+    real = str(program.resolve())
+    for word, name in (("OrbStack", "OrbStack"), ("Docker.app", "Docker Desktop"), (".rd/", "Rancher Desktop"), ("rancher", "Rancher Desktop"), ("colima", "Colima")):
+        if word in real:
+            return name
+    return "Podman" if program.name == "podman" else "Docker"
+
+
 def _on_path(path: str) -> list[Path]:
     found: list[Path] = []
     for folder in path.split(os.pathsep):
@@ -110,7 +119,7 @@ def find_engines(home: Path, path: str | None = None, known: list[tuple[str, Pat
             ordered.append(program)
     engines: list[Engine] = []
     for program in ordered:
-        label = names.get(program.resolve(), "Podman" if program.name == "podman" else "Docker")
+        label = names.get(program.resolve()) or _name_from_path(program)
         up, version = _ask(str(program), None)
         if up:
             engines.append(Engine(label, str(program), None, True, False, version))
