@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { HOME_TILDE, SET_WORKING_DIRECTORY_LABEL } from '#lib/constants/index.ts';
 	import { conversationsStore, toolsStore } from '#lib/stores/index.ts';
+	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import { lastPathSegment } from '#lib/utils/index.ts';
 
 	interface Props {
@@ -16,8 +17,11 @@
 	);
 	const showWorkingDirectory = $derived(conversationsStore.preferences.hasEnabledCwdTools());
 	// the folder's own name: the full path does not fit between the corner keys
+	const gone = $derived(folderState.chatProblem(conversationsStore.activeConversation?.id) !== null);
 	const directoryLabel = $derived(
-		!directory
+		gone
+			? 'Folder not available'
+			: !directory
 			? SET_WORKING_DIRECTORY_LABEL
 			: directory === toolsStore.serverHome
 				? HOME_TILDE

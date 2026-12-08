@@ -7,6 +7,7 @@ export enum ToolSource {
 
 export enum ToolPermissionDecision {
 	ALWAYS = 'always',
+	ALWAYS_FOLDER = 'always_folder',
 	ALWAYS_SERVER = 'always_server',
 	DENY = 'deny',
 	ONCE = 'once'

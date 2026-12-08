@@ -71,9 +71,19 @@ export type AgenticChatCompletionRequest = Omit<ApiChatCompletionRequest, 'messa
  * The tool call the loop is asking to run. The id names that exact call, so a
  * card can show what would run, not a same-named call sitting next to it.
  */
+/** A call that reaches outside the opened folder, as the permission card shows it. */
+export interface OutsideRequest {
+	/** The folder "always allow" would save: where the paths are. Empty when the store could not say. */
+	dirs: string[];
+	folder: string;
+	/** "Always allow this folder" is offered (the store decides: never for the shell or the whole disk). */
+	canRemember: boolean;
+	paths: string[];
+}
+
 export interface PendingPermissionRequest {
-	/** Set when the call reaches outside the opened folder: always asked, never remembered. */
-	outside?: { folder: string; paths: string[] };
+	/** Set when the call reaches outside the opened folder: the person decides (once, always for that folder, or deny). */
+	outside?: OutsideRequest;
 	serverLabel: string;
 	toolCallId: string;
 	toolName: string;

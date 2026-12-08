@@ -41,6 +41,8 @@ import {
 } from '#lib/enums/index.ts';
 import { executeBrowserTool } from '#lib/services/browser.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
+import { folderState } from '#lib/stores/folder-state.svelte.ts';
+import { allowFolder, checkToolCall, folderProblemText, type FolderStatus } from '#lib/services/folder-guard.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
@@ -77,6 +79,7 @@ import type {
 	AgenticFlowOptions,
 	AgenticMessage,
 	AgenticToolPolicy,
+	OutsideRequest,
 	PendingPermissionRequest,
 	SteeringMessage
 } from '#lib/types/agentic.js';
@@ -117,6 +120,13 @@ import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
+
+/** What the store says about one call that touches files (see guardCall). */
+interface GuardOutcome {
+	blocked: string[];
+	folderGone: { folder: string; status: FolderStatus } | null;
+	outside: OutsideRequest | null;
+}
 
 function createDefaultSession(): AgenticSession {
 	return {
@@ -909,17 +919,7 @@ class AgenticStore {
 		// The chat store's private files (other chats, the database) are never reachable: no card.
 		const blocked = await this.blockedPrivate(conversationId, toolCall);
 
-		if (blocked.length) {
-			logEvent('tool.blocked_private', conversationId, { paths: blocked, tool: toolName });
-
-			return {
-				content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and your working notes, which your instructions name. Do not try another way around this.`,
-				details: [],
-				durationMs: 0,
-				isError: true,
-				parts: []
-			};
-		}
+		if (blocked.length) return this.blockedResult(conversationId, toolName, blocked);
 
 		// The same call, giving the same answer, again and again: not asked about, not run.
 		const verdict = this.loopGuards
@@ -946,9 +946,27 @@ class AgenticStore {
 			};
 		}
 
+		// The store looks where the call really leads (links, .., ~, case) and whether the folder is still there.
+		const guard = await this.guardCall(conversationId, toolCall);
+
+		if (guard.blocked.length) return this.blockedResult(conversationId, toolName, guard.blocked);
+
+		if (guard.folderGone) {
+			logEvent('tool.folder_gone', conversationId, { status: guard.folderGone.status, tool: toolName });
+			void folderState.refreshChat(conversationId, guard.folderGone.folder);
+
+			return {
+				content: `${folderProblemText(guard.folderGone.status, guard.folderGone.folder)} The person was told at the top of the chat and can choose another folder there. Do not retry; tell them in one sentence that the folder is not available.`,
+				details: [],
+				durationMs: 0,
+				isError: true,
+				parts: []
+			};
+		}
+
 		// How much to ask is a setting (see tool-approval.ts). Only server and browser tools are covered:
 		// a tool from an MCP server keeps its own prompt.
-		const outside = await this.pathsOutsideFolder(conversationId, toolCall);
+		const outside = guard.outside;
 		const covered = toolsStore.getToolSource(toolName) !== ToolSource.MCP;
 		const plan = covered
 			? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
@@ -973,10 +991,25 @@ class AgenticStore {
 
 			if (plan === 'outside-card' && outside) {
 				logEvent(
-					permission === ToolPermissionDecision.DENY ? 'tool.outside_denied' : 'tool.outside_allowed',
+					permission === ToolPermissionDecision.DENY
+						? 'tool.outside_denied'
+						: permission === ToolPermissionDecision.ALWAYS_FOLDER
+							? 'tool.outside_always'
+							: 'tool.outside_allowed',
 					conversationId,
-					{ paths: outside.paths, tool: toolName }
+					{ dirs: outside.dirs, paths: outside.paths, tool: toolName }
 				);
+
+				if (permission === ToolPermissionDecision.ALWAYS_FOLDER) {
+					permission = ToolPermissionDecision.ONCE;
+
+					// the store keeps the decision; if it refuses, this call still runs because the person said yes to it
+					for (const dir of outside.canRemember ? outside.dirs : []) {
+						const refused = await allowFolder(outside.folder, dir);
+
+						if (refused) toast.warning(`Allowed this time only. ${refused}`);
+					}
+				}
 			}
 		}
 
@@ -1161,32 +1194,74 @@ class AgenticStore {
 		return JSON.parse(trimmed) as Record<string, unknown>;
 	}
 
+	private blockedResult(conversationId: string, toolName: string, blocked: string[]): ToolResult {
+		logEvent('tool.blocked_private', conversationId, { paths: blocked, tool: toolName });
+
+		return {
+			content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and your working notes, which your instructions name. Do not try another way around this.`,
+			details: [],
+			durationMs: 0,
+			isError: true,
+			parts: []
+		};
+	}
+
 	/**
-	 * The paths a server tool call would reach outside the folder its chat was opened on, or null when
-	 * there is nothing to ask (no folder, the setting is off, not a server tool, or all paths inside).
-	 * The assistant's own working notes and the saved episodes of this chat count as inside.
+	 * What the chat store says about one call that touches files: private files (blocked, whatever else is
+	 * set), a folder that went away, or a path outside the opened folder that needs the person's answer.
+	 * The store follows links, `..`, `~` and case the way the disk does and keeps the "always allow" list.
+	 * If the store cannot be asked, the browser-side scan stands in (it cannot see links, and cannot remember).
 	 */
-	private async pathsOutsideFolder(
-		conversationId: string,
-		toolCall: ToolCall
-	): Promise<{ folder: string; paths: string[] } | null> {
-		if (settingsStore.config.confineToFolder === false) return null;
+	private async guardCall(conversationId: string, toolCall: ToolCall): Promise<GuardOutcome> {
+		const name = toolCall.function.name;
+		const judged =
+			toolsStore.getToolSource(name) === ToolSource.SERVER || name === BuiltInTool.BROWSER_READ_MEDIA;
+		const folder = judged ? await this.cwdFor(conversationId) : undefined;
+		const clear: GuardOutcome = { blocked: [], folderGone: null, outside: null };
 
-		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return null;
+		if (!folder) return clear;
 
-		const folder = await this.cwdFor(conversationId);
+		let args: Record<string, unknown> = {};
 
-		if (!folder) return null;
+		try {
+			args = this.parseToolArguments(toolCall.function.arguments);
+		} catch {
+			/* the call itself will report unreadable arguments */
+		}
+
+		const answer = await checkToolCall(conversationId, name, args, folder);
+
+		if (answer) {
+			if (answer.verdict === 'blocked') return { ...clear, blocked: answer.blocked };
+
+			if (answer.folderStatus !== 'ok' && answer.folderStatus !== 'none') {
+				return { ...clear, folderGone: { folder, status: answer.folderStatus } };
+			}
+
+			if (answer.verdict !== 'ask' || settingsStore.config.confineToFolder === false) return clear;
+
+			return {
+				...clear,
+				outside: {
+					canRemember: answer.canRemember,
+					dirs: [...new Set(answer.paths.map((p) => p.dir))],
+					folder,
+					paths: answer.paths.map((p) => p.path)
+				}
+			};
+		}
+
+		if (settingsStore.config.confineToFolder === false) return clear;
 
 		const episodes = episodesDir();
 		const notes = workspaceNotesDir();
-		const paths = outsidePaths(toolCall.function.name, toolCall.function.arguments, {
+		const paths = outsidePaths(name, toolCall.function.arguments, {
 			extraRoots: [...(notes ? [notes] : []), ...(episodes ? [`${episodes}/${conversationId}`] : [])],
 			folder,
 			home: await toolsStore.resolveServerHome()
 		});
 
-		return paths.length ? { folder, paths } : null;
+		return paths.length ? { ...clear, outside: { canRemember: false, dirs: [], folder, paths } } : clear;
 	}
 
 	/**
