@@ -19,11 +19,15 @@ A card opens the right place on Home.
 
 Open it at `#/home`, or with Home in the sidebar.
 
-- Each row has an icon, a title, one line, a status and one action.
-- You can show rows as **one list or two columns**. The switch is saved with your settings.
-- You can search, and filter by: To review, My list, Scheduled, Files, Updates, Systems.
-- Click a row to open its detail.
-- Click an update to open it. It links to its task or job.
+- A greeting, then one line with live counts: "You have 7 to-dos and 4 topics to catch up on." A small chip says when it was updated and refreshes on click.
+- **For you**: what needs an answer or an approval, as cards. Each has one button that opens the chat or page where you deal with it. Three show at first; "Show N more" shows the rest.
+- **Catch up**: your scheduled tasks' unread updates, one card for each task. A card opens the newest run.
+- Below, closed at first: On my list, Scheduled tasks, Made for you, Recent chats, each with a "See all".
+- One **Systems** row shows whether the model and the store run, and says so in plain words when something is stopped. It opens the Systems page.
+
+## Systems
+
+The full control panel: the model activity chart, Chat model, Chat store, Sandbox machine, Traces, Web search, Approvals and Logs. Open it from the sidebar or from the Systems row on Home (`#/systems`).
 
 ## Tasks
 

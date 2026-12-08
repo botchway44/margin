@@ -4,6 +4,7 @@
 	 * single button (the whole row, at least 44px tall) that navigates to the thing's own page or chat: nothing opens or
 	 * expands inside the list. A row of the control panel (Systems) has no `onopen` and keeps its buttons on the right.
 	 */
+	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
 	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import type { Component, Snippet } from 'svelte';
 
@@ -33,7 +34,7 @@
 	};
 </script>
 
-{#snippet text()}
+{#snippet label()}
 	<span class="block min-w-0 flex-1 basis-40">
 		<span class="flex w-full min-w-0 items-center gap-1.5 text-body-sm font-medium">
 			{#if dot}<span class="size-1.5 shrink-0 rounded-full bg-primary"></span>{/if}
@@ -43,9 +44,11 @@
 
 		{#if subtitle}<span class="block truncate text-caption text-muted-foreground">{subtitle}</span>{/if}
 	</span>
+{/snippet}
 
+{#snippet chip()}
 	{#if status}
-		<span class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-caption {tones[status.tone ?? 'quiet']}" data-testid="row-status">{status.text}</span>
+		<span class="shrink-0 rounded-full px-2 py-0.5 text-caption {tones[status.tone ?? 'quiet']}" data-testid="row-status">{status.text}</span>
 	{/if}
 {/snippet}
 
@@ -54,18 +57,22 @@
 		<button class="flex min-w-0 flex-1 items-center gap-3 text-left {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS}" data-testid="row-open" onclick={onopen} type="button">
 			<span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"><Icon size={18} /></span>
 
-			<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">{@render text()}</span>
+			<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+				{@render label()}
+
+				<span class="ml-auto flex shrink-0">{@render chip()}</span>
+			</span>
 		</button>
 	{:else}
 		<div class="mt-3 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
 			<Icon size={18} />
 		</div>
 
-		<div class="min-w-0 flex-1 py-3">
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-				{@render text()}
+		<div class="min-w-0 flex-1 py-3" data-testid="system-card">
+			<div class="flex flex-wrap items-start gap-x-3 gap-y-2">
+				{@render label()}
 
-				{#if actions}<div class="flex shrink-0 items-center gap-1.5">{@render actions()}</div>{/if}
+				<StatusActions {actions} {status} />
 			</div>
 
 			{#if link}

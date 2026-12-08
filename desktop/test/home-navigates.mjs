@@ -70,7 +70,11 @@ try {
 		await page.waitForTimeout(500);
 	};
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-	const goHome = async () => { await page.evaluate(() => { location.hash = '#/home'; location.reload(); }); await page.getByTestId('input-row').first().waitFor({ timeout: 20000 }); };
+	const goHome = async () => { await page.evaluate(() => { location.hash = '#/home'; location.reload(); }); await page.getByTestId('foryou-card').first().waitFor({ timeout: 20000 }); const more = page.getByTestId('foryou-more'); if (await more.count()) await more.click(); };
+	// the "For you" cards, by what they say; the one primary button of a card navigates
+	const cards = (chip) => page.getByTestId('foryou-card').filter({ hasText: chip });
+	const inputCards = () => cards('Needs your input');
+	const press = (locator) => locator.getByTestId('foryou-action').click();
 	page.on('console', (m) => process.env.DEBUG_PAGE && console.log('CONSOLE', m.type(), m.text().slice(0, 200)));
 	page.on('pageerror', (e) => process.env.DEBUG_PAGE && console.log('PAGEERR', String(e).slice(0, 300)));
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
@@ -78,11 +82,11 @@ try {
 	for (const width of [1440, 390]) {
 		await size(width, 900);
 		await goHome();
-		if (process.env.DEBUG_PAGE) console.log('DBG', await page.getByTestId('input-row').count(), await page.locator('textarea').count(), await page.getByRole('button', { name: /send answer|answer\.\.\./i }).count(), await page.locator('[aria-expanded="true"]').evaluateAll((e) => e.map((x) => x.outerHTML.slice(0, 120))));
-		check(`1@${width}: four input rows, and Home has no textarea, no "Send answer", no "Answer..." button, no expanded row`, (await page.getByTestId('input-row').count()) === 4 && (await page.locator('textarea').count()) === 0 && (await page.getByRole('button', { name: /send answer|answer\.\.\./i }).count()) === 0 && (await page.locator('[data-testid=row-open][aria-expanded]').count()) === 0);
-		check(`1b@${width}: each row is one button, at least 44px tall, and its text is on one line (truncated)`, await page.getByTestId('input-row').evaluateAll((els) => els.every((e) => { const b = e.querySelector('[data-testid=row-open]'); return b && b.getBoundingClientRect().height >= 44 && b.tagName === 'BUTTON'; })));
+		if (process.env.DEBUG_PAGE) console.log('DBG', await inputCards().count(), await page.locator('textarea').count(), await page.getByRole('button', { name: /send answer|answer\.\.\./i }).count(), await page.locator('[aria-expanded="true"]').evaluateAll((e) => e.map((x) => x.outerHTML.slice(0, 120))));
+		check(`1@${width}: four input cards, and Home has no textarea, no "Send answer", no "Answer..." button, no expanded row`, (await inputCards().count()) === 4 && (await page.locator('textarea').count()) === 0 && (await page.getByRole('button', { name: /send answer|answer\.\.\./i }).count()) === 0 && (await page.locator('[data-testid=row-open][aria-expanded]').count()) === 0);
+		check(`1b@${width}: each card has exactly one primary button (a real button), and at 390 it is at least 44px tall`, await page.getByTestId('foryou-card').evaluateAll((els, w) => els.every((e) => { const b = e.querySelectorAll('[data-testid=foryou-action]'); return b.length === 1 && b[0].tagName === 'BUTTON' && (w > 768 || b[0].getBoundingClientRect().height >= 44); }), width));
 		check(`1c@${width}: no horizontal overflow`, await noOverflow());
-		await page.getByTestId('input-row').first().locator('[data-testid=row-open]').click();
+		await press(inputCards().first());
 		await page.waitForTimeout(300);
 		check(`1d@${width}: clicking a row does not expand anything on Home or show a text box there`, !page.url().includes('#/home') || (await page.locator('textarea').count()) === 0);
 		await page.waitForURL(/#\/chat\//, { timeout: 20000 });
@@ -99,7 +103,7 @@ try {
 	// the answer: a reply in the chat's composer
 	await size(1440, 900);
 	await goHome();
-	await page.getByTestId('input-row').first().locator('[data-testid=row-open]').click();
+	await press(inputCards().first());
 	await page.waitForURL(/#\/chat\//, { timeout: 20000 });
 	await page.getByTestId('task-card').waitFor({ timeout: 15000 });
 	const box = page.getByRole('textbox');
@@ -111,16 +115,16 @@ try {
 	check('2b: the card went away', await wait(async () => (await page.getByTestId('task-card').count()) === 0));
 	await goHome().catch(() => {});
 	await page.waitForTimeout(500);
-	check('2c: the answered task is gone from "For you to review" (three left)', (await page.getByTestId('input-row').count()) === 3);
+	check('2c: the answered task is gone from "For you to review" (three left)', (await inputCards().count()) === 3);
 
 	// only the job: the job's latest run
-	await page.getByTestId('input-row').first().locator('[data-testid=row-open]').click();
+	await press(inputCards().first());
 	await page.waitForURL(/#\/chat\//, { timeout: 20000 });
 	check('3: a task that only knows its job opened the job\'s latest run chat', await wait(async () => (await page.locator('body').innerText()).includes('Gmail tools are unavailable in this run.')));
 
 	// an input task with no run opens as its OWN chat: the question, free questions, and the answer by replying
 	await goHome();
-	await page.getByTestId('input-row').nth(1).locator('[data-testid=row-open]').click();
+	await press(inputCards().nth(1));
 	await page.waitForURL(/#\/chat\/task-t-00000003/, { timeout: 20000 });
 	await page.getByTestId('task-card').waitFor({ timeout: 15000 });
 	check('4: an input task with no run opened its own chat: the question is the first message and the card is there', await wait(async () => (await page.locator('body').innerText()).includes('Which address should I use for the invoice?')));
@@ -133,25 +137,26 @@ try {
 	await box3.press('Enter');
 	check('4c: replying in the task chat answers the task in the store', Boolean(await wait(async () => { const t = (await tasks()).find((x) => x.id === 't-00000003'); return t && t.status === 'todo' && t.log.some((l) => l.text === 'billing@example.com'); })));
 
-	// a review with no run: its own page, which has the buttons
+	// a review with no run: its own chat too (the note is the first message, the normal composer is there, no lone input)
 	await goHome();
-	await page.getByTestId('review-row').first().locator('[data-testid=row-open]').click();
-	await page.waitForURL(/#\/tasks\/t-00000004/, { timeout: 20000 });
-	await page.getByTestId('task-page').waitFor({ timeout: 10000 });
-	check('4d: a review task with no run opened /tasks/<id> with the full text', (await page.getByTestId('task-note').innerText()).includes('Check the totals on page 2.'));
-	for (const width of [1440, 390]) { await size(width, 900); check(`4e@${width}: the task page has no horizontal overflow`, await noOverflow()); }
+	await press(cards('Ready to review').first());
+	await page.waitForURL(/#\/chat\/task-t-00000004/, { timeout: 20000 });
+	await page.getByTestId('task-card').waitFor({ timeout: 15000 });
+	check('4d: a review task with no run opened its own chat with the note as the first message', await wait(async () => (await page.locator('body').innerText()).includes('Check the totals on page 2.')));
+	check('4d2: that chat has the normal composer and no lone answer box', (await page.getByRole('textbox').count()) >= 1 && (await page.getByTestId('task-answer').count()) === 0);
+	for (const width of [1440, 390]) { await size(width, 900); check(`4e@${width}: the task chat has no horizontal overflow`, await noOverflow()); }
 
 	// the run chat cannot be opened: a visible reason and a link to the job, not a silent bounce
 	await size(1440, 900);
 	await goHome();
-	await page.getByTestId('input-row').nth(1).locator('[data-testid=row-open]').click();
+	await press(inputCards().nth(1));
 	await page.waitForURL(/#\/tasks\/t-00000005/, { timeout: 20000 });
 	check('4f: when the run cannot be opened the task page shows why, with a link to the job page', (await page.getByTestId('task-open-error').innerText()).includes('Could not open the chat') && (await page.getByTestId('task-job-link').getAttribute('href')).includes(`/scheduled/${job.id}`));
 
 	// Mark as done from the card
 	await size(1440, 900);
 	await goHome();
-	await page.getByTestId('input-row').first().locator('[data-testid=row-open]').click();
+	await press(inputCards().first());
 	await page.waitForURL(/#\/chat\//, { timeout: 20000 });
 	await page.getByTestId('task-card').waitFor({ timeout: 15000 });
 	await page.getByTestId('task-card-done').click();

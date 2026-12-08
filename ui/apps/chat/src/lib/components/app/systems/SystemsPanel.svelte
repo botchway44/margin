@@ -1,0 +1,136 @@
+<script lang="ts">
+	/** The control panel for the parts of the app (model, store, sandbox, traces, search, approvals, logs). Shown when its fold on Home is opened. */
+	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
+	import ModelActivityChart from '#lib/components/app/home/ModelActivityChart.svelte';
+	import ModelActivityDialog from '#lib/components/app/home/ModelActivityDialog.svelte';
+	import ModelConfigDialog from '#lib/components/app/home/ModelConfigDialog.svelte';
+	import type { HomeSnapshot } from '#lib/services/home.service.ts';
+	import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState } from '#lib/services/systems.service.ts';
+	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
+	import CpuIcon from 'phosphor-svelte/lib/CpuIcon';
+	import CubeIcon from 'phosphor-svelte/lib/CubeIcon';
+	import DatabaseIcon from 'phosphor-svelte/lib/DatabaseIcon';
+	import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon';
+	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
+	import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
+	import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon';
+
+	interface Props {
+		systems: SystemsState | null;
+		approvals: HomeSnapshot['approvals'] | undefined;
+		/** reload Home's data after an action */
+		onrefresh: () => Promise<void>;
+	}
+
+	let { approvals, onrefresh, systems }: Props = $props();
+
+	let note = $state('');
+	let working = $state<string | null>(null);
+	let serverConfig = $state<ServerConfig | null>(null);
+	let configOpen = $state(false);
+	let activityOpen = $state(false);
+
+	$effect(() => {
+		if (systems?.desktop && !serverConfig) void getServerConfig().then((c) => (serverConfig = c));
+	});
+
+	async function openConfigure() {
+		serverConfig = await getServerConfig();
+
+		if (serverConfig) configOpen = true;
+		else note = 'Could not read the settings: quit and reopen the desktop app.';
+	}
+
+	async function saveConfig(values: Record<string, string>, restart: boolean) {
+		const error = await setServerConfig(values);
+
+		if (error) return void (note = error);
+
+		serverConfig = await getServerConfig();
+		configOpen = false;
+		note = restart ? 'Saved. Restarting the model...' : 'Saved. It applies the next time the model starts.';
+
+		if (restart) await control('model', 'restart', 'Restart the chat model');
+	}
+
+	async function control(name: PartName | 'docker' | 'logs', action: PartAction | 'open', label: string) {
+		working = `${name}:${action}`;
+		note = `${label}...`;
+		const error = await systemsAct(name, action);
+
+		note = error ?? `${label}: done.`;
+		working = null;
+		await onrefresh();
+	}
+</script>
+
+<div data-testid="home-systems">
+
+
+			<div class="relative mb-2 rounded-xl border border-border p-3" data-testid="glance-live">
+				<ModelActivityChart />
+
+				<button aria-label="Expand the model activity chart" class="absolute right-2 bottom-2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="activity-expand" onclick={() => (activityOpen = true)} title="Expand" type="button"><ArrowsOutSimpleIcon size={16} /></button>
+			</div>
+
+			{#snippet partButtons(name: PartName, actions: string[])}
+				{#each actions as a (a)}
+					{@const label = { open: 'Open', 'open-docker': 'Open Docker', reset: 'Reset', restart: 'Restart', start: 'Start', stop: 'Stop' }[a] ?? a}
+					<Button
+						class="max-lg:min-h-11"
+						disabled={working !== null}
+						onclick={() => control(a === 'open-docker' ? 'docker' : name, a as PartAction, `${label} ${name === 'store' ? 'the chat store' : name === 'model' ? 'the chat model' : name === 'traces' ? 'Phoenix' : name === 'search' ? 'web search' : 'the sandbox'}`)}
+						size="sm"
+						variant={a === 'stop' ? 'ghost' : 'secondary'}
+					>
+						{working === `${a === 'open-docker' ? 'docker' : name}:${a}` ? '...' : label}
+					</Button>
+				{/each}
+			{/snippet}
+
+			<div class="flex min-w-0 flex-col">
+				<HomeRow icon={CpuIcon} status={!systems ? { text: 'Checking...' } : systems.model.running ? { text: modelActivity.busy ? 'Answering' : 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle={serverConfig ? `Qwen · ${Number(serverConfig.config.CONTEXT) / 1024}K context · KV ${serverConfig.config.CACHE_TYPE} · :8123` : 'Qwen on llama-server :8123. It also serves this page.'} testid="model-row" title="Chat model">
+					{#snippet actions()}
+						{@render partButtons('model', systems?.model.actions ?? [])}
+
+						{#if systems?.desktop}<Button class="max-lg:min-h-11" onclick={() => openConfigure()} size="sm" variant="ghost">Configure</Button>{/if}
+					{/snippet}
+
+				</HomeRow>
+
+				<HomeRow icon={DatabaseIcon} status={!systems ? { text: 'Checking...' } : systems.store.running ? { text: 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle="Chats, settings, tasks and jobs (:8124)" title="Chat store">
+					{#snippet actions()}{@render partButtons('store', systems?.store.actions ?? [])}{/snippet}
+				</HomeRow>
+
+				<HomeRow icon={CubeIcon} status={!systems ? { text: 'Checking...' } : systems.sandbox.running ? { text: 'Running', tone: 'good' } : { text: systems.sandbox.detail ?? 'Stopped' }} subtitle="Where I run commands and the hidden browser" title="Sandbox machine">
+					{#snippet actions()}{@render partButtons('sandbox', systems?.sandbox.actions ?? [])}{/snippet}
+				</HomeRow>
+
+				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} status={!systems ? { text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped' }} subtitle="See what the app and your jobs did" testid="traces-row" title="Traces (Phoenix)">
+					{#snippet actions()}{@render partButtons('traces', systems?.traces.actions ?? [])}{/snippet}
+				</HomeRow>
+
+				<HomeRow icon={GlobeIcon} status={!systems ? { text: 'Checking...' } : systems.search.running ? { text: 'Running', tone: 'good' } : { text: systems.search.detail ?? 'Stopped' }} subtitle="Lets the model search the web without a key or an account" testid="search-row" title="Web search (SearXNG)">
+					{#snippet actions()}{@render partButtons('search', systems?.search.actions ?? [])}{/snippet}
+				</HomeRow>
+
+				<HomeRow icon={ShieldCheckIcon} status={approvals === 'ready' ? { text: 'Ready', tone: 'good' } : { text: approvals === 'needs-desktop' ? 'Needs the desktop app' : approvals === 'not-set-up' ? 'Not set up' : 'Unknown' }} subtitle="Your signature on scheduled jobs" title="Approvals" />
+
+				<HomeRow icon={FolderOpenIcon} onopen={() => sidePanel.show('logs')} subtitle="What the store, the model and the control panel write, read here" title="Logs" />
+			</div>
+
+			{#if systems?.controlsMissing}
+				<p class="mt-2 rounded-lg bg-muted p-3 text-body-sm" data-testid="controls-missing">The desktop app was opened before these controls existed. Quit it (Cmd+Q) and open it again to start, stop, restart and configure from here. Until then: the Services menu, or <code>./run.sh</code>.</p>
+			{:else if systems && !systems.desktop}
+				<p class="pt-2 text-caption text-muted-foreground">Starting, stopping and configuring the model and the store works in the desktop app.</p>
+			{/if}
+		</div>
+
+{#if note}<p class="mt-2 text-caption text-muted-foreground" data-testid="home-note">{note}</p>{/if}
+
+<ModelActivityDialog bind:open={activityOpen} />
+
+<ModelConfigDialog bind:open={configOpen} config={serverConfig} onsave={saveConfig} />

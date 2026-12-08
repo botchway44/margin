@@ -1,85 +1,56 @@
 <script lang="ts">
 	/**
-	 * Home: what waits for you, what I am doing for you, what runs on a schedule, what I made, what happened, and a
-	 * control panel for the parts of the app. Every section is rows (icon, title, one line, status, action), shown as
-	 * one list or as a two-column grid; the choice is kept with the other settings.
+	 * Home is a briefing, not a control board. Above the fold: a greeting with the live counts, "For you" (what needs an
+	 * answer or an approval, three cards then "Show N more") and "Catch up" (updates grouped into topics). Everything else
+	 * is a quiet folded header below, each with a link to its own page. Every button here navigates; nothing expands a row.
 	 */
 	import ArtifactShelf from './ArtifactShelf.svelte';
+	import HomeBand from './HomeBand.svelte';
+	import HomeBrief from './HomeBrief.svelte';
+	import HomeFold from './HomeFold.svelte';
+	import HomeForYou from './HomeForYou.svelte';
 	import HomeRow from './HomeRow.svelte';
-	import ModelActivityChart from './ModelActivityChart.svelte';
-	import ModelActivityDialog from './ModelActivityDialog.svelte';
-	import ModelConfigDialog from './ModelConfigDialog.svelte';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
+	import HomeSystemsRow from './HomeSystemsRow.svelte';
+	import HomeTopics from './HomeTopics.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { appStorage } from '#lib/services/app-storage.ts';
 	import { type HomeSnapshot, loadHome } from '#lib/services/home.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
-		import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState, systemsStatus } from '#lib/services/systems.service.ts';
+	import { type SystemsState,systemsStatus } from '#lib/services/systems.service.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
-import { openUpdateTarget } from '#lib/services/update-nav.ts';
+	import { setTask } from '#lib/services/tasks.service.ts';
+	import { openUpdateTarget } from '#lib/services/update-nav.ts';
 	import { markUpdatesRead } from '#lib/services/updates.service.ts';
-	import { conversationsStore } from '#lib/stores/index.ts';
-	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
+	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
-	import { goto } from '#lib/utils/navigation.ts';
-	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { accessMark } from '#lib/utils/connectors.ts';
-		import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
-	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
-	import BellIcon from 'phosphor-svelte/lib/BellIcon';
-	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
-	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
-	import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
-	import CheckSquareOffsetIcon from 'phosphor-svelte/lib/CheckSquareOffsetIcon';
-	import CpuIcon from 'phosphor-svelte/lib/CpuIcon';
-	import CubeIcon from 'phosphor-svelte/lib/CubeIcon';
-	import DatabaseIcon from 'phosphor-svelte/lib/DatabaseIcon';
-	import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon';
-	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
-	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
-	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
-	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
-	import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
-	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
-	import RowsIcon from 'phosphor-svelte/lib/RowsIcon';
+	import { type ForYouItem, forYouItems, type Topic, topicsToCatchUp } from '#lib/utils/home-brief.ts';
+	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
-	import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon';
-	import SquaresFourIcon from 'phosphor-svelte/lib/SquaresFourIcon';
-	import WarningIcon from 'phosphor-svelte/lib/WarningIcon';
+	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
+	import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
+	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
 	import { onDestroy, onMount } from 'svelte';
-
-	type Filter = 'all' | 'review' | 'list' | 'scheduled' | 'files' | 'updates' | 'systems';
-
-	const LAYOUT_KEY = 'Margin.homeLayout';
-	const FILTERS: { id: Filter; label: string }[] = [
-		{ id: 'all', label: 'All' },
-		{ id: 'review', label: 'To review' },
-		{ id: 'list', label: 'My list' },
-		{ id: 'scheduled', label: 'Scheduled' },
-		{ id: 'files', label: 'Files' },
-		{ id: 'updates', label: 'Updates' },
-		{ id: 'systems', label: 'Systems' }
-	];
 
 	let snap = $state<HomeSnapshot | null>(null);
 	let systems = $state<SystemsState | null>(null);
+	let updatedAt = $state<number | null>(null);
+	let refreshing = $state(false);
 	let note = $state('');
-	let search = $state('');
-	let filter = $state<Filter>('all');
-	let layout = $state<'list' | 'grid'>(appStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list');
-	let working = $state<string | null>(null);
+	let opened = $state({ chats: false, files: false, list: false, scheduled: false });
 	let timer: ReturnType<typeof setInterval> | undefined;
-	let stopWatching: (() => void) | undefined;
 
 	async function refresh() {
-		[snap, systems] = await Promise.all([loadHome(), systemsStatus().catch(() => null)]);
-
-		if (systems?.desktop && !serverConfig) serverConfig = await getServerConfig();
+		refreshing = true;
+		try {
+			[snap, systems] = await Promise.all([loadHome(), systemsStatus().catch(() => null)]);
+			updatedAt = Date.now();
+		} finally {
+			refreshing = false;
+		}
 	}
 
-	/** The hash router keeps the query inside the hash (#/home?task=...). */
+	/** The hash router keeps the query inside the hash (#/home?artifact=...). */
 	function query(): URLSearchParams {
 		return new URLSearchParams(typeof location === 'undefined' ? '' : (location.hash.split('?')[1] ?? ''));
 	}
@@ -91,70 +62,48 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 
 		void refresh().then(() => {
 			// older links (#/home?task=..., #/home?update=...) go to the thing itself
-			const task = tasks.find((t) => t.id === q.get('task'));
-			const update = updates.find((i) => i.id === q.get('update'));
+			const task = (snap?.tasks ?? []).find((t) => t.id === q.get('task'));
+			const update = (snap?.updates?.items ?? []).find((i) => i.id === q.get('update'));
 
 			if (task) void openTask(task);
-			else if (update) void openUpdate(update);
+			else if (update) void openTopic({ latest: update, unread: update.read ? 0 : 1 });
+
+			if (q.get('artifact')) opened.files = true;
 		});
 		timer = setInterval(refresh, 10_000);
-		stopWatching = modelActivity.watch();
 	});
 	onDestroy(() => {
 		clearInterval(timer);
-		stopWatching?.();
 	});
 
-	function setLayout(next: 'list' | 'grid') {
-		layout = next;
-		appStorage.setItem(LAYOUT_KEY, next);
-	}
+	/** Opening a topic marks what it holds read, then goes to the chat of the run behind its newest update. */
+	async function openTopic(topic: Pick<Topic, 'latest'> & { unread: number }) {
+		note = '';
 
-	/** Opening an update marks it read, then goes to the chat of the run that made it. */
-	async function openUpdate(item: { id: string; job: string; run?: string; read: boolean }) {
-		if (!item.read) void markUpdatesRead([item.id]).then(() => Promise.all([refresh(), updatesStore.refresh()]));
+		const ids = (snap?.updates?.items ?? []).filter((i) => i.job === topic.latest.job && !i.read).map((i) => i.id);
+
+		if (ids.length) void markUpdatesRead(ids).then(() => Promise.all([refresh(), updatesStore.refresh()]));
 
 		try {
-			note = (await openUpdateTarget(item)) ?? '';
+			note = (await openUpdateTarget(topic.latest)) ?? '';
 		} catch (error) {
 			note = error instanceof Error ? error.message : String(error);
 		}
 	}
 
-	/** The Scheduled page, or one job's page. */
 	const showJobs = (id?: string) => goto(id ? `${resolve(ROUTES.SCHEDULED)}/${id}` : resolve(ROUTES.SCHEDULED));
 
-	let serverConfig = $state<ServerConfig | null>(null);
-	let configOpen = $state(false);
-	let activityOpen = $state(false);
+	const open = (item: ForYouItem) => (item.target.kind === 'task' ? openTask(item.target.task) : showJobs(item.target.job));
 
-	async function openConfigure() {
-		serverConfig = await getServerConfig();
+	async function markDone(item: ForYouItem) {
+		if (item.target.kind !== 'task') return;
 
-		if (serverConfig) configOpen = true;
-		else note = 'Could not read the settings: quit and reopen the desktop app.';
-	}
-
-	async function saveConfig(values: Record<string, string>, restart: boolean) {
-		const error = await setServerConfig(values);
-
-		if (error) return void (note = error);
-
-		serverConfig = await getServerConfig();
-		configOpen = false;
-		note = restart ? 'Saved. Restarting the model...' : 'Saved. It applies the next time the model starts.';
-
-		if (restart) await control('model', 'restart', 'Restart the chat model');
-	}
-
-	async function control(name: PartName | 'docker' | 'logs', action: PartAction | 'open', label: string) {
-		working = `${name}:${action}`;
-		note = `${label}...`;
-		const error = await systemsAct(name, action);
-
-		note = error ?? `${label}: done.`;
-		working = null;
-		await refresh();
+		try {
+			await setTask(item.target.task.id, { status: 'done' });
+			await refresh();
+		} catch (error) {
+			note = error instanceof Error ? error.message : String(error);
+		}
 	}
 
 	/** "in 3 h", "5 min ago": the time as a person says it. */
@@ -168,264 +117,69 @@ import { openUpdateTarget } from '#lib/services/update-nav.ts';
 		return seconds >= 0 ? `in ${text}` : `${text} ago`;
 	}
 
-	const matches = (...texts: (string | null | undefined)[]) => !search.trim() || texts.some((t) => t?.toLowerCase().includes(search.trim().toLowerCase()));
-	const shows = (section: Filter) => filter === 'all' || filter === section;
-
-	const jobs = $derived((snap?.jobs ?? []).filter((j) => matches(j.name, j.prompt, j.schedule)));
-	const waiting = $derived(jobs.filter((j) => !j.approved));
-	const failed = $derived(jobs.filter((j) => j.approved && j.pausedByFailure));
-	const nextUp = $derived(jobs.filter((j) => j.approved && j.enabled && j.nextRun).sort((a, b) => (a.nextRun ?? 0) - (b.nextRun ?? 0))[0]);
-	const tasks = $derived((snap?.tasks ?? []).filter((t) => matches(t.title, t.details, t.note, t.source)));
-	const toReview = $derived(tasks.filter((t) => t.status === 'review'));
-	const needInput = $derived(tasks.filter((t) => t.status === 'input'));
-	const onList = $derived(tasks.filter((t) => t.status === 'todo' || t.status === 'doing'));
-	const updates = $derived((snap?.updates?.items ?? []).filter((i) => matches(i.title, i.body, i.jobName)));
-	const unread = $derived(updates.filter((i) => !i.read));
-	const files = $derived((snap?.artifacts ?? []).filter((f) => matches(f.name, f.path, f.preview)));
-	const chats = $derived((snap?.chats ?? []).filter((c) => matches(c.name)));
-	const reviewCount = $derived(toReview.length + needInput.length + waiting.length + failed.length + unread.length);
-	const jobFor = (id: string | null) => (id ? (snap?.jobs ?? []).find((j) => j.id === id) : undefined);
-	const moreChosen = $derived(FILTERS.slice(3).find((f) => f.id === filter));
-	const grid = $derived(layout === 'grid' ? 'grid grid-cols-1 gap-x-10 md:grid-cols-2' : 'flex min-w-0 flex-col');
-	const hour = new Date().getHours();
-	const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+	const loaded = $derived(snap !== null);
+	const jobs = $derived(snap?.jobs ?? []);
+	const forYou = $derived(forYouItems(snap?.tasks ?? null, snap?.jobs ?? null));
+	const topics = $derived(topicsToCatchUp(snap?.updates?.items ?? []));
+	const onList = $derived((snap?.tasks ?? []).filter((t) => t.status === 'todo' || t.status === 'doing'));
+	const files = $derived(snap?.artifacts ?? []);
+	const chats = $derived(snap?.chats ?? []);
+	const jobFor = (id: string | null) => (id ? jobs.find((j) => j.id === id) : undefined);
 </script>
 
-{#snippet heading(title: string, count?: number, more?: { label: string; onclick: () => void })}
-	<div class="mb-1 flex items-center justify-between gap-2">
-		<h2 class="text-body font-medium">
-			{title}
-			{#if count}<span class="ml-1 text-caption text-muted-foreground">{count}</span>{/if}
-		</h2>
+<HomeBand>
+	<HomeBrief {loaded} onrefresh={refresh} {refreshing} todos={forYou.length} topics={topics.length} {updatedAt} />
 
-		{#if more}
-			<button class="flex items-center gap-1 text-body-sm text-muted-foreground hover:text-foreground" onclick={more.onclick} type="button">
-				{more.label} <ArrowRightIcon size={14} />
-			</button>
-		{/if}
-	</div>
-{/snippet}
+	{#if note}<p class="-mt-6 text-caption text-muted-foreground" data-testid="home-note">{note}</p>{/if}
 
-<div class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8">
-	<div class="flex flex-wrap items-end justify-between gap-3">
-		<div>
-			<h1 class="font-serif text-display font-normal tracking-tight">{greeting}</h1>
+	<HomeForYou items={forYou} {loaded} ondone={markDone} onopen={open} />
+</HomeBand>
 
-			<p class="text-body-sm text-muted-foreground">
-				{new Date().toLocaleDateString([], { day: 'numeric', month: 'long', weekday: 'long' })}.
-				{#if !snap}
-					Loading...
-				{:else if reviewCount === 0}
-					Nothing needs you.{onList.length ? ` ${onList.length} on my list.` : ''}{nextUp ? ` Next: "${nextUp.name}" ${relative(nextUp.nextRun)}.` : ''}
-				{:else}
-					{reviewCount} thing{reviewCount === 1 ? '' : 's'} for you to review.{onList.length ? ` ${onList.length} on my list.` : ''}
-				{/if}
-			</p>
-		</div>
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pb-16 pt-8 md:px-8">
+	<HomeTopics {loaded} onall={() => goto(resolve(ROUTES.UPDATES))} onopen={openTopic} {topics} />
 
-		<Button class="gap-1.5" onclick={() => conversationsStore.openNewChat({ inNewTab: true })}>
-			<NotePencilIcon size={16} /> New chat
-		</Button>
-	</div>
-
-	<div class="flex flex-wrap items-center gap-2">
-		<label class="flex min-w-48 flex-1 items-center gap-2 rounded-lg bg-muted px-3 py-2">
-			<MagnifyingGlassIcon class="text-muted-foreground" size={16} />
-
-			<input bind:value={search} class="min-w-0 flex-1 border-0 bg-transparent p-0 text-body-sm shadow-none ring-0 outline-none focus:ring-0" placeholder="Search" />
-		</label>
-
-		<div class="flex max-w-full min-w-0 items-center overflow-x-auto rounded-lg bg-muted p-0.5" role="tablist">
-			{#each FILTERS.slice(0, 3) as f (f.id)}
-				<button aria-selected={filter === f.id} class="shrink-0 rounded-md px-2.5 py-1 text-body-sm {filter === f.id ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={() => (filter = f.id)} role="tab" type="button">{f.label}</button>
-			{/each}
-			<!-- the rest under More: the row stays short -->
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger class="flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-body-sm {moreChosen ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'}" data-testid="filter-more">
-					{moreChosen?.label ?? 'More'}<CaretDownIcon size={12} />
-				</DropdownMenu.Trigger>
-
-				<DropdownMenu.Content align="end" class="min-w-36">
-					{#each FILTERS.slice(3) as f (f.id)}
-						<DropdownMenu.Item onclick={() => (filter = f.id)}>{f.label}</DropdownMenu.Item>
-					{/each}
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
-		</div>
-
-		<div class="flex rounded-lg bg-muted p-0.5" data-testid="layout-toggle">
-			<button aria-label="One list" aria-pressed={layout === 'list'} class="rounded-md p-1.5 {layout === 'list' ? 'bg-background' : 'text-muted-foreground'}" onclick={() => setLayout('list')} type="button"><RowsIcon size={16} /></button>
-
-			<button aria-label="Two columns" aria-pressed={layout === 'grid'} class="rounded-md p-1.5 {layout === 'grid' ? 'bg-background' : 'text-muted-foreground'}" onclick={() => setLayout('grid')} type="button"><SquaresFourIcon size={16} /></button>
-		</div>
-	</div>
-
-	{#if note}<p class="-mt-4 text-caption text-muted-foreground" data-testid="home-note">{note}</p>{/if}
-
-	{#if shows('review')}
-		<section class="min-w-0">
-			{@render heading('For you to review', reviewCount)}
-
-			{#if snap && reviewCount === 0}<p class="py-2 text-body-sm text-muted-foreground">Nothing is waiting for you.</p>{/if}
-
-			<div class={grid}>
-					{#each toReview as task (task.id)}
-						<HomeRow icon={CheckSquareOffsetIcon} id="task-{task.id}" onopen={() => openTask(task)} status={{ text: 'Ready', tone: 'attention' }} subtitle={task.note.replace(/\s+/g, ' ')} testid="review-row" title={task.title} />
-					{/each}
-
-					{#each needInput as task (task.id)}
-						<HomeRow icon={QuestionIcon} id="task-{task.id}" onopen={() => openTask(task)} status={{ text: 'Needs your input', tone: 'attention' }} subtitle={task.note.replace(/\s+/g, ' ')} testid="input-row" title={task.title} />
-					{/each}
-
-					{#each waiting as job (job.id)}
-						<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={{ text: 'Needs your approval', tone: 'attention' }} subtitle={`${job.schedule} · ${job.prompt.replace(/\s+/g, ' ')}`} testid="waiting-row" title={job.name} />
-					{/each}
-
-					{#each failed as job (job.id)}
-						<HomeRow icon={WarningIcon} onopen={() => showJobs(job.id)} status={{ text: 'Failed 3 times', tone: 'bad' }} subtitle="Paused until you look at it" testid="failed-row" title={job.name} />
-					{/each}
-			</div>
-		</section>
-	{/if}
-
-	{#if shows('list')}
-		<section class="min-w-0">
-			{@render heading('On my list for you', onList.length)}
-
-
-			{#if snap && snap.tasks === null}
-				<p class="py-2 text-body-sm text-muted-foreground">The chat store is not running, so tasks cannot be shown.</p>
-			{:else if snap && onList.length === 0}
+	<div class="flex flex-col gap-3" data-testid="home-more">
+		<HomeFold bind:open={opened.list} count={onList.length || undefined} hint="What I am working on" id="list" title="On my list">
+			{#if onList.length === 0}
 				<p class="py-2 text-body-sm text-muted-foreground">Nothing on my list. When a chat has work in it, I put it here.</p>
 			{/if}
 
-			<div class={grid}>
-					{#each onList as task (task.id)}
-						<HomeRow icon={ListChecksIcon} id="task-{task.id}" onopen={() => openTask(task)} status={task.status === 'doing' ? (task.job ? (jobFor(task.job)?.running ? { text: 'Running now', tone: 'good' } : !jobFor(task.job)?.approved ? { text: 'Scheduled · needs your approval', tone: 'attention' } : { text: `Scheduled ${relative(jobFor(task.job)?.nextRun)}`, tone: 'good' }) : { text: 'Working on it', tone: 'good' }) : { text: 'To do' }} subtitle={[task.source ? `From ${task.source}` : '', task.details].filter(Boolean).join(' · ') || `Added ${relative(task.created)}`} testid="list-row" title={task.title} />
-					{/each}
-			</div>
-		</section>
-	{/if}
+			{#each onList as task (task.id)}
+				<HomeRow icon={ListChecksIcon} id="task-{task.id}" onopen={() => openTask(task)} status={task.status === 'doing' ? (task.job ? (jobFor(task.job)?.running ? { text: 'Running now', tone: 'good' } : !jobFor(task.job)?.approved ? { text: 'Needs your approval', tone: 'attention' } : { text: `Scheduled ${relative(jobFor(task.job)?.nextRun)}`, tone: 'good' }) : { text: 'Working on it', tone: 'good' }) : { text: 'To do' }} subtitle={[task.source ? `From ${task.source}` : '', task.details].filter(Boolean).join(' · ') || `Added ${relative(task.created)}`} testid="list-row" title={task.title} />
+			{/each}
+		</HomeFold>
 
-	{#if shows('scheduled')}
-		<section class="min-w-0">
-			{@render heading('Scheduled tasks', jobs.length, { label: 'Manage', onclick: () => showJobs() })}
-
+		<HomeFold bind:open={opened.scheduled} count={jobs.length || undefined} hint="Your recurring tasks" id="scheduled" link={{ label: 'See all', onclick: () => showJobs() }} title="Scheduled tasks">
 			{#if snap && snap.jobs === null}
 				<p class="py-2 text-body-sm text-muted-foreground">The chat store is not running, so scheduled tasks cannot be shown.</p>
-			{:else if snap && jobs.length === 0}
+			{:else if jobs.length === 0}
 				<p class="py-2 text-body-sm text-muted-foreground">None yet. Ask in a chat, e.g. "every morning at 8, tell me if it will rain".</p>
 			{/if}
 
-			<div class={grid}>
-					{#each jobs as job (job.id)}
-						<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
-					{/each}
+			{#each jobs as job (job.id)}
+				<HomeRow icon={CalendarDotsIcon} onopen={() => showJobs(job.id)} status={job.running ? { text: 'Running now', tone: 'good' } : !job.approved ? { text: 'Needs your approval', tone: 'attention' } : job.pausedByFailure ? { text: 'Failed 3 times', tone: 'bad' } : !job.enabled ? { text: 'Paused' } : { text: 'Active', tone: 'good' }} subtitle={`${job.schedule}${job.approved && job.enabled && job.nextRun ? ` · next ${relative(job.nextRun)}` : ''}${accessMark(job, connectorsStore.list)}`} testid="job-row" title={job.name} />
+			{/each}
+		</HomeFold>
+
+		<HomeFold bind:open={opened.files} count={files.length || undefined} hint="Files I made" id="files" link={{ label: 'See all', onclick: () => sidePanel.show('files') }} title="Made for you">
+			<div data-testid="home-artifacts">
+				{#if files.length}
+					<ArtifactShelf artifacts={files} initial={query().get('artifact')} limit={6} />
+				{:else}
+					<p class="py-2 text-body-sm text-muted-foreground">Nothing yet. Files I make in the sandbox show up here.</p>
+				{/if}
 			</div>
-		</section>
-	{/if}
+		</HomeFold>
 
-	{#if shows('files')}
-		<section data-testid="home-artifacts">
-			{@render heading('Made for you', files.length)}
+		<HomeFold bind:open={opened.chats} hint="Pick up where you left off" id="chats" title="Recent chats">
+			{#if chats.length === 0}<p class="py-2 text-body-sm text-muted-foreground">No chats yet.</p>{/if}
 
-			{#if files.length}
-				<ArtifactShelf artifacts={files} initial={query().get('artifact')} {layout} />
-			{:else if snap}
-				<p class="py-2 text-body-sm text-muted-foreground">Nothing yet. Files I make in the sandbox show up here.</p>
-			{/if}
-		</section>
-	{/if}
+			{#each chats as chat (chat.id)}
+				<HomeRow icon={ChatCircleIcon} onopen={() => goto(RouterService.chat(chat.id))} subtitle={relative(chat.lastModified / 1000)} title={chat.name || 'Untitled chat'} />
+			{/each}
+		</HomeFold>
 
-	{#if shows('updates')}
-		<div class="grid min-w-0 grid-cols-1 gap-8 {layout === 'grid' ? 'md:grid-cols-2' : ''}">
-			<section class="min-w-0">
-				{@render heading('Latest updates', unread.length, { label: 'All', onclick: () => goto(resolve(ROUTES.UPDATES)) })}
 
-				{#if snap?.updates && updates.length === 0}<p class="py-2 text-body-sm text-muted-foreground">Nothing yet.</p>{/if}
-
-					{#each updates.slice(0, 6) as item (item.id)}
-						<HomeRow dot={!item.read} icon={BellIcon} onopen={() => openUpdate(item)} subtitle={`${item.jobName} · ${relative(item.time)}`} testid="update-item" title={item.title} />
-					{/each}
-			</section>
-
-			<section class="min-w-0">
-				{@render heading('Recent chats')}
-
-				{#if snap?.chats && chats.length === 0}<p class="py-2 text-body-sm text-muted-foreground">No chats yet.</p>{/if}
-
-				{#each chats as chat (chat.id)}
-					<HomeRow icon={ChatCircleIcon} onopen={() => goto(RouterService.chat(chat.id))} subtitle={relative(chat.lastModified / 1000)} title={chat.name || 'Untitled chat'} />
-				{/each}
-			</section>
-		</div>
-	{/if}
-
-	{#if shows('systems')}
-		<section data-testid="home-systems">
-			{@render heading('Systems', undefined, { label: 'Logs', onclick: () => sidePanel.show('logs') })}
-
-			<div class="relative mb-2 rounded-xl border border-border p-3" data-testid="glance-live">
-				<ModelActivityChart />
-
-				<button aria-label="Expand the model activity chart" class="absolute right-2 bottom-2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="activity-expand" onclick={() => (activityOpen = true)} title="Expand" type="button"><ArrowsOutSimpleIcon size={16} /></button>
-			</div>
-
-			{#snippet partButtons(name: PartName, actions: string[])}
-				{#each actions as a (a)}
-					{@const label = { open: 'Open', 'open-docker': 'Open Docker', reset: 'Reset', restart: 'Restart', start: 'Start', stop: 'Stop' }[a] ?? a}
-					<Button
-						disabled={working !== null}
-						onclick={() => control(a === 'open-docker' ? 'docker' : name, a as PartAction, `${label} ${name === 'store' ? 'the chat store' : name === 'model' ? 'the chat model' : name === 'traces' ? 'Phoenix' : name === 'search' ? 'web search' : 'the sandbox'}`)}
-						size="sm"
-						variant={a === 'stop' ? 'ghost' : 'secondary'}
-					>
-						{working === `${a === 'open-docker' ? 'docker' : name}:${a}` ? '...' : label}
-					</Button>
-				{/each}
-			{/snippet}
-
-			<div class={grid}>
-				<HomeRow icon={CpuIcon} status={!systems ? { text: 'Checking...' } : systems.model.running ? { text: modelActivity.busy ? 'Answering' : 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle={serverConfig ? `Qwen · ${Number(serverConfig.config.CONTEXT) / 1024}K context · KV ${serverConfig.config.CACHE_TYPE} · :8123` : 'Qwen on llama-server :8123. It also serves this page.'} testid="model-row" title="Chat model">
-					{#snippet actions()}
-						{@render partButtons('model', systems?.model.actions ?? [])}
-
-						{#if systems?.desktop}<Button onclick={() => openConfigure()} size="sm" variant="ghost">Configure</Button>{/if}
-					{/snippet}
-
-				</HomeRow>
-
-				<HomeRow icon={DatabaseIcon} status={!systems ? { text: 'Checking...' } : systems.store.running ? { text: 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle="Chats, settings, tasks and jobs (:8124)" title="Chat store">
-					{#snippet actions()}{@render partButtons('store', systems?.store.actions ?? [])}{/snippet}
-				</HomeRow>
-
-				<HomeRow icon={CubeIcon} status={!systems ? { text: 'Checking...' } : systems.sandbox.running ? { text: 'Running', tone: 'good' } : { text: systems.sandbox.detail ?? 'Stopped' }} subtitle="Where I run commands and the hidden browser" title="Sandbox machine">
-					{#snippet actions()}{@render partButtons('sandbox', systems?.sandbox.actions ?? [])}{/snippet}
-				</HomeRow>
-
-				<HomeRow icon={PulseIcon} link={systems?.traces.running && systems.traces.url ? { onclick: () => void control('traces', 'open', 'Open Phoenix'), text: systems.traces.url } : undefined} status={!systems ? { text: 'Checking...' } : systems.traces.running ? { text: 'Running', tone: 'good' } : { text: systems.traces.detail ?? 'Stopped' }} subtitle="See what the app and your jobs did" testid="traces-row" title="Traces (Phoenix)">
-					{#snippet actions()}{@render partButtons('traces', systems?.traces.actions ?? [])}{/snippet}
-				</HomeRow>
-
-				<HomeRow icon={GlobeIcon} status={!systems ? { text: 'Checking...' } : systems.search.running ? { text: 'Running', tone: 'good' } : { text: systems.search.detail ?? 'Stopped' }} subtitle="Lets the model search the web without a key or an account" testid="search-row" title="Web search (SearXNG)">
-					{#snippet actions()}{@render partButtons('search', systems?.search.actions ?? [])}{/snippet}
-				</HomeRow>
-
-				<HomeRow icon={ShieldCheckIcon} status={snap?.approvals === 'ready' ? { text: 'Ready', tone: 'good' } : { text: snap?.approvals === 'needs-desktop' ? 'Needs the desktop app' : snap?.approvals === 'not-set-up' ? 'Not set up' : 'Unknown' }} subtitle="Your signature on scheduled jobs" title="Approvals" />
-
-				<HomeRow icon={FolderOpenIcon} onopen={() => sidePanel.show('logs')} subtitle="What the store, the model and the control panel write, read here" title="Logs" />
-			</div>
-
-			{#if systems?.controlsMissing}
-				<p class="mt-2 rounded-lg bg-muted p-3 text-body-sm" data-testid="controls-missing">The desktop app was opened before these controls existed. Quit it (Cmd+Q) and open it again to start, stop, restart and configure from here. Until then: the Services menu, or <code>./run.sh</code>.</p>
-			{:else if systems && !systems.desktop}
-				<p class="pt-2 text-caption text-muted-foreground">Starting, stopping and configuring the model and the store works in the desktop app.</p>
-			{/if}
-		</section>
-	{/if}
+		<HomeSystemsRow onopen={() => goto(resolve(ROUTES.SYSTEMS))} {systems} />
+	</div>
 </div>
-
-<ModelActivityDialog bind:open={activityOpen} />
-
-<ModelConfigDialog bind:open={configOpen} config={serverConfig} onsave={saveConfig} />
-

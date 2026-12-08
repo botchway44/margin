@@ -12,6 +12,7 @@ Sections:
 - [Tools, approval and safety](#tools-approval-and-safety)
 - [Sandbox machine](#sandbox-machine)
 - [Folders and commands](#folders-and-commands)
+- [Home briefing](#home-briefing)
 - [Fixes](#fixes)
 - [Logs](#logs)
 - [Limits, each tested](#limits-each-tested)
@@ -446,6 +447,25 @@ Code: `/api/chatfolder`, `services/chat-folder.ts`, and `cwdFor` in `stores/agen
 - Now a new chat gets `~/.margin/chats/<chat id>` recorded as its working folder, so the first message tells the model. A chat that already exists uses it at tool time.
 - A folder chosen on purpose (picker, `/cwd`, Open Folder) wins.
 - The desktop app now starts with no folder open unless you pass one. A folder remembered from last time was silently becoming every chat's folder.
+
+## Home briefing
+
+The owner said Home was cluttered ("briefing shouldn't be cluttered"). Screenshots before and after are in `docs/images/` (`home-before-*` and `home-after-*`, 1440 and 390, dark and light).
+
+One principle for each problem (AGENTS.md section 4):
+
+| Problem | Principle | Change |
+|---|---|---|
+| Seven sections of equal weight, a search box, six filters and a layout switch all competed above the fold. | Never cram: one decision per screen. | Above the fold there is only the greeting, "For you" and "Catch up". The search box, filters and layout switch are gone (the sidebar has Search). |
+| "16 things for you to review" mixed tasks, jobs and unread updates, so the number said little. | Plain words, real data. | The greeting says "You have 7 to-dos and 4 topics to catch up on." Both numbers are counted from the same lists the cards show. It never uses a name, because Margin does not know one from real data. |
+| Every row was the same size, so nothing led. | Rows never expand, but a card may lead. | "For you": three cards at most, each with a bold title, two lines of summary, one status chip at the right and ONE button that navigates. A quiet tick marks a task done. "Show N more" adds more cards. |
+| Updates were a flat list of titles. | Group like with like. | "Catch up": one card for each scheduled task that has unread updates (title, short summary, "N new"). Opening a card marks its updates read and opens the chat of the newest run. |
+| Scheduled tasks, files, recent chats and the control panel were full-size sections. | Detail comes after the choice. | Folded headers below (closed at first), each with "See all". Rows inside never expand. |
+| The control panel filled Home. It is useful, so it was not cut. | Keep what informs. | The whole panel (model activity chart, Chat model, Chat store, Sandbox machine, Traces, Web search, Approvals, Logs) is now the **Systems** page. Open it from the sidebar entry "Systems" or from the one Systems row at the bottom of Home. That row shows live dots and, when something is stopped, one sentence in plain words. `tests/unit/systems-panel-tiles.test.ts` lists every tile and action so none can be dropped. |
+| The to-do list and what follows read as one flat block. | Group by tone, not by lines. | The greeting and "For you" sit on one faint band (Margin's muted surface at 30%). Its lower edge is a soft wave (`HomeBand.svelte`, an aria-hidden SVG pattern that repeats, so it fits every width and cannot make the page scroll sideways). "Catch up" and the folded sections start on the page colour below it. It is decorative only: no animation, nothing to focus. |
+| The light theme overflowed sideways (C-72). | Nothing scrolls sideways. | Cards use `min-w-0`, clamped text and wrapping chips. The e2e checks `scrollWidth <= clientWidth` at 1440, 1024, 768 and 390. |
+
+Code: `ui/apps/chat/src/lib/components/app/home/` (one small component for each section: `HomeBrief`, `HomeForYou` with `ForYouCard`, `HomeTopics` with `TopicCard`, `HomeFold`, `HomeSystemsRow`), `.../app/systems/` (`SystemsPage`, `SystemsPanel`), and the rules in `lib/utils/home-brief.ts`. Test: `desktop/test/home-polish.mjs`.
 
 ## Fixes
 
