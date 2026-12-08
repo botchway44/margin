@@ -16,16 +16,26 @@ class RunTaskStore {
 
 	private key = '';
 
-	/** A message was sent in this chat: when the task is waiting for an answer, the message is the answer. */
+	/** For a task in review: the person chose that their next message goes back as the changes wanted. Off by default. */
+	sendBackNext = $state(false);
+
+	/**
+	 * A message was sent in this chat. Waiting for an answer: the message is the answer. In review: only when the person
+	 * chose "Send my next message back as changes"; otherwise it is plain talking and the task is left alone.
+	 */
 	async answerFromReply(text: string): Promise<void> {
 		const task = this.task;
 
-		if (task?.status !== 'input' || !text.trim()) return;
+		if (!task || !text.trim()) return;
 
-		await this.run(() => answerTask(task.id, text));
+		if (task.status === 'input') return void (await this.run(() => answerTask(task.id, text)));
+
+		if (task.status === 'review' && this.sendBackNext) await this.run(() => setTask(task.id, { comment: text.trim(), status: 'todo' }));
 	}
 	async refresh(ref: { job: string; run: string } | { taskId: string } | undefined): Promise<void> {
 		const key = !ref ? '' : 'taskId' in ref ? ref.taskId : `${ref.job}/${ref.run}`;
+
+		if (this.key !== key) this.sendBackNext = false;
 
 		this.key = key;
 
@@ -56,6 +66,7 @@ class RunTaskStore {
 		try {
 			await work();
 			this.task = null;
+			this.sendBackNext = false;
 		} catch (error) {
 			this.error = error instanceof Error ? error.message : String(error);
 		}
