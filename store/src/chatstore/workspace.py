@@ -141,6 +141,11 @@ class WorkspaceFile:
         value = self._read().get("path")
         return value if isinstance(value, str) and Path(value).is_dir() else None
 
+    def saved(self) -> str | None:
+        """The folder that was opened, even when it is gone now (current() then says none). Nothing forgets it until the person decides."""
+        value = self._read().get("path")
+        return value if isinstance(value, str) else None
+
     def recent(self) -> list[str]:
         items = self._read().get("recent", [])
         return [p for p in items if isinstance(p, str) and Path(p).is_dir()][:8]

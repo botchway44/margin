@@ -74,6 +74,8 @@ from .updates import Updates
 from .sandbox import Sandbox, SandboxError
 from .workspace import WorkspaceFile, describe
 from .worknotes import ensure as ensure_notes, folder_dir, snapshot
+from .folderguard import GRANTS_KEY, FolderAccess, GuardRoots, check as guard_check
+from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
 from .transfer import TransferError, find_folders, transfer
 from .buildid import source_build_id
@@ -106,12 +108,16 @@ def make_server(
     model_idle: Callable[[], bool] | None = None,
     keychain: Keychain | None = None,
     build: str | None = None,
+    data_root: Path | None = None,
+    home: Path | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
     build_id = build or source_build_id(Path(__file__).parent)  # which code this process loaded (buildid.py)
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     workspace = WorkspaceFile(workspace_file) if workspace_file else None
+    guard_home = home or Path.home()
+    folder_access = FolderAccess(prefs, data_root) if prefs is not None and data_root is not None else None
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
 
     class Handler(BaseHTTPRequestHandler):
@@ -195,6 +201,8 @@ def make_server(
                         "text": describe(Path(folder), notes_dir) if folder else "",
                         "notesDir": str(folder_dir(notes_dir, Path(folder))) if folder and notes_dir else None,
                         "recent": workspace.recent() if workspace else [],
+                        "saved": workspace.saved() if workspace else None,  # the folder that was opened, even if it is gone now
+                        "status": folder_status(workspace.saved()) if workspace and workspace.saved() else "none",
                     },
                 )
             if parts == ["api", "episodes"]:
@@ -320,6 +328,10 @@ def make_server(
                 return self._log_event()
             if parts == ["api", "chatfolder"]:
                 return self._chat_folder()
+            if parts == ["api", "folders", "status"]:
+                return self._folders_status()
+            if parts in (["api", "folderguard", "check"], ["api", "folderguard", "allow"]):
+                return self._folder_guard(parts[2])
             if parts == ["api", "folder", "find"] or parts == ["api", "folder", "transfer"]:
                 return self._folders(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "sandbox"] and parts[2] in ("run", "check", "reset", "mode", "stop", "start"):
@@ -601,6 +613,8 @@ def make_server(
                     raise PrefsError("send an object")
                 if importing:
                     return self._send(200, {"imported": prefs.import_once(body.get("items"))})
+                if body.get("key") == GRANTS_KEY:  # only a click on the permission card may add to it (folderguard.py)
+                    raise PrefsError("that setting is changed from the permission card only")
                 prefs.set(body.get("key"), body.get("value"))
                 return self._send(200, {"ok": True})
             except (PrefsError, ValueError) as error:
@@ -904,6 +918,67 @@ def make_server(
                 snapshot(folder_dir(notes_dir, Path(current)), f"episode-{body['index']:02d}")
             self._send(200, paths)
 
+        def _json_body(self) -> dict | None:
+            """The request's JSON object, or None after answering with the reason it is not one."""
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                self._send(415, {"error": "content-type must be application/json"})
+                return None
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                self._send(400, {"error": "send a JSON object"})
+                return None
+            return body
+
+        def _folders_status(self) -> None:
+            """POST {paths: [..]} -> {statuses: {path: ok|missing|notfolder|unreadable}} (folderstate.py)"""
+            body = self._json_body()
+            if body is None:
+                return
+            paths = body.get("paths")
+            if not isinstance(paths, list) or len(paths) > 50 or not all(isinstance(p, str) for p in paths):
+                return self._send(400, {"error": "paths is a list of up to 50 folder paths"})
+            self._send(200, {"statuses": {p: folder_status(p) for p in paths}})
+
+        def _folder_guard(self, action: str) -> None:
+            """check: may this tool call run in this chat's folder? allow: remember a folder the person said "always allow" for."""
+            body = self._json_body()
+            if body is None:
+                return
+            if data_root is None:
+                return self._send(404, {"error": "the folder guard is not enabled"})
+            folder = body.get("folder")
+            if not isinstance(folder, str) or not folder.startswith("/"):
+                return self._send(400, {"error": "folder is the opened folder's full path"})
+            if action == "allow":
+                if folder_access is None:
+                    return self._send(404, {"error": "settings are not kept here"})
+                directory = body.get("dir")
+                try:
+                    if not isinstance(directory, str) or not directory.startswith("/"):
+                        raise ValueError("dir is the full path of the folder to allow")
+                    folder_access.allow(Path(folder), Path(directory))
+                except ValueError as error:
+                    return self._send(400, {"error": str(error)})
+                return self._send(200, {"ok": True})
+            conv_id, tool, args = body.get("convId"), body.get("tool"), body.get("args")
+            if not isinstance(conv_id, str) or not SAFE_ID.match(conv_id) or not isinstance(tool, str) or not isinstance(args, dict):
+                return self._send(400, {"error": "send convId, tool and args"})
+            allowed = [data_root / "chats" / conv_id, data_root / "episodes" / conv_id]
+            if chats_dir is not None:
+                allowed.append(chats_dir / conv_id)
+            if episodes_dir is not None:
+                allowed.append(episodes_dir / conv_id)
+            if memory_dir is not None:
+                allowed += [memory_dir / "rules.md", memory_dir / "progress.md"]
+            if notes_dir is not None:
+                allowed += [folder_dir(notes_dir, Path(p)) for p in {folder, workspace.current() if workspace else None} if p]
+            roots = GuardRoots(data_dir=data_root, allowed_private=allowed)
+            granted = folder_access.granted(Path(folder)) if folder_access else []
+            self._send(200, guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted))
+
         def _set_workspace(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
@@ -1095,6 +1170,7 @@ def main() -> None:
         lambda: slots_idle(args.agent_url),
         default_keychain(),
         args.build_id,
+        data_root=Path(args.db).parent,
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below
