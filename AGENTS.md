@@ -72,6 +72,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 
 ## 8. Docs
 - Plain, simple English, short sentences. The README stays short and links to `docs/`. Feature detail goes in its own file in `docs/`.
+- README pictures come from `desktop/scripts/screenshots.mjs` (invented demo data, dark and light) then `uv run --with pillow desktop/scripts/optimise-images.py`. Rerun both when a screen changes visibly; `desktop/test/readme-images.test.js` fails if the README points at a missing picture.
 - Credit third-party work in `THIRD_PARTY_NOTICES.md`.
 
 ## 9. Talking to the owner

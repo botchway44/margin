@@ -10,6 +10,7 @@ Run it with the store's own virtualenv: store/.venv/bin/python screenshots-store
 import json
 import os
 import sys
+import time
 
 home = sys.argv[1]
 os.makedirs(home, exist_ok=True)
@@ -30,5 +31,7 @@ google.GoogleAccounts = lambda *a, **k: accounts  # type: ignore[assignment,misc
 for cls in (sandbox.Sandbox, browser.HeadlessBrowser):
     cls.stop = lambda self: None  # type: ignore[method-assign]
     cls.stop_idle = lambda self, *a: False  # type: ignore[method-assign]
+# the status is a fixed, invented "running" one: the real one asks the person's own Docker about its real containers
 sandbox.Sandbox.start = lambda self: None  # type: ignore[method-assign]
+sandbox.Sandbox.status = lambda self: {"dockerUp": True, "sandbox": "running", "proxy": "running", "since": time.time() - 5400, "mode": self.mode(), "workFolder": str(self.work)}  # type: ignore[method-assign]
 server.main()
