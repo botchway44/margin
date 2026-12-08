@@ -23,7 +23,7 @@
 
 <HomeSection testid="home-foryou" title="For you">
 	{#if !loaded}
-		<div aria-busy="true" data-testid="foryou-loading"><SkeletonRows count={2} gapClass="gap-4" rowClass="h-24 rounded-2xl" /></div>
+		<div aria-busy="true" data-testid="foryou-loading"><SkeletonRows count={2} gapClass="gap-4" rowClass="h-[7.08rem] rounded-2xl max-md:h-[12.83rem]" /></div>
 	{:else if items.length === 0}
 		<p class="rounded-2xl bg-background p-6 text-body-sm text-muted-foreground" data-testid="foryou-empty">Nothing needs you right now. When a chat or a scheduled task needs an answer or an approval, it shows up here.</p>
 	{:else}

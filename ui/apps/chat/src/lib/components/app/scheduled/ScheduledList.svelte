@@ -86,12 +86,14 @@
 	{:else if view === 'loading'}
 		<div class="flex w-full flex-col gap-3" data-testid="scheduled-loading">
 			{#each [0, 1, 2] as n (n)}
-				<div class="flex w-full flex-col gap-2 rounded-2xl border border-border bg-card p-4">
+				<div class="flex h-[10.5rem] w-full flex-col gap-2 rounded-2xl border border-border bg-card p-4 max-md:h-[11.75rem]">
 					<SkeletonBlock class="h-6 w-1/2" />
 
 					<SkeletonBlock class="h-10 w-full" />
 
 					<SkeletonBlock class="h-4 w-2/3" />
+
+					<SkeletonBlock class="mt-auto h-8 w-1/4" />
 				</div>
 			{/each}
 		</div>

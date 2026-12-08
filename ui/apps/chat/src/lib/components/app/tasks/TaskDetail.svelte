@@ -91,7 +91,7 @@
 
 	{#if gate.view === 'loading'}
 		<div class="flex flex-col gap-3" data-testid="task-loading">
-			<SkeletonBlock class="h-8 w-2/3" />
+			<SkeletonBlock class="h-9 w-2/3" />
 
 			<SkeletonBlock class="h-4 w-1/3" />
 

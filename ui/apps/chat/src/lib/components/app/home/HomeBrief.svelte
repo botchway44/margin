@@ -34,6 +34,7 @@
 				&nbsp;
 			{:else if !loaded}
 				<SkeletonBlock class="inline-block h-5 w-64 max-w-full align-middle" />
+				<SkeletonBlock class="mt-1 hidden h-6 w-40 max-sm:block" />
 			{:else}
 				{#each parts as part, i (i)}{#if part.strong}<strong class="font-medium text-primary" data-testid={part.text.includes('topic') ? 'brief-topics' : 'brief-todos'}>{part.text}</strong>{:else}{part.text}{/if}{/each}
 			{/if}

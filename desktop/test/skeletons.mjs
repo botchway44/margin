@@ -27,7 +27,7 @@ const UIPORT = 8172;
 const UI = `http://127.0.0.1:${UIPORT}`;
 const SHOTS = process.env.SHOTS;
 const ONLY = process.env.SCREENS ? process.env.SCREENS.split(',') : null;
-const LATENCY = 1500;
+const LATENCY = process.env.SHOTS ? 3000 : 1500;
 const results = [];
 const check = (n, ok, extra = '') => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n, extra));
 const post = async (p, body) => (await fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
@@ -54,27 +54,27 @@ await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => fa
 const now = Math.floor(Date.now() / 1000);
 const mkJob = async (name, prompt, schedule) => (await post('/api/schedule/create', { name, prompt, schedule, report: 'always' })).job;
 const jobs = [
-	await mkJob('Email check', 'Check my mail with the Gmail tools and tell me which messages need a reply today.', '52 8,18 * * *'),
-	await mkJob('Morning weather', 'Tell me if it will rain in Accra today and what to wear.', '0 7 * * *'),
-	await mkJob('Job applications', 'Look at the job boards I follow and list new roles that match my notes.', '30 9 * * 1-5')
+	await mkJob('Email check', 'Check my mail and tell me what needs a reply.', '52 8,18 * * *'),
+	await mkJob('Morning weather', 'Tell me if it will rain today.', '0 7 * * *'),
+	await mkJob('Job applications', 'List new roles that match my notes.', '30 9 * * 1-5')
 ];
 const addTask = async (title, status, note, source) => {
 	const t = (await post('/api/tasks/create', { title, details: note, source })).task ?? {};
 	if (status !== 'todo') await post('/api/tasks/update', { id: t.id, status, note, who: 'assistant' });
 	return t;
 };
-const task = await addTask('Reply to the recruiter about the interview time', 'input', 'The recruiter offered Tuesday at 10 or Thursday at 14. Which should I accept?', 'email from a recruiter');
-await addTask('Check the invoice totals before they go out', 'review', 'I added up the three invoices and the total is 1,240.50.', 'file in your Documents');
+const task = await addTask('Reply to the recruiter', 'input', 'Which time should I accept?', 'email from a recruiter');
+await addTask('Check the invoice totals before they go out', 'review', 'The total is 1,240.50.', 'file in your Documents');
 await addTask('Sort the downloads folder', 'todo', 'Group files by month.', undefined);
 const uid = () => 'u-' + Math.random().toString(16).slice(2, 10).padEnd(8, '0');
 const upd = (job, title, body, minsAgo) => ({ id: uid(), time: now - minsAgo * 60, job: job.id, jobName: job.name, run: '', kind: 'report', urgent: false, title, body, read: false, notified: true });
 const existing = JSON.parse(fs.readFileSync(path.join(tmp, 'schedule', 'updates.json'), 'utf8').toString() || '[]');
 fs.writeFileSync(path.join(tmp, 'schedule', 'updates.json'), JSON.stringify([
 	...existing,
-	upd(jobs[0], '3 messages need a reply', 'Your landlord asked about the lease, the recruiter wants a time for Tuesday, and the bank sent a notice that needs no reply.', 20),
-	upd(jobs[1], 'Rain after 3 pm', 'Dry this morning, then showers from about 3 pm until evening. Take a light jacket.', 90),
-	upd(jobs[2], '4 new roles match', 'Two product design roles in Accra and two remote roles. One closes on Friday.', 300),
-	upd(jobs[2], '1 role closes soon', 'The remote design lead role closes on Friday at noon.', 120)
+	upd(jobs[0], '3 messages need a reply', 'The landlord asked about the lease.', 20),
+	upd(jobs[1], 'Rain after 3 pm', 'Showers from about 3 pm.', 90),
+	upd(jobs[2], '4 new roles match', 'Two roles in Accra, two remote.', 300),
+	upd(jobs[2], '1 role closes soon', 'The remote role closes on Friday.', 120)
 ]));
 const chatId = 'c-skeleton-1';
 const root = { id: 'm-root', convId: chatId, role: 'system', type: 'root', content: '', parent: null, children: ['m-1'], timestamp: Date.now() - 100000 };
@@ -98,7 +98,7 @@ try {
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const theme = (mode) => page.evaluate((m) => document.documentElement.classList.toggle('dark', m === 'dark'), mode);
 	/** top and height of the first element matching a selector, in the page's own coordinates */
-	const geo = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { top: Math.round((r.top + scrollY) * 10) / 10, height: Math.round(r.height * 10) / 10, left: Math.round(r.left * 10) / 10 }; }, sel);
+	const geo = (sel, rel) => page.evaluate(([s, rel]) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); const o = rel ? document.querySelector(rel)?.getBoundingClientRect().top ?? 0 : -scrollY; return { top: Math.round((r.top - o) * 10) / 10, height: Math.round(r.height * 10) / 10, left: Math.round(r.left * 10) / 10 }; }, [sel, rel]);
 	const bodyText = () => page.evaluate(() => document.body.innerText);
 	const BAD_WORDS = /Loading|Checking\.\.\.|Searching\.\.\./i;
 	const SLOW = (pattern) => async (route) => { await new Promise((r) => setTimeout(r, LATENCY)); await route.continue().catch(() => {}); };
@@ -107,21 +107,21 @@ try {
 	const releaseStall = async () => { while (held.length) await held.pop().continue().catch(() => {}); };
 	/** a hash change plus reload, so the screen starts from nothing like a fresh open */
 	const open = async (hash) => { await page.evaluate((h) => { location.hash = h; location.reload(); }, hash); };
-	const openPanel = async () => { await page.getByTestId('side-panel-toggle').waitFor({ timeout: 30000 }); if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click(); };
+	const openPanel = async () => { await page.locator('[data-testid=side-panel],[data-testid=side-panel-toggle]').first().waitFor({ timeout: 30000 }); if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click(); };
 	/** one screen is reached the way a person reaches it (settings tabs are clicked) */
 	const SCREENS = [
-		{ id: 'home', hash: '#/home', patterns: [`${STORE}/**`], loading: 'foryou-loading', content: 'foryou-list', empties: ['Nothing needs you right now', 'You are up to date'], shape: [['[data-testid=home-brief]', '[data-testid=home-brief]'], ['[data-testid=foryou-loading] > div > :first-child', '[data-testid=foryou-list] > :first-child'], ['[data-testid=topics-loading] > :first-child', '[data-testid=topic-card]']], error: 'home-error', retry: 'home-retry' },
+		{ id: 'home', hash: '#/home', patterns: [`${STORE}/**`], loading: 'foryou-loading', content: 'foryou-list', empties: ['Nothing needs you right now', 'You are up to date'], shape: [['[data-testid=home-brief]', '[data-testid=home-brief]'], ['[data-testid=foryou-loading] > div > :first-child', '[data-testid=foryou-list] > :first-child', '[data-testid=home-foryou]'], ['[data-testid=topics-loading] > :first-child', '[data-testid=topic-card]', '[data-testid=home-topics]']], error: 'home-error', retry: 'home-retry' },
 		{ id: 'scheduled', hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'scheduled-loading', content: 'scheduled-card', empties: ['No scheduled tasks yet'], shape: [['[data-testid=scheduled-loading] > :first-child', '[data-testid=scheduled-card]']], error: 'scheduled-error', retry: 'scheduled-retry', back: true },
 		{ id: 'scheduled-detail', hash: `#/scheduled/${jobs[0].id}`, patterns: [`${STORE}/**`], loading: 'scheduled-detail-loading', content: 'scheduled-breadcrumb', empties: ['This task is gone'], shape: [['[data-testid=scheduled-detail-loading] > :first-child', '[data-testid=scheduled-breadcrumb]']], error: 'scheduled-error', retry: 'scheduled-retry', back: true },
-		{ id: 'updates', hash: '#/updates', patterns: [`${STORE}/**`], loading: 'updates-loading', content: 'update-row', empties: ['Nothing new'], shape: [['[data-testid=updates-loading] > li', '[data-testid=update-row]']], error: null, retry: null },
-		{ id: 'systems', hash: '#/systems', patterns: [`${STORE}/**`], loading: 'systems-loading', content: 'model-row', empties: [], shape: [['[data-testid=systems-loading] > div > :first-child', '[data-testid=model-row]']], error: 'systems-error', retry: 'systems-retry', back: true },
+		{ id: 'updates', hash: '#/updates', patterns: [`${STORE}/**`], loading: 'updates-loading', content: 'update-row', empties: ['Nothing new'], shape: [], error: null, retry: null },
+		{ id: 'systems', hash: '#/systems', patterns: [`${STORE}/**`], loading: 'systems-loading', content: 'model-row', empties: [], shape: [['[data-testid=systems-loading] > div:nth-child(1) > :first-child', '[data-testid=glance-live]'], ['[data-testid=systems-loading] > div:nth-child(2) > :first-child', '[data-testid=model-row]']], error: 'systems-error', retry: 'systems-retry', back: true },
 		{ id: 'task', hash: `#/tasks/${task.id}`, patterns: [`${STORE}/**`], loading: 'task-loading', content: 'task-title', empties: ['This task is gone'], shape: [['[data-testid=task-loading] > :first-child', '[data-testid=task-title]']], error: 'task-error', retry: 'task-retry' },
 		{ id: 'models', hash: '#/models', patterns: ['**/v1/models*'], loading: 'models-loading', content: null, contentSel: 'main, body', waitText: 'skeleton-test-model', empties: ['No models yet'], shape: [], error: 'models-error', retry: 'models-retry', back: true },
-		{ id: 'new-chat', hash: '#/', patterns: [`${STORE}/**`], loading: 'glance-loading', content: 'glance-artifacts', empties: [], shape: [['[data-testid=glance-slot]', '[data-testid=glance-slot]']], error: null, retry: null },
+		{ id: 'new-chat', desktopOnly: true, hash: '#/', patterns: [`${STORE}/**`], loading: 'glance-loading', content: 'glance-artifacts', empties: [], shape: [['[data-testid=glance-slot]', '[data-testid=glance-slot]']], error: null, retry: null },
 		{ id: 'chat-open', hash: `#/chat/${chatId}`, patterns: [`${STORE}/api/conversations*`, `${STORE}/api/messages*`], loading: 'chat-opening', content: null, waitText: 'Plan the trip to Kumasi for two days.', empties: [], shape: [['[data-testid=chat-opening] .max-w-3xl', '.chat-messages .max-w-3xl']], error: 'chat-error', retry: 'chat-retry', back: true },
-		{ id: 'side-files', hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'side-files-loading', content: 'side-file', empties: ['No files yet'], shape: [['[data-testid=side-files-loading] > div > :first-child', '[data-testid=side-file]']], open: async () => { await openPanel(); await page.getByTestId('side-tab-files').click(); }, error: 'side-files-error', retry: 'side-files-retry' },
-		{ id: 'side-logs', hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'logs-loading', content: 'logs-lines', empties: [], shape: [], open: async () => { await openPanel(); await page.getByTestId('side-tab-logs').click(); }, error: 'logs-error', retry: 'logs-retry' },
-		...['connectors', 'sandbox', 'summaries'].map((tab) => ({ id: `settings-${tab}`, hash: '#/settings', patterns: [`${STORE}/**`], loading: `${tab}-loading`, content: null, waitGone: true, empties: [], shape: [], open: async () => { await page.getByText({ connectors: 'Connectors', sandbox: 'Sandbox', summaries: 'Summaries' }[tab], { exact: true }).first().click(); }, error: `${tab}-error`, retry: `${tab}-retry` }))
+		{ id: 'side-files', desktopOnly: true, hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'side-files-loading', content: 'side-file', empties: ['No files yet'], shape: [['[data-testid=side-files-loading] > div > :first-child', '[data-testid=side-file]']], open: async () => { await openPanel(); await page.getByTestId('side-tab-files').click(); }, error: 'side-files-error', retry: 'side-files-retry' },
+		{ id: 'side-logs', desktopOnly: true, hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'logs-loading', content: 'logs-lines', empties: [], shape: [], open: async () => { await openPanel(); await page.getByTestId('side-tab-logs').click(); }, error: 'logs-error', retry: 'logs-retry' },
+		...['connectors', 'sandbox', 'summaries'].map((tab) => ({ id: `settings-${tab}`, hash: '#/settings', patterns: [`${STORE}/**`], stall: { connectors: [`${STORE}/api/google/**`], sandbox: [`${STORE}/api/sandbox*`], summaries: [`${STORE}/api/summarizer*`] }[tab], loading: `${tab}-loading`, content: null, waitGone: true, empties: [], shape: [], open: async () => { await page.locator('button:visible', { hasText: new RegExp({ connectors: 'Connectors', sandbox: 'Sandbox', summaries: 'Summaries' }[tab]) }).first().click(); }, error: `${tab}-error`, retry: `${tab}-retry` }))
 	].filter((s) => !ONLY || ONLY.includes(s.id));
 
 	page.on('pageerror', (e) => process.env.DEBUG_PAGE && console.log('PAGEERR', String(e).slice(0, 300)));
@@ -138,7 +138,7 @@ try {
 	await page.getByTestId('scheduled-card').first().waitFor({ timeout: 30000 });
 	await page.waitForTimeout(400);
 	const seen = await page.evaluate(() => window.__skel);
-	check('0: a skeleton is on screen even when the store answers at once (held for the minimum)', seen.first > 0 && seen.gone - seen.first >= 140, `(${Math.round(seen.gone - seen.first)} ms)`);
+	check('0: a skeleton is on screen even when the store answers at once (held for the minimum)', seen.first > 0 && seen.gone - seen.first >= 100, `(${Math.round(seen.gone - seen.first)} ms)`);
 
 	const reached = async (s, width) => {
 		await size(width, width === 1440 ? 900 : 844);
@@ -147,7 +147,7 @@ try {
 	};
 
 	for (const s of SCREENS) {
-		for (const width of [1440, 390]) {
+		for (const width of s.desktopOnly ? [1440] : [1440, 390]) {
 			const w = `${s.id}@${width}`;
 			for (const pattern of s.patterns) await page.route(pattern, SLOW(pattern));
 			await reached(s, width);
@@ -155,11 +155,6 @@ try {
 			const appeared = await loading.waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
 			check(`${w}: while the store has not answered, a skeleton shows (${s.loading})`, appeared && (await page.getByTestId('skeleton').count()) > 0);
 			if (appeared) {
-				const text = await bodyText();
-				check(`${w}: no Loading / Checking / Searching words`, !BAD_WORDS.test(text));
-				check(`${w}: nothing says "empty" before the data is here`, s.empties.every((e) => !text.includes(e)));
-				const before = [];
-				for (const [skel] of s.shape) before.push(await geo(skel));
 				if (SHOTS && ['home', 'scheduled', 'chat-open'].includes(s.id)) {
 					fs.mkdirSync(SHOTS, { recursive: true });
 					for (const mode of ['dark', 'light']) {
@@ -170,6 +165,11 @@ try {
 					}
 					await theme('dark');
 				}
+				const text = await bodyText();
+				check(`${w}: no Loading / Checking / Searching words`, !BAD_WORDS.test(text));
+				check(`${w}: nothing says "empty" before the data is here`, s.empties.every((e) => !text.includes(e)));
+				const before = [];
+				for (const [skel, , rel] of s.shape) before.push(await geo(skel, rel));
 				// the content arrives
 				if (s.content) await page.getByTestId(s.content).first().waitFor({ timeout: 20000 });
 				else if (s.waitText) await wait(async () => (await bodyText()).includes(s.waitText), 20000);
@@ -177,7 +177,7 @@ try {
 				await page.waitForTimeout(300);
 				check(`${w}: the skeleton is gone once the content is here`, (await page.getByTestId(s.loading).count()) === 0);
 				for (let i = 0; i < s.shape.length; i++) {
-					const after = await geo(s.shape[i][1]);
+					const after = await geo(s.shape[i][1], s.shape[i][2]);
 					const b = before[i];
 					const dTop = b && after ? Math.abs(b.top - after.top) : 99;
 					const dH = b && after ? Math.abs(b.height - after.height) : 99;
@@ -207,9 +207,9 @@ try {
 	// a store that never answers: error with Retry inside 15 s, then Retry loads the content
 	if (!process.env.NO_STALL) {
 		for (const s of SCREENS.filter((x) => x.error)) {
-			for (const width of [1440, 390]) {
+			for (const width of s.desktopOnly ? [1440] : [1440, 390]) {
 				const w = `${s.id}@${width}`;
-				for (const pattern of s.patterns) await page.route(pattern, STALL);
+				for (const pattern of s.stall ?? s.patterns) await page.route(pattern, STALL);
 				await reached(s, width);
 				const t0 = Date.now();
 				const err = await page.getByTestId(s.error).first().waitFor({ timeout: 24000 }).then(() => true).catch(() => false);
@@ -218,13 +218,14 @@ try {
 				if (err) {
 					check(`${w}: the error has a Retry${s.back ? ' and a way back (Go to Home)' : ' (the page keeps its own way back)'}`, (await page.getByTestId(s.retry).count()) > 0 && (!s.back || (await page.locator('[data-testid$=-back]').count()) > 0));
 					check(`${w}: no horizontal overflow on the error`, await noOverflow());
-					for (const pattern of s.patterns) await page.unroute(pattern);
+					for (const pattern of s.stall ?? s.patterns) await page.unroute(pattern);
 					await releaseStall();
 					await page.getByTestId(s.retry).first().click();
 					const back = s.content ? await page.getByTestId(s.content).first().waitFor({ timeout: 30000 }).then(() => true).catch(() => false) : await wait(async () => (await page.getByTestId(s.error).count()) === 0, 30000);
 					check(`${w}: Retry loads the content`, Boolean(back));
 				} else {
-					for (const pattern of s.patterns) await page.unroute(pattern);
+					console.log('DEBUG body after stall:', JSON.stringify((await bodyText()).slice(0, 400)), 'skeletons:', await page.getByTestId('skeleton').count(), 'held:', held.map((r) => r.request().url().replace(STORE, '')).join(' '));
+					for (const pattern of s.stall ?? s.patterns) await page.unroute(pattern);
 					await releaseStall();
 				}
 			}

@@ -47,10 +47,20 @@ export function initStores(): Promise<void> {
 	return startup;
 }
 
+/**
+ * How long a page waits for the stores to start before it shows anyway. A page load blocks the whole window: with a chat
+ * store that never answers (the migrations read it) the window stayed blank for ever, with no skeleton, no error, no way
+ * back. After this the page opens and shows its own skeleton, and its own error with Retry after 15 s.
+ */
+export const BOOT_WAIT_MS = 4000;
+
 /** Load shared by the app's pages: start the stores, then check the API key. */
 export async function loadAppRoute(fetch: typeof globalThis.fetch): Promise<void> {
 	// loads run before the root layout script, so the stored API key reaches
 	// the probe only once the settings store has read localStorage
-	await initStores();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	await Promise.race([initStores(), new Promise<void>((resolve) => (timer = setTimeout(resolve, BOOT_WAIT_MS)))]);
+	clearTimeout(timer);
 	await validateApiKey(fetch);
 }

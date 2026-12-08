@@ -18,7 +18,7 @@
 <HomeSection link={{ label: 'All updates', onclick: onall }} testid="home-topics" title="Catch up">
 	{#if !loaded}
 		<div aria-busy="true" class="grid auto-rows-fr grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="topics-loading">
-			{#each [0, 1, 2] as n (n)}<SkeletonCard class="h-40 rounded-2xl" />{/each}
+			{#each [0, 1, 2] as n (n)}<SkeletonCard class="h-[11.25rem] rounded-2xl" />{/each}
 		</div>
 	{:else if topics.length === 0}
 		<p class="rounded-2xl bg-muted/40 p-6 text-body-sm text-muted-foreground" data-testid="topics-empty">You are up to date. What your scheduled tasks find shows up here.</p>
