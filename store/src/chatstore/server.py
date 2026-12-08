@@ -34,6 +34,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import hmac
 import re
 import json
@@ -75,6 +76,7 @@ from .workspace import WorkspaceFile, describe
 from .worknotes import ensure as ensure_notes, folder_dir, snapshot
 from .ondemand import OnDemandServer, exit_on_signals
 from .transfer import TransferError, find_folders, transfer
+from .buildid import source_build_id
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
 
@@ -103,9 +105,12 @@ def make_server(
     notebook_summarizer: Callable[[str], str] | None = None,
     model_idle: Callable[[], bool] | None = None,
     keychain: Keychain | None = None,
+    build: str | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
+    build_id = build or source_build_id(Path(__file__).parent)  # which code this process loaded (buildid.py)
+    started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     workspace = WorkspaceFile(workspace_file) if workspace_file else None
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
 
@@ -173,7 +178,7 @@ def make_server(
             url = urlparse(self.path)
             parts = url.path.strip("/").split("/")
             if parts == ["health"]:
-                return self._send(200, {"ok": True})
+                return self._send(200, {"ok": True, "build": build_id, "started": started_at})
             if parts == ["api", "memory"]:
                 text, used = load_memory(memory_dir) if memory_dir else ("", [])
                 return self._send(
@@ -997,6 +1002,7 @@ def main() -> None:
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
     parser.add_argument("--chats-dir", default=str(data_dir() / "chats"))
+    parser.add_argument("--build-id", default=None, help="report this build id instead of the source hash (tests)")
     parser.add_argument("--no-sandbox", action="store_true", help="do not offer the sandbox machine")
     parser.add_argument("--agent-url", default="http://127.0.0.1:8123", help="the chat model's llama-server, used by scheduled jobs")
     parser.add_argument("--no-schedule", action="store_true", help="do not offer scheduled jobs")
@@ -1088,6 +1094,7 @@ def main() -> None:
         None,
         lambda: slots_idle(args.agent_url),
         default_keychain(),
+        args.build_id,
     )
     print(f"chatstore on http://127.0.0.1:{server.server_port}  db: {args.db}", file=sys.stderr)
     exit_on_signals()  # `kill` and a closed Terminal run the cleanup below

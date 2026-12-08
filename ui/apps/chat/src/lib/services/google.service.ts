@@ -14,6 +14,7 @@ import {
 	type GooglePermission,
 	type GoogleToolName
 } from '#lib/utils/google-tool.ts';
+import { explainStoreError } from './store-stale';
 
 const uiToken = createUiToken(STORE_URL);
 
@@ -35,7 +36,7 @@ async function ask(method: 'GET' | 'POST', path: string, body?: string, signal?:
 
 	const data: Record<string, unknown> = await response.json().catch(() => ({}));
 
-	if (!response.ok) throw new Error(String(data.error ?? `the chat store said ${response.status}`));
+	if (!response.ok) throw new Error(explainStoreError(response.status, String(data.error ?? `the chat store said ${response.status}`)));
 
 	return data;
 }

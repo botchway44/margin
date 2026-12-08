@@ -9,6 +9,7 @@
  * request is atomic on the server. One person using one UI does not hit the gap; if that
  * changes, add a server-side batch endpoint.
  */
+import { explainStoreError } from './store-stale';
 
 export const STORE_URL: string =
 	(import.meta.env.VITE_STORE_URL as string | undefined) ?? 'http://127.0.0.1:8124';
@@ -30,7 +31,12 @@ async function post<R>(table: string, action: string, body: object): Promise<R> 
 		);
 	}
 	if (response.status === 409) throw new Error('ConstraintError: id already exists');
-	if (!response.ok) throw new Error(`chat store said ${response.status}: ${await response.text()}`);
+	if (!response.ok) {
+		const text = await response.text();
+		const said = explainStoreError(response.status, text);
+
+		throw new Error(said === text ? `chat store said ${response.status}: ${text}` : said);
+	}
 	return (await response.json()) as R;
 }
 
