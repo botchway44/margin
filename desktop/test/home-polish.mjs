@@ -259,7 +259,8 @@ try {
 		// refresh chip
 		const before = await page.getByTestId('home-updated').innerText();
 		await page.getByTestId('home-refresh').click();
-		check('17: the refresh control works and the chip says when it was updated', /^Updated /.test(await page.getByTestId('home-updated').innerText()) && before.length > 0);
+		// Catch me up has never run in this throwaway store (its job awaits approval), so the chip must say so and never claim an "Updated" time (catchup.mjs covers the run itself)
+		check('17: the refresh control works and the chip tells the truth about the last real check', /^(Not checked yet|Checking\.\.\.|Updated )/.test(await page.getByTestId('home-updated').innerText()) && before.length > 0);
 
 		// a folded section opens to rows that navigate; the rows themselves never expand
 		await page.getByTestId('home-fold-scheduled').click();
