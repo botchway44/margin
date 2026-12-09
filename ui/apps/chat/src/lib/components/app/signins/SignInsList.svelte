@@ -4,6 +4,7 @@
 	 * at the top. Only the desktop app has this browser, so the web version says where to find it. The data code is utils/browser-logins.ts
 	 * and `window.desktop.browser.run('logins' | 'signout' | 'signout-all')`; no cookie name or value ever reaches this page.
 	 */
+	import SignedInAccess from '#lib/components/app/signins/SignedInAccess.svelte';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
@@ -91,6 +92,8 @@
 			Open the Margin app to see this.
 		</p>
 	{:else}
+		<SignedInAccess />
+
 		<p class="text-body-sm text-muted-foreground">
 			Pages you signed in to in Margin's Browser tab. Jobs marked signed-in can use these.
 		</p>

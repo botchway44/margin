@@ -1,0 +1,212 @@
+// The signed-in browser gate as it is really wired: the agentic loop (executeTool), the pending-permission gate (gates.svelte.ts), the
+// permission store and the browser service, with only the desktop and the chat store's network calls replaced. Each test names a trap.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: {} }));
+vi.mock('#lib/utils/cap-img-size.ts', () => ({ capImageDataURLSize: async (url: string) => url }));
+
+const run = vi.hoisted(() => ({ appTabUrl: vi.fn(), executeBrowserTool: vi.fn(), putPermissions: vi.fn() }));
+
+vi.mock('#lib/services/browser.service.ts', () => ({ appTabUrl: run.appTabUrl, executeBrowserTool: run.executeBrowserTool }));
+vi.mock('#lib/services/connector-permissions.service.ts', async (original) => ({ ...(await original<object>()), putPermissions: run.putPermissions }));
+
+import { MessageRole, ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
+import { ChatService } from '#lib/services/chat.service.ts';
+import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
+import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
+import { permissionsStore } from '#lib/stores/permissions.svelte.ts';
+import { toolsStore } from '#lib/stores/tools.svelte.ts';
+import type { AgenticFlowCallbacks } from '#lib/types/agentic.js';
+import type { ApiChatMessageData } from '#lib/types/api.js';
+import type { DatabaseMessage } from '#lib/types/database.js';
+import type { PermissionSetting } from '#lib/utils/connector-permissions.ts';
+import { SIGNED_IN_REJECTED, UNREADABLE_ARGS } from '#lib/utils/signed-in-access.ts';
+
+const CONV = 'conv-signed-in';
+const MESSAGES: ApiChatMessageData[] = [{ content: 'hi', role: MessageRole.USER }];
+type Turn = (options: { onToolCallChunk?: (serialized: string) => void; onChunk?: (chunk: string) => void }) => void;
+
+const call = (name: string, args: string, id = 'c1') => JSON.stringify([{ function: { arguments: args, name }, id }]);
+
+function results() {
+	const created: unknown[][] = [];
+	const callbacks: AgenticFlowCallbacks = {
+		createAssistantMessage: async () => ({ id: 'a' }) as DatabaseMessage,
+		createToolResultMessage: async (...args: unknown[]) => {
+			created.push(args);
+
+			return { id: 'm' } as DatabaseMessage;
+		},
+		onAssistantTurnComplete: async () => {},
+		onChunk: () => {},
+		onError: () => {},
+		onFlowComplete: () => {},
+		onReasoningChunk: () => {},
+		onToolCallsStreaming: () => {},
+		onTurnComplete: () => {},
+		updateToolResultMessage: async () => {}
+	};
+
+	return { callbacks, text: (n = 0) => String(created[n]?.[1] ?? '') };
+}
+
+/** One tool turn per scripted call, then a plain answer. */
+function script(...calls: string[]) {
+	const turns: Turn[] = [...calls.map((c): Turn => (o) => o.onToolCallChunk?.(c)), (o) => o.onChunk?.('done')];
+	let n = 0;
+
+	vi.spyOn(ChatService, 'sendMessage').mockImplementation(async (_m, options) => {
+		turns[n++]?.(options as Parameters<Turn>[0]);
+	});
+}
+
+function setting(value: PermissionSetting) {
+	vi.spyOn(connectorPermissions, 'check').mockResolvedValue(value);
+	vi.spyOn(connectorPermissions, 'refresh').mockResolvedValue(null);
+}
+
+const flow = (callbacks: AgenticFlowCallbacks) => agenticStore.runAgenticFlow({ callbacks, conversationId: CONV, messages: MESSAGES });
+const pending = () => agenticStore.getPendingPermissionRequest(CONV);
+
+beforeEach(() => {
+	vi.restoreAllMocks();
+	run.appTabUrl.mockReset().mockResolvedValue('');
+	run.executeBrowserTool.mockReset().mockResolvedValue({ content: 'PAGE', isError: false });
+	run.putPermissions.mockReset().mockResolvedValue({});
+	agenticStore.clearSession(CONV);
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(ChatService, 'normalizeMessagesForApi').mockImplementation(async (m) => m as ApiChatMessageData[]);
+	vi.spyOn(toolsStore, 'fetchServerTools').mockResolvedValue();
+	vi.spyOn(toolsStore, 'getToolServerLabel').mockReturnValue('Browser');
+	vi.spyOn(toolsStore, 'getPermissionKey').mockReturnValue('tool-key');
+	vi.spyOn(toolsStore, 'getToolSource').mockReturnValue(ToolSource.BROWSER);
+	vi.spyOn(toolsStore, 'getEnabledToolsForLLM').mockReturnValue(['browser_open', 'browser_snapshot', 'browser_click', 'browser_eval', 'browser_tabs'].map((name) => ({ function: { name, parameters: {} }, type: 'function' })));
+	vi.spyOn(permissionsStore, 'hasTool').mockReturnValue(true); // an old per-tool "always allow" in this app must NOT let a signed-in call through
+});
+
+describe('the signed-in browser gate, as wired', () => {
+	it('a background open is not gated and carries no approved site', async () => {
+		setting('ask');
+		script(call('browser_open', '{"url":"https://example.com"}'));
+		await flow(results().callbacks);
+
+		expect(run.executeBrowserTool).toHaveBeenCalledTimes(1);
+		expect(run.executeBrowserTool.mock.calls[0][4]).toBeUndefined();
+	});
+
+	it('Needs approval: an open into the signed-in browser waits, and runs ONCE with the approved site', async () => {
+		setting('ask');
+		script(call('browser_open', '{"url":"https://mail.test/inbox","where":"app"}'));
+		const { callbacks, text } = results();
+		const done = flow(callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'mail.test', kind: 'open' }));
+		expect(run.executeBrowserTool).not.toHaveBeenCalled(); // nothing ran while it waits, even with an old per-tool "always" in the app
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ONCE);
+		await done;
+
+		expect(run.executeBrowserTool).toHaveBeenCalledTimes(1);
+		expect(run.executeBrowserTool.mock.calls[0][4]).toBe('mail.test'); // the desktop is told which site was approved
+		expect(text()).toMatch(/^\[Signed-in browser, allowed once/);
+		expect(run.putPermissions).not.toHaveBeenCalled();
+	});
+
+	it('Reject: nothing runs, the model is told, and the same run is not asked again', async () => {
+		setting('ask');
+		script(call('browser_open', '{"url":"https://mail.test","where":"app"}', 'c1'), call('browser_open', '{"url":"https://other.test","where":"app"}', 'c2'));
+		const { callbacks, text } = results();
+		const done = flow(callbacks);
+
+		await vi.waitFor(() => expect(pending()).not.toBeNull());
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.DENY);
+		await done;
+
+		expect(run.executeBrowserTool).not.toHaveBeenCalled();
+		expect(text(0)).toBe(SIGNED_IN_REJECTED);
+		expect(text(1)).toBe(SIGNED_IN_REJECTED); // the second call was refused without a second card
+	});
+
+	it('Blocked: refused with no card and nothing run', async () => {
+		setting('blocked');
+		run.appTabUrl.mockResolvedValue('https://mail.test/');
+		script(call('browser_snapshot', '{"tab":"app-1"}'));
+		const { callbacks, text } = results();
+
+		await flow(callbacks);
+
+		expect(run.executeBrowserTool).not.toHaveBeenCalled();
+		expect(text()).toMatch(/blocked/i);
+	});
+
+	it('Always allow on a READ card saves the reading level only, never acting', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://mail.test/inbox'); // the tab's site is looked up from the tab number
+		script(call('browser_snapshot', '{"tab":"app-1"}'));
+		const done = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'mail.test', kind: 'read' }));
+		expect(run.appTabUrl.mock.calls[0][0]).toBe('app-1');
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALWAYS);
+		await done;
+
+		expect(run.putPermissions).toHaveBeenCalledTimes(1);
+		expect(run.putPermissions.mock.calls[0].slice(0, 2)).toEqual(['signed_in_browser', { groups: { reads: 'allow' } }]);
+		expect(run.executeBrowserTool.mock.calls[0][4]).toBe('mail.test');
+	});
+
+	it('Always allow on a click card saves acting (and reading), for the tab\'s own site', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_click', '{"tab":"app-2","ref":3}'));
+		const done = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'act' }));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALWAYS);
+		await done;
+
+		expect(run.putPermissions.mock.calls[0][1]).toEqual({ groups: { changes: 'allow', reads: 'allow' } });
+	});
+
+	it('running code asks every time even when acting is Always allow, and its Always answer saves nothing', async () => {
+		setting('allow');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"document.cookie"}'));
+		const done = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALWAYS); // even if something sent it
+		await done;
+
+		expect(run.putPermissions).not.toHaveBeenCalled();
+		expect(run.executeBrowserTool).toHaveBeenCalledTimes(1); // this one call ran (the person said yes to it); nothing was remembered
+	});
+
+	it('Always allow set: a read runs with no card and the result says it was the setting', async () => {
+		setting('allow');
+		run.appTabUrl.mockResolvedValue('https://mail.test/');
+		script(call('browser_snapshot', '{"tab":"app-1"}'));
+		const { callbacks, text } = results();
+
+		await flow(callbacks);
+
+		expect(pending()).toBeNull();
+		expect(run.executeBrowserTool.mock.calls[0][4]).toBe('mail.test');
+		expect(text()).toMatch(/in your settings/);
+	});
+
+	it('a browser call whose arguments are JSON null, a list or broken is refused, not run, and does not throw', async () => {
+		setting('allow');
+
+		for (const raw of ['null', '[]', '{broken']) {
+			run.executeBrowserTool.mockClear();
+			agenticStore.clearSession(CONV);
+			script(call('browser_open', raw));
+			const { callbacks, text } = results();
+
+			await flow(callbacks);
+			expect(run.executeBrowserTool, raw).not.toHaveBeenCalled();
+			expect(text(), raw).toBe(UNREADABLE_ARGS);
+		}
+	});
+});

@@ -158,8 +158,13 @@ def test_a_torn_or_wrong_file_blocks_every_tool_and_is_kept_aside(tmp_path, text
     perms = ConnectorPermissions(path, clock=lambda: 1.0)
     assert perms.setting(SRC, "get_file", "claimed") == BLOCKED and perms.setting("google", "gmail_search", "yes") == BLOCKED  # fail closed
     assert perms.damaged and path.exists() and (tmp_path / "connector-permissions.damaged-1.json").read_text() == text
-    perms.update(SRC, LABELS, tools={"get_file": ALLOW})  # saving again starts a clean file
-    assert not perms.damaged and perms.setting(SRC, "get_node", "claimed") == ALLOW
+    with pytest.raises(PermissionsError):  # a change is NOT written over a damaged file: it would erase every other connector's settings (the copy aside is the only record)
+        perms.update(SRC, LABELS, tools={"get_file": ALLOW})
+    assert perms.damaged and path.read_text() == text and perms.setting(SRC, "get_file", "claimed") == BLOCKED
+    perms.reset()  # only the person's explicit "Start again" clears it
+    assert not perms.damaged and perms.setting(SRC, "get_node", "claimed") == ALLOW and (tmp_path / "connector-permissions.damaged-1.json").read_text() == text
+    perms.update(SRC, LABELS, tools={"get_file": ALLOW})  # and saving works again after that
+    assert perms.setting(SRC, "get_file", "claimed") == ALLOW
 
 
 def test_parse_accepts_what_it_writes():

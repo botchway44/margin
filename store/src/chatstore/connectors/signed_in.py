@@ -15,6 +15,8 @@ class SignedInBrowser(BrowserConnector):
     read_only = False  # it can click and type as the person
     tag = "signedIn"  # the name in approvals signed before connectors existed
     legacy_keys = ("signedIn",)
+    permission_reads = ("browser_snapshot",)  # reading a page as the person is its own level: acting is a separate setting, and is not covered by it
+    strict_default = True  # nothing is allowed without asking until the person says so
     scope_key = "run"  # the desktop app keeps tabs per run
     timed = True
     keywords = ()

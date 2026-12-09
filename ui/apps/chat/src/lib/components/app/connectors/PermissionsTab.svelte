@@ -5,6 +5,7 @@
 	 * at the far right to that tool's own page (full text and inputs, read-only). On a phone a tool is one row that opens its page, with its setting as a
 	 * small label under the name (changed there), and each group's setting is a full-width menu. Settings are saved by the chat store at once.
 	 */
+	import DamagedReset from './DamagedReset.svelte';
 	import SettingMenu from './SettingMenu.svelte';
 	import { SETTING_ICONS } from './setting-icons.ts';
 	import { toolHref } from './connector-action.ts';
@@ -91,7 +92,7 @@
 
 			{#if detail}
 				{#if detail.damaged}
-					<p class="rounded-2xl bg-muted/40 p-4 text-body-sm text-destructive" data-testid="permissions-damaged" role="alert">{detail.damagedText}</p>
+					<DamagedReset {id} onreset={() => void load()} text={detail.damagedText} />
 				{/if}
 
 				{#if !detail.ok}

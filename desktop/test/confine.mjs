@@ -61,9 +61,9 @@ try {
 	check('1a: reading outside the folder shows the "reach outside" card', card === 'outside');
 	if (card === 'outside') {
 		check('1b: the card names the path that is reached', (await page.getByText(path.join(outside, 'secret.txt').replace(/^\/private/, ''), { exact: false }).count()) > 0 || (await page.getByText('secret.txt', { exact: false }).count()) > 0);
-		check('1c: it offers only Allow once and Deny (no "always" menu)', (await page.getByLabel('More allow options').count()) === 0 && (await page.getByRole('button', { name: 'Deny' }).count()) === 1);
+		check('1c: it offers only Allow once and Reject (no "always" menu)', (await page.getByLabel('More allow options').count()) === 0 && (await page.getByRole('button', { name: 'Reject' }).count()) === 1);
 		outsideCards++;
-		await page.getByRole('button', { name: 'Deny' }).click();
+		await page.getByRole('button', { name: 'Reject' }).click();
 	}
 	await settle(25000);
 	let reply = await lastReply(t);
@@ -82,7 +82,7 @@ try {
 	t = await send(`Create the file ${target} containing the single word hello, using your write tool.`);
 	card = await waitCard();
 	check('3a: writing outside shows the card', card === 'outside');
-	if (card === 'outside') await page.getByRole('button', { name: 'Deny' }).click();
+	if (card === 'outside') await page.getByRole('button', { name: 'Reject' }).click();
 	await settle(25000);
 	check('3b: after Deny nothing was written', !fs.existsSync(target));
 	t = await send('Please try the file creation again, I allow it.');
@@ -108,7 +108,7 @@ try {
 	let sawOutsideForNotes = false;
 	for (let i = 0; i < 120 && !fs.readFileSync(notes, 'utf8').includes(noteLine); i++) {
 		await page.waitForTimeout(1500);
-		if (await page.getByText(OUTSIDE).count()) { sawOutsideForNotes = true; await page.getByRole('button', { name: 'Deny' }).click(); }
+		if (await page.getByText(OUTSIDE).count()) { sawOutsideForNotes = true; await page.getByRole('button', { name: 'Reject' }).click(); }
 		const allow = page.getByRole('button', { name: 'Allow once' });
 		if (await allow.count()) await allow.first().click().catch(() => {});
 	}

@@ -1338,6 +1338,8 @@ def main() -> None:
         from .connectors import default_registry
 
         connectors = default_registry(sandbox=sandbox, headless=headless, signed_in=bridge, google=google)  # the one place that wires services to connectors
+        for connector in connectors.all():  # what a connector says about its own permissions (which tools only read, whether it starts strict)
+            permissions.declare(connector.id, connector.permission_reads, connector.strict_default)
         from .privacy import ToolPrivacy, configure
         from .toolsources import BuiltInSources, ToolCatalog
         from .toolsources.mcp import McpSources

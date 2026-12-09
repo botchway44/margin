@@ -271,13 +271,13 @@ Other notes:
 
 Code: `utils/folder-scope.ts`, `executeTool` in `stores/agentic`, and the permission card. Setting: "Ask before tools leave the opened folder" (on by default).
 
-- When a chat has a folder and a server tool call reaches a path outside it, the card says "<tool> wants to reach outside the opened folder". It lists the folder and the paths, and offers only **Allow once** or **Deny**.
+- When a chat has a folder and a server tool call reaches a path outside it, the card says "<tool> wants to reach outside the opened folder". It lists the folder and the paths, and offers only **Allow once** or **Reject**.
 - It asks every time, even for a tool you set to always allow. Nothing is remembered.
 - File tools (`read_file`, `write_file`, `edit_file`, `file_glob_search`, `grep_search`) are checked exactly. Relative paths resolve against the folder. `~` and `$HOME` resolve against the home folder. `..` is followed.
 - The assistant's own notes folder and this chat's saved episodes count as inside.
 - Real-model check (`desktop/test/confine.mjs`, 12 checks):
   - Reading and writing outside each showed the card.
-  - Deny kept the secret and the file away from the model.
+  - Reject kept the secret and the file away from the model.
   - A second request asked again.
   - Allow once worked.
   - A read inside the folder showed the normal prompt.
@@ -582,10 +582,10 @@ Plan: `docs/plans/connectors.md` section 5. Tests: `store/tests/test_connector_p
 - Three settings, always a picture and words: Blocked (ban sign), Needs approval (raised hand), Always allow (tick).
 - Defaults: reads of a server you added are Always allow; anything that can change things, or has no hints, is Needs approval; Google's tools only read, so they are Always allow. `defaults: "strict"` (for catalog or imported servers, later slices) makes everything Needs approval.
 - **Blocked** takes the tool out of the list a NEW chat sends and out of Settings > Tools (zero tokens, no extra text). A chat that already froze its list keeps it, but the call is refused with a plain sentence. The refusal reads the setting fresh from the store at call time.
-- **Needs approval** in a chat uses the card that MCP tools already had (Allow once, Deny). For these tools there is no "always" menu: "always" is the setting, changed in Connectors. **Always allow** shows no card. A connector's setting replaces the global "Ask before tools" level for its tools.
+- **Needs approval** in a chat uses the card that MCP tools already had (Allow once, Reject). For these tools there is no "always" menu: "always" is the setting, changed in Connectors. **Always allow** shows no card. A connector's setting replaces the global "Ask before tools" level for its tools.
 - Scheduled jobs: a setting is a ceiling, never a grant. Blocked removes the tool from every run (the run notes "'x' is blocked in Connectors" and goes on, like a tool the server dropped) and a blocked tool cannot be added to a task. Always allow never gives a task a tool its signed approval does not hold. Settings are in no fingerprint, so they never void an approval.
 - Where the store itself refuses: `POST /api/google/tool` (403) and every job run. Chat calls to an MCP server are made by the page, not the store, so for those the page reads the store's setting right before the call. A page that cannot reach the store asks first.
-- A damaged settings file blocks every tool until you save settings again (the damaged file is copied aside and left in place, so a restart is just as strict).
+- A damaged settings file blocks every tool, and no change is written over it (the damaged file is copied aside and left in place, so a restart is just as strict). "Start again" on the page clears it, after a confirmation.
 
 ## Limits, each tested
 
@@ -610,3 +610,22 @@ Tests: `desktop/test/limits.mjs` with the real model. The store checks run again
 ### Connectors list shows services (2026-12-09)
 
 - `/connectors` lists SERVICES: one "Google" row ("Gmail, Calendar · 2 accounts", status = worst of its accounts, "Not connected" + Connect with none, never absent) and one row per MCP server. `/connectors/google` has a "Connected accounts" block (a row per account with its own status, Reconnect when expired, a "..." menu with Disconnect + confirm, "Add another account"), an About box (Developer, Category), and the Safety box ("Can send data to"). Old `google:<email>` addresses open the Google page. Permissions stay per service, shared by all accounts. No "Try it" prompts: they would need a real chat start, so none are shown.
+
+### Signed-in browser: the same three answers as every tool (C-137, 2026-12-09)
+
+- When the model uses YOUR signed-in browser (`browser_open` with `where="app"`, or any `app-N` tab), a chat shows one card with one short line naming the site and what it can do, and three answers: **Allow once**, an **Always allow** that says what it covers, and **Reject**. There are four kinds of call, each with its own line:
+  - **Read** (snapshot, screenshot): "Read <site>, where you are signed in, as you." The button says "Always allow reading on all sites" and saves ONLY the reading level.
+  - **Open**: "Open <site> as you, where you are signed in." A signed-in GET can sign you out or confirm something, so it is not a read. The button says "Always allow acting as you on all sites" (it covers every site, so it says so).
+  - **Act** (click, type, choose, press, scroll, back, close): "Click and type on <site> as you, where you are signed in." "Always allow acting as you on all sites" (it also allows reading).
+  - **Run code** (`browser_eval`): "Run code on <site> as you; it can read and send anything you can." It has NO Always allow button and asks every time, whatever the levels say.
+- Two levels, each Blocked / Needs approval / Always allow, default Needs approval for both (the usual "reads are allowed" default does not apply to this connector), kept by the store in `connector-permissions.json` under `signed_in_browser` and shown at the top of Browser sign-ins ("Assistant access": Reading, Acting as you). Each covers every site; there is no per-site scope.
+- Upgrading: a permissions file from before this change (stored `defaults: "added"`, tools all marked as changes) is read as strict for this connector. A Blocked or Needs approval that was set for "changes" carries over to reading, so nothing becomes more permissive (screenshot and tabs included), for chats and jobs. A damaged file blocks everything, is never overwritten by a setting change, and one copy is kept per damaged state; "Start again" is refused when the file is fine.
+- Known, not covered (existing): pages embedded in frames are not checked against the approved site separately; the check is on the tab's own address. An approved tab's input is also refused while the page is loading.
+- The site named on the card is bound to the call: the chat sends it, and the desktop browser refuses (and says why, handing back nothing) when the tab is on another site by the time the call runs, when a read finds the page moved while it was read, or when an open was redirected to another site (the tab is closed). A leading "www." is ignored.
+- **Reject** tells the model it was refused and nothing was read; the same run is not asked again. Blocked refuses with no card. `browser_tabs` lists your own pages only under Always allow for reading; otherwise the desktop is not even asked. A call whose arguments cannot be read (JSON null, a list, broken text) is refused.
+- The tool result starts with a line saying what was approved ("allowed once", "always allowed", or "in your settings").
+- Jobs: unchanged. A job still needs the signed-in browser in its own Access tab, and uses it without asking when it has it there; the levels are ceilings (Blocked is refused in jobs, the store enforces it) and never a grant.
+- A damaged permissions file: every tool stays Blocked, and a change to ONE connector is no longer written over it (that erased every other connector's settings). The page says so, the store keeps a copy, and "Start again" (a confirmation, sent alone) is the only way to clear it.
+- The shared card's third button is now **Reject** everywhere (it was Deny).
+- Tests: `store/tests/test_signed_in_permission.py`, `ui/apps/chat/tests/unit/{signed-in-access,signed-in-flow,browser-signed-in-tabs}.test.ts`, `desktop/test/host-guard.test.js`, `desktop/test/signedin-approval.mjs` (1440/1024/768/390, throwaway store).
+- Not built: per-site Always allow (the store's setting has no site scope).

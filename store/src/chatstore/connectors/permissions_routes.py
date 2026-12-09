@@ -20,7 +20,6 @@ from .permissions import BLOCKED, CHANGES, GROUPS, READS, ConnectorPermissions, 
 Reply = tuple[int, dict]
 OFF: Reply = (404, {"error": "connector permissions are not enabled"})
 NO_SUCH: Reply = (404, {"error": "There is no such connector, or it is turned off."})
-DAMAGED_TEXT = "The permissions file could not be read, so every tool is blocked until you save your settings again."
 GROUP_TEXT = {READS: "Read-only tools", CHANGES: "Can change things"}
 CLIP = 300
 
@@ -36,8 +35,8 @@ def resolve_source(catalog: ToolCatalog, connector_id: str) -> ToolSource | None
     return catalog.source(head) or catalog.source(f"{head}-{rest}")
 
 
-def _row(tool: ToolInfo, setting: str, changed: bool) -> dict:
-    return {"name": tool.name, "title": tool.title, "description": tool.description[:CLIP], "readOnly": tool.read_only, "group": group_of(tool.read_only), "setting": setting, "changed": changed}
+def _row(tool: ToolInfo, setting: str, changed: bool, label: str | None = None) -> dict:
+    return {"name": tool.name, "title": tool.title, "description": tool.description[:CLIP], "readOnly": tool.read_only, "group": group_of(label or tool.read_only), "setting": setting, "changed": changed}
 
 
 def overview(perms: ConnectorPermissions | None) -> Reply:
@@ -60,11 +59,11 @@ def detail(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, conn
     entry = perms.get(source.id)
     damaged = perms.damaged
     listing = _listing(catalog, source)
-    labels = [(t.name, t.read_only) for t in listing.tools]
-    rows = [_row(t, BLOCKED if damaged else effective(entry, t.name, t.read_only), t.name in entry.tools) for t in listing.tools]
+    labels = [(t.name, perms.label(source.id, t.name, t.read_only)) for t in listing.tools]
+    rows = [_row(t, BLOCKED if damaged else effective(entry, t.name, perms.label(source.id, t.name, t.read_only)), t.name in entry.tools, perms.label(source.id, t.name, t.read_only)) for t in listing.tools]
     groups = {g: {"title": GROUP_TEXT[g], "count": sum(1 for r in rows if r["group"] == g), "setting": ("blocked" if damaged else group_setting(entry, labels, g))} for g in GROUPS}
     return 200, {"id": connector_id, "sourceId": source.id, "label": source.label, "ok": listing.ok, "reason": listing.reason, "damaged": damaged,
-                 "damagedText": DAMAGED_TEXT if damaged else "", "claimed": source.results_untrusted, "defaults": entry.defaults, "groups": groups, "tools": rows}
+                 "damagedText": perms.damaged_note() if damaged else "", "claimed": source.results_untrusted, "defaults": entry.defaults, "groups": groups, "tools": rows}
 
 
 def tool_detail(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, connector_id: str, name: str) -> Reply:
@@ -78,19 +77,27 @@ def tool_detail(perms: ConnectorPermissions | None, catalog: ToolCatalog | None,
         return 404, {"error": "This connector has no such tool."}
     setting = BLOCKED if perms.damaged else perms.setting(source.id, name, found.read_only)
     return 200, {"id": connector_id, "sourceId": source.id, "label": source.label, "claimed": source.results_untrusted,
-                 "tool": {**_row(found, setting, name in perms.get(source.id).tools), "description": found.description, "schema": found.schema}}
+                 "tool": {**_row(found, setting, name in perms.get(source.id).tools, perms.label(source.id, name, found.read_only)), "description": found.description, "schema": found.schema}}
 
 
 def put(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, connector_id: str, body: object) -> Reply:
     if perms is None or catalog is None:
         return OFF
-    if not isinstance(body, dict) or set(body) - {"groups", "tools"}:
+    if not isinstance(body, dict) or set(body) - {"groups", "tools", "reset"}:
         return 400, {"error": "Send groups and/or tools, each with a setting."}
     source = resolve_source(catalog, connector_id)
     if source is None:
         return NO_SUCH
+    if body.get("reset") is True:  # start again after a damaged file: only when the person asked, and only with nothing else in the request
+        if set(body) != {"reset"}:
+            return 400, {"error": "Reset is only for a damaged permissions file, and is sent alone."}
+        try:
+            perms.reset()
+        except PermissionsError as error:
+            return 400, {"error": str(error)}
+        return detail(perms, catalog, connector_id)
     listing = _listing(catalog, source)
-    known = {t.name: t.read_only for t in listing.tools}
+    known = {t.name: perms.label(source.id, t.name, t.read_only) for t in listing.tools}
     asked = body.get("tools")
     if not listing.ok and isinstance(asked, dict) and any(n not in perms.get(source.id).tools for n in asked):
         return 409, {"error": "This connector's tools could not be listed just now, so they cannot be changed. Try again in a moment."}
