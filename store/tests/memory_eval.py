@@ -51,9 +51,9 @@ def stage_two(args: argparse.Namespace) -> None:
             print(f"skipping {arm.name}: {why}", flush=True)
     arms = [a for a in arms if unavailable(a) is None]
     with Server(Path(args.chat_model), args.window or CHAT_CONTEXT, log=work / f"chat-server-{args.model_label}.log") as server:
-        for seed in SEEDS[: args.seeds]:
-            world = make_world(seed, args.window, args.fill, SEGMENTS)
-            for repeat in range(args.repeats):
+        worlds = {seed: make_world(seed, args.window, args.fill, SEGMENTS) for seed in SEEDS[: args.seeds]}
+        for repeat in range(args.repeats):  # repeat first, so a run cut short still holds every seed once
+            for seed, world in worlds.items():
                 summaries = runner.stage1(world, "", work / "summaries" / f"seed{seed}-rep{repeat}.json")  # present from stage 1: no server needed
                 for arm in arms:
                     for n in ns:
@@ -63,8 +63,10 @@ def stage_two(args: argparse.Namespace) -> None:
                         report.append(results, {"type": "arm", "model": args.model_label, "seed": seed, "repeat": repeat, "arm": arm.name, "n": n, "segments": SEGMENTS, "window": args.window, "fill": args.fill,
                                                 "frame_tokens": frame_tokens, "notes_over_limit": over, "traces": [report.trace_record(t) for t in traces]})
                         print(f"{args.model_label} seed {seed} rep {repeat} {arm.name} N={n}: {sum(1 for t in traces if t.outcome == 'recovered')}/{len(traces)}", flush=True)
-                if args.reread:
+                if args.reread and repeat < args.reread_repeats:
                     for n in ns:
+                        if any(r.get("type") == "reread" and (r["model"], r["seed"], r["repeat"], r["n"]) == (args.model_label, seed, repeat, n) for r in report.load(results)):
+                            continue
                         report.append(results, {"type": "reread", "model": args.model_label, "seed": seed, "repeat": repeat, "window": args.window, **runner.measure_reread(server.url, world, n, summaries, args.thinking)})
                         print(f"reread seed {seed} rep {repeat} N={n} done", flush=True)
 
@@ -81,6 +83,7 @@ def main() -> None:
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--ns", default="1,2,3,4", help="numbers of compactions")
     p.add_argument("--arms", default="A0,A1,A2")
+    p.add_argument("--reread-repeats", type=int, default=3, help="with --reread: measure the re-read for the first this-many repeats of each seed (each takes about 6 minutes)")
     p.add_argument("--reread", action="store_true", help="also measure tokens re-encoded after a compaction (pre-encode done and skipped)")
     p.add_argument("--thinking", action="store_true", help="let the chat model think before answering (default: off, to keep a run short)")
     p.add_argument("--report", action="store_true", help="print the tables from <work>/results.jsonl and stop")
