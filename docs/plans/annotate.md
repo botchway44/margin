@@ -180,7 +180,7 @@ The live page is a native view above the HTML, so marking works by **freezing**:
 
 **Signed-in pages.** The visible browser has its own cookie jar and the page can be a mail, bank or admin page. Rules:
 - The picture and context are sent to the **local** model only, by a deliberate button press, and shown in the message box first, so the person sees exactly the text going out. The picture is visible in the attachment strip.
-- The page is never changed to hide anything. When the page has a password field, or its address is on the saved sign-ins list (`desktop/test/logins.mjs` knows them), the Mark up bar shows one line: "This page may show private information. It stays on this Mac." This is information, not a block.
+- The page is never changed to hide anything. When the page has a password field, or its address is on the saved sign-ins list (`desktop/test/logins.mjs` knows them), the Mark up bar shows one line: "This page may show private information. It stays on this Mac." (optional hint, owner may drop it) This is information, not a block.
 - Saving follows section 7.
 
 **Not in v1:** marking the hidden background browser (nobody sees it), a drawing layer that follows scroll, a DOM-anchored highlight.
@@ -227,7 +227,7 @@ Text is not a picture. Do not draw on it. Instead render the file with a **selec
 | Delete | Deleting the chat message deletes the attachment (existing). A saved copy is deleted like any file in the Files tab. Discard in Mark up drops the unsent marks from memory. |
 | Does anything leave the Mac? | No. The model is local (llama-server on 127.0.0.1). No upload, no cloud call, no analytics. |
 | Signed-in page captures | The picture and quoted text become a normal **user message**, owned and visible to the person, in their own chat. They are NOT tool output, so `privacy.py` (which guards **tool results and arguments**) does not apply to the message itself. But the browser tool's own `browser_screenshot` results are private by connector rule and stay so; we do not route the capture through a tool, so there is no way for it to leak into the notebook through a tool path. |
-| Notebook, episodes, traces, "learning notes" | The message text is a user message like any other, so the existing rules for user messages apply. Open point for the owner (Q3): a capture of a signed-in page should be **excluded from episode/notebook learning**, by tagging the attachment `private=true` when the source is a visible-browser page on a signed-in/logins-list site, and having `privacy.py`'s user-message path honour the tag. Recommend yes; cheaper default: tag every browser capture private. |
+| Notebook, episodes, traces, "learning notes" | The message text is a user message like any other, so the existing rules for user messages apply. **Decided by the owner (Q3, 2026-12-08): no special treatment.** The data and the model are local and he trusts the model with it, so a signed-in page capture is an ordinary user message: no `private=true` tag, no exclusion from notebook or learning notes. (Build nothing for this.) |
 | Logs | Never log the picture, `covered` text or notes. Log only counts ("3 marks, 1 page, 412 KB"). |
 
 ## 8. UI placement and wireframes
@@ -359,7 +359,7 @@ Each slice also updates `docs/UI-CHANGES.md` (one short section "Mark up") and, 
 | Image tokens bigger than the estimate (a 1000-token guess is used by compaction) | Measure in slice 1 and fix the constant. A cap on size, a cap of 4 PDF pages. |
 | Whole-page capture is heavy/unreliable in a native view | Default is the visible viewport; whole page behind an overflow item, height-capped, with a visible "scaled down" note. |
 | Hostile text on a page ends up in the message | Quoted-as-data block, clipped, closing line, a unit test with injection text. No text goes to the system message. |
-| Private page data kept in learning/notebook | Q3. Default: tag browser captures private. |
+| Private page data kept in learning/notebook | Q3. DECIDED by the owner: no special private tagging. |
 | Drawing eats scroll on touch | `touch-action: none` only while a drawing tool is selected. |
 | A "whole screen" capture sneaks in later | Own-window IPC only, tested to refuse anything else, no `desktopCapturer`. |
 | Memory: Mark up holds a full-size bitmap | One surface open at a time; release the bitmap on close; PDF renders one page; cap before keeping the flatten. |
@@ -371,7 +371,7 @@ Each slice also updates `docs/UI-CHANGES.md` (one short section "Mark up") and, 
 |---|---|---|---|
 | 1 | Opened from inside a chat, should Send add to that chat or start a new one? | Add to that chat; from anywhere else start a new chat. | Same (this is the rule in 4.1). |
 | 2 | First build: image only (so you can try it in a day), or image + Browser together? | Image first, then Browser right after. | Image first. |
-| 3 | Should a marked-up page from a signed-in site be left out of the notebook and "learning notes"? | Yes: tag every browser capture private. | Yes, tag every browser capture private. |
+| 3 | Should a marked-up page from a signed-in site be left out of the notebook and "learning notes"? | DECIDED 2026-12-08: NO special private tagging. The owner trusts the local model with his own data. | A capture is an ordinary user message; no extra private tag. |
 | 4 | Keep a copy of every marked-up picture in "Made for you"? | No: only in the chat; one "Save a copy" button. | No. |
 | 5 | Text and code files: marks as quoted text notes (no picture), picture optional? | Yes (5.4). | Yes. |
 | 6 | Pins/numbers only (simple), or also free text on the picture (more tools)? | Keep the 6 tools: pin, box, arrow, highlight, pen, text. | Ship without Text and Pen first if you want fewer tools (4 tools). |
