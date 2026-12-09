@@ -36,10 +36,10 @@ The design, in one paragraph. **Code, not the small model, writes an actions led
 
 **NOT measured** (the harness in section 12 closes these):
 
-- survival of facts that came from tools (every existing eval plants only things the user said, `store/tests/summary_eval.py` on the PR #75 branch);
+- **(measured by slice 2, `docs/NOTEBOOK.md` "Baseline": tool facts, preferences and corrected facts across 1 to 4 compactions: 9 of 10 recovered at every N, 0 wrong, the preference 0 of 1 in every arm, tool facts only through the notebook or files; the harness is at its ceiling and needs a harder chat to rank arms)** survival of facts that came from tools (every existing eval plants only things the user said, `store/tests/summary_eval.py` on the PR #75 branch);
 - survival of user preferences, and whether the model obeys them after a compaction;
 - how often the real model finds a fact through `search_chats`, `read_file` or `notebook_*` across several compactions, how many tool calls and tokens that costs, and how often it answers wrongly instead of saying it does not know;
-- re-read tokens after a compaction on the real model;
+- re-read tokens after a compaction on the real model **(measured by slice 2: 516 to 913 tokens with the pre-encode skipped, 140 with it done, on a small chat; section 12)**;
 - whether the global notes, the notebook or the episodes change answers at all.
 
 **The 4096 limit.** `max_tokens` is fixed at 4096 (`STORE/summarize.py:53`). PR #75 derived it from the input and did not improve fact survival. Fact survival therefore goes onto the ledger, the tree and the pins, not onto the limit. This plan leaves the limit alone.

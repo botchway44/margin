@@ -4,7 +4,6 @@ re-read measurement sees the cache, and the strings copied from the UI still mat
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 import tempfile
@@ -150,8 +149,19 @@ def test_arms_a1_pins_in_system_and_a0_does_not_and_a2_waits_for_the_ledger():
     assert a0.messages[1]["content"].startswith("This conversation was compacted.") and "episode-01.transcript.md" in a0.messages[1]["content"]
     assert SUMMARIES[2] in a0.messages[1]["content"] and a0.messages[1]["role"] == "user"
     assert len(compaction.kept_steps(world.messages[: world.segments[2][1]])) <= compaction.KEPT_STEPS * 2
-    if importlib.util.find_spec("chatstore.ledger") is None:
-        assert "slice 1" in (unavailable(ARMS["A2"]) or "") and unavailable(ARMS["A0"]) is None
+    assert unavailable(ARMS["A0"]) is None and unavailable(ARMS["A2"]) is None  # slice 1 is merged
+
+
+def test_arm_a2_frame_has_the_ledger_with_the_tool_fact_and_a0_does_not():
+    world = build(SEED)
+    err = item_of(world, "t-error")
+    with tempfile.TemporaryDirectory() as base:
+        setup = runner.make_setup(Path(base), world, 1, SUMMARIES)
+        a0 = compaction.build_context(world, 1, SUMMARIES, ARMS["A0"], setup.episodes, setup.ledger)
+        a2 = compaction.build_context(world, 1, SUMMARIES, ARMS["A2"], setup.episodes, setup.ledger)
+    assert setup.ledger and compaction.LEDGER_INTRO in a2.messages[1]["content"] and compaction.LEDGER_INTRO not in a0.messages[1]["content"]
+    assert re.search(err.expect, a2.messages[1]["content"]) and not re.search(err.expect, a0.messages[1]["content"])
+    assert a2.frame_tokens > a0.frame_tokens and a2.frame_tokens <= compaction.MEMORY_FRAME_MAX_TOKENS + 400
 
 
 def test_kept_steps_are_not_the_planted_items_and_a_step_keeps_its_tool_result():
@@ -202,6 +212,8 @@ def test_summary_prompt_frame_and_hint_match_the_ui_constants():
     escape = lambda s: s.replace("'", "\\'")  # noqa: E731
     assert escape(runner.SUMMARY_PROMPT) in ts
     assert compaction.EPISODES_HINT.encode("unicode_escape").decode() in ts
+    assert compaction.EPISODES_HINT_BEFORE_LEDGER == compaction.EPISODES_HINT.replace(compaction.LEDGER_CLAUSE, "")
+    assert escape(compaction.LEDGER_INTRO) in ts and f"MEMORY_FRAME_MAX_TOKENS: {compaction.MEMORY_FRAME_MAX_TOKENS}" in ts
     assert compaction.NOTES_SEPARATOR.encode("unicode_escape").decode() in ts
     assert compaction.CONTEXT_TEMPLATE.split("\n")[0] in ts
     assert re.search(rf"MAX_NOTES_TOKENS: {compaction.MAX_NOTES_TOKENS}", ts) and re.search(rf"DEFAULT_PRESERVED_STEPS: {compaction.KEPT_STEPS}", ts)

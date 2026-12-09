@@ -17,7 +17,7 @@ class Arm:
 ARMS = {
     "A0": Arm("A0", "today: framed summary + episodes hint + file tools + notebook tools + search_chats"),
     "A1": Arm("A1", "A0 + pins for the planted facts (upper bound for pins)", pins=True),
-    "A2": Arm("A2", "A0 + actions ledger (slice 1)", ledger=True),
+    "A2": Arm("A2", "A0 + actions ledger lines in the frame, and the hint that names the ledger files (slice 1)", ledger=True),
 }
 
 

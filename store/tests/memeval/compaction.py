@@ -17,9 +17,15 @@ SUMMARY_PLACEHOLDER = "{{SUMMARY}}"
 CONTEXT_TEMPLATE = f"This conversation was compacted. Summary of the earlier exchange:\n\n{SUMMARY_PLACEHOLDER}"
 NOTES_SEPARATOR = "\n\n---\n\nLater in the conversation:\n\n"
 MAX_NOTES_TOKENS = 5000
-EPISODES_HINT = ("\n\nThe original text of the earlier messages is saved word for word in files in {dir}/ (episode-01.transcript.md, "
-                 "episode-02.transcript.md, ...; the matching .summary.md files hold the summaries). If you need an exact detail the summary "
-                 "does not have, search those files with your file tools (grep_search, read_file) before you say you do not know.")
+LEDGER_CLAUSE = "; the transcripts also list every tool call, and ledger-01.md, ... list what each tool did"
+_HINT = ("\n\nThe original text of the earlier messages is saved word for word in files in {dir}/ (episode-01.transcript.md, "
+         "episode-02.transcript.md, ...; the matching .summary.md files hold the summaries{clause}). If you need an exact detail the summary "
+         "does not have, search those files with your file tools (grep_search, read_file) before you say you do not know.")
+EPISODES_HINT_BEFORE_LEDGER = _HINT.replace("{clause}", "")  # what arm A0 and A1 read: the hint before slice 1
+EPISODES_HINT = _HINT.replace("{clause}", LEDGER_CLAUSE)  # arm A2: today's constant
+LEDGER_INTRO = ("What the tools did in the earlier part of this conversation (built by code from the real tool calls, newest last). "
+                "A line ending in output_read id=... has its whole result saved: call output_read with that id for the exact text.")
+MEMORY_FRAME_MAX_TOKENS = 2500
 SYSTEM = "You are a helpful assistant in a chat app. Answer briefly. You have tools to look things up."
 
 
@@ -62,8 +68,24 @@ def notes_after(summaries: list[str], n: int) -> str:
     return NOTES_SEPARATOR.join(s.strip() for s in summaries[:n])
 
 
-def frame(notes: str, episodes_dir: Path) -> str:
-    return CONTEXT_TEMPLATE.replace(SUMMARY_PLACEHOLDER, notes) + EPISODES_HINT.replace("{dir}", str(episodes_dir))
+def ledger_section(ledger: str) -> str:
+    """The newest ledger lines that fit the frame budget, under their heading (the UI's `ledgerSection`)."""
+    lines = [line for line in ledger.split("\n") if line.strip()]
+    room = MEMORY_FRAME_MAX_TOKENS * CHARS_PER_TOKEN - len(LEDGER_INTRO)
+    kept: list[str] = []
+    used = 0
+    for line in reversed(lines):
+        if used + len(line) + 1 > room:
+            break
+        kept.insert(0, line)
+        used += len(line) + 1
+    return f"\n\n{LEDGER_INTRO}\n" + "\n".join(kept) if kept else ""
+
+
+def frame(notes: str, episodes_dir: Path, ledger: str | None = None) -> str:
+    """The framed node. `ledger` None is the frame before slice 1 (A0, A1); a string is the new one: summary, ledger lines, hint."""
+    hint = (EPISODES_HINT_BEFORE_LEDGER if ledger is None else EPISODES_HINT).replace("{dir}", str(episodes_dir))
+    return CONTEXT_TEMPLATE.replace(SUMMARY_PLACEHOLDER, notes) + (ledger_section(ledger) if ledger else "") + hint
 
 
 @dataclass(frozen=True)
@@ -80,10 +102,11 @@ def system_message(arm: Arm, world: World) -> str:
 
 
 def build_context(world: World, n: int, summaries: list[str], arm: Arm, episodes_dir: Path, ledger: str = "") -> Context:
+    """`ledger` is the tail the store returns from `save_episode`; only an arm with the ledger switch on uses it."""
     """The request base after n compactions: compaction k folded segment k-1 (the chat is segments 0..n-1 when it happens)."""
     region = world.messages[: world.segments[n - 1][1]]
     notes = notes_after(summaries, n)
-    text = frame(notes, episodes_dir) + (f"\n\n{ledger}" if ledger else "")
+    text = frame(notes, episodes_dir, ledger if arm.ledger else None)
     messages = [{"role": "system", "content": system_message(arm, world)}, {"role": "user", "content": text}, *(wire(m) for m in kept_steps(region))]
     return Context(messages, tokens_of(text), tokens_of(notes) > MAX_NOTES_TOKENS)
 

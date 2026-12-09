@@ -87,3 +87,43 @@ The check is `desktop/test/notebook-model.mjs` (6/6).
 - **Tool output of private tools is never kept.** `exec_shell_command` and `read_file` on the person's own disk are private (`privacy.py`): their output is not in the notebook or the episodes, so a fact only they returned cannot be found after a compaction. This is by design; the harness uses the public `sandbox_run` for tool facts.
 
 Run: `~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf> --model-label <name> --reread`, then `--report --model-label <name>` for the tables.
+
+### Baseline (2026-12-09, Qwen3.5-9B Q4_K_M as the chat model at `-c 16384`, thinking off; gemma-4-E4B Q3_K_S wrote the summaries)
+
+3 seeds x 3 repeats = 9 runs per row, medians. Each run asks the ten questions on its own against the stored context. "Hops" are model turns that asked for tools.
+
+| arm | N | recovered /10 | user /4 | tool /3 | corrected /2 | pref /1 | wrong | unknown | hops med (max) | tokens/question | frame tokens |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A0 | 1 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (3) | 1740 | 595 |
+| A0 | 2 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (3) | 2178 | 1143 |
+| A0 | 3 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (4) | 2708 | 1654 |
+| A0 | 4 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (5) | 3120 | 2415 |
+| A1 | 1 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (2) | 1850 | 595 |
+| A1 | 2 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (2) | 2228 | 1143 |
+| A1 | 3 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (1) | 2723 | 1654 |
+| A1 | 4 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (1) | 3212 | 2415 |
+| A2 | 1 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (2) | 1930 | 791 |
+| A2 | 2 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (3) | 2307 | 1339 |
+| A2 | 3 | 8 | 4 | 2 | 2 | 0 | 1 | 1 | 0 (3) | 2766 | 1850 |
+| A2 | 4 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (2) | 3292 | 2611 |
+
+What it says:
+
+- **Every arm recovers 9 of 10 at every N, with 0 wrong answers.** With a 4096-token writer limit, appended notes under 5000 tokens, the notebook and the episode files, this harness does not separate the arms: it is at its ceiling. No arm is better than another here, so slice 4's "20 points better" target cannot be shown on this chat; the harness needs a harder chat (more compactions of larger segments so that notes pass 5000 tokens, or facts planted later) before it can rank arms.
+- **User facts (the summary holds them) and corrected facts are answered at 0 hops.** **Tool facts always need the notebook or the files**: the writer never sees tool output, and 0 of 9 summaries held `E-nnnn`. Median 1 hop for `t-error` and `t-config`, 2 for `t-build`, up to 5 calls (repeated `grep_search`) in the worst run.
+- **The preference is never kept: 0 of 1 in every arm, including A1 with a pin.** The model keeps to three bullets but does not start with the name. Pins as worded did not fix it; slices 6 and 7 start from this baseline.
+- **A2 (ledger) costs about 200 to 400 frame tokens** (791 vs 595 at N=1, 2611 vs 2415 at N=4) and 80 to 170 tokens per question, and did not change what was recovered; one A2 run at N=3 gave an invented answer (1 wrong).
+- **The frame grows with each compaction** (595 to 2415 tokens at N=1 to 4 for A0), because the notes are appended word for word.
+
+**Re-read after a compaction (C-131)**, same model, medians of 9. The server's cache first held the chat as it was before the compaction.
+
+| compaction N | prompt tokens of the next send | re-encoded, pre-encode skipped | re-encoded, pre-encode done | the pre-encode itself | next send, skipped / done |
+|---|---|---|---|---|---|
+| 1 | 1640 | 516 | 140 | 500 | 541 ms / 211 ms |
+| 2 | 2022 | 913 | 140 | 500 | 958 ms / 214 ms |
+| 3 | 2468 | 900 | 141 | 500 | 917 ms / 213 ms |
+| 4 | 3005 | 871 | 141 | 500 | 860 ms / 217 ms |
+
+Skipping the pre-encode makes the person's next send re-encode 516 to 913 tokens instead of 140 (a quarter to a third of the prompt), 0.5 to 1 s slower on this model and these small contexts. The plan's estimate of 3k to 6k tokens (3 to 6 s) was for real 27k-token chats; this harness chat is small, so the real cost is larger. The cache only shares the system message, the first user message and the tool list with the old chat, which is why most of the new frame is encoded.
+
+Not measured here: a model that thinks (`--thinking`), the real 27k-token chats, summaries from any writer but gemma-4-E4B, and A3.

@@ -8,6 +8,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from chatstore import digest
 from chatstore.episodes import save_episode
 from chatstore.notebook import Notebook
 from chatstore.summarize import summarize
@@ -51,6 +52,7 @@ class Setup:
     """One chat after n compactions, on disk like the app keeps it: notebook pages and episode files, in a throwaway folder."""
     toolbox: tools.ToolBox
     episodes: Path
+    ledger: str  # the ledger tail `save_episode` returned for the last compaction (earlier compactions' lines before it)
 
 
 def make_setup(base: Path, world: World, n: int, summaries: list[str]) -> Setup:
@@ -59,10 +61,12 @@ def make_setup(base: Path, world: World, n: int, summaries: list[str]) -> Setup:
     for i in range(0, len(region), 100):  # a sync takes at most 200 messages
         notebook.sync(CONV, region[i:i + 100])
     episodes = base / "episodes"
+    digest.configure(digest.OutputStore(base / "outputs"))  # saved tool output goes into the throwaway folder, never ~/.margin
+    ledger = ""
     for k in range(1, n + 1):
         start, end = world.segments[k - 1]
-        save_episode(episodes, CONV, k, world.messages[start:end], summaries[k - 1], title="eval chat")
-    return Setup(tools.ToolBox(notebook, CONV, episodes / CONV, {"other-1": "an unrelated chat about gardening and tomatoes"}), episodes / CONV)
+        ledger = save_episode(episodes, CONV, k, world.messages[start:end], summaries[k - 1], title="eval chat").get("ledger", "")
+    return Setup(tools.ToolBox(notebook, CONV, episodes / CONV, {"other-1": "an unrelated chat about gardening and tomatoes"}), episodes / CONV, ledger)
 
 
 def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed: int | None = None, thinking: bool = False) -> Trace:
@@ -92,7 +96,7 @@ def run_arm(url: str, world: World, arm: Arm, n: int, summaries: list[str], seed
     """All ten questions after n compactions. Returns the traces, the frame size in tokens and whether the notes passed the limit."""
     with tempfile.TemporaryDirectory(prefix="memeval-") as base:
         setup = make_setup(Path(base), world, n, summaries)
-        ctx = build_context(world, n, summaries, arm, setup.episodes)
+        ctx = build_context(world, n, summaries, arm, setup.episodes, setup.ledger)
         return [ask(url, ctx.messages, setup.toolbox, item, seed, thinking) for item in world.items], ctx.frame_tokens, ctx.notes_over_limit
 
 
