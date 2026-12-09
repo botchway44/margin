@@ -55,6 +55,8 @@ export interface PageOptions {
 	runs?: boolean;
 	/** chat names containing this text (a search) */
 	q?: string;
+	/** 'name': `q` matches the name alone, not the words inside the chats (the search dialog asks for those from the word index) */
+	scope?: 'name';
 }
 
 async function pageOf<T>(table: string, options: PageOptions): Promise<Page<T>> {
@@ -66,6 +68,7 @@ async function pageOf<T>(table: string, options: PageOptions): Promise<Page<T>> 
 	if (options.archived !== undefined) query.set('archived', options.archived ? '1' : '0');
 	if (options.runs !== undefined) query.set('runs', options.runs ? '1' : '0');
 	if (options.q) query.set('q', options.q);
+	if (options.scope) query.set('scope', options.scope);
 
 	const response = await storeFetch(`${STORE_URL}/api/${table}?${query}`);
 

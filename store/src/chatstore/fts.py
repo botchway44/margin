@@ -3,7 +3,7 @@
 `docs_fts` is a search index kept in step with the `docs` table by triggers: a message or a chat name is indexed when
 it is written, changed or deleted, so nothing has to call the index. It holds only what the person could read in the
 chat: the text of user and assistant messages (never tool output or tool arguments, never a synthetic message) and the
-chat names. The index is derived data: an old database gets it filled once on open (`ensure`), safe to repeat.
+chat names. A word the person wrote counts 3 times a word in an answer (USER_WEIGHT, as in the notebook). The index is derived data: an old database gets it filled once on open (`ensure`), safe to repeat.
 
 User text is never given to FTS5 as syntax (`match_query` quotes every word), so quotes, AND, OR, *, : and brackets are
 plain words and cannot raise an error.
@@ -23,6 +23,8 @@ MAX_TERMS = 12
 MAX_INDEXED_CHARS = 20_000  # a pasted file must not double the database
 MAX_CONVS = 500
 VERSION = "messages-v1"
+USER_WEIGHT = 3.0  # a word the person typed counts this many times a word in an answer (the same weight as the notebook, fts_files.py)
+MARKS = ("[", "]")
 
 _MESSAGE_OK = ("json_extract({d},'$.role') IN ('user','assistant') AND json_type({d},'$.content')='text' "
                "AND trim(json_extract({d},'$.content'))<>'' AND COALESCE(json_extract({d},'$.isSynthetic'),0)=0")
@@ -106,6 +108,25 @@ def score_of(rank: float) -> float:
     return max(round(-rank, 3), 0.001)
 
 
+def ranking() -> str:
+    """The SQL rank of a hit: bm25, better (lower) when the person wrote the message."""
+    return f"bm25(docs_fts) * CASE WHEN role='user' THEN {USER_WEIGHT} ELSE 1.0 END"
+
+
+def snippets(db: sqlite3.Connection, query: str, rids: list[int], marks: tuple[str, str]) -> dict[int, tuple]:
+    """(rowid, message id, chat, kind, role, time, marked snippet) of the given index rows, for the words of `query`."""
+    found: dict[int, tuple] = {}
+    for start in range(0, len(rids), 500):  # SQLite caps the bound parameters
+        chunk = rids[start:start + 500]
+        marked = ",".join("?" * len(chunk))
+        for row in db.execute(
+            f"SELECT rowid, mid, conv, kind, role, ts, snippet(docs_fts, 0, ?, ?, '…', 24) FROM docs_fts WHERE docs_fts MATCH ? AND rowid IN ({marked})",
+            (marks[0], marks[1], query, *chunk),
+        ):
+            found[row[0]] = row
+    return found
+
+
 def _filters(convs: list[str] | None, since: float | None, until: float | None) -> tuple[str, list[object]]:
     sql, params = "", []
     if convs:
@@ -123,7 +144,7 @@ def _filters(convs: list[str] | None, since: float | None, until: float | None) 
 
 
 def search(db: sqlite3.Connection, lock: threading.Lock, text: str, convs: list[str] | None = None, since: float | None = None,
-           until: float | None = None, limit: object = None, cursor: str | None = None) -> dict:
+           until: float | None = None, limit: object = None, cursor: str | None = None, marks: tuple[str, str] = MARKS) -> dict:
     """One page of hits, best first (bm25), by keyset: after the (score, row) of the last hit shown. Words are ANDed; if
     that finds nothing on the first page, any word will do. Each hit is a message or a chat name with a marked snippet."""
     size = clamp_limit(limit, 20)
@@ -138,7 +159,7 @@ def search(db: sqlite3.Connection, lock: threading.Lock, text: str, convs: list[
         if query is None:
             return empty
         where = "docs_fts MATCH ?" + extra
-        keyed = "SELECT rowid AS rid, bm25(docs_fts) AS r FROM docs_fts WHERE " + where
+        keyed = f"SELECT rowid AS rid, {ranking()} AS r FROM docs_fts WHERE " + where
         params: list[object] = [query, *extra_params]
         if after:
             keyed = f"SELECT rid, r FROM ({keyed}) WHERE r > ? OR (r = ? AND rid > ?)"
@@ -148,14 +169,7 @@ def search(db: sqlite3.Connection, lock: threading.Lock, text: str, convs: list[
             if not ranked:
                 continue
             page = ranked[:size]
-            marks = ",".join("?" * len(page))
-            rows = {
-                row[0]: row
-                for row in db.execute(
-                    f"SELECT rowid, mid, conv, kind, role, ts, snippet(docs_fts, 0, '[', ']', '…', 24) FROM docs_fts WHERE docs_fts MATCH ? AND rowid IN ({marks})",
-                    (query, *[r[0] for r in page]),
-                )
-            }
+            rows = snippets(db, query, [r[0] for r in page], marks)
         items = [
             {"id": row[1], "convId": row[2], "kind": row[3], "role": row[4], "timestamp": row[5], "snippet": row[6], "score": score_of(score)}
             for rid, score in page if (row := rows.get(rid))

@@ -18,7 +18,7 @@
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
-    GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=   ranked word search over every chat, a page of hits with snippets (fts.py)
+    GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
@@ -71,6 +71,7 @@ from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
+from .fts import MARKS
 from .memory import load_memory
 from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
@@ -363,7 +364,8 @@ def make_server(
                         return self._send(200, store.page(parts[1], query.get("order", ["lastModified" if parts[1] == "conversations" else "id"])[0], query.get("desc", ["1"]) == ["1"],
                                                           query.get("limit", [None])[0], query.get("cursor", [None])[0], query.get("only", [None])[0],
                                                           None if "archived" not in query else query["archived"] == ["1"],
-                                                          None if "runs" not in query else query["runs"] == ["1"], query.get("q", [None])[0]))
+                                                          None if "runs" not in query else query["runs"] == ["1"], query.get("q", [None])[0],
+                                                          self._scope(query)))
                     return self._send(
                         200,
                         store.all(parts[1], query.get("order", [None])[0], query.get("desc") == ["1"]),
@@ -584,14 +586,32 @@ def make_server(
                 return self._send(200, {"runs": scheduler.book.runs(job_id, limit, query.get("full") == ["1"])})
             self._send(404, {"error": "not found"})
 
+        @staticmethod
+        def _scope(query: dict[str, list[str]]) -> bool:
+            """scope=name: the chat list's q matches names alone (the default also matches words inside the chats)."""
+            scope = query.get("scope", ["all"])[0]
+            if scope not in ("all", "name"):
+                raise ValueError("scope is all or name")
+            return scope == "name"
+
         def _search_messages(self, query: dict[str, list[str]]) -> None:
-            """Ranked words search over every chat (fts.py): q, optional conv (repeat or comma list), from/to (ms), limit, cursor."""
+            """Ranked words search over every chat (fts.py): q, optional conv (repeat or comma list), from/to (ms), limit, cursor.
+            group=chat: one row per chat, its best hit (fts_chats.py, the search dialog); kind=message leaves chat names out. hl=1: mark the matches with \x02 and \x03
+            instead of [ and ], so text with brackets is not mistaken for a mark."""
             try:
                 def moment(name: str) -> float | None:
                     return float(query[name][0]) if query.get(name, [""])[0] != "" else None
 
                 convs = [c for raw in query.get("conv", []) for c in raw.split(",") if c]
-                page = store.search_messages(query.get("q", [""])[0], convs, moment("from"), moment("to"), query.get("limit", [None])[0], query.get("cursor", [None])[0])
+                group = query.get("group", ["message"])[0]
+                if group not in ("message", "chat"):
+                    raise ValueError("group is message or chat")
+                kind = query.get("kind", ["any"])[0]
+                if kind not in ("any", "message"):
+                    raise ValueError("kind is any or message")
+                marks = ("\x02", "\x03") if query.get("hl") == ["1"] else MARKS
+                args = (query.get("q", [""])[0], convs, moment("from"), moment("to"), query.get("limit", [None])[0], query.get("cursor", [None])[0], marks)
+                page = store.search_chats(*args, messages_only=kind == "message") if group == "chat" else store.search_messages(*args)
             except ValueError as error:  # a bad number, limit or cursor (BadCursor is a ValueError)
                 return self._send(400, {"error": str(error)})
             self._send(200, page)
