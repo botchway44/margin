@@ -1,5 +1,5 @@
-// Keyboard shortcuts and pinned chats, in the REAL Electron app, against a THROWAWAY chat store (:8285) and this worktree's UI build,
-// built with the throwaway store baked in:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8285 npm run build)
+// Keyboard shortcuts and pinned chats, in the REAL Electron app, against a THROWAWAY chat store (:8285) and this worktree's UI build
+// (the built page is copied with the store address rewritten: helpers/page.mjs)
 // The live store (:8124), llama-server (:8123) and ~/.margin are never touched: temp profile, temp store folder, a fake page server on :8286.
 // At 1440, 1024, 768 and 390 wide:
 //   - every sidebar row that has a shortcut shows its keys at rest (md and up, not on a phone), inside the row, clear of its label; no sideways overflow
@@ -9,6 +9,7 @@
 //     chats pinned long ago and deep in history are all listed (never behind "Show more"); it all survives a reload; Home lists the pinned chats
 // States are read from the store and from DOM state, not from page text.
 import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
 import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8285');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shortcuts-pins-'));
 const STORE = 'http://127.0.0.1:8285';
 const UIPORT = 8286;

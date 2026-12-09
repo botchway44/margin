@@ -12,6 +12,7 @@
 import { electron } from './helpers/launch.mjs';
 import { pageFor } from './helpers/page.mjs';
 import { setViewport } from './helpers/window.mjs';
+import { navKind as navKindOf, navOk } from './helpers/nav.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -114,13 +115,7 @@ try {
 		if (Math.abs(inner - width) > 2) throw new Error(`the window did not become ${width}px wide (innerWidth ${inner})`);
 	};
 	const overflow = () => page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
-	const navKind = () => page.evaluate(() => {
-		const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-		const sidebar = [...document.querySelectorAll('button, a')].some((e) => shown(e) && e.textContent.trim() === 'Scheduled' && e.getBoundingClientRect().left < 300);
-		const menu = [...document.querySelectorAll('button')].some((e) => { const r = e.getBoundingClientRect(); return shown(e) && r.left < 120 && r.top < 260 && r.width >= 24 && r.height >= 24; });
-		return { sidebar, menu };
-	});
-	const navOk = (nav, width) => (width >= 1024 ? nav.sidebar : nav.menu || nav.sidebar);
+	const navKind = () => navKindOf(page);
 	const boxes = (locator) => locator.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
 	const goPerms = async () => { await page.evaluate((h) => { location.hash = h; location.reload(); }, `#/connectors/${encodeURIComponent(ID)}/permissions`); await page.getByTestId('permissions-tab').waitFor({ timeout: 25000 }); await page.getByTestId('perm-tool').first().waitFor({ timeout: 25000 }); };
 	const tool = (name) => page.locator(`[data-testid=perm-tool][data-tool="${name}"]`);
