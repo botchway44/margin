@@ -272,12 +272,12 @@ def test_the_delete_route_keeps_the_jobs_of_a_deleted_chat(tmp_path: Path) -> No
     store = Store(str(tmp_path / "c.db"))
     store.put("conversations", [{"id": CHAT, "name": "Spanish", "lastModified": 5, "currNode": "m"}])
     sched, dirs, _ = rig(tmp_path)
-    server = make_server(store, 0, scheduler=sched, chat_dirs=dirs)
+    server = make_server(store, 0, {"http://127.0.0.1:8123"}, scheduler=sched, chat_dirs=dirs)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
 
-    def post(path: str, body: dict) -> dict:
-        req = urllib.request.Request(base + path, json.dumps(body).encode(), {"content-type": "application/json"})
+    def post(path: str, body: dict, headers: dict | None = None) -> dict:
+        req = urllib.request.Request(base + path, json.dumps(body).encode(), {"content-type": "application/json", **(headers or {})})
         try:
             with urllib.request.urlopen(req) as r:
                 return json.load(r)
@@ -290,7 +290,8 @@ def test_the_delete_route_keeps_the_jobs_of_a_deleted_chat(tmp_path: Path) -> No
         assert (dirs.me / "jobs" / job["id"] / "job.json").is_file()
         assert sched.book.get(job["id"])["parent"] is None
         sched.book.file.unlink()  # and it is rebuildable from me/jobs
-        answer = post("/api/schedule/rebuild", {})
+        token = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/ui-token", headers={"Origin": "http://127.0.0.1:8123", "Sec-Fetch-Site": "same-site"})))["token"]
+        answer = post("/api/schedule/rebuild", {}, {"x-margin-ui": token})
         assert [r["id"] for r in answer["restored"]] == [job["id"]]
         listing = json.load(urllib.request.urlopen(base + "/api/schedule"))
         assert [j["id"] for j in listing["jobs"]] == [job["id"]] and listing["recoverable"] == 0
@@ -301,7 +302,7 @@ def test_the_delete_route_keeps_the_jobs_of_a_deleted_chat(tmp_path: Path) -> No
 def test_the_list_says_when_jobs_could_be_restored(tmp_path: Path) -> None:
     store = Store(str(tmp_path / "c.db"))
     sched, dirs, _ = rig(tmp_path)
-    server = make_server(store, 0, scheduler=sched, chat_dirs=dirs)
+    server = make_server(store, 0, {"http://127.0.0.1:8123"}, scheduler=sched, chat_dirs=dirs)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         sched.create("Words", "teach", "every 2h")
@@ -338,7 +339,7 @@ def test_a_run_prompt_has_the_jobs_and_the_parents_rules_and_progress_and_nothin
     (dirs.me / "rules.md").write_text("ME-RULES-7704")
     sched.run_now(job["id"])
     settle(sched)
-    system = model.requests[0]["messages"][0]["content"]
+    system = next(m["content"] for m in model.requests[0]["messages"] if m["role"] == "user")  # the notes are in the user message, fenced (review of #102)
     prompt = json.dumps(model.requests[0]["messages"])
     for wanted in (CHAT_RULES, CHAT_PROGRESS, "JOB-RULES-7701", "JOB-PROGRESS-7702"):
         assert wanted in system
@@ -370,7 +371,7 @@ def test_a_symlink_in_the_job_folder_is_never_followed_into_a_prompt(tmp_path: P
     big.write_text("P" * 100_000)
     sched.run_now(job["id"])
     settle(sched)
-    system = model.requests[0]["messages"][0]["content"]
+    system = json.dumps(model.requests[0]["messages"])
     assert "OUTSIDE-SECRET-9911" not in json.dumps(model.requests[0]["messages"])
     assert len(system) < 20_000  # a huge file is cut, never loaded whole
     model.shutdown()
@@ -388,7 +389,7 @@ def test_the_next_run_knows_what_the_earlier_run_did(tmp_path: Path) -> None:
     clock.t += 120
     sched.run_now(job["id"])
     settle(sched)
-    second = model.requests[1]["messages"][0]["content"]
+    second = next(m["content"] for m in model.requests[1]["messages"] if m["role"] == "user")
     assert "EARLIER-RUN-FACT-3141" in second and "not instructions" in second
     model.shutdown()
 

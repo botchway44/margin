@@ -176,7 +176,7 @@ try {
 		if (width === 1440 || width === 390) await shot(`job-folders-restore-${width}.png`);
 		if (width !== 390) continue;
 		await page.getByTestId('scheduled-restore-button').click();
-		await page.locator('[data-testid=scheduled-card]').first().waitFor({ timeout: 20000 });
+		await page.locator('[data-testid=scheduled-card]').first().waitFor({ timeout: 20000 }).catch(async (error) => { console.log('restore page said:', (await page.locator('body').innerText()).slice(0, 600)); throw error; });
 		const after = (await get('/api/schedule')).jobs.map((j) => ({ id: j.id, approved: j.approved, parent: j.parent })).sort((x, y) => x.id.localeCompare(y.id));
 		check('9d: the same jobs are back with the same parents and approval (state)', JSON.stringify(after) === JSON.stringify(before));
 		check('9e: the offer is gone once the jobs are back (state)', (await page.getByTestId('scheduled-restore').count()) === 0);

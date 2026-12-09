@@ -34,7 +34,7 @@ def test_a_job_run_carries_the_principles_and_its_own_prompt_still_comes_last():
     run_job(model)
     messages = model.requests[0]["messages"]
     assert JOB_PRINCIPLES in messages[0]["content"]
-    assert "own instructions" in messages[0]["content"]  # the job's prompt wins on conflicts
+    assert "always win" in messages[0]["content"]  # the job's signed prompt and approved tools win on conflicts (the wording was reviewed in #102)
     assert messages[1] == {"role": "user", "content": "do the thing"}
     assert "{principles}" in SYSTEM
 

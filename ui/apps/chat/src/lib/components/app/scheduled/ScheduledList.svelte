@@ -92,7 +92,9 @@
 			const outcome = await rebuildJobs();
 			const skipped = outcome.skipped.map((item) => `${item.path} (${item.reason})`);
 
-			note = `Restored ${outcome.restored.length} scheduled ${outcome.restored.length === 1 ? 'task' : 'tasks'}.${skipped.length ? ` Skipped: ${skipped.join('; ')}.` : ''}`;
+			const again = outcome.restored.filter((item) => !item.approved).length;
+
+			note = `Restored ${outcome.restored.length} scheduled ${outcome.restored.length === 1 ? 'task' : 'tasks'}.${again ? ` ${again === 1 ? 'One needs' : `${again} need`} your approval again before ${again === 1 ? 'it runs' : 'they run'}: re-approve ${again === 1 ? 'it' : 'them'} in the list.` : ''}${skipped.length ? ` Skipped: ${skipped.join('; ')}.` : ''}`;
 			noteIsError = skipped.length > 0 && outcome.restored.length === 0;
 			await load();
 		} catch (error) {
@@ -130,7 +132,7 @@
 	{:else if view === 'empty'}
 		{#if recoverable > 0}
 			<div class="flex flex-col items-start gap-3" data-count={recoverable} data-testid="scheduled-restore">
-				<p class="text-body-sm text-muted-foreground">The list is empty, but {recoverable === 1 ? '1 scheduled task was' : `${recoverable} scheduled tasks were`} found in {recoverable === 1 ? 'its' : 'their'} folder{recoverable === 1 ? '' : 's'}. Restoring brings {recoverable === 1 ? 'it' : 'them'} back with the approval {recoverable === 1 ? 'it' : 'they'} had.</p>
+				<p class="text-body-sm text-muted-foreground">The list is empty, but {recoverable === 1 ? '1 scheduled task was' : `${recoverable} scheduled tasks were`} found in {recoverable === 1 ? 'its' : 'their'} folder{recoverable === 1 ? '' : 's'}. Restoring brings {recoverable === 1 ? 'it' : 'them'} back. {recoverable === 1 ? 'It keeps' : 'They keep'} the approval you last gave only if nothing about {recoverable === 1 ? 'it' : 'them'} has changed since; otherwise you approve again.</p>
 
 				<Button class="max-md:min-h-11" data-testid="scheduled-restore-button" disabled={busy} onclick={restore}>Restore {recoverable === 1 ? 'it' : 'them'}</Button>
 			</div>

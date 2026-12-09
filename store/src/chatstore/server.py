@@ -13,7 +13,7 @@
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
     GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, and `parentTitle`, null once that chat is deleted;
                           ?parent= keeps only that chat's jobs; `recoverable` counts job folders that have no entry when the list is empty) and what their runs did; POST /api/schedule/
-                          create|update|approve|run|stop|delete|rebuild  (rebuild puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
+                          create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
@@ -89,6 +89,7 @@ from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
 from . import catchup_routes
 from .jobfolders import JobFolders, migrate
+from .jobguard import make_refuse
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
 from .jobparent import check_parent, parent_title
@@ -964,7 +965,9 @@ def make_server(
                 if action == "run-chat":
                     return self._send(200, open_run(store, scheduler.book, body.get("job"), body.get("run")))
                 if action == "rebuild":  # restore the jobs that have a folder but no entry in jobs.json (never overwrites; names what it skipped)
-                    return self._send(200, scheduler.rebuild())
+                    if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                        return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+                    return self._send(200, scheduler.rebuild(lambda chat: store.get_many("conversations", [chat])[0] is not None))
                 job_id = str(body["id"])
                 if action == "update":
                     return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"), body.get("access"), body, body.get("tools"), body.get("instances"))})
@@ -1240,7 +1243,15 @@ def make_server(
             allowed = (chat_dirs or ChatDirs.at(data_root)).allowed_for(conv_id)
             if notes_dir is not None:
                 allowed += [folder_dir(notes_dir, Path(p)) for p in {folder, workspace.current() if workspace else None} if p]
-            roots = GuardRoots(data_dir=data_root, allowed_private=allowed, legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
+            dirs_here = chat_dirs or ChatDirs.at(data_root)
+
+            def parent_of(job_id: str) -> str | None:  # from jobs.json, which only the store writes: never from a file the model can edit
+                try:
+                    return scheduler.book.get(job_id).get("parent") if scheduler is not None else None
+                except JobError:
+                    return None
+
+            roots = GuardRoots(data_dir=data_root, allowed_private=allowed, refuse=make_refuse(dirs_here, parent_of, conv_id), legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
             granted = folder_access.granted(Path(folder)) if folder_access else []
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal

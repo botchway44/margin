@@ -49,7 +49,8 @@ from .toolsources.catalog import ToolCatalog
 from .toolsources.runtime import WHAT
 from .toolsources.jobtools import ToolsError, build_record, fingerprint_v2, is_v2, migrate_job, record_ok
 from .updates import Updates
-from .jobrecord import check_record
+from .jobrecords import JobRecords
+from .safefile import write_private
 from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
 
 if TYPE_CHECKING:
@@ -119,6 +120,7 @@ class JobBook:
         self.file = home / "jobs.json"
         self.runs_dir = home / "runs"  # where runs were kept before job folders (runs_path says where they are now)
         self.folders = folders  # the job folders (jobfolders.py); without them the book behaves as it did before
+        self.records = JobRecords(home)  # deleted jobs and the latest approvals, kept where a chat's model cannot reach (jobrecords.py)
         self._lock = threading.RLock()
 
     def _read(self) -> list[dict]:
@@ -180,8 +182,10 @@ class JobBook:
             self._write([j for j in self._read() if j["id"] != job_id])
             for connector in self.registry.all():
                 connector.forget(job_id, self.home)
+            self.records.tombstone(job_id)  # a rebuild never brings a deleted job back, even from a perfect copy of its job.json
+            self.records.forget_approval(job_id)
             if self.folders is not None:
-                self.folders.remove(job_id)  # job.json goes with the folder: a rebuild cannot bring a deleted job back
+                self.folders.remove(job_id)  # job.json goes with the folder (run chats' own folders are kept)
             folder = self.runs_dir / job_id
             if folder.is_symlink():
                 folder.unlink()
@@ -205,65 +209,21 @@ class JobBook:
             nested = (folder / "runs") if folder is not None else legacy
         else:
             nested = self.folders.where(job) / "runs"
-        if not nested.is_dir() and legacy.is_dir() and not legacy.is_symlink():
-            return legacy  # runs the move has not reached yet are still read where they are
+        if legacy.is_dir() and not legacy.is_symlink() and not any(nested.glob("*.json")) and any(legacy.glob("*.json")):
+            return legacy  # runs the move has not reached yet are still read where they are, even when the new folder exists but has none
         return nested
 
-    def _restorable(self, folder: Path, kinds: set[str], seen: set[str], validate: Callable[[dict], None] | None) -> dict | str:
-        """The record to restore from this job folder, or the plain reason it cannot be."""
-        if self.folders is None:
-            return "job folders are not enabled"
-        try:
-            record = self.folders.read(folder)
-            reason = check_record(record, folder.name)
-            if reason is not None:
-                return reason
-            if folder.name in seen:
-                return "the same job is in two folders"
-            if record.get("system") and record["system"] in kinds:
-                return "this built-in task already exists"
-            if validate is not None:
-                validate(record)
-            return migrate_job(record, self.registry)
-        except (ValueError, KeyError, TypeError, ConnectorError, ToolsError, ScheduleError) as error:
-            return f"it is not a usable job record ({error})"
+    def rebuild(self, validate: Callable[[dict], None] | None = None, chat_exists: Callable[[str], bool] | None = None) -> dict:
+        """Put back the jobs that have a job folder but no entry in jobs.json (jobs.json lost or damaged); see jobrebuild.py."""
+        from .jobrebuild import rebuild  # noqa: PLC0415  (jobrebuild imports this module)
 
-    def rebuild(self, validate: Callable[[dict], None] | None = None) -> dict:
-        """Put back the jobs that have a job folder but no entry in jobs.json (jobs.json lost or damaged). Never overwrites an entry
-        that exists, skips (and names) a job.json that is damaged or not a usable record, and keeps the folder's place as the truth
-        about the parent. The approval is restored exactly as stored: whether it still counts is decided by its signature, later.
-        `validate(record)` may raise ValueError (or ScheduleError) to refuse one. -> {restored: [{id, parent, name}], kept: [id], skipped: [{path, reason}]}"""
-        if self.folders is None:
-            raise JobError("job folders are not enabled in this store")
-        restored: list[dict] = []
-        kept: list[str] = []
-        skipped: list[dict] = []
-        with self._lock:
-            have = {j["id"]: j for j in self._read()}
-            kinds = {j["system"] for j in have.values() if j.get("system")}
-            seen: set[str] = set()
-            for folder, place in self.folders.scan():
-                if folder.name in have:
-                    if (folder / "job.json").is_file():
-                        kept.append(folder.name)
-                    continue
-                found = self._restorable(folder, kinds, seen, validate)
-                if isinstance(found, str):
-                    skipped.append({"path": f"{place or 'me'}/jobs/{folder.name}/job.json", "reason": found})
-                    continue
-                seen.add(folder.name)
-                restored.append({**found, "parent": place})  # the folder says where it belongs
-            for record in restored:
-                self.save(record)
-        sourcelog.write("scheduler", "jobs.rebuilt", restored=len(restored), kept=len(kept), skipped=len(skipped))
-        return {"restored": [{"id": r["id"], "parent": r.get("parent"), "name": r["name"]} for r in restored], "kept": kept, "skipped": skipped}
+        return rebuild(self, validate, chat_exists)
 
     def add_run(self, job_id: str, record: dict) -> None:
         folder = self.runs_path(job_id, make=True)
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{run_key(record['started'])}.json"
-        path.write_text(json.dumps(record, indent=1), encoding="utf-8")
-        os.chmod(path, 0o600)
+        write_private(path, json.dumps(record, indent=1).encode())  # never through a link a chat's model might have put there
         for old in sorted(folder.glob("*.json"))[:-KEEP_RUNS]:
             old.unlink(missing_ok=True)
 
@@ -453,6 +413,7 @@ class Scheduler:
             upcoming = next_run(self._spec(job), self.clock())  # work out the time BEFORE saving anything
             saved = self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
                                      pausedByFailure=False, nextRun=upcoming)
+            self.book.records.record_approval(job_id, str(seen), str(signature))  # the latest approval, kept where a chat's model cannot reach (a rebuild asks it)
         sourcelog.write("scheduler", "job.approved", job=job_id, name=job["name"], schedule=job["schedule"])
         return saved
 
@@ -508,14 +469,15 @@ class Scheduler:
             raise JobError("this one-time job's moment has passed: change its schedule")
         return armed
 
-    def rebuild(self) -> dict:
-        """Restore the jobs whose folders exist but whose entry in jobs.json is gone (jobs.json lost or damaged); see JobBook.rebuild.
+    def rebuild(self, chat_exists: Callable[[str], bool] | None = None) -> dict:
+        """Restore the jobs whose folders exist but whose entry in jobs.json is gone (jobs.json lost or damaged); see jobrebuild.py.
+        `chat_exists(chat id)` says whether a parent chat still exists: one that does not gives the job no parent (its folder moves to me/jobs).
         Each restored job is reported with `approved`: whether its stored approval still counts (its signature verifies for exactly
         this text). An approved, enabled one is armed again from now; one that does not count is never armed."""
         def usable(record: dict) -> None:
             parse_schedule(record["schedule"], self.clock(), stored=True)  # a schedule that cannot be read would stop the clock for every job
 
-        report = self.book.rebuild(usable)
+        report = self.book.rebuild(usable, chat_exists)
         for item in report["restored"]:
             job = self.book.get(item["id"])
             item["approved"] = self.is_approved(job)

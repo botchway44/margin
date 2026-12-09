@@ -31,7 +31,7 @@ OWN_NAMES = frozenset({"rules.md", "progress.md", "notes.md", "notes.jsonl", "no
 ME_FILES = ("rules.md", "progress.md")
 MOVED_NOTE = "MOVED.txt"
 JOB_ID = re.compile(r"j-[0-9a-f]{8}")
-RUN_CHAT = re.compile(r"sched-(j-[0-9a-f]{8})-([A-Za-z0-9_-]{1,60})")  # the id runchat.py gives a run opened as a chat
+RUN_CHAT = re.compile(r"sched-(j-[0-9a-f]{8})-([A-Za-z0-9_-]{1,80})")  # the id runchat.py gives a run opened as a chat
 
 
 class BadChatId(ValueError):
