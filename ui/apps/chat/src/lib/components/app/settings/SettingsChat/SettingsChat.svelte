@@ -207,7 +207,7 @@
 			{sections}
 		/>
 
-		<div bind:this={contentEl} class="mx-auto max-w-2xl px-4 flex-1 md:mt-4">
+		<div bind:this={contentEl} class="mx-auto w-full min-w-0 max-w-2xl px-4 flex-1 md:mt-4">
 			<div class="space-y-6 pt-3">
 				<div class="grid">
 					{#if currentSection.slug === SETTINGS_SECTION_SLUGS.TOOLS}

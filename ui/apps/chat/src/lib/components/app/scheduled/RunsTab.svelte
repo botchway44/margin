@@ -8,6 +8,8 @@
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
+	import RunStatus from './RunStatus.svelte';
+	import { isLiveRun } from '#lib/utils/run-status.ts';
 	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import type { ScheduledRunRef } from '#lib/types/database.d.ts';
@@ -28,13 +30,14 @@
 	const runs = $derived(runList.items);
 	/** the first answer has come: skeleton rows until then */
 	let loaded = $state(false);
-	let timer: ReturnType<typeof setInterval> | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	$effect(() => {
 		const jobId = ref.job;
 
-		clearInterval(timer);
+		clearTimeout(timer);
 		loaded = false;
+		let stopped = false;
 		runList.items = [];
 		void runList.loadFirst();
 
@@ -52,12 +55,24 @@
 			}
 		};
 
-		void load();
-		timer = setInterval(load, 10_000);
+		// every 10 s, every 2 s while a run is going: the pills change by themselves when it ends
+		const loop = async () => {
+			if (stopped) return;
+
+			await load();
+			timer = setTimeout(loop, runs.some((run) => isLiveRun(run.status)) ? 2_000 : 10_000);
+		};
+
+		void loop();
+
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
 	});
 	// the connector names the run used come from the list; read it when the tab opens
 	onMount(() => void connectorsStore.refresh());
-	onDestroy(() => clearInterval(timer));
+	onDestroy(() => clearTimeout(timer));
 
 	const data = $derived(railData(runs, job ?? {}, ref.run, connectorsStore.list));
 
@@ -87,9 +102,9 @@
 				<button class="flex w-full items-center gap-2 text-left text-body-sm {LIST_ROW_CLASS} {row.current ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" data-current={row.current} data-testid="runs-tab-run" onclick={() => openRun(row.key)} type="button">
 					<span class="min-w-0 flex-1 truncate">{row.label}</span>
 
-					{#if row.failed}
-						<span class="shrink-0 text-caption text-destructive">Failed</span>
-					{:else if row.update}
+					<RunStatus status={row.status} testid="runs-tab-run-status" />
+
+					{#if row.update}
 						<CircleIcon aria-label="Produced an update" class="shrink-0 text-primary" size={10} weight="fill" />
 					{/if}
 				</button>

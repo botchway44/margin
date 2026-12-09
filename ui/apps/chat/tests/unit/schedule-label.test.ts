@@ -43,7 +43,7 @@ describe('jobStatusText', () => {
 	it('puts running first, then approval, failure pause, pause, next run', () => {
 		expect(jobStatusText({ ...base, running: true, approved: false }, format)).toBe('Running');
 		expect(jobStatusText({ ...base, approved: false }, format)).toBe('Waiting for your approval');
-		expect(jobStatusText({ ...base, pausedByFailure: true, enabled: false }, format)).toBe('Paused after repeated failures');
+		expect(jobStatusText({ ...base, pausedByFailure: true, enabled: false }, format)).toBe('Paused after repeated failures. Turn it back on to try again.');
 		expect(jobStatusText({ ...base, enabled: false }, format)).toBe('Paused');
 		expect(jobStatusText(base, format)).toBe('Next run tomorrow');
 		expect(jobStatusText({ ...base, nextRun: null }, format)).toBe('Finished');

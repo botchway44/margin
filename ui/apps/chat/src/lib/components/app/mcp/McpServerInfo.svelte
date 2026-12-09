@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
-	import { ChevronDown, ChevronRight } from '@lucide/svelte';
+	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
 
 	interface Props {
 		instructions?: string;
@@ -14,17 +14,9 @@
 
 {#if instructions}
 	<Collapsible.Root bind:open={isExpanded} class={className}>
-		<Collapsible.Trigger
-			class="flex w-full items-center gap-1 text-caption text-muted-foreground hover:text-foreground"
-		>
-			{#if isExpanded}
-				<ChevronDown class="size-icon-sm" />
-			{:else}
-				<ChevronRight class="size-icon-sm" />
-			{/if}
-
+		<DisclosureTrigger class="text-caption text-muted-foreground hover:text-foreground">
 			<span>Server instructions</span>
-		</Collapsible.Trigger>
+		</DisclosureTrigger>
 
 		<Collapsible.Content>
 			<p class="mt-2 rounded bg-muted/50 p-2 text-caption text-muted-foreground">

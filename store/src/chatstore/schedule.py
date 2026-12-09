@@ -29,7 +29,7 @@ from pathlib import Path
 
 from . import traces
 from .approval import Approver
-from .catchup import CatchupBook, after_run, ensure_job
+from .catchup import CatchupBook, after_run, ensure_job, plain_reason
 from .connectors import ConnectorError, Registry, default_registry
 from .pager import decode_cursor, encode_cursor
 from .tasks import TaskBook
@@ -560,6 +560,15 @@ class Scheduler:
         return {"home": str(self.book.home), "previous": {"answer": previous["answer"], "started": previous.get("started")} if previous else None,
                 "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
 
+    def _progress(self, job_id: str, started: float, trigger: str, steps: list[dict]) -> None:
+        """The steps done so far, written onto the still-running record so the run's chat can show them while it works. The finished
+        record replaces this one (same file). A failed write never stops the run."""
+        try:
+            clipped = [{k: _clip(v, 500) for k, v in step.items()} for step in steps[:60]]
+            self.book.add_run(job_id, {"job": job_id, "started": started, "status": "running", "trigger": trigger, "answer": "", "error": "", "steps": clipped})
+        except OSError:
+            pass
+
     def report_tool_changes(self, job_id: str, changes: list[dict]) -> None:
         """A run found that granted tools changed since the person approved them. The tools stay in use (the owner's choice, so their
         work is not broken), so the person must be told, prominently: ONE urgent update per tool per change, and a `toolChanges` badge on
@@ -597,7 +606,7 @@ class Scheduler:
                 # written BEFORE the run so a store that dies mid-run leaves a record to find (recover): the finished record replaces it
                 self.book.add_run(job_id, {"job": job_id, "started": started, "status": "running", "trigger": trigger, "answer": "", "error": "", "steps": []})
                 try:
-                    result = self.runner({**job, "context": self._context(job_id)}, flag.is_set)
+                    result = self.runner({**job, "context": {**self._context(job_id), "progress": lambda steps: self._progress(job_id, started, trigger, steps)}}, flag.is_set)
                 except Exception as error:  # noqa: BLE001  a crash in a run is a failed run, never a dead scheduler
                     result = RunResult("error", error=f"{type(error).__name__}: {error}")
                 finished = self.clock()
@@ -626,6 +635,8 @@ class Scheduler:
                             self._tell(job, "report", f"Ready for your review: {current['name']}", result.answer if ok else f"It did not finish: {result.error}", run=run_id)
                     elif paused:
                         changes.update(enabled=False, nextRun=None, pausedByFailure=True)
+                    elif ok and trigger == "manual" and current.get("pausedByFailure"):
+                        changes.update(pausedByFailure=False)  # the person ran it by hand and it worked: the failure claim is over (it stays paused until they turn it on)
                     elif spec.kind == "at" and trigger != "manual":
                         changes.update(enabled=False, nextRun=None)  # a one-time job is finished
                     self.book.update(job_id, **changes)
@@ -645,7 +656,7 @@ class Scheduler:
                 elif ok and mode == "always":
                     self._tell(job, "report", f"{job['name']}: done", result.answer, run=run_id)
                 elif not ok and (result.status not in ("stopped",) and not (job.get("system") and result.status == "busy")):  # a built-in job never nags about a model that is off
-                    self._tell(job, "problem", f"{job['name']}: {result.status}" + (" (paused after repeated failures)" if paused else ""), result.error or result.answer, run=run_id)
+                    self._tell(job, "problem", f"{job['name']}: {plain_reason(result.status, result.error).rstrip('.').lower()}" + (" (paused after repeated failures)" if paused else ""), result.error or result.answer, run=run_id)
                 elif ok and mode == "when_noticed" and not noticed:
                     pass  # it looked and saw nothing: say nothing
         finally:

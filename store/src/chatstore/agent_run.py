@@ -217,7 +217,7 @@ class AgentRunner:
         raw_context = job.get("context")
         context: dict = raw_context if isinstance(raw_context, dict) else {}
         v2 = is_v2(job)  # a job with `tools` has exactly those: none of the default connectors
-        state: dict = {"run": f"{job.get('id', 'job')}-{secrets.token_hex(8)}", "waited": 0.0, "job": job.get("id"), "home": context.get("home"),
+        state: dict = {"run": f"{job.get('id', 'job')}-{secrets.token_hex(8)}", "waited": 0.0, "job": job.get("id"), "home": context.get("home"), "progress": context.get("progress"),
                        "access": [] if v2 else self.connectors.grants_of(job),
                        "run_tools": prepare_run(job, self.catalog, context.get("reportToolChanges")) if v2 else None,
                        "system_tools": self.system_tools.get(str(job.get("system")))}
@@ -302,6 +302,9 @@ class AgentRunner:
                         return RunResult("error", error=f"the model repeated {name} three times in a row", steps=steps)
                     result, ok = self.call_tool(name, args, state)
                 steps.append({"tool": name, "args": json.dumps(args)[:200], "ok": ok, "result": result})
+                progress = state.get("progress")
+                if callable(progress):
+                    progress(steps)
                 clipped = result if name == "output_read" else clip_with_ref(result, TOOL_RESULT_CHARS, private=is_private(name))  # (output_read is already bounded) the whole result is kept (digest.py): output_read gets the rest
                 messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": clipped})
                 if should_stop():
