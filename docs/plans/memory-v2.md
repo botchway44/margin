@@ -558,7 +558,7 @@ A node page shows the node's markdown as text with the actions list, and one lin
 
 New, kept in the repo as a regression test: `store/tests/memory_eval.py` (a measurement, not part of the normal pytest run, like `summary_eval.py` and `notebook_eval.py`) plus `store/tests/test_memory_eval_offline.py` (normal pytest: a scripted fake model server checks the scoring and the arms with no real model).
 
-**Synthetic long chats** (fixed seeds, no owner data), with their own generator (`store/tests/memeval/world.py`; `summary_eval.py` lives only on the PR #75 branch, not on `main`), with four kinds of planted item:
+**Synthetic long chats** (fixed seeds, no owner data), with their own generator (`store/tests/memeval/world.py`; `summary_eval.py` lives only on the PR #75 branch, not on `main`), with four kinds of planted item (harness v2 adds a fifth, `action`: what a tool call did, section 12.0):
 
 | Kind | Example | Where it enters | Question asked later |
 |---|---|---|---|
