@@ -90,7 +90,7 @@
 			pointerDown = false;
 			refresh();
 		};
-		const stop = onShortcut(shortcutId, () => {
+		const act = () => {
 			const found = read();
 
 			if (found.ok) {
@@ -109,7 +109,8 @@
 			if (found.reason === 'empty') return false;
 
 			toast.info((mode === 'note' ? NOTE_REFUSAL_TEXT : REFUSAL_TEXT)[found.reason]);
-		});
+		};
+		const stop = mode === 'note' ? onShortcut('note-selection', act) : onShortcut('pin-selection', act);
 
 		document.addEventListener('selectionchange', refresh);
 		window.addEventListener('pointerdown', down, true);
