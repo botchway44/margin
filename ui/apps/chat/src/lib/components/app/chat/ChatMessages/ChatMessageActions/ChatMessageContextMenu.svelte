@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowRight, Copy, Edit, GitBranch, RefreshCw, Trash2 } from '@lucide/svelte';
+	import { ArrowRight, Copy, Edit, GitBranch, Pin, RefreshCw, Trash2 } from '@lucide/svelte';
 	import { ContextMenuActions } from '#lib/components/app/index.ts';
 	import { NATIVE_CONTEXT_MENU_SELECTOR, SHARE_ACTION } from '#lib/constants/index.ts';
 	import { getChatMessageActionsContext, getChatMessageEditContext } from '#lib/contexts/index.ts';
@@ -24,6 +24,7 @@
 	let actions = $derived<MenuAction[]>([
 		{ icon: Copy, label: 'Copy', onclick: messageActions.copy },
 		{ icon: Edit, label: 'Edit', onclick: editCtx.startEdit },
+		...(messageActions.pin ? [{ icon: Pin, label: 'Pin', onclick: messageActions.pin }] : []),
 		...(role === MessageRole.ASSISTANT && onRegenerate
 			? [{ icon: RefreshCw, label: 'Regenerate', onclick: () => onRegenerate() }]
 			: []),

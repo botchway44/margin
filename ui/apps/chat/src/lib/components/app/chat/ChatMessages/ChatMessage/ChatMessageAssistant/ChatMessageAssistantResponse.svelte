@@ -68,7 +68,12 @@
 <div class="assistant-response">
 	{#each sections as section, index (index)}
 		{#if section.type === AgenticSectionType.TEXT}
-			<div class="assistant-response-text">
+			<div
+				class="assistant-response-text"
+				data-pin-from="assistant"
+				data-pin-msg={message.id}
+				data-pin-part="text-{index}"
+			>
 				<MarkdownContent attachments={message?.extra} content={section.content} />
 			</div>
 		{:else if section.type === AgenticSectionType.REASONING || section.type === AgenticSectionType.REASONING_PENDING}

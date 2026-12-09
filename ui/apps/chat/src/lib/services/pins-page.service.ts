@@ -21,6 +21,8 @@ export interface PinRecord {
 	/** the exact words it came from, when they differ from `text` */
 	quote: string | null;
 	edited: boolean;
+	/** the message it came from (the link back for Go to message), or null */
+	msg: string | null;
 	/** moved in from the old pinned-facts field: no time, no link back */
 	legacy: boolean;
 }
@@ -44,7 +46,8 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 function parseRecord(raw: unknown): PinRecord | null {
 	if (typeof raw !== 'object' || raw === null) return null;
 
-	const { edited, from, id, kind, legacy, quote, status, t, tool } = raw as Record<string, unknown>;
+	const { edited, from, id, kind, legacy, quote, ref, status, t, tool } = raw as Record<string, unknown>;
+	const msg = typeof ref === 'object' && ref !== null ? (ref as Record<string, unknown>).msg : null;
 	const body = (raw as Record<string, unknown>).text;
 	const source = FROMS.find((f) => f === from);
 	const state = STATUSES.find((s) => s === status);
@@ -64,6 +67,7 @@ function parseRecord(raw: unknown): PinRecord | null {
 		id,
 		kind,
 		legacy: legacy === true,
+		msg: typeof msg === 'string' ? msg : null,
 		quote: text(quote),
 		status: state,
 		t: num(t, 0),

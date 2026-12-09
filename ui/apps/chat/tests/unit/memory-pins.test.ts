@@ -22,6 +22,7 @@ const record = (more: Partial<PinRecord> = {}): PinRecord => ({
 	id: 'p1',
 	kind: 'hand',
 	legacy: false,
+	msg: null,
 	quote: null,
 	status: 'active',
 	t: 1765290120000,
@@ -143,6 +144,7 @@ describe('the pages keep the design rules', () => {
 		expect(edit).toMatch(/editPin\(/);
 		expect(edit).toMatch(/disabled=\{!changed/);
 		expect(pin + edit).not.toMatch(/fetch\(/);
+		expect(pin).toMatch(/goToMessage\(/);
 	});
 
 	it('draws a hand pin filled and an automatic one outlined, with words beside the shape', () => {

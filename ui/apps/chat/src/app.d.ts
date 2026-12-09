@@ -138,6 +138,8 @@ declare global {
 			google?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			schedule?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			onShowBrowserPanel?: (callback: () => void) => void;
+			/** The person chose "Pin Selected Words" on a page in the app's Browser: what the main process sends is checked again by the page (`pinWebPayload`). */
+			onPinWords?: (callback: (words: object) => void) => void;
 			services?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			browser?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			pickFolder?: () => Promise<string | null>;

@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('desktop', {
 	browser: { run: (action, args) => ipcRenderer.invoke('desktop:browser', action, args) },
 	// the model opened a page in the app browser: the page opens the side panel's Browser tab to show it
 	onShowBrowserPanel: (callback) => ipcRenderer.on('browser:open-panel', () => callback()),
+	// the person chose "Pin Selected Words" in the browser's right-click menu: { text, url, title } (desktop/browser/pin-words.js)
+	onPinWords: (callback) => ipcRenderer.on('browser:pin-words', (_event, words) => callback(words)),
 	// the control panel (desktop/services/controller.js): status, and start/stop/restart of the store, model, sandbox
 	services: { run: (action, args) => ipcRenderer.invoke('desktop:services', action, args) }
 });

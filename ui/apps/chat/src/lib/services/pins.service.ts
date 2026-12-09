@@ -105,25 +105,22 @@ export async function readPins(conv: string): Promise<PinsView> {
 	return view;
 }
 
-async function write(
+/** One write to the store: the answer's record (outcome, pin, pins) and the list after it. An edit is the one change that is not a POST: `PATCH /api/pins {conv, id, text}`. */
+async function send(
 	action: 'add' | 'remove' | 'undo' | 'copy' | 'edit',
 	body: object,
 	retried = false
-): Promise<PinsView> {
-	// an edit is the one change that is not a POST: `PATCH /api/pins {conv, id, text}`
-	const response = await storeFetch(
-		`${STORE_URL}/api/pins${action === 'edit' ? '' : `/${action}`}`,
-		{
-			body: JSON.stringify(body),
-			headers: { 'content-type': 'application/json', [UI_TOKEN_HEADER]: await uiToken.get() },
-			method: action === 'edit' ? 'PATCH' : 'POST'
-		}
-	);
+): Promise<{ record: Record<string, unknown>; view: PinsView }> {
+	const response = await storeFetch(`${STORE_URL}/api/pins${action === 'edit' ? '' : `/${action}`}`, {
+		body: JSON.stringify(body),
+		headers: { 'content-type': 'application/json', [UI_TOKEN_HEADER]: await uiToken.get() },
+		method: action === 'edit' ? 'PATCH' : 'POST'
+	});
 
 	if (response.status === 403 && !retried) {
 		uiToken.reset(); // the store was restarted: it has a new page token
 
-		return write(action, body, true);
+		return send(action, body, true);
 	}
 
 	if (!response.ok) throw await storeFailure(response);
@@ -137,7 +134,49 @@ async function write(
 
 	if (key) latest.set(key, view.pins);
 
-	return view;
+	return { record, view };
+}
+
+const write = async (action: 'add' | 'remove' | 'undo' | 'copy' | 'edit', body: object): Promise<PinsView> =>
+	(await send(action, body)).view;
+
+/** What the person's own pin is made of: the words, the exact quote, where they came from and the link back (docs/plans/pins.md section 3). */
+export interface HandPinSpec {
+	text: string;
+	quote: string | null;
+	from: BlockPin['from'];
+	tool: string | null;
+	ref: Record<string, string | number> | null;
+}
+
+export interface AddedPin {
+	/** added; duplicate = the same words were already pinned (nothing changed) */
+	outcome: 'added' | 'duplicate';
+	pin: StorePin | null;
+	view: PinsView;
+}
+
+/**
+ * Pin selected words or a whole message by hand: the store takes hand pins only (it sets kind and origin itself), checks every field and the caps,
+ * and says in plain words when it will not (a full list, a pin that is too long).
+ */
+export async function addHandPin(conv: string, spec: HandPinSpec): Promise<AddedPin> {
+	const { record, view } = await send('add', {
+		conv,
+		pin: {
+			from: spec.from,
+			quote: spec.quote ?? undefined,
+			ref: spec.ref ?? undefined,
+			text: spec.text,
+			tool: spec.tool ?? undefined
+		}
+	});
+
+	return {
+		outcome: record.outcome === 'duplicate' ? 'duplicate' : 'added',
+		pin: parsePin(record.pin),
+		view
+	};
 }
 
 /** Pin by hand (`/pin`): always a hand pin; the store decides the caps and says why in plain words. */

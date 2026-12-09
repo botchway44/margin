@@ -39,7 +39,7 @@ const QUOTE = 'migration 0004 failed: E-4471 in step link';
 /** The chat's pins as a person's earlier session left them: two in the file, one older, then one made through the store's own route (as /pin does). */
 async function seedPins() {
 	fs.mkdirSync(folder, { recursive: true });
-	fs.writeFileSync(path.join(folder, 'pins.jsonl'), meta(10) + pin('p1', { t: 1765290120000, from: 'tool', tool: 'sandbox_run', text: P1, quote: QUOTE }) + pin('p2', { t: 1765290240000, kind: 'auto', origin: 'auto-rule', text: P2 }));
+	fs.writeFileSync(path.join(folder, 'pins.jsonl'), meta(10) + pin('p1', { t: 1765290120000, from: 'tool', tool: 'sandbox_run', text: P1, quote: QUOTE, ref: { msg: user.id } }) + pin('p2', { t: 1765290240000, kind: 'auto', origin: 'auto-rule', text: P2 }));
 	fs.writeFileSync(path.join(folder, 'pins.older.jsonl'), meta(10) + pin('p9', { t: 1765290000000, status: 'older', kind: 'auto', origin: 'auto-rule', text: P9 }));
 	const added = await jpost('/api/pins/add', { conv: CHAT, pin: { text: P3 } }, await tokenHeader());
 	return (await added.json()).pin.id;
@@ -101,6 +101,13 @@ try {
 		check(`2${at}: a row opened the pin's own page with its words and the exact words it came from`, (await hash()).includes(`/memory/chat/${CHAT}/pin/p1`) && (await page.getByTestId('memory-pin-text').innerText()).trim() === P1 && (await page.getByTestId('memory-pin-quote').innerText()).trim() === QUOTE);
 		check(`2b${at}: Edit and Remove are there, and no horizontal overflow`, (await page.getByTestId('memory-pin-edit').count()) === 1 && (await page.getByTestId('memory-pin-remove').count()) === 1 && (await noOverflow()));
 		if (width === 390) check(`2c${at}: Edit and Remove are at least 44px tall`, (await tall(page.getByTestId('memory-pin-edit'))) && (await tall(page.getByTestId('memory-pin-remove'))));
+
+		if (width === 390) check(`2d${at}: Go to message is at least 44px tall`, await tall(page.getByTestId('memory-pin-goto')));
+		await page.getByTestId('memory-pin-goto').click();
+		await page.locator(`[data-message-id="${user.id}"]`).waitFor({ timeout: 30000 });
+		check(`2e${at}: Go to message opened the chat at the message the pin came from`, (await hash()).includes(`/chat/${CHAT}`) && (await page.locator(`[data-message-id="${user.id}"]`).count()) === 1);
+		await go(`#/memory/chat/${CHAT}/pin/p1`);
+		await page.getByTestId('memory-pin-edit').waitFor({ timeout: 30000 });
 
 		// ---- edit ------------------------------------------------------------------------------------------------------------------------
 		await page.getByTestId('memory-pin-edit').click();

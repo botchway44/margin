@@ -22,6 +22,7 @@
 		MessageType
 	} from '#lib/enums/index.ts';
 	import { DatabaseService } from '#lib/services/database.service.ts';
+	import { pinMessageText } from '#lib/services/pin-hand.service.ts';
 	import { chatStore, conversationsStore, deviceStore, uiStore } from '#lib/stores/index.ts';
 	import type {
 		ChatMessageActions,
@@ -194,6 +195,9 @@
 				: undefined;
 		},
 		navigateToSibling: handleNavigateToSibling,
+		get pin() {
+			return message.role === MessageRole.USER || message.role === MessageRole.ASSISTANT ? handlePin : undefined;
+		},
 		requestDelete: handleDelete,
 		setShowDeleteDialog: handleShowDeleteDialogChange,
 		setShowForkDialog: (show: boolean) => {
@@ -348,6 +352,19 @@
 			conversationId: message.convId,
 			messageId: toolMessages.at(-1)?.id ?? message.id
 		});
+	}
+
+	// the words of the message as the person reads them: what they typed, or the reply's text without its reasoning and tool calls
+	function handlePin() {
+		const text =
+			message.role === MessageRole.ASSISTANT
+				? deriveAgenticSections(message, toolMessages, [], false)
+						.filter((section) => section.type === AgenticSectionType.TEXT)
+						.map((section) => section.content)
+						.join('\n\n')
+				: message.content;
+
+		void pinMessageText(message.id, message.role === MessageRole.ASSISTANT ? 'assistant' : 'you', text);
 	}
 
 	function handleNavigateToSibling(siblingId: string) {

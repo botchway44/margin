@@ -8,6 +8,7 @@
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { getChat } from '#lib/services/memory-page.service.ts';
+	import { goToMessage } from '#lib/services/pin-hand.service.ts';
 	import { removePin, undoPin } from '#lib/services/pins.service.ts';
 	import { type PinRecord, readPinsPage } from '#lib/services/pins-page.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
@@ -143,6 +144,16 @@
 			{/if}
 
 			<div class="flex flex-wrap gap-2">
+				{#if pin.msg}
+					<Button
+						class="max-md:min-h-11"
+						data-testid="memory-pin-goto"
+						onclick={() => void goToMessage(id, pin.msg ?? '')}
+						size="sm"
+						variant="outline">Go to message</Button
+					>
+				{/if}
+
 				{#if older}
 					<Button
 						class="max-md:min-h-11"
