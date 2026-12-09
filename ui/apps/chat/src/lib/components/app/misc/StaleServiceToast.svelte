@@ -2,7 +2,8 @@
 	/**
 	 * "The background service is older than this app": a question, not a failure, so it is a neutral card (never red).
 	 * One line of title, one muted line, then Not now / Restart: beside the text on wide screens, below it (full width,
-	 * touch size) on a phone. Not now closes it, so there is no separate close button.
+	 * touch size) on a phone. Not now closes it, so there is no separate close button. The side padding is tight on purpose: at the
+	 * 480px toast width the buttons must leave the one-line title its full width (it was squeezed onto two lines).
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
@@ -18,7 +19,7 @@
 </script>
 
 <div
-	class="flex w-full flex-col gap-3 rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-(--elevation-surface) sm:flex-row sm:items-center sm:justify-between"
+	class="flex w-full flex-col gap-3 rounded-xl border border-border bg-popover px-3 py-4 sm:gap-2 text-popover-foreground shadow-(--elevation-surface) sm:flex-row sm:items-center sm:justify-between"
 	data-testid="stale-toast"
 >
 	<div class="min-w-0 flex-1">
@@ -29,11 +30,11 @@
 		</p>
 	</div>
 
-	<div class="flex shrink-0 gap-2 max-sm:[&>*]:flex-1">
-		<Button class="min-h-11 lg:min-h-9" data-testid="stale-toast-later" onclick={onDismiss} variant="secondary">Not now</Button>
+	<div class="flex shrink-0 gap-1.5 max-sm:[&>*]:flex-1">
+		<Button class="min-h-11 sm:px-2.5 lg:min-h-9" data-testid="stale-toast-later" onclick={onDismiss} size="sm" variant="secondary">Not now</Button>
 
 		{#if desktop}
-			<ActionButton class="min-h-11 lg:min-h-9" data-testid="stale-toast-restart" onclick={onRestart} size="default" verb="Restart" />
+			<ActionButton class="min-h-11 sm:px-2.5 lg:min-h-9" data-testid="stale-toast-restart" onclick={onRestart} size="default" verb="Restart" />
 		{/if}
 	</div>
 </div>
