@@ -22,11 +22,12 @@ from pathlib import Path
 
 from .chatdirs import ChatDirs, check_id
 from .fts_files import FileIndex
+from .limits import EPISODE_INDEX_CHARS, EPISODE_MAX_BYTES, MESSAGE_CHARS
 from .ledger import build_ledger, copy_outputs, previous_entries, tail_text, write_ledger
 from .privacy import ToolTraffic, is_private, redact_private_tool_output
 from .toolcalls import parse_tool_calls
 
-MAX_MESSAGE_CHARS = 20_000  # one huge tool result must not make a huge file
+MAX_MESSAGE_CHARS = MESSAGE_CHARS  # one huge tool result must not make a huge file (limits.py)
 CALL_ARGS_CHARS = 300  # the arguments of one call, in the transcript
 ROLES = {"user", "assistant", "tool", "system"}
 
@@ -80,7 +81,10 @@ def save_episode(
                 lines += [f"## assistant: called {call['function']['name']} {arguments}", ""]
     transcript = folder / f"{name}.transcript.md"
     summary_file = folder / f"{name}.summary.md"
-    transcript.write_text("\n".join(lines), encoding="utf-8")
+    body = "\n".join(lines).encode("utf-8")
+    if len(body) > EPISODE_MAX_BYTES:  # one episode file is capped (limits.py); the rest of that batch is only in the summary
+        body = body[:EPISODE_MAX_BYTES].decode("utf-8", errors="ignore").encode("utf-8") + f"\n[episode file is full at {EPISODE_MAX_BYTES} bytes: the rest of these messages is not kept here]".encode("utf-8")
+    transcript.write_bytes(body)
     summary_file.write_text(f"# Summary of episode {index}\n\n{summary.strip()}\n", encoding="utf-8")
     previous = previous_entries(folder, index)
     entries = build_ledger(messages, private_tool if keep_private else (lambda _name: False), start=previous[-1]["n"] + 1 if previous else 1)
@@ -120,7 +124,7 @@ def _ensure(dirs: ChatDirs, conv_id: str) -> None:
         match = EPISODE_FILE.match(path.name)
         if match:
             summary = path.with_name(path.name.replace(".transcript.", ".summary."))
-            rows[str(int(match.group(1)))] = ("", path.read_text(encoding="utf-8") + "\n" + (summary.read_text(encoding="utf-8") if summary.exists() else ""))
+            rows[str(int(match.group(1)))] = ("", path.read_text(encoding="utf-8", errors="replace")[:EPISODE_INDEX_CHARS] + "\n" + (summary.read_text(encoding="utf-8") if summary.exists() else ""))
     index.rebuild(conv_id, rows, stamp)
 
 

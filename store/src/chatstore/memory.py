@@ -7,18 +7,19 @@ Two folders are read, and only these two (docs/plans/memory-v2.md section 3.1):
 
 Another chat's folder is never read, so a student learning maths and one learning science each get their own level.
 They are plain files, so they can be edited by hand and kept in git. Only the files named below are read, in this order,
-so a stray big file can never flood the context. The chat UI fetches the text when a chat opens (GET /api/memory?conv=)
+so a stray big file can never flood the context. Together they may use NOTES_SHARE (12%) of the model's window (limits.py): one third for me/, two thirds for the chat. The chat UI fetches the text when a chat opens (GET /api/memory?conv=)
 and keeps it for that chat, so it stays identical between requests and the server can reuse its cache.
 """
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from .chatdirs import ChatDirs
+from .limits import CHARS_PER_TOKEN, DEFAULT_WINDOW_TOKENS, MAX_WINDOW_TOKENS, MIN_WINDOW_TOKENS, NOTES_ME_SHARE, NOTES_SHARE
 
 FILES = ("rules.md", "progress.md", "notes.md")
-MAX_CHARS_PER_FILE = 8000
 INDEX_MAX_CHARS = 1200
 INTRO = (
     "The user keeps notes outside this chat. Follow the rules exactly. "
@@ -39,8 +40,28 @@ def files_note(me: Path, chat: Path | None, used: list[str]) -> str:
     )
 
 
-def _read(folder: Path, label: str) -> list[tuple[str, str]]:
+def budget_chars(window_tokens: int | None) -> tuple[int, int]:
+    """-> (characters for me/, characters for the chat's folder): NOTES_SHARE of the window, one third and two thirds."""
+    window = DEFAULT_WINDOW_TOKENS if window_tokens is None else min(max(window_tokens, MIN_WINDOW_TOKENS), MAX_WINDOW_TOKENS)
+    total = window * NOTES_SHARE * CHARS_PER_TOKEN
+    return int(total * NOTES_ME_SHARE), int(total * (1 - NOTES_ME_SHARE))
+
+
+def _full_copy(folder: Path, name: str, text: str) -> Path:
+    """Save the whole file before it is cut: <folder>/history/<name>-<hash>.md. Named by content, so the same text is saved once
+    and a second read makes the same prompt."""
+    target = folder / "history" / f"{Path(name).stem}-{hashlib.sha256(text.encode('utf-8')).hexdigest()[:10]}.md"
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    return target
+
+
+def _read(folder: Path, label: str, budget: int) -> list[tuple[str, str]]:
+    """The folder's notes in order, sharing `budget` characters. A file that does not fit is cut with the 'tidy this' message
+    and a full copy is saved (as worknotes.py does for NOTES.md)."""
     found = []
+    left = budget
     for name in FILES:
         path = folder / name
         if not path.is_file():
@@ -48,20 +69,30 @@ def _read(folder: Path, label: str) -> list[tuple[str, str]]:
         text = path.read_text(encoding="utf-8").strip()
         if not text:
             continue
-        if len(text) > MAX_CHARS_PER_FILE:
-            text = text[:MAX_CHARS_PER_FILE] + f"\n[{label}/{name} cut off at {MAX_CHARS_PER_FILE} characters]"
+        if len(text) > left:
+            copy = _full_copy(folder, name, text)
+            shown = text[: max(left, 0)]
+            text = (shown + "\n" if shown else "") + (
+                f"[{label}/{name} is too long for the notes budget ({len(text)} characters): only the first {len(shown)} are shown. "
+                f"Tidy it now: move finished items into topic files and leave one-line pointers. A full copy is in {copy}.]"
+            )
+            left = 0
+        else:
+            left -= len(text)
         found.append((f"{label}/{name}", text))
     return found
 
 
-def load_memory(dirs: ChatDirs, conv: str | None = None) -> tuple[str, list[str]]:
+def load_memory(dirs: ChatDirs, conv: str | None = None, window_tokens: int | None = None) -> tuple[str, list[str]]:
     """-> (text for the system message, labels of the files used: `me/rules.md`, `chat/progress.md`). Empty if none exist.
-    `me/` first, then the one chat named. The old `memory/` notes are copied into `me/` the first time."""
+    `me/` first, then the one chat named. The old `memory/` notes are copied into `me/` the first time. Together they use at most
+    NOTES_SHARE of the model's window (`window_tokens`, 32k when not given): one third for me/, two thirds for the chat."""
+    me_chars, chat_chars = budget_chars(window_tokens)
     dirs.ensure_me()
-    parts = _read(dirs.me, "me")
+    parts = _read(dirs.me, "me", me_chars)
     chat_dir = dirs.chat(conv) if conv is not None else None
     if chat_dir is not None:
-        parts += _read(chat_dir, "chat")
+        parts += _read(chat_dir, "chat", chat_chars)
     if not parts:
         return "", []
     used = [label for label, _ in parts]

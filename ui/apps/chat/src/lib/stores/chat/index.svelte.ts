@@ -89,6 +89,7 @@ import {
 	getPinnedFacts,
 	listFacts,
 	pendingFacts,
+	pinsUsage,
 	removeFact,
 	setPendingFacts,
 	setPinnedFacts
@@ -678,7 +679,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		if (!result.ok) return void toast.warning(result.reason);
 
 		await this.savePinnedFacts(conv?.id, result.facts);
-		toast.success(`Pinned (${result.facts.length}). It goes into every request and survives compaction.`);
+		toast.success(`Pinned (${pinsUsage(result.facts)}). It goes into every request and survives compaction.`);
 	}
 
 	/**

@@ -8,6 +8,7 @@
  * (`refreshChatMemory`); within a chat nothing changes the text. Without a chat id only `me/` is read.
  */
 import { setDataDir, setEpisodesDir } from '#lib/utils/episodes-dir.ts';
+import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { STORE_URL } from './remote-db';
 import { storeFailure, storeFetch } from './store-error';
 
@@ -81,9 +82,15 @@ export function defaultPrinciplesText(): string {
 }
 
 async function fetchChatMemory(convId: string | undefined): Promise<void> {
-	const response = await storeFetch(
-		`${STORE_URL}/api/memory${convId ? `?conv=${encodeURIComponent(convId)}` : ''}`
-	);
+	// The store lets the notes use 12% of the window (store/src/chatstore/limits.py), so it is told how big the window is.
+	const window = serverStore.contextSize;
+	const query = [
+		convId ? `conv=${encodeURIComponent(convId)}` : '',
+		window ? `window=${Math.floor(window)}` : ''
+	]
+		.filter(Boolean)
+		.join('&');
+	const response = await storeFetch(`${STORE_URL}/api/memory${query ? `?${query}` : ''}`);
 
 	if (!response.ok) throw await storeFailure(response);
 
