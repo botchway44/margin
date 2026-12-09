@@ -63,6 +63,10 @@ export { Logo } from '@ggml-org/llama-ui/app/misc';
 /** Two-line menu glyph for the phone sidebar toggle, its lower line two thirds as long. */
 export { default as MenuIcon } from './MenuIcon.svelte';
 
+/** The fold chevron (one icon, far right of a header) and the Collapsible header that draws it. */
+export { default as DisclosureChevron } from './DisclosureChevron.svelte';
+export { default as DisclosureTrigger } from './DisclosureTrigger.svelte';
+
 /** Section with a trigger that expands in place. */
 export { default as CollapsibleSection } from './CollapsibleSection.svelte';
 export {

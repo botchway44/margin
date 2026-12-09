@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import { cn } from '@ggml-org/llama-ui/utils';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import DisclosureChevron from '#lib/components/app/misc/DisclosureChevron.svelte';
 	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
 	import type { Snippet } from 'svelte';
 	import type { Component } from 'svelte';
@@ -84,11 +84,9 @@
 			{/if}
 		</div>
 
-		<ChevronDown
-			class={cn(
-				'size-4 shrink-0 text-muted-foreground/60 transition-all duration-150 ease-out opacity-0 group-hover/collapsible:opacity-100 mt-0.5',
-				open && 'rotate-180'
-			)}
+		<DisclosureChevron
+			class="mt-0.5 text-muted-foreground/60 opacity-0 transition-opacity group-hover/collapsible:opacity-100"
+			{open}
 		/>
 
 		<span class="sr-only">Toggle content</span>

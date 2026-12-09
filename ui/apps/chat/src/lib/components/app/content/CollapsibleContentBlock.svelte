@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import { cn } from '@ggml-org/llama-ui/utils';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import DisclosureChevron from '#lib/components/app/misc/DisclosureChevron.svelte';
 	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
 	import type { Snippet } from 'svelte';
 	import type { Component } from 'svelte';
@@ -93,12 +93,7 @@
 		{@render toggleTitle('text-caption whitespace-nowrap')}
 
 		{#if collapsible}
-			<ChevronDown
-				class={cn(
-					'size-3.5 shrink-0 text-muted-foreground/60 transition-transform duration-150 ease-out',
-					open && 'rotate-180'
-				)}
-			/>
+			<DisclosureChevron class="text-muted-foreground/60" {open} />
 		{/if}
 	</div>
 
@@ -108,16 +103,12 @@
 <!-- Pinned, it is always visible and points right until open; otherwise it
      appears on hover and flips. -->
 {#snippet chevron()}
-	<ChevronDown
+	<DisclosureChevron
 		class={cn(
-			'shrink-0 text-muted-foreground/60 duration-150 ease-out',
-			pinnedChevron
-				? ['mt-1 size-3.5 transition-transform', !open && '-rotate-90']
-				: [
-						'mt-0.75 size-4 opacity-0 transition-all group-hover/collapsible:opacity-100',
-						open && 'rotate-180'
-					]
+			'text-muted-foreground/60',
+			pinnedChevron ? 'mt-1' : 'mt-0.75 opacity-0 transition-opacity group-hover/collapsible:opacity-100'
 		)}
+		{open}
 	/>
 {/snippet}
 

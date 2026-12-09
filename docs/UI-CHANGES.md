@@ -13,6 +13,7 @@ Sections:
 - [Sandbox machine](#sandbox-machine)
 - [Folders and commands](#folders-and-commands)
 - [Home briefing](#home-briefing)
+- [Fold chevrons](#fold-chevrons)
 - [Fixes](#fixes)
 - [Logs](#logs)
 - [Limits, each tested](#limits-each-tested)
@@ -466,6 +467,15 @@ One principle for each problem (AGENTS.md section 4):
 | The light theme overflowed sideways (C-72). | Nothing scrolls sideways. | Cards use `min-w-0`, clamped text and wrapping chips. The e2e checks `scrollWidth <= clientWidth` at 1440, 1024, 768 and 390. |
 
 Code: `ui/apps/chat/src/lib/components/app/home/` (one small component for each section: `HomeBrief`, `HomeForYou` with `ForYouCard`, `HomeTopics` with `TopicCard`, `HomeFold`, `HomeSystemsRow`), `.../app/systems/` (`SystemsPage`, `SystemsPanel`), and the rules in `lib/utils/home-brief.ts`. Test: `desktop/test/home-polish.mjs`.
+
+## Fold chevrons
+
+The arrow that folds a section is always at the far right of its header, after the title (owner, 2026-12-08: "arrow after the title on the far right").
+
+- One icon: `DisclosureChevron` (a small down arrow that turns half a turn when open). One header: `DisclosureTrigger`, for anything built on a Collapsible. The Home folds, the chat blocks (reasoning, tool calls, terminal output), the sidebar section headings and the models list use the same icon.
+- The whole header row is the button, so the target is at least 44px tall on a phone.
+- Moved from before the title: MCP connection log, server instructions, tools list, resource server and folder rows, Settings > Tools groups, the tools groups in the chat form's + menu.
+- Tests: `tests/unit/disclosure-guard.test.ts`, `tests/client/disclosure-chevron-right.svelte.test.ts`, `desktop/test/disclosure-right.mjs` (1440, 1024, 768, 390).
 
 ## Fixes
 
