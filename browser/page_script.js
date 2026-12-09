@@ -5,6 +5,9 @@
 //   rect <n>       scrolls element n into view and says where its middle is (the caller clicks there)
 //   focus <n>      focuses element n and selects its text (the caller then types)
 //   value <n>      the text now in element n (so a typed answer can be checked)
+//   probe          whether a password box is on the page, and the page size in CSS pixels (Mark up asks this BEFORE it takes a picture)
+//   context <arg>  Mark up: for each mark ({id, kind: point|box, x, y, w, h} in CSS pixels; origin viewport|page) the words under it,
+//                  the page title and address, and the words the person had selected. A page with a password box answers with nothing.
 function (action, arg) {
 	var MAX_ELEMENTS = 80;
 	var MAX_TEXT = 6000;
@@ -97,6 +100,119 @@ function (action, arg) {
 			items: items,
 			moreElements: all.length > MAX_ELEMENTS,
 			scroll: { y: Math.round(window.scrollY), page: document.documentElement.scrollHeight, view: window.innerHeight }
+		});
+	}
+
+	function hasPassword() {
+		var boxes = document.querySelectorAll('input[type=password]');
+
+		for (var i = 0; i < boxes.length; i++) if (visible(boxes[i])) return true;
+
+		return false;
+	}
+
+	function ownText(el) {
+		var out = '';
+		var nodes = el.childNodes;
+
+		for (var i = 0; i < nodes.length; i++) if (nodes[i].nodeType === 3) out += ' ' + nodes[i].nodeValue;
+
+		return out.replace(/\s+/g, ' ').trim();
+	}
+
+	if (action === 'probe') {
+		return JSON.stringify({
+			password: hasPassword(),
+			width: window.innerWidth,
+			height: window.innerHeight,
+			pageWidth: document.documentElement.scrollWidth,
+			pageHeight: document.documentElement.scrollHeight,
+			scale: window.devicePixelRatio || 1
+		});
+	}
+
+	if (action === 'context') {
+		if (hasPassword()) return JSON.stringify({ password: true, title: '', url: '', selection: '', marks: [] });
+
+		var MAX_WORDS = 600;
+		var wanted = arg && Array.isArray(arg.marks) ? arg.marks : [];
+		var pageMode = arg && arg.origin === 'page';
+		var startX = window.scrollX;
+		var startY = window.scrollY;
+		var results = [];
+
+		// the nearest thing that has words of its own (not a big wrapper that happens to contain the whole page)
+		function meaningful(el) {
+			for (var up = 0; el && up < 4; up++, el = el.parentElement) {
+				if (el === document.body || el === document.documentElement) return null;
+				var r = el.getBoundingClientRect();
+				if (r.width * r.height > window.innerWidth * window.innerHeight * 0.6) return null;
+				if (ownText(el) || (!el.children || el.children.length === 0) && String(el.innerText || '').trim()) return el;
+			}
+
+			return null;
+		}
+
+		function words(box) {
+			var found = [];
+			var nodes = document.querySelectorAll('body *');
+			var dy = pageMode ? window.scrollY : 0;
+			var dx = pageMode ? window.scrollX : 0;
+
+			for (var i = 0; i < nodes.length; i++) {
+				var text = ownText(nodes[i]);
+
+				if (!text || !visible(nodes[i])) continue;
+				var r = nodes[i].getBoundingClientRect();
+				var top = r.top + dy;
+				var left = r.left + dx;
+
+				if (left < box.x + box.w && left + r.width > box.x && top < box.y + box.h && top + r.height > box.y) found.push({ top: top, left: left, text: text });
+			}
+			found.sort(function (a, b) { return a.top - b.top || a.left - b.left; });
+
+			return found.map(function (f) { return f.text; }).join(' ');
+		}
+
+		try {
+			for (var k = 0; k < wanted.length && k < 40; k++) {
+				var m = wanted[k];
+				var entry = { id: String(m.id), tag: '', href: '', text: '' };
+
+				if (m.kind === 'box') {
+					entry.text = clip(words({ x: Number(m.x) || 0, y: Number(m.y) || 0, w: Number(m.w) || 0, h: Number(m.h) || 0 }), MAX_WORDS);
+				} else {
+					var px = Number(m.x) || 0;
+					var py = Number(m.y) || 0;
+
+					if (pageMode) {
+						window.scrollTo({ left: startX, top: Math.max(0, py - window.innerHeight / 2), behavior: 'instant' });
+						px = px - window.scrollX;
+						py = py - window.scrollY;
+					}
+					var hit = document.elementFromPoint(px, py);
+					var found1 = meaningful(hit);
+
+					if (found1) {
+						var link = found1.closest('a[href]');
+
+						entry.tag = found1.tagName.toLowerCase();
+						entry.href = link ? clip(link.href, 200) : '';
+						entry.text = clip(found1.innerText, MAX_WORDS);
+					}
+				}
+				results.push(entry);
+			}
+		} finally {
+			if (pageMode) window.scrollTo({ left: startX, top: startY, behavior: 'instant' });
+		}
+
+		return JSON.stringify({
+			password: false,
+			title: clip(document.title, 200),
+			url: location.href,
+			selection: clip(window.getSelection ? window.getSelection().toString() : '', MAX_WORDS),
+			marks: results
 		});
 	}
 
