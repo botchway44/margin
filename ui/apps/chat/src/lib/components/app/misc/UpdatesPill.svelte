@@ -28,7 +28,7 @@
 
 <!-- top right: the unread count (while there is something to read) and the side panel's switch. Pinned to the
      far right of the window strip always; the panel sits below the strip (SidePanel clears it where there is none) -->
-<div class="fixed right-3 top-[max(0.75rem,calc((var(--titlebar-h)-2rem)/2))] z-40 flex items-center gap-2" data-testid="top-right-keys">
+<div class="fixed right-3 top-(--topbar-centre) -translate-y-1/2 z-40 flex items-center gap-2" data-testid="top-right-keys">
 	{#if updatesStore.unread > 0}
 		<button
 			aria-label="{updatesStore.unread} unread updates from scheduled tasks"
