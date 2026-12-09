@@ -40,7 +40,7 @@ import {
 } from '#lib/services/learning-memory.ts';
 import { syncNotebook } from '#lib/services/notebook.service.ts';
 import { logEvent } from '#lib/services/runlog.ts';
-import { reportStoreError } from '#lib/services/store-error.ts';
+import { describeError, reportStoreError } from '#lib/services/store-error.ts';
 import { summarizeViaStore,SummaryError } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
@@ -89,14 +89,13 @@ import {
 	tokenScale} from '#lib/utils/index.ts';
 import {
 	addFact,
-	getPinnedFacts,
 	listFacts,
 	pendingFacts,
 	pinsUsage,
-	removeFact,
 	setPendingFacts,
-	setPinnedFacts
+	unpinTargets
 } from '#lib/utils/pinned-facts.ts';
+import { addPin, readPins, removePin, takePinDelta, type PinNote } from '#lib/services/pins.service.ts';
 import { reportModelFailure } from '#lib/services/systems.service.ts';
 import { isModelFailure } from '#lib/utils/model-health.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -172,7 +171,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		type: MessageType = MessageType.TEXT,
 		parent: string = '-1',
 		extras?: DatabaseMessageExtra[],
-		isSynthetic?: boolean
+		isSynthetic?: boolean,
+		pin?: PinNote
 	): Promise<DatabaseMessage> {
 		const activeConv = conversationsStore.activeConversation;
 
@@ -199,6 +199,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				convId: activeConv.id,
 				extra: extras,
 				isSynthetic,
+				...(pin ?? {}),
 				role,
 				timestamp: Date.now(),
 				toolCalls: '',
@@ -674,15 +675,31 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		return this.chatStreamingStates.has(conversationsStore.activeConversation?.id ?? '');
 	}
 
-	/** /pin <fact>: keep a fact word for word in every request of this chat, whatever is compacted. */
+	/** /pin <fact>: keep a fact word for word. The chat store holds it; the model reads it with the next message and in the summary-proof block. */
 	async pinFact(text: string): Promise<void> {
 		const conv = conversationsStore.activeConversation;
-		const result = addFact(conv ? getPinnedFacts(conv.id) : pendingFacts(), text);
 
-		if (!result.ok) return void toast.warning(result.reason);
+		try {
+			const have = conv ? (await readPins(conv.id)).pins.map((p) => p.text) : pendingFacts();
+			const result = addFact(have, text);
 
-		await this.savePinnedFacts(conv?.id, result.facts);
-		toast.success(`Pinned (${pinsUsage(result.facts)}). It goes into every request and survives compaction.`);
+			if (!result.ok) return void toast.warning(result.reason);
+
+			const fact = result.facts[result.facts.length - 1];
+
+			if (!conv) {
+				setPendingFacts(result.facts); // a new chat with no message yet: given to it when it is made
+
+				return void toast.success(`Pinned (${pinsUsage(result.facts)}). It goes into every request and survives compaction.`);
+			}
+
+			const view = await addPin(conv.id, fact);
+
+			logEvent('pin.changed', conv.id, { count: view.pins.length });
+			toast.success(`Pinned (${pinsUsage(view.pins.map((p) => p.text))}). It goes to the model with your next message and survives compaction.`);
+		} catch (error) {
+			toast.warning(describeError(error));
+		}
 	}
 
 	/**
@@ -950,12 +967,16 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				}
 			}
 
+			// Pins that changed since the held pins block ride on this message, so the system message (and the server's cache) stays as it is.
+			const pin = await takePinDelta(currentConv.id, conversationsStore.activeMessages).catch(() => null);
 			const userMessage = await this.addMessage(
 				MessageRole.USER,
 				content,
 				MessageType.TEXT,
 				parentIdForUserMessage ?? '-1',
-				allExtras
+				allExtras,
+				undefined,
+				pin ?? undefined
 			);
 
 			if (isNewConversation && content)
@@ -1046,10 +1067,16 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/** /pins */
-	showPinnedFacts(): void {
+	async showPinnedFacts(): Promise<void> {
 		const conv = conversationsStore.activeConversation;
 
-		toast.info(listFacts(conv ? getPinnedFacts(conv.id) : pendingFacts()), { duration: 12000 });
+		try {
+			const texts = conv ? (await readPins(conv.id)).pins.map((p) => p.text) : pendingFacts();
+
+			toast.info(listFacts(texts), { duration: 12000 });
+		} catch (error) {
+			toast.warning(describeError(error));
+		}
 	}
 
 	async stopGeneration(): Promise<void> {
@@ -1585,12 +1612,35 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	/** /unpin <number|all> */
 	async unpinFact(argument: string): Promise<void> {
 		const conv = conversationsStore.activeConversation;
-		const result = removeFact(conv ? getPinnedFacts(conv.id) : pendingFacts(), argument);
 
-		if (!result.ok) return void toast.warning(result.reason);
+		try {
+			if (!conv) {
+				const pending = pendingFacts();
+				const result = unpinTargets(pending.map((_, i) => ({ id: String(i) })), argument);
 
-		await this.savePinnedFacts(conv?.id, result.facts);
-		toast.success(result.facts.length ? `Removed. ${result.facts.length} still pinned.` : 'Nothing is pinned now.');
+				if (!result.ok) return void toast.warning(result.reason);
+
+				const left = pending.filter((_, i) => !result.ids.includes(String(i)));
+
+				setPendingFacts(left);
+
+				return void toast.success(left.length ? `Removed. ${left.length} still pinned.` : 'Nothing is pinned now.');
+			}
+
+			const current = (await readPins(conv.id)).pins;
+			const result = unpinTargets(current, argument);
+
+			if (!result.ok) return void toast.warning(result.reason);
+
+			let left = current.length;
+
+			for (const id of result.ids) left = (await removePin(conv.id, id)).pins.length;
+
+			logEvent('pin.changed', conv.id, { count: left });
+			toast.success(left ? `Removed. ${left} still pinned.` : 'Nothing is pinned now.');
+		} catch (error) {
+			toast.warning(describeError(error));
+		}
 	}
 
 	/**
@@ -1821,15 +1871,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			lastMessage.toolCalls = '';
 			console.error('Failed to save partial response:', error);
 		}
-	}
-
-	private async savePinnedFacts(convId: string | undefined, facts: string[]): Promise<void> {
-		if (!convId) return setPendingFacts(facts); // a new chat with no message yet: given to it when it is made
-
-		setPinnedFacts(convId, facts);
-		conversationsStore.applyConversationUpdate(convId, { pinnedFacts: facts });
-		await DatabaseService.updateConversation(convId, { pinnedFacts: facts });
-		logEvent('pin.changed', convId, { count: facts.length });
 	}
 
 	/**
@@ -2181,9 +2222,13 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					await DatabaseService.updateMessage(node.id, saved);
 				}
 
-				await refreshWorkspace();
-				// the chat's own notes may have changed too: a compaction rewrites the prompt after the system message anyway
-				await refreshChatMemory(convId);
+				try {
+					await refreshWorkspace();
+				} finally {
+					// the chat's own notes may have changed too: a compaction rewrites the prompt after the system message anyway. The pins block is rebuilt here
+					// (even if the workspace read failed); until it is, the kept steps keep their pin notes (pins.service.ts foldPinNotes).
+					await refreshChatMemory(convId);
+				}
 
 				// One episode has nothing to merge with.
 				if (episodeNumber >= 2 && settingsStore.config.compactionMergeWithClaude === true) {

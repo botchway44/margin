@@ -14,7 +14,7 @@ The migration (lazy, once per chat, on first open): the conversation's `pinnedFa
 that records "moved" (so a crash leaves no file, and the next open does it again). The old field is only read, never changed. A pin text already present is
 not added twice, so a lost marker never doubles a pin.
 
-Not here yet (later slices): the prompt block and delta (P2), the selection bar and the reply line (P3), the automatic rules (P4), editing (P5), promote (P8).
+The prompt block and the `pinDelta` note are built in the app (ui/.../utils/pins-block.ts, services/pins.service.ts): the app reads `GET /api/pins` and holds the block. Not here yet (later slices): the selection bar and the reply line (P3), the automatic rules (P4), editing (P5), promote (P8).
 """
 
 from __future__ import annotations
@@ -220,6 +220,19 @@ class PinStore:
 
     def undo(self, conv: object, pid: object) -> dict:
         return self._change(conv, pid, "undo")
+
+    def copy(self, source: object, target: object) -> dict:
+        """A fork starts with the source chat's ACTIVE pins, as hand pins (never automatic, so the caps' moving rules do not touch them), within the same limits
+        (a pin that does not fit stops the copy with PinsFull; the ones copied so far stay). Copying twice adds nothing twice (the same words are one pin)."""
+        source, target = check_id(source), check_id(target)
+        if source == target:
+            raise BadPin("A chat cannot copy its own pins.")
+        wanted = self.read(source)["pins"]
+        view = self.read(target)
+        for p in wanted:
+            spec = {"text": p["text"], "kind": "hand", "origin": "hand", "from": p["from"], "tool": p["tool"], "quote": p["quote"], "ref": p["ref"], "key": p["key"]}
+            view = self.add(target, spec)["pins"]
+        return {"pins": view}
 
     def suppressed(self, conv: object, text: str, key: str | None) -> bool:
         """Did the person undo an automatic pin with these words (or this key) before? The rules (P4) never offer it again. Note for P4: undoing a pin

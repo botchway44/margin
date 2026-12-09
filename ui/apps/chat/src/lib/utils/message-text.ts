@@ -2,7 +2,7 @@ import type { DatabaseMessage } from '#lib/types/index.ts';
 
 /** The text of a stored message as the request carries it: its words, its tool calls, the text of its attachments. */
 export function messageText(message: DatabaseMessage): { images: number; text: string } {
-	let text = `${message.content ?? ''}${message.toolCalls ? `\n${message.toolCalls}` : ''}`;
+	let text = `${message.content ?? ''}${message.role === 'user' && message.pinDelta ? `\n\n${message.pinDelta}` : ''}${message.toolCalls ? `\n${message.toolCalls}` : ''}`;
 	let images = 0;
 
 	for (const extra of message.extra ?? []) {

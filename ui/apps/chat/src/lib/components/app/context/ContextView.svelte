@@ -27,6 +27,8 @@
 	import { goto } from '#lib/utils/navigation.ts';
 	import { contextStatus, formatTokens } from '#lib/utils/context-breakdown.ts';
 	import { gaugePopupClose } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
+	import { readPins } from '#lib/services/pins.service.ts';
+	import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 
@@ -48,6 +50,17 @@
 	const rough = $derived(breakdown !== null && !breakdown.allExact);
 	// the point is shown from the picker (the setting), so it moves the moment it is changed, before the next count
 	const autoAtTokens = $derived(breakdown?.total != null && autoAt !== null ? Math.round(breakdown.total * autoAt) : null);
+
+	// the chat's pins, counted by the store (the same count the pins block says): read when the tab opens or the chat changes
+	let pinCount = $state<number | null>(null);
+
+	$effect(() => {
+		const id = convId;
+
+		pinCount = null;
+
+		if (id) void readPins(id).then((view) => (pinCount = view.pins.length)).catch(() => (pinCount = null));
+	});
 
 	// The gauge hook's processing state follows a live reply only while it is monitoring.
 	$effect(() => {
@@ -197,7 +210,9 @@
 					{/each}
 				</section>
 
-				<!-- PINS_ROW_SLOT: the Pins row (pins P2, branch feat/pins-p2) goes here, as one more ContextRow-style line that opens its own screen -->
+				{#if pinCount}
+					<ContextLine label="Pins" line="{pinCount} of {MEMORY_LIMITS.PINNED_MAX_FACTS}" onopen={() => navigate('/memory')} testid="context-pins" />
+				{/if}
 
 				{#if contextPanel.nextDrop}
 					<ContextLine label="Next to drop" line="{contextPanel.nextDrop.count} older {contextPanel.nextDrop.count === 1 ? 'message' : 'messages'} fold at the next compaction" onopen={() => (screen = { kind: 'drop' })} testid="context-next-drop" tokens={contextPanel.nextDrop.tokens} exact={contextPanel.nextDrop.exact} />

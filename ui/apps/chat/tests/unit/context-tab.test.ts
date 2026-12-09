@@ -95,8 +95,12 @@ describe('the Context tab: memory rows and compaction facts (C3, C4)', () => {
 		expect(view).not.toMatch(/<details|<summary|Accordion|Collapsible/);
 	});
 
-	it('keeps ONE named place for the Pins row (pins P2 is another builder\'s)', () => {
-		expect(read('components/app/context/ContextView.svelte').match(/PINS_ROW_SLOT/g)?.length).toBe(1);
+	it('has ONE Pins row (pins P2 filled the slot): a name and "N of 30", one tap to the Memory page, no tokens of its own', () => {
+		const view = read('components/app/context/ContextView.svelte');
+
+		expect(view.match(/testid="context-pins"/g)?.length).toBe(1);
+		expect(view).toContain("navigate('/memory')");
+		expect(view).not.toContain('PINS_ROW_SLOT');
 	});
 
 	it('the counts of the new rows are made in the store (when the tab opens or after a reply), never in a component', () => {
