@@ -65,7 +65,7 @@ Each check records pass, fail or quant-limited, with the evidence line.
 - **License.** Check each model's license before adding it to any docs list or default.
 - **Noise.** Each number is the median of 3 on a shared Mac.
 
-## 6. Open questions for the owner
+## 6. Owner decisions (2026-12-08)
 
-- Keep the downloaded models after testing, or delete each one?
-- Is the 72B at 1–2 bits worth the risk and download? (Suggested: skip it unless the 32B shows a clear need.)
+- **Keep the downloaded models** after testing (do not delete them). Disk had about 176 GB free; check it before each download and tell the owner the running total.
+- **72B:** not decided. Default: skip it unless the 32B shows a clear need, then ask the owner again before downloading.
