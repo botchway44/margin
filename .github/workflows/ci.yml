@@ -11,6 +11,8 @@ on:
       - "**/*.md"
       - "docs/**"
       - "**/*.png"
+      - "**/*.svg"
+      - "**/*.fig"
   workflow_dispatch:
 
 permissions:
