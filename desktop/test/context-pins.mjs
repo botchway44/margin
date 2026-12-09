@@ -49,9 +49,12 @@ await jpost('/api/messages/put', { docs: [root, user, answer] });
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 const consoleErrors = [];
+const failed = [];
 try {
 	const page = await app.firstWindow();
-	page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+	page.on('pageerror', (e) => consoleErrors.push(String(e)));
+	page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) consoleErrors.push(m.text()); });
+	page.on('response', (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
 	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.route('**/tokenize', async (route) => {
 		const body = JSON.parse(route.request().postData() || '{}');
@@ -149,7 +152,10 @@ try {
 	await toggle.first().waitFor({ timeout: 30000 });
 	await toggle.first().click();
 	check('10: with no pins the list says how to make one', (await page.getByTestId('context-pins-empty').innerText()).trim() === 'No pins yet. Select words in a message and press Pin.');
-	check(`11: no console errors (${consoleErrors.length})`, consoleErrors.length === 0);
+	if (failed.length) console.log([...new Set(failed)]);
+	// a failed load is named by its request: /slots and /api/sandbox are the throwaway stack's (no real model, no sandbox); the one PATCH /api/pins 400 is the refused edit of 5b
+	const unexpected = [...new Set(failed)].filter((f) => !['400 GET /slots', '404 GET /api/sandbox', '400 PATCH /api/pins'].includes(f));
+	check(`11: no page errors, no console errors, no failed request but the three the stack makes (${consoleErrors.length} errors, ${unexpected.join(' ') || 'none'})`, consoleErrors.length === 0 && unexpected.length === 0);
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);
