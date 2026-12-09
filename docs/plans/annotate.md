@@ -65,7 +65,7 @@ interface ArrowMark     extends MarkBase { kind: 'arrow'; from: Point; to: Point
 interface PenMark       extends MarkBase { kind: 'pen'; points: Point[] }   // simplified to <= 200 points
 interface NoteMark      extends MarkBase { kind: 'note'; at: Point }
 interface TextMark      extends MarkBase { kind: 'text'; at: Point }        // the text IS the note
-type Mark = BoxMark | ArrowMark | PenMark | PinMark | TextMark;
+type Mark = BoxMark | ArrowMark | PenMark | NoteMark | TextMark;
 
 interface Surface {                // what the surface hands in
   kind: 'image' | 'browser' | 'pdf' | 'text' | 'window';
