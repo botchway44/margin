@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import threading
 import unicodedata
 from collections.abc import Callable
@@ -24,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .chatdirs import RESERVED_WORKSPACES, RUN_CHAT, SAFE_ID, WORKSPACE_ID, BadChatId, ChatDirs, check_id
+from . import sourcelog
 from .db import Store
 
 ME = "me"  # the workspaceId of a run chat whose job lives in me/jobs/
@@ -70,6 +72,24 @@ def seconds(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return int(value) // 1000 if value > 10**11 else int(value)
+
+
+def exact_names(folder: Path) -> set[str]:
+    try:
+        return set(os.listdir(folder))
+    except OSError:
+        return set()
+
+
+def name_taken(path: Path, src: Path | None = None) -> bool:
+    """Is this name taken in its folder? Names that differ only in case count as the same, because on a disk that ignores case they ARE the same
+    (and on one that does not, two workspaces that differ only in case would break the day the folder is copied). `src` is a folder being renamed
+    to `path`: its own name does not count (NOTES.md to notes.md)."""
+    folded = path.name.casefold()
+    for name in exact_names(path.parent):
+        if name.casefold() == folded and not (src is not None and src.parent == path.parent and name == src.name):
+            return True
+    return os.path.lexists(path) and not (src is not None and os.path.lexists(src) and os.path.samefile(src, path))
 
 
 def folder_label(path: str) -> str:
@@ -198,7 +218,7 @@ class Workspaces:
     # ---- writing ----
 
     def _taken(self, slug: str) -> bool:
-        return self.dirs.workspace(slug).exists()
+        return name_taken(self.dirs.workspace(slug))
 
     def unique_slug(self, base: str, taken: set[str] | None = None) -> str:
         slug, number = base, 1
@@ -213,10 +233,16 @@ class Workspaces:
             raise WorkspaceError(f"{slug!r} cannot be a workspace id")
         self.dirs.workspaces.mkdir(parents=True, exist_ok=True)
         try:
+            if name_taken(self.dirs.workspace(slug)):
+                raise FileExistsError(slug)
             os.mkdir(self.dirs.workspace(slug))  # the claim: only one caller can make the folder, so two chats can never share a workspace by accident
         except FileExistsError:
             raise WorkspaceError(f"workspace {slug} already exists") from None
-        self.write_records(Workspace(slug, name, project, created), build_folders([str(f) for f in folders or []], created, access) if folders else [])
+        try:
+            self.write_records(Workspace(slug, name, project, created), build_folders([str(f) for f in folders or []], created, access) if folders else [])
+        except BaseException:
+            shutil.rmtree(self.dirs.workspace(slug), ignore_errors=True)  # only this call made it: never leave a claimed folder with no record
+            raise
         return slug
 
     def write_records(self, record: Workspace, folders: list[AttachedFolder]) -> None:
@@ -267,6 +293,7 @@ class ConversationRules:
         self.store, self.spaces, self.parent_of = store, spaces, parent_of
         self._known: dict[str, str] = {}
         self._lock = threading.Lock()
+        self.created: list[str] = []  # implicit workspaces the last `prepare` made (the store holds its writer lock from prepare to the write)
 
     def workspace_of(self, conv: str) -> str | None:
         """The lookup `ChatDirs.bind_workspaces` wants: a chat's `workspaceId`, read from its conversation and remembered until the store
@@ -284,6 +311,7 @@ class ConversationRules:
 
     def changed(self, ids: list[str] | None) -> None:
         """The store wrote or deleted these conversations (None: any of them): forget what was remembered about them."""
+        self.created = []  # the write that made them went through: nothing to take back any more
         with self._lock:
             if ids is None:
                 self._known.clear()
@@ -311,9 +339,26 @@ class ConversationRules:
                 if isinstance(ws, str):
                     return ws
             return ME
-        return self.spaces.create_implicit(conv, created)
+        ws = self.spaces.create_implicit(conv, created)
+        self.created.append(ws)
+        return ws
+
+    def discard(self) -> None:
+        """The write failed: take back the implicit workspaces `prepare` just made (only while they still hold nothing but their records)."""
+        made, self.created = self.created, []
+        for ws in made:
+            base = self.spaces.dirs.workspace(ws)
+            try:
+                names = {p.name for p in base.iterdir()}
+                if names <= {"workspace.json", "folders.json", "WORKSPACE.md"}:
+                    for name in names:
+                        (base / name).unlink()
+                    base.rmdir()
+            except OSError:
+                pass
 
     def prepare(self, docs: list[dict], stored: dict[str, dict]) -> list[dict]:
+        self.created = []
         out: list[dict] = []
         for doc in docs:
             doc = dict(doc)
@@ -330,5 +375,6 @@ class ConversationRules:
             cwd = doc.get("cwd")
             if isinstance(cwd, str) and inside(cwd, self.spaces.dirs.root):
                 del doc["cwd"]
+                sourcelog.write("workspaces", "conversation.cwd_dropped", conv=str(conv)[:80])  # the chat's own folder is used instead; the path is not logged
             out.append(doc)
         return out

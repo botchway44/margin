@@ -150,16 +150,15 @@ def test_an_imported_chat_with_an_unknown_workspace_gets_a_new_one(tmp_path: Pat
     dirs = ChatDirs.at(tmp_path)
     store.bind_rules(ConversationRules(store, Workspaces(dirs)))
     export = tmp_path / "export.jsonl"
+    cid = "9ad6d2a6-0000-4000-8000-000000000001"
     export.write_text("\n".join(json.dumps(r) for r in [
-        {"id": "9ad6d2a6-0000-4000-8000-000000000001", "name": "from another machine", "lastModified": 1, "workspaceId": "their-project", "type": "conversation"},
-        {"id": "m1", "convId": "9ad6d2a6-0000-4000-8000-000000000001", "timestamp": 1, "role": "user", "type": "text", "parent": None, "content": "hi"}]), encoding="utf-8")
-    try:
-        result = import_file(store, export)
-    except Exception:  # the file format is the importer's own; this test only needs the shape below to be accepted
-        pytest.skip("export shape")
+        {"type": "session", "id": cid, "name": "from another machine", "lastModified": 1, "workspaceId": "their-project"},
+        {"type": "message", "message": {"id": "m1", "convId": cid, "timestamp": 1, "role": "user", "type": "text", "parent": None, "content": "hi"}}]), encoding="utf-8")
+    result = import_file(store, export)
     assert result.imported == 1
     got = store.get_many("conversations", ["9ad6d2a6-0000-4000-8000-000000000001"])[0]
     assert got is not None and got["workspaceId"] == "c-9ad6d2a6"
+    assert len(store.query("messages", "convId", "eq", cid)) == 1
 
 
 # ---- 7: writers do not race, and a failed write leaves no workspace ----------------------------------------------------------------
@@ -197,19 +196,11 @@ def test_add_and_put_of_the_same_new_chat_make_one_workspace(tmp_path: Path):
     assert sorted(spaces.ids()) == sorted(d["workspaceId"] for d in docs)  # no workspace without a chat, no chat sharing one
 
 
-def test_a_write_that_fails_leaves_no_workspace_behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_a_write_that_fails_leaves_no_workspace_behind(tmp_path: Path):
     store, spaces = rig(tmp_path)
 
-    class Boom(Exception):
-        pass
-
-    def fail(*_a: object, **_k: object) -> None:
-        raise Boom
-
-    monkeypatch.setattr(json, "dumps", fail)
-    with pytest.raises(Boom):
-        store.put("conversations", [{"id": "9ad6d2a6-0000", "lastModified": 1}])
-    monkeypatch.undo()
+    with pytest.raises(TypeError):  # the workspace is made first; the write then fails on a value JSON cannot hold
+        store.put("conversations", [{"id": "9ad6d2a6-0000", "lastModified": 1, "bad": {1, 2}}])
     assert spaces.ids() == [] and not list((tmp_path / "workspaces").glob("*"))
 
 

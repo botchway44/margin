@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from typing import Protocol
 
 from . import fts, fts_chats
@@ -55,6 +56,9 @@ class ConversationRules(Protocol):
     def changed(self, ids: list[str] | None) -> None:
         """These conversations were written or deleted (None: any of them was): forget anything remembered about them."""
 
+    def discard(self) -> None:
+        """The write that `prepare` was for failed: undo what `prepare` made outside the database."""
+
 
 class Store:
     def __init__(self, path: str) -> None:
@@ -67,6 +71,7 @@ class Store:
         # fails with 'bad parameter or other API misuse'.
         self._lock = threading.Lock()
         self._rules: ConversationRules | None = None
+        self._writer = threading.Lock()  # not reentrant, and not the connection's lock: read, prepare and write of a conversation are one step
 
     def bind_rules(self, rules: ConversationRules | None) -> None:
         """Run `rules` on every conversation this store writes from now on (put and add), so no way of making a chat can skip them."""
@@ -78,6 +83,20 @@ class Store:
         ids = [self._doc_id(d) for d in docs]
         stored = {d["id"]: d for d in self.get_many("conversations", ids) if d}
         return self._rules.prepare(docs, stored)
+
+    @contextmanager
+    def _step(self, table: str) -> Iterator[None]:
+        """Reading what is stored, preparing the documents and writing them are ONE step for conversations: two writers cannot both decide a chat is
+        new. If the write fails, whatever `prepare` made outside the database (an implicit workspace) is taken back."""
+        if table != "conversations" or self._rules is None:
+            yield
+            return
+        with self._writer:
+            try:
+                yield
+            except BaseException:
+                self._rules.discard()
+                raise
 
     def _changed(self, table: str, ids: list[str] | None) -> None:
         if table == "conversations" and self._rules is not None:
@@ -198,30 +217,32 @@ class Store:
 
     def put(self, table: str, docs: list[dict]) -> None:
         self._check(table)
-        docs = self._ruled(table, docs)
-        with self._lock, self._db:
-            self._db.executemany(
-                "INSERT OR REPLACE INTO docs (tbl, id, data) VALUES (?, ?, ?)",
-                [(table, self._doc_id(d), json.dumps(d)) for d in docs],
-            )
+        with self._step(table):
+            docs = self._ruled(table, docs)
+            with self._lock, self._db:
+                self._db.executemany(
+                    "INSERT OR REPLACE INTO docs (tbl, id, data) VALUES (?, ?, ?)",
+                    [(table, self._doc_id(d), json.dumps(d)) for d in docs],
+                )
         self._changed(table, [self._doc_id(d) for d in docs])
 
     def add(self, table: str, docs: list[dict]) -> None:
         """Insert only. If any id exists, nothing is written and Conflict is raised."""
         self._check(table)
-        for taken in self.get_many(table, [self._doc_id(d) for d in docs]):
-            if taken is not None:
-                raise Conflict(taken["id"])  # before the rules run: a refused add makes no workspace
-        docs = self._ruled(table, docs)
-        with self._lock, self._db:
-            for d in docs:
-                try:
-                    self._db.execute(
-                        "INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?)",
-                        (table, self._doc_id(d), json.dumps(d)),
-                    )
-                except sqlite3.IntegrityError as error:
-                    raise Conflict(self._doc_id(d)) from error
+        with self._step(table):
+            for taken in self.get_many(table, [self._doc_id(d) for d in docs]):
+                if taken is not None:
+                    raise Conflict(taken["id"])  # before the rules run: a refused add makes no workspace
+            docs = self._ruled(table, docs)
+            with self._lock, self._db:
+                for d in docs:
+                    try:
+                        self._db.execute(
+                            "INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?)",
+                            (table, self._doc_id(d), json.dumps(d)),
+                        )
+                    except sqlite3.IntegrityError as error:
+                        raise Conflict(self._doc_id(d)) from error
         self._changed(table, [self._doc_id(d) for d in docs])
 
     def delete(self, table: str, ids: list[str]) -> None:
