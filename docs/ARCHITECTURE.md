@@ -27,7 +27,7 @@ We use it as a learning chat. Later it can be the front end for tools such as em
 
 ## Diagrams
 
-Nine pictures explain how Margin works. Each has two or three sentences on what to look for, and a short list of where in the code it comes from. Colours and shapes mean the same thing in all of them: terracotta is the main path, near-black is a decision or a guard, white is an ordinary part, grey is optional or on demand, and a red triangle means "can leave this Mac". Every picture is a PNG you can open at full size, with its SVG linked (text, so changes show in a diff). They are light only. Draw them again with `python3 docs/images/src/diagrams.py --png`; never edit an SVG by hand (see [Development](DEVELOPMENT.md)).
+Nine pictures explain how Margin works. Each has two or three sentences on what to look for, and a short list of where in the code it comes from. Colours and shapes mean the same thing in all of them: terracotta is the main path, near-black is a decision or a guard, white is an ordinary part, grey is optional or on demand, and a red triangle means "can leave this Mac". Every picture is a PNG you can open at full size, with its SVG linked. They are light only. They are made in OpenPencil: open the `.fig` file in `docs/diagrams/`, edit, and export again; never edit an SVG by hand (see [Diagram sources](diagrams/README.md) and [Development](DEVELOPMENT.md)).
 
 ### 1. System map
 

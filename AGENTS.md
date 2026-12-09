@@ -81,6 +81,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 ## 8. Docs
 - Plain, simple English, short sentences. The README stays short and links to `docs/`. Feature detail goes in its own file in `docs/`.
 - README pictures come from `desktop/scripts/screenshots.mjs` (invented demo data, dark and light) then `uv run --with pillow desktop/scripts/optimise-images.py`. Rerun both when a screen changes visibly; `desktop/test/readme-images.test.js` fails if the README points at a missing picture.
+- Diagrams are OpenPencil `.fig` files in `docs/diagrams/`; the PNG and SVG in `docs/images/` are exports of them. Change a diagram by editing the `.fig` and re-exporting both files with the same name (see `docs/diagrams/README.md`); never edit an SVG by hand, and read the exported PNG at full size before committing.
 - Credit third-party work in `THIRD_PARTY_NOTICES.md`.
 - **After every implementation, update every stale copy of the information it changes, in the SAME PR.** Search the code comments, docstrings, `docs/`, the README, `AGENTS.md`, the board text and tests for the old description (grep the old name, number or behaviour) and fix or delete each hit. A PR that replaces how something works is not done while a doc or comment still describes the old way. List what you updated, and what you searched for, in the PR body under "Stale copies updated" (owner rule, 2026-12-09: the notebook search moved to FTS5 and its doc and docstring kept saying BM25).
 

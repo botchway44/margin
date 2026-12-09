@@ -1,88 +1,310 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="963" viewBox="0 0 1200 963">
-<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
-<rect width="1200" height="963" fill="#F0EEE6"/>
-<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Trust boundaries: who decides, who is only believed</text>
-<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">The model proposes. Fixed code decides. You approve what matters. Text from strangers is data, never an order.</text>
-<rect x="40" y="150" width="350" height="133.78" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="56" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">You decide</text>
-<text x="56" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Approve a job's exact text in a native</text>
-<text x="56" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">dialog. Answer a card: Allow once, Always</text>
-<text x="56" y="241.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">allow this folder, Reject. Set what asks</text>
-<text x="56" y="260.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">first.</text>
-<rect x="425" y="150" width="350" height="133.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="441" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">The model proposes</text>
-<text x="441" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">It asks for tool calls. It is never given</text>
-<text x="441" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">more than the job was approved for.</text>
-<rect x="810" y="150" width="350" height="133.78" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="826" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Strangers' text</text>
-<text x="826" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Web pages, mail, files and tool results.</text>
-<text x="826" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Marked as data, never as instructions.</text>
-<path d="M810,216.89 L775,216.89" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7" marker-end="url(#ah-grey)"/>
-<text x="640" y="347.78" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Fixed code on this Mac checks every call</text>
-<rect x="40" y="393.78" width="262" height="132.53" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="424.23" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">Folder guard</text>
-<text x="56" y="445.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">The store judges where a path</text>
-<text x="56" y="464.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">really leads. ~/.margin is</text>
-<text x="56" y="483.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">never allowed, by any setting.</text>
-<rect x="322" y="393.78" width="262" height="132.53" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="338" y="424.23" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">Approval signature</text>
-<text x="338" y="445.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">A job runs only if its exact</text>
-<text x="338" y="464.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">text still matches the</text>
-<text x="338" y="483.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">signature. The key is kept</text>
-<text x="338" y="502.99" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">encrypted by the Keychain.</text>
-<rect x="604" y="393.78" width="262" height="132.53" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="620" y="424.23" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">Per-tool permissions</text>
-<text x="620" y="445.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Blocked, Needs approval or</text>
-<text x="620" y="464.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Always allow, read again at</text>
-<text x="620" y="483.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">each call. A job's list is a</text>
-<text x="620" y="502.99" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">ceiling.</text>
-<rect x="886" y="393.78" width="262" height="132.53" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="902" y="424.23" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">The page token</text>
-<text x="902" y="445.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Routes that change accounts</text>
-<text x="902" y="464.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">need a token only the app's</text>
-<text x="902" y="483.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">page can get. The store answers</text>
-<text x="902" y="502.99" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">only 127.0.0.1 or localhost.</text>
-<path d="M215,283.78 L215,371.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M600,283.78 L600,371.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M171,371.78 L1017,371.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M171,371.78 L171,393.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<path d="M453,371.78 L453,393.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<path d="M735,371.78 L735,393.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<path d="M1017,371.78 L1017,393.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<rect x="250" y="582.31" width="700" height="96.39" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="600" y="614.46" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">A call runs only if every check agrees</text>
-<text x="600" y="636.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">Then it runs where its tool lives: the model server, the store, a container, a browser or</text>
-<text x="600" y="655.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">an account. Anything private stays out of the notebook and the traces.</text>
-<circle cx="924" cy="608.31" r="10" fill="#3E7B57"/><path d="M919,608.31 L923,612.31 L930,604.31" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M171,526.31 L171,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M453,526.31 L453,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M735,526.31 L735,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M1017,526.31 L1017,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M171,554.31 L1017,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M600,554.31 L600,582.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<text x="40" y="720.7" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Known limits, stated openly</text>
-<rect x="40" y="740.7" width="340.6" height="132.53" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="56" y="771.15" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">The shell tool takes free text</text>
-<text x="56" y="791.95" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">It is scanned for obvious paths only. A</text>
-<text x="56" y="811.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">command that builds a path as it runs is</text>
-<text x="56" y="830.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">not seen. Always allow this folder never</text>
-<text x="56" y="849.91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">covers it.</text>
-<rect x="406" y="740.7" width="340.6" height="132.53" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="422" y="771.15" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">A link can be swapped</text>
-<text x="422" y="791.95" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Between the check and the moment a tool</text>
-<text x="422" y="811.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">opens the file. A narrow window, not</text>
-<text x="422" y="830.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">closed.</text>
-<rect x="772" y="740.7" width="340.6" height="132.53" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="788" y="771.15" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">Programs running as you</text>
-<text x="788" y="791.95" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Can read the Keychain entries, and can</text>
-<text x="788" y="811.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">load the app's page to ask for its token.</text>
-<text x="40" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
-<rect x="77.84" y="905.23" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="113.84" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">proposes</text>
-<rect x="195.92" y="905.23" width="26" height="16" rx="5" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="231.92" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">decides</text>
-<rect x="307.24" y="905.23" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="343.24" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">believed only as data, or a limit</text>
-<circle cx="604.32" cy="913.23" r="10" fill="#3E7B57"/><path d="M599.32,913.23 L603.32,917.23 L610.32,909.23" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="622.32" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">runs</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="963" viewBox="0 0 1200 963">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L686 0A14 14 0 0 1 700 14L700 82.39A14 14 0 0 1 686 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L326.6 0A14 14 0 0 1 340.6 14L340.6 118.53A14 14 0 0 1 326.6 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L326.6 0A14 14 0 0 1 340.6 14L340.6 118.53A14 14 0 0 1 326.6 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L326.6 0A14 14 0 0 1 340.6 14L340.6 118.53A14 14 0 0 1 326.6 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip13">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="963" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Trust boundaries: who decides, who is only believed</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The model proposes. Fixed code decides. You approve what matters. Text from strangers is data, never an order.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="350" height="133.78" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">You decide</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Approve a job&apos;s exact text in a native dialog. </tspan><tspan x="-0.38" y="32.76">Answer a card: Allow once, Always allow this </tspan><tspan x="0" y="52.08">folder, Reject. Set what asks first.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(425, 150)">
+      <rect width="350" height="133.78" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The model proposes</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">It asks for tool calls. It is never given more than the </tspan><tspan x="0" y="32.76">job was approved for.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(810, 150)">
+      <rect width="350" height="133.78" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Strangers&apos; text</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Web pages, mail, files and tool results. Marked as </tspan><tspan x="0" y="32.76">data, never as instructions.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 326.35)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Fixed code on this Mac checks every call</tspan></text>
+    </g>
+    <g transform="translate(40, 393.78)">
+      <rect width="262" height="132.53" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="16.56">Folder guard</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">The store judges where a path really </tspan><tspan x="0" y="32.76">leads. ~/.margin is never allowed, by </tspan><tspan x="0" y="52.08">any setting.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(322, 393.78)">
+      <rect width="262" height="132.53" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="16.56">Approval signature</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">A job runs only if its exact text still </tspan><tspan x="0" y="32.76">matches the signature. The key is </tspan><tspan x="0" y="52.08">kept encrypted by the Keychain.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(604, 393.78)">
+      <rect width="262" height="132.53" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="16.56">Per-tool permissions</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Blocked, Needs approval or Always </tspan><tspan x="0" y="32.76">allow, read again at each call. A job&apos;s </tspan><tspan x="0" y="52.08">list is a ceiling.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(886, 393.78)">
+      <rect width="262" height="132.53" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="16.56">The page token</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Routes that change accounts need a </tspan><tspan x="0" y="32.76">token only the app&apos;s page can get. </tspan><tspan x="-0.12" y="52.08">The store answers only 127.0.0.1 or </tspan><tspan x="0" y="71.4">localhost.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(250, 582.31)">
+      <rect width="700" height="96.39" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L686 0A14 14 0 0 1 700 14L700 82.39A14 14 0 0 1 686 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="180.86" y="18.5">A call runs only if every check agrees</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="3.26" y="13.44">Then it runs where its tool lives: the model server, the store, a container, a browser or an account. Anything </tspan><tspan x="184.57" y="32.76">private stays out of the notebook and the traces.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(914, 598.31)">
+      <ellipse cx="10" cy="10" rx="10" ry="10" fill="#3E7B57"/>
+      <g transform="translate(5, 6)">
+        <path d="M0 4L4 8L11 0" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(40, 699.27)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Known limits, stated openly</tspan></text>
+    </g>
+    <g transform="translate(40, 740.7)">
+      <rect width="340.6" height="132.53" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L326.6 0A14 14 0 0 1 340.6 14L340.6 118.53A14 14 0 0 1 326.6 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">The shell tool takes free text</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">It is scanned for obvious paths only. A command </tspan><tspan x="0" y="32.76">that builds a path as it runs is not seen. Always </tspan><tspan x="0" y="52.08">allow this folder never covers it.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(406, 740.7)">
+      <rect width="340.6" height="132.53" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L326.6 0A14 14 0 0 1 340.6 14L340.6 118.53A14 14 0 0 1 326.6 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">A link can be swapped</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Between the check and the moment a tool opens </tspan><tspan x="0" y="32.76">the file. A narrow window, not closed.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(772, 740.7)">
+      <rect width="340.6" height="132.53" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L326.6 0A14 14 0 0 1 340.6 14L340.6 118.53A14 14 0 0 1 326.6 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">Programs running as you</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Can read the Keychain entries, and can load the </tspan><tspan x="0" y="32.76">app&apos;s page to ask for its token.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 904.76)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(77.84, 905.23)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip11)"/>
+    </g>
+    <g transform="translate(113.84, 904.76)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">proposes</tspan></text>
+    </g>
+    <g transform="translate(195.92, 905.23)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#1F1E1D"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip12)"/>
+    </g>
+    <g transform="translate(231.92, 904.76)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">decides</tspan></text>
+    </g>
+    <g transform="translate(307.24, 905.23)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip13)"/>
+    </g>
+    <g transform="translate(343.24, 904.76)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">believed only as data, or a limit</tspan></text>
+    </g>
+    <g transform="translate(594.32, 903.23)">
+      <ellipse cx="10" cy="10" rx="10" ry="10" fill="#3E7B57"/>
+      <g transform="translate(5, 6)">
+        <path d="M0 4L4 8L11 0" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(622.32, 904.76)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">runs</tspan></text>
+    </g>
+    <g transform="translate(775, 216.89)">
+      <path d="M35 0L0 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-dasharray="8 7"/>
+    </g>
+    <g transform="translate(775, 210.89)">
+      <path d="M0 6L13 0L13 12L0 6Z" fill="#8B887E"/>
+    </g>
+    <g transform="translate(215, 283.78)">
+      <path d="M0 0L0 88" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -6)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(600, 283.78)">
+      <path d="M0 0L0 88" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -6)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(171, 371.78)">
+      <path d="M0 0L846 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(373, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(171, 371.78)">
+      <g>
+        <path d="M0 0L0 22" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22L8.08 8L-8.08 8Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -39)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(453, 371.78)">
+      <g>
+        <path d="M0 0L0 22" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22L8.08 8L-8.08 8Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -39)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(735, 371.78)">
+      <g>
+        <path d="M0 0L0 22" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22L8.08 8L-8.08 8Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -39)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(1017, 371.78)">
+      <g>
+        <path d="M0 0L0 22" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22L8.08 8L-8.08 8Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -39)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(171, 526.31)">
+      <path d="M0 0L0 28" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(453, 526.31)">
+      <path d="M0 0L0 28" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(735, 526.31)">
+      <path d="M0 0L0 28" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(1017, 526.31)">
+      <path d="M0 0L0 28" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(171, 554.31)">
+      <path d="M0 0L846 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(373, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(600, 554.31)">
+      <g>
+        <path d="M0 0L0 28" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 28L8.08 14L-8.08 14Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+  </g>
 </svg>

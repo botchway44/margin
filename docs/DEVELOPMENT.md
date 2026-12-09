@@ -24,11 +24,9 @@ Your chats are saved in `~/.margin/chats.db`. They survive browser changes and r
 
 ## Architecture diagrams
 
-The pictures in [Architecture](ARCHITECTURE.md) are drawn by one script, `docs/images/src/diagrams.py` (shared look in `docs/images/src/style.py`). Edit a picture there, then:
+The pictures in [Architecture](ARCHITECTURE.md) and the other docs are made in OpenPencil. The editable source is the `.fig` files in `docs/diagrams/`; the PNG and SVG in `docs/images/` are exports of them. To change a picture: open its `.fig`, edit the box, text, colour or arrow, then export the page's top frame as PNG (about 2400 px wide) and SVG with the same name into `docs/images/`. Commit the `.fig` and both exports. Open the PNG at full size and read it before you commit: look for clipped text and arrows that miss a box. Never edit an SVG by hand. How to script the app, and which file holds which picture, is in [docs/diagrams/README.md](diagrams/README.md).
 
-    python3 docs/images/src/diagrams.py --png       # rewrites the SVGs and the PNGs (needs rsvg-convert: brew install librsvg)
-
-Commit both. `store/tests/test_diagrams.py` fails when a committed SVG differs from what the script draws. Open the PNG at full size and read it before you commit: look for clipped text and arrows that miss a box. A box that does not fit its text raises an error while drawing.
+`store/tests/test_diagrams.py` checks that every image a doc links exists and is not empty, and that every `.fig` is listed in that README.
 
 ## Import chats exported from the UI
 

@@ -1,66 +1,268 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1164" viewBox="0 0 1200 1164">
-<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
-<rect width="1200" height="1164" fill="#F0EEE6"/>
-<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Memory and compaction, the short version</text>
-<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">A long chat is shrunk before it fills the model's window. Nothing is thrown away: the words are kept in files the model can search</text>
-<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">later. The full map, with code lines, is in ARCHITECTURE-MEMORY.md.</text>
-<rect x="40" y="150" width="520" height="77.07" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="56" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Before each send</text>
-<text x="56" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The page estimates the chat's size.</text>
-<rect x="40" y="273.07" width="520" height="50.5" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="304.37" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Over 70% of the window?</text>
-<rect x="640" y="267.07" width="520" height="77.07" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="656" y="299.22" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Send as it is</text>
-<text x="656" y="320.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The notebook still records the chat after each answer.</text>
-<rect x="40" y="379.57" width="520" height="96.39" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="56" y="411.72" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">1 Cut</text>
-<text x="56" y="433.32" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Keep the last 5 steps, up to 3000 tokens, exactly as written.</text>
-<text x="56" y="452.64" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Everything older is folded.</text>
-<rect x="40" y="521.96" width="520" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="56" y="554.11" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">2 Summary writer</text>
-<text x="56" y="575.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">By default a small model on this Mac. It sees only what was said,</text>
-<text x="56" y="595.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">never tool results. Claude or Codex can be chosen, and then the</text>
-<text x="56" y="614.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">text leaves this Mac.</text>
-<path d="M300,227.07 L300,273.07" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M560,298.32 L640,298.32" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<rect x="583.72" y="266.82" width="32.56" height="23" rx="11.5" fill="#1F1E1D"/>
-<text x="600" y="283" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">No</text>
-<path d="M300,323.57 L300,379.57" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="280.08" y="340.07" width="39.84" height="23" rx="11.5" fill="#1F1E1D"/>
-<text x="300" y="356.25" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Yes</text>
-<path d="M300,475.96 L300,521.96" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="40" y="707.67" width="360" height="96.39" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="56" y="739.82" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Summary notes</text>
-<text x="56" y="761.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Stored on the compaction node in the chat</text>
-<text x="56" y="780.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">(chats.db).</text>
-<rect x="420" y="707.67" width="360" height="96.39" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="436" y="739.82" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Episode files</text>
-<text x="436" y="761.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The folded words, word for word, plus the</text>
-<text x="436" y="780.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">summary, in the chat's episodes folder.</text>
-<rect x="800" y="707.67" width="360" height="96.39" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="816" y="739.82" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Actions ledger</text>
-<text x="816" y="761.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">One line per tool call, built by code with no</text>
-<text x="816" y="780.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">model, so nothing is embellished.</text>
-<path d="M300,637.67 L300,679.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M220,679.67 L980,679.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M220,679.67 L220,707.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M600,679.67 L600,707.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M980,679.67 L980,707.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="40" y="860.06" width="1120" height="96.39" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="892.21" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">The next request</text>
-<text x="56" y="913.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">System message and tool list stay the same, so the model server's cache is kept. Then: the summary, the newest ledger lines, a hint saying where the</text>
-<text x="56" y="933.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">originals are, the kept steps and your new message.</text>
-<path d="M220,804.06 L220,860.06" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<path d="M600,804.06 L600,860.06" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<path d="M980,804.06 L980,860.06" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<rect x="40" y="1012.45" width="540" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="56" y="1044.6" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Looking back later</text>
-<text x="56" y="1066.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The model can search: notebook_search (it also finds this chat's</text>
-<text x="56" y="1085.52" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">episodes) and notebook_read, search_chats (other chats), read_file on</text>
-<text x="56" y="1104.84" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">the episodes folder, and output_read for long tool results.</text>
-<rect x="620" y="1012.45" width="540" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="636" y="1044.6" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Where the pieces live</text>
-<text x="636" y="1066.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">~/.margin/chats/&lt;chat&gt;/ holds notebook/, episodes/ and notes.</text>
-<text x="636" y="1085.52" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">~/.margin/me/ holds what the model knows about you. See also the</text>
-<text x="636" y="1104.84" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">memory-v2 picture (target design).</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1164" viewBox="0 0 1200 1164">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 63.07A14 14 0 0 1 506 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 36.5A14 14 0 0 1 506 50.5L14 50.5A14 14 0 0 1 0 36.5L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 63.07A14 14 0 0 1 506 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 101.71A14 14 0 0 1 506 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 82.39A14 14 0 0 1 346 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 82.39A14 14 0 0 1 346 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 82.39A14 14 0 0 1 346 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 82.39A14 14 0 0 1 1106 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 101.71A14 14 0 0 1 526 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 101.71A14 14 0 0 1 526 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1164" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Memory and compaction, the short version</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">A long chat is shrunk before it fills the model&apos;s window. Nothing is thrown away: the words are kept in files the model can search</tspan><tspan x="0" y="37.44">later. The full map, with code lines, is in ARCHITECTURE-MEMORY.md.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="520" height="77.07" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 63.07A14 14 0 0 1 506 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">Before each send</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The page estimates the chat&apos;s size.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 273.07)">
+      <rect width="520" height="50.5" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 36.5A14 14 0 0 1 506 50.5L14 50.5A14 14 0 0 1 0 36.5L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Over 70% of the window?</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 267.07)">
+      <rect width="520" height="77.07" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 63.07A14 14 0 0 1 506 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Send as it is</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">The notebook still records the chat after each answer.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 379.57)">
+      <rect width="520" height="96.39" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">1  Cut</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Keep the last 5 steps, up to 3000 tokens, exactly as written. Everything older is </tspan><tspan x="0" y="32.76">folded.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 521.96)">
+      <rect width="520" height="115.71" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 101.71A14 14 0 0 1 506 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">2  Summary writer</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">By default a small model on this Mac. It sees only what was said, never tool </tspan><tspan x="0" y="32.76">results. Claude or Codex can be chosen, and then the text leaves this Mac.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 707.67)">
+      <rect width="360" height="96.39" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 82.39A14 14 0 0 1 346 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Summary notes</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Stored on the compaction node in the chat </tspan><tspan x="0" y="32.76">(chats.db).</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(420, 707.67)">
+      <rect width="360" height="96.39" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 82.39A14 14 0 0 1 346 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Episode files</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The folded words, word for word, plus the summary, </tspan><tspan x="0" y="32.76">in the chat&apos;s episodes folder.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(800, 707.67)">
+      <rect width="360" height="96.39" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 82.39A14 14 0 0 1 346 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Actions ledger</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">One line per tool call, built by code with no model, so </tspan><tspan x="0" y="32.76">nothing is embellished.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 860.06)">
+      <rect width="1120" height="96.39" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 82.39A14 14 0 0 1 1106 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">The next request</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">System message and tool list stay the same, so the model server&apos;s cache is kept. Then: the summary, the newest ledger lines, a hint saying where the originals are, the kept </tspan><tspan x="0" y="32.76">steps and your new message.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 1012.45)">
+      <rect width="540" height="115.71" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 101.71A14 14 0 0 1 526 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Looking back later</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The model can search: notebook_search (it also finds this chat&apos;s episodes) and </tspan><tspan x="0" y="32.76">notebook_read, search_chats (other chats), read_file on the episodes folder, and </tspan><tspan x="0" y="52.08">output_read for long tool results.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(620, 1012.45)">
+      <rect width="540" height="115.71" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 101.71A14 14 0 0 1 526 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Where the pieces live</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">~/.margin/chats/&lt;chat&gt;/ holds notebook/, episodes/ and notes. ~/.margin/me/ </tspan><tspan x="0" y="32.76">holds what the model knows about you. See also the memory-v2 picture (target </tspan><tspan x="0" y="52.08">design).</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(300, 231.82)">
+      <g>
+        <path d="M0 0L0 38.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 38.11L8.66 23.11L-8.66 23.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -30.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(560, 298.32)">
+      <g>
+        <path d="M0 0L80 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M80 0L66 -8.08L66 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-10, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 328.32)">
+      <g>
+        <path d="M0 0L0 48.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 48.11L8.66 33.11L-8.66 33.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -25.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 480.71)">
+      <g>
+        <path d="M0 0L0 38.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 38.11L8.66 23.11L-8.66 23.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -30.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 637.67)">
+      <path d="M0 0L0 42" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -29)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(220, 679.67)">
+      <path d="M0 0L760 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(330, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(220, 679.67)">
+      <g>
+        <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(600, 679.67)">
+      <g>
+        <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(980, 679.67)">
+      <g>
+        <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(220, 804.06)">
+      <g>
+        <path d="M0 0L0 56" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 56L8.08 42L-8.08 42Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(600, 808.56)">
+      <g>
+        <path d="M0 0L0 48.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 48.4L8.08 34.4L-8.08 34.4Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -25.8)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(980, 804.06)">
+      <g>
+        <path d="M0 0L0 56" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 56L8.08 42L-8.08 42Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(583.72, 266.82)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(280.08, 340.07)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+  </g>
 </svg>

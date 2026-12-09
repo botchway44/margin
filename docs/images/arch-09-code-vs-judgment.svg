@@ -1,65 +1,250 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1041" viewBox="0 0 1200 1041">
-<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
-<rect width="1200" height="1041" fill="#F0EEE6"/>
-<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Fixed code and the model's judgment</text>
-<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">The model proposes. Fixed code decides what is allowed, what is recorded and when things happen. Left: same answer every time. Right:</text>
-<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">the model chooses.</text>
-<defs><linearGradient id="spec" x1="0" x2="1"><stop offset="0" stop-color="#1F1E1D"/><stop offset="1" stop-color="#C6613F"/></linearGradient></defs>
-<rect x="40" y="150" width="1120" height="14" rx="7" fill="url(#spec)"/>
-<text x="40" y="190" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Deterministic</text>
-<text x="1160" y="190" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#A94E2F" text-anchor="end">High judgment</text>
-<rect x="40" y="226" width="530" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="257.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Folder guard</text>
-<text x="56" y="278.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Where a path really leads, and whether it leaves the folder.</text>
-<text x="56" y="297.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">folderguard.py</text>
-<rect x="40" y="333.14" width="530" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="364.44" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Approval signature</text>
-<text x="56" y="385.64" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">A job runs only if its exact text matches the signature. approval.py</text>
-<rect x="40" y="420.96" width="530" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="452.26" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Connector permissions</text>
-<text x="56" y="473.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Blocked, Needs approval, Always allow, read at each call.</text>
-<text x="56" y="492.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">permissions.py</text>
-<rect x="40" y="528.1" width="530" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="559.4" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Actions ledger</text>
-<text x="56" y="580.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">One entry per tool call, built from the messages. ledger.py</text>
-<rect x="40" y="615.92" width="530" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="647.22" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Schedule and limits</text>
-<text x="56" y="668.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Cron times, the 15 second tick, 25 steps, 20 minutes. schedule.py,</text>
-<text x="56" y="687.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">agent_run.py</text>
-<rect x="40" y="723.06" width="530" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="754.36" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">When to compact</text>
-<text x="56" y="775.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">An estimate against 70% of the window. compaction.ts</text>
-<rect x="40" y="810.88" width="530" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="842.18" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Privacy marks</text>
-<text x="56" y="863.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Private tool output never reaches notebooks or episodes. privacy.py</text>
-<rect x="630" y="226" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="646" y="257.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">What to answer</text>
-<text x="646" y="278.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The words of the reply.</text>
-<rect x="630" y="313.82" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="646" y="345.12" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Which tool, with which arguments</text>
-<text x="646" y="366.32" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The model asks. Code checks the call first.</text>
-<rect x="630" y="401.64" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="646" y="432.94" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">What goes in a summary</text>
-<text x="646" y="454.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The summary writer decides what matters.</text>
-<rect x="630" y="489.46" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="646" y="520.76" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">When to tell you</text>
-<text x="646" y="541.96" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">notify_me and hand_over in a scheduled run.</text>
-<rect x="630" y="577.28" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="646" y="608.58" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">What Catch me up adds</text>
-<text x="646" y="629.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Topics and to-dos on Home.</text>
-<rect x="630" y="665.1" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="646" y="696.4" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Learning notes</text>
-<text x="646" y="717.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">What to write down about how you work.</text>
-<rect x="630" y="752.92" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="646" y="784.22" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">How to read a page or a mail</text>
-<text x="646" y="805.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Text from strangers is data. The model decides what it means.</text>
-<rect x="40" y="928.7" width="400" height="77.07" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="240" y="960.85" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">The model proposes</text>
-<text x="240" y="982.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="middle">A tool call, a summary, a notification.</text>
-<rect x="760" y="928.7" width="400" height="77.07" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="960" y="960.85" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">Code decides</text>
-<text x="960" y="982.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">Allowed or not, recorded, on time.</text>
-<path d="M440,967.235 L760,967.235" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<rect x="554.6" y="935.735" width="90.8" height="23" rx="11.5" fill="#F0EEE6"/>
-<text x="600" y="951.915" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="middle">checked by</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1041" viewBox="0 0 1200 1041">
+  <defs>
+    <linearGradient id="grad0" x1="0" y1="0.5" x2="1" y2="0.5" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#1F1E1D"/>
+      <stop offset="100%" stop-color="#C6613F"/>
+    </linearGradient>
+    <clipPath id="clip1">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip13">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip14">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip15">
+      <path d="M14 0L386 0A14 14 0 0 1 400 14L400 63.07A14 14 0 0 1 386 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip16">
+      <path d="M14 0L386 0A14 14 0 0 1 400 14L400 63.07A14 14 0 0 1 386 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1041" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Fixed code and the model&apos;s judgment</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The model proposes. Fixed code decides what is allowed, what is recorded and when things happen. Left: same answer every time. Right:</tspan><tspan x="0" y="37.44">the model chooses.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="1120" height="14" rx="7" ry="7" fill="url(#grad0)"/>
+    </g>
+    <g transform="translate(40, 168.57)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Deterministic</tspan></text>
+    </g>
+    <g transform="translate(951.28, 168.57)">
+      <text font-family="Georgia" font-size="22" fill="#A94E2F" xml:space="preserve"><tspan x="61.51" y="21.43">High judgment</tspan></text>
+    </g>
+    <g transform="translate(40, 226)">
+      <rect width="530" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Folder guard</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Where a path really leads, and whether it leaves the folder. folderguard.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 333.14)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Approval signature</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">A job runs only if its exact text matches the signature. approval.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 420.96)">
+      <rect width="530" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Connector permissions</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Blocked, Needs approval, Always allow, read at each call. permissions.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 528.1)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Actions ledger</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">One entry per tool call, built from the messages. ledger.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 615.92)">
+      <rect width="530" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Schedule and limits</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Cron times, the 15 second tick, 25 steps, 20 minutes. schedule.py, agent_run.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 723.06)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">When to compact</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">An estimate against 70% of the window. compaction.ts</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 810.88)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Privacy marks</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Private tool output never reaches notebooks or episodes. privacy.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 226)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">What to answer</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The words of the reply.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 313.82)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Which tool, with which arguments</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The model asks. Code checks the call first.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 401.64)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">What goes in a summary</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The summary writer decides what matters.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 489.46)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip11)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">When to tell you</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">notify_me and hand_over in a scheduled run.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 577.28)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip12)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">What Catch me up adds</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Topics and to-dos on Home.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 665.1)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip13)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Learning notes</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">What to write down about how you work.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 752.92)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip14)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">How to read a page or a mail</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Text from strangers is data. The model decides what it means.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 928.7)">
+      <rect width="400" height="77.07" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L386 0A14 14 0 0 1 400 14L400 63.07A14 14 0 0 1 386 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip15)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="99.37" y="18.5">The model proposes</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="70.91" y="13.44">A tool call, a summary, a notification.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(760, 928.7)">
+      <rect width="400" height="77.07" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L386 0A14 14 0 0 1 400 14L400 63.07A14 14 0 0 1 386 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip16)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="129.14" y="18.5">Code decides</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="79.33" y="13.44">Allowed or not, recorded, on time.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(444.5, 967.24)">
+      <g>
+        <path d="M0 0L312.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M312.4 0L298.4 -8.08L298.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(106.2, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(554.6, 935.74)">
+      <rect width="90.8" height="23" rx="11.5" ry="11.5" fill="#F0EEE6"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="9.99" y="12.48">checked by</tspan></text>
+      </g>
+    </g>
+  </g>
 </svg>

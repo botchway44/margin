@@ -1,83 +1,303 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1147" viewBox="0 0 1200 1147">
-<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
-<rect width="1200" height="1147" fill="#F0EEE6"/>
-<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Building a release</text>
-<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">One command runs nine steps and stops at the first failure. It never tags, uploads or publishes. Only the owner publishes, by hand.</text>
-<text x="40" y="170" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">Prove and build</text>
-<text x="40" y="192" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">Steps 1 to 4</text>
-<text x="425" y="170" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">Check what was built</text>
-<text x="425" y="192" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">Steps 5 to 7</text>
-<text x="810" y="170" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">Write the results</text>
-<text x="810" y="192" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">Steps 8 and 9</text>
-<rect x="40" y="216" width="350" height="115.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="246.45" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">1 The scanner finds a planted</text>
-<text x="56" y="267.7" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">problem</text>
-<text x="56" y="288.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">A positive control first, so a clean result</text>
-<text x="56" y="307.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">can be trusted.</text>
-<rect x="40" y="361.14" width="350" height="113.21" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="56" y="391.59" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">2 Build the chat UI</text>
-<text x="56" y="412.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">From a clean environment. Only</text>
-<text x="56" y="431.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">127.0.0.1:8124 may be baked in, and no</text>
-<text x="56" y="451.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Llama mark or name.</text>
-<rect x="40" y="504.35" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="56" y="534.8" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">3 Run the tests</text>
-<text x="56" y="555.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The brand guard, the desktop tests and the</text>
-<text x="56" y="574.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">store tests.</text>
-<rect x="40" y="628.24" width="350" height="132.53" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="56" y="658.69" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">4 Package</text>
-<text x="56" y="679.49" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Stage run.sh, store, browser, scripts, the</text>
-<text x="56" y="698.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">UI, docs and licenses. electron-builder</text>
-<text x="56" y="718.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">makes an unsigned dmg and zip for Apple</text>
-<text x="56" y="737.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Silicon.</text>
-<path d="M215,331.14 L215,361.14" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M215,474.35 L215,504.35" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M215,598.24 L215,628.24" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="425" y="216" width="350" height="113.21" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="441" y="246.45" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">5 Scan the packaged app</text>
-<text x="441" y="267.25" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">No personal files, no secrets, no Llama</text>
-<text x="441" y="286.57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">mark. The notices are inside. Ad-hoc</text>
-<text x="441" y="305.89" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">signed, no Developer ID.</text>
-<rect x="425" y="359.21" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="441" y="389.66" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">6 Open the dmg and the zip</text>
-<text x="441" y="410.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The dmg mounts and holds Margin.app, and is</text>
-<text x="441" y="429.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">scanned again. The zip holds the notices.</text>
-<rect x="425" y="483.1" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="441" y="513.55" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">7 Start the packaged app</text>
-<text x="441" y="534.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">On a throwaway HOME and spare ports (18123,</text>
-<text x="441" y="553.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">18124). It must open on the setup screen.</text>
-<path d="M600,329.21 L600,359.21" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M600,453.1 L600,483.1" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M390,694.505 L398.75,694.505 Q407.5,694.505 407.5,685.755 L407.5,281.355 Q407.5,272.605 416.25,272.605 L425,272.605" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="810" y="216" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="826" y="246.45" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">8 SHA256SUMS</text>
-<text x="826" y="267.25" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">A checksum for each file, written and then</text>
-<text x="826" y="286.57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">checked.</text>
-<rect x="810" y="339.89" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="826" y="370.34" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">9 Release notes draft</text>
-<text x="826" y="391.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">RELEASE-NOTES-DRAFT.md, from</text>
-<text x="826" y="410.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">RELEASE_NOTES.md plus the checksums.</text>
-<path d="M985,309.89 L985,339.89" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M775,530.045 L783.75,530.045 Q792.5,530.045 792.5,521.295 L792.5,271.695 Q792.5,262.945 801.25,262.945 L810,262.945" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="40" y="810.77" width="1120" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="56" y="842.07" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">What comes out</text>
-<text x="56" y="863.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Margin-&lt;version&gt;-mac-arm64.dmg and .zip, SHA256SUMS, RELEASE-NOTES-DRAFT.md and mac-arm64/Margin.app.</text>
-<rect x="40" y="942.59" width="550" height="114.46" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="56" y="973.89" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">On GitHub</text>
-<text x="56" y="995.09" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The release workflow runs the same script on a macOS runner, started by</text>
-<text x="56" y="1014.41" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">hand. It uploads the files as workflow artifacts. If you type a tag, it</text>
-<text x="56" y="1033.73" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">makes a draft release. It never publishes and never tags.</text>
-<rect x="610" y="942.59" width="550" height="114.46" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="626" y="973.89" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">By hand, only the owner</text>
-<text x="626" y="995.09" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Set the version in desktop/package.json. Tag it. Create a GitHub</text>
-<text x="626" y="1014.41" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">release. Upload the zip and dmg. Use the draft notes. Review, then</text>
-<text x="626" y="1033.73" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">publish.</text>
-<text x="40" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
-<rect x="77.84" y="1089.05" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="113.84" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">main path</text>
-<rect x="202.68" y="1089.05" width="26" height="16" rx="5" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="238.68" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a check that can stop it</text>
-<rect x="428.92" y="1089.05" width="26" height="16" rx="5" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="464.92" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a step</text>
-<rect x="533.48" y="1089.05" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="569.48" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">optional</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1147" viewBox="0 0 1200 1147">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.14A14 14 0 0 1 336 115.14L14 115.14A14 14 0 0 1 0 101.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 99.21A14 14 0 0 1 336 113.21L14 113.21A14 14 0 0 1 0 99.21L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 118.53A14 14 0 0 1 336 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 99.21A14 14 0 0 1 336 113.21L14 113.21A14 14 0 0 1 0 99.21L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 61.82A14 14 0 0 1 1106 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 100.46A14 14 0 0 1 536 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 100.46A14 14 0 0 1 536 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip13">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip14">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip15">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1147" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Building a release</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">One command runs nine steps and stops at the first failure. It never tags, uploads or publishes. Only the owner publishes, by hand.</tspan></text>
+    </g>
+    <g transform="translate(40, 147.6)">
+      <text font-family="Georgia" font-size="23" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="22.4">Prove and build</tspan></text>
+    </g>
+    <g transform="translate(40, 178.53)">
+      <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">Steps 1 to 4</tspan></text>
+    </g>
+    <g transform="translate(425, 147.6)">
+      <text font-family="Georgia" font-size="23" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="22.4">Check what was built</tspan></text>
+    </g>
+    <g transform="translate(425, 178.53)">
+      <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">Steps 5 to 7</tspan></text>
+    </g>
+    <g transform="translate(810, 147.6)">
+      <text font-family="Georgia" font-size="23" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="22.4">Write the results</tspan></text>
+    </g>
+    <g transform="translate(810, 178.53)">
+      <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">Steps 8 and 9</tspan></text>
+    </g>
+    <g transform="translate(40, 216)">
+      <rect width="350" height="115.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.14A14 14 0 0 1 336 115.14L14 115.14A14 14 0 0 1 0 101.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="16.56">1  The scanner finds a planted problem</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">A positive control first, so a clean result can be </tspan><tspan x="0" y="32.76">trusted.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 361.14)">
+      <rect width="350" height="113.21" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 99.21A14 14 0 0 1 336 113.21L14 113.21A14 14 0 0 1 0 99.21L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">2  Build the chat UI</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">From a clean environment. Only 127.0.0.1:8124 </tspan><tspan x="0" y="32.76">may be baked in, and no Llama mark or name.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 504.35)">
+      <rect width="350" height="93.89" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">3  Run the tests</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The brand guard, the desktop tests and the store </tspan><tspan x="0" y="32.76">tests.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 628.24)">
+      <rect width="350" height="132.53" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 118.53A14 14 0 0 1 336 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="16.56">4  Package</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Stage run.sh, store, browser, scripts, the UI, docs </tspan><tspan x="0" y="32.76">and licenses. electron-builder makes an unsigned </tspan><tspan x="0" y="52.08">dmg and zip for Apple Silicon.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(425, 216)">
+      <rect width="350" height="113.21" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 99.21A14 14 0 0 1 336 113.21L14 113.21A14 14 0 0 1 0 99.21L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="16.56">5  Scan the packaged app</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">No personal files, no secrets, no Llama mark. The </tspan><tspan x="0" y="32.76">notices are inside. Ad-hoc signed, no Developer </tspan><tspan x="0" y="52.08">ID.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(425, 359.21)">
+      <rect width="350" height="93.89" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">6  Open the dmg and the zip</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The dmg mounts and holds Margin.app, and is </tspan><tspan x="0" y="32.76">scanned again. The zip holds the notices.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(425, 483.1)">
+      <rect width="350" height="93.89" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">7  Start the packaged app</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">On a throwaway HOME and spare ports (18123, </tspan><tspan x="0" y="32.76">18124). It must open on the setup screen.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(810, 216)">
+      <rect width="350" height="93.89" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">8  SHA256SUMS</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">A checksum for each file, written and then </tspan><tspan x="0" y="32.76">checked.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(810, 339.89)">
+      <rect width="350" height="93.89" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">9  Release notes draft</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">RELEASE-NOTES-DRAFT.md, from </tspan><tspan x="0" y="32.76">RELEASE_NOTES.md plus the checksums.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 810.77)">
+      <rect width="1120" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 61.82A14 14 0 0 1 1106 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">What comes out</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Margin-&lt;version&gt;-mac-arm64.dmg and .zip, SHA256SUMS, RELEASE-NOTES-DRAFT.md and mac-arm64/Margin.app.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 942.59)">
+      <rect width="550" height="114.46" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 100.46A14 14 0 0 1 536 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">On GitHub</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">The release workflow runs the same script on a macOS runner, started by hand. It </tspan><tspan x="0" y="32.76">uploads the files as workflow artifacts. If you type a tag, it makes a draft release. It </tspan><tspan x="0" y="52.08">never publishes and never tags.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(610, 942.59)">
+      <rect width="550" height="114.46" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 100.46A14 14 0 0 1 536 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip11)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">By hand, only the owner</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Set the version in desktop/package.json. Tag it. Create a GitHub release. Upload </tspan><tspan x="0" y="32.76">the zip and dmg. Use the draft notes. Review, then publish.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 1088.58)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(77.84, 1089.05)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip12)"/>
+    </g>
+    <g transform="translate(113.84, 1088.58)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">main path</tspan></text>
+    </g>
+    <g transform="translate(202.68, 1089.05)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#1F1E1D"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip13)"/>
+    </g>
+    <g transform="translate(238.68, 1088.58)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">a check that can stop it</tspan></text>
+    </g>
+    <g transform="translate(428.92, 1089.05)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#FFFFFF"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip14)"/>
+    </g>
+    <g transform="translate(464.92, 1088.58)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">a step</tspan></text>
+    </g>
+    <g transform="translate(533.48, 1089.05)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip15)"/>
+    </g>
+    <g transform="translate(569.48, 1088.58)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">optional</tspan></text>
+    </g>
+    <g transform="translate(215, 335.89)">
+      <g>
+        <path d="M0 0L0 22.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22.11L8.66 7.11L-8.66 7.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -38.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(215, 479.1)">
+      <g>
+        <path d="M0 0L0 22.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22.11L8.66 7.11L-8.66 7.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -38.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(215, 602.99)">
+      <g>
+        <path d="M0 0L0 22.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22.11L8.66 7.11L-8.66 7.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -38.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(600, 333.96)">
+      <g>
+        <path d="M0 0L0 22.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22.11L8.66 7.11L-8.66 7.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -38.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(600, 457.85)">
+      <g>
+        <path d="M0 0L0 22.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22.11L8.66 7.11L-8.66 7.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -38.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(394.75, 272.61)">
+      <g>
+        <path d="M0 421.9L6.38 421.9C9.9 421.9 12.75 419.05 12.75 415.53L12.75 7.18C12.75 3.21 15.96 0 19.93 0L27.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M27.11 0L12.11 -8.66L12.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-37.25, 160.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(985, 314.64)">
+      <g>
+        <path d="M0 0L0 22.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22.11L8.66 7.11L-8.66 7.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -38.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(779.75, 262.95)">
+      <g>
+        <path d="M0 267.1L6.38 267.1C9.9 267.1 12.75 264.25 12.75 260.73L12.75 7.18C12.75 3.21 15.96 0 19.93 0L27.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M27.11 0L12.11 -8.66L12.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-37.25, 83.55)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+  </g>
 </svg>
