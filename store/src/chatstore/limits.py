@@ -49,4 +49,5 @@ MEMORY_PAGE_SIZE = 50  # rows in one page of a list (the chats); more come with 
 ME_NOTE_MAX_CHARS = 20_000  # the editor refuses a longer me/rules.md or me/progress.md (a prompt reads only its share, NOTES_SHARE)
 ME_HISTORY_KEEP = 20  # copies of a replaced note kept in me/history/ per note
 NOTE_READ_MAX_BYTES = 200_000  # a note file shown on the page; a longer one is cut and says so
-WORDS_PAGE_CHARS = 20_000  # one page of the exact words of a stored part
+WORDS_PAGE_BYTES = 20_000  # one page of the exact words of a stored part (bytes of the file; a page never ends inside a character)
+TRANSCRIPT_SERVE_BYTES = EPISODE_MAX_BYTES * 2  # the page serves at most this much of a transcript and says so when it is longer (a store-written file is never near it)

@@ -34,7 +34,7 @@
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
-    GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base}   the Memory page (memory_page.py)
+    GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -1140,6 +1140,8 @@ def make_server(
 
         def _memory_me_note(self) -> None:
             """POST {key, text, base}: the Memory page's one editor (me/rules.md, me/progress.md; memory_page.py)."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             try:

@@ -33,9 +33,13 @@
 	let messageIsError = $state(false);
 	let stale = $state(false);
 	let leaving = $state<string | null>(null);
+	/** the person's own words, kept beside the new text after the note changed under them (never thrown away) */
+	let mine = $state<string | null>(null);
 	let allowLeave = false;
 
-	const dirty = $derived(note.data !== null && note.data.editable && draft !== note.data.text);
+	const changed = $derived(note.data !== null && note.data.editable && draft !== note.data.text);
+	/** words that would be lost by leaving: the box, or the person's own words kept beside a newer text */
+	const dirty = $derived(changed || (mine !== null && mine !== ''));
 	const limit = $derived(note.data?.limit ?? 0);
 	const tooLong = $derived(limit > 0 && draft.length > limit);
 
@@ -53,7 +57,7 @@
 	async function save(): Promise<void> {
 		if (
 			!note.data ||
-			!dirty ||
+			!changed ||
 			tooLong ||
 			saving ||
 			(keyName !== 'rules' && keyName !== 'progress')
@@ -80,12 +84,19 @@
 		}
 	}
 
-	/** the note changed under the editor: take the new text (the person's own words are in the box until they choose) */
+	/** the note changed under the editor: show the new text, and keep the person's own words beside it until they choose what to do with them */
 	async function reload(): Promise<void> {
-		draft = '';
+		mine = draft;
 		message = '';
 		stale = false;
 		await open();
+	}
+
+	/** put the person's own words back in the box; the next Save then replaces the new text on purpose */
+	function useMine(): void {
+		if (mine !== null) draft = mine;
+
+		mine = null;
 	}
 
 	beforeNavigate((navigation) => {
@@ -120,7 +131,7 @@
 		? 'Your own words. Changes are kept only when you press Save.'
 		: scope === 'chat'
 			? 'Read only.'
-			: 'Read only. This file is written by Margin.'}
+			: (note.data?.reason ?? 'Read only.')}
 	testid="memory-text"
 	title={note.data?.title ?? 'Note'}
 >
@@ -150,7 +161,7 @@
 					busy={saving}
 					busyLabel="Saving..."
 					data-testid="memory-save"
-					disabled={!dirty || tooLong || saving}
+					disabled={!changed || tooLong || saving}
 					onclick={save}
 					verb="Save"
 				/>
@@ -158,9 +169,9 @@
 				<span
 					class="text-caption {tooLong ? 'text-destructive' : 'text-muted-foreground'}"
 					data-testid="memory-count"
-					>{draft.length.toLocaleString()} of {limit.toLocaleString()} characters{dirty
-						? ' · not saved yet'
-						: ''}</span
+					>{draft.length.toLocaleString()} of {limit.toLocaleString()} characters{tooLong
+						? ' · too long'
+						: ''}{dirty ? ' · not saved yet' : ''}</span
 				>
 			</div>
 
@@ -180,6 +191,35 @@
 						size="sm"
 						variant="outline">Open the new text</Button
 					>{/if}
+			{/if}
+
+			{#if mine !== null}
+				<div
+					class="flex flex-col gap-2 rounded-lg bg-muted p-3 text-body-sm"
+					data-testid="memory-mine"
+				>
+					<p class="font-medium">Your words, not saved</p>
+
+					<div class="break-words whitespace-pre-wrap" data-testid="memory-mine-text">{mine}</div>
+
+					<div class="flex flex-wrap gap-2">
+						<Button
+							class="max-md:min-h-11"
+							data-testid="memory-use-mine"
+							onclick={useMine}
+							size="sm"
+							variant="outline">Use my words instead</Button
+						>
+
+						<Button
+							class="max-md:min-h-11"
+							data-testid="memory-discard-mine"
+							onclick={() => (mine = null)}
+							size="sm"
+							variant="ghost">Discard my words</Button
+						>
+					</div>
+				</div>
 			{/if}
 
 			{#if leaving}

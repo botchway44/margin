@@ -101,6 +101,11 @@ def _store(folder: Path, node: dict) -> None:
     _put(folder / ChatDirs.node_name(index, "md"), render_node(node, entries_of(folder, index), node["transcript"], f"ledger-{index:02d}.md"))
 
 
+def item_of(node: dict) -> dict:
+    """The tree.json entry of one usable node (the Memory page shows a part without rebuilding the tree)."""
+    return _item(node)
+
+
 def _group_item(number: int, children: list[dict]) -> dict:
     first, last = children[0], children[-1]
     title = first["title"] if first["title"] == last["title"] else f"{first['title']} ... {last['title']}"

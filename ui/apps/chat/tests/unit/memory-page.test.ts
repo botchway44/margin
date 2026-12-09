@@ -142,10 +142,35 @@ describe('the screens keep the design rules', () => {
 		expect(all).not.toMatch(/chats\/|episodes\/|me\/rules|node-\d|\.margin/);
 	});
 
+	it('keeps the person own words when the note changed under them: they go beside the new text, never away', () => {
+		const text = source('MemoryText.svelte');
+
+		expect(text).not.toMatch(/draft = ''/);
+		expect(text).toMatch(/mine = draft/);
+		expect(text).toMatch(/data-testid="memory-use-mine"/);
+		expect(text).toMatch(/data-testid="memory-discard-mine"/);
+		// the words they have not saved also stop a Back that would lose them
+		expect(text).toMatch(/mine !== ''/);
+	});
+
+	it('says too long in words, not only in colour, and shows the store reason for a note it cannot edit', () => {
+		const text = source('MemoryText.svelte');
+
+		expect(text).toMatch(/' · too long'/);
+		expect(text).toMatch(/note\.data\?\.reason/);
+		expect(text).not.toMatch(/written by Margin/);
+	});
+
+	it('sends the page token with a save, like every other write', () => {
+		const service = readFileSync(join(ROOT, 'src/lib/services/memory-page.service.ts'), 'utf8');
+
+		expect(service).toMatch(/UI_TOKEN_HEADER\]: await uiToken\.get\(\)/);
+	});
+
 	it('shows no button that does nothing: the only writes are the editor Save, and it needs a changed note', () => {
 		const text = source('MemoryText.svelte');
 
-		expect(text).toMatch(/disabled=\{!dirty/);
+		expect(text).toMatch(/disabled=\{!changed/);
 		expect(files.map(source).join('\n')).not.toMatch(/Keep for all chats|>Delete<|>Edit</);
 	});
 });

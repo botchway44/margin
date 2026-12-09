@@ -184,6 +184,9 @@ try {
 		check(`10${at}: a note the model changed meanwhile is refused, says so, and the file is untouched`, (await page.getByTestId('memory-message').innerText()).includes('changed') && read('me/rules.md') === next + 'The model added this line.\n');
 		await page.getByTestId('memory-reload').click();
 		check(`10b${at}: "Open the new text" shows the model's line`, Boolean(await wait(async () => (await page.getByTestId('memory-editor').inputValue()).includes('The model added this line.'))));
+		check(`10c${at}: the person's own late line is kept beside the new text, not thrown away, and can be put back`, (await page.getByTestId('memory-mine-text').innerText()).includes('My own late line.') && (await page.getByTestId('memory-editor').inputValue()).includes('The model added this line.'));
+		await page.getByTestId('memory-use-mine').click();
+		check(`10d${at}: "Use my words instead" puts them back in the box and the block goes`, (await page.getByTestId('memory-editor').inputValue()).includes('My own late line.') && (await page.getByTestId('memory-mine').count()) === 0);
 		fs.writeFileSync(path.join(tmp, 'me/rules.md'), before);
 
 		// leaving with unsaved words asks once

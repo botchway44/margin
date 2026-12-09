@@ -164,6 +164,38 @@ class ChatDirs:
         old = self.legacy_notebooks / check_id(conv) if self.legacy_notebooks else None
         return old if old is not None and old.is_dir() and not old.is_symlink() else self.chat(conv) / "notebook"
 
+    def notebook_index(self, conv: object) -> Path:
+        return self.notebook_where_it_is(conv) / "index.md"
+
+    def notebook_pages(self, conv: object) -> Path:
+        return self.notebook_where_it_is(conv) / "pages"
+
+    def chat_file(self, conv: object, name: str) -> Path:
+        """A note file of one chat (`rules.md`, `progress.md`, `notes.md`); never moves anything."""
+        return self.chat(conv) / name
+
+    def me_jobs(self) -> Path:
+        """Where the jobs that belong to no chat keep their folders."""
+        return self.me / "jobs"
+
+    @staticmethod
+    def transcript_name(index: int) -> str:
+        """`episode-03.transcript.md`: the exact words of compaction 3."""
+        return f"episode-{index:02d}.transcript.md"
+
+    def node_path_at(self, conv: object, index: int, ext: str = "md") -> Path:
+        """A node's file wherever the chat's episodes are NOW, without moving anything (a page that only looks must not migrate a chat)."""
+        return self.episodes_where_it_is(conv) / self.node_name(index, ext)
+
+    def group_path_at(self, conv: object, number: int, ext: str = "md") -> Path:
+        return self.episodes_where_it_is(conv) / self.group_name(number, ext)
+
+    def tree_path_at(self, conv: object) -> Path:
+        return self.episodes_where_it_is(conv) / "tree.json"
+
+    def transcript_path_at(self, conv: object, index: int) -> Path:
+        return self.episodes_where_it_is(conv) / self.transcript_name(index)
+
     def me_file(self, name: str) -> Path:
         """One of the person's own notes (`rules.md`, `progress.md`, `notes.md`): the Memory page's editor writes these two places only."""
         return self.me / name

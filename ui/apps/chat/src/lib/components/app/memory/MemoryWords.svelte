@@ -29,6 +29,7 @@
 	const gate = createLoadGate(() => ({ count: pages.items.length, failed, loaded: pages.loaded }));
 	const name = $derived(pages.items[0]?.chatName ?? null);
 	const total = $derived(pages.items[0]?.total ?? 0);
+	const cut = $derived(pages.items[0]?.cut ?? false);
 
 	async function load(): Promise<void> {
 		await pages.loadFirst();
@@ -47,7 +48,11 @@
 		{ href: memoryLinks.node(id, nid), label: 'Stored part' },
 		{ label: 'Exact words' }
 	]}
-	subtitle={total ? `${total.toLocaleString()} characters, word for word.` : ''}
+	subtitle={total
+		? cut
+			? `The first ${Math.round(total / 1000).toLocaleString()} KB only: this part is longer than the page shows.`
+			: `${Math.max(1, Math.round(total / 1000)).toLocaleString()} KB, word for word.`
+		: ''}
 	testid="memory-words"
 	title="The exact words"
 >

@@ -39,7 +39,7 @@ def get(dirs: ChatDirs | None, names: Names, route: str, query_string: str) -> t
         if route == "about":
             return 200, memory_page.about(dirs)
         if route == "chats":
-            return 200, memory_page.chats(dirs, names, _number(_first(query, "cursor"), 0), _number(_first(query, "limit"), MEMORY_PAGE_SIZE))
+            return 200, memory_page.chats(dirs, names, _first(query, "cursor"), _number(_first(query, "limit"), MEMORY_PAGE_SIZE))
         if route == "chat":
             return 200, memory_page.chat_with_name(dirs, _first(query, "conv"), names)
         if route == "text":

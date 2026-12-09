@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from chatstore import digest, memory_page, memory_tree
+from chatstore import digest, memory_files, memory_notes, memory_page, memory_tree
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.digest import OutputStore
 from chatstore.episodes import save_episode
-from chatstore.limits import ME_HISTORY_KEEP, ME_NOTE_MAX_CHARS, MEMORY_PAGE_SIZE, WORDS_PAGE_CHARS
+from chatstore.limits import ME_HISTORY_KEEP, ME_NOTE_MAX_CHARS, MEMORY_PAGE_SIZE, NOTE_READ_MAX_BYTES, WORDS_PAGE_BYTES
 from chatstore.server import make_server
 
 CONV = "9ad6d2a6-aaaa-bbbb-cccc-0123456789ab"
@@ -104,7 +104,7 @@ def test_chats_show_note_and_stored_part_counts_and_the_chat_name(tmp_path: Path
     write(d.chat(CONV) / "rules.md", "Three bullets.\n")
     write(d.chat(CONV) / "progress.md", "Lesson 4.\n")
     write(d.chat(CONV) / "notes.md", "   \n")  # empty: not a note
-    page = memory_page.chats(d, names, 0, MEMORY_PAGE_SIZE)
+    page = memory_page.chats(d, names, None, MEMORY_PAGE_SIZE)
     assert page["total"] == 1 and page["hasMore"] is False
     row = page["items"][0]
     assert row["id"] == CONV and row["name"] == "Orders system" and row["notes"] == 2 and row["parts"] == 2
@@ -116,10 +116,10 @@ def test_a_chat_with_no_name_is_reported_without_one_and_the_list_is_newest_firs
         folder = d.chat(f"c{n:03d}")
         write(folder / "rules.md", "x\n")
         os.utime(folder, (1_700_000_000 + n, 1_700_000_000 + n))
-    first = memory_page.chats(d, lambda ids: {}, 0, MEMORY_PAGE_SIZE)
+    first = memory_page.chats(d, lambda ids: {}, None, MEMORY_PAGE_SIZE)
     assert len(first["items"]) == MEMORY_PAGE_SIZE and first["hasMore"] is True and first["total"] == MEMORY_PAGE_SIZE + 5
     assert first["items"][0]["id"] == f"c{MEMORY_PAGE_SIZE + 4:03d}" and first["items"][0]["name"] is None
-    second = memory_page.chats(d, lambda ids: {}, int(first["nextCursor"]), MEMORY_PAGE_SIZE)
+    second = memory_page.chats(d, lambda ids: {}, first["nextCursor"], MEMORY_PAGE_SIZE)
     assert len(second["items"]) == 5 and second["hasMore"] is False and second["nextCursor"] is None
     assert not {r["id"] for r in first["items"]} & {r["id"] for r in second["items"]}
 
@@ -128,12 +128,26 @@ def test_a_run_opened_as_a_chat_is_not_listed_as_a_chat(tmp_path: Path):
     d = dirs_of(tmp_path)
     write(d.chats / f"sched-{JOB}-1765290000000" / "rules.md", "x")
     write(d.chat(CONV) / "rules.md", "x")
-    assert [r["id"] for r in memory_page.chats(d, names, 0, 50)["items"]] == [CONV]
+    assert [r["id"] for r in memory_page.chats(d, names, None, 50)["items"]] == [CONV]
 
 
-def test_a_bad_cursor_is_the_first_page_not_an_error(tmp_path: Path):
+@pytest.mark.parametrize("cursor", ["-5", "zzz", "", "1:", ":a", "x" * 500])
+def test_a_bad_cursor_is_the_first_page_not_an_error(tmp_path: Path, cursor: str):
     write(dirs_of(tmp_path).chat(CONV) / "rules.md", "x")
-    assert len(memory_page.chats(dirs_of(tmp_path), names, -5, 50)["items"]) == 1
+    assert len(memory_page.chats(dirs_of(tmp_path), names, cursor, 50)["items"]) == 1
+
+
+def test_the_cursor_is_a_place_in_the_order_so_a_chat_that_moves_up_does_not_repeat_or_skip_one(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    for n in range(12):
+        folder = d.chat(f"c{n:03d}")
+        write(folder / "rules.md", "x\n")
+        os.utime(folder, (1_700_000_000 + n, 1_700_000_000 + n))
+    first = memory_page.chats(d, lambda ids: {}, None, 5)
+    os.utime(d.chat("c000"), (1_800_000_000, 1_800_000_000))  # the oldest chat is touched: it jumps to the top while the person is reading page 1
+    second = memory_page.chats(d, lambda ids: {}, first["nextCursor"], 5)
+    seen = [r["id"] for r in first["items"]] + [r["id"] for r in second["items"]]
+    assert len(seen) == len(set(seen)) and "c000" not in seen and second["items"][0]["id"] == "c006"
 
 
 # ---------------------------------------------------------------- one chat
@@ -262,7 +276,7 @@ def test_a_part_page_is_the_text_of_the_file_the_model_reads(tmp_path: Path):
     shown = memory_page.part(dirs_of(tmp_path), CONV, "n1")
     on_disk = (dirs_of(tmp_path).episodes(CONV) / "node-01.md").read_text(encoding="utf-8")
     assert shown["text"] == on_disk and shown["kind"] == "leaf" and shown["title"]
-    assert shown["words"] == {"name": "episode-01.transcript.md", "chars": len((dirs_of(tmp_path).episodes(CONV) / "episode-01.transcript.md").read_text(encoding="utf-8"))}
+    assert shown["words"] == {"name": "episode-01.transcript.md", "bytes": (dirs_of(tmp_path).episodes(CONV) / "episode-01.transcript.md").stat().st_size}
     assert "alembic upgrade head" in shown["text"], "the actions the tools took are on the page"
 
 
@@ -295,14 +309,14 @@ def test_the_exact_words_come_in_pages_that_join_back_to_the_transcript(tmp_path
     save_episode(d, CONV, 1, big, "s", private_tool=lambda name: False)
     memory_tree.record_episode(d, CONV, 1, big, "s")
     whole = (d.episodes(CONV) / "episode-01.transcript.md").read_text(encoding="utf-8")
-    assert len(whole) > WORDS_PAGE_CHARS * 2
+    assert len(whole) > WORDS_PAGE_BYTES * 2
     joined, offset, pages = "", 0, 0
     while offset is not None:
         page = memory_page.words(d, CONV, "n1", offset)
         joined += page["text"]
         offset, pages = page["next"], pages + 1
         assert pages < 50
-    assert joined == whole and page["total"] == len(whole) and pages >= 3
+    assert joined == whole and page["total"] == len(whole.encode()) and pages >= 3 and page["cut"] is False
 
 
 def test_words_of_a_transcript_that_is_a_link_are_not_read(tmp_path: Path):
@@ -407,13 +421,14 @@ def test_text_that_is_not_text_is_refused(tmp_path: Path):
 def start(tmp_path: Path):
     store = Store(":memory:")
     store.put("conversations", [{"id": CONV, "name": "Orders system", "lastModified": 1}])
-    server = make_server(store, chat_dirs=dirs_of(tmp_path), tree_background=False)
+    server = make_server(store, chat_dirs=dirs_of(tmp_path), tree_background=False, allowed_origins={"http://app.local"})
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
 
 def api(server, path: str, body: dict | None = None):
-    req = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=json.dumps(body).encode() if body is not None else None, headers={"content-type": "application/json"})
+    token = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})))["token"]
+    req = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=json.dumps(body).encode() if body is not None else None, headers={"content-type": "application/json", "x-margin-ui": token})
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, json.load(r)
@@ -461,3 +476,191 @@ def test_a_note_that_is_a_link_to_another_chats_note_inside_the_data_folder_is_n
     with pytest.raises(memory_page.NotFound):
         memory_page.text(d, "chat", CONV, "rules")
     assert "private rule" not in json.dumps(memory_page.chat(d, CONV, None))
+
+
+# ---------------------------------------------------------------- review fixes
+
+
+def test_a_100_kb_note_can_be_opened_shortened_and_saved_without_a_conflict(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    write(d.me / "progress.md", "line of the progress note\n" * 4000)  # about 100 KB
+    shown = memory_page.text(d, "me", CONV, "progress")
+    assert len((d.me / "progress.md").read_bytes()) > 90_000 and shown["editable"] is True and shown["truncated"] is False
+    memory_page.save_me_note(d, "progress", "short now\n", shown["version"])
+    assert (d.me / "progress.md").read_text(encoding="utf-8") == "short now\n"
+    assert any(d.me_history().glob("progress-*.md"))
+
+
+def test_a_note_over_the_read_limit_is_not_editable_and_says_why_in_plain_words(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    write(d.me / "rules.md", "r" * (NOTE_READ_MAX_BYTES + 10))
+    shown = memory_page.text(d, "me", CONV, "rules")
+    assert shown["editable"] is False and shown["truncated"] is True and "too long to edit" in shown["reason"] and "written by Margin" not in shown["reason"]
+    with pytest.raises(memory_page.BadRequest):
+        memory_page.save_me_note(d, "rules", "x", shown["version"])
+    assert (d.me / "rules.md").stat().st_size == NOTE_READ_MAX_BYTES + 10
+
+
+def test_a_note_that_is_not_utf8_is_not_editable_and_is_never_saved_over(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    d.me.mkdir(parents=True)
+    (d.me / "rules.md").write_bytes(b"caf\xe9 au lait\n")
+    shown = memory_page.text(d, "me", CONV, "rules")
+    assert shown["editable"] is False and "UTF-8" in shown["reason"]
+    with pytest.raises(memory_page.BadRequest):
+        memory_page.save_me_note(d, "rules", "new", shown["version"])
+    assert (d.me / "rules.md").read_bytes() == b"caf\xe9 au lait\n" and not d.me_history().exists()
+
+
+def test_notes_md_says_it_is_read_only_without_calling_your_rules_margins(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    write(d.me / "notes.md", "Call me Kofi.\n")
+    shown = memory_page.text(d, "me", CONV, "notes")
+    assert shown["editable"] is False and shown["reason"]
+    assert memory_page.text(d, "me", CONV, "rules")["reason"] is None
+
+
+def test_a_dangling_link_in_me_history_does_not_stop_a_save(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    write(d.me / "rules.md", "old\n")
+    d.me_history().mkdir(parents=True)
+    os.symlink(tmp_path / "nowhere.md", d.me_history() / "rules-00000000T000000-deadbeef.md")
+    memory_page.save_me_note(d, "rules", "new\n", memory_page.text(d, "me", CONV, "rules")["version"])
+    assert (d.me / "rules.md").read_text(encoding="utf-8") == "new\n"
+
+
+def test_the_note_is_written_before_old_copies_are_pruned(tmp_path: Path, monkeypatch):
+    d = dirs_of(tmp_path)
+    write(d.me / "rules.md", "old\n")
+    monkeypatch.setattr(memory_notes, "_prune", lambda folder, stem: (_ for _ in ()).throw(OSError("disk")))
+    with pytest.raises(OSError):
+        memory_page.save_me_note(d, "rules", "new\n", memory_page.text(d, "me", CONV, "rules")["version"])
+    assert (d.me / "rules.md").read_text(encoding="utf-8") == "new\n", "a failure while tidying never loses the save"
+
+
+def test_a_link_where_me_history_should_be_is_refused_and_nothing_is_written_through_it(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    write(d.me / "rules.md", "old\n")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    os.symlink(elsewhere, d.me_history())
+    with pytest.raises(memory_page.BadRequest):
+        memory_page.save_me_note(d, "rules", "new\n", memory_page.text(d, "me", CONV, "rules")["version"])
+    assert not list(elsewhere.iterdir()) and (d.me / "rules.md").read_text(encoding="utf-8") == "old\n"
+
+
+def test_the_history_folder_is_made_private(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    write(d.me / "rules.md", "old\n")
+    memory_page.save_me_note(d, "rules", "new\n", memory_page.text(d, "me", CONV, "rules")["version"])
+    assert oct(d.me_history().stat().st_mode & 0o777) == "0o700"
+
+
+def test_two_saves_with_the_same_base_cannot_both_win(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    write(d.me / "rules.md", "base\n")
+    base = memory_page.text(d, "me", CONV, "rules")["version"]
+    results: list[str] = []
+
+    def attempt(text: str) -> None:
+        try:
+            memory_page.save_me_note(d, "rules", text, base)
+            results.append("saved")
+        except memory_page.Conflict:
+            results.append("conflict")
+
+    threads = [threading.Thread(target=attempt, args=(f"writer {n}\n",)) for n in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["conflict"] * 5 + ["saved"]
+
+
+def test_looking_at_a_part_or_its_words_never_rebuilds_the_tree(tmp_path: Path):
+    compact(tmp_path)
+    d = dirs_of(tmp_path)
+    d.tree_file(CONV).unlink()
+    (d.episodes(CONV) / "group-01.json").unlink(missing_ok=True)
+    assert memory_page.part(d, CONV, "n1")["title"] and memory_page.words(d, CONV, "n1", 0)["text"]
+    assert not d.tree_file(CONV).exists(), "a page that only looks writes nothing"
+    (d.episodes(CONV) / "node-01.md").unlink()
+    with pytest.raises(memory_page.NotFound):
+        memory_page.part(d, CONV, "n1")
+    assert not (d.episodes(CONV) / "node-01.md").exists()
+
+
+def test_a_chat_still_in_the_old_layout_is_not_moved_by_looking_at_it(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    old = tmp_path / "episodes" / CONV
+    write(old / "episode-01.transcript.md", "# Chat: episode 1\n\n## user\n\nhello\n")
+    view = memory_page.chat(d, CONV, None)
+    assert view["parts"] == [] and old.is_dir() and not old.is_symlink() and not (d.chats / CONV).exists()
+    assert memory_page.chats(d, names, None, 50)["items"][0]["parts"] == 1 and not (d.chats / CONV).exists()
+    for call in (lambda: memory_page.part(d, CONV, "n1"), lambda: memory_page.words(d, CONV, "n1", 0)):
+        with pytest.raises(memory_page.NotFound):
+            call()
+
+
+def test_a_page_that_ends_in_the_middle_of_a_character_moves_its_end_not_the_character(tmp_path: Path):
+    text = "é" * 30_000  # two bytes each
+    msgs = [{"role": "user", "content": text, "id": "u1", "timestamp": 1765290000000}]
+    d = dirs_of(tmp_path)
+    save_episode(d, CONV, 1, msgs, "s", private_tool=lambda name: False)
+    memory_tree.record_episode(d, CONV, 1, msgs, "s")
+    whole = (d.episodes(CONV) / "episode-01.transcript.md").read_text(encoding="utf-8")
+    joined, offset = "", 0
+    while offset is not None:
+        page = memory_page.words(d, CONV, "n1", offset)
+        assert "\ufffd" not in page["text"]
+        joined, offset = joined + page["text"], page["next"]
+    assert joined == whole
+    assert "\ufffd" not in memory_page.words(d, CONV, "n1", 1)["text"], "an offset inside a character starts at the next one"
+
+
+def test_a_transcript_longer_than_the_page_may_serve_says_it_was_cut(tmp_path: Path, monkeypatch):
+    compact(tmp_path)
+    monkeypatch.setattr(memory_page, "TRANSCRIPT_SERVE_BYTES", 300)
+    page = memory_page.words(dirs_of(tmp_path), CONV, "n1", 0)
+    assert page["cut"] is True and page["total"] == 300 and page["next"] is None
+
+
+def test_the_transcript_cap_is_the_one_the_store_writes_with_room_to_spare():
+    from chatstore.limits import EPISODE_MAX_BYTES, TRANSCRIPT_SERVE_BYTES
+    assert TRANSCRIPT_SERVE_BYTES > EPISODE_MAX_BYTES
+
+
+def test_the_words_page_reads_only_its_slice(tmp_path: Path, monkeypatch):
+    big = [{"role": "user", "content": "word " * 40_000, "id": "u1", "timestamp": 1765290000000}]
+    d = dirs_of(tmp_path)
+    save_episode(d, CONV, 1, big, "s", private_tool=lambda name: False)
+    memory_tree.record_episode(d, CONV, 1, big, "s")
+    asked: list[int] = []
+    real = os.pread
+    monkeypatch.setattr(os, "pread", lambda fd, n, at: (asked.append(n), real(fd, n, at))[1])
+    memory_page.words(d, CONV, "n1", 40_000)
+    assert asked and max(asked) <= WORDS_PAGE_BYTES + 4, "never the whole file"
+
+
+def test_saving_over_http_needs_the_page_token(tmp_path: Path):
+    store = Store(":memory:")
+    server = make_server(store, chat_dirs=dirs_of(tmp_path), tree_background=False, allowed_origins={"http://app.local"})
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+
+    def post(headers: dict[str, str]) -> tuple[int, dict]:
+        req = urllib.request.Request(base + "/api/memory/me-note", data=json.dumps({"key": "rules", "text": "x\n", "base": memory_files._version(b"")}).encode(), headers={"content-type": "application/json", **headers})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.load(r)
+        except urllib.error.HTTPError as error:
+            return error.code, json.load(error)
+
+    try:
+        assert post({})[0] == 403 and post({"x-margin-ui": "wrong"})[0] == 403
+        assert not (dirs_of(tmp_path).me / "rules.md").exists()
+        tokened = urllib.request.Request(base + "/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})
+        token = json.load(urllib.request.urlopen(tokened))["token"]
+        assert post({"x-margin-ui": token})[0] == 200
+    finally:
+        server.shutdown()

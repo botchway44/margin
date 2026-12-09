@@ -1,6 +1,10 @@
 /** The Memory page's data (chat store, memory_page.py): your own notes, the chats with their counts, one chat, one stored part, the exact words, and the one editor. */
 import { STORE_URL } from './remote-db';
 import { storeFailure, storeFetch } from './store-error';
+import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
+
+const uiToken = createUiToken(STORE_URL);
+
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 
 export type NoteKey = 'rules' | 'progress' | 'notes' | 'notebook';
@@ -65,12 +69,14 @@ export interface MemoryText {
 	/** what the editor sends back so a note that changed meanwhile is not overwritten */
 	version: string;
 	limit: number;
+	/** why a note that should be yours to edit is not: too long to edit here, or not plain text. null when nothing is wrong */
+	reason: string | null;
 	chatName: string | null;
 }
 
 export interface MemoryPartPage extends MemoryPart {
 	text: string;
-	words: { name: string; chars: number } | null;
+	words: { name: string; bytes: number } | null;
 	chatName: string | null;
 }
 
@@ -78,7 +84,10 @@ export interface MemoryWordsPage {
 	text: string;
 	offset: number;
 	next: number | null;
+	/** bytes of the file (at most what the store serves) */
 	total: number;
+	/** the file is longer than the store serves: this is not all of it */
+	cut: boolean;
 	chatName: string | null;
 }
 
@@ -131,7 +140,7 @@ export async function saveMeNote(
 ): Promise<{ version: string; chars: number }> {
 	const response = await storeFetch(`${STORE_URL}/api/memory/me-note`, {
 		body: JSON.stringify({ base, key, text }),
-		headers: { 'content-type': 'application/json' },
+		headers: { 'content-type': 'application/json', [UI_TOKEN_HEADER]: await uiToken.get() },
 		method: 'POST'
 	});
 
