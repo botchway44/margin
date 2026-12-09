@@ -1,7 +1,7 @@
 """The HTTP side of the Memory page (memory_page.py): GET /api/memory/{about,chats,chat,text,part,words} and POST /api/memory/me-note.
 
 Each function returns (status, body). A name the page does not know is 400 with plain words, something that is not there is 404, a save over a note that
-changed is 409. The chat names come from the chat database through `names`, so a chat that was deleted still shows (without a name).
+changed is 409. The chat names come from the chat database through `names`, so a chat that was deleted has no name: it is listed only while it still holds a note or a stored part.
 """
 
 from __future__ import annotations

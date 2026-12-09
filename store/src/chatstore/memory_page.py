@@ -117,17 +117,30 @@ def _cursor_key(cursor: str | None) -> tuple[int, str] | None:
     return (-int(stamp), conv) if stamp.isdigit() and SAFE_ID.fullmatch(conv) else None
 
 
+_NAMES_AT_A_TIME = 400  # well under SQLite's limit on bound values in one query
+
+
+def _names_of(names: Callable[[list[str]], dict[str, str]], ids: list[str]) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for start in range(0, len(ids), _NAMES_AT_A_TIME):
+        found.update(names(ids[start: start + _NAMES_AT_A_TIME]))
+    return found
+
+
 def chats(dirs: ChatDirs, names: Callable[[list[str]], dict[str, str]], cursor: str | None, limit: int = MEMORY_PAGE_SIZE) -> dict:
-    """One page of the chats that have a folder, newest first: {items, nextCursor, hasMore, total}.
+    """One page of the chats that have a folder and either still exist or still hold something, newest first: {items, nextCursor, hasMore, total}.
     The order is by the newest change of a chat's folders, which is approximate (a folder's time moves when a file is added or removed in it, not on every
     edit of a file inside). The cursor is a PLACE in that order (`<time>:<id>`), not a row count, so a chat that moves up while the person reads does not
     repeat or skip another."""
     size = min(max(limit, 1), MEMORY_PAGE_SIZE)
-    ordered = sorted(((-_chat_modified(dirs, c), c) for c in dirs.chat_ids()))
+    found = sorted(((-_chat_modified(dirs, c), c) for c in dirs.chat_ids()))
+    titled = _names_of(names, [c for _, c in found])
+    # A chat that was deleted (no name any more) and kept nothing is not listed: there is nothing to open and nobody to ask about. One that still holds a note or a stored part stays, so what it holds can be read or tidied.
+    ordered = [(n, c) for n, c in found if titled.get(c) or any(_chat_counts(dirs, c))]
     after = _cursor_key(cursor)
     start = bisect.bisect_right(ordered, after) if after is not None else 0
     page = ordered[start: start + size]
-    titles = names([c for _, c in page])
+    titles = {c: titled[c] for _, c in page if titled.get(c)}
     items = []
     for negative, conv in page:
         notes, parts = _chat_counts(dirs, conv)
