@@ -20,6 +20,7 @@ import logging
 import os
 import re
 import threading
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,7 +29,7 @@ SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")  # always used with fullmatch: "$" 
 log = logging.getLogger("chatstore.chatdirs")
 # what the app itself keeps in a chat folder; anything else in there is a file the model worked on
 OWN_NAMES = frozenset({"rules.md", "progress.md", "notes.md", "notes.jsonl", "notes.history.jsonl", "CHAT.md", "notebook", "episodes", "work", "jobs", "runs", "history", "pins.jsonl", "pins.older.jsonl"})
-PIN_PREFIX = "pins."  # pins.jsonl, pins.older.jsonl, their .tmp files and pins.damaged-<time>.jsonl: written by the store only (pins.py)
+PIN_NAMES = frozenset({"pins.jsonl", "pins.older.jsonl"})  # the two files only the store writes (pins.py); its temp and set-aside copies begin with "pins." too
 ME_FILES = ("rules.md", "progress.md")
 MOVED_NOTE = "MOVED.txt"
 JOB_ID = re.compile(r"j-[0-9a-f]{8}")
@@ -114,7 +115,7 @@ class ChatDirs:
         stay where they are; nothing is moved under a chat in use)."""
         folder = self.chat(conv)
         work = folder / "work"
-        if not work.is_dir() and folder.is_dir() and any(p.name not in OWN_NAMES and not self.is_pin_name(p.name) for p in folder.iterdir()):
+        if not work.is_dir() and folder.is_dir() and any(p.name not in OWN_NAMES and not p.name.lower().startswith("pins.") for p in folder.iterdir()):
             return folder
         work.mkdir(parents=True, exist_ok=True)
         return work
@@ -173,8 +174,9 @@ class ChatDirs:
 
     @staticmethod
     def is_pin_name(name: str) -> bool:
-        """A file name the pins store owns (pins.py): the model's file tools may read it and never write it (jobguard.py)."""
-        return name.lower().startswith(PIN_PREFIX) and len(name) > len(PIN_PREFIX)
+        """One of the two pin files, in any spelling a case-insensitive disk would treat as the same name (`pinſ.jsonl` folds to `pins.jsonl`): the model's
+        file tools may read them and never write them (jobguard.py, which also compares the files themselves)."""
+        return unicodedata.normalize("NFD", name).casefold() in PIN_NAMES
 
     def pins_file(self, conv: object) -> Path:
         """The one store of a chat's pins (pins.py): one JSON line per pin, written by the store only."""

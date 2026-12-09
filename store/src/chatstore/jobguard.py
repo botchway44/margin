@@ -13,8 +13,10 @@ that may be mail), the run notebook. So, for any path in a job zone:
   episodes  the model's file tools never WRITE under `chats/<chat>/episodes/` (transcripts, ledgers, summary-tree nodes): the store writes them, and the
           tree trusts a node file once its shape is checked. Reads are allowed.
 
-  pins    the model's file tools never WRITE a chat's pin files (`pins.jsonl`, `pins.older.jsonl`, their temp and set-aside copies; ChatDirs.is_pin_name):
-          the store writes them (pins.py) and puts what they hold into the prompt as data. Reads are allowed. This holds for a run opened as a chat too.
+  pins    the model's file tools never WRITE a chat's two pin files, `pins.jsonl` and `pins.older.jsonl` (the store writes them, pins.py, and puts what they
+          hold into the prompt as data). Reads are allowed. Refused by NAME (Unicode-folded and case-folded: `pinſ.jsonl` is the same file on a case-insensitive
+          disk) and by IDENTITY (the path is the same file as one of them, os.path.samestat, so any other spelling or a hard link is caught). This holds for a run
+          opened as a chat too. Other files that begin with "pins." (set-aside copies, a person's own) are not the store's live files and stay writable.
 
 The shell is held to the write rule for every path it NAMES, but it is not fenced: a command such as `cd .. && echo > ...` reaches the
 schedule folder (docs/SECURITY.md). The approval and deleted-job files live in the schedule folder, which is in no chat's allowed list, so the
@@ -27,7 +29,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
-from .chatdirs import ChatDirs
+from .chatdirs import PIN_NAMES, ChatDirs
 
 EDITABLE = ("rules.md", "progress.md")
 
@@ -74,12 +76,31 @@ def _is_pin_place(dirs: ChatDirs, own: Path | None, real: str) -> bool:
     return own is not None and _below(folder, own) == []
 
 
+def _is_pin_file(dirs: ChatDirs, own: Path | None, real: str) -> bool:
+    folder = os.path.dirname(real)
+    if not _is_pin_place(dirs, own, real):
+        return False
+    if ChatDirs.is_pin_name(os.path.basename(real)):
+        return True
+    try:
+        mine = os.stat(real)
+    except OSError:
+        return False  # not there yet: only its name could matter, and it is not one
+    for name in sorted(PIN_NAMES):
+        try:
+            if os.path.samestat(mine, os.stat(os.path.join(folder, name))):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def make_refuse(dirs: ChatDirs, parent_of: Callable[[str], str | None], conv: str) -> Callable[[str, bool, bool], bool]:
     """-> refuse(real path, is_write, is_search): True when the guard must block it. `parent_of(job id)` is the job's parent chat from jobs.json."""
     own = dirs.chat(conv) if ChatDirs.run_chat_parts(conv) is not None else None  # a run chat's own folder, inside its job
 
     def refuse(real: str, write: bool, search: bool) -> bool:
-        if write and ChatDirs.is_pin_name(os.path.basename(real)) and _is_pin_place(dirs, own, real):
+        if write and _is_pin_file(dirs, own, real):
             return True
         if own is not None and _below(real, own) is not None:
             return False

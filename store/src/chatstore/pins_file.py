@@ -30,7 +30,9 @@ FROMS = ("you", "assistant", "tool", "run", "web")
 LABELS = {"tool": "seen in a tool result", "web": "seen on a web page"}  # what the prompt says about text a program or a page wrote (never an instruction)
 REF_TEXT = {"msg": PIN_ID_CHARS, "part": PIN_ID_CHARS, "run": PIN_ID_CHARS, "step": PIN_ID_CHARS, "url": PIN_URL_CHARS, "title": PIN_TITLE_CHARS}
 REF_NUMBERS = ("start", "end")
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f  ]")  # all but tab and newline (those are folded to spaces first)
+# every control character but tab and newline (those are folded to spaces first), the line separators, and the invisible characters that change how text
+# reads or hide it: zero-width characters, direction marks, bidi overrides and isolates, the byte order mark
+_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 
 
 class PinsUnreadable(RuntimeError):
@@ -77,7 +79,7 @@ def clean_pin(raw: object) -> dict | None:
         return None
     pid, text, quote, tool, key = raw.get("id"), raw.get("text"), optional_text(raw.get("quote"), PIN_QUOTE_CHARS), optional_text(raw.get("tool"), PIN_TOOL_CHARS), optional_text(raw.get("key"), PIN_KEY_CHARS)
     ref = None if raw.get("ref") is None else clean_ref(raw.get("ref"))
-    if not isinstance(pid, str) or not PIN_ID.fullmatch(pid) or not isinstance(text, str) or not text or len(text) > PIN_RECORD_TEXT_CHARS or "\x00" in text:
+    if not isinstance(pid, str) or not PIN_ID.fullmatch(pid) or not isinstance(text, str) or not text or len(text) > PIN_RECORD_TEXT_CHARS or has_control(text):
         return None
     t = raw.get("t")
     kind, origin, source = raw.get("kind"), raw.get("origin"), raw.get("from")
@@ -97,10 +99,10 @@ def clean_pin(raw: object) -> dict | None:
 def clean_meta(raw: object) -> dict | None:
     if not isinstance(raw, dict) or raw.get("rec") != "meta":
         return None
-    count, nxt = raw.get("count", 0), raw.get("next", 1)
-    if not isinstance(count, int) or isinstance(count, bool) or not isinstance(nxt, int) or isinstance(nxt, bool) or nxt < 1 or count < 0 or not isinstance(raw.get("migrated"), bool):
+    count, nxt, skipped = raw.get("count", 0), raw.get("next", 1), raw.get("skipped", 0)
+    if any(not isinstance(n, int) or isinstance(n, bool) or n < 0 for n in (count, nxt, skipped)) or nxt < 1 or not isinstance(raw.get("migrated"), bool):
         return None
-    return {"rec": "meta", "v": 1, "migrated": raw["migrated"], "count": count, "next": nxt}
+    return {"rec": "meta", "v": 1, "migrated": raw["migrated"], "count": count, "skipped": skipped, "next": nxt}
 
 
 def public(pin: dict) -> dict:
@@ -185,7 +187,7 @@ def write_file(path: Path, meta: dict, pins: list[dict]) -> None:
     check = parse(data)
     if check.damaged or check.pins != pins or check.meta != meta:
         raise PinsUnreadable("the pins did not pass their own check, so nothing was saved")
-    write_private(path, data)
+    write_private(path, data, unique=True)
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
         with os.fdopen(fd, "rb") as handle:

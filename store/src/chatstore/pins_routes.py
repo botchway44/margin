@@ -1,6 +1,6 @@
 """The HTTP side of pins (pins.py): GET /api/pins?conv= and POST /api/pins/{add,remove,undo} {conv, pin | id}.
 
-Each function returns (status, body). A word the person can read is the only error text: a request that is not a pin is 400, a pin that is not
+Each function returns (status, body). A pin added over HTTP is always a hand pin: its kind and origin are fixed here, never taken from the request. A word the person can read is the only error text: a request that is not a pin is 400, a pin that is not
 there 404, a full list or a file that cannot be used safely 409, a disk that refused 500. The writes need the page token (server.py checks it).
 """
 
@@ -49,7 +49,10 @@ def post(store: PinStore | None, action: str, raw: bytes) -> tuple[int, dict]:
     if not isinstance(body, dict):
         return 400, {"error": "The request was not readable."}
     if action == "add":
-        return _run(lambda: store.add(body.get("conv"), body.get("pin")))
+        pin = body.get("pin")
+        if isinstance(pin, dict) and (pin.get("kind", "hand") != "hand" or pin.get("origin", "hand") != "hand"):
+            return 400, {"error": "Only a pin you make by hand can be added from here."}  # automatic pins are made by code inside the store, never claimed by a request
+        return _run(lambda: store.add(body.get("conv"), {**pin, "kind": "hand", "origin": "hand"} if isinstance(pin, dict) else pin))
     if action == "remove":
         return _run(lambda: store.remove(body.get("conv"), body.get("id")))
     return _run(lambda: store.undo(body.get("conv"), body.get("id")))

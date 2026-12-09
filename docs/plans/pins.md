@@ -32,7 +32,7 @@ Name clash to settle: the sidebar already has "pinned chats" (`pinned`, `pinnedA
 
 ## 3. What a pin is
 
-One file per chat, through `ChatDirs` only (workspaces.md 4.3; no `chats/<id>` text anywhere else): `ChatDirs.chat(conv)/pins.jsonl` (append-only events: add, edit, unpin, move-to-older, restore, supersede, promote), `pins.md` rendered from it for people and for the model's `read_file`. Older pins are events too, so nothing is ever deleted silently. This replaces the planned `notes.md`, `notes.jsonl`, `notes.history.jsonl` in the chat folder (workspaces.md 4.1; D9's rule holds: the `.jsonl` is canonical, a hand edit of `pins.md` is detected by hash and imported as events). The store writes it; the model may read it, never write it (one read-only entry in `allowed_for`).
+One file per chat, through `ChatDirs` only (workspaces.md 4.3; no `chats/<id>` text anywhere else): `ChatDirs.pins_file(conv)` = `pins.jsonl`, one JSON line per pin carrying a `status` (`active`, `removed`, `superseded`); pins the cap moved out are lines in `pins.older.jsonl` (`older`), so nothing is ever deleted silently. The file is rewritten whole and atomically by the store (the first draft's append-only event log and the rendered `pins.md` with a hand-edit import were dropped in slice P1: the store is the only writer, so there is nothing to reconcile). This replaces the planned `notes.md`, `notes.jsonl`, `notes.history.jsonl` in the chat folder (workspaces.md 4.1, D9). The model may read the two files and never write them (`jobguard.make_refuse`, by name and by file identity).
 
 ```json
 {"id": "p12", "t": 1765290500000, "status": "active", "origin": "auto-rule",
