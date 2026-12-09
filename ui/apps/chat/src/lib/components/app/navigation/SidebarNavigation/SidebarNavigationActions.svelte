@@ -133,7 +133,8 @@
 					{/if}
 
 					{#if item.keys}
-						<KeyboardShortcutInfo keys={item.keys} />
+						<!-- shown at rest where there is a keyboard and a pointer; a touch screen has neither -->
+						<KeyboardShortcutInfo class="max-md:hidden [@media(hover:none)]:hidden" keys={item.keys} visible />
 					{/if}
 				</Button>
 			</div>

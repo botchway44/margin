@@ -297,13 +297,16 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		if (convIds.length === 0) return;
 
 		try {
-			const updates = await DatabaseService.bulkToggleConversationPins(convIds);
+			const now = Date.now();
+			const updates = await DatabaseService.bulkToggleConversationPins(convIds, now);
 
 			for (const [convId, newPinned] of updates) {
 				// a pinned chat shows under Pinned, which files no archived chat away
 				this.applyConversationUpdate(
 					convId,
-					newPinned ? { archived: false, pinned: true } : { pinned: false }
+					newPinned
+						? { archived: false, pinned: true, pinnedAt: now }
+						: { pinned: false, pinnedAt: undefined }
 				);
 			}
 
@@ -860,12 +863,16 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 */
 	async toggleConversationPin(convId: string): Promise<boolean> {
 		try {
-			const newPinnedState = await DatabaseService.toggleConversationPin(convId);
+			const now = Date.now();
+			const newPinnedState = await DatabaseService.toggleConversationPin(convId, now);
 
 			if (newPinnedState && this.conversations.find((c) => c.id === convId)?.archived)
 				await this.setConversationArchived(convId, false);
 
-			this.applyConversationUpdate(convId, { pinned: newPinnedState });
+			this.applyConversationUpdate(
+				convId,
+				newPinnedState ? { pinned: true, pinnedAt: now } : { pinned: false, pinnedAt: undefined }
+			);
 
 			return newPinnedState;
 		} catch (error) {

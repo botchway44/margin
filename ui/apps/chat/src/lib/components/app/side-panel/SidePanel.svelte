@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** The panel on the right: Files, Browser, Tasks and Logs tabs, plus Runs on a scheduled run's own chat; drag its left edge to make it wider or narrower. */
 	import BrowserPeek from './BrowserPeek.svelte';
+	import { shortcutText } from '#lib/constants/shortcut-registry.ts';
 	import FileViewer from './FileViewer.svelte';
 	import LiveBrowser from './LiveBrowser.svelte';
 	import LogsView from './LogsView.svelte';
@@ -82,7 +83,7 @@
 			<div class="flex items-center gap-1 border-b border-border px-2 py-1.5">
 				{#each tabs as t (t.id)}
 					{@const Icon = t.icon}
-					<button aria-selected={sidePanel.tab === t.id} data-testid="side-tab-{t.id}" class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-body-sm {sidePanel.tab === t.id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={() => sidePanel.show(t.id, t.id === 'files' ? null : sidePanel.file)} role="tab" type="button">
+					<button aria-selected={sidePanel.tab === t.id} data-testid="side-tab-{t.id}" title="{t.label}  {shortcutText('panel-' + t.id)}" class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-body-sm {sidePanel.tab === t.id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={() => sidePanel.show(t.id, t.id === 'files' ? null : sidePanel.file)} role="tab" type="button">
 						<Icon size={16} />{t.label}
 					</button>
 				{/each}
@@ -93,7 +94,7 @@
 					<button class="rounded-md px-2 py-1 text-caption text-muted-foreground hover:text-foreground" data-testid="browser-mode" onclick={() => (hiddenMode = !hiddenMode)} title="The hidden browser is the one scheduled jobs use" type="button">{hiddenMode ? 'Live browser' : 'Hidden browser'}</button>
 				{/if}
 
-				<Button aria-label="Close the side panel" onclick={() => sidePanel.close()} size="sm" variant="ghost"><XIcon size={16} /></Button>
+				<Button aria-label="Close the side panel" title="Close the side panel  {shortcutText('toggle-panel')}" onclick={() => sidePanel.close()} size="sm" variant="ghost"><XIcon size={16} /></Button>
 			</div>
 
 			<div class="min-h-0 flex-1">

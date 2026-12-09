@@ -136,6 +136,9 @@ class UiStore {
 		return Boolean(settingsStore.getConfig(SETTINGS_KEYS.ENABLE_DISCOVER_MODELS));
 	}
 
+	/** Whether the keyboard shortcuts list is open (Cmd+/, or Settings > Keyboard shortcuts). */
+	isShortcutsOpen = $state(false);
+
 	/** Whether the model details drawer is open. */
 	get isModelDetailsOpen(): boolean {
 		return this.modelDetailsFocus !== null;
@@ -261,6 +264,10 @@ class UiStore {
 	}
 
 	/** Navigate to the models manager; a no-op while it is hidden. */
+	openShortcuts(): void {
+		this.isShortcutsOpen = true;
+	}
+
 	openModelsManager(): void {
 		if (!this.isModelsManagerShown || this.isModelsPageOpen) return;
 

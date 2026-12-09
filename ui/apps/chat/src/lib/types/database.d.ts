@@ -32,6 +32,8 @@ export interface DatabaseConversation {
 	/** Sidebar group the conversation is sorted into. */
 	groupId?: string;
 	pinned?: boolean;
+	/** When it was pinned (ms): the Pinned section lists the newest pin first. A chat pinned before pins were timed has none. */
+	pinnedAt?: number;
 	/** Facts the user pinned with /pin: put into every request's system message, never compacted away. */
 	pinnedFacts?: string[];
 	/** Set on the chat a scheduled run was saved as: it shows the Runs rail and stays out of Recents. */
