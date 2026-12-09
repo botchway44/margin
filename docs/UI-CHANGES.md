@@ -224,8 +224,11 @@ Code: `store/src/chatstore/worknotes.py`.
 Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
 - Every compaction also saves what it summarized as plain files in `~/.margin/episodes/<conversation id>/`:
-  - `episode-NN.transcript.md`: the messages word for word, with attachments' text included. Each message is capped at 20,000 characters.
+  - `episode-NN.transcript.md`: the messages word for word, with attachments' text included, and one line for every tool call the model made (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's arguments hidden). Each message is capped at 20,000 characters.
   - `episode-NN.summary.md`.
+  - `ledger-NN.jsonl` and `ledger-NN.md`: the actions ledger, one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes, paths and addresses, and the `output_read` id when the whole result was saved). Built by code from the real calls and results, never by a model. A private tool shows its name only.
+  - `outputs/<id>.txt`: a copy of each public saved result a ledger line points at (up to 200 KB), so the pointer still works after the 7-day cleanup of `~/.margin/outputs/`. `output_read` falls back to it.
+- After the summary the model reads the newest ledger lines (at most 20 lines and about 800 tokens, newest last; they are stored on the compaction node as `ledger`), so a tool fact the small summary writer left out is still in front of it. A chat with no tool calls gets the same frame as before.
 - The summary the model reads ends with a note. It says where those files are, and tells the model to search them with `grep_search` / `read_file` before saying it does not know.
 - Checked with the real model (`desktop/test/episodes.mjs`): the small model's summary left out the planted secret word. The model then searched the transcript file and answered correctly.
 - The tools must be on (the default), and the UI asks "Allow once" the first time.

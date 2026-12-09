@@ -13,6 +13,29 @@ export function episodesHint(convId: string): string {
 	return COMPACTION.EPISODES_HINT.replace('{dir}', `${dir}/${convId}`);
 }
 
+/**
+ * The ledger lines the frame adds after the summary: the newest lines that fit in the frame budget (oldest dropped first),
+ * under their heading. Empty when the node has none, so a chat without tools keeps the old frame exactly.
+ */
+export function ledgerSection(ledger: string | undefined): string {
+	const lines = (ledger ?? '').split('\n').filter((line) => line.trim().length > 0);
+
+	if (lines.length === 0) return '';
+
+	const room = COMPACTION.MEMORY_FRAME_MAX_TOKENS * COMPACTION.CHARS_PER_TOKEN - COMPACTION.LEDGER_INTRO.length;
+	const kept: string[] = [];
+	let used = 0;
+
+	for (let i = lines.length - 1; i >= 0; i--) {
+		if (used + lines[i].length + 1 > room) break;
+
+		kept.unshift(lines[i]);
+		used += lines[i].length + 1;
+	}
+
+	return kept.length === 0 ? '' : `\n\n${COMPACTION.LEDGER_INTRO}\n${kept.join('\n')}`;
+}
+
 /** Whether a message belongs to the prefix every request keeps first. */
 function isPrefix(message: DatabaseMessage): boolean {
 	return message.role === MessageRole.SYSTEM || message.type === MessageType.ROOT;
@@ -82,7 +105,9 @@ export function sliceAtLastCompaction(messages: DatabaseMessage[]): DatabaseMess
 					COMPACTION.CONTEXT_TEMPLATE.replace(
 						COMPACTION.SUMMARY_PLACEHOLDER,
 						() => compactionNode.content
-					) + episodesHint(compactionNode.convId)
+					) +
+					ledgerSection(compactionNode.ledger) +
+					episodesHint(compactionNode.convId)
 			};
 	const steps = before.filter((m) => !isPrefix(m) && m.type !== MessageType.COMPACTION);
 	const starts = stepStarts(steps);
