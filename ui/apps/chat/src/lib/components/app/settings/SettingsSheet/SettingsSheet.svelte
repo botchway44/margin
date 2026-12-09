@@ -23,11 +23,10 @@
 		SettingsChatSummariesTab,
 		SettingsChatVoiceTab,
 		SettingsHuggingFaceAccount,
-		SettingsMcpServers
+		SettingsMcpServers,
+		SettingsSaveStatus
 	} from '#lib/components/app/settings/index.ts';
 	import {
-		NUMERIC_FIELDS,
-		POSITIVE_INTEGER_FIELDS,
 		ROUTES,
 		SETTINGS_CHAT_SECTIONS,
 		SETTINGS_KEYS,
@@ -49,6 +48,7 @@
 		toolsStore,
 		uiStore
 	} from '#lib/stores/index.ts';
+	import { settingsSave } from '#lib/stores/settings-save-live.svelte.ts';
 	import { getToolDisplay, isSettingShownOn } from '#lib/utils/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
@@ -67,9 +67,6 @@
 		| { id: SettingsSheetPage.MCP_SERVERS }
 		| SettingsToolsView;
 
-	/** The smallest value a positive whole number setting takes when its field names none. */
-	const POSITIVE_INTEGER_MIN = 1;
-
 	const pages = useSheetPages<Page>({ id: SettingsSheetPage.ROOT });
 	const page = $derived(pages.page);
 
@@ -77,7 +74,6 @@
 
 	// a plain chat has no Agent section, as in the settings dialog
 	const sections = $derived(settingsChatSections(agenticMode.enabled));
-	const allFields = SETTINGS_CHAT_SECTIONS.flatMap((entry) => entry.fields ?? []);
 
 	let config = $derived(settingsStore.config);
 	let showResetDialog = $state(false);
@@ -165,52 +161,13 @@
 		scrollTo(scrollStack.pop() ?? 0);
 	}
 
-	/** Saves one change as it is made, checked and coupled as the desktop's Save does it. */
+	/** Saves one change as it is made: the same check, the same "Saved" / "Retry" as the desktop's autosave. */
 	function commit(key: string, value: string | boolean) {
-		const updates: Record<string, string | number | boolean> = { [key]: value };
-
-		if (key === SETTINGS_KEYS.CUSTOM_JSON && typeof value === 'string' && value.trim()) {
-			try {
-				JSON.parse(value);
-			} catch {
-				toast.error(SETTINGS_SHEET_TEXT.CUSTOM_JSON_INVALID);
-
-				return;
-			}
-		}
-
-		if (NUMERIC_FIELDS.includes(key) && value !== '') {
-			const numeric = Number(value);
-			const field = allFields.find((entry) => entry.key === key);
-
-			if (isNaN(numeric)) {
-				toast.error(SETTINGS_SHEET_TEXT.NEEDS_NUMBER(field?.label ?? key));
-
-				return;
-			}
-
-			if (POSITIVE_INTEGER_FIELDS.includes(key)) {
-				updates[key] = Math.max(
-					field?.min ?? POSITIVE_INTEGER_MIN,
-					Math.min(field?.max ?? Number.POSITIVE_INFINITY, Math.round(numeric))
-				);
-			} else {
-				updates[key] = numeric;
-			}
-		}
-
-		// discover needs the hub metadata reads and opens from the Models page, as on the desktop
-		if (key === SETTINGS_KEYS.ENABLE_DISCOVER_MODELS) {
-			updates[SETTINGS_KEYS.USE_HUGGING_FACE_HUB] = value === true;
-
-			if (value === true) updates[SETTINGS_KEYS.SHOW_MODELS_MANAGER] = true;
-		}
-
-		settingsStore.updateMultipleConfig(updates);
+		void settingsSave.change(key, value);
 	}
 
 	function setTheme(theme: string) {
-		settingsStore.updateTheme(theme);
+		void settingsSave.change(SETTINGS_KEYS.THEME, theme);
 	}
 
 	function handleConfirmReset() {
@@ -229,6 +186,11 @@
 		<SheetHeader canGoBack={pages.canGoBack} floating onBack={goBack} {title} />
 
 		<Drawer.Description class="sr-only">{SETTINGS_SHEET_TEXT.DESCRIPTION}</Drawer.Description>
+
+		<!-- the one fixed spot a change says it was saved: above the bottom edge, in view on every page of the sheet -->
+		<SettingsSaveStatus
+			class="pointer-events-none absolute inset-x-4 bottom-[max(1rem,var(--safe-area-bottom))] z-30 justify-center"
+		/>
 
 		<SheetPages
 			bind:ref={scrollEl}
