@@ -5,9 +5,9 @@ import {
 	canCompactMessages,
 	compactionCut,
 	compactionTokensBefore,
+	setEpisodesDir,
 	sliceAtLastCompaction
 } from '#lib/utils/index.ts';
-import { setEpisodesDir } from '#lib/utils/episodes-dir';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const CONV_ID = 'conv';

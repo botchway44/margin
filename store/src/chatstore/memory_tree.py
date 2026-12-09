@@ -34,7 +34,7 @@ from .tree_nodes import PROMPT, code_node, model_input, read_transcript, with_mo
 from .tree_render import manifest_text, render_group, render_node
 
 NODE_ID = re.compile(r"[ng]\d{1,4}")
-NODE_KEYS = ("id", "episode", "title", "covers", "facts", "writer")
+MAX_NODE_FILE_BYTES = 200_000  # a node is about 10 KB; a file far bigger is not one
 _locks: dict[str, threading.Lock] = {}
 _guard = threading.Lock()
 
@@ -68,17 +68,30 @@ def episode_numbers(folder: Path) -> list[int]:
     return sorted(found)
 
 
+def _usable(data: object, index: int) -> bool:
+    """A node file is in the chat's folder, where the model's file tools can write: nothing in it is trusted until its shape is checked."""
+    if not isinstance(data, dict) or data.get("episode") != index or data.get("id") != f"n{index}":
+        return False
+    if data.get("parent") is not None and not (isinstance(data["parent"], str) and NODE_ID.fullmatch(data["parent"])):
+        return False
+    texts = all(isinstance(data.get(k), str) for k in ("title", "covers", "transcript", "summary", "ledger", "writer"))
+    numbers = all(isinstance(data.get(k), int) and not isinstance(data.get(k), bool) for k in ("from", "to", "messages", "decisions", "actions", "tries"))
+    facts = isinstance(data.get("facts"), list) and all(isinstance(f, dict) and all(isinstance(f.get(k), str) for k in ("kind", "text", "quote", "src")) for f in data["facts"])
+    answers = isinstance(data.get("answers"), list) and all(isinstance(a, str) for a in data["answers"])
+    return texts and numbers and facts and answers and data["transcript"] == f"episode-{index:02d}.transcript.md" and data["ledger"] in ("", f"ledger-{index:02d}.md")
+
+
 def load_node(folder: Path, index: int) -> dict | None:
-    """The node file of compaction `index`, or None when it is missing, damaged or not a usable record (then it is made again)."""
+    """The node file of compaction `index`, or None when it is missing, too big, damaged or not a usable record (then it is made again from
+    the episode)."""
     path = folder / ChatDirs.node_name(index, "json")
-    if not path.is_file() or path.is_symlink():
+    if not path.is_file() or path.is_symlink() or path.stat().st_size > MAX_NODE_FILE_BYTES:
         return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    ok = isinstance(data, dict) and all(k in data for k in NODE_KEYS) and data.get("episode") == index and isinstance(data.get("facts"), list)
-    return data if ok else None
+    return data if _usable(data, index) else None
 
 
 def _store(folder: Path, node: dict) -> None:

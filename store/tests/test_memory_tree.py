@@ -371,6 +371,21 @@ def test_a_damaged_or_deleted_node_is_made_again_and_a_link_is_never_written_thr
     assert json.loads((folder_of(tmp_path) / "node-02.json").read_text())["id"] == "n2" and (folder_of(tmp_path) / "node-03.md").is_file()
 
 
+@pytest.mark.parametrize("planted", [
+    '{"id": "n1", "episode": 1}',  # missing everything
+    '{"id": "n1", "episode": 1, "title": "t", "covers": "c", "writer": "code", "facts": [{"kind": "x"}], "answers": [], "from": 0, "to": 0, "messages": 1, "decisions": 0, "actions": 0, "tries": 0, "transcript": "episode-01.transcript.md", "summary": "s", "ledger": ""}',
+    '{"id": "n1", "episode": 1, "title": "t", "covers": "c", "writer": "code", "facts": [], "answers": [], "from": 0, "to": 0, "messages": 1, "decisions": 0, "actions": 0, "tries": 0, "transcript": "../../secret.md", "summary": "s", "ledger": ""}',
+    "[1, 2, 3]", "x" * 300_000,
+])
+def test_a_node_file_the_model_could_have_written_is_checked_before_it_is_used(tmp_path: Path, planted: str):
+    old_style_episodes(tmp_path, 1)
+    (folder_of(tmp_path) / "node-01.json").write_text(planted)
+    tree = memory_tree.ensure(dirs_of(tmp_path), CONV)
+    assert [n["id"] for n in tree["nodes"]] == ["n1"]
+    node = json.loads((folder_of(tmp_path) / "node-01.json").read_text())
+    assert node["transcript"] == "episode-01.transcript.md" and node["writer"] == "code"  # made again from the episode
+
+
 def test_rebuild_throws_away_everything_derived_and_makes_the_same_tree(tmp_path: Path):
     fill(tmp_path, 30)
     before = json.loads((folder_of(tmp_path) / "tree.json").read_text())
