@@ -14,8 +14,22 @@ export interface SurfaceWords {
 }
 
 /** What a surface hands the layer: one or more pictures and where they came from. The layer knows nothing about browsers, files or PDFs. */
+export interface Loaded {
+	picture: Blob;
+	width: number;
+	height: number;
+}
+
+/** A file with pages (a PDF): the picture and the text of ONE page at a time. */
+export interface PagedSource {
+	count: number;
+	render: (page: number) => Promise<Loaded>;
+	/** the text under a mark on that page; '' for a scan */
+	textUnder: (page: number, mark: Mark) => Promise<string>;
+}
+
 export interface Surface {
-	kind: 'browser' | 'image';
+	kind: 'browser' | 'image' | 'pdf';
 	/** stable per picture, so the marks come back when it is opened again */
 	key: string;
 	title: string;
@@ -24,7 +38,11 @@ export interface Surface {
 	/** plain words: "an image in this chat" */
 	kindLabel: string;
 	/** loads the picture; may fail (a Retry is shown) */
-	load: () => Promise<{ picture: Blob; width: number; height: number }>;
+	load: () => Promise<Loaded>;
+	/** a file with pages: opens it so any page can be asked for */
+	openPages?: () => Promise<PagedSource>;
+	/** the page to show first (1 when absent) */
+	startPage?: number;
 	/** asked once, at Send, for the words under the marks (a web page); never a picture-only surface */
 	words?: (marks: Mark[]) => Promise<SurfaceWords>;
 	/** words the person had selected on the surface when they opened Mark up */

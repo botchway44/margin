@@ -2,6 +2,7 @@
 	import * as Alert from '@ggml-org/llama-ui/ui/alert';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Eye, FileText, Info } from '@lucide/svelte';
+	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
 	import { SyntaxHighlightedCode } from '#lib/components/app/index.ts';
 	import { ICON_CLASS_DEFAULT, PDF_AS_IMAGES_LEGACY_CONTENT_REGEX } from '#lib/constants/index.ts';
 	import { AttachmentType, MimeTypeApplication, PdfViewMode } from '#lib/enums/index.ts';
@@ -9,6 +10,7 @@
 	import type { ChatAttachmentDisplayItem } from '#lib/types/index.ts';
 	import { convertPDFToImage, convertPDFToText } from '#lib/utils/browser-only.ts';
 	import { getLanguageFromFilename } from '#lib/utils/index.ts';
+	import { pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
 	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 
 	interface Props {
@@ -65,6 +67,30 @@
 		}
 
 		return null;
+	}
+
+	// Mark up reads the same file the preview does (a chat's own attachment, or one still waiting in the box)
+	const canMarkUp = $derived(
+		Boolean(
+			currentItem?.uploadedFile?.file ||
+				(currentItem?.attachment && 'base64Data' in currentItem.attachment && currentItem.attachment.base64Data)
+		)
+	);
+
+	function pdfToMark() {
+		const file = getPdfFile();
+
+		return pdfSurface({
+			bytes: async () => {
+				if (!file) throw new Error('No PDF file available');
+
+				return file.arrayBuffer();
+			},
+			dpi: clampPdfDpi(settingsStore.config.pdfDpi),
+			key: `chat:${displayName}:${file?.size ?? 0}`,
+			kindLabel: 'a PDF in this chat',
+			name: displayName || 'document.pdf'
+		});
 	}
 
 	async function loadPdfImages() {
@@ -148,6 +174,14 @@
 </script>
 
 <div class="mb-4 flex items-center justify-end gap-2">
+	{#if canMarkUp}
+		<!-- the viewer closes first: the Mark up layer takes the whole window -->
+		<MarkUpButton
+			onbefore={() => document.dispatchEvent(new CustomEvent('chat-attachments-close'))}
+			surface={pdfToMark}
+		/>
+	{/if}
+
 	<Button
 		disabled={isLoading}
 		onclick={() => (pdfViewMode = PdfViewMode.TEXT)}

@@ -22,9 +22,11 @@
 		onadd: () => void;
 		/** the field took the cursor */
 		onfocused: () => void;
+		/** a file with pages: each row says its page */
+		paged?: boolean;
 	}
 
-	let { focusId, marks, onadd, ondelete, onfocused, onmove, onnote, onselect, selectedId }: Props = $props();
+	let { focusId, marks, onadd, ondelete, onfocused, onmove, onnote, onselect, paged = false, selectedId }: Props = $props();
 	const rows = $derived(numbered(marks));
 	let fields = $state<Record<string, HTMLInputElement | undefined>>({});
 
@@ -105,6 +107,12 @@
 						value={mark.note}
 					/>
 
+					{#if paged}
+						<p class="mt-1 text-caption text-muted-foreground" data-testid="markup-note-page-{i}">
+							Page {mark.page}
+						</p>
+					{/if}
+
 					{#if mark.covered}
 						<p class="mt-1 truncate text-caption text-muted-foreground">
 							Text under it: {mark.covered}
@@ -133,7 +141,7 @@
 			data-testid="markup-add-whole"
 			onclick={onadd}
 			size="sm"
-			variant="secondary"><PlusIcon size={16} />Add a note for the whole picture</Button
+			variant="secondary"><PlusIcon size={16} />Add a note for the whole {paged ? 'page' : 'picture'}</Button
 		>
 	</div>
 </div>

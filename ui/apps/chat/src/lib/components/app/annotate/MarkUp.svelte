@@ -6,12 +6,14 @@
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import MarkUpNotes from '#lib/components/app/annotate/MarkUpNotes.svelte';
+	import MarkUpPagePicker from '#lib/components/app/annotate/MarkUpPagePicker.svelte';
+	import MarkUpPages from '#lib/components/app/annotate/MarkUpPages.svelte';
 	import MarkUpStage from '#lib/components/app/annotate/MarkUpStage.svelte';
 	import MarkUpToolbar from '#lib/components/app/annotate/MarkUpToolbar.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { useChatScreenActiveModel } from '#lib/hooks/use-chat-screen-active-model.svelte.ts';
-	import { annotateStore, type Surface } from '#lib/stores/annotate.svelte.ts';
+	import { annotateStore, type PagedSource, type Surface } from '#lib/stores/annotate.svelte.ts';
 	import { composeMessage } from '#lib/utils/annotate/compose.ts';
 	import { flattenMarks } from '#lib/utils/annotate/flatten.ts';
 	import {
@@ -26,6 +28,8 @@
 		setNote,
 		undo as undoStep
 	} from '#lib/utils/annotate/model.ts';
+	import { buildPagedSend } from '#lib/utils/annotate/pdf-send.ts';
+	import { pagesWithMarks, tickedByDefault } from '#lib/utils/annotate/pdf-pages.ts';
 	import { deliver, pictureToUpload } from '#lib/utils/annotate/send.ts';
 	import { page } from '$app/state';
 	import NoteIcon from 'phosphor-svelte/lib/NoteIcon';
@@ -50,19 +54,62 @@
 	let focusId = $state<string | null>(null);
 	let notesOpen = $state(false);
 	let sending = $state(false);
+	// a file with pages (a PDF): which page, how big, and the "which pages go" step
+	let source = $state<PagedSource | null>(null);
+	let pageNo = $state(surface.startPage ?? 1);
+	let zoom = $state(1);
+	let pageLoading = $state(false);
+	let picking = $state(false);
+	let ticked = $state<number[]>([]);
 
 	const marks = $derived(history.marks);
 	const canSeePictures = $derived(model.hasVisionModality);
 
+	function show(l: { picture: Blob; width: number; height: number }) {
+		if (loaded) URL.revokeObjectURL(loaded.url);
+
+		loaded = { ...l, url: URL.createObjectURL(l.picture) };
+	}
+
 	function load() {
 		failed = false;
 		loaded = null;
-		surface
-			.load()
-			.then((l) => {
-				loaded = { ...l, url: URL.createObjectURL(l.picture) };
-			})
+		(surface.openPages
+			? surface.openPages().then((s) => {
+					source = s;
+
+					return s.render(pageNo);
+				})
+			: surface.load()
+		)
+			.then(show)
 			.catch(() => (failed = true));
+	}
+
+	// only the page asked for is drawn; the one on screen stays until the next is ready
+	function goPage(n: number) {
+		if (!source || n === pageNo || n < 1 || n > source.count) return;
+
+		pageNo = n;
+		pageLoading = true;
+		selectedId = null;
+		source
+			.render(n)
+			.then((l) => {
+				if (pageNo === n) show(l);
+			})
+			.catch(() => toast.error('That page could not be drawn. Try again.'))
+			.finally(() => {
+				if (pageNo === n) pageLoading = false;
+			});
+	}
+
+	function select(id: string | null) {
+		selectedId = id;
+
+		const mark = marks.find((m) => m.id === id);
+
+		if (mark && mark.page !== pageNo) goPage(mark.page);
 	}
 
 	onMount(() => {
@@ -87,7 +134,7 @@
 	}
 
 	function addWhole() {
-		add({ at: { x: 0.5, y: 0.5 }, id: crypto.randomUUID(), kind: 'note', note: '', page: 1 });
+		add({ at: { x: 0.5, y: 0.5 }, id: crypto.randomUUID(), kind: 'note', note: '', page: pageNo });
 	}
 
 	// typing a note is not an undo step of its own
@@ -124,10 +171,30 @@
 	async function send() {
 		if (!loaded || marks.length === 0 || sending) return;
 
+		const withMarks = pagesWithMarks(marks);
+
+		// more than one page has marks: ONE question first, which pages go
+		if (source && withMarks.length > 1 && !picking) {
+			ticked = tickedByDefault(withMarks);
+			picking = true;
+
+			return;
+		}
+
 		sending = true;
 
 		try {
 			const withPicture = canSeePictures;
+
+			if (source) {
+				const sent = await buildPagedSend(surface, source, marks, picking ? ticked : withMarks, withPicture);
+
+				await deliver(page.params.id, sent.message, sent.files);
+				annotateStore.close();
+
+				return;
+			}
+
 			// a web page is asked once, now, what words sit under each mark; a page with a password box answers with nothing
 			const words = surface.words ? await surface.words(marks) : null;
 			const message = composeMessage({
@@ -182,6 +249,12 @@
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			e.stopPropagation();
+
+			if (picking) {
+				picking = false;
+
+				return;
+			}
 
 			if (typing) (e.target as HTMLElement).blur();
 			else if (tool !== null) tool = null;
@@ -250,7 +323,7 @@
 		<Button
 			class="min-h-11 shrink-0 gap-1.5"
 			data-testid="markup-send"
-			disabled={marks.length === 0 || !loaded || sending}
+			disabled={marks.length === 0 || !loaded || sending || pageLoading}
 			onclick={send}
 			size="sm"
 		>
@@ -270,19 +343,35 @@
 			{tool}
 		/>
 
-		<div class="relative flex min-h-0 flex-1">
-			<MarkUpStage
-				height={loaded.height}
-				{marks}
-				onadd={add}
-				onmove={(id, dx, dy) => change(moveMark(marks, id, dx, dy))}
-				onselect={(id) => (selectedId = id)}
-				page={1}
-				{selectedId}
-				src={loaded.url}
-				{tool}
-				width={loaded.width}
+		{#if source}
+			<MarkUpPages
+				count={source.count}
+				here={marks.filter((m) => m.page === pageNo).length}
+				onpage={goPage}
+				onzoom={(z) => (zoom = z)}
+				page={pageNo}
+				{zoom}
 			/>
+		{/if}
+
+		<div class="relative flex min-h-0 flex-1">
+			{#if pageLoading}
+				<div class="min-w-0 flex-1 p-4"><SkeletonBlock class="h-64 w-full" /></div>
+			{:else}
+				<MarkUpStage
+					height={loaded.height}
+					{marks}
+					onadd={add}
+					onmove={(id, dx, dy) => change(moveMark(marks, id, dx, dy))}
+					onselect={select}
+					page={pageNo}
+					{selectedId}
+					src={loaded.url}
+					{tool}
+					width={loaded.width}
+					{zoom}
+				/>
+			{/if}
 
 			{#if marks.length > 0}
 				<aside
@@ -314,7 +403,8 @@
 						onfocused={() => (focusId = null)}
 						onmove={(id, dx, dy) => change(moveMark(marks, id, dx, dy))}
 						onnote={writeNote}
-						onselect={(id) => (selectedId = id)}
+						onselect={select}
+						paged={source !== null}
 						{selectedId}
 					/>
 				</aside>
@@ -338,5 +428,16 @@
 		</div>
 	{:else}
 		<div class="p-4"><SkeletonBlock class="h-64 w-full" /></div>
+	{/if}
+
+	{#if picking}
+		<MarkUpPagePicker
+			onback={() => (picking = false)}
+			onsend={send}
+			onticks={(pages) => (ticked = pages)}
+			pages={pagesWithMarks(marks).map((p) => ({ marks: marks.filter((m) => m.page === p).length, page: p }))}
+			{sending}
+			{ticked}
+		/>
 	{/if}
 </div>
