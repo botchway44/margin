@@ -9,7 +9,6 @@
 	import { type Mark, MAX_NOTE, numbered } from '#lib/utils/annotate/model.ts';
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
-	import { tick } from 'svelte';
 
 	interface Props {
 		marks: Mark[];
@@ -21,16 +20,26 @@
 		ondelete: (id: string) => void;
 		onmove: (id: string, dx: number, dy: number) => void;
 		onadd: () => void;
+		/** the field took the cursor */
+		onfocused: () => void;
 	}
 
-	let { focusId, marks, onadd, ondelete, onmove, onnote, onselect, selectedId }: Props = $props();
+	let { focusId, marks, onadd, ondelete, onfocused, onmove, onnote, onselect, selectedId }: Props = $props();
 	const rows = $derived(numbered(marks));
 	let fields = $state<Record<string, HTMLInputElement | undefined>>({});
 
 	$effect(() => {
 		const id = focusId;
+		const field = id ? fields[id] : undefined;
 
-		if (id) void tick().then(() => fields[id]?.focus());
+		// the field may not exist yet (the first mark opens the sheet): this runs again when it does
+		if (id && field) {
+			// after the press that made the mark has finished: the browser moves focus to the picture on mouse down
+			setTimeout(() => {
+				field.focus();
+				onfocused();
+			}, 60);
+		}
 	});
 
 	function key(e: KeyboardEvent, id: string) {

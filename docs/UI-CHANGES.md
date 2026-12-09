@@ -713,3 +713,13 @@ Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" an
 - After the third try the line says "Down: the chat model did not come back after 3 tries, so Margin stopped trying." with a red dot and one Restart button (Start when the model is stopped). It does not loop and does not hide the failure. When the model answers, the line and the button go away and a later failure gets a fresh set of three tries.
 - Each step is a line in the Model health log: `retry.start`, `retry.try`, `retry.gave_up`, `retry.reset`.
 - What it does not do: it never restarts anything by itself. A model that has died is restarted by the app's own watchdog (C-187); a model that is alive but failing is restarted only when the person presses Restart. The Systems page still shows "Running but failing" as before (it does not show the countdown yet). Tries advance only while something asks for the health (Home or the Systems page open).
+
+## Mark up (C-147, slice 1: images)
+
+- An image in a chat (open it, then **Mark up**) or an image in the Files tab has a **Mark up** button. It opens one full-window layer over the picture.
+- Tools, each with a picture and its words: **Select**, **Note**, **Box**, **Arrow**, **Highlight**, **Pen**, **Text**, then Undo, Redo and Clear (red; Undo brings the marks back). Letter keys N, B, A, H, D, T pick a tool, Esc leaves the tool, Cmd+Z undoes, Cmd+Enter sends.
+- A numbered mark opens the **Notes** sheet (a side column on a wide window, a bottom sheet on a phone) with the cursor in that mark's field. A mark is a list row too: arrow keys move it, Delete removes it, "Add a note for the whole picture" adds one with no pointer.
+- **Send to the model** burns the marks into a PNG (at most 1.3 megapixels, 1568 px on the longest side) and puts the picture and the words in the message box. Inside a chat it is that chat's box (what you already typed stays); from anywhere else it starts a new chat. The model is not called until you press Send there.
+- If the model cannot see pictures, the marks go as words only and the layer says so.
+- The marks are kept for the session, so closing and opening the same picture brings them back.
+- The word **Pin** stays for pinned facts; a mark is a **Note**.

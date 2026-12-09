@@ -31,7 +31,7 @@
 	import NoteIcon from 'phosphor-svelte/lib/NoteIcon';
 	import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	interface Props {
@@ -84,7 +84,6 @@
 		focusId = mark.id;
 		// a phone shows the notes only when asked; a new mark asks for its note at once
 		notesOpen = true;
-		void tick().then(() => (focusId = null));
 	}
 
 	function addWhole() {
@@ -303,6 +302,7 @@
 						{marks}
 						onadd={addWhole}
 						ondelete={remove}
+						onfocused={() => (focusId = null)}
 						onmove={(id, dx, dy) => change(moveMark(marks, id, dx, dy))}
 						onnote={writeNote}
 						onselect={(id) => (selectedId = id)}
