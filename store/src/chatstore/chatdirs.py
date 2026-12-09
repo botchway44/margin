@@ -43,8 +43,8 @@ class BadChatId(ValueError):
 
 
 def check_workspace(ws: object) -> str:
-    """A workspace id that is safe to turn into a path: a slug, never a path. (`me` is a workspaceId but has no workspace folder; see `workspace`.)"""
-    if not isinstance(ws, str) or not WORKSPACE_ID.fullmatch(ws):
+    """A workspace id that is safe to turn into a path: a slug, never a path. (`me` and the other reserved names are refused: `me` is a workspaceId but has no workspace folder.)"""
+    if not isinstance(ws, str) or not WORKSPACE_ID.fullmatch(ws) or ws in RESERVED_WORKSPACES:
         raise BadChatId("bad workspace id")
     return ws
 
@@ -178,7 +178,7 @@ class ChatDirs:
         plain = self.chats / conv
         lookup = self._ws.get("of")
         ws = lookup(conv) if lookup is not None else None
-        if ws is None or not WORKSPACE_ID.fullmatch(ws):
+        if ws is None or not WORKSPACE_ID.fullmatch(ws) or ws in RESERVED_WORKSPACES:  # `me` and the other reserved names are not workspace folders
             return plain
         placed = self.chat_in(ws, conv)
         return placed if placed.exists() or not real_dir(plain) else plain

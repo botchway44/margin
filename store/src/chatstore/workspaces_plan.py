@@ -371,6 +371,14 @@ class Builder:
                 if isinstance(ws, str):
                     plan.notes.append(f"{conv}: its workspace {ws!r} does not exist, so it is placed again")
                 todo.append(conv)
+        # sidebar groups are NOT turned into projects in W1 (plan Q2 is a later slice): the plan only lists which chats are grouped
+        grouped: dict[str, list[str]] = {}
+        for conv in sorted(convs):
+            group = convs[conv].get("groupId")
+            if isinstance(group, str) and group:
+                grouped.setdefault(group, []).append(conv)
+        for group, members in sorted(grouped.items()):
+            plan.notes.append(f"sidebar group {group}: {', '.join(members)} (groups do not become projects in this slice; each chat is placed by its folder)")
         # data-folder cwd values are cleared whatever the chat's workspace
         for conv in sorted(convs):
             cwd = convs[conv].get("cwd")
