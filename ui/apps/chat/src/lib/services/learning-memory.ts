@@ -21,6 +21,23 @@ interface ChatMemory {
 	chatDir: string | null;
 	/** The files the text is made of, as `me/rules.md` (the store's `parts`, without the intro). */
 	files: string[];
+	/** The same files with where each sits in `text` (the store's offsets), so a file's own size can be counted from the text already held. */
+	pieces: MemoryPiece[];
+}
+
+/** One note file inside the held text. `scope` is where the store read it from. */
+export interface MemoryPiece {
+	cut: boolean;
+	end: number;
+	file: string;
+	scope: 'me' | 'chat' | 'parent' | 'job';
+	start: number;
+}
+
+const PIECE_SCOPES = new Set<string>(['me', 'chat', 'parent', 'job']);
+
+function isPieceScope(scope: unknown): scope is MemoryPiece['scope'] {
+	return typeof scope === 'string' && PIECE_SCOPES.has(scope);
 }
 
 /** The held notes: key '' is me/ alone, any other key is a chat id. */
@@ -112,7 +129,7 @@ async function fetchChatMemory(convId: string | undefined): Promise<void> {
 		memoryDir?: string | null;
 		chatDir?: string | null;
 		dataDir?: string | null;
-		parts?: Array<{ file?: unknown; scope?: unknown }>;
+		parts?: Array<{ cut?: unknown; end?: unknown; file?: unknown; scope?: unknown; start?: unknown }>;
 	};
 
 	memories.set(convId ?? '', {
@@ -121,7 +138,12 @@ async function fetchChatMemory(convId: string | undefined): Promise<void> {
 		chatDir: typeof body.chatDir === 'string' ? body.chatDir : null,
 		files: (body.parts ?? [])
 			.filter((part) => typeof part.scope === 'string' && part.scope !== 'frame' && typeof part.file === 'string')
-			.map((part) => `${String(part.scope)}/${String(part.file)}`)
+			.map((part) => `${String(part.scope)}/${String(part.file)}`),
+		pieces: (body.parts ?? []).flatMap((part) =>
+			isPieceScope(part.scope) && typeof part.file === 'string' && typeof part.start === 'number' && typeof part.end === 'number'
+				? [{ cut: part.cut === true, end: part.end, file: part.file, scope: part.scope, start: part.start }]
+				: []
+		)
 	});
 
 	if (convId) setEpisodesDir(convId, typeof body.episodesDir === 'string' ? body.episodesDir : null);
@@ -206,4 +228,11 @@ export function workspaceBranch(): string | null {
 /** The project files (AGENTS.md, CLAUDE.md, README.md) the folder description took in, by name. */
 export function workspaceGuideFiles(): string[] {
 	return folderGuides;
+}
+
+/** The note files this chat's prompt holds, each with its own text slice (for counting only: it is never shown) and whether it was cut to fit. */
+export function learningMemoryPieces(convId?: string): Array<MemoryPiece & { text: string }> {
+	const held = (convId ? memories.get(convId) : undefined) ?? memories.get('');
+
+	return (held?.pieces ?? []).map((piece) => ({ ...piece, text: held?.text.slice(piece.start, piece.end) ?? '' }));
 }

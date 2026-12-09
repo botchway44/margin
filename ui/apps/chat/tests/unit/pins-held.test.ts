@@ -503,7 +503,7 @@ describe('review fixes: a note is never lost, never invented, and never told bef
 
 describe('the Context tab counts what is really in the prompt', () => {
 	it('messageText includes the pin note of a user message, and not of another role', async () => {
-		const { messageText } = await import('#lib/services/context-inputs.ts');
+		const { messageText } = await import('#lib/utils/message-text.ts');
 		const user = {
 			content: 'hi',
 			pinDelta: 'NOTE-TEXT',

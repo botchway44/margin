@@ -16,6 +16,7 @@ import {
 	SYSTEM_MESSAGE_PLACEHOLDER,
 	TITLE_GENERATION
 } from '#lib/constants/index.ts';
+import { afterRecord, beforeRecord } from '#lib/utils/compaction-record.ts';
 import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import {
 	ErrorDialogType,
@@ -82,6 +83,7 @@ import {
 	isAbortError,
 	normalizeModelName,
 	observeRealTokens,
+	compactionTokensBefore,
 	preserveWithinBudget,
 	sliceAtLastCompaction,
 	tokenScale} from '#lib/utils/index.ts';
@@ -1663,8 +1665,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		}
 	}
 
-	/** The steps a compaction keeps as written, as the settings set them. */
-	private compactionPreserve(view: DatabaseMessage[]): number {
+	/** Whether the size recorded before a compaction was an estimate, until its size after is recorded (then the pair is marked approximate if either is). */
+	private compactionBeforeApproximate = new Map<string, boolean>();
+
+	/** The steps a compaction keeps as written, as the settings set them (the Context tab asks the same question to name what the next one would fold). */
+	compactionPreserve(view: DatabaseMessage[]): number {
 		return preserveWithinBudget(
 			view,
 			Number(settingsStore.config.compactionPreservedSteps),
@@ -1943,12 +1948,14 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			prompt_n: estimate,
 			...(summaryTimings ? { compaction: summaryTimings } : {})
 		} as ChatMessageTimings;
+		const updates: Partial<DatabaseMessage> = { timings: stamped, ...afterRecord(estimate, true, this.compactionBeforeApproximate.get(nodeId) ?? false) };
 
-		await DatabaseService.updateMessage(nodeId, { timings: stamped });
+		this.compactionBeforeApproximate.delete(nodeId);
+		await DatabaseService.updateMessage(nodeId, updates);
 
 		const idx = conversationsStore.findMessageIndex(nodeId);
 
-		if (idx >= 0) conversationsStore.updateMessageAtIndex(idx, { timings: stamped });
+		if (idx >= 0) conversationsStore.updateMessageAtIndex(idx, updates);
 
 		this.processing.setState(convId, null);
 		logEvent('compaction.size_estimated', convId, { estimatedTokens: estimate });
@@ -2035,10 +2042,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			? source.slice(0, cut).filter((m) => m.type !== MessageType.COMPACTION)
 			: source.slice(0, cut);
 		const compactionStartedAt = Date.now();
+		const estimatedBefore = this.estimateBranchTokens();
 
 		logEvent('compaction.start', convId, {
 			appendedToEarlierNotes: append,
-			estimatedTokens: this.estimateBranchTokens(),
+			estimatedTokens: estimatedBefore,
 			messagesSummarized: toSummarize.length
 		});
 
@@ -2150,10 +2158,15 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				return;
 			}
 
+			// the size before is recorded here, beside `kept`; the size after, once the re-encoded summary or an estimate gives it (below)
+			const sizeBefore = beforeRecord(compactionTokensBefore([...conversationsStore.activeMessages], node), estimatedBefore);
 			const stored: Partial<DatabaseMessage> = {
 				content: append ? appendNotes(earlier, summary) : summary,
-				kept: preserve
+				kept: preserve,
+				...sizeBefore
 			};
+
+			this.compactionBeforeApproximate.set(node.id, sizeBefore.contextApproximate);
 
 			if (summaryModel) stored.model = summaryModel;
 
@@ -2319,12 +2332,19 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			// nested under the first instead of overwriting it.
 			const stamped = summaryTimings ? { ...timings, compaction: summaryTimings } : timings;
 
-			await DatabaseService.updateMessage(nodeId, { timings: stamped });
+			// the real size the compaction left (what the re-encoded prompt held), recorded beside the time and `kept`
+			const updates: Partial<DatabaseMessage> = {
+				timings: stamped,
+				...afterRecord((timings.prompt_n ?? 0) + (timings.cache_n ?? 0), false, this.compactionBeforeApproximate.get(nodeId) ?? false)
+			};
+
+			this.compactionBeforeApproximate.delete(nodeId);
+			await DatabaseService.updateMessage(nodeId, updates);
 
 			if (conversationsStore.activeConversation?.id === convId) {
 				const idx = conversationsStore.findMessageIndex(nodeId);
 
-				if (idx >= 0) conversationsStore.updateMessageAtIndex(idx, { timings: stamped });
+				if (idx >= 0) conversationsStore.updateMessageAtIndex(idx, updates);
 			}
 
 			// Nothing is inferring anymore: clearing the live processing

@@ -48,16 +48,57 @@ export function memoryReadKind(toolName: string, argsJson: string): MemoryReadKi
 	return EXACT_FILE.test(path) ? 'exact' : null;
 }
 
+const NODE_FILE_ID = /(?:^|\/)episodes\/(node|group)-(\d{2,4})\.md$/;
+
+/** The summary-tree id of the note a call opens (`node-03.md` is `n3`, `group-01.md` is `g1`: what the Memory page's node address uses), or null. */
+export function memoryNoteId(toolName: string, argsJson: string): string | null {
+	if (memoryReadKind(toolName, argsJson) !== 'note') return null;
+
+	let path = '';
+
+	try {
+		const args: Record<string, string> = JSON.parse(argsJson || '{}');
+
+		path = typeof args.path === 'string' ? normalizePath(args.path) : '';
+	} catch {
+		return null;
+	}
+
+	const found = NODE_FILE_ID.exec(path);
+
+	return found ? `${found[1] === 'node' ? 'n' : 'g'}${Number(found[2])}` : null;
+}
+
+/** What one run has read of the stored notes so far: for the Context tab (names and counts only). */
+export interface MemoryUsage {
+	exact: number;
+	notes: number;
+	/** The ids of the notes opened, in the order they were opened. */
+	opened: string[];
+}
+
 export class MemoryBudget {
 	private notes = 0;
 	private exact = 0;
+	private opened: string[] = [];
+
+	/** A copy of what was spent: changing it changes nothing here. */
+	usage(): MemoryUsage {
+		return { exact: this.exact, notes: this.notes, opened: [...this.opened] };
+	}
 
 	/** Give back what a call spent when it failed (a missing file, a refused read): only a read that gave text counts as an open. */
 	refund(toolName: string, argsJson: string): void {
 		const kind = memoryReadKind(toolName, argsJson);
 
-		if (kind === 'note') this.notes = Math.max(0, this.notes - 1);
-		else if (kind === 'exact') this.exact = Math.max(0, this.exact - 1);
+		if (kind === 'note') {
+			this.notes = Math.max(0, this.notes - 1);
+
+			const id = memoryNoteId(toolName, argsJson);
+			const at = id === null ? -1 : this.opened.lastIndexOf(id);
+
+			if (at >= 0) this.opened.splice(at, 1);
+		} else if (kind === 'exact') this.exact = Math.max(0, this.exact - 1);
 	}
 
 	/** Ask before running a call: null to run it (it is counted), or the text to give the model instead. */
@@ -70,6 +111,10 @@ export class MemoryBudget {
 			if (this.notes >= COMPACTION.MEMORY_BUDGET.NOTES) return COMPACTION.MEMORY_BUDGET.REFUSED;
 
 			this.notes++;
+
+			const id = memoryNoteId(toolName, argsJson);
+
+			if (id !== null) this.opened.push(id);
 
 			return null;
 		}

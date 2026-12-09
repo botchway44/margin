@@ -173,6 +173,11 @@ export interface DatabaseMessage {
 	pinSeen?: string;
 	/** Steps a compaction node keeps as written before it, read by the model after its summary */
 	kept?: number;
+	/** On a compaction node: the tokens the chat held before it and the tokens it left (written when it finishes, beside `kept`); an older node has neither */
+	contextBefore?: number;
+	contextAfter?: number;
+	/** True when either of the two is an estimate and not the server's real count */
+	contextApproximate?: boolean;
 	/** On a compaction node: the newest lines of the actions ledger the store built from the tool calls it folded (store ledger.py), shown to the model after the summary */
 	ledger?: string;
 	/** On a compaction node: one line per stored note (the summary tree), with `{dir}` where the notes folder goes, built by the store (memory_tree.py); read by the model instead of the old hint */

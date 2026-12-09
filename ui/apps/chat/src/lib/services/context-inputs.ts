@@ -9,6 +9,7 @@ import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { DatabaseMessage, OpenAIToolDefinition } from '#lib/types/index.ts';
+import { messageText } from '#lib/utils/message-text.ts';
 import { sliceAtLastCompaction } from '#lib/utils/compaction.ts';
 import { COMPACTION } from '#lib/constants/compaction.constants.ts';
 import type { PartKey } from '#lib/utils/context-breakdown.ts';
@@ -38,19 +39,6 @@ const NOTE_TO_PART: Record<NotePartKey, PartKey> = {
 	principles: 'system',
 	sources: 'accounts'
 };
-
-/** The text of a stored message as the request carries it: its words, its tool calls, the text of its attachments. */
-export function messageText(message: DatabaseMessage): { images: number; text: string } {
-	let text = `${message.content ?? ''}${message.role === 'user' && message.pinDelta ? `\n\n${message.pinDelta}` : ''}${message.toolCalls ? `\n${message.toolCalls}` : ''}`;
-	let images = 0;
-
-	for (const extra of message.extra ?? []) {
-		if ('content' in extra && typeof extra.content === 'string') text += `\n${extra.content}`;
-		else if ('base64Url' in extra) images += 1;
-	}
-
-	return { images, text };
-}
 
 export function collectContextInputs(convId: string, messages: readonly DatabaseMessage[]): ContextInputs {
 	const view = foldPinNotes(sliceAtLastCompaction([...messages]));

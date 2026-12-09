@@ -22,7 +22,7 @@ We use it as a learning chat. Later it can be the front end for tools such as em
 ## How the parts talk
 
 - The UI talks to the store, not to the browser database. The store owns `~/.margin/chats.db` (`ui/apps/chat/src/lib/services/remote-db.ts`).
-- The desktop app is a window around the same chat app. It does not run a model itself. It starts `run.sh` if the model is not running, or connects to it if it is. See [Desktop app](DESKTOP.md).
+- The desktop app is a window around the same chat app. It does not run a model itself. It starts whatever is not running (the model, the chat store, or both through `run.sh`) and connects to what is, and a watchdog starts a part again if it dies while the app runs. See [Desktop app](DESKTOP.md).
 - `run.sh` starts the store and llama-server together.
 
 ## Diagrams
@@ -91,7 +91,7 @@ Where in the code: `store/src/chatstore/{providers,consolidate,webtools,egress_p
 
 The store is its own program and can outlive the window. The top shows what Cmd+Q stops, the middle how Margin knows the model really works, the bottom how the store comes back. More in [Desktop app](DESKTOP.md) and [Watcher](WATCHER.md).
 
-Where in the code: `desktop/main.js` (`startServers`, `stopServers`, `before-quit`), `desktop/services/controller.js` (`stopStore`, `dispose`), `desktop/stale.js`, `store/src/chatstore/{model_health,instance,launchagent}.py`.
+Where in the code: `desktop/main.js` (`startServers`, `stopServers`, `before-quit`), `desktop/store-keeper.js` (the watchdog), `desktop/services/controller.js` (`stopStore`, `dispose`), `desktop/stale.js`, `store/src/chatstore/{model_health,instance,launchagent}.py`.
 
 ### 9. Fixed code and the model's judgment
 
