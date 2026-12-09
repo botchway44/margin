@@ -48,10 +48,9 @@ import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
 import {
-	learningChatDir,
-	learningMemoryDir,
+	ensureLearningMemory,
 	learningMemoryText,
-	workspaceNotesDir,
+	learningPrivateScope,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
 import { executeNotebookTool } from '#lib/services/notebook.service.ts';
@@ -509,9 +508,9 @@ class AgenticStore {
 	}
 
 	/**
-	 * The private files of the chat store this server tool call would reach (empty: none). Exactly two places
-	 * are allowed: the person's own folder (me/) and THIS chat's folder (notebook, episodes, notes, work files),
-	 * plus the opened folder's working notes. Another chat's folder is refused.
+	 * The private files of the chat store this server tool call would reach (empty: none). What a chat may touch inside the store's folder
+	 * is the store's own list (me/, this chat's folder, its workspace's notes: `GET /api/memory?conv=`); the page builds no path of that
+	 * folder itself. Another chat's folder, another workspace's notes and the store's files are refused.
 	 */
 	private async blockedPrivate(conversationId: string, toolCall: ToolCall): Promise<string[]> {
 		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return [];
@@ -520,19 +519,13 @@ class AgenticStore {
 
 		if (!root) return [];
 
-		const aliases = ['.margin', '.llama-ui-lab'].map((name) => root.replace(/[^/]+$/, name)).filter((alias) => alias !== root);
-		const memory = learningMemoryDir(conversationId);
-		const ownFolder = learningChatDir(conversationId); // where the store keeps this chat's folder now: inside its workspace (docs/plans/workspaces.md)
-		const notes = workspaceNotesDir();
+		await ensureLearningMemory(conversationId); // the store's list for this chat (held; a no-op when it is already loaded)
+
+		const { aliases, allowed } = learningPrivateScope(conversationId);
 		const folder = await this.cwdFor(conversationId);
 
 		return blockedPrivatePaths(toolCall.function.name, toolCall.function.arguments, {
-			allowed: [
-				`${root}/chats/${conversationId}`, // this chat's own folder where it has not been moved yet
-				...(ownFolder ? [ownFolder] : []), // and where the store says it is
-				...(notes ? [notes] : []),
-				...(memory ? [memory] : []) // me/
-			],
+			allowed,
 			aliases,
 			dataDir: root,
 			folder: folder ?? null,
@@ -1117,7 +1110,7 @@ class AgenticStore {
 
 					// the store keeps the decision; if it refuses, this call still runs because the person said yes to it
 					for (const dir of outside.canRemember ? outside.dirs : []) {
-						const refused = await allowFolder(outside.folder, dir);
+						const refused = await allowFolder(outside.folder, dir, conversationId);
 
 						if (refused) toast.warning(`Allowed this time only. ${refused}`);
 					}
@@ -1384,11 +1377,9 @@ class AgenticStore {
 
 		if (settingsStore.config.confineToFolder === false) return clear;
 
-		const chatFolder = learningChatDir(conversationId);
-		const notes = workspaceNotesDir();
 		const paths = outsidePaths(name, toolCall.function.arguments, {
-			// this chat's own folder (its notebook, episodes and notes) and the opened folder's working notes
-			extraRoots: [...(notes ? [notes] : []), ...(chatFolder ? [chatFolder] : [])],
+			// what the store says this chat may use inside its own folder (its notebook, episodes and notes, and its workspace's notes)
+			extraRoots: learningPrivateScope(conversationId).allowed,
 			folder,
 			home: await toolsStore.resolveServerHome()
 		});

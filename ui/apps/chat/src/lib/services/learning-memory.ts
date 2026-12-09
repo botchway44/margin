@@ -17,8 +17,12 @@ interface ChatMemory {
 	text: string;
 	/** The folder with the person's own notes (me/), where the assistant edits them. */
 	memoryDir: string | null;
-	/** This chat's own folder (chats/<chat>), where its own rules and progress are. */
+	/** This chat's own folder (in its workspace), where its own rules and progress are. */
 	chatDir: string | null;
+	/** What this chat's file tools may reach inside the store's folder, as the store's folder guard lists it (me/, its folder, its workspace's notes). The page builds no such path itself. */
+	allowed: string[];
+	/** The other names the store's folder answers to (the old name is a link to it). */
+	aliases: string[];
 	/** The files the text is made of, as `me/rules.md` (the store's `parts`, without the intro). */
 	files: string[];
 	/** The same files with where each sits in `text` (the store's offsets), so a file's own size can be counted from the text already held. */
@@ -47,7 +51,6 @@ let shared: Promise<void> | null = null;
 let principles = '';
 let folderText = '';
 let folderPath: string | null = null;
-let folderNotesDir: string | null = null;
 let folderBranch: string | null = null;
 let folderGuides: string[] = [];
 
@@ -61,13 +64,11 @@ async function loadWorkspace(): Promise<void> {
 
 		const body = (await response.json()) as {
 			branch?: string | null;
-			notesDir?: string | null;
 			parts?: Array<{ file?: unknown; path?: unknown }>;
 			path?: string | null;
 			text?: string;
 		};
 
-		folderNotesDir = typeof body.notesDir === 'string' ? body.notesDir : null;
 		folderText = typeof body.text === 'string' ? body.text : '';
 		folderPath = typeof body.path === 'string' ? body.path : null;
 		folderBranch = typeof body.branch === 'string' ? body.branch : null;
@@ -110,6 +111,10 @@ export function defaultPrinciplesText(): string {
 	return principles;
 }
 
+function strings(value: unknown): string[] {
+	return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
 async function fetchChatMemory(convId: string | undefined): Promise<void> {
 	// The store lets the notes use 12% of the window (store/src/chatstore/limits.py), so it is told how big the window is.
 	const window = serverStore.contextSize;
@@ -129,6 +134,8 @@ async function fetchChatMemory(convId: string | undefined): Promise<void> {
 		memoryDir?: string | null;
 		chatDir?: string | null;
 		dataDir?: string | null;
+		allowed?: unknown;
+		aliases?: unknown;
 		parts?: Array<{ cut?: unknown; end?: unknown; file?: unknown; scope?: unknown; start?: unknown }>;
 	};
 
@@ -136,6 +143,8 @@ async function fetchChatMemory(convId: string | undefined): Promise<void> {
 		text: typeof body.text === 'string' ? body.text : '',
 		memoryDir: typeof body.memoryDir === 'string' ? body.memoryDir : null,
 		chatDir: typeof body.chatDir === 'string' ? body.chatDir : null,
+		allowed: strings(body.allowed),
+		aliases: strings(body.aliases),
 		files: (body.parts ?? [])
 			.filter((part) => typeof part.scope === 'string' && part.scope !== 'frame' && typeof part.file === 'string')
 			.map((part) => `${String(part.scope)}/${String(part.file)}`),
@@ -200,9 +209,14 @@ export function workspacePath(): string | null {
 	return folderPath;
 }
 
-/** The assistant's own working-notes folder for the opened folder (it may write there freely). */
-export function workspaceNotesDir(): string | null {
-	return folderNotesDir;
+/**
+ * What this chat's file tools may reach inside the store's folder, as the store says it (the same list its folder guard uses), and the
+ * other names that folder answers to. Empty `allowed` when the store has not said yet: then nothing inside the store's folder is let through.
+ */
+export function learningPrivateScope(convId: string): { aliases: string[]; allowed: string[] } {
+	const held = memories.get(convId);
+
+	return { aliases: held?.aliases ?? [], allowed: held?.allowed ?? [] };
 }
 
 /** The folder with the person's own notes (me/: rules.md, progress.md, notes.md), or null. */

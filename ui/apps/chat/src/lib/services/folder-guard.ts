@@ -102,10 +102,13 @@ export async function checkToolCall(
 	}
 }
 
-/** Remember "always allow this folder" for chats opened on `folder`. Resolves to the store's reason when it refuses. */
-export async function allowFolder(folder: string, dir: string): Promise<string | null> {
+/**
+ * "Always allow this folder for this project": the store attaches `dir` to the chat's workspace at that level (a chat with no workspace yet keeps
+ * the old list for `folder`). Resolves to the store's reason when it refuses.
+ */
+export async function allowFolder(folder: string, dir: string, convId: string): Promise<string | null> {
 	try {
-		const response = await postJson('/api/folderguard/allow', { dir, folder });
+		const response = await postJson('/api/folderguard/allow', { convId, dir, folder });
 
 		if (response.ok) return null;
 

@@ -1,5 +1,7 @@
-import { folderProblemText, parseGuardAnswer } from '#lib/services/folder-guard.ts';
-import { describe, expect, it } from 'vitest';
+import { allowFolder, folderProblemText, parseGuardAnswer } from '#lib/services/folder-guard.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('parseGuardAnswer', () => {
 	it('reads the store verdict, the paths and whether "always allow" is offered', () => {
@@ -47,5 +49,26 @@ describe('folderProblemText', () => {
 		expect(folderProblemText('missing', '/x/proj')).toMatch(/cannot find/);
 		expect(folderProblemText('notfolder', '/x/proj')).toMatch(/a file now/);
 		expect(folderProblemText('unreadable', '/x/proj')).toMatch(/not allowed/);
+	});
+});
+
+describe('allowFolder', () => {
+	it('tells the store which chat said "always allow", so the folder is attached to that chat\'s project', async () => {
+		const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
+
+		vi.stubGlobal('fetch', fetchMock);
+
+		expect(await allowFolder('/w/proj', '/w/docs', 'chat-1')).toBeNull();
+
+		const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
+
+		expect(url).toContain('/api/folderguard/allow');
+		expect(JSON.parse(init.body)).toEqual({ convId: 'chat-1', dir: '/w/docs', folder: '/w/proj' });
+	});
+
+	it("passes on the store's reason when it refuses", async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"that is not a folder"}', { status: 400 })));
+
+		expect(await allowFolder('/w/proj', '/w/x', 'chat-1')).toBe('that is not a folder');
 	});
 });
