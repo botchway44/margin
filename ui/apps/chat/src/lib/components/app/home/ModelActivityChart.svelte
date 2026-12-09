@@ -19,6 +19,11 @@
 		context: number;
 	}
 
+	interface Gap {
+		from: number;
+		to: number;
+	}
+
 	let { big = false }: Props = $props();
 
 	const WINDOWS = [
@@ -30,15 +35,17 @@
 
 	let span = $state(untrack(() => (big ? 600 : 60)));
 	let points = $state<Point[]>([]);
+	let gaps = $state<Gap[]>([]);
 	let reachable = $state(true);
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	async function load() {
 		try {
 			const response = await fetch(`${STORE_URL}/api/model/activity?window=${span}&points=${untrack(() => (big ? 400 : 200))}`);
-			const data: { points?: Point[]; reachable?: boolean } = await response.json();
+			const data: { gaps?: Gap[]; points?: Point[]; reachable?: boolean } = await response.json();
 
 			points = data.points ?? [];
+			gaps = data.gaps ?? [];
 			reachable = data.reachable !== false;
 		} catch {
 			reachable = false;
@@ -51,6 +58,16 @@
 	});
 	onDestroy(() => clearInterval(timer));
 
+	const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+	// Time nothing was recording (the store or the model was off): said in words, because the chart can only join dots.
+	const gapNote = $derived(
+		gaps.length
+			? `Not recording: ${gaps
+					.slice(-3)
+					.map((g) => `${clock(g.from)} to ${clock(g.to)}`)
+					.join(', ')}${gaps.length > 3 ? ` (and ${gaps.length - 3} earlier)` : ''}`
+			: ''
+	);
 	const latest = $derived(points.at(-1));
 	const wrote = $derived(points.map((p) => ({ time: p.t, value: p.wrote })));
 	const read = $derived(points.map((p) => ({ time: p.t, value: p.read })));
@@ -91,6 +108,10 @@
 			windows={WINDOWS}
 		/>
 	</div>
+
+	{#if gapNote}
+		<div class="text-caption text-muted-foreground" data-testid="model-activity-gaps">{gapNote}</div>
+	{/if}
 
 	{#if big}
 		<div class="grid grid-cols-3 gap-2" data-testid="model-activity-stats">
