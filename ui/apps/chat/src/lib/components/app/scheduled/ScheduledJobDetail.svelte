@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
+	import ParentChatLink from './ParentChatLink.svelte';
 	import InstructionsText from './InstructionsText.svelte';
 	import { approve, deny, remove, REPORT_CHOICES, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
 	import ScheduledJobEdit from './ScheduledJobEdit.svelte';
@@ -191,6 +192,8 @@
 				<h1 class="font-serif text-display font-normal tracking-tight break-words">{job.name}</h1>
 
 				<p class="text-body-sm text-muted-foreground" data-testid="detail-status">{jobStatusText(job, when)}</p>
+
+				<ParentChatLink class="text-body-sm text-muted-foreground" parent={job.parent} prefix="Scheduled from" title={job.parentTitle} />
 			</div>
 
 			<div class="flex items-center gap-4">

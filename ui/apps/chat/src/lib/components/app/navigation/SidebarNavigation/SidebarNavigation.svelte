@@ -842,6 +842,7 @@
 />
 
 <DialogConversationDelete
+	conversationId={uiStore.conversationDeleteId}
 	bind:open={() => uiStore.conversationDeleteId !== null, (open) => !open && handleDeleteCancel()}
 	onCancel={handleDeleteCancel}
 	onConfirm={handleDeleteConfirm}

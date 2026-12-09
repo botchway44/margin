@@ -151,6 +151,14 @@ class Store:
                 found[row[0]] = json.loads(row[1])
         return [found.get(i) for i in ids]
 
+    def messages_containing(self, role: str, text: str) -> list[dict]:
+        """Messages of one role whose JSON holds `text` (a plain substring, never a pattern). For one-time lookups such as the job-parent backfill."""
+        escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        with self._lock:
+            rows = self._db.execute("SELECT data FROM docs WHERE tbl = 'messages' AND json_extract(data, '$.role') = ? AND data LIKE ? ESCAPE '\\'",
+                                    (role, f"%{escaped}%")).fetchall()
+        return [json.loads(r[0]) for r in rows]
+
     def put(self, table: str, docs: list[dict]) -> None:
         self._check(table)
         with self._lock, self._db:

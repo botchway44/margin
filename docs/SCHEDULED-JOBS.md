@@ -10,6 +10,17 @@ Ask the model to schedule something. For example: "every weekday at 9, summarise
 
 The chat store (`store/src/chatstore/schedule.py`) keeps the jobs in `~/.margin/schedule/jobs.json`. It runs them when the time comes, with or without the app open, as long as the store is running.
 
+### Which chat made a job
+
+A job made by the model in a chat remembers that chat (`parent` in its record). It is only a label and a link:
+
+- The job page says "Scheduled from <chat>" and links to it; the Scheduled list shows "From <chat>" on each row.
+- The chat shows one line, "Scheduled from this chat (N)", that opens the job (or the list of those jobs).
+- A run opened as a chat links back the same way, and the model is told which job the run belongs to (its instructions, schedule, last status) and which chat made it, so you can ask about the run.
+- Deleting the chat never deletes its jobs. The confirmation says so, and the link then reads "a chat that was deleted".
+- Jobs made from a task, the built-in job, and jobs made before this existed have no parent. `python -m chatstore.jobparent --db <chats.db> --schedule-dir <dir>` lists the old jobs whose chat it can find (the `schedule_create` result holding the job id; it never guesses); add `--apply` to fill them in.
+- It is not part of what you approve: changing it needs no new approval.
+
 ## Schedule text
 
 | Schedule text | Means |

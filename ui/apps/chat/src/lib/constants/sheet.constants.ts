@@ -61,7 +61,7 @@ export const SETTINGS_SHEET_TEXT = {
 	RESET_DONE: 'Settings reset to their defaults',
 	RESET_FIELD: (label: string) => `Reset ${label} to default`,
 	RESET_TITLE: 'Reset Settings to Default',
-	SAVED_NOTE: 'Settings are saved in this browser.',
+	SAVED_NOTE: 'Changes are saved as you make them.',
 	SHOW_SYSTEM_MESSAGE: 'Show system message in conversations',
 	TITLE: 'Settings',
 	TOOL: 'Tool',

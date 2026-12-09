@@ -9,7 +9,7 @@
 	import { FlaskConical, RotateCcw } from '@lucide/svelte';
 	import SettingsDefaultPrinciples from './SettingsDefaultPrinciples.svelte';
 	import McpLogo from '#lib/components/app/mcp/McpLogo.svelte';
-	import { SettingsChatParameterSourceIndicator } from '#lib/components/app/settings/index.ts';
+	import { SettingsChatParameterSourceIndicator, SettingsEditedMark } from '#lib/components/app/settings/index.ts';
 	import {
 		ICON_CLASS_DEFAULT,
 		ICON_CLASS_SM,
@@ -21,16 +21,19 @@
 	import { useSettingsFieldDefaults } from '#lib/hooks/use-settings-field-defaults.svelte.ts';
 	import { settingsStore, uiStore } from '#lib/stores/index.ts';
 	import { normalizeFloatingPoint } from '#lib/utils/precision.ts';
+	import { isExplicitKey } from '#lib/utils/settings-save.ts';
 	import type { Component } from 'svelte';
 
 	interface Props {
+		/** Settings with an edit that waits for Save (marked "Edited"). */
+		dirtyKeys?: readonly string[];
 		fields: SettingsFieldConfig[];
 		localConfig: SettingsConfigType;
 		onConfigChange: (key: string, value: string | boolean) => void;
 		onThemeChange?: (theme: string) => void;
 	}
 
-	let { fields, localConfig, onConfigChange, onThemeChange }: Props = $props();
+	let { dirtyKeys = [], fields, localConfig, onConfigChange, onThemeChange }: Props = $props();
 
 	const fieldDefaults = useSettingsFieldDefaults(() => localConfig);
 	let currentModelParams = $derived(fieldDefaults.serverDefaults);
@@ -55,6 +58,10 @@
 					{#if isCustomRealTime}
 						<SettingsChatParameterSourceIndicator />
 					{/if}
+
+					{#if dirtyKeys.includes(field.key)}
+						<SettingsEditedMark />
+					{/if}
 				</div>
 
 				<div class="relative w-full">
@@ -70,7 +77,8 @@
 								}
 							: {}}
 						class="w-full {isCustomRealTime ? 'pr-8' : ''}"
-						oninput={(e) => onConfigChange(field.key, e.currentTarget.value)}
+						onchange={(e) => !isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
+						oninput={(e) => isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
 						placeholder={currentModelParams[field.key] != null
 							? `Default: ${normalizeFloatingPoint(currentModelParams[field.key])}`
 							: (field.placeholder ?? '')}
@@ -106,13 +114,18 @@
 						{#if field.isExperimental}
 							<FlaskConical class="size-icon-sm text-muted-foreground" />
 						{/if}
+
+						{#if dirtyKeys.includes(field.key)}
+							<SettingsEditedMark />
+						{/if}
 					</Label>
 				{/if}
 
 				<Textarea
 					class="min-h-40 w-full md:max-w-3xl"
 					id={field.key}
-					oninput={(e) => onConfigChange(field.key, e.currentTarget.value)}
+					onchange={(e) => !isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
+					oninput={(e) => isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
 					placeholder={field.placeholder ?? ''}
 					value={String(localConfig[field.key] ?? '')}
 				/>

@@ -10,13 +10,13 @@
 		SettingsChatSummariesTab,
 		SettingsChatToolsTab,
 		SettingsChatVoiceTab,
-		SettingsFooter,
 		SettingsHuggingFaceAccount,
 		SettingsResetButton,
-		SettingsSignInsLink	} from '#lib/components/app/settings/index.ts';
+		SettingsSaveStatus,
+		SettingsSignInsLink,
+		SettingsUnsavedBar
+	} from '#lib/components/app/settings/index.ts';
 	import {
-		NUMERIC_FIELDS,
-		POSITIVE_INTEGER_FIELDS,
 		ROUTES,
 		SETTINGS_KEYS,
 		SETTINGS_SECTION_SLUGS,
@@ -25,21 +25,24 @@
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
 	import { deviceStore, modelsStore, serverStore, settingsStore, uiStore } from '#lib/stores/index.ts';
+	import { settingsDraft } from '#lib/stores/settings-draft.svelte.ts';
+	import { saveDraft, settingsSave } from '#lib/stores/settings-save-live.svelte.ts';
 	import type { SettingsSection, SettingsSectionTitle } from '#lib/types/index.ts';
 	import { isSettingShownOn } from '#lib/utils/index.ts';
+	import { isExplicitKey, prepareConfigUpdate } from '#lib/utils/settings-save.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import { fade } from 'svelte/transition';
 	interface Props {
 		initialSection?: string;
 		/** Where the phone's section tabs pin, see SettingsChatMobileHeader */
 		mobileHeaderClass?: string;
 		onSectionChange?: (section: SettingsSectionTitle) => void;
-		onClose?: () => void;
 	}
 
-	let { initialSection, mobileHeaderClass, onClose, onSectionChange }: Props = $props();
+	let { initialSection, mobileHeaderClass, onSectionChange }: Props = $props();
 
 	const sections = $derived(settingsChatSections(agenticMode.enabled));
 
@@ -63,7 +66,15 @@
 		(el ?? document.scrollingElement)?.scrollTo({ top: 0 });
 	}
 
+	// a typed value is saved when its field is left; a section switch or a close leaves it without a blur
+	function leaveFocusedField() {
+		if (document.activeElement instanceof HTMLElement && contentEl?.contains(document.activeElement)) {
+			document.activeElement.blur();
+		}
+	}
+
 	function handleSectionChange(section: SettingsSectionTitle) {
+		leaveFocusedField();
 		const found = sections.find((s) => s.title === section);
 
 		// Connectors is a page of its own, not a tab of this one
@@ -92,26 +103,20 @@
 		sections.find((section) => section.slug === activeSlug) || sections[0]
 	);
 
-	let localConfig: SettingsConfigType = $state({ ...settingsStore.config });
+	// what the fields show: the saved settings, with any edit still waiting for Save on top
+	let localConfig: SettingsConfigType = $state({ ...settingsStore.config, ...settingsDraft.values });
 
 	// a setting for another kind of device is left out
 	let sectionFields = $derived(
 		(currentSection.fields ?? []).filter((field) => isSettingShownOn(field, deviceStore.isMobile))
 	);
 
-	// inputs hand back strings for numeric fields, so compare stringified values
-	let hasChanges = $derived.by(() => {
-		const saved = settingsStore.config;
-		const keys = new Set([...Object.keys(saved), ...Object.keys(localConfig)]);
-
-		for (const key of keys) {
-			if (String(localConfig[key] ?? '') !== String(saved[key] ?? '')) {
-				return true;
-			}
-		}
-
-		return false;
-	});
+	// the settings that keep an explicit Save and have an edit that is not saved
+	let dirtyKeys = $derived(settingsDraft.dirty(settingsStore.config));
+	let allFields = $derived(sections.flatMap((entry) => entry.fields ?? []));
+	let dirtyLabels = $derived(
+		dirtyKeys.map((key) => allFields.find((field) => field.key === key)?.label ?? key)
+	);
 
 	let mobileHeader: { updateCarousel: () => void } | undefined;
 
@@ -129,80 +134,67 @@
 		}
 	});
 
+	/** Takes what the saved settings now hold (a number kept in range, a refused value put back) for every autosaved key. */
+	function showSaved() {
+		for (const key of Object.keys(settingsStore.config)) {
+			if (!isExplicitKey(key)) localConfig[key] = settingsStore.config[key];
+		}
+	}
+
 	function handleThemeChange(newTheme: string) {
-		// the colour mode is saved the moment it is picked: a preview that waited for Save went back to the old
-		// mode on the next start, which looked like the app changing mode by itself
-		settingsStore.updateTheme(newTheme);
-		localConfig.theme = newTheme;
+		// saved the moment it is picked, like every autosaved setting; the settings store's saveConfig applies the
+		// colour mode (one source for theme)
+		void settingsSave.change(SETTINGS_KEYS.THEME, newTheme);
+		showSaved();
 	}
 
 	function handleConfigChange(key: string, value: string | boolean) {
 		localConfig[key] = value;
 
-		// discover needs the hub metadata reads: checking it turns the hub on,
-		// unchecking it turns the hub back off, so the checkbox never lies
-		if (key === SETTINGS_KEYS.ENABLE_DISCOVER_MODELS) {
-			localConfig[SETTINGS_KEYS.USE_HUGGING_FACE_HUB] = value === true;
+		// an edit that keeps an explicit Save waits for it (the bar), and survives closing Settings
+		if (isExplicitKey(key)) {
+			settingsDraft.edit(key, value);
 
-			// it opens from the Models page, so checking it shows Models too; unchecking it
-			// leaves Models as it is, since Models is useful without it
-			if (value === true) localConfig[SETTINGS_KEYS.SHOW_MODELS_MANAGER] = true;
+			return;
 		}
+
+		// everything else is saved the moment it is changed
+		void settingsSave.change(key, value);
+
+		// the discover coupling and the kept-in-range number show at once
+		const prepared = prepareConfigUpdate(key, value, allFields);
+
+		if (prepared.ok) Object.assign(localConfig, prepared.updates);
+
+		showSaved();
 	}
 
 	function handleReset() {
+		settingsDraft.discard();
 		localConfig = { ...settingsStore.config };
 		mobileHeader?.updateCarousel();
 	}
 
-	function handleSave() {
-		if (
-			localConfig.customJson &&
-			typeof localConfig.customJson === 'string' &&
-			localConfig.customJson.trim()
-		) {
-			try {
-				JSON.parse(localConfig.customJson);
-			} catch (error) {
-				alert('Invalid JSON in custom parameters. Please check the format and try again.');
-				console.error(error);
-
-				return;
-			}
-		}
-
-		const processedConfig = { ...localConfig };
-
-		for (const field of NUMERIC_FIELDS) {
-			if (processedConfig[field] !== undefined && processedConfig[field] !== '') {
-				const numValue = Number(processedConfig[field]);
-
-				if (!isNaN(numValue)) {
-					if ((POSITIVE_INTEGER_FIELDS as readonly string[]).includes(field)) {
-						const entryByMinMax = sections
-							.flatMap((section) => section.fields ?? [])
-							.find((entry) => entry.key === field);
-						const lo = entryByMinMax?.min ?? 1;
-						const hi = entryByMinMax?.max ?? Number.POSITIVE_INFINITY;
-
-						processedConfig[field] = Math.max(lo, Math.min(hi, Math.round(numValue)));
-					} else {
-						processedConfig[field] = numValue;
-					}
-				} else {
-					alert(`Invalid numeric value for ${field}. Please enter a valid number.`);
-
-					return;
-				}
-			}
-		}
-
-		settingsStore.updateMultipleConfig(processedConfig);
-		onClose?.();
+	function handleDiscard() {
+		settingsDraft.discard();
+		localConfig = { ...settingsStore.config };
 	}
 
+	async function handleSave() {
+		leaveFocusedField();
+		await saveDraft();
+		localConfig = { ...settingsStore.config, ...settingsDraft.values };
+	}
+
+	// closing Settings keeps an unsaved edit (it is in the draft), and says so
+	onDestroy(() => {
+		if (settingsDraft.dirty(settingsStore.config).length > 0) {
+			toast.info('Unsaved settings changes are kept. Open Settings to save or discard them.');
+		}
+	});
+
 	export function reset() {
-		localConfig = { ...settingsStore.config };
+		localConfig = { ...settingsStore.config, ...settingsDraft.values };
 	}
 </script>
 
@@ -223,6 +215,9 @@
 		/>
 
 		<div bind:this={contentEl} class="mx-auto w-full min-w-0 max-w-2xl px-4 flex-1 md:mt-4">
+			<!-- the one fixed spot a change says it was saved: top of the pane, in view while the controls are -->
+			<SettingsSaveStatus class="sticky top-2 z-30 -mb-9 md:top-0" />
+
 			<div class="space-y-6 pt-3">
 				<div class="grid">
 					{#if currentSection.slug === SETTINGS_SECTION_SLUGS.TOOLS}
@@ -242,6 +237,7 @@
 					{:else if currentSection.fields}
 						<div class="space-y-6">
 							<SettingsChatFields
+								{dirtyKeys}
 								fields={sectionFields}
 								{localConfig}
 								onConfigChange={handleConfigChange}
@@ -273,7 +269,7 @@
 				</div>
 			</div>
 
-			<SettingsFooter {hasChanges} onSave={handleSave} />
+			<SettingsUnsavedBar labels={dirtyLabels} onDiscard={handleDiscard} onSave={() => void handleSave()} />
 		</div>
 	</div>
 </div>

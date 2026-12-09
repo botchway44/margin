@@ -49,6 +49,10 @@ export interface ScheduledRunRef {
 	at: number;
 	manual: boolean;
 	status: string;
+	/** The chat that made the job; null for a task, a built-in job or a job from before the link. */
+	parentConvId?: string | null;
+	/** That chat's name when the run chat was built; the link shows the live name from the chats list. */
+	parentTitle?: string | null;
 }
 
 export interface DatabaseMessageExtraAudioFile {

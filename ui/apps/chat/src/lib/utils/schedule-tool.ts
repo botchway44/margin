@@ -40,6 +40,10 @@ export interface JobRow {
 	system?: string;
 	/** What the task may use (connectors): the public web, the sandbox, accounts... */
 	access?: Grant[];
+	/** The id of the chat that made the job (empty for a task, a built-in job, or a job from before the link). */
+	parent?: string | null;
+	/** That chat's name from the store; empty when the chat was deleted. */
+	parentTitle?: string | null;
 }
 
 export interface RunRow {
@@ -80,7 +84,9 @@ export function scheduleErrorText(tool: ScheduleToolName, message: string): stri
 /** The request for the chat store, or an error text. */
 export function toScheduleRequest(
 	tool: ScheduleToolName,
-	args: Record<string, unknown>
+	args: Record<string, unknown>,
+	/** The chat the model is calling from: schedule_create stores it as the job's parent (the store checks it is a real chat). */
+	parent?: string | null
 ): { method: 'GET' | 'POST'; path: string; body?: Record<string, unknown> } | { error: string } {
 	const id = typeof args.id === 'string' ? args.id.trim() : '';
 	const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
@@ -95,7 +101,7 @@ export function toScheduleRequest(
 
 		if (!schedule) return { error: scheduleErrorText(tool, 'schedule_create needs a schedule, e.g. "0 9 * * 1-5", "every 2h", "in 30m" or "at 2026-12-07 09:00".') };
 
-		return { body: { access: grantList(args.access), name: text(args.name), prompt, report: text(args.report), schedule, task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
+		return { body: { access: grantList(args.access), name: text(args.name), prompt, parent: parent || undefined, report: text(args.report), schedule, task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
 	}
 
 	if (!id) return { error: `${tool} needs the job's id (like j-1a2b3c4d). List the jobs with schedule_list.` };
@@ -146,9 +152,23 @@ export function jobState(job: Pick<JobRow, 'approved' | 'enabled' | 'running' | 
 	return 'active';
 }
 
-export function formatJob(job: JobRow, connectors: ConnectorInfo[] = []): string {
+/** How the job block in a run chat's first (system) message begins (the store writes it, jobparent.py): it is the store's note about the run, not the person's own system message. */
+export const RUN_JOB_BLOCK_START = 'This chat is one run of a scheduled job.';
+
+/** Where a job came from, in words for the model and the person: "made in this chat", "made in the chat X", "made in a chat that was deleted", or nothing. */
+export function madeIn(job: Pick<JobRow, 'parent' | 'parentTitle'>, chatId?: string | null): string {
+	if (!job.parent) return '';
+
+	if (chatId && job.parent === chatId) return 'made in this chat';
+
+	return job.parentTitle ? `made in the chat "${job.parentTitle}" (${job.parent})` : 'made in a chat that was deleted';
+}
+
+export function formatJob(job: JobRow, connectors: ConnectorInfo[] = [], chatId?: string | null): string {
+	const origin = madeIn(job, chatId);
+
 	return [
-		`${job.id} "${job.name}": ${jobState(job)}`,
+		`${job.id} "${job.name}": ${jobState(job)}${origin ? `   ${chatId && job.parent === chatId ? 'fromThisChat: true, ' : ''}${origin}` : ''}`,
 		`  schedule: ${job.schedule}   next run: ${job.approved && job.enabled ? when(job.nextRun) : '-'}`,
 		`  last run: ${job.lastRun ? `${when(job.lastRun)}, ${job.lastStatus}` : 'never'}   total runs: ${job.runs}${job.access?.length ? `   access: ${accessLines(job.access, connectors).join('; ')}` : ''}`
 	].join('\n');
@@ -160,12 +180,14 @@ export function formatRun(run: RunRow): string {
 	return `${head}\n${run.answer || run.error || '(no report)'}`;
 }
 
-export function formatScheduleReply(tool: ScheduleToolName, reply: Record<string, unknown>, connectors: ConnectorInfo[] = []): string {
+export function formatScheduleReply(tool: ScheduleToolName, reply: Record<string, unknown>, connectors: ConnectorInfo[] = [], chatId?: string | null): string {
 	switch (tool) {
 		case 'schedule_list': {
-			const jobs = (reply.jobs ?? []) as JobRow[];
+			const all = (reply.jobs ?? []) as JobRow[];
+			// this chat's own jobs first, so "the job I just made" is at the top
+			const jobs = [...all.filter((j) => chatId && j.parent === chatId), ...all.filter((j) => !(chatId && j.parent === chatId))];
 
-			return jobs.length ? jobs.map((j) => formatJob(j, connectors)).join('\n') : 'There are no scheduled jobs.';
+			return jobs.length ? jobs.map((j) => formatJob(j, connectors, chatId)).join('\n') : 'There are no scheduled jobs.';
 		}
 		case 'schedule_create': {
 			const job = reply.job as JobRow;
