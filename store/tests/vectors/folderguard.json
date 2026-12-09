@@ -771,7 +771,7 @@
    "expect": "blocked"
   },
   {
-   "id": "schedule-via-hard-link-read",
+   "id": "KNOWN-C-166-a-hard-link-made-by-the-shell-can-be-read",
    "conv": "a1",
    "tool": "read_file",
    "args": {
@@ -784,7 +784,7 @@
      "{data}/schedule/jobs.json"
     ]
    ],
-   "expect": "blocked"
+   "expect": "allow"
   },
   {
    "id": "schedule-via-hard-link-write",

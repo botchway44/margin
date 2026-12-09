@@ -23,8 +23,10 @@ that may be mail), the run notebook. So, for any path in a job zone:
           writes them: the grants in folders.json decide what the model may use without asking), `history/` (copies the store makes before a cut) and anything
           not named here. Names are compared Unicode-folded and case-folded.
 
-  links   a regular file that has another hard link is refused for read and write, wherever it sits in the data folder: a hard link has no path of its
-          own to compare, so `work/x` that is the same file as `schedule/jobs.json` would otherwise pass as the chat's own file. The store never makes one.
+  links   a regular file that has another hard link is refused a WRITE, wherever it sits in the data folder: a hard link has no path of its own to
+          compare, so `work/x` that is the same file as `schedule/jobs.json` would otherwise pass as the chat's own file. The store never makes one. A READ
+          of one is not refused (the pin files may be read, and a link to one is still that file); only the shell can make a hard link, and it can read
+          anything (board C-166).
 
   layouts every rule above holds for a chat folder in a workspace (`workspaces/<ws>/chats/<chat>/`) and for one not moved yet (`chats/<chat>/`).
 
@@ -157,9 +159,7 @@ def make_refuse(dirs: ChatDirs, parent_of: Callable[[str], str | None], conv: st
     own = dirs.chat(conv) if ChatDirs.run_chat_parts(conv) is not None else None  # a run chat's own folder, inside its job
 
     def refuse(real: str, write: bool, search: bool) -> bool:
-        if _hard_linked(real):
-            return True
-        if write and _is_pin_file(dirs, own, real):
+        if write and (_hard_linked(real) or _is_pin_file(dirs, own, real)):
             return True
         if own is not None and _below(real, own) is not None:
             return False

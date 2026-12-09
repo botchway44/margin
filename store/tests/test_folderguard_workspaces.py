@@ -200,15 +200,15 @@ def test_the_old_names_check_does_not_catch_other_folders(tmp_path: Path, raw: s
     assert through_legacy(raw.replace("/data", str(data), 1), [data / "notebooks", data / "episodes", data / "memory"]) is False
 
 
-def test_a_hard_link_to_a_private_file_is_refused_for_read_and_write_but_a_lone_file_is_fine(world: World):
+def test_a_hard_link_to_a_private_file_is_refused_a_write_but_a_lone_file_is_fine(world: World):
     refuse = make_refuse(world.dirs, lambda _job: None, "a1")
     mine = world.dirs.chat("a1") / "work" / "mine.txt"
     touch(mine)
     assert refuse(str(mine), True, False) is False and refuse(str(mine), False, False) is False
     link = world.dirs.chat("a1") / "work" / "alias.txt"
     os.link(world.data / "schedule" / "jobs.json", link)
-    assert refuse(str(link), True, False) is True and refuse(str(link), False, False) is True
-    assert refuse(str(world.data / "schedule" / "jobs.json"), False, False) is True  # the original is a "linked" file too: it is not in any allowed list anyway
+    assert refuse(str(link), True, False) is True and refuse(str(link), False, False) is False  # a read is allowed (a link to a pin file is still that file)
+    assert refuse(str(world.data / "schedule" / "jobs.json"), True, False) is True  # the original is a "linked" file too: it is not in any allowed list anyway
 
 
 def test_job_and_episode_rules_hold_for_a_chat_folder_in_a_workspace(world: World):
