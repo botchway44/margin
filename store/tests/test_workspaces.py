@@ -232,7 +232,7 @@ def test_the_folder_notes_of_a_project_folder_live_in_its_workspace(tmp_path: Pa
     base = tmp_path / "workspaces"
     assert worknotes.folder_dir(base, folder) == base / ws
     directory = worknotes.ensure(base, folder)
-    assert directory == base / ws and (directory / "notes.md").is_file() and not (directory / "NOTES.md").exists()
+    assert directory == base / ws and (directory / "notes.md").is_file() and "NOTES.md" not in [p.name for p in directory.iterdir()]
     assert not list(base.glob("proj-*"))  # no second, old-style folder is made beside it
     (directory / "notes.md").write_text("# Notes\nthe plan\n", encoding="utf-8")
     block = worknotes.prompt_block(base, folder)

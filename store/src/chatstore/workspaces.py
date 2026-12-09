@@ -1,0 +1,317 @@
+"""The workspace records (docs/plans/workspaces.md sections 4.1, 4.2, 6.3, 6.8): who a chat belongs to, and the files that say so.
+
+    workspaces/<ws>/workspace.json   {id, name, project, created, colour}   store only
+    workspaces/<ws>/folders.json     {version, folders: [{path, label, added, access}]}   store only
+    workspaces/<ws>/WORKSPACE.md     a view, made by code, rebuilt from the two files above
+
+A chat made with no workspace gets an implicit one (`c-<8 hex>`), in the same call that makes the conversation (`ConversationRules`,
+which `Store` runs on every conversation it is asked to write). An implicit workspace holds only the record, the view and the chat, so
+the chat sees exactly what a chat saw before workspaces. A project is a workspace the person named, or gave a folder.
+
+Paths come from `ChatDirs`; this module names none of its own. Files are written whole (a temp file, then a rename), never in place.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import unicodedata
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from .chatdirs import RESERVED_WORKSPACES, RUN_CHAT, SAFE_ID, WORKSPACE_ID, BadChatId, ChatDirs, check_id
+from .db import Store
+
+ME = "me"  # the workspaceId of a run chat whose job lives in me/jobs/
+ACCESS_LEVELS = ("ask", "always")
+VIEW_MARK = "<!-- made by Margin: rebuilt from workspace.json and folders.json; edits here are lost -->"
+
+
+class WorkspaceError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Workspace:
+    id: str
+    name: str
+    project: bool
+    created: int | None
+    colour: str | None = None
+
+
+@dataclass(frozen=True)
+class AttachedFolder:
+    path: str
+    label: str
+    added: int | None
+    access: str = "ask"
+
+
+def slugify(name: str) -> str:
+    """A readable folder name from a project name: lower case, [a-z0-9-], at most 40 characters, never a reserved word."""
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name.lower()).strip("-")[:40].strip("-")
+    return slug if slug and slug not in RESERVED_WORKSPACES else "project"
+
+
+def implicit_slug(conv: str) -> str:
+    """`c-` and the first 8 hex digits of the chat id; an id that does not start with 8 hex digits gets 8 digits of its own hash."""
+    head = conv[:8].lower()
+    return f"c-{head}" if re.fullmatch(r"[0-9a-f]{8}", head) else f"c-{hashlib.sha1(conv.encode()).hexdigest()[:8]}"
+
+
+def seconds(value: object) -> int | None:
+    """A `lastModified` (the page writes milliseconds) as whole seconds, for the `created` of a workspace."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value) // 1000 if value > 10**11 else int(value)
+
+
+def folder_label(path: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._ -]+", "-", Path(path).name).strip(" -.")[:60] or "folder"
+
+
+def write_whole(path: Path, text: str) -> None:
+    """A temp file, then a rename: a crash leaves the old file or the new one, never half."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    with open(temp, "w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp, path)
+
+
+def record_text(record: Workspace) -> str:
+    return json.dumps({"id": record.id, "name": record.name, "project": record.project, "created": record.created, "colour": record.colour}, indent=1) + "\n"
+
+
+def folders_text(folders: list[AttachedFolder]) -> str:
+    return json.dumps({"version": 1, "folders": [{"path": f.path, "label": f.label, "added": f.added, "access": f.access} for f in folders]}, indent=1) + "\n"
+
+
+def view_text(record: Workspace, folders: list[AttachedFolder]) -> str:
+    kind = "project" if record.project else "chat"
+    lines = [VIEW_MARK, f"# {record.name}", "", f"This is a {kind} workspace (`{record.id}`).", ""]
+    if folders:
+        lines += ["## Attached folders", ""] + [f"- {f.label}: {f.path}" for f in folders] + [""]
+    lines += ["Notes about this workspace are in notes.md and notes/ (a project only). Each chat has its own folder in chats/.", ""]
+    return "\n".join(lines)
+
+
+def unique_label(label: str, taken: list[str]) -> str:
+    if label not in taken:
+        return label
+    number = 2
+    while f"{label}-{number}" in taken:
+        number += 1
+    return f"{label}-{number}"
+
+
+def build_folders(paths: list[str], added: int | None, access: str = "ask") -> list[AttachedFolder]:
+    labels: list[str] = []
+    found: list[AttachedFolder] = []
+    for path in paths:
+        label = unique_label(folder_label(path), labels)
+        labels.append(label)
+        found.append(AttachedFolder(path, label, added, access))
+    return found
+
+
+def parse_record(text: str) -> Workspace | None:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    ident, name, project, created, colour = data.get("id"), data.get("name"), data.get("project"), data.get("created"), data.get("colour")
+    if not isinstance(ident, str) or not isinstance(name, str) or not isinstance(project, bool):
+        return None
+    return Workspace(ident, name, project, created if isinstance(created, int) else None, colour if isinstance(colour, str) else None)
+
+
+def parse_folders(text: str) -> list[AttachedFolder]:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    items = data.get("folders") if isinstance(data, dict) else None
+    found: list[AttachedFolder] = []
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("label"), str):
+            added, access = item.get("added"), item.get("access")
+            found.append(AttachedFolder(item["path"], item["label"], added if isinstance(added, int) else None, access if access in ACCESS_LEVELS else "ask"))
+    return found
+
+
+def attached_workspace(base: Path, folder: Path) -> str | None:
+    """The workspace under `base` that has this folder attached (the first, by name), or None. Reads only."""
+    if not base.is_dir():
+        return None
+    want = os.path.realpath(folder)
+    for space in sorted(base.iterdir()):
+        if WORKSPACE_ID.fullmatch(space.name) and (space / "workspace.json").is_file():
+            try:
+                attached = parse_folders((space / "folders.json").read_text(encoding="utf-8"))
+            except OSError:
+                continue
+            if any(os.path.realpath(f.path) == want for f in attached):
+                return space.name
+    return None
+
+
+class Workspaces:
+    def __init__(self, dirs: ChatDirs) -> None:
+        self.dirs = dirs
+
+    # ---- reading ----
+
+    def read(self, ws: str) -> Workspace | None:
+        try:
+            return parse_record((self.dirs.workspace(ws) / "workspace.json").read_text(encoding="utf-8"))
+        except (OSError, BadChatId):
+            return None
+
+    def exists(self, ws: object) -> bool:
+        return ws == ME or (isinstance(ws, str) and WORKSPACE_ID.fullmatch(ws) is not None and self.read(ws) is not None)
+
+    def folders(self, ws: str) -> list[AttachedFolder]:
+        try:
+            return parse_folders((self.dirs.workspace(ws) / "folders.json").read_text(encoding="utf-8"))
+        except (OSError, BadChatId):
+            return []
+
+    def ids(self) -> list[str]:
+        base = self.dirs.workspaces
+        return sorted(p.name for p in base.iterdir() if WORKSPACE_ID.fullmatch(p.name) and (p / "workspace.json").is_file()) if base.is_dir() else []
+
+    def find_by_folder(self, folder: Path) -> str | None:
+        """The workspace that has this folder attached (the first, by name), or None."""
+        return attached_workspace(self.dirs.workspaces, folder)
+
+    # ---- writing ----
+
+    def _taken(self, slug: str) -> bool:
+        return self.dirs.workspace(slug).exists()
+
+    def unique_slug(self, base: str, taken: set[str] | None = None) -> str:
+        slug, number = base, 1
+        while self._taken(slug) or (taken is not None and slug in taken):
+            number += 1
+            slug = f"{base[: 40 - len(str(number)) - 1]}-{number}"
+        return slug
+
+    def create(self, slug: str, name: str, project: bool, folders: list[str] | None = None, created: int | None = None, access: str = "ask") -> str:
+        """Write a workspace's records under exactly this id. Refuses a bad or reserved id and one that already exists."""
+        if not WORKSPACE_ID.fullmatch(slug) or slug in RESERVED_WORKSPACES:
+            raise WorkspaceError(f"{slug!r} cannot be a workspace id")
+        if self._taken(slug):
+            raise WorkspaceError(f"workspace {slug} already exists")
+        self.write_records(Workspace(slug, name, project, created), build_folders([str(f) for f in folders or []], created, access) if folders else [])
+        return slug
+
+    def write_records(self, record: Workspace, folders: list[AttachedFolder]) -> None:
+        base = self.dirs.workspace(record.id)
+        write_whole(base / "workspace.json", record_text(record))
+        if folders:
+            write_whole(base / "folders.json", folders_text(folders))
+        write_whole(base / "WORKSPACE.md", view_text(record, folders))
+
+    def create_project(self, name: str, folders: list[Path] | None = None, created: int | None = None) -> str:
+        slug = self.unique_slug(slugify(name))
+        return self.create(slug, name.strip() or slug, True, [str(f) for f in folders or []], created)
+
+    def create_implicit(self, conv: str, created: int | None = None) -> str:
+        slug = self.unique_slug(implicit_slug(check_id(conv)))
+        return self.create(slug, "Chat", False, None, created)
+
+    # ---- the chat's workspace ----
+
+    def of_chat(self, store: Store) -> Callable[[str], str | None]:
+        """The lookup `ChatDirs.bind_workspaces` wants: a chat's `workspaceId` from its conversation. Remembered once found (it never changes
+        by saving; a move is its own step and calls `forget`)."""
+        known: dict[str, str] = {}
+
+        def lookup(conv: str) -> str | None:
+            if conv in known:
+                return known[conv]
+            found = store.get_many("conversations", [conv])[0]
+            ws = found.get("workspaceId") if found else None
+            if isinstance(ws, str):
+                known[conv] = ws
+                return ws
+            return None
+
+        return lookup
+
+
+def inside(path: str, root: Path) -> bool:
+    """Is `path` the data folder or anything under it, by its text or by where it really leads (a link, `..`, the old folder name)?"""
+    if not path.strip():
+        return False
+    text = os.path.abspath(os.path.expanduser(path))
+    for candidate in (text, os.path.realpath(text)):
+        for base in {str(root), os.path.realpath(root)}:
+            if candidate == base or candidate.startswith(base.rstrip("/") + "/"):
+                return True
+    return False
+
+
+class ConversationRules:
+    """What the store does to a conversation as it is written (`Store.bind_rules`), so no way of making a chat can skip it.
+
+    * `workspaceId`: a NEW conversation gets one (the one it names, which must exist, or a new implicit workspace; a run chat takes its
+      job's chat's workspace, or `me`). A conversation already stored keeps its own: saving never moves a chat. One stored from before
+      workspaces keeps having none until `workspaces_migrate.py` decides where it goes.
+    * `cwd`: a folder inside the data folder is never stored. Empty means "the chat's own work/ folder", which the resolver knows.
+    """
+
+    def __init__(self, store: Store, spaces: Workspaces, parent_of: Callable[[str], str | None] | None = None) -> None:
+        self.store, self.spaces, self.parent_of = store, spaces, parent_of
+
+    def workspace_for_new(self, doc: dict) -> str:
+        conv = check_id(doc.get("id"))
+        wanted = doc.get("workspaceId")
+        created = seconds(doc.get("lastModified"))
+        parts = RUN_CHAT.fullmatch(conv)
+        if wanted is not None:
+            if not isinstance(wanted, str) or not self.spaces.exists(wanted) or (wanted == ME and parts is None):
+                raise ValueError("workspace does not exist")
+            return wanted
+        if parts is not None:
+            try:
+                parent = self.parent_of(parts.group(1)) if self.parent_of is not None else None
+            except (LookupError, ValueError):  # a job the schedule does not know
+                parent = None
+            if parent:
+                found = self.store.get_many("conversations", [parent])[0]
+                ws = found.get("workspaceId") if found else None
+                if isinstance(ws, str):
+                    return ws
+            return ME
+        return self.spaces.create_implicit(conv, created)
+
+    def prepare(self, docs: list[dict], stored: dict[str, dict]) -> list[dict]:
+        out: list[dict] = []
+        for doc in docs:
+            doc = dict(doc)
+            conv = doc.get("id")
+            old = stored.get(conv) if isinstance(conv, str) else None
+            if not isinstance(conv, str) or not SAFE_ID.fullmatch(conv):
+                pass  # an id that is not a plain id (never a path) has no folder to place; the page only ever makes plain ones
+            elif old is None:
+                doc["workspaceId"] = self.workspace_for_new(doc)
+            elif "workspaceId" in old:
+                doc["workspaceId"] = old["workspaceId"]
+            else:
+                doc.pop("workspaceId", None)  # not moved here: the migration (or a move) is the only way to place a chat that has none
+            cwd = doc.get("cwd")
+            if isinstance(cwd, str) and inside(cwd, self.spaces.dirs.root):
+                del doc["cwd"]
+            out.append(doc)
+        return out

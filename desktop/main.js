@@ -32,7 +32,7 @@ const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
 const ROOT = resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath });
 const RUN_SH = process.env.LLAMA_RUN_SH || path.join(ROOT, 'run.sh');
 const DATA = dataDir(); // ~/.margin (or ~/.llama-ui-lab until the store has moved it): datadir.js
-const LOG = path.join(DATA, 'desktop.log');
+const LOG = path.join(DATA, 'logs', 'desktop.log'); // every log is in logs/ (docs/plans/workspaces.md D27)
 const READY_TIMEOUT_MS = Number(process.env.LLAMA_READY_TIMEOUT_MS || 15 * 60 * 1000);
 
 let win = null;

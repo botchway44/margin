@@ -1,10 +1,12 @@
 """Working memory for a folder: notes the assistant keeps with its own file tools.
 
-    ~/.margin/workspaces/<folder name>-<hash>/
+    ~/.margin/workspaces/<folder name>-<hash>/          the old layout, until workspaces_migrate.py renames it
         NOTES.md            the current state: goal, plan, decisions, commands that work. Always loaded.
         notes/history/      a copy of NOTES.md taken at every compaction (and before it is cut short)
         notes/              topic files the assistant moves finished items into
         work/               scratch files, drafts, logs
+    ~/.margin/workspaces/<workspace>/                   the workspace that has the folder attached (docs/plans/workspaces.md)
+        notes.md  history/  notes/                      the same notes, in the workspace's own folder (workspaces.find_by_folder)
 
 It lives outside the repo (nothing is added to a project, nothing ends up in a commit) and outside
 the chat (compaction cannot touch it). Chats opened on the same folder share it.
@@ -21,6 +23,8 @@ import re
 import shutil
 import time
 from pathlib import Path
+
+from .workspaces import attached_workspace
 
 MAX_PROMPT_CHARS = 6000
 TEMPLATE = """# Working notes
@@ -49,28 +53,63 @@ INSTRUCTIONS = (
 )
 
 
-def folder_dir(base: Path, folder: Path) -> Path:
+def legacy_folder_dir(base: Path, folder: Path) -> Path:
+    """Where the notes of a folder were before workspaces: `<folder name>-<hash of its real path>`."""
     resolved = str(folder.expanduser().resolve())
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(resolved).name).strip("-")[:40] or "folder"
     return base / f"{name}-{hashlib.sha1(resolved.encode()).hexdigest()[:8]}"
 
 
+def _workspace_of(base: Path, folder: Path) -> str | None:
+    return attached_workspace(base, folder)
+
+
+def folder_dir(base: Path, folder: Path) -> Path:
+    """The folder holding this folder's notes: the workspace that has it attached, else the old `<name>-<hash>` folder."""
+    ws = _workspace_of(base, folder)
+    return base / ws if ws else legacy_folder_dir(base, folder)
+
+
+def _is_workspace(directory: Path) -> bool:
+    return (directory / "workspace.json").is_file()
+
+
+def notes_file(directory: Path) -> Path:
+    return directory / ("notes.md" if _is_workspace(directory) else "NOTES.md")
+
+
+def history_dir(directory: Path) -> Path:
+    return directory / ("history" if _is_workspace(directory) else "notes/history")
+
+
+def allowed_paths(base: Path, folder: Path) -> list[Path]:
+    """What the model's file tools may reach for this folder's notes. A workspace also holds other chats' folders, so only the notes themselves."""
+    directory = folder_dir(base, folder)
+    if not _is_workspace(directory):
+        return [directory]
+    return [directory / "notes.md", directory / "notes", directory / "history"]
+
+
 def ensure(base: Path, folder: Path) -> Path:
     directory = folder_dir(base, folder)
-    for sub in ("notes/history", "work"):
-        (directory / sub).mkdir(parents=True, exist_ok=True)
-    notes = directory / "NOTES.md"
+    if _is_workspace(directory):
+        for sub in ("notes", "history"):
+            (directory / sub).mkdir(parents=True, exist_ok=True)
+    else:
+        for sub in ("notes/history", "work"):
+            (directory / sub).mkdir(parents=True, exist_ok=True)
+    notes = notes_file(directory)
     if not notes.exists():
         notes.write_text(TEMPLATE, encoding="utf-8")
     return directory
 
 
 def snapshot(directory: Path, label: str) -> Path | None:
-    """Copy NOTES.md into notes/history/ unless it is the same as the newest copy. Returns the copy."""
-    notes = directory / "NOTES.md"
+    """Copy the notes (NOTES.md, or notes.md in a workspace) into the history folder unless it is the same as the newest copy. Returns the copy."""
+    notes = notes_file(directory)
     if not notes.is_file() or not notes.read_text(encoding="utf-8").strip():
         return None
-    history = directory / "notes" / "history"
+    history = history_dir(directory)
     history.mkdir(parents=True, exist_ok=True)
     newest = sorted(history.glob("NOTES-*.md"))[-1:] 
     if newest and newest[0].read_text(encoding="utf-8") == notes.read_text(encoding="utf-8"):
@@ -87,8 +126,12 @@ TOO_LONG_MARK = "[NOTES.md is too long"  # starts the line that says the notes w
 def prompt_block(base: Path, folder: Path) -> str:
     """The notes as text for the system message (empty if the folder has none yet)."""
     directory = ensure(base, folder)
-    text = (directory / "NOTES.md").read_text(encoding="utf-8").strip()
-    parts = [f"## Working notes ({directory / 'NOTES.md'})", "", INSTRUCTIONS.format(notes=directory / "NOTES.md", dir=directory), ""]
+    notes = notes_file(directory)
+    text = notes.read_text(encoding="utf-8").strip()
+    instructions = INSTRUCTIONS.format(notes=notes, dir=directory)
+    if _is_workspace(directory):  # a workspace has no scratch folder of its own: each chat has one
+        instructions = instructions.replace(f"in {directory}/work/", "in this chat's own work folder")
+    parts = [f"## Working notes ({notes})", "", instructions, ""]
     if len(text) > MAX_PROMPT_CHARS:
         copy = snapshot(directory, "too-long")
         shown = text[:MAX_PROMPT_CHARS]

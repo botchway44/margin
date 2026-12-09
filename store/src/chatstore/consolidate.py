@@ -162,13 +162,13 @@ class Consolidator:
             if conv_id in self._running:
                 return False
             self._running.add(conv_id)
-        (self.dirs.root / "claude-run").mkdir(parents=True, exist_ok=True)
+        self.dirs.claude_run().mkdir(parents=True, exist_ok=True)
         threading.Thread(target=self._run, args=(conv_id,), daemon=True).start()
         return True
 
     def _run(self, conv_id: str) -> None:
         try:
-            consolidate(self.dirs.episodes(conv_id), self.dirs.root / "claude-run", self.command)
+            consolidate(self.dirs.episodes(conv_id), self.dirs.claude_run(), self.command)
             self.last_error.pop(conv_id, None)
         except Exception as error:  # noqa: BLE001  a failed merge must never hurt the chat
             self.last_error[conv_id] = str(error)

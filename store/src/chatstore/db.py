@@ -11,6 +11,7 @@ import json
 import sqlite3
 import threading
 from collections.abc import Iterable
+from typing import Protocol
 
 from . import fts, fts_chats
 from .pager import MAX_PAGE, clamp_limit, decode_cursor, encode_cursor
@@ -18,7 +19,7 @@ from .pager import MAX_PAGE, clamp_limit, decode_cursor, encode_cursor
 TABLES = {"conversations", "messages", "groups"}
 # Fields the UI queries or sorts by, per table. Anything else is rejected.
 FIELDS = {
-    "conversations": {"id", "lastModified", "name", "currNode", "forkedFromConversationId"},
+    "conversations": {"id", "lastModified", "name", "currNode", "forkedFromConversationId", "workspaceId"},
     "messages": {"id", "convId", "timestamp", "type", "role", "parent"},
     "groups": {"id", "name", "updatedAt"},
 }
@@ -34,6 +35,7 @@ CREATE INDEX IF NOT EXISTS docs_message_conv ON docs (tbl, json_extract(data, '$
 CREATE INDEX IF NOT EXISTS docs_message_time ON docs (tbl, json_extract(data, '$.timestamp'));
 CREATE INDEX IF NOT EXISTS docs_conv_modified ON docs (tbl, json_extract(data, '$.lastModified'));
 CREATE INDEX IF NOT EXISTS docs_name ON docs (tbl, json_extract(data, '$.name'));
+CREATE INDEX IF NOT EXISTS docs_conv_workspace ON docs (tbl, json_extract(data, '$.workspaceId'));
 """
 
 
@@ -42,6 +44,13 @@ __all__ = ["MAX_PAGE", "Conflict", "Store", "TABLES", "FIELDS"]
 
 class Conflict(Exception):
     """add() of an id that already exists (Dexie raises ConstraintError here)."""
+
+
+class ConversationRules(Protocol):
+    """What happens to a conversation as it is written (workspaces.py): its workspace is set, a data-folder `cwd` is dropped. It may raise
+    ValueError to refuse the write; nothing is written then."""
+
+    def prepare(self, docs: list[dict], stored: dict[str, dict]) -> list[dict]: ...
 
 
 class Store:
@@ -54,6 +63,18 @@ class Store:
         # statements on it at once: reads take this lock too, or an overlapping read and write
         # fails with 'bad parameter or other API misuse'.
         self._lock = threading.Lock()
+        self._rules: ConversationRules | None = None
+
+    def bind_rules(self, rules: ConversationRules | None) -> None:
+        """Run `rules` on every conversation this store writes from now on (put and add), so no way of making a chat can skip them."""
+        self._rules = rules
+
+    def _ruled(self, table: str, docs: list[dict]) -> list[dict]:
+        if table != "conversations" or self._rules is None:
+            return docs
+        ids = [self._doc_id(d) for d in docs]
+        stored = {d["id"]: d for d in self.get_many("conversations", ids) if d}
+        return self._rules.prepare(docs, stored)
 
     def _check(self, table: str, field: str | None = None) -> None:
         if table not in TABLES:
@@ -170,6 +191,7 @@ class Store:
 
     def put(self, table: str, docs: list[dict]) -> None:
         self._check(table)
+        docs = self._ruled(table, docs)
         with self._lock, self._db:
             self._db.executemany(
                 "INSERT OR REPLACE INTO docs (tbl, id, data) VALUES (?, ?, ?)",
@@ -179,6 +201,10 @@ class Store:
     def add(self, table: str, docs: list[dict]) -> None:
         """Insert only. If any id exists, nothing is written and Conflict is raised."""
         self._check(table)
+        for taken in self.get_many(table, [self._doc_id(d) for d in docs]):
+            if taken is not None:
+                raise Conflict(taken["id"])  # before the rules run: a refused add makes no workspace
+        docs = self._ruled(table, docs)
         with self._lock, self._db:
             for d in docs:
                 try:

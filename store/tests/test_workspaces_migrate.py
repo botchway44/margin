@@ -5,6 +5,7 @@ Every test runs on a throwaway folder shaped like the real data folder (ws_fixtu
 
 import json
 import shutil
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -167,7 +168,7 @@ def test_one_project_with_two_chats_and_its_folder_attached(fx: Fixture):
     folders = json.loads((cs / "folders.json").read_text())["folders"]
     assert [f["path"] for f in folders] == [str(fx.outside)] and folders[0]["label"] == "CS329Z"
     assert (cs / "WORKSPACE.md").is_file()
-    docs = conversations(fx.root)
+    docs = conversations(fx.root, normalize=False)
     assert docs[CS_ONE]["workspaceId"] == docs[CS_TWO]["workspaceId"] == "cs329z"
     assert docs[CS_ONE]["cwd"] == str(fx.outside)  # an outside folder stays the chat's working folder
 
@@ -236,12 +237,20 @@ def test_nothing_the_plan_does_not_know_is_deleted(fx: Fixture):
     for orphan in ORPHANS:
         assert f"chats/{orphan}" in after  # empty folders of deleted chats are listed for the later cleanup, never removed here
     assert "notebooks/sched-j-ca7c4a00-1699999999999/log.jsonl" in after  # a notebook with no conversation is left in place
-    assert {p for p in before if p.startswith(("me/", "prefs", "outputs", "memory", "schedule"))} <= after
+    assert {p for p in before if p.startswith(("me/", "prefs", "memory", "schedule"))} <= after
+    assert (fx.root / "cache" / "outputs" / "pool1.txt").read_text() == "pool\n" and (fx.root / "outputs").is_symlink()  # a cache moves to cache/, hash-checked, with a link
 
 
 # ---- a target in the way ------------------------------------------------------------------------------------
 
 def test_a_target_in_the_way_is_reported_and_never_overwritten(fx: Fixture):
+    from chatstore.workspaces import Workspaces
+
+    Workspaces(ChatDirs.at(fx.root)).create("c-55555555", "Chat", project=False)  # the chat already has its workspace, and a notebook is already in it
+    db = sqlite3.connect(fx.root / "chats.db")
+    db.execute("UPDATE docs SET data = json_set(data, '$.workspaceId', 'c-55555555') WHERE tbl='conversations' AND id=?", (PLAIN,))
+    db.commit()
+    db.close()
     blocker = fx.root / "workspaces" / "c-55555555" / "chats" / PLAIN / "notebook" / "keep.txt"
     blocker.parent.mkdir(parents=True)
     blocker.write_text("do not touch", encoding="utf-8")
@@ -267,9 +276,12 @@ def test_a_crash_after_every_journal_line_then_a_rerun_ends_in_the_same_tree(fx:
     done = apply(ref.root, confirm=plan.plan_id)
     assert done.ok
     want_tree, want_convs, lines = tree_hash(ref.root), conversations(ref.root), done.journal_lines
-    assert lines >= 20
+    steps = len(plan.ops)
+    assert lines >= 20 and steps >= 10
     for n in range(1, lines):
         for where in ("line", "action"):
+            if where == "action" and n > steps:
+                continue  # one crash point per step (after its action, before its done line)
             attempt = make_data(tmp_path / f"crash-{where}-{n}")
             plan = dry_run(attempt.root)
             with pytest.raises(SimulatedCrash):

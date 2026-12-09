@@ -45,36 +45,40 @@ def sha(path: Path) -> str:
 
 
 def tree_hash(root: Path, skip: tuple[str, ...] = ("migrations", "store.lock")) -> str:
-    """One hash over every directory, file (bytes) and link (target) under root, except the migration's own record and the lock."""
+    """One hash over every directory, file (bytes) and link (target) under root, except the migration's own record and the lock.
+
+    The folder the fixture was made in (root's parent) is written as <BASE> inside file text and link targets, so two copies made in different
+    places compare equal."""
+    base = str(root.parent).encode()
     entries: list[str] = []
     for current, dirs, files in os.walk(root, followlinks=False):
         here = Path(current)
         rel = here.relative_to(root)
-        if rel.parts and rel.parts[0] in skip:
-            dirs[:] = []
-            continue
+        if rel == Path("."):
+            dirs[:] = [d for d in dirs if d not in skip]
         dirs.sort()
         for name in list(dirs):
             full = here / name
             if full.is_symlink():
-                entries.append(f"l:{full.relative_to(root)}:{os.readlink(full)}")
+                entries.append(f"l:{full.relative_to(root)}:{os.readlink(full).replace(str(root.parent), '<BASE>')}")
                 dirs.remove(name)
-            elif not (rel == Path(".") and name in skip):
+            else:
                 entries.append(f"d:{full.relative_to(root)}")
         for name in sorted(files):
             full = here / name
-            if rel == Path(".") and name in skip:
-                continue
-            if name.startswith("chats.db"):
+            if (rel == Path(".") and name in skip) or name.startswith("chats.db"):
                 continue  # the database is compared by its documents (conversations), not by its bytes
-            entries.append(f"l:{full.relative_to(root)}:{os.readlink(full)}" if full.is_symlink() else f"f:{full.relative_to(root)}:{sha(full)}")
+            if full.is_symlink():
+                entries.append(f"l:{full.relative_to(root)}:{os.readlink(full).replace(str(root.parent), '<BASE>')}")
+            else:
+                entries.append(f"f:{full.relative_to(root)}:{hashlib.sha256(full.read_bytes().replace(base, b'<BASE>')).hexdigest()}")
     return hashlib.sha256("\n".join(sorted(entries)).encode()).hexdigest()
 
 
-def conversations(root: Path) -> dict[str, dict]:
+def conversations(root: Path, normalize: bool = True) -> dict[str, dict]:
     db = sqlite3.connect(f"file:{root / 'chats.db'}?mode=ro", uri=True)
     try:
-        return {r[0]: json.loads(r[1]) for r in db.execute("SELECT id, data FROM docs WHERE tbl='conversations'")}
+        return {r[0]: json.loads(r[1].replace(str(root.parent), "<BASE>") if normalize else r[1]) for r in db.execute("SELECT id, data FROM docs WHERE tbl='conversations'")}
     finally:
         db.close()
 

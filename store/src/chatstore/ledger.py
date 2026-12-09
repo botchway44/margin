@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypedDict
 
+from .chatdirs import ChatDirs
 from .digest import outputs
 from .limits import OUTPUT_COPY_CHAT_MAX_BYTES, OUTPUT_COPY_MAX_BYTES
 from .ledger_digest import digest_of, facts_of, failed, parse_args, short_args
@@ -132,7 +133,7 @@ def _folder_size(folder: Path) -> int:
 def copy_outputs(entries: list[LedgerEntry], folder: Path) -> None:
     """Copy the public outputs the entries point at into <folder>/outputs/<id>.txt, so a pointer outlives the 30-day cleanup. Private
     entries have no pointer; an output over COPY_MAX_BYTES, or past the folder's cap, is left where it is."""
-    target = folder / "outputs"
+    target = ChatDirs.outputs_in(folder)
     for entry in entries:
         match = re.fullmatch(r"output_read id=([A-Za-z0-9_-]{16,64})", entry["out"])
         if entry["private"] or not match:

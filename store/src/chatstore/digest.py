@@ -32,6 +32,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin
 
+from .chatdirs import ChatDirs
 from .datadir import data_dir
 from .limits import OUTPUT_MAX_AGE_SECONDS, OUTPUT_POOL_MAX_BYTES
 
@@ -135,7 +136,7 @@ def configure(store: OutputStore | None) -> None:
 def outputs() -> OutputStore:
     global _current
     if _current is None:
-        _current = OutputStore(data_dir() / "outputs")
+        _current = OutputStore(ChatDirs.at(data_dir()).outputs())
     return _current
 
 
