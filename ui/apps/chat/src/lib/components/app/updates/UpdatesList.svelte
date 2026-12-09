@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { describeError } from '#lib/services/store-error.ts';
 	/** The Updates page: what scheduled tasks found or finished, newest first. A click opens the chat of the run that made it. */
+	import RunStatus from '#lib/components/app/scheduled/RunStatus.svelte';
+	import { updateKindRunStatus } from '#lib/utils/run-status.ts';
 	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
@@ -29,10 +31,6 @@
 	const items = $derived(sortUpdates(updatesStore.items));
 	// the store counts every unread update, not only the pages loaded
 	const unread = $derived(updatesStore.unread);
-
-	const FAILURE_LABEL: Partial<Record<UpdateItem['kind'], string>> = { missed: 'Missed', problem: 'Failed', skipped: 'Not run' };
-
-	const FAILURE_HINT: Partial<Record<UpdateItem['kind'], string>> = { missed: 'The task was due while Margin was closed.', problem: 'The run stopped with an error. Open it to see why.', skipped: 'The task was due but did not start.' };
 
 
 	const gate = createLoadGate(() => ({ count: items.length, failed: updatesStore.failed, loaded: updatesStore.loaded }));
@@ -126,7 +124,7 @@
 								<span class="text-body {item.read ? '' : 'font-medium'} break-words">{item.title}</span>
 
 								{#if isFailure(item)}
-									<Hint class="rounded-full bg-destructive/10 px-2 py-0.5 text-caption text-destructive" testid="update-failed" text={FAILURE_HINT[item.kind] ?? 'This run did not finish.'}>{FAILURE_LABEL[item.kind]}</Hint>
+									<RunStatus status={updateKindRunStatus(item.kind)} testid="update-failed" />
 								{/if}
 
 								{#if item.urgent}

@@ -29,7 +29,7 @@ describe('the shared status-and-actions card layout', () => {
 	});
 
 	it('has ONE status dot (StatusDot), drawn by the shared pill and Home\'s compact Systems row and nowhere else', () => {
-		expect(using('<StatusDot')).toEqual(['home/HomeSystemsRow.svelte', 'misc/StatusActions.svelte']);
+		expect(using('<StatusDot')).toEqual(['home/HomeSystemsRow.svelte', 'misc/StatusActions.svelte', 'scheduled/RunStatus.svelte']);
 		expect(using('data-testid="status-dot"')).toEqual(['misc/StatusDot.svelte']);
 	});
 

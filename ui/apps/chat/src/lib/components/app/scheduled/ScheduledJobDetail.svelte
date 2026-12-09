@@ -25,6 +25,8 @@
 	import { permissionLines, producedUpdate, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
 	import { type JobRow, type RunRow, when } from '#lib/utils/schedule-tool.ts';
 	import { resolve } from '$app/paths';
+	import RunStatus from './RunStatus.svelte';
+	import { isLiveRun } from '#lib/utils/run-status.ts';
 	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
 	import { onDestroy, onMount } from 'svelte';
 
@@ -43,7 +45,9 @@
 	let editing = $state(typeof location !== 'undefined' && wantsEdit(location.hash));
 	/** Arrived from Updates because the run behind the update is no longer kept. */
 	const fromUpdates = typeof location !== 'undefined' && new URLSearchParams(location.hash.split('?')[1] ?? '').get('from') === 'updates';
-	let timer: ReturnType<typeof setInterval> | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const IDLE_POLL_MS = 5000;
+	const LIVE_POLL_MS = 2000;
 
 	async function load() {
 		try {
@@ -69,9 +73,22 @@
 	onMount(() => {
 		void connectorsStore.refresh();
 		void load();
-		timer = setInterval(load, 5000);
+		void loop();
 	});
-	onDestroy(() => clearInterval(timer));
+	onDestroy(() => {
+		gone = true;
+		clearTimeout(timer);
+	});
+
+	let gone = false;
+
+	/** Every 5 s, every 2 s while a run is going, so History and the Run now button follow the run with no manual refresh. */
+	async function loop() {
+		if (gone) return;
+
+		await load();
+		timer = setTimeout(loop, job?.running || runs.some((run) => isLiveRun(run.status)) ? LIVE_POLL_MS : IDLE_POLL_MS);
+	}
 
 	async function act(work: () => Promise<{ message: string; isError: boolean; reload: boolean }>) {
 		busy = true;
@@ -184,7 +201,7 @@
 						<Switch checked={!job.enabled} data-testid="paused-toggle" disabled={busy} onCheckedChange={() => act(() => togglePaused(job!))} />
 					</label>
 
-					<ActionButton disabled={busy || job.running} onclick={() => act(() => runNow(job!))} size="default" variant="outline" verb="Run now" />
+					<ActionButton busy={job.running} busyLabel="Running..." data-testid="run-now" disabled={busy || job.running} onclick={() => act(() => runNow(job!))} size="default" title={job.running ? 'It is running now. Stop it first, or wait for it to finish.' : undefined} variant="outline" verb="Run now" />
 
 					{#if job.running}
 						<ActionButton disabled={busy} onclick={() => act(() => stop(job!))} size="default" variant="outline" verb="Stop" />
@@ -219,9 +236,9 @@
 							<button class="flex items-center gap-2 text-left text-body-sm {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS} w-[calc(100%+1.5rem)]" data-testid="history-run" onclick={() => openRun(run)} type="button">
 								<span class="min-w-0 flex-1 truncate">{runLabel(run)}</span>
 
-								{#if run.status !== 'ok' && run.status !== 'stopped'}
-									<span class="shrink-0 rounded-full bg-destructive/10 px-2 py-0.5 text-caption text-destructive">Failed</span>
-								{:else if producedUpdate(run, job)}
+								<RunStatus status={run.status} testid="history-run-status" />
+
+								{#if producedUpdate(run, job)}
 									<CircleIcon aria-label="Produced an update" class="shrink-0 text-primary" size={10} weight="fill" />
 								{/if}
 							</button>

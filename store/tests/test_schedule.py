@@ -952,3 +952,17 @@ def test_old_tasks_without_a_run_still_list(tmp_path):
                                                       "createdBy": "assistant", "source": "scheduled job: x", "job": None, "log": []}]))
     old = TaskBook(tmp_path / "tasks.json").list()[0]
     assert old["title"] == "Old" and old["fromJob"] is None and old["fromRun"] is None
+
+
+def test_a_manual_run_that_works_clears_the_failure_pause_note(tmp_path) -> None:
+    """C-123: the header must not keep saying "paused after repeated failures" when the newest run just worked.
+    The job stays paused (the person turns it on), but the failure claim goes."""
+    sched, _, calls, _ = make(tmp_path)
+    job = sched.create("morning", "say hi", "every 1h")
+    yes(sched, job["id"])
+    sched.book.update(job["id"], enabled=False, pausedByFailure=True, failures=3)
+    sched.run_now(job["id"])
+    settle(sched)
+    after = sched.book.get(job["id"])
+    assert len(calls) == 1
+    assert after["pausedByFailure"] is False and after["failures"] == 0 and after["enabled"] is False
