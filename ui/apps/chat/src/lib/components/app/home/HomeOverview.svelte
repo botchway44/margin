@@ -39,6 +39,7 @@
 	import { resolve } from '$app/paths';
 	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
 	import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
+	import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
 	import { onDestroy, onMount } from 'svelte';
 
@@ -52,7 +53,7 @@
 	/** true from the click on the refresh button until the store says the run has started */
 	let checking = $state(false);
 	let note = $state('');
-	let opened = $state({ chats: false, files: false, list: false, scheduled: false });
+	let opened = $state({ chats: false, files: false, list: false, pinned: true, scheduled: false });
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let clock: ReturnType<typeof setInterval> | undefined;
 	let gone = false;
@@ -213,6 +214,7 @@
 	const onList = $derived((snap?.tasks ?? []).filter((t) => t.status === 'todo' || t.status === 'doing'));
 	const files = $derived(snap?.artifacts ?? []);
 	const chats = $derived(snap?.chats ?? []);
+	const pinnedChats = $derived(snap?.pinned ?? []);
 	const jobFor = (id: string | null) => (id ? jobs.find((j) => j.id === id) : undefined);
 </script>
 
@@ -270,6 +272,15 @@
 				{/if}
 			</div>
 		</HomeFold>
+
+		<!-- chats the person pinned: only while there are some (an empty fold would be a stub) -->
+		{#if pinnedChats.length}
+			<HomeFold bind:open={opened.pinned} count={pinnedChats.length} id="pinned" summary={pinnedChats[0].name || 'Untitled chat'} title="Pinned chats">
+				{#each pinnedChats as chat (chat.id)}
+					<HomeRow icon={PushPinIcon} onopen={() => goto(RouterService.chat(chat.id))} subtitle={relative(chat.lastModified / 1000)} testid="home-pinned-row" title={chat.name || 'Untitled chat'} />
+				{/each}
+			</HomeFold>
+		{/if}
 
 		<HomeFold bind:open={opened.chats} id="chats" summary={chatsSummary(chats, relative)} title="Recent chats">
 			{#if !loaded}

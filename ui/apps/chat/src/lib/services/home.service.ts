@@ -15,6 +15,8 @@ export interface HomeChat {
 	id: string;
 	name: string;
 	lastModified: number;
+	/** When it was pinned (ms), if it is: Home lists the newest pin first. */
+	pinnedAt?: number;
 }
 
 /** A file the assistant made, from the sandbox's work folder (the store's artifacts.py). */
@@ -42,6 +44,8 @@ export interface HomeSnapshot {
 	updates: UpdatesListing | null;
 	tasks: TaskRow[] | null;
 	chats: HomeChat[] | null;
+	/** every pinned chat (not archived), newest pin first; Home shows them above the recent ones */
+	pinned: HomeChat[] | null;
 	sandbox: { dockerUp: boolean; mode: string } | null;
 	/** the chat model: answering someone now, or free; null when it cannot be reached */
 	model: { busy: boolean } | null;
@@ -52,6 +56,8 @@ export interface HomeSnapshot {
 /** Home shows a few of each: the newest chats and updates. Each has its own page for the rest, which pages. */
 const HOME_CHATS = 6;
 const HOME_UPDATES = 50;
+/** Pinned chats are few and chosen: Home lists up to this many of them. */
+const HOME_PINNED = 50;
 
 async function json<T>(url: string): Promise<T | null> {
 	try {
@@ -64,11 +70,12 @@ async function json<T>(url: string): Promise<T | null> {
 }
 
 export async function loadHome(): Promise<HomeSnapshot> {
-	const [jobs, updates, tasks, chats, sandbox, slots, approver, health, artifacts, catchup] = await Promise.all([
+	const [jobs, updates, tasks, chats, pinned, sandbox, slots, approver, health, artifacts, catchup] = await Promise.all([
 		json<{ jobs: HomeSnapshot['jobs'] }>(`${STORE_URL}/api/schedule`),
 		json<UpdatesListing>(`${STORE_URL}/api/updates?limit=${HOME_UPDATES}`),
 		json<{ tasks: TaskRow[] }>(`${STORE_URL}/api/tasks`),
 		json<Page<HomeChat>>(`${STORE_URL}/api/conversations?order=lastModified&desc=1&limit=${HOME_CHATS}&runs=0&archived=0`),
+		json<Page<HomeChat>>(`${STORE_URL}/api/conversations?only=pinned&limit=${HOME_PINNED}&runs=0&archived=0`),
 		json<{ dockerUp: boolean; mode: string }>(`${STORE_URL}/api/sandbox`),
 		json<{ is_processing?: boolean }[]>('/slots'),
 		json<{ public: string | null }>(`${STORE_URL}/api/schedule/approver`),
@@ -93,6 +100,7 @@ export async function loadHome(): Promise<HomeSnapshot> {
 		chats: chats ? chats.items : null,
 		chatTimes: chats ? chats.items.map((c) => c.lastModified) : [],
 		jobs: jobs?.jobs ?? null,
+		pinned: pinned ? [...pinned.items].sort((a, b) => (b.pinnedAt ?? b.lastModified) - (a.pinnedAt ?? a.lastModified)) : null,
 		model: Array.isArray(slots) ? { busy: slots.some((s) => s.is_processing) } : null,
 		sandbox,
 		store: health?.ok === true,

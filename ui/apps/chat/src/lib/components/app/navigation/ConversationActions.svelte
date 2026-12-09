@@ -18,7 +18,8 @@
 		SHARE_ACTION,
 		SHORTCUT_DELETE_CONVERSATION,
 		SHORTCUT_EDIT_CONVERSATION,
-		SHORTCUT_EXPORT_CONVERSATION
+		SHORTCUT_EXPORT_CONVERSATION,
+		SHORTCUT_PIN_CONVERSATION
 	} from '#lib/constants/index.ts';
 	import type { MenuKind } from '#lib/enums/index.ts';
 	import {
@@ -89,7 +90,8 @@
 			icon: conversation.pinned ? PinOff : Pin,
 			label: conversation.pinned ? 'Unpin' : 'Pin',
 			onclick: run(() => void conversationsStore.toggleConversationPin(conversation.id)),
-			separator: canOpenInNewTab
+			separator: canOpenInNewTab,
+			shortcut: isActive ? SHORTCUT_PIN_CONVERSATION : undefined
 		},
 		// a filed-away chat rests out of the sidebar's sections; its menu, and the
 		// search dialog that finds it, are how it comes back

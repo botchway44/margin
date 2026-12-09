@@ -46,7 +46,8 @@
 		modelsStore,
 		serverStore,
 		settingsStore,
-		toolsStore
+		toolsStore,
+		uiStore
 	} from '#lib/stores/index.ts';
 	import { getToolDisplay, isSettingShownOn } from '#lib/utils/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -334,6 +335,14 @@
 					if (entry.slug === SETTINGS_SECTION_SLUGS.CONNECTORS) {
 						open = false;
 						void goto(resolve(ROUTES.CONNECTORS));
+
+						return;
+					}
+
+					// the shortcuts list is a dialog of its own
+					if (entry.slug === SETTINGS_SECTION_SLUGS.KEYBOARD) {
+						open = false;
+						uiStore.openShortcuts();
 
 						return;
 					}

@@ -5,6 +5,8 @@
 	import { gaugePopupClose } from './gauge-popup.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { FoldVertical, Loader2 } from '@lucide/svelte';
+	import KeyboardShortcutInfo from '#lib/components/app/misc/KeyboardShortcutInfo.svelte';
+	import { shortcutKeys } from '#lib/constants/shortcut-registry.ts';
 	import { useContextGauge } from '#lib/hooks/use-context-gauge.svelte.ts';
 	import { agenticStore, chatStore, conversationsStore } from '#lib/stores/index.ts';
 	import { formatParameters } from '#lib/utils/formatters.ts';
@@ -73,6 +75,8 @@
 			{:else}
 				<FoldVertical class="size-icon-md" />
 				Compact conversation
+
+				<KeyboardShortcutInfo class="max-md:hidden [@media(hover:none)]:hidden" keys={shortcutKeys('compact-chat')} visible />
 			{/if}
 		</Button>
 	{/if}

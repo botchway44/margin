@@ -65,7 +65,7 @@
 		</div>
 
 		{#if action.shortcut}
-			<KeyboardShortcutInfo keys={action.shortcut} variant={action.variant} />
+			<KeyboardShortcutInfo keys={action.shortcut} variant={action.variant} visible />
 		{/if}
 	</Menu.Item>
 {/snippet}

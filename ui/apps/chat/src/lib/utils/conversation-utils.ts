@@ -50,11 +50,20 @@ export interface ConversationTreeItem {
 	depth: number;
 }
 
-// Pinned conversations first, then by lastModified descending
+// Pinned conversations first, the most recently PINNED leading (a chat pinned before pins were timed sorts by its own recency, after
+// the timed ones), then by lastModified descending
 const comparePinnedThenRecent = (a: DatabaseConversation, b: DatabaseConversation) => {
 	if (a.pinned && !b.pinned) return -1;
 
 	if (!a.pinned && b.pinned) return 1;
+
+	if (a.pinned && b.pinned) {
+		if (a.pinnedAt && b.pinnedAt) return b.pinnedAt - a.pinnedAt;
+
+		if (a.pinnedAt) return -1;
+
+		if (b.pinnedAt) return 1;
+	}
 
 	return b.lastModified - a.lastModified;
 };

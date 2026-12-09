@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Bell } from '@lucide/svelte';
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
-	import { ROUTES } from '#lib/constants/index.ts';
+	import { ROUTES, shortcutText } from '#lib/constants/index.ts';
 	import { deviceStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
@@ -43,7 +43,7 @@
 	{/if}
 
 	{#if !deviceStore.isMobile && !sidePanel.isOpen}
-		<button aria-label="Open the side panel" class="flex size-8 items-center justify-center rounded-full border bg-card text-muted-foreground hover:bg-accent hover:text-foreground" data-testid="side-panel-toggle" onclick={() => sidePanel.toggle()} title="Files, browser and tasks" type="button">
+		<button aria-label="Open the side panel" class="flex size-8 items-center justify-center rounded-full border bg-card text-muted-foreground hover:bg-accent hover:text-foreground" data-testid="side-panel-toggle" onclick={() => sidePanel.toggle()} title="Files, browser and tasks  {shortcutText('toggle-panel')}" type="button">
 			<SidebarSimpleIcon mirrored size={16} />
 		</button>
 	{/if}

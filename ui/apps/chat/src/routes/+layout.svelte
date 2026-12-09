@@ -7,6 +7,7 @@
 		DialogImportConversationPreview,
 		DialogImportConversationsResult,
 		DialogSettingsImportPreview,
+		DialogShortcuts,
 		DropImportOverlay,
 		GlassKey,
 		MenuIcon,
@@ -29,11 +30,11 @@
 		TOOLTIP_DELAY_DURATION
 	} from '#lib/constants/index.ts';
 	import { useDropImport } from '#lib/hooks/use-drop-import.svelte.ts';
-	import { useKeyboardShortcuts } from '#lib/hooks/use-keyboard-shortcuts.svelte.ts';
 	import { usePwa } from '#lib/hooks/use-pwa.svelte.ts';
 	import { useSidebarReveal } from '#lib/hooks/use-sidebar-reveal.svelte.ts';
 	import { checkStoreBuild } from '#lib/services/store-stale.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
+	import { handleShortcutKeydown, onShortcut } from '#lib/shortcuts.ts';
 	import { startHuggingFace } from '#lib/stores/huggingface.svelte.ts';
 	import {
 		chatStore,
@@ -51,10 +52,12 @@
 	import { navHistory } from '#lib/stores/nav-history.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { hapticTap } from '#lib/utils/index.ts';
+	import { resolveTabTarget, resolveWindowCloseTab } from '#lib/utils/chat-tabs.ts';
 	import { goto, syncLinkHistoryMode } from '#lib/utils/navigation.ts';
 	import { serverUrl } from '#lib/utils/server-config.ts';
 	import { browser } from '$app/env';
 	import { afterNavigate } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { runPageRef } from '#lib/utils/run-page.ts';
 	import { mode, ModeWatcher } from 'mode-watcher';
@@ -75,8 +78,6 @@
 
 	let innerHeight = $state<number | undefined>();
 	let innerWidth = $state(browser ? window.innerWidth : 0);
-
-	let chatSidebar: { editActiveConversation?: () => void } | undefined = $state();
 
 	let showBuildVersion = $derived(
 		settingsStore.config[SETTINGS_KEYS.SHOW_BUILD_VERSION] as boolean
@@ -188,15 +189,84 @@
 	// Global drag-and-drop import (works on any route)
 	const dropImport = useDropImport();
 
-	// Global keyboard shortcuts
-	const { handleKeydown } = useKeyboardShortcuts({
-		editActiveConversation: () => chatSidebar?.editActiveConversation?.(),
-		goBack: () => navHistory.back(),
-		goForward: () => navHistory.forward(),
-		navigateToNextConversation: () => navigateToConversation(1),
-		navigateToNextTab: () => navigateToTab(1),
-		navigateToPrevConversation: () => navigateToConversation(-1),
-		navigateToPrevTab: () => navigateToTab(-1)
+	// Global keyboard shortcuts: the registry (constants/shortcut-registry.ts) names every key; this window listens for them all
+	// once, and each component binds the ones it can act on. These are the ones that need no component of their own.
+	function handleKeydown(event: KeyboardEvent) {
+		handleShortcutKeydown(event, deviceStore.isApplePlatform);
+	}
+
+	/** The chat the page shows, else nothing: the active conversation stays set after leaving its page. */
+	function shownChatId(): string | undefined {
+		return page.route.id === ROUTES.CHAT ? page.params.id : undefined;
+	}
+
+	onMount(() => {
+		const unbind = [
+			onShortcut('go-back', () => navHistory.back()),
+			onShortcut('go-forward', () => navHistory.forward()),
+			onShortcut('go-connectors', () => void goto(resolve(ROUTES.CONNECTORS))),
+			onShortcut('go-signins', () => void goto(resolve(ROUTES.SIGNINS))),
+			onShortcut('prev-chat', () => navigateToConversation(-1)),
+			onShortcut('next-chat', () => navigateToConversation(1)),
+			onShortcut('prev-tab', () => navigateToTab(-1)),
+			onShortcut('next-tab', () => navigateToTab(1)),
+			onShortcut('close-tab', () => {
+				// close-tab only makes sense with conversation tabs enabled
+				if (!settingsStore.config.conversationTabs) return false;
+
+				const activeId = resolveTabTarget(page);
+
+				if (activeId) void tabsStore.close(activeId, true);
+			}),
+			// the browser's own close key: closes the tab, and with none to close leaves the window's own close alone;
+			// the tab strip is hidden on a phone, where the key keeps closing the window
+			onShortcut('close-window', () => {
+				if (!settingsStore.config.conversationTabs || deviceStore.isMobile) return false;
+
+				const tabId = resolveWindowCloseTab(page, tabsStore.openTabs);
+
+				if (!tabId) return false;
+
+				void tabsStore.close(tabId, true);
+			}),
+			onShortcut('pin-chat', () => {
+				const id = shownChatId();
+
+				if (!id) return false;
+
+				void conversationsStore.toggleConversationPin(id);
+			}),
+			onShortcut('edit-chat', () => {
+				const id = shownChatId();
+
+				if (!id) return false;
+
+				uiStore.openConversationRename(id);
+			}),
+			onShortcut('export-chat', () => {
+				const id = shownChatId();
+
+				if (!id) return false;
+
+				void conversationsStore.downloadConversation(id);
+			}),
+			onShortcut('toggle-panel', () => sidePanel.toggle()),
+			onShortcut('panel-files', () => sidePanel.show('files')),
+			onShortcut('panel-browser', () => sidePanel.show('browser')),
+			onShortcut('panel-tasks', () => sidePanel.show('tasks')),
+			onShortcut('panel-logs', () => sidePanel.show('logs')),
+			// the Runs tab exists only on a scheduled run's own chat
+			onShortcut('panel-runs', () => {
+				if (!sidePanel.runRef) return false;
+
+				sidePanel.show('runs');
+			}),
+			onShortcut('shortcuts-help', () => {
+				uiStore.isShortcutsOpen = !uiStore.isShortcutsOpen;
+			})
+		];
+
+		return () => unbind.forEach((off) => off());
 	});
 
 	function checkApiKey() {
@@ -544,6 +614,8 @@
 		onCancel={dropImport.cancelSelection}
 		onConfirm={dropImport.handleSelectionConfirm}
 	/>
+
+	<DialogShortcuts />
 
 	<DialogSettingsImportPreview
 		bind:open={dropImport.ui.showSettingsPreview}
