@@ -13,11 +13,15 @@
  * (there is nowhere to save them) and the console says so.
  */
 import { STORE_URL } from './remote-db';
-import { storeFailure, storeFetch } from './store-error';
+import { describeError, storeFailure, storeFetch } from './store-error';
 
 const items = new Map<string, string>();
+
 let saving = false;
 let queue: Promise<unknown> = Promise.resolve();
+
+/** Writes the store refused or could not be reached for, by key, with why: what Retry sends again. */
+const failed = new Map<string, { problem: string; value: string | null }>();
 
 interface PrefsListing {
 	items: Record<string, string>;
@@ -67,6 +71,7 @@ async function load(): Promise<void> {
 		if (!listing || !isListing(listing)) return;
 
 		let stored = listing.items;
+
 		const old = browserItems();
 
 		if (Object.keys(stored).length === 0 && Object.keys(old).length > 0) {
@@ -92,20 +97,20 @@ function send(key: string, value: string | null): void {
 
 	queue = queue
 		.then(() => call('/api/prefs', { key, value }))
-		.catch((error: unknown) => console.error(`Could not save the setting "${key}":`, error));
+		.then(() => void failed.delete(key))
+		.catch((error: unknown) => {
+			failed.set(key, { problem: describeError(error), value });
+			console.error(`Could not save the setting "${key}":`, error);
+		});
 }
 
 export const appStorage = {
 	getItem(key: string): string | null {
 		return items.get(key) ?? null;
 	},
-	setItem(key: string, value: string): void {
-		const text = String(value);
-
-		if (items.get(key) === text) return;
-
-		items.set(key, text);
-		send(key, text);
+	/** True when changes reach the settings file (false when the store was not reachable at start). */
+	get persistent(): boolean {
+		return saving;
 	},
 	removeItem(key: string): void {
 		if (!items.has(key)) return;
@@ -117,9 +122,27 @@ export const appStorage = {
 	resetForTests(): void {
 		items.clear();
 	},
-	/** True when changes reach the settings file (false when the store was not reachable at start). */
-	get persistent(): boolean {
-		return saving;
+	/** Sends every write that failed again (a later success of the same key removes it from the list). */
+	retryFailed(): void {
+		for (const [key, entry] of [...failed]) send(key, entry.value);
+	},
+	setItem(key: string, value: string): void {
+		const text = String(value);
+
+		if (items.get(key) === text) return;
+
+		items.set(key, text);
+		send(key, text);
+	},
+	/** Resolves once every write so far has reached the file: null when all did, otherwise why one did not. */
+	async settled(): Promise<string | null> {
+		if (!saving) return 'the chat store is not running, so changes are not kept';
+
+		await queue;
+
+		const first = failed.values().next();
+
+		return first.done ? null : first.value.problem;
 	}
 };
 
