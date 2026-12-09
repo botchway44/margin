@@ -18,6 +18,7 @@
 import { electron } from './helpers/launch.mjs';
 import { pageFor } from './helpers/page.mjs';
 import { setViewport } from './helpers/window.mjs';
+import { navKind as navKindOf, navOk } from './helpers/nav.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -126,14 +127,7 @@ try {
 	const goList = async () => { await page.evaluate(() => { location.hash = '#/connectors'; location.reload(); }); await page.getByTestId('connectors-page').waitFor({ timeout: 20000 }); await rowOf('mcp:ok1').waitFor({ timeout: 20000 }); await wait(async () => (await statusOf('mcp:down1')) !== 'unknown', 30000); await page.waitForTimeout(300); };
 	const goDetail = async (id) => { await page.evaluate((h) => { location.hash = h; location.reload(); }, `#/connectors/${encodeURIComponent(id)}`); await page.getByTestId('connector-title').waitFor({ timeout: 25000 }); };
 	const opened = () => app.evaluate(() => global.__opened.slice());
-	/** the right nav, as this app has it: the sidebar (Home, Scheduled, Updates...) where it is open, else the key at the top left that opens it (the M mark at 768, the menu key on a phone). */
-	const navKind = () => page.evaluate(() => {
-		const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-		const sidebar = [...document.querySelectorAll('button, a')].some((e) => shown(e) && e.textContent.trim() === 'Scheduled' && e.getBoundingClientRect().left < 300);
-		const menu = [...document.querySelectorAll('button')].some((e) => { const r = e.getBoundingClientRect(); return shown(e) && r.left < 120 && r.top < 260 && r.width >= 24 && r.height >= 24; });
-		return { sidebar, menu };
-	});
-	const navOk = (nav, width) => (width >= 1024 ? nav.sidebar : nav.menu || nav.sidebar);
+	const navKind = () => navKindOf(page);
 	const heights = async (locator) => (await locator.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })));
 
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
