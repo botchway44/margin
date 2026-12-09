@@ -1,7 +1,7 @@
 // The Permissions tab of a connector (/connectors/<id>/permissions) and one tool's page (/connectors/<id>/tools/<name>) in the REAL Electron app,
 // off-screen, against a THROWAWAY chat store (:8181) with a fake Google (in-memory Keychain) and a fake MCP server (:8191) on 127.0.0.1, and this
 // worktree's UI build made with the throwaway store baked in:
-//   (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8181 npm run build)
+//   (the built page is copied with the store address rewritten: helpers/page.mjs)
 // The live store (:8124), llama-server (:8123), ~/.margin and ~/Library/Application Support/Margin* are never touched: temp profile, temp store
 // folder, a page server on :8182 that answers /health and serves dist.
 //
@@ -9,7 +9,9 @@
 // in the group, one tool differs so its group says "Mixed", the settings are in the store (and on disk) and survive a reload, a tool's own page opens
 // from its chevron and Back returns, and a Blocked tool is gone from the app's tool list (Settings > Tools) while the others stay.
 // At 1440, 1024, 768 and 390: no horizontal overflow, the right nav, touch targets of 44px at 768 and 390, and the tool rows and group menus present.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -18,7 +20,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8181');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'connperm-'));
 const SHOTS = process.env.SHOTS || path.join(os.tmpdir(), 'margin-connperm-shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -102,14 +104,12 @@ check('store: a change without the page token is refused', (await fetch(API, { m
 check('store: nothing was saved by that (no tool has an entry of its own)', (await settingsOf()).find_note === 'allow' && Object.keys(onDisk()?.connectors?.['mcp-ok1']?.tools ?? {}).length === 0 && Object.keys(onDisk()?.connectors?.['mcp-ok1']?.groups ?? {}).length === 0);
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
+const app = await electron.launch({ args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 let page;
 try {
 	page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow, webContents }, [src, a]) => { const w = BrowserWindow.fromWebContents(webContents.getAllWebContents().find((x) => x.getType() === 'window' && x.getURL().startsWith('http://127.0.0.1'))); return new Function('w', 'a', src)(w, a); }, [fn, args]);
 	const size = async (width, height) => {
-		await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height);
-		await page.waitForTimeout(500);
+		await setViewport(app, page, width, height, 500);
 		const inner = await page.evaluate(() => window.innerWidth);
 		if (Math.abs(inner - width) > 2) throw new Error(`the window did not become ${width}px wide (innerWidth ${inner})`);
 	};

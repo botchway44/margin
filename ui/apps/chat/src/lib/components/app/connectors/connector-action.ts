@@ -1,7 +1,7 @@
+import { ROUTES } from '#lib/constants/index.ts';
 import { connectorEntries as store } from '#lib/stores/connector-entries.svelte.ts';
 import { uiStore } from '#lib/stores/index.ts';
 import { type ConnectorAction, type ConnectorEntry, connectorSlug } from '#lib/utils/connector-entries.ts';
-import { ROUTES } from '#lib/constants/index.ts';
 import { goto } from '#lib/utils/navigation.ts';
 import { resolve } from '$app/paths';
 
@@ -26,10 +26,18 @@ export function performAction(entry: ConnectorEntry, action: ConnectorAction): v
 		return;
 	}
 
+	if (action === 'Connect') {
+		if (store.configured) return store.startConnect(); // no client file yet: the Google page says how to get one
+
+		void openConnector(entry);
+
+		return;
+	}
+
 	if (action === 'Reconnect' || action === 'Set up') {
 		if (entry.kind === 'mcp') return uiStore.openMcpServers(); // the server's address and key are edited where they were added
 
-		const row = store.accounts.find((a) => a.email === entry.email);
+		const row = store.reconnectTarget();
 
 		if (action === 'Reconnect' && row) return store.startConnect(row);
 	}
