@@ -390,9 +390,10 @@ class AgenticStore {
 	 */
 	async requestFor(
 		messages: ApiChatMessageData[],
-		toolPolicy?: AgenticToolPolicy
+		toolPolicy?: AgenticToolPolicy,
+		conversationId?: string
 	): Promise<{ messages: ApiChatMessageData[]; tools: OpenAIToolDefinition[] }> {
-		const tools = await this.toolsFor(toolPolicy);
+		const tools = await this.toolsFor(toolPolicy, conversationId);
 
 		return {
 			messages: tools.length > 0 ? (toAgenticMessages(messages) as ApiChatMessageData[]) : messages,
@@ -423,7 +424,7 @@ class AgenticStore {
 		this.gates.clear(conversationId);
 
 		const agenticConfig = this.getConfig(settingsStore.config);
-		const tools = await this.toolsFor(toolPolicy);
+		const tools = await this.toolsFor(toolPolicy, conversationId);
 
 		if (tools.length === 0) {
 			return { handled: false };
@@ -1273,7 +1274,7 @@ class AgenticStore {
 	 * policies never re-initializes connections; a caller without a policy
 	 * falls back to the global defaults.
 	 */
-	private async toolsFor(toolPolicy?: AgenticToolPolicy): Promise<OpenAIToolDefinition[]> {
+	private async toolsFor(toolPolicy?: AgenticToolPolicy, conversationId?: string): Promise<OpenAIToolDefinition[]> {
 		if (
 			toolsStore.serverTools.length === 0 &&
 			!toolsStore.loading &&
@@ -1297,7 +1298,7 @@ class AgenticStore {
 			}
 		}
 
-		return toolsStore.getEnabledToolsForLLM(disabledTools, disabledToolCategories);
+		return toolsStore.getEnabledToolsForLLM(disabledTools, disabledToolCategories, conversationId);
 	}
 
 	private updateSession(conversationId: string, update: Partial<AgenticSession>): void {

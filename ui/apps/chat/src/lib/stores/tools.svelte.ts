@@ -31,13 +31,14 @@ import { appStorage } from '#lib/services/app-storage.ts';
 import { STORE_URL } from '#lib/services/remote-db.ts';
 import { ToolsService } from '#lib/services/tools.service.ts';
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
+import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '#lib/types/index.ts';
+import { FrozenToolLists, sortByName } from '#lib/utils/frozen-tools.ts';
 import { buildGoogleToolDefinitions } from '#lib/utils/google-tool.ts';
-import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import {
 	ApiError,
 	buildBrowserToolDefinitions,
@@ -54,6 +55,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 /** Stable selection identity for a tool, shared by the disabled set and the permission store */
 
 class ToolsStore {
+	private _chatsWithNewTools = new SvelteSet<string>();
 	// default disabled tool categories, seeded into newly created conversations;
 	// the per-conversation policy lives on the conversation row
 	private _disabledToolCategories = $state(new SvelteSet<ToolSource>());
@@ -65,10 +67,11 @@ class ToolsStore {
 	private _serverHomeRequest: Promise<string | null> | null = null;
 	private _serverTools = $state<OpenAIToolDefinition[]>([]);
 	private _toolsEndpointUnreachable = $state(false);
-
 	// server tools that resolve their paths against the working directory,
 	// as declared by the server in its `/tools` listing
 	private cwdAwareTools = $state(new SvelteSet<string>());
+
+	private readonly frozen = new FrozenToolLists();
 
 	get allToolDefinitions(): OpenAIToolDefinition[] {
 		return this.allTools.map((t) => t.definition);
@@ -159,7 +162,7 @@ class ToolsStore {
 		if (settingsStore.config.notebookTools !== false) tools.push(...buildNotebookToolDefinitions());
 
 		// scheduled jobs: the model sets them up, the person approves them in Settings, the chat store runs them
-		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions(connectorsStore.list));
+		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions());
 
 		// Google mail and calendar (read-only): off until the person turns it on; the tools say so when no account is connected
 		// on by itself once an account is connected (the setting can switch it off)
@@ -310,6 +313,11 @@ class ToolsStore {
 		}
 	}
 
+	/** Connector-dependent text for a chat, kept as long as its frozen tool list (see FrozenToolLists.notes). */
+	frozenNotes(conversationId: string | undefined, build: () => string[], keep = true): string[] {
+		return conversationId ? this.frozen.notes(conversationId, build, keep) : build();
+	}
+
 	/**
 	 * Enabled tool definitions for sending to the LLM. Callers pass an
 	 * explicit policy (the active conversation's, resolved with global
@@ -320,7 +328,8 @@ class ToolsStore {
 	 */
 	getEnabledToolsForLLM(
 		disabledTools: ReadonlySet<string> = this._disabledTools,
-		disabledCategories: ReadonlySet<ToolSource> = this._disabledToolCategories
+		disabledCategories: ReadonlySet<ToolSource> = this._disabledToolCategories,
+		conversationId?: string
 	): OpenAIToolDefinition[] {
 		const enabledNames = new SvelteSet<string>();
 
@@ -341,13 +350,21 @@ class ToolsStore {
 			result.push(def);
 		};
 
-		for (const def of this._serverTools) take(def);
-		for (const def of this.browserTools) take(def);
+		// each source ordered by name: the same tools always render in the same order (see frozen-tools.ts)
+		for (const def of sortByName(this._serverTools)) take(def);
+		for (const def of sortByName(this.browserTools)) take(def);
 		// mcpEntries() over mcpStore directly so wire shape stays normalized and aligned with the tools UI.
-		for (const entry of this.mcpEntries()) take(entry.definition);
-		for (const def of this.customTools) take(def);
+		for (const entry of this.mcpEntries().sort((a, b) => (a.definition.function.name < b.definition.function.name ? -1 : 1))) take(entry.definition);
+		for (const def of sortByName(this.customTools)) take(def);
 
-		return result;
+		if (!conversationId) return result;
+
+		const { newToolsReady, tools } = this.frozen.resolve(conversationId, this.toolSettingsSignature(disabledTools, disabledCategories), result);
+
+		if (newToolsReady) this._chatsWithNewTools.add(conversationId);
+		else this._chatsWithNewTools.delete(conversationId);
+
+		return tools;
 	}
 
 	/** Server-scoped tool key: disabling it disables all of that server's tools. */
@@ -400,6 +417,11 @@ class ToolsStore {
 				this.cwdAwareTools.has(name) && !disabledTools.has(this.toolKey(ToolSource.SERVER, name))
 			);
 		});
+	}
+
+	/** True when tools (a connector, an MCP server) arrived after this chat's tool list was frozen. */
+	hasNewToolsReady(conversationId: string): boolean {
+		return this._chatsWithNewTools.has(conversationId);
 	}
 
 	hasServerTool(name: BuiltInTool): boolean {
@@ -475,6 +497,11 @@ class ToolsStore {
 
 	isToolEnabled(key: string): boolean {
 		return !this._disabledTools.has(key);
+	}
+
+	/** The tool names this chat offers: its frozen list, or today's built-in tools before its first request. */
+	offeredNames(conversationId?: string): ReadonlySet<string> {
+		return (conversationId ? this.frozen.offeredNames(conversationId) : null) ?? new Set(this.browserTools.map((t) => t.function.name));
 	}
 
 	/** How many Google accounts are connected (their tools are offered to the model when there is at least one). */
@@ -788,6 +815,17 @@ class ToolsStore {
 			default:
 				return `server:${name}`;
 		}
+	}
+
+	/** Everything the person can change about which tools exist; a change here is what re-freezes a chat's list. */
+	private toolSettingsSignature(disabledTools: ReadonlySet<string>, disabledCategories: ReadonlySet<ToolSource>): string {
+		const c = settingsStore.config;
+
+		return JSON.stringify([
+			[...disabledTools].sort(),
+			[...disabledCategories].sort(),
+			[c.symbolicMathEnabled, c.sandboxMachine, c.browserTools, c.taskTools, c.webTools, c.notebookTools, c.scheduleTools, c.googleAccess, c.computerControl, c.customJson]
+		]);
 	}
 }
 

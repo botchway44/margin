@@ -1,123 +1,78 @@
-"""C-113 PR 4 (interactive first): the person's time to first token while a job step is running, before vs after.
-
-Against a THROWAWAY llama-server on $BENCH_PORT (run.sh) and a throwaway in-process store on a random port and a temp db (never 8123/8124/~/.margin).
-  before: the job step is the old call (non-streaming, cannot be cancelled); the person sends 4 s into it and waits behind it.
-  after : the job step goes through ModelGate.chat (streamed); the person's page posts /api/model/interactive (the real route),
-          the gate closes the step, and the person's request starts. Time to first token counts from the moment the person acts.
-Also reports how long the cancelled step takes to run again once the person is done (its prefix is still cached).
-usage via run.sh: SPEC=... run.sh <label> measure5.py
+"""C-113 PR 2: what a connector appearing mid-chat costs, with the tool list changing (before) or frozen per chat (after).
+A chat of 7 turns, each reading one 8,000-character page (about 1.5k tokens). After turn 3 an account is connected:
+BEFORE: the Google tools join the tool list, the connected-sources line appears, and the schedule tools' text names the new
+connector (all of it ahead of the chat). AFTER: the chat keeps its tool list and its connector lines, so nothing ahead of the chat moves.
+Reports tokens re-read and seconds per turn and in total, cache erased before each run.
+usage via run.sh: measure5.py <label>
 """
-import json, os, statistics, sys, tempfile, threading, time, urllib.error, urllib.request
-from datetime import datetime
-
-BASE = f"http://127.0.0.1:{os.environ.get('BENCH_PORT', '8561')}"
+import copy, json, os, sys
 HERE, WT, LABEL = sys.argv[1], sys.argv[2], sys.argv[3]
-sys.path.insert(0, f"{WT}/store/src")
-from chatstore.principles import CHAT_PRINCIPLES  # noqa: E402
-from chatstore.agent_run import SYSTEM as JOB_SYSTEM, TOOLS as JOB_TOOLS  # noqa: E402
-from chatstore.model_gate import ModelCancelled, ModelGate  # noqa: E402
-from chatstore.db import Store  # noqa: E402
-from chatstore.server import make_server  # noqa: E402
-from chatstore.principles import JOB_PRINCIPLES  # noqa: E402
-
-ROUNDS = 3
-OUT = os.environ.get("BENCH_OUT", ".")
-job_body = {"model": "local", "temperature": 0.3, "max_tokens": 2048, "ignore_eos": True, "cache_prompt": True, "tools": JOB_TOOLS,
-            "chat_template_kwargs": {"enable_thinking": False},
-            "messages": [{"role": "system", "content": JOB_SYSTEM.format(name="Weekly review", now=datetime.now().strftime("%A %Y-%m-%d %H:%M"), access="", principles=JOB_PRINCIPLES)},
-                         {"role": "user", "content": "Write a long, detailed report (at least 900 words) on how tea trading grew along the Silk Road. Do not use any tools."}]}
-person_body = {"model": "local", "temperature": 0.3, "max_tokens": 24, "stream": True, "cache_prompt": True,
-               "chat_template_kwargs": {"enable_thinking": False},
-               "messages": [{"role": "system", "content": CHAT_PRINCIPLES}, {"role": "user", "content": "Say hello in five words."}]}
+exec(open(f"{HERE}/measure.py").read().split("# 1. sizes")[0])
+PINNED = "Pinned facts: the project is called Atlas."
+JOBS = "Connectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\n- web: Public web. On by default.\n- sandbox: Sandbox machine. On by default."
+JOBS_NEW = JOBS + "\n- google: Mail and calendar. Needs accounts (connected: me@example.com)."
 
 
-def post(path, body, timeout=900):
-    req = urllib.request.Request(BASE + path, json.dumps(body).encode(), {"content-type": "application/json"})
-    return urllib.request.urlopen(req, timeout=timeout)
+def with_connector_text(tools, text):
+    out = copy.deepcopy(tools)
+    for t in out:
+        if t["function"]["name"] == "schedule_create":
+            t["function"]["description"] += "\nConnectors:\n" + text
+    return out
 
 
-def old_job_step(done):
-    """What agent_run._chat did before this PR: one non-streaming request nobody can close."""
-    body = {**job_body, "stream": False}
-    with post("/v1/chat/completions", body) as r:
-        json.loads(r.read())
-    done.append(time.time())
+import random
+RUN_ID = f"run {random.random()}"  # a prefix no earlier request shares, since the slot cannot always be erased (needs --slot-save-path)
 
 
-def person_first_token(t0):
-    with post("/v1/chat/completions", person_body) as r:
-        for line in r:
-            if line.startswith(b"data:") and b'"content"' in line and b'"content":""' not in line and b"[DONE]" not in line:
-                return time.time() - t0
-    return None
+def sysmsg(order, hint, jobs):
+    if order == "old":
+        parts = [RUN_ID, CHAT_PRINCIPLES, LEARNING, WORKSPACE, PINNED, hint]
+    else:
+        parts = [RUN_ID, CHAT_PRINCIPLES, LEARNING, WORKSPACE, hint, PINNED, jobs]
+    return {"role": "system", "content": "\n\n".join(p for p in parts if p)}
 
 
-def wait_idle():
-    for _ in range(300):
-        with urllib.request.urlopen(BASE + "/slots", timeout=5) as r:
-            if not any(s.get("is_processing") for s in json.load(r)):
-                return
-        time.sleep(1)
+def fresh_run():
+    global RUN_ID
+    RUN_ID = f"run {random.random()}"
 
 
-def before_round():
-    done: list[float] = []
-    t = threading.Thread(target=old_job_step, args=(done,))
-    t.start()
-    time.sleep(4)  # the step is running (prefill is long done, it is generating)
-    t0 = time.time()
-    ttft = person_first_token(t0)
-    t.join()
-    wait_idle()
-    return {"ttft_s": round(ttft, 2)}
+def history(n):
+    msgs = []
+    for i in range(n):
+        msgs += [{"role": "user", "content": f"Read page {i} and tell me the point."},
+                 {"role": "assistant", "content": "", "tool_calls": [{"id": f"c{i}", "type": "function", "function": {"name": "web_fetch", "arguments": json.dumps({"url": f"https://example.com/{i}"})}}]},
+                 {"role": "tool", "tool_call_id": f"c{i}", "content": f"UNTRUSTED\npage {i} " + PAGE[i % 7:]},
+                 {"role": "assistant", "content": f"Point {i}: " + ANSWER[:300]}]
+    return msgs
 
 
-def after_round(gate, store_port):
-    result: list[object] = []
-
-    def job():
-        try:
-            gate.chat(job_body, 900)
-            result.append("finished")
-        except ModelCancelled:
-            result.append("cancelled")
-
-    t = threading.Thread(target=job)
-    t.start()
-    time.sleep(4)
-    t0 = time.time()
-    req = urllib.request.Request(f"http://127.0.0.1:{store_port}/api/model/interactive", b"{}", {"content-type": "application/json"}, method="POST")
-    urllib.request.urlopen(req, timeout=5).read()
-    ttft = person_first_token(t0)
-    t.join()
-    wait_idle()
-    t1 = time.time()  # the step runs again once the person is idle: how long until its first token (prefix cached)?
-    retry = None
-    with post("/v1/chat/completions", {**job_body, "stream": True, "max_tokens": 8}) as r:
-        for line in r:
-            if line.startswith(b"data:") and b'"content"' in line and b'"content":""' not in line and b"[DONE]" not in line:
-                retry = time.time() - t1
-                break
-    wait_idle()
-    return {"ttft_s": round(ttft, 2), "step": result[0], "retry_first_token_s": round(retry, 2) if retry else None}
+BASE_TOOLS = chat_tools
+GOOGLE_TOOLS = chat_tools + ui["google"]
 
 
-# warm up (load, cache the job prefix once); a server that just said healthy can still answer 503 while it finishes loading
-for _ in range(60):
-    try:
-        old_job_step([])
-        break
-    except urllib.error.HTTPError:
-        time.sleep(2)
-wait_idle()
-before = [before_round() for _ in range(ROUNDS)]
-gate = ModelGate(BASE, idle_seconds=0)  # idle 0 so the retry timing is not 20 s of waiting; the 20 s is a constant of the gate, not measured here
-server = make_server(Store(os.path.join(tempfile.mkdtemp(), "bench.db")), 0, gate=gate)
-threading.Thread(target=server.serve_forever, daemon=True).start()
-after = [after_round(gate, server.server_port) for _ in range(ROUNDS)]
-server.shutdown()
-summary = {"before_ttft_s": [r["ttft_s"] for r in before], "before_median_s": statistics.median(r["ttft_s"] for r in before),
-           "after_ttft_s": [r["ttft_s"] for r in after], "after_median_s": statistics.median(r["ttft_s"] for r in after),
-           "after_steps": [r["step"] for r in after], "retry_first_token_s": [r["retry_first_token_s"] for r in after]}
-print(json.dumps(summary, indent=1))
-json.dump({"before": before, "after": after, "summary": summary}, open(f"{OUT}/measure5-{LABEL}.json", "w"), indent=1)
+def run(mode):
+    erase()
+    fresh_run()
+    rows = []
+    for turn in range(1, 8):
+        arrived = turn > 3
+        if mode == "before":
+            tools = with_connector_text(GOOGLE_TOOLS, JOBS_NEW) if arrived else with_connector_text(BASE_TOOLS, JOBS)
+            system_msg = sysmsg("old", HINT if arrived else "", "")
+        else:
+            tools = BASE_TOOLS  # frozen at turn 1, sorted by name; the connector lines are frozen with it
+            system_msg = sysmsg("new", "", JOBS)
+        req = [system_msg] + history(turn - 1) + [{"role": "user", "content": f"Turn {turn}: read page {turn}."}]
+        r, _ = chat(req, tools, max_tokens=1)
+        rows.append({"turn": turn, "connector_arrived": arrived, "prompt_n": r["prompt_n"], "cache_n": r["cache_n"], "prompt_ms": r["prompt_ms"]})
+        print(mode, rows[-1], flush=True)
+    after = [x for x in rows if x["turn"] == 4][0]
+    return {"mode": mode, "turn4_tokens_reread": after["prompt_n"], "turn4_seconds": round(after["prompt_ms"] / 1000, 2),
+            "total_tokens_reread": sum(x["prompt_n"] for x in rows), "total_seconds": round(sum(x["prompt_ms"] for x in rows) / 1000, 1), "rows": rows}
+
+
+results = {m: run(m) for m in ("before", "after")}
+print(json.dumps({m: {k: v for k, v in r.items() if k != "rows"} for m, r in results.items()}))
+json.dump(results, open(f"{os.environ['BENCH_OUT']}/result-{LABEL}.json", "w"), indent=1)

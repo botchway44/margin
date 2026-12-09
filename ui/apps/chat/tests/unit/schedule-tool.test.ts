@@ -1,5 +1,6 @@
 import {
 	buildScheduleToolDefinitions,
+	scheduleConnectorsText,
 	formatJob,
 	formatScheduleReply,
 	jobState,
@@ -61,15 +62,16 @@ describe('schedule tools', () => {
 		expect(toScheduleRequest('schedule_update', { access: [], id: 'j-1' })).toMatchObject({ body: { access: [], id: 'j-1' } });
 		expect(toScheduleRequest('schedule_update', { id: 'j-1' })).toHaveProperty('error');
 
-		for (const name of ['schedule_create', 'schedule_update']) {
-			const definition = buildScheduleToolDefinitions([NOTES]).find((d) => d.function.name === name)!;
-			const text = JSON.stringify(definition.function.parameters);
+		// the connector list is volatile, so it lives in the system message, never in a tool definition (a change there re-reads the whole chat)
+		expect(JSON.stringify(buildScheduleToolDefinitions())).not.toMatch(/On by default|Needs accounts/);
+		expect(buildScheduleToolDefinitions.length).toBe(0);
 
-			expect(text).toContain('Notebooks');
-			expect(text).not.toMatch(/google|signedIn|signed-in/i);
-		}
+		const text = scheduleConnectorsText([NOTES]);
 
-		expect(JSON.stringify(buildScheduleToolDefinitions(FAKE_CONNECTORS).find((d) => d.function.name === 'schedule_create')!.function.parameters)).toContain('On by default');
+		expect(text).toContain('Notebooks');
+		expect(text).not.toMatch(/google|signedIn|signed-in/i);
+		expect(scheduleConnectorsText(FAKE_CONNECTORS)).toContain('On by default');
+		expect(scheduleConnectorsText([])).toContain('could not be loaded');
 		expect(buildScheduleToolDefinitions().find((d) => d.function.name === 'schedule_create')!.function.description).not.toMatch(/google|signedIn/i);
 	});
 
