@@ -1,6 +1,6 @@
 # Plan: annotate pages and documents and send them to the model (C-128)
 
-Status: slices 1 (images) and 2 (Browser) built; 3 to 5 not yet. Written 2026-12-08.
+Status: slices 1 (images), 2 (Browser), 3 (PDF) and 4 (text files) built; 5 not yet. Written 2026-12-08.
 
 Owner request (2026-12-08): "i want the ability to annotate browser pages and send it directly to the model from the browser added, same for documents and anything, if that makes sense."
 
@@ -33,7 +33,7 @@ One component, `MarkUp.svelte`, used by every surface. A surface gives it a **pi
 
 ### 3.1 Files (all small, split at 300 lines)
 
-**Built by pins P3:** the selection helper (`utils/selection/text-range.ts`) and the selection bar (`components/app/selection/SelectionBar.svelte`) already exist and hold one action, Pin. Slice 4 ADDS "Add note" (`Cmd+Shift+M`) to that bar and reads the same `{part, start, end, quoted}`; it does not build a second helper.
+**Built by pins P3:** the selection helper (`utils/selection/text-range.ts`) and the selection bar (`components/app/selection/SelectionBar.svelte`) already exist and hold one action, Pin. Slice 4 ADDS "Add note" (`Cmd+Shift+N`; `Cmd+Shift+M` is taken by Models) to that bar (`<SelectionBar mode="note">`, mounted by the file viewer) and reads the same `{part, start, end, quoted}`; it does not build a second helper.
 
 | File | Job |
 |---|---|
@@ -206,9 +206,12 @@ The live page is a native view above the HTML, so marking works by **freezing**:
 - Cross-origin: artifact URLs come from the store at 127.0.0.1:8124 (`artifactUrl`); to read pixels the canvas needs CORS-clean data. The builder fetches the blob (`fetch` then `createImageBitmap`), never a tainted canvas. If the fetch fails: `LoadError` with Retry.
 - **Slice 1 smallest end-to-end:** in a chat, open an image attachment -> Mark up -> pin and box with a note -> Send to the model -> the same chat's box holds the marked picture and notes -> Send -> the model describes the marked area.
 
-### 5.4 Text, markdown, code files (slice 4)
+### 5.4 Text, markdown, code files (slice 4, BUILT)
 
-Text is not a picture. Do not draw on it. Instead render the file with a **selectable text view** and let the person **mark text**: select words, press **Add note** (or `Cmd+Shift+M`), type the note. Each mark stores `{ file, lineStart, lineEnd, quoted }` (a `TextRangeMark` kind in the same list, 3.2 extends `MarkKind` with `'range'`). The message gets "Mark 1 (file.md lines 12-14): note" and the quoted lines as data. The attached picture is **optional and off by default** (a screenshot of text is a worse way to send text); the person can tick "Also attach a picture of this view". Reason: the model reads text better as text and it costs fewer tokens than a picture. This also is the accessible path (8.1).
+Built as `annotate/TextMark.svelte` + `TextMarkTray.svelte`, `utils/annotate/text-notes.ts`, `composeTextMessage`. Differences from the first draft: the note kind is not added to `MarkKind` (a range note is its own `TextNote` list, kept per file in `stores/text-notes.svelte.ts`); the optional "also attach a picture of this view" tick is NOT built (no stub: text goes as text only); a phone has no side panel, so text-file notes are desktop and tablet.
+
+
+Text is not a picture. Do not draw on it. Instead render the file with a **selectable text view** and let the person **mark text**: select words, press **Add note** (or `Cmd+Shift+N`), type the note. Each mark stores `{ file, lineStart, lineEnd, quoted }` (a `TextRangeMark` kind in the same list, 3.2 extends `MarkKind` with `'range'`). The message gets "Mark 1 (file.md lines 12-14): note" and the quoted lines as data. The attached picture is **optional and off by default** (a screenshot of text is a worse way to send text); the person can tick "Also attach a picture of this view". Reason: the model reads text better as text and it costs fewer tokens than a picture. This also is the accessible path (8.1).
 
 ### 5.5 "Anything": window-region capture (slice 5)
 
@@ -240,7 +243,7 @@ Text is not a picture. Do not draw on it. Instead render the file with a **selec
 
 ### 8.1 Accessibility (keyboard-only way to add a note anchored to selected text)
 
-- On any text-bearing surface (browser page text, PDF text layer, text file): select text with the keyboard (shift+arrows), press `Cmd+Shift+M` (**Add note on selection**). This creates a `range`-anchored mark (a highlight over the selection's rects, or for text files a line range), moves focus to its note box in the notes list, and `Esc` returns to the surface. No pointer needed.
+- On any text-bearing surface (browser page text, PDF text layer, text file): select text with the keyboard (shift+arrows), press `Cmd+Shift+N` (**Add note on selection**; in a text file the arrow keys move a line cursor and Shift+arrows select whole lines, because a read-only text has no caret). This creates a `range`-anchored mark (a highlight over the selection's rects, or for text files a line range), moves focus to its note box in the notes list, and `Esc` returns to the surface. No pointer needed.
 - The Browser's page text is inside the native view, which has its own focus. Keyboard path there: the Mark up button first freezes the picture, and the frozen picture has no text. Fix: the notes list has an **Add a note without a picture mark** button (labelled "Note" for the whole page) and the selected text captured at freeze time (5.1) is offered as the first quoted line. So a keyboard-only person can still: select text in the page, press Mark up, type a note, send.
 - Pins and shapes can be placed with keyboard: arrow keys move the crosshair (shown as a visible focus ring) by 10 px (shift 50), `Enter` drops the current tool's mark/starts and ends a drag. Every mark is a focusable list item in the notes list; Delete works there.
 - Toolbar is a `role="toolbar"` with roving tabindex, each button has `aria-label` and `aria-pressed`. The overlay has `role="img"` with a live-updated `aria-label` "3 marks", and the notes list is the accessible text equivalent. Marks have more than colour (shape + number).

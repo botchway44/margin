@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
 	 * The small bar above selected words (docs/plans/pins.md section 4, annotate.md 8.1): ONE bar for the whole chat, so every message, tool result and run step
-	 * behaves the same. Today it holds one action, Pin. Mark up's "Add note" joins this bar later; it does not build a second one.
+	 * behaves the same. `mode="pin"` (the chat) holds Pin; `mode="note"` (a text file's viewer, Mark up slice 4) holds Add note. Both read the SAME
+	 * helper (utils/selection/text-range.ts), the same position code and the same 44px bar.
 	 * The bar shows only for a selection inside ONE part (utils/selection/text-range.ts); a selection across two parts shows no bar (the keyboard
 	 * shortcut says why). Solid, with the icon AND the word, 44px tall.
 	 */
@@ -10,10 +11,14 @@
 	import { pinRange } from '#lib/services/pin-hand.service.ts';
 	import { onShortcut } from '#lib/shortcuts.ts';
 	import {
+		NOTE_REFUSAL_TEXT,
+		type NoteRange,
+		noteRangeFromSelection,
 		type PinRange,
 		rangeFromSelection,
 		REFUSAL_TEXT
 	} from '#lib/utils/selection/text-range.ts';
+	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
 	import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -22,7 +27,19 @@
 	const GAP = 8;
 	const EDGE = 8;
 
-	let range = $state<PinRange | null>(null);
+	interface Props {
+		mode?: 'note' | 'pin';
+		/** `mode="note"`: what Add note does with the selected words of the file */
+		onnote?: (range: NoteRange) => void;
+	}
+
+	let { mode = 'pin', onnote }: Props = $props();
+
+	const read = () =>
+		mode === 'note' ? noteRangeFromSelection(window.getSelection()) : rangeFromSelection(window.getSelection());
+	const shortcutId = $derived(mode === 'note' ? 'note-selection' : 'pin-selection');
+
+	let range = $state<NoteRange | PinRange | null>(null);
 	let bar = $state<HTMLDivElement>();
 	let pointerDown = false;
 	let frame = 0;
@@ -32,7 +49,7 @@
 		frame = requestAnimationFrame(() => {
 			if (pointerDown) return; // while a drag is going the bar waits
 
-			const found = rangeFromSelection(window.getSelection());
+			const found = read();
 
 			range = found.ok ? found.range : null;
 		});
@@ -62,7 +79,9 @@
 
 		range = null;
 		window.getSelection()?.removeAllRanges();
-		await pinRange(current);
+
+		if ('file' in current) onnote?.(current);
+		else await pinRange(current);
 	}
 
 	onMount(() => {
@@ -71,13 +90,17 @@
 			pointerDown = false;
 			refresh();
 		};
-		const stop = onShortcut('pin-selection', () => {
-			const found = rangeFromSelection(window.getSelection());
+		const act = () => {
+			const found = read();
 
 			if (found.ok) {
+				const taken = found.range;
+
 				window.getSelection()?.removeAllRanges();
 				range = null;
-				void pinRange(found.range);
+
+				if ('file' in taken) onnote?.(taken);
+				else void pinRange(taken);
 
 				return;
 			}
@@ -85,8 +108,9 @@
 			// nothing selected: the key is not ours here; a selection that cannot be pinned says why
 			if (found.reason === 'empty') return false;
 
-			toast.info(REFUSAL_TEXT[found.reason]);
-		});
+			toast.info((mode === 'note' ? NOTE_REFUSAL_TEXT : REFUSAL_TEXT)[found.reason]);
+		};
+		const stop = mode === 'note' ? onShortcut('note-selection', act) : onShortcut('pin-selection', act);
 
 		document.addEventListener('selectionchange', refresh);
 		window.addEventListener('pointerdown', down, true);
@@ -125,17 +149,23 @@
 	>
 		<button
 			class="inline-flex h-11 min-w-11 items-center gap-2 rounded-lg px-3 text-body-sm font-medium hover:bg-muted"
-			data-testid="selection-pin"
+			data-testid={mode === 'note' ? 'selection-note' : 'selection-pin'}
 			onclick={pin}
 			type="button"
 		>
-			<PushPinIcon aria-hidden="true" size={16} />
+			{#if mode === 'note'}
+				<NotePencilIcon aria-hidden="true" size={16} />
 
-			Pin
+				Add note
+			{:else}
+				<PushPinIcon aria-hidden="true" size={16} />
+
+				Pin
+			{/if}
 
 			<KeyboardShortcutInfo
 				class="max-md:hidden [@media(hover:none)]:hidden"
-				keys={shortcutKeys('pin-selection')}
+				keys={shortcutKeys(shortcutId)}
 				visible
 			/>
 		</button>
