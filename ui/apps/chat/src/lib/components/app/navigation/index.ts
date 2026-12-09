@@ -208,30 +208,6 @@ export { default as SidebarNavigationFooter } from './SidebarNavigation/SidebarN
 export { default as ConversationActions } from './ConversationActions.svelte';
 
 /**
- * **SidebarNavigationSearchResults** - Filtered conversation list for search.
- *
- * Pure-presentational rendering of the search-mode subtree: "Search results"
- * header, the matching items rendered through {@link SidebarNavigationConversationItem},
- * and contextual empty-state messages. Used as the body of the mobile `/search`
- * route; the sidebar's search opens {@link DialogSearch}.
- *
- * The caller is expected to provide an already-filtered list via
- * `filteredConversations` and a `searchQuery` for the empty-state messages.
- *
- * @example
- * ```svelte
- * <SidebarNavigationSearchResults
- *   {searchQuery}
- *   {filteredConversations}
- *   {currentChatId}
- *   onSelect={...}
- *   onStop={...}
- * />
- * ```
- */
-export { default as SidebarNavigationSearchResults } from './SidebarNavigation/SidebarNavigationSearchResults.svelte';
-
-/**
  * Search input for filtering conversations in sidebar. Filters conversation
  * list by title as user types. Shows clear button when query is not empty.
  * Integrated into sidebar header with proper styling.
