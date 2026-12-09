@@ -3,7 +3,8 @@
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
-	import { Check, ChevronDown, ChevronRight, Info, Loader2, PencilRuler } from '@lucide/svelte';
+	import { Check, Info, Loader2, PencilRuler } from '@lucide/svelte';
+	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
 	import { ATTACHMENT_MENU_TEXT, CLI_FLAGS, ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
 	import { useToolsPanel } from '#lib/hooks/use-tools-panel.svelte.ts';
 	import { mcpStore, toolsStore } from '#lib/stores/index.ts';
@@ -93,15 +94,7 @@
 		open={isExpanded}
 	>
 		<div class="flex items-center gap-1 {groupDisabled ? 'pointer-events-none opacity-50' : ''}">
-			<Collapsible.Trigger
-				class="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-body-sm hover:bg-muted/50"
-			>
-				{#if isExpanded}
-					<ChevronDown class="size-icon-sm shrink-0" />
-				{:else}
-					<ChevronRight class="size-icon-sm shrink-0" />
-				{/if}
-
+			<DisclosureTrigger class="min-w-0 flex-1 rounded px-2 py-1.5 text-body-sm hover:bg-muted/50" testid="tools-submenu-group-trigger">
 				<span class="inline-flex min-w-0 items-center gap-1.5 font-medium">
 					{#if favicon}
 						<img
@@ -120,7 +113,7 @@
 				<span class="ml-auto shrink-0 text-caption text-muted-foreground">
 					{toolsPanel.getEnabledToolCount(group)}/{group.tools.length}
 				</span>
-			</Collapsible.Trigger>
+			</DisclosureTrigger>
 
 			<Tooltip.Root>
 				<Tooltip.Trigger>

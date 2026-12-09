@@ -87,31 +87,31 @@ def test_giving_up_after_the_retry_says_so_plainly_in_the_log(caplog):
         model.shutdown()
 
 
-def test_the_limit_comes_from_the_input_size_and_the_models_window():
-    from chatstore.summarize import SUMMARY_CONTEXT, output_limit
-    small, medium, huge = output_limit(500), output_limit(12_000), output_limit(SUMMARY_CONTEXT - 100)
-    assert small >= 4096                      # never below what a real summary needs
-    assert medium >= small                    # more to say when there is more input
-    assert huge < small                       # but never more than the window leaves room for
-    assert 12_000 + medium <= SUMMARY_CONTEXT and huge >= 1024
-    assert output_limit(SUMMARY_CONTEXT * 2) == 1024  # absurd input: the floor, the model will report the overflow
-
-
-def test_the_request_asks_for_the_derived_limit_and_an_explicit_limit_wins():
+def test_the_limit_is_the_fixed_4096_whatever_the_input_size():
     model, seen, url = fake_model("ok")
     try:
         summarize(url, [{"role": "user", "content": "x" * 30_000}], "Summarize.")
-        derived = seen[0]["max_tokens"]
-        assert derived == output_limit_for(30_000 + len("Summarize."))
+        summarize(url, [{"role": "user", "content": "hi"}], "Summarize.")
         summarize(url, [{"role": "user", "content": "hi"}], "Summarize.", max_tokens=300)
-        assert seen[1]["max_tokens"] == 300
+        assert [r["max_tokens"] for r in seen] == [4096, 4096, 300]
     finally:
         model.shutdown()
 
 
-def output_limit_for(chars: int) -> int:
-    from chatstore.summarize import estimate_tokens, output_limit
-    return output_limit(estimate_tokens(chars))
+def test_an_empty_reply_gets_one_be_brief_retry_then_gives_up_without_looping():
+    model, seen, url = fake_model("", script=[("   ", "stop"), ("A summary.", "stop")])
+    try:
+        result = summarize(url, [{"role": "user", "content": "hi"}], "Summarize.")
+        assert result.text == "A summary." and result.path == "small-retry" and len(seen) == 2
+    finally:
+        model.shutdown()
+    model, seen, url = fake_model("   ")
+    try:
+        with pytest.raises(SummaryTruncated):
+            summarize(url, [{"role": "user", "content": "hi"}], "Summarize.")
+        assert len(seen) == 2  # no third try
+    finally:
+        model.shutdown()
 
 
 def test_an_empty_summary_is_an_error():
@@ -209,10 +209,3 @@ def test_the_path_that_ran_is_reported_and_counted():
     finally:
         model.shutdown()
     assert PATH_COUNTS["small-ok"] == before["small-ok"] + 1 and PATH_COUNTS["small-retry"] == before["small-retry"] + 1
-
-
-def test_the_summary_server_window_is_the_one_the_limit_assumes():
-    from chatstore.ondemand import summary_server_args
-    from chatstore.summarize import SUMMARY_CONTEXT
-    args = summary_server_args({})
-    assert args[args.index("-c") + 1] == str(SUMMARY_CONTEXT)

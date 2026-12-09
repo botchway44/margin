@@ -7,14 +7,18 @@
     POST /api/outputs/read {id, offset, length}   a piece of a long tool result that was saved whole (digest.py), page token needed
     GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
+    GET  /api/connectors/health[?fresh=1]   the status of each Google account and MCP server (connectors/health.py): connected, sign_in_expired, not_responding, needs_setup, stopped, failed
+    GET  /api/connectors/permissions | /api/connectors/<id>/permissions | /api/connectors/<id>/tools/<name>   what the assistant may do with each connector's tools (connectors/permissions.py)
+    PUT  /api/connectors/<id>/permissions {groups?, tools?}   Blocked, Needs approval or Always allow; needs x-margin-ui
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
-    GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
-                          create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
+    GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, and `parentTitle`, null once that chat is deleted;
+                          ?parent= keeps only that chat's jobs; `recoverable` counts job folders that have no entry when the list is empty) and what their runs did; POST /api/schedule/
+                          create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
-    POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue (runchat.py; idempotent, 404 for an unknown job or run)
+    POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
-    GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=   ranked word search over every chat, a page of hits with snippets (fts.py)
+    GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
@@ -23,10 +27,15 @@
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
+    GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py)
+    POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
     POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
-    GET  /api/memory                                the tutor notes (rules + progress) for the system message
+    GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only)
+    GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
+    GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
+    POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
     POST /api/<table>/put     {"docs": [...]}                    insert or replace
@@ -65,19 +74,30 @@ from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
-from .memory import load_memory
+from .fts import MARKS
+from .memory import load_memory, write_indexes
 from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
-from .episodes import SAFE_ID, save_episode, search_episodes
-from . import runlog, traces
+from .chatdirs import SAFE_ID, BadChatId, ChatDirs
+from .episodes import save_episode, search_episodes
+from . import runlog, sourcelog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
+from .connectors import permissions_routes
+from .connectors.health import HealthChecker
+from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes
+from . import catchup_routes, memory_page_routes, tree_routes
+from .memory_tree import record_episode
+from .node_writer import NodeWriter, local_of, make_writer
+from .tree_upgrade import Upgrader
+from .jobfolders import JobFolders, migrate
+from .jobguard import make_refuse
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
+from .jobparent import check_parent, parent_title
 from .runchat import NotFound, open_run
 from .taskchat import open_task_chat
 from .approval import ApprovalError
@@ -97,21 +117,23 @@ from .launchagent import Launchd, WatcherError
 from .summarize import SummaryTruncated, SummaryUnavailable, note_fallback, summarize
 
 
+GOOGLE_SOURCE = "google"  # the tool source the Google chat tools belong to (connectors/google_access.py)
+DRAIN_CAP = 8 * 1024 * 1024  # a refused request body is read and discarded up to this much, so the refusal reaches a client that is still sending (see _refuse_unread)
+
+
 def make_server(
     store: Store,
     port: int = 0,
     allowed_origins: set[str] | None = None,
-    memory_dir: Path | None = None,
+    chat_dirs: ChatDirs | None = None,
     summary_url: str | None = None,
     summary_server: OnDemandServer | None = None,
     workspace_file: Path | None = None,
-    episodes_dir: Path | None = None,
     consolidator: Consolidator | None = None,
     providers: Providers | None = None,
     notes_dir: Path | None = None,
     log_dir: Path | None = None,
     sandbox: Sandbox | None = None,
-    chats_dir: Path | None = None,
     headless: HeadlessBrowser | None = None,
     scheduler: Scheduler | None = None,
     prefs: Prefs | None = None,
@@ -128,6 +150,10 @@ def make_server(
     watcher: Launchd | None = None,
     instance: Instance | None = None,
     gate: ModelGate | None = None,
+    health: HealthChecker | None = None,
+    permissions: ConnectorPermissions | None = None,
+    node_writer: NodeWriter | None = None,
+    tree_background: bool = True,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -137,6 +163,13 @@ def make_server(
     guard_home = home or Path.home()
     folder_access = FolderAccess(prefs, data_root) if prefs is not None and data_root is not None else None
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
+    # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
+    upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), model_idle,
+                        background=tree_background) if chat_dirs is not None else None
+
+    def chat_names(ids: list[str]) -> dict[str, str]:
+        """The names of these chats from the chat database (a chat deleted from the list has none): the Memory page's rows."""
+        return {d["id"]: str(d.get("name") or "") for d in store.get_many("conversations", ids) if d}
 
     class Handler(BaseHTTPRequestHandler):
         def _cors(self) -> None:
@@ -144,7 +177,7 @@ def make_server(
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
             data = json.dumps(body).encode()
@@ -159,6 +192,22 @@ def make_server(
                 # the page stopped waiting (a reload, or its own time limit) before the answer was ready: nothing
                 # is lost, so a short line instead of a traceback
                 sys.stderr.write(f"chatstore: the page left before the answer to {self.path.split('?')[0]} was sent\n")
+
+        def _refuse_unread(self, status: int, body: object, length: int) -> None:
+            """Answer a request whose body is being refused (too big) WITHOUT reading it as data. The unread bytes are
+            first read and thrown away, up to DRAIN_CAP: closing a socket that still holds unread bytes makes the OS
+            reset the connection, and a client still sending then gets "connection reset" instead of this answer.
+            A body past the cap is not drained (the reset is then the honest outcome for an abusive size)."""
+            left = min(max(length, 0), DRAIN_CAP)
+            try:
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 65536))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+            except OSError:
+                pass
+            self._send(status, body)
 
         def _artifact_file(self, query: str) -> None:
             """One artifact's bytes. Served under a CSP sandbox and nosniff, so even a file the model wrote to look
@@ -206,12 +255,13 @@ def make_server(
             if parts == ["api", "defaults"]:
                 return self._send(200, {"principles": CHAT_PRINCIPLES})
             if parts == ["api", "memory"]:
-                text, used = load_memory(memory_dir) if memory_dir else ("", [])
-                return self._send(
-                    200,
-                    {"text": text, "files": used, "episodesDir": str(episodes_dir) if episodes_dir else None,
-                     "memoryDir": str(memory_dir) if memory_dir else None},
-                )
+                return self._memory_get(url.query)
+            if parts == ["api", "memory", "tree"]:
+                return self._send(*tree_routes.tree_get(chat_dirs, url.query, upgrader))
+            if parts == ["api", "memory", "node"]:
+                return self._send(*tree_routes.node_get(chat_dirs, url.query))
+            if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words"):
+                return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
             if parts == ["api", "workspace"]:
                 folder = workspace.current() if workspace else None
                 return self._send(
@@ -229,6 +279,10 @@ def make_server(
                 return self._episode_notes(url.query)
             if parts == ["api", "episodes", "consolidate"]:
                 return self._merge_status(url.query)
+            if parts == ["api", "model", "health"]:  # is the model really working, not just alive (model_health.py)
+                if gate is None:
+                    return self._send(404, {"error": "not tracked"})
+                return self._send(200, gate.health.check())
             if parts == ["api", "model", "activity"]:  # the chat model's speed and context use over time (model_activity.py)
                 if activity is None:
                     return self._send(404, {"error": "not recorded"})
@@ -262,19 +316,25 @@ def make_server(
                 except ValueError:
                     count = 100
                 return self._send(200, runlog.tail(log_dir, count, query.get("kind", [None])[0], query.get("conv", [None])[0]))
-            if parts == ["api", "logs", "tail"]:  # the last lines of one of the servers' log files, for the app's Logs tab
+            if parts == ["api", "logs", "sources"]:  # every log file the Logs tab may show (sourcelog.SOURCES): the only list
+                if log_dir is None:
+                    return self._send(404, {"error": "not enabled"})
+                return self._send(200, {"sources": sourcelog.listing(log_dir), "folder": str(log_dir)})
+            if parts == ["api", "logs", "tail"]:  # one listed source's lines, a page at a time (`before` is the byte cursor the last answer gave)
                 if log_dir is None:
                     return self._send(404, {"error": "not enabled"})
                 query = parse_qs(url.query)
-                files = {"store": "store.log", "model": "llama-server.log", "services": "desktop-services.log"}
                 name = query.get("file", ["store"])[0]
-                if name not in files:
-                    return self._send(400, {"error": f"file is one of {sorted(files)}"})
                 try:
                     lines = max(10, min(2000, int(query.get("lines", ["300"])[0])))
+                    before = int(query["before"][0]) if "before" in query else None
+                    after = int(query["after"][0]) if "after" in query else None
                 except ValueError:
-                    lines = 300
-                return self._send(200, {"file": files[name], "lines": runlog.tail_text(log_dir / files[name], lines)})
+                    return self._send(400, {"error": "lines, before and after must be numbers"})
+                got = sourcelog.read(log_dir, name, lines, before, after)
+                if got is None:
+                    return self._send(400, {"error": f"file is one of {['all', *sourcelog.BY_ID]}"})
+                return self._send(200, {"file": name, **got})
             if parts == ["api", "summarizer"]:
                 if providers is None:
                     return self._send(404, {"error": "not enabled"})
@@ -321,6 +381,12 @@ def make_server(
                 return self._send(200, {"accounts": google.accounts()})
             if parts == ["api", "bridge", "next"]:
                 return self._bridge_next(parse_qs(url.query))
+            if parts == ["api", "connectors", "health"]:
+                if health is None:
+                    return self._send(404, {"error": "connector health is not enabled"})
+                return self._send(200, {"health": health.check_all(fresh=parse_qs(url.query).get("fresh") == ["1"])})
+            if (reply := permissions_routes.route_get(permissions, scheduler.catalog if scheduler else None, parts)) is not None:
+                return self._send(*reply)
             if parts == ["api", "connectors"]:
                 if scheduler is None:
                     return self._send(404, {"error": "scheduled jobs are not enabled"})
@@ -338,7 +404,8 @@ def make_server(
                         return self._send(200, store.page(parts[1], query.get("order", ["lastModified" if parts[1] == "conversations" else "id"])[0], query.get("desc", ["1"]) == ["1"],
                                                           query.get("limit", [None])[0], query.get("cursor", [None])[0], query.get("only", [None])[0],
                                                           None if "archived" not in query else query["archived"] == ["1"],
-                                                          None if "runs" not in query else query["runs"] == ["1"], query.get("q", [None])[0]))
+                                                          None if "runs" not in query else query["runs"] == ["1"], query.get("q", [None])[0],
+                                                          self._scope(query)))
                     return self._send(
                         200,
                         store.all(parts[1], query.get("order", [None])[0], query.get("desc") == ["1"]),
@@ -347,12 +414,48 @@ def make_server(
                     return self._send(400, {"error": str(error)})
             self._send(404, {"error": "not found"})
 
+        def do_PUT(self) -> None:
+            """PUT /api/connectors/<id>/permissions: what the assistant may do with a connector's tools. Needs the page token."""
+            if not self._own_name():
+                return
+            parts = urlparse(self.path).path.strip("/").split("/")
+            if not permissions_routes.is_put(parts):
+                return self._send(404, {"error": "not found"})
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > permissions_MAX_BODY:
+                return self._refuse_unread(413, {"error": "That request is too big."}, length)
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                return self._send(400, {"error": "send a JSON object"})
+            return self._send(*permissions_routes.route_put(permissions, scheduler.catalog if scheduler else None, parts, body))
+
         def do_POST(self) -> None:
             if not self._own_name():
                 return
             parts = urlparse(self.path).path.strip("/").split("/")
             if parts == ["api", "summarize"]:
                 return self._summarize()
+            if parts == ["api", "model", "health", "report"]:  # a real chat request failed with a server error, or worked again
+                if gate is None:
+                    return self._send(404, {"error": "not tracked"})
+                body = self._json_body()
+                if body is None:
+                    return
+                if body.get("ok") is True:
+                    gate.health.note_success()
+                elif body.get("ok") is False and isinstance(body.get("error"), str):
+                    gate.health.note_failure(body["error"])
+                else:
+                    return self._send(400, {"error": "say ok true, or ok false with the error text"})
+                return self._send(200, gate.health.check())
             if parts == ["api", "model", "interactive"]:  # the person is typing or sending: background model work steps aside (model_gate.py)
                 return self._send(200, {"ok": True, "cancelled": gate.interactive() if gate is not None else 0})
             if parts == ["api", "workspace"]:
@@ -393,6 +496,12 @@ def make_server(
                 return self._tools_suggest()
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts == ["api", "memory", "backfill"]:
+                return self._memory_backfill()
+            if parts == ["api", "memory", "me-note"]:
+                return self._memory_me_note()
+            if parts == ["api", "memory", "migrate"]:
+                return self._memory_migrate()
             if parts in (["api", "watcher", "install"], ["api", "watcher", "remove"]):
                 return self._watcher_post(parts[2])
             if parts == ["api", "search", "config"]:
@@ -428,6 +537,8 @@ def make_server(
                     return self._send(200, {"ok": True})
                 if action == "delete":
                     store.delete(table, body["ids"])
+                    if table == "conversations" and scheduler is not None:
+                        scheduler.detach_chats(body["ids"])  # a deleted chat keeps its scheduled jobs: they move to me/jobs (jobfolders.py)
                     return self._send(200, {"ok": True})
                 if action == "query":
                     return self._send(
@@ -435,6 +546,8 @@ def make_server(
                     )
                 if action == "delete-where":
                     n = store.delete_where(table, body["field"], body["op"], body["value"])
+                    if table == "conversations" and scheduler is not None:
+                        scheduler.detach_missing_chats(store)
                     return self._send(200, {"deleted": n})
                 return self._send(404, {"error": f"unknown action: {action}"})
             except Conflict as error:
@@ -457,18 +570,17 @@ def make_server(
                 self._send(400, {"error": str(error)})
 
         def _chat_folder(self) -> None:
-            """A folder of its own for one chat, to work in when nothing else was chosen for it."""
+            """A folder of its own for one chat, to work in when nothing else was chosen for it: chats/<chat>/work/ (an older chat keeps its folder)."""
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            if chats_dir is None:
+            if chat_dirs is None:
                 return self._send(404, {"error": "not enabled"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
                 conv_id = str(body["convId"])
-                if not SAFE_ID.match(conv_id):
+                if not SAFE_ID.fullmatch(conv_id):
                     raise ValueError("bad conversation id")
-                folder = chats_dir / conv_id
-                folder.mkdir(parents=True, exist_ok=True)
+                folder = chat_dirs.work(conv_id)  # work/ for a new chat: its files never mix with the chat's record
             except (ValueError, KeyError, OSError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
             self._send(200, {"path": str(folder.resolve())})
@@ -504,11 +616,16 @@ def make_server(
             running = set(scheduler.running())
             if what == "":
                 jobs = [
-                    {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3)}
+                    {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3),
+                     "parent": j.get("parent"), "parentTitle": parent_title(store, j)}
                     for j in scheduler.book.list()
                     for ok in [scheduler.is_approved(j)]
+                    if not query.get("parent") or j.get("parent") == query["parent"][0]  # ?parent=<chat id>: only the jobs that chat made
                 ]
-                return self._send(200, {"jobs": jobs, "now": scheduler.clock()})
+                # `recoverable`: job folders with a usable job.json that have no entry (jobs.json lost); the page offers a rebuild. Counted only
+                # when nothing is listed, so a busy list never scans every chat folder.
+                lost = scheduler.book.folders.recoverable(set()) if not jobs and scheduler.book.folders is not None else 0
+                return self._send(200, {"jobs": jobs, "now": scheduler.clock(), "recoverable": lost})
             if what == "runs":
                 try:
                     job_id = query.get("job", [""])[0]
@@ -521,14 +638,32 @@ def make_server(
                 return self._send(200, {"runs": scheduler.book.runs(job_id, limit, query.get("full") == ["1"])})
             self._send(404, {"error": "not found"})
 
+        @staticmethod
+        def _scope(query: dict[str, list[str]]) -> bool:
+            """scope=name: the chat list's q matches names alone (the default also matches words inside the chats)."""
+            scope = query.get("scope", ["all"])[0]
+            if scope not in ("all", "name"):
+                raise ValueError("scope is all or name")
+            return scope == "name"
+
         def _search_messages(self, query: dict[str, list[str]]) -> None:
-            """Ranked words search over every chat (fts.py): q, optional conv (repeat or comma list), from/to (ms), limit, cursor."""
+            """Ranked words search over every chat (fts.py): q, optional conv (repeat or comma list), from/to (ms), limit, cursor.
+            group=chat: one row per chat, its best hit (fts_chats.py, the search dialog); kind=message leaves chat names out. hl=1: mark the matches with \x02 and \x03
+            instead of [ and ], so text with brackets is not mistaken for a mark."""
             try:
                 def moment(name: str) -> float | None:
                     return float(query[name][0]) if query.get(name, [""])[0] != "" else None
 
                 convs = [c for raw in query.get("conv", []) for c in raw.split(",") if c]
-                page = store.search_messages(query.get("q", [""])[0], convs, moment("from"), moment("to"), query.get("limit", [None])[0], query.get("cursor", [None])[0])
+                group = query.get("group", ["message"])[0]
+                if group not in ("message", "chat"):
+                    raise ValueError("group is message or chat")
+                kind = query.get("kind", ["any"])[0]
+                if kind not in ("any", "message"):
+                    raise ValueError("kind is any or message")
+                marks = ("\x02", "\x03") if query.get("hl") == ["1"] else MARKS
+                args = (query.get("q", [""])[0], convs, moment("from"), moment("to"), query.get("limit", [None])[0], query.get("cursor", [None])[0], marks)
+                page = store.search_chats(*args, messages_only=kind == "message") if group == "chat" else store.search_messages(*args)
             except ValueError as error:  # a bad number, limit or cursor (BadCursor is a ValueError)
                 return self._send(400, {"error": str(error)})
             self._send(200, page)
@@ -547,7 +682,7 @@ def make_server(
                     words = q.get("q", [""])[0]
                     found = notebook.search(conv, words)
                     # the compaction transcripts of this chat, in the same answer, so one call covers both
-                    return self._send(200, {"found": found, "episodes": search_episodes(episodes_dir, conv, words) if episodes_dir is not None else []})
+                    return self._send(200, {"found": found, "episodes": search_episodes(chat_dirs, conv, words) if chat_dirs is not None else []})
                 if what == "resume":
                     open_tasks = scheduler.tasks.list() if scheduler is not None and scheduler.tasks is not None else []
                     return self._send(200, {"resume": notebook.resume(conv, open_tasks)})
@@ -577,8 +712,8 @@ def make_server(
                         prompt = f"Summarize this notebook page in at most {SUMMARY_WORDS} words: what was asked, what was decided or found, any names, numbers or codes. Plain text only."
                         if summary_server is not None:
                             with summary_server.use() as url:
-                                return summarize(url, messages, prompt, timeout=120).text
-                        return summarize(summary_url, messages, prompt, timeout=120).text
+                                return summarize(url, messages, prompt, max_tokens=300, timeout=120).text
+                        return summarize(summary_url, messages, prompt, max_tokens=300, timeout=120).text
                 return self._send(200, notebook.summarize_pending(conv, write, 3))
             except (NotebookError, ValueError, AttributeError) as error:
                 return self._send(400, {"error": str(error)})
@@ -837,7 +972,7 @@ def make_server(
                 if action == "create":
                     task_id = body.get("task")
                     if task_id is None:
-                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), access=body.get("access"), legacy=body, tools=body.get("tools"), instances=body.get("instances"))})
+                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), access=body.get("access"), legacy=body, tools=body.get("tools"), instances=body.get("instances"), parent=check_parent(store, body.get("parent")))})
                     # a task scheduled to be done later: one run (its report comes back as the task's review note)
                     if scheduler.tasks is None:
                         raise JobError("tasks are not enabled")
@@ -853,6 +988,10 @@ def make_server(
                     return self._send(200, {"public": scheduler.approver.register(body.get("public"), body.get("signature"))})
                 if action == "run-chat":
                     return self._send(200, open_run(store, scheduler.book, body.get("job"), body.get("run")))
+                if action == "rebuild":  # restore the jobs that have a folder but no entry in jobs.json (never overwrites; names what it skipped)
+                    if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                        return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+                    return self._send(200, scheduler.rebuild(lambda chat: store.get_many("conversations", [chat])[0] is not None))
                 job_id = str(body["id"])
                 if action == "update":
                     return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"), body.get("access"), body, body.get("tools"), body.get("instances"))})
@@ -896,7 +1035,7 @@ def make_server(
                 length = int(self.headers.get("content-length", 0))
                 if action == "client":  # the body IS the file Google gave; its checks are in google.set_client
                     if length > MAX_CLIENT_FILE:
-                        return self._send(400, {"error": "That file is too big to be a Google client file (over 20 KB)."})
+                        return self._refuse_unread(400, {"error": "That file is too big to be a Google client file (over 20 KB)."}, length)
                     return self._send(200, google.set_client(self.rfile.read(length).decode("utf-8", "replace")))
                 if action == "client-remove":
                     return self._send(200, {"removed": google.remove_client()})
@@ -911,6 +1050,8 @@ def make_server(
                 if action == "disconnect":
                     return self._send(200, {"disconnected": google.disconnect(body.get("email"))})
                 args = body.get("args")
+                if permissions is not None and action == "tool" and permissions.setting(GOOGLE_SOURCE, str(body.get("tool", "")), "yes") == BLOCKED:
+                    return self._send(403, {"error": f"'{str(body.get('tool', ''))[:60]}' is blocked in Connectors, so the assistant cannot use it. Unblock it there to use it again."})
                 text = google.run_tool(str(body.get("tool", "")), args if isinstance(args, dict) else {})
                 return self._send(200, {"text": text})
             except BridgeError as error:
@@ -978,6 +1119,58 @@ def make_server(
                 return self._send(400, {"error": f"bad request: {error}"})
             self._send(200, providers.describe())
 
+        def _memory_get(self, query_string: str) -> None:
+            """The notes for one chat (`?conv=`): me/ plus that chat's folder, nothing of any other chat. Without `conv`, me/ only.
+            `window` is the model's window in tokens (32k when missing).
+            A GET that WRITES: it moves that chat's old folders (first open), copies the old notes into me/ and refreshes ME.md/CHAT.md."""
+            if chat_dirs is None:
+                return self._send(200, {"text": "", "files": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None})
+            query = parse_qs(query_string)
+            conv = query.get("conv", [None])[0]
+            window = query.get("window", [""])[0]  # the model's window in tokens: the notes may use NOTES_SHARE of it (limits.py)
+            try:
+                text, used = load_memory(chat_dirs, conv, int(window) if window.isdigit() else None)
+                write_indexes(chat_dirs, conv)
+                chat_folder = chat_dirs.chat(conv) if conv is not None else None
+                episodes = str(chat_dirs.episodes(conv)) if conv is not None else None  # the first time a chat is opened, its old folders move
+            except BadChatId:
+                return self._send(400, {"error": "bad conversation id"})
+            self._send(200, {"text": text, "files": used, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
+                             "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root)})
+
+        def _memory_me_note(self) -> None:
+            """POST {key, text, base}: the Memory page's one editor (me/rules.md, me/progress.md; memory_page.py)."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > memory_page_routes.MAX_BODY:
+                return self._refuse_unread(413, {"error": "That note is too big."}, length)
+            self._send(*memory_page_routes.save_me_note(chat_dirs, self.rfile.read(length)))
+
+        def _memory_backfill(self) -> None:
+            """A node for every compaction that has none (no model), then the model pass in the background. Safe to repeat."""
+            body = self._json_body()
+            if body is not None:
+                self._send(*tree_routes.backfill(chat_dirs, upgrader, body))
+
+        def _memory_migrate(self) -> None:
+            """Move one chat's old folders into its chat folder (also done by the first open). Safe to repeat."""
+            body = self._json_body()
+            if body is None:
+                return
+            if chat_dirs is None:
+                return self._send(404, {"error": "not enabled"})
+            try:
+                moved = chat_dirs.migrate_chat(body.get("conv"))
+            except BadChatId:
+                return self._send(400, {"error": "bad conversation id"})
+            self._send(200, {"moved": moved})
+
         def _episode_notes(self, query_string: str) -> None:
             query = parse_qs(query_string)
             conv_id = query.get("convId", [""])[0]
@@ -985,13 +1178,13 @@ def make_server(
                 expect = int(query.get("expect", ["0"])[0])
             except ValueError:
                 expect = 0
-            if episodes_dir is None or not SAFE_ID.match(conv_id):
+            if chat_dirs is None or not SAFE_ID.fullmatch(conv_id):
                 return self._send(200, {"usable": False})
-            self._send(200, notes_for(episodes_dir / conv_id, expect))
+            self._send(200, notes_for(chat_dirs.episodes(conv_id), expect))
 
         def _merge_status(self, query_string: str) -> None:
             conv_id = parse_qs(query_string).get("convId", [""])[0]
-            if consolidator is None or not SAFE_ID.match(conv_id):
+            if consolidator is None or not SAFE_ID.fullmatch(conv_id):
                 return self._send(200, {"available": False, "running": False, "error": None})
             self._send(
                 200,
@@ -1005,12 +1198,12 @@ def make_server(
         def _consolidate(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            if consolidator is None or episodes_dir is None:
+            if consolidator is None or chat_dirs is None:
                 return self._send(404, {"error": "consolidation is not enabled"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
                 conv_id = str(body["convId"])
-                if not SAFE_ID.match(conv_id):
+                if not SAFE_ID.fullmatch(conv_id):
                     raise ValueError("bad conversation id")
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
@@ -1024,7 +1217,7 @@ def make_server(
         def _save_episode(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            if episodes_dir is None:
+            if chat_dirs is None:
                 return self._send(404, {"error": "episodes are not enabled"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
@@ -1032,11 +1225,19 @@ def make_server(
                 if not isinstance(messages, list):
                     raise ValueError("messages must be a list")
                 paths = save_episode(
-                    episodes_dir, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", "")),
+                    chat_dirs, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", "")),
                     keep_private=(prefs.all().get(KEEP_MAIL_PREF) != "0") if prefs else True,
                 )
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
+            try:
+                tree = record_episode(chat_dirs, str(body["convId"]), body["index"], messages, str(body.get("summary", "")))  # the node and the manifest, made by code now
+            except OSError as error:  # the episode is saved; a tree that could not be written must not fail the compaction (the next save or open makes it)
+                sourcelog.write("memory-tree", "tree.failed", conv=str(body["convId"]), error=type(error).__name__)
+                tree = {"manifest": "", "pending": False}
+            paths["manifest"] = tree["manifest"]
+            if tree["pending"] and upgrader is not None:
+                upgrader.submit(str(body["convId"]))  # the model's pass: later, in the background, when the chat model is idle
             if notes_dir is not None and workspace is not None and (current := workspace.current()):
                 # Keep a copy of the working notes as they were at this compaction.
                 snapshot(folder_dir(notes_dir, Path(current)), f"episode-{body['index']:02d}")
@@ -1088,18 +1289,21 @@ def make_server(
                     return self._send(400, {"error": str(error)})
                 return self._send(200, {"ok": True})
             conv_id, tool, args = body.get("convId"), body.get("tool"), body.get("args")
-            if not isinstance(conv_id, str) or not SAFE_ID.match(conv_id) or not isinstance(tool, str) or not isinstance(args, dict):
+            if not isinstance(conv_id, str) or not SAFE_ID.fullmatch(conv_id) or not isinstance(tool, str) or not isinstance(args, dict):
                 return self._send(400, {"error": "send convId, tool and args"})
-            allowed = [data_root / "chats" / conv_id, data_root / "episodes" / conv_id]
-            if chats_dir is not None:
-                allowed.append(chats_dir / conv_id)
-            if episodes_dir is not None:
-                allowed.append(episodes_dir / conv_id)
-            if memory_dir is not None:
-                allowed += [memory_dir / "rules.md", memory_dir / "progress.md"]
+            # the model's file tools reach exactly two places in the app's folder: me/ and THIS chat's folder (memory v2)
+            allowed = (chat_dirs or ChatDirs.at(data_root)).allowed_for(conv_id)
             if notes_dir is not None:
                 allowed += [folder_dir(notes_dir, Path(p)) for p in {folder, workspace.current() if workspace else None} if p]
-            roots = GuardRoots(data_dir=data_root, allowed_private=allowed)
+            dirs_here = chat_dirs or ChatDirs.at(data_root)
+
+            def parent_of(job_id: str) -> str | None:  # from jobs.json, which only the store writes: never from a file the model can edit
+                try:
+                    return scheduler.book.get(job_id).get("parent") if scheduler is not None else None
+                except JobError:
+                    return None
+
+            roots = GuardRoots(data_dir=data_root, allowed_private=allowed, refuse=make_refuse(dirs_here, parent_of, conv_id), legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
             granted = folder_access.granted(Path(folder)) if folder_access else []
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
@@ -1132,14 +1336,22 @@ def make_server(
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
             chosen = providers.current() if providers is not None else {"provider": "local-small", "model": ""}
+            asked = time.monotonic()
+
+            def logged(outcome: str, turns: int = len(messages), **more: object) -> None:  # a line in summaries.log: who, how long, how it ended (never the chat)
+                sourcelog.write("summaries", "summary." + outcome, provider=chosen["provider"], turns=turns, seconds=time.monotonic() - asked, **more)
+
             if chosen["provider"] == "chat-model":
+                logged("refused", reason="the chat model is chosen to write summaries")
                 return self._send(503, {"error": "the chat model is chosen to write summaries", "fallback": True})
             if chosen["provider"] in PROVIDERS and PROVIDERS[chosen["provider"]].binary:
                 try:
                     started = time.monotonic()
                     text, who = providers.summarize(chosen["provider"], chosen["model"], messages, prompt)  # type: ignore[union-attr]
                 except ProviderError as error:
+                    logged("failed", reason=str(error)[:120])
                     return self._send(502, {"error": str(error), "fallback": False})
+                logged("done", chars=len(text))
                 return self._send(200, {"summary": text, "model": who, "prompt_tokens": 0, "wall_ms": int((time.monotonic() - started) * 1000)})
             try:
                 if summary_server is not None:  # load the small model now, unload it when idle
@@ -1152,10 +1364,13 @@ def make_server(
                 # and failed, the chat must not quietly switch to the big model: it would block the
                 # user's chat for minutes.
                 no_model = summary_server is None and summary_url is None
+                logged("failed", reason=str(error)[:120])
                 return self._send(503, {"error": str(error), "fallback": no_model})
             except SummaryTruncated as error:
                 note_fallback()
+                logged("failed", reason=str(error)[:120])
                 return self._send(502, {"error": str(error)})
+            logged("done", chars=len(result.text), prompt_tokens=result.prompt_tokens)
             self._send(
                 200,
                 {"summary": result.text, "model": result.model, "prompt_tokens": result.prompt_tokens, "wall_ms": result.wall_ms, "path": result.path},
@@ -1192,21 +1407,22 @@ def main() -> None:
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
-    parser.add_argument("--chats-dir", default=str(data_dir() / "chats"))
+    parser.add_argument("--chats-dir", default=str(data_dir() / "chats"), help="one folder per chat: its notebook, episodes, notes and work files (memory v2)")
+    parser.add_argument("--me-dir", default=None, help="what the model knows about the person (default: me/ beside the chats folder)")
     parser.add_argument("--build-id", default=None, help="report this build id instead of the source hash (tests)")
     parser.add_argument("--no-sandbox", action="store_true", help="do not offer the sandbox machine")
     parser.add_argument("--agent-url", default="http://127.0.0.1:8123", help="the chat model's llama-server, used by scheduled jobs")
     parser.add_argument("--no-schedule", action="store_true", help="do not offer scheduled jobs")
     parser.add_argument("--schedule-dir", default=str(data_dir() / "schedule"))
-    parser.add_argument("--notebook-dir", default=str(data_dir() / "notebooks"), help="every chat written down, page by page")
+    parser.add_argument("--notebook-dir", default=str(data_dir() / "notebooks"), help="where notebooks were before memory v2; a chat's folder is moved into chats/<chat>/notebook the first time it is opened")
     parser.add_argument("--prefs-file", default=str(data_dir() / "prefs.json"), help="the app's settings")
     parser.add_argument("--traces-url", default="http://127.0.0.1:6026", help="Phoenix, the trace viewer: spans are sent while it answers here; empty turns tracing off")
     parser.add_argument("--log-dir", default=str(data_dir() / "logs"))
     parser.add_argument("--notes-dir", default=str(data_dir() / "workspaces"))
-    parser.add_argument("--episodes-dir", default=str(data_dir() / "episodes"))
+    parser.add_argument("--episodes-dir", default=str(data_dir() / "episodes"), help="where episodes were before memory v2 (moved into chats/<chat>/episodes the first time a chat is opened)")
     parser.add_argument("--summarizer-file", default=str(data_dir() / "summarizer.json"))
     parser.add_argument("--workspace-file", default=str(data_dir() / "workspace.json"))
-    parser.add_argument("--memory-dir", default=str(data_dir() / "memory"))
+    parser.add_argument("--memory-dir", default=str(data_dir() / "memory"), help="where rules.md and progress.md were before memory v2 (copied into me/ once; kept as a backup)")
     parser.add_argument(
         "--allow-origin",
         action="append",
@@ -1254,12 +1470,21 @@ def main() -> None:
 
         threading.Thread(target=stop_when_idle, daemon=True).start()
     traces.configure(args.traces_url)
-    configure_outputs(OutputStore(Path(args.db).parent / "outputs"))  # saved whole results of long tool calls live next to chats.db (digest.py)
+    chats_root = Path(args.chats_dir)
+    dirs = ChatDirs(chats_root, Path(args.me_dir) if args.me_dir else chats_root.parent / "me", chats_root.parent / "index",
+                    Path(args.notebook_dir), Path(args.episodes_dir), Path(args.memory_dir))  # the last three are where things were before memory v2 (chatdirs.py moves them)
+    dirs.ensure_me()
+    pool = OutputStore(Path(args.db).parent / "outputs")  # saved whole results of long tool calls live next to chats.db (digest.py)
+    pool.archive_globs = dirs.output_globs()  # the copies a ledger line points at (ledger.py) outlive the pool's cleanup
+    configure_outputs(pool)
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
+    sourcelog.configure(Path(args.log_dir))  # the sandbox, scheduler, browser, tools, summaries and updates write their own logs here (sourcelog.py)
     scheduler = None
     bridge = SignedInBrowser()
     prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
+    permissions = ConnectorPermissions(Path(args.prefs_file).parent / "connector-permissions.json")
+    own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
     if not args.no_schedule:
         from .agent_run import AgentRunner
         from .schedule import JobBook
@@ -1272,37 +1497,46 @@ def main() -> None:
         from .connectors import default_registry
 
         connectors = default_registry(sandbox=sandbox, headless=headless, signed_in=bridge, google=google)  # the one place that wires services to connectors
+        for connector in connectors.all():  # what a connector says about its own permissions (which tools only read, whether it starts strict)
+            permissions.declare(connector.id, connector.permission_reads, connector.strict_default)
         from .privacy import ToolPrivacy, configure
         from .toolsources import BuiltInSources, ToolCatalog
         from .toolsources.mcp import McpSources
 
         configure(ToolPrivacy.from_registry(connectors))  # what counts as private data comes from this registry, for the notebook, episodes and traces
-        own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
-        catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)])
+        catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)], permissions=permissions)
         from .catchup import CATCHUP_KIND, CatchupTools
 
         catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
-        scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}),
+        job_book = JobBook(home, connectors, JobFolders(dirs))  # every job keeps a folder that describes itself (jobfolders.py)
+        dirs.bind_jobs(lambda job_id: job_book.get(job_id).get("parent"))  # so a run chat's folder can be named inside its job
+        chats_db = Store(args.db)
+        try:
+            migrate(job_book, chats_db)  # one time, safe to repeat: nest each job in its chat (or me/jobs) and move its run files, hashes checked
+        except (OSError, ValueError) as error:  # the old layout keeps working (runs_path reads it), so a failed move must never stop the store
+            sourcelog.write("scheduler", "jobs.migrate_failed", error=type(error).__name__)
+        finally:
+            chats_db.close()
+        scheduler = Scheduler(job_book, AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}),
                               Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
+        scheduler.model_state = lambda: gate.health.check()["state"]
         scheduler.start()
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")
     activity.start()
     server = make_server(
-        Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
+        Store(args.db), args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,
         Path(args.workspace_file),
-        Path(args.episodes_dir),
-        Consolidator(Path(args.episodes_dir)),
-        Providers(Path(args.summarizer_file), Path(args.episodes_dir).parent / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
+        Consolidator(dirs),
+        Providers(Path(args.summarizer_file), dirs.root / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
         Path(args.notes_dir),
         Path(args.log_dir),
         sandbox,
-        Path(args.chats_dir),
         headless,
         scheduler,
         prefs_book,
-        Notebook(Path(args.notebook_dir), prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0"),
+        Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0"),
         activity,
         bridge,
         google,
@@ -1314,6 +1548,8 @@ def main() -> None:
         watcher=server_watcher,
         instance=instance,
         gate=gate,
+        health=HealthChecker(google, prefs_book.all, own_ports),
+        permissions=permissions,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

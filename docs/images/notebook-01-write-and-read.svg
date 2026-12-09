@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1012" viewBox="0 0 1200 1012">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 81.14A14 14 0 0 1 1106 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1012" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">The notebook: written after each answer, read when needed</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">Every chat is written down as it happens, so nothing depends on the context window. Left: how it is written. Right: how the model</tspan><tspan x="0" y="37.44">reads it later.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="520" height="96.39" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">After each answer</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The app sends the chat&apos;s messages (up to 200 at a time). The store writes </tspan><tspan x="0" y="32.76">down only the new ones, so a repeat is safe.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 286.39)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">log.jsonl</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Only ever grows. Every message once: your words, the model&apos;s thinking, its </tspan><tspan x="0" y="32.76">answers, tool calls and results.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 421.53)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">pages/0001.md, index.md</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">One page per turn. One index line per page: the time, what was asked, the </tspan><tspan x="0" y="32.76">tools used.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 556.67)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">index/notebook.sqlite</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">A ranked word search over the pages. Derived: rebuilt from the log if it falls </tspan><tspan x="0" y="32.76">behind.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 691.81)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Page summaries (optional)</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">A small model writes up to 3 a call, 60 words each, only while the chat model </tspan><tspan x="0" y="32.76">is idle. Never the latest page, never a private chat.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 150)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Something fell out of the window</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">After a compaction, or long ago. The summary does not hold the detail.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 285.14)">
+      <rect width="520" height="75.82" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">notebook_index</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The model reads the index first.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 400.96)">
+      <rect width="520" height="114.46" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">notebook_search</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Best 8 pages, with a score and a snippet. A word you typed counts 3 times as </tspan><tspan x="0" y="32.76">much as a word in an answer. Matching episode transcripts come back too.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 555.42)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">notebook_read, notebook_resume</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Opens only the page it needs. Resume gives where we were: the last 3 </tspan><tspan x="0" y="32.76">requests, tools used, the last answer, open tasks.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 826.95)">
+      <rect width="1120" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 81.14A14 14 0 0 1 1106 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Private chats</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">List chat ids in the setting Margin.notebookPrivateChats. They keep their order in the log but none of their words: the index says (kept private). Private tool results are never </tspan><tspan x="0" y="32.76">written either. There is no screen for the setting yet.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1125, 843.95)">
+      <rect width="18" height="18" rx="3" ry="3" fill="#1F1E1D"/>
+      <g transform="translate(5, 5)">
+        <path d="M0 0L8 8M8 0L0 8" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(40, 953.62)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(77.84, 954.09)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip10)"/>
+    </g>
+    <g transform="translate(113.84, 953.62)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">main path</tspan></text>
+    </g>
+    <g transform="translate(202.68, 954.09)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#FFFFFF"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip11)"/>
+    </g>
+    <g transform="translate(238.68, 953.62)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">stored or used</tspan></text>
+    </g>
+    <g transform="translate(361.32, 954.09)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip12)"/>
+    </g>
+    <g transform="translate(397.32, 953.62)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">optional or derived</tspan></text>
+    </g>
+    <g transform="translate(554.76, 953.09)">
+      <rect width="18" height="18" rx="3" ry="3" fill="#1F1E1D"/>
+      <g transform="translate(5, 5)">
+        <path d="M0 0L8 8M8 0L0 8" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(581.76, 953.62)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">words never kept</tspan></text>
+    </g>
+    <g transform="translate(300, 251.14)">
+      <g>
+        <path d="M0 0L0 32.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 32.11L8.66 17.11L-8.66 17.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -33.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 386.28)">
+      <g>
+        <path d="M0 0L0 32.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 32.11L8.66 17.11L-8.66 17.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -33.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 521.42)">
+      <g>
+        <path d="M0 0L0 32.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 32.11L8.66 17.11L-8.66 17.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -33.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 655.56)">
+      <g>
+        <path d="M0 0L0 33.26" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 33.26L6.35 22.26L-6.35 22.26Z" fill="#8B887E"/>
+      </g>
+      <g transform="translate(-50, -33.37)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(900, 249.64)">
+      <g>
+        <path d="M0 0L0 32.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 32.4L8.08 18.4L-8.08 18.4Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -33.8)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(900, 365.46)">
+      <g>
+        <path d="M0 0L0 32.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 32.4L8.08 18.4L-8.08 18.4Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -33.8)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(900, 519.92)">
+      <g>
+        <path d="M0 0L0 32.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 32.4L8.08 18.4L-8.08 18.4Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -33.8)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+  </g>
+</svg>

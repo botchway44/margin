@@ -5,9 +5,10 @@ import {
 	canCompactMessages,
 	compactionCut,
 	compactionTokensBefore,
+	setEpisodesDir,
 	sliceAtLastCompaction
 } from '#lib/utils/index.ts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 const CONV_ID = 'conv';
 
@@ -283,5 +284,149 @@ describe('compactionTokensBefore', () => {
 		const node = makeCompactionNode('c1', 'summary');
 
 		expect(compactionTokensBefore([earlier, node], node)).toBe(2800);
+	});
+});
+
+describe('the actions ledger in the frame', () => {
+	const ledgerLines = (count: number): string =>
+		Array.from(
+			{ length: count },
+			(_, i) =>
+				`${i + 1}. exec_shell_command make step${i} -> ok: make step${i}; exit 0 [facts: E-44${i}]`
+		).join('\n');
+	const framed = (node: DatabaseMessage): string => {
+		const sliced = sliceAtLastCompaction([
+			makeMessage('u1', MessageRole.USER, 'old question'),
+			node,
+			makeMessage('u2', MessageRole.USER, 'new question')
+		]);
+
+		return sliced.find((m) => m.id === node.id)?.content ?? '';
+	};
+
+	it('puts the ledger lines after the summary when the node has them', () => {
+		const node = { ...makeCompactionNode('c1', 'The user ran some builds.'), ledger: ledgerLines(3) };
+		const content = framed(node);
+
+		expect(content).toContain('The user ran some builds.');
+		expect(content).toContain(COMPACTION.LEDGER_INTRO);
+		expect(content).toContain('3. exec_shell_command make step2');
+		expect(content.indexOf('The user ran')).toBeLessThan(content.indexOf(COMPACTION.LEDGER_INTRO));
+	});
+
+	it('keeps a planted tool fact the summary writer dropped, in 10 of 10 runs', () => {
+		let found = 0;
+
+		for (let run = 0; run < 10; run++) {
+			const ledger = `${ledgerLines(5 + run)}\n99. web_fetch https://example.com/a -> FAILED: E-4471 refund window closed [facts: E-4471]`;
+			const node = { ...makeCompactionNode('c1', 'A summary that left it out.'), ledger };
+
+			if (framed(node).includes('E-4471')) found += 1;
+		}
+
+		expect(found).toBe(10);
+	});
+
+	it('is the old frame, byte for byte, when the node has no ledger', () => {
+		const node = makeCompactionNode('c1', 'summary');
+
+		expect(framed(node)).not.toContain(COMPACTION.LEDGER_INTRO);
+		expect(framed(node)).toBe(
+			COMPACTION.CONTEXT_TEMPLATE.replace(COMPACTION.SUMMARY_PLACEHOLDER, () => 'summary')
+		);
+	});
+
+	it('adds at most the frame budget for 300 steps, dropping the oldest lines first', () => {
+		const node = { ...makeCompactionNode('c1', 's'), ledger: ledgerLines(300) };
+		const added = framed(node).length - framed(makeCompactionNode('c1', 's')).length;
+
+		expect(added / COMPACTION.CHARS_PER_TOKEN).toBeLessThanOrEqual(COMPACTION.MEMORY_FRAME_MAX_TOKENS);
+		expect(framed(node)).toContain('300. exec_shell_command');
+		expect(framed(node)).not.toContain('\n1. exec_shell_command');
+	});
+
+	it('is not added twice when the list was already cut and framed', () => {
+		const node = { ...makeCompactionNode('c1', 's'), ledger: ledgerLines(2) };
+		const once = sliceAtLastCompaction([node, makeMessage('u2', MessageRole.USER, 'q')]);
+		const twice = sliceAtLastCompaction(once);
+
+		expect(twice[0].content).toBe(once[0].content);
+	});
+});
+
+describe('the manifest of the stored notes in the frame', () => {
+	const DIR = '/Users/x/.margin/chats/conv/episodes';
+	const MANIFEST = [
+		'Earlier parts of this chat are stored as notes on this Mac.',
+		'  n1   Tue 9 Dec 08:02 to 08:40  Setting up the orders database   [3 decisions, 12 actions]',
+		'  1. Open it with read_file: {dir}/node-NN.md'
+	].join('\n');
+	const framed = (node: DatabaseMessage): string => {
+		const sliced = sliceAtLastCompaction([
+			makeMessage('u1', MessageRole.USER, 'old question'),
+			node,
+			makeMessage('u2', MessageRole.USER, 'new question')
+		]);
+
+		return sliced.find((m) => m.id === node.id)?.content ?? '';
+	};
+
+	afterEach(() => setEpisodesDir(CONV_ID, null));
+
+	it('replaces the old hint, with the real folder where the manifest says {dir}', () => {
+		setEpisodesDir(CONV_ID, DIR);
+
+		const content = framed({ ...makeCompactionNode('c1', 'summary'), manifest: MANIFEST });
+
+		expect(content).toContain(`read_file: ${DIR}/node-NN.md`);
+		expect(content).toContain('Setting up the orders database');
+		expect(content).not.toContain('{dir}');
+		expect(content).not.toContain(COMPACTION.EPISODES_HINT.slice(0, 60));
+	});
+
+	it('keeps the old hint on a compaction saved before the manifest existed', () => {
+		setEpisodesDir(CONV_ID, DIR);
+
+		expect(framed(makeCompactionNode('c1', 'summary'))).toContain(COMPACTION.EPISODES_HINT.replace('{dir}', DIR));
+	});
+
+	it('shows no manifest and no wrong path when the folder is not known', () => {
+		const content = framed({ ...makeCompactionNode('c1', 'summary'), manifest: MANIFEST });
+
+		expect(content).not.toContain('Earlier parts of this chat');
+		expect(content).not.toContain('{dir}');
+	});
+
+	it('follows a folder that moved: the path is put in at every request, never kept on the node', () => {
+		const node = { ...makeCompactionNode('c1', 'summary'), manifest: MANIFEST };
+
+		setEpisodesDir(CONV_ID, DIR);
+		expect(framed(node)).toContain(`${DIR}/node-NN.md`);
+		setEpisodesDir(CONV_ID, '/Users/x/.margin/workspaces/w/chats/conv/episodes');
+		expect(framed(node)).toContain('/workspaces/w/chats/conv/episodes/node-NN.md');
+		expect(node.manifest).toContain('{dir}');
+	});
+
+	it('keeps the whole frame (ledger and manifest) inside the frame budget, dropping the oldest ledger lines first', () => {
+		setEpisodesDir(CONV_ID, DIR);
+
+		const manifest = `${MANIFEST}\n${'  n2   a very long line '.repeat(120)}`;
+		const ledger = Array.from({ length: 300 }, (_, i) => `${i + 1}. exec_shell_command make step${i} -> ok: make step${i}; exit 0`).join('\n');
+		const template = COMPACTION.CONTEXT_TEMPLATE.replace(COMPACTION.SUMMARY_PLACEHOLDER, () => 's').length;
+		const content = framed({ ...makeCompactionNode('c1', 's'), ledger, manifest });
+
+		// a few characters of headings fall outside the count, the same as the ledger test above
+		expect((content.length - template - 40) / COMPACTION.CHARS_PER_TOKEN).toBeLessThanOrEqual(COMPACTION.MEMORY_FRAME_MAX_TOKENS);
+		expect(content).toContain('300. exec_shell_command');
+		expect(content).not.toContain('\n1. exec_shell_command');
+	});
+
+	it('is not added twice when the list was already cut and framed', () => {
+		setEpisodesDir(CONV_ID, DIR);
+
+		const node = { ...makeCompactionNode('c1', 's'), manifest: MANIFEST };
+		const once = sliceAtLastCompaction([node, makeMessage('u2', MessageRole.USER, 'q')]);
+
+		expect(sliceAtLastCompaction(once)[0].content).toBe(once[0].content);
 	});
 });

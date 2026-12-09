@@ -34,9 +34,9 @@
 		SIDEBAR_TOGGLE_MS
 	} from '#lib/constants/index.ts';
 	import { SidebarAction, TooltipSide } from '#lib/enums/index.ts';
-	import { useKeyboardShortcuts } from '#lib/hooks/use-keyboard-shortcuts.svelte.ts';
 	import { useMarqueeSelection } from '#lib/hooks/use-marquee-selection.svelte.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
+	import { onShortcut } from '#lib/shortcuts.ts';
 	import {
 		chatStore,
 		conversationsStore,
@@ -48,16 +48,10 @@
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { fade } from 'svelte/transition';
 
-	const { handleKeydown } = useKeyboardShortcuts({
-		openModelsManager: () => handleSidebarAction(SidebarAction.MANAGE_MODELS),
-		openSearch: () => handleSidebarAction(SidebarAction.SEARCH),
-		openSettings: () => handleSidebarAction(SidebarAction.SETTINGS),
-		toggleSidebar: () => toggleExpandedMode()
-	});
 
 	let innerWidth = $state(0);
 	let logoHovered = $state(false);
@@ -579,6 +573,10 @@
 				navigateBehind(() => goto(resolve(ROUTES.SYSTEMS)));
 
 				break;
+			case SidebarAction.MEMORY:
+				navigateBehind(() => goto(resolve(ROUTES.MEMORY)));
+
+				break;
 			case SidebarAction.NEW_CHAT:
 				navigateBehind(() => conversationsStore.openNewChat({ inNewTab: true }));
 
@@ -600,9 +598,27 @@
 				break;
 		}
 	}
+
+	// the sidebar's destinations and its own toggle: each key is a registry entry (constants/shortcut-registry.ts)
+	onMount(() => {
+		const unbind = [
+			onShortcut('go-home', () => handleSidebarAction(SidebarAction.HOME)),
+			onShortcut('new-chat', () => handleSidebarAction(SidebarAction.NEW_CHAT)),
+			onShortcut('search', () => handleSidebarAction(SidebarAction.SEARCH)),
+			onShortcut('go-scheduled', () => handleSidebarAction(SidebarAction.SCHEDULED)),
+			onShortcut('go-updates', () => handleSidebarAction(SidebarAction.UPDATES)),
+			onShortcut('go-systems', () => handleSidebarAction(SidebarAction.SYSTEMS)),
+			onShortcut('go-memory', () => handleSidebarAction(SidebarAction.MEMORY)),
+			onShortcut('open-models', () => handleSidebarAction(SidebarAction.MANAGE_MODELS)),
+			onShortcut('open-settings', () => handleSidebarAction(SidebarAction.SETTINGS)),
+			onShortcut('toggle-sidebar', () => toggleExpandedMode())
+		];
+
+		return () => unbind.forEach((off) => off());
+	});
 </script>
 
-<svelte:window bind:innerWidth onkeydown={handleKeydown} />
+<svelte:window bind:innerWidth />
 
 {#if innerWidth > 768 || page.route.id !== ROUTES.SEARCH}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -616,7 +632,7 @@
 			'md:rounded-2xl',
 			'flex flex-col justify-between',
 			// desktop only: on a phone the background follows the reveal frame by frame
-			'md:transition-[width,padding,margin,background-color,box-shadow,backdrop-filter] md:duration-200 md:ease-out',
+			'md:transition-[width,padding,margin,background-color,box-shadow] md:duration-200 md:ease-out',
 			(uiStore.isSidebarResizing || isSnapping) && 'md:duration-0',
 			isSettling && 'md:duration-300 md:ease-[cubic-bezier(0.34,1.56,0.64,1)]',
 			isDocked && !uiStore.isSidebarExpanded ? 'md:w-12' : 'md:w-(--sidebar-width)',
@@ -831,6 +847,7 @@
 />
 
 <DialogConversationDelete
+	conversationId={uiStore.conversationDeleteId}
 	bind:open={() => uiStore.conversationDeleteId !== null, (open) => !open && handleDeleteCancel()}
 	onCancel={handleDeleteCancel}
 	onConfirm={handleDeleteConfirm}

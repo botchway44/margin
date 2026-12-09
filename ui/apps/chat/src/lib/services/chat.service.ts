@@ -66,7 +66,7 @@ import {
 } from '#lib/utils/media-content-parts.ts';
 import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
-import { scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
+import { RUN_JOB_BLOCK_START, scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
 
 /** How stored messages are shaped for the model a request goes to. */
@@ -110,8 +110,8 @@ export function connectorNotesFor(conversationId?: string): [string, string] {
 }
 
 /**
- * Puts the user's learning notes (rules + progress) at the start of the system message, or adds
- * a system message when the chat has none. Every request is built here, so the notes are in all of
+ * Puts the user's learning notes (me/ plus this chat's own folder: rules, progress, notes) at the start of the system
+ * message, or adds a system message when the chat has none. Every request is built here, so the notes are in all of
  * them, and the text is the same each time (see learning-memory.ts), so the prompt start stays
  * identical and the server's cache stays valid.
  */
@@ -120,9 +120,11 @@ export function withLearningNotes(
 	pinned = '',
 	google = '',
 	// the connector list a scheduled job may use: it changes mid-chat, so it is the last thing in the notes
-	jobConnectors = ''
+	jobConnectors = '',
+	// the chat the request is for: its own notes are read, never another chat's (learning-memory.ts)
+	convId?: string
 ): ApiChatMessageData[] {
-	const learning = settingsStore.config.learningMemory === false ? '' : learningMemoryText();
+	const learning = settingsStore.config.learningMemory === false ? '' : learningMemoryText(convId);
 	// Same text on every request, so the server's cache stays valid. It changes only when the
 	// desktop app opens another folder (it reloads the page then).
 	const first = messages[0];
@@ -133,7 +135,8 @@ export function withLearningNotes(
 		first?.role === MessageRole.SYSTEM &&
 		typeof first.content === 'string' &&
 		first.content.trim() !== '' &&
-		!first.content.startsWith(fallback);
+		!first.content.startsWith(fallback) &&
+		!first.content.startsWith(RUN_JOB_BLOCK_START); // a run chat's job note is the store's, so the default principles still go first
 	const notes = [own ? '' : fallback, learning, workspaceText(), google, pinned, jobConnectors]
 		.filter(Boolean)
 		.join('\n\n');
@@ -1001,7 +1004,7 @@ export class ChatService {
 		// the facts the user pinned in THIS chat (from the stored messages' chat id) ride in the system message
 		const first = messages[0] as { convId?: string } | undefined;
 		const request = repairTrailingAssistants(
-			withLearningNotes(dropIncompleteToolCalls(converted), pinnedFactsBlock(first?.convId), ...connectorNotesFor(first?.convId))
+			withLearningNotes(dropIncompleteToolCalls(converted), pinnedFactsBlock(first?.convId), ...connectorNotesFor(first?.convId), first?.convId)
 		);
 		const contextSize = serverStore.contextSize;
 

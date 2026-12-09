@@ -2,7 +2,7 @@
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import * as Select from '@ggml-org/llama-ui/ui/select';
-	import { ChevronDown, ChevronRight } from '@lucide/svelte';
+	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
 	import SettingsChatSearchEngine from './SettingsChatSearchEngine.svelte';
 	import { McpServerIdentity, TruncatedText } from '#lib/components/app/index.ts';
 	import {
@@ -49,7 +49,7 @@
 		{TOOL_SETTINGS_TEXT.NO_TOOLS}
 	</div>
 {:else}
-	<div class="space-y-2">
+	<div class="min-w-0 space-y-2">
 		<p class="text-body-sm text-muted-foreground">
 			{toolSettings.scopeNote}
 		</p>
@@ -64,15 +64,7 @@
 		{#each groups as group (group.key)}
 			{@const isExpanded = expandedGroups.has(group.key)}
 			<Collapsible.Root onOpenChange={() => toggleExpanded(group.key)} open={isExpanded}>
-				<Collapsible.Trigger
-					class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-body-sm hover:bg-muted/50"
-				>
-					{#if isExpanded}
-						<ChevronDown class="size-icon-sm shrink-0" />
-					{:else}
-						<ChevronRight class="size-icon-sm shrink-0" />
-					{/if}
-
+				<DisclosureTrigger class="rounded-lg px-3 py-2 text-body-sm hover:bg-muted/50" testid="tools-group-trigger">
 					<Checkbox
 						checked={conversationsStore.preferences.isGroupChecked(group)}
 						onCheckedChange={() => void conversationsStore.preferences.toggleGroup(group)}
@@ -98,12 +90,13 @@
 					<span class="ml-auto shrink-0 text-caption text-muted-foreground">
 						{group.tools.length} tool{group.tools.length !== 1 ? 's' : ''}
 					</span>
-				</Collapsible.Trigger>
+				</DisclosureTrigger>
 
 				<Collapsible.Content>
-					<div class="ml-4 border-l border-border/50 pl-2">
+					<!-- a narrow screen scrolls the table inside its own box, so it never widens the page and pushes the group headers' chevrons off the screen -->
+					<div class="ml-4 overflow-x-auto border-l border-border/50 pl-2">
 						<!-- Header row -->
-						<div class="flex items-center gap-2 px-2 py-1 text-caption text-muted-foreground">
+						<div class="flex min-w-96 items-center gap-2 px-2 py-1 text-caption text-muted-foreground">
 							<span class="min-w-0 flex-1">Tool</span>
 
 							<span class="w-16 shrink-0 text-center">Enabled</span>
@@ -133,7 +126,7 @@
 							{@const shownArg = toolSettings.shownArgPick(toolName)}
 
 							<div
-								class="flex items-center gap-2 rounded px-2 py-1.5 text-body-sm hover:bg-muted/50"
+								class="flex min-w-96 items-center gap-2 rounded px-2 py-1.5 text-body-sm hover:bg-muted/50"
 							>
 								<span class="flex min-w-0 flex-1 items-center gap-1.5">
 									{#if IconComponent}

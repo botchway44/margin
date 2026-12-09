@@ -32,6 +32,7 @@ import { findFolders, transferFiles } from '#lib/services/folder-transfer.ts';
 import {
 	ensureLearningMemory,
 	learningMemoryText,
+	refreshChatMemory,
 	refreshWorkspace,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
@@ -88,10 +89,13 @@ import {
 	getPinnedFacts,
 	listFacts,
 	pendingFacts,
+	pinsUsage,
 	removeFact,
 	setPendingFacts,
 	setPinnedFacts
 } from '#lib/utils/pinned-facts.ts';
+import { reportModelFailure } from '#lib/services/systems.service.ts';
+import { isModelFailure } from '#lib/utils/model-health.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 
@@ -675,7 +679,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		if (!result.ok) return void toast.warning(result.reason);
 
 		await this.savePinnedFacts(conv?.id, result.facts);
-		toast.success(`Pinned (${result.facts.length}). It goes into every request and survives compaction.`);
+		toast.success(`Pinned (${pinsUsage(result.facts)}). It goes into every request and survives compaction.`);
 	}
 
 	/**
@@ -1032,6 +1036,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	showErrorDialog(state: ErrorDialogState | null): void {
+		// a model that is alive but cannot answer: tell the store at once, so Systems and Home say so too (model_health.py)
+		if (state && !state.contextInfo && isModelFailure(state.message)) reportModelFailure(state.message);
+
 		this.errorDialogState = state;
 	}
 
@@ -1100,7 +1107,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				await modelsStore.props.fetchModelProps(effectiveModel);
 		}
 
-		await ensureLearningMemory();
+		await ensureLearningMemory(assistantMessage.convId);
 
 		// Every request path funnels through here, so the compaction boundary
 		// applied once covers the plain send, the agentic flow, and the
@@ -1643,7 +1650,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	 */
 	private estimateBranchTokens(extraChars = 0): number {
 		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
-		const notes = learningMemoryText().length + workspaceText().length;
+		const notes =
+			learningMemoryText(conversationsStore.activeConversation?.id).length + workspaceText().length;
 
 		return (
 			view.reduce((sum, m) => sum + estimateMessageTokens(m), 0) +
@@ -1852,7 +1860,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		if (!contextSize) return false;
 
-		await ensureLearningMemory();
+		await ensureLearningMemory(conversationsStore.activeConversation?.id);
 
 		// canCompact trims the chat to the last summary itself: give it the whole branch, never an
 		// already trimmed one (trimming twice breaks it from the second compaction on).
@@ -2145,8 +2153,21 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 						)
 					),
 				summary
-			).then(async () => {
+			).then(async ({ ledger, manifest }) => {
+				// The tool actions the store listed by code and the manifest of the stored notes: kept on the node, shown to the model after the summary.
+				if (ledger || manifest) {
+					const saved: Partial<DatabaseMessage> = {
+						...(ledger ? { ledger } : {}),
+						...(manifest ? { manifest } : {})
+					};
+
+					writeNode(saved);
+					await DatabaseService.updateMessage(node.id, saved);
+				}
+
 				await refreshWorkspace();
+				// the chat's own notes may have changed too: a compaction rewrites the prompt after the system message anyway
+				await refreshChatMemory(convId);
 
 				// One episode has nothing to merge with.
 				if (episodeNumber >= 2 && settingsStore.config.compactionMergeWithClaude === true) {

@@ -2,7 +2,7 @@
 // with the one it ships, asks once ("older than this app. Restart it?"), and only restarts on the click.
 // Everything here is throwaway: spare ports 18123/18124, temp data folders, a store with a FAKE older build id.
 // MARGIN_STALE_ANSWER answers the native dialog (a test cannot click it). Never touches the live store or ports 8123/8124.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

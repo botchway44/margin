@@ -44,7 +44,7 @@
 	{#if floating}
 		<div
 			aria-hidden="true"
-			class="pointer-events-none! absolute inset-0 -z-10 bg-(--float-panel-background) backdrop-blur-xl mask-[linear-gradient(to_bottom,black_60%,transparent)]"
+			class="pointer-events-none! absolute inset-0 -z-10 bg-(--float-panel-background) mask-[linear-gradient(to_bottom,black_60%,transparent)]"
 		></div>
 	{/if}
 

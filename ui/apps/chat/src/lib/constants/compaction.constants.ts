@@ -18,9 +18,23 @@ export const COMPACTION = {
 	DEFAULT_PRESERVED_TOKENS: 3000,
 	DEFAULT_PROMPT:
 		'Summarize this conversation so it can continue in a fresh context. Write plain prose addressed to the assistant that will resume. Rules: state only what the messages actually say. Never write that the user understood, ran, finished or agreed to something unless they said so in their own words; if it is not clear, write "not confirmed". Do not decide the next step yourself: the next step is only what the assistant last proposed, and it has NOT been accepted unless the user said so. Include: (1) the goal, and how the user wants things explained, in their own words where possible; (2) the order of the stages, lessons or steps that were planned, saying which one the user is on NOW and which are not started; (3) what has been covered, keeping names, terms and key numbers specific; (4) where it stopped: quote the user\'s last message and the assistant\'s last question or instruction; (5) anything the user said they did not understand. If the conversation starts with an earlier summary, keep every concrete fact, name, number, rule and decision from it and add the new material: never shrink it into general statements. If notes at the top of the conversation (rules, progress) disagree with the chat, say so instead of choosing. Aim for 300 to 600 words. Return ONLY the summary, nothing else.',
-	// Told to the model after the summary: where the original text of the summarized messages is.
+	// Told to the model after the summary of a compaction saved BEFORE the summary tree existed (it has no manifest): where the original text of the
+	// summarized messages is. A compaction with a manifest (store/src/chatstore/tree_render.py, kept on the node) gets that instead.
 	EPISODES_HINT:
-		'\n\nThe original text of the earlier messages is saved word for word in files in {dir}/ (episode-01.transcript.md, episode-02.transcript.md, ...; the matching .summary.md files hold the summaries). If you need an exact detail the summary does not have, search those files with your file tools (grep_search, read_file) before you say you do not know.',
+		'\n\nThe original text of the earlier messages is saved word for word in files in {dir}/ (episode-01.transcript.md, episode-02.transcript.md, ...; the matching .summary.md files hold the summaries; the transcripts also list every tool call, and ledger-01.md, ... list what each tool did). If you need an exact detail the summary does not have, search those files with your file tools (grep_search, read_file) before you say you do not know.',
+	// The heading of the tool-action lines the store's ledger (store/src/chatstore/ledger.py) adds after the summary.
+	LEDGER_INTRO:
+		'What the tools did in the earlier part of this conversation (built by code from the real tool calls, newest last). A line ending in output_read id=... has its whole result saved: call output_read with that id for the exact text.',
+	// The most the ledger lines may add to the frame, in tokens. The store already keeps its tail near 800 tokens; this is the
+	// ceiling the frame enforces itself, oldest lines dropped first.
+	MEMORY_FRAME_MAX_TOKENS: 2500,
+	// What a question may spend on the stored notes (the manifest says it too): the third note open, or the second exact-words lookup, is refused.
+	MEMORY_BUDGET: {
+		EXACT_WORDS: 1,
+		NOTES: 2,
+		REFUSED:
+			'Memory budget used for this question: answer from what you have, or say it is not in your notes and ask.'
+	},
 	// Why the model stops once its output limit cut the answer.
 	FINISH_CUT: 'length',
 	// Each compaction keeps the earlier notes word for word and adds a summary of only the new

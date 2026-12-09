@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="959" viewBox="0 0 1200 959">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 63.07A14 14 0 0 1 466 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 61.82A14 14 0 0 1 466 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 63.07A14 14 0 0 1 526 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 101.71A14 14 0 0 1 466 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 63.07A14 14 0 0 1 466 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 61.82A14 14 0 0 1 466 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 82.39A14 14 0 0 1 466 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 101.71A14 14 0 0 1 526 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 101.71A14 14 0 0 1 526 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 82.39A14 14 0 0 1 526 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="959" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">One message&apos;s journey</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">From pressing Send to the saved answer. The terracotta boxes are the main path. The dark boxes are decisions. A tool call goes round a</tspan><tspan x="0" y="37.44">small loop and comes back to the model.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="480" height="77.07" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 63.07A14 14 0 0 1 466 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">1  You send</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">You type in the composer and press Send.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 277.07)">
+      <rect width="480" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 61.82A14 14 0 0 1 466 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Is the chat over 70% of the model&apos;s window?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">The page estimates the size before every send.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(620, 277.07)">
+      <rect width="540" height="77.07" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 63.07A14 14 0 0 1 526 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Compact first</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Old messages become a summary so the chat fits again (diagram 4).</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 408.89)">
+      <rect width="480" height="115.71" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 101.71A14 14 0 0 1 466 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">2  Build the request</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">System message (principles, learning notes, folder notes, pinned facts), </tspan><tspan x="0" y="32.76">the frozen tool list, then the messages since the last compaction.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 574.6)">
+      <rect width="480" height="77.07" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 63.07A14 14 0 0 1 466 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">3  The model answers</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">llama-server on :8123 streams the reply as it is written.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 701.67)">
+      <rect width="480" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 61.82A14 14 0 0 1 466 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Did the model ask for a tool?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">The agent loop reads the reply.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 827.49)">
+      <rect width="480" height="96.39" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 82.39A14 14 0 0 1 466 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">4  The answer is shown and saved</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The messages go to the chat store (chats.db). The notebook is updated </tspan><tspan x="0" y="32.76">after each answer.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(620, 574.6)">
+      <rect width="540" height="115.71" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 101.71A14 14 0 0 1 526 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Run the tool, add its result</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">It runs where that tool lives: the model server, the store, the sandbox, a browser, </tspan><tspan x="0" y="32.76">Google or an MCP server. The result becomes a tool message in the chat.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(620, 701.67)">
+      <rect width="540" height="115.71" rx="14" ry="14" fill="#F7E4DA"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 101.71A14 14 0 0 1 526 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Check, then ask you if needed</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Private files, the opened folder, connector settings, then your approval (diagram </tspan><tspan x="0" y="32.76">3). A rejected call is reported to the model and does not run.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(620, 827.49)">
+      <rect width="540" height="96.39" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 82.39A14 14 0 0 1 526 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Two guards on the loop</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">A model that repeats the same call is stopped. At the turn limit the chat asks </tspan><tspan x="0" y="32.76">whether to continue.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(280, 231.82)">
+      <g>
+        <path d="M0 0L0 42.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 42.11L8.66 27.11L-8.66 27.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -28.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(524.5, 314.98)">
+      <g>
+        <path d="M0 0L45.19 0C45.36 0 45.5 0.14 45.5 0.31L45.5 0.31C45.5 0.49 45.64 0.63 45.81 0.63L92.4 0.63" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M92.4 0.63L78.4 -7.46L78.4 8.71Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(18.95, -49.37)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(160, 352.89)">
+      <g>
+        <path d="M0 0L0 56" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 56L8.66 41L-8.66 41Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(523.14, 358.89)">
+      <g>
+        <path d="M366.86 0L366.86 83.86C366.86 97.11 356.11 107.86 342.86 107.86L0 107.86" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 107.86L15 116.52L15 99.19Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(133.43, 57.86)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(280, 529.35)">
+      <g>
+        <path d="M0 0L0 42.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 42.11L8.66 27.11L-8.66 27.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -28.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(280, 656.42)">
+      <g>
+        <path d="M0 0L0 42.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 42.11L8.66 27.11L-8.66 27.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -28.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(524.5, 739.58)">
+      <g>
+        <path d="M0 0L35.53 0C41.04 0 45.5 4.46 45.5 9.97L45.5 9.97C45.5 15.48 49.96 19.95 55.47 19.95L92.4 19.95" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M92.4 19.95L78.4 11.86L78.4 28.03Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(18.95, -30.05)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(280, 782.24)">
+      <g>
+        <path d="M0 0L0 42.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 42.11L8.66 27.11L-8.66 27.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -28.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(890, 693.41)">
+      <g>
+        <path d="M0 3.76L0 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L-8.08 14L8.08 14Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -48.12)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(523.1, 613.14)">
+      <g>
+        <path d="M92.4 19.32L56.56 19.32C51.22 19.32 46.9 15 46.9 9.66L46.9 9.66C46.9 4.32 42.57 0 37.24 0L0 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L14 8.08L14 -8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-26.55, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(550.08, 283.48)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(143.72, 369.39)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(550.08, 708.08)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(263.72, 790.99)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(528.24, 581.63)">
+      <rect width="83.52" height="23" rx="11.5" ry="11.5" fill="#F0EEE6"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="13.95" y="12.48">next turn</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>

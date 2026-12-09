@@ -68,6 +68,11 @@
 		return undefined;
 	}
 
+	/** The unread count a row shows in its right slot (0 for none). Only Updates has one today; a row that gains a count adds its case here and nowhere else. */
+	function countOf(item: DesktopIconStripItem): number {
+		return item.action === SidebarAction.UPDATES ? updatesStore.unread : 0;
+	}
+
 	function isItemActive(item: DesktopIconStripItem): boolean {
 		if (item.activeRouteId) {
 			return page.route.id === item.activeRouteId;
@@ -103,7 +108,7 @@
 		{#if showIcons}
 			<div transition:fade={itemTransition}>
 				<Button
-					class="w-full min-w-9 justify-between px-2 backdrop-blur-none! hover:[&>kbd]:opacity-100 rounded-(--surface-row-radius) max-md:h-12 max-md:rounded-2xl max-md:px-3 max-md:text-body {isActive
+					class="w-full min-w-9 justify-between px-2 backdrop-blur-none! group/row rounded-(--surface-row-radius) max-md:h-12 max-md:rounded-2xl max-md:px-3 max-md:text-body {isActive
 						? 'selected-row-surface text-accent-foreground'
 						: ''}"
 					href={item.route}
@@ -128,12 +133,30 @@
 						{/if}
 					</span>
 
-					{#if item.action === SidebarAction.UPDATES && updatesStore.unread > 0}
-						<CountBadge count={updatesStore.unread} data-testid="updates-badge" label="{updatesStore.unread} unread" />
-					{/if}
+					{@const count = countOf(item)}
 
-					{#if item.keys}
-						<KeyboardShortcutInfo keys={item.keys} />
+					{#if item.keys || count > 0}
+						<!-- The right slot. A count takes it at rest and the shortcut takes its place while the row is hovered or has keyboard focus (both sit in the
+						     one grid cell, so the slot never changes size and nothing moves). Without a count the shortcut shows at rest, as on every other row.
+						     The shortcut is for a keyboard and a pointer, so a touch screen shows the count only. -->
+						<span class="inline-grid shrink-0 items-center justify-items-end" data-testid="row-slot">
+							{#if count > 0}
+								<CountBadge
+									class="col-start-1 row-start-1 transition-opacity {item.keys ? 'group-hover/row:opacity-0 group-focus-visible/row:opacity-0 [@media(hover:none)]:group-hover/row:opacity-100' : ''}"
+									{count}
+									data-testid="{item.action === SidebarAction.UPDATES ? 'updates' : 'row'}-badge"
+									label="{count} unread"
+								/>
+							{/if}
+
+							{#if item.keys}
+								<KeyboardShortcutInfo
+									class="col-start-1 row-start-1 max-md:hidden [@media(hover:none)]:hidden {count > 0 ? 'group-hover/row:opacity-100 group-focus-visible/row:opacity-100' : ''}"
+									keys={item.keys}
+									visible={count === 0}
+								/>
+							{/if}
+						</span>
 					{/if}
 				</Button>
 			</div>

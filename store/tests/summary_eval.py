@@ -141,7 +141,6 @@ def main() -> None:
     prompt = default_prompt()
     extra = None
     if args.context:
-        module.SUMMARY_CONTEXT = args.context  # the limit helper must know the real window (the old module has no such name: harmless)
         extra = ("-c", str(args.context), "-np", "1", "-ngl", "99", "-fa", "on", "--jinja")
     sizes = [int(x) for x in args.sizes.split(",")]
     with tempfile.TemporaryDirectory() as tmp:

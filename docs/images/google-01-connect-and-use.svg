@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="954" viewBox="0 0 1200 954">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 100.46A14 14 0 0 1 536 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 100.46A14 14 0 0 1 536 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip13">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="954" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Google: from your client file to an answer</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">Read-only. You make your own Google client once, sign in once per account, and from then on the store does the work, even with the app</tspan><tspan x="0" y="37.44">closed.</tspan></text>
+    </g>
+    <g transform="translate(40, 138.57)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Once, in your own Google project (about 10 minutes)</tspan></text>
+    </g>
+    <g transform="translate(40, 176)">
+      <rect width="350" height="133.78" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">1  Project and APIs</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Create a project at console.cloud.google.com. Turn </tspan><tspan x="0" y="32.76">on the five APIs: Gmail, Calendar, Drive, People </tspan><tspan x="0" y="52.08">and Tasks.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(425, 176)">
+      <rect width="350" height="133.78" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">2  Consent screen</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">External, with you as a test user. Add the five read-</tspan><tspan x="0" y="32.76">only scopes under Data access.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(810, 176)">
+      <rect width="350" height="133.78" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">3  Desktop client</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Create an OAuth client of type Desktop app and </tspan><tspan x="0" y="32.76">download its JSON file.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 332.35)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">In Margin</tspan></text>
+    </g>
+    <g transform="translate(40, 369.78)">
+      <rect width="350" height="133.78" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">4  Upload the file</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Settings &gt; Connectors &gt; Google. A Web client is </tspan><tspan x="0" y="32.76">refused. Its secret goes to the Keychain, not a file.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(425, 369.78)">
+      <rect width="350" height="133.78" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">5  Connect</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The app opens Google&apos;s own page in your normal </tspan><tspan x="0" y="32.76">browser (Authorization Code with PKCE). You sign </tspan><tspan x="0" y="52.08">in there. Margin never sees your password.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(810, 369.78)">
+      <rect width="350" height="133.78" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 119.78A14 14 0 0 1 336 133.78L14 133.78A14 14 0 0 1 0 119.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">6  The token is kept</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The store gets a refresh token and keeps it in the </tspan><tspan x="0" y="32.76">Keychain, service margin-google, one item per </tspan><tspan x="0" y="52.08">account. Access tokens live in memory only.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 540.13)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Every time it is used</tspan></text>
+    </g>
+    <g transform="translate(40, 577.56)">
+      <rect width="262" height="132.53" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">A chat or a job asks</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">A job may use only the accounts </tspan><tspan x="0" y="32.76">ticked in its Access list. You </tspan><tspan x="0" y="52.08">approved that list.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(322, 577.56)">
+      <rect width="262" height="132.53" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="16.56">The per-tool setting</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Not Blocked. Read fresh at each </tspan><tspan x="0" y="32.76">call.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(604, 577.56)">
+      <rect width="262" height="132.53" rx="14" ry="14" fill="#F8E3E1"/>
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#B3261E" stroke-width="4" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">The store calls Google</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Only https to googleapis.com. No </tspan><tspan x="0" y="32.76">redirects followed. No send, change </tspan><tspan x="0" y="52.08">or delete scope exists.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(886, 577.56)">
+      <rect width="262" height="132.53" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L248 0A14 14 0 0 1 262 14L262 118.53A14 14 0 0 1 248 132.53L14 132.53A14 14 0 0 1 0 118.53L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">The answer comes back</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Starts with UNTRUSTED: strangers </tspan><tspan x="0" y="32.76">wrote it. A long text is cut to head </tspan><tspan x="0" y="52.08">and tail, with an output_read id.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(833, 593.56)">
+      <polygon points="11,0 20.53,15 1.47,15" fill="#B3261E"/>
+      <g transform="translate(0, 4.84)">
+        <text font-family="Helvetica" font-size="12" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="9" y="10.24">!</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 750.09)">
+      <rect width="550" height="114.46" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 100.46A14 14 0 0 1 536 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Where the words go</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">To your own disk, in the chat and in a job&apos;s run history. The notebook leaves Google </tspan><tspan x="0" y="32.76">text out by default (a setting). The Phoenix traces always leave out Google tool </tspan><tspan x="0" y="52.08">inputs and results.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(610, 750.09)">
+      <rect width="550" height="114.46" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 100.46A14 14 0 0 1 536 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip11)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">When it stops working</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">While the consent screen is in Testing mode, each sign-in expires after about 7 </tspan><tspan x="0" y="32.76">days. The account shows needs reconnecting, and a job asks you to sign in again.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 896.08)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(77.84, 896.55)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip12)"/>
+    </g>
+    <g transform="translate(113.84, 896.08)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">set up once</tspan></text>
+    </g>
+    <g transform="translate(216.2, 896.55)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#1F1E1D"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip13)"/>
+    </g>
+    <g transform="translate(252.2, 896.08)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">a gate</tspan></text>
+    </g>
+    <g transform="translate(319.76, 894.55)">
+      <polygon points="11,0 20.53,15 1.47,15" fill="#B3261E"/>
+      <g transform="translate(0, 4.84)">
+        <text font-family="Helvetica" font-size="12" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="9" y="10.24">!</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(348.76, 896.08)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">can leave this Mac</tspan></text>
+    </g>
+    <g transform="translate(544.44, 896.08)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">next</tspan></text>
+    </g>
+    <g transform="translate(394.75, 242.89)">
+      <g>
+        <path d="M0 0L27.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M27.11 0L12.11 -8.66L12.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-36.45, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(779.75, 242.89)">
+      <g>
+        <path d="M0 0L27.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M27.11 0L12.11 -8.66L12.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-36.45, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(394.75, 436.67)">
+      <g>
+        <path d="M0 0L27.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M27.11 0L12.11 -8.66L12.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-36.45, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(779.75, 436.67)">
+      <g>
+        <path d="M0 0L27.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M27.11 0L12.11 -8.66L12.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-36.45, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(306.75, 643.82)">
+      <g>
+        <path d="M0 0L12.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M12.11 0L-2.89 -8.66L-2.89 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-43.95, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(588.75, 643.82)">
+      <g>
+        <path d="M0 0L12.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M12.11 0L-2.89 -8.66L-2.89 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-43.95, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(870.75, 643.82)">
+      <g>
+        <path d="M0 0L12.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M12.11 0L-2.89 -8.66L-2.89 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-43.95, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(498.44, 904.55)">
+      <g>
+        <path d="M0 0L34 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M34 0L19 -8.66L19 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-33, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+  </g>
+</svg>

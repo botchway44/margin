@@ -1,19 +1,19 @@
 // Step 1 of file memory, with the real model: compaction saves the original text as files, and after
 // compaction the model can find a fact the summary does not hold by searching those files.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 const get = async (p) => (await fetch(STORE + p)).json();
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const convId = crypto.randomUUID();
-const episodesDir = (await get('/api/memory')).episodesDir;
+const episodesDir = (await get(`/api/memory?conv=${convId}`)).episodesDir; // chats/<chat>/episodes
 const topics = ['harbours', 'beekeeping', 'volcanoes', 'chess', 'bread', 'railways', 'tides', 'violins', 'glaciers', 'lighthouses'];
 const prose = (t, k) => Array.from({ length: 75 }, (_, n) => `Note ${k}.${n} about ${t}: the ${t} of the old world were studied by patient people who wrote careful records and passed their lessons on. `).join('');
 const msgs = [{ id: crypto.randomUUID(), convId, role: 'system', type: 'root', content: '', parent: null, children: [], timestamp: Date.now() - 1e6 }];
@@ -34,7 +34,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 let summaryText = '';
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate((id) => { location.hash = `#/chat/${id}`; location.reload(); }, convId);
 	await page.waitForTimeout(5000);
 	const box = page.getByRole('textbox');
@@ -42,7 +42,7 @@ try {
 	await box.fill('Reply with only the word pong.');
 	await page.keyboard.press('Enter');
 
-	const folder = path.join(episodesDir, convId);
+	const folder = episodesDir;
 	let node;
 	for (let i = 0; i < 90 && !node; i++) {
 		await page.waitForTimeout(2000);
@@ -77,7 +77,7 @@ try {
 	await app.close();
 	await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: convId });
 	await post('/api/conversations/delete', { ids: [convId] });
-	fs.rmSync(path.join(episodesDir, convId), { recursive: true, force: true });
+	fs.rmSync(path.dirname(episodesDir), { recursive: true, force: true }); // the chat's own folder
 	fs.rmSync(profile, { recursive: true, force: true });
 }
 console.log((await get('/api/conversations')).length, 'conversations left');

@@ -34,7 +34,7 @@ Owner: "do the skeleton loader, i dont see where it is so please work on these".
 | Sidebar recents | `SidebarNavigationConversationList` | "No conversations yet" flash | skeleton rows (`SkeletonRows`) until the first page; a failed first page shows an error with Retry (`sidebar-error`), not "empty" |
 | Chat page opening a conversation | `ChatScreen`, `chat/[id]/+page` | old chat or blank | message skeletons; 15 s error with Retry and Go to Home |
 | Run chat page | same chat page | same | same |
-| Search page and dialog | `routes/search`, `DialogSearch` | local filter, nothing waits | handled by C-94 |
+| Search page and dialog | `routes/search`, `DialogSearch` | both sections wait on the store; a section header shows the shared "Searching" spinner and the end shows skeleton rows (one shared state, `hooks/conversation-search.svelte.ts`) | handled by C-94 |
 | Updates | `UpdatesList` | skeleton (one frame) | `createLoadGate` (minimum display, 15 s into `LoadError` with Retry and a way back) |
 | Scheduled list | `ScheduledList` | skeleton (one frame) | gate: held, 15 s error, card height matches |
 | Scheduled detail | `ScheduledJobDetail` | skeleton (one frame) | gate and `SkeletonRows` |
@@ -42,7 +42,7 @@ Owner: "do the skeleton loader, i dont see where it is so please work on these".
 | Access tab | `AccessTab` | skeleton and error with Retry already | unchanged |
 | Task page | `TaskDetail` | skeleton (one frame) | gate, error with Retry |
 | Settings: Summaries, Sandbox, Connectors | `SettingsChat*Tab` | the words "Loading...", error text with no Retry | `Loadable`: skeleton, error with Retry |
-| Settings: Browser logins | `SettingsChatBrowserLogins` | blank | skeleton rows |
+| Browser sign-ins page (`/signins`) | `signins/SignInsList` (was `SettingsChatBrowserLogins`) | blank | skeleton rows, shared `Loadable` |
 | Settings: Search engine | `SettingsChatSearchEngine` | "Checking..." | skeleton bar |
 | Settings: MCP servers | `SettingsMcpServers` | card skeletons already | unchanged |
 | Settings: Data, Voice, Tools | various | nothing loads from the store | n/a |

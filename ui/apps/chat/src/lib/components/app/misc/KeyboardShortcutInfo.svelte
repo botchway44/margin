@@ -6,25 +6,30 @@
 		keys: string[];
 		variant?: 'default' | 'destructive';
 		class?: string;
+		/** Shown always, where it is not a hover hint (a list of shortcuts, a sidebar row on a pointer device). */
+		visible?: boolean;
 	}
 
-	let { class: className = '', keys, variant = 'default' }: Props = $props();
+	let { class: className = '', keys, variant = 'default', visible = false }: Props = $props();
 
 	let baseClasses =
-		'px-1 pointer-events-none inline-flex select-none items-center gap-0.5 font-sans text-md font-medium opacity-0 transition-opacity -my-1';
+		'px-1 pointer-events-none inline-flex select-none items-center gap-0.5 font-sans text-md font-medium transition-opacity -my-1';
 	let variantClasses = $derived(
 		variant === 'destructive' ? 'text-destructive' : 'text-muted-foreground'
 	);
+
+	// the Mac's own symbols; anything else is the key itself
+	const GLYPHS: Record<string, string> = { alt: '⌥', cmd: '⌘', down: '↓', up: '↑' };
 </script>
 
-<kbd class="{baseClasses} {variantClasses} {className}">
+<kbd class="{baseClasses} {visible ? 'opacity-100' : 'opacity-0'} {variantClasses} {className}" data-testid="shortcut-keys">
 	{#each keys as key, index (index)}
 		{#if key === 'shift'}
 			<ArrowBigUp
 				class="{ICON_CLASS_DEFAULT} {variant === 'destructive' ? 'text-destructive' : ''} -mr-1"
 			/>
-		{:else if key === 'cmd'}
-			<span class={variant === 'destructive' ? 'text-destructive' : ''}>⌘</span>
+		{:else if GLYPHS[key]}
+			<span class={variant === 'destructive' ? 'text-destructive' : ''}>{GLYPHS[key]}</span>
 		{:else}
 			{key.toUpperCase()}
 		{/if}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cookieCount, GOOGLE_NOTE, loginLine, parseLogins } from '#lib/utils/browser-logins.ts';
+import { cookieCount, GOOGLE_NOTE, loginLine, parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 
 const NOW = Date.UTC(2026, 11, 6, 12, 0, 0);
 const row = (site: string, cookies: number, newest: number) => ({ site, hosts: 1, cookies, newest });
@@ -22,6 +22,17 @@ describe('browser logins wording', () => {
 	it('marks Google as a full login, and only Google', () => {
 		expect(loginLine(row('google.com', 1, 0), NOW)).toBe(`1 cookie · ${GOOGLE_NOTE}`);
 		expect(loginLine(row('notgoogle.com', 1, 0), NOW)).not.toContain('full login');
+	});
+
+	it('words the Google note for a page of its own: no "connector above", and it says this login is separate from a read-only connector', () => {
+		expect(GOOGLE_NOTE).toBe('fully signed in here, separate from any read-only Google connector');
+		expect(GOOGLE_NOTE).not.toMatch(/above/);
+	});
+
+	it('names the Browser-tab link with the number of sites, and just the name for none', () => {
+		expect(signedInSitesLabel(0)).toBe('Signed-in sites');
+		expect(signedInSitesLabel(1)).toBe('Signed-in sites (1)');
+		expect(signedInSitesLabel(12)).toBe('Signed-in sites (12)');
 	});
 
 	it('reads the desktop reply and drops malformed rows', () => {

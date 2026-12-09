@@ -24,6 +24,14 @@ Use **File > Open Folder** (Cmd+O). There is also File > Open Recent and Close F
 - **The tools** are the ones from llama-server: `read_file`, `file_glob_search`, `grep_search`, `edit_file`, `write_file`, `exec_shell_command` and more. The UI asks "Allow once / always" before the first use of each one.
 - The Electron app has its own browser profile, so the allow-list starts empty (it is separate from Chrome). Chats are shared, because they live in the store.
 
+## The picture: opening a folder
+
+[![What the model is told when you open a folder](images/desktop-01-open-a-folder.png)](images/desktop-01-open-a-folder.svg)
+
+Left is what you do and the single text the store builds. Right is what goes into that text. The black box is the one thing that is never read.
+
+Where in the code: `desktop/main.js` (`chooseFolder`, the File menu), `store/src/chatstore/workspace.py` (`SKIP_DIRS`, `GUIDE_FILES`, `MAX_TOTAL_CHARS`, `_looks_secret`), `store/src/chatstore/folderguard.py`.
+
 ## Keep the store running
 
 Scheduled runs need the store running. Turn on the **Background watcher** on the Systems page and macOS starts the store at login and again if it stops. See [WATCHER.md](WATCHER.md).

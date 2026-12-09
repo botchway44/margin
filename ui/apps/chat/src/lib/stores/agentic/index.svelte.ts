@@ -39,7 +39,7 @@ import {
 	MimeTypePrefix,
 	ToolCallType
 } from '#lib/enums/index.ts';
-import { executeBrowserTool } from '#lib/services/browser.service.ts';
+import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { folderState } from '#lib/stores/folder-state.svelte.ts';
 import { allowFolder, checkToolCall, folderProblemText, type FolderStatus } from '#lib/services/folder-guard.ts';
@@ -47,6 +47,7 @@ import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
 import {
+	learningChatDir,
 	learningMemoryDir,
 	learningMemoryText,
 	workspaceNotesDir,
@@ -69,6 +70,7 @@ import { executeWebTool } from '#lib/services/web.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
+import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
@@ -100,7 +102,7 @@ import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
 import { createAsyncQueue } from '#lib/utils/async-queue.ts';
 import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts';
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
-import { episodesDir } from '#lib/utils/episodes-dir.ts';
+import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
 import { fitForSummary, tokenScale } from '#lib/utils/index.ts';
@@ -111,6 +113,7 @@ import {
 	throwIfAborted
 } from '#lib/utils/index.ts';
 import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
+import { MemoryBudget } from '#lib/utils/memory-budget.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
@@ -118,6 +121,10 @@ import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
 import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
+import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
+import { putPermissions } from '#lib/services/connector-permissions.service.ts';
+import { describeError } from '#lib/services/store-error.ts';
+import { alwaysChange, approvedNote, argsOfCall, decideSignedIn, groupOfKind, SIGNED_IN_REJECTED, SIGNED_IN_SOURCE, type SignedInDecision, signedInUse, UNREADABLE_ARGS } from '#lib/utils/signed-in-access.ts';
 import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -204,12 +211,17 @@ class AgenticStore {
 	private gates = new AgenticGates();
 	/** The repeat guard of the run in each conversation, and the runs it stopped. */
 	private loopGuards = new Map<string, LoopGuard>();
+	// what one question may read of the stored notes (utils/memory-budget.ts); a new one for every run, so every new message starts again
+	private memoryBudgets = new Map<string, MemoryBudget>();
 	private loopStopped = new Set<string>();
+	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
+	private signedInRejected = new Set<string>();
 	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
 	private midRun = new MidRunCompactor({
 		enabled: () => settingsStore.config.compactionAuto !== false,
-		extraTokens: () =>
-			Math.ceil(((learningMemoryText().length + workspaceText().length) / 3.5) * tokenScale()) + 1500,
+		extraTokens: (convId) =>
+			Math.ceil(((learningMemoryText(convId).length + workspaceText().length) / 3.5) * tokenScale()) +
+			1500,
 		onEvent: (kind, data, convId) => {
 			logEvent(kind, convId, data);
 
@@ -493,31 +505,30 @@ class AgenticStore {
 	}
 
 	/**
-	 * The private files of the chat store this server tool call would reach (empty: none). The chat's own
-	 * saved episodes, its folder's working notes and the two notes files are allowed.
+	 * The private files of the chat store this server tool call would reach (empty: none). Exactly two places
+	 * are allowed: the person's own folder (me/) and THIS chat's folder (notebook, episodes, notes, work files),
+	 * plus the opened folder's working notes. Another chat's folder is refused.
 	 */
 	private async blockedPrivate(conversationId: string, toolCall: ToolCall): Promise<string[]> {
 		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return [];
 
-		const episodes = episodesDir();
+		const root = dataDir();
 
-		if (!episodes) return [];
+		if (!root) return [];
 
-		const dataDir = episodes.replace(/\/[^/]+\/?$/, '');
-		const aliases = ['.margin', '.llama-ui-lab'].map((name) => dataDir.replace(/[^/]+$/, name)).filter((alias) => alias !== dataDir);
-		const memory = learningMemoryDir();
+		const aliases = ['.margin', '.llama-ui-lab'].map((name) => root.replace(/[^/]+$/, name)).filter((alias) => alias !== root);
+		const memory = learningMemoryDir(conversationId);
 		const notes = workspaceNotesDir();
 		const folder = await this.cwdFor(conversationId);
 
 		return blockedPrivatePaths(toolCall.function.name, toolCall.function.arguments, {
 			allowed: [
-				`${episodes}/${conversationId}`,
-				`${dataDir}/chats/${conversationId}`, // this chat's own folder
+				`${root}/chats/${conversationId}`, // this chat's own folder
 				...(notes ? [notes] : []),
-				...(memory ? [`${memory}/rules.md`, `${memory}/progress.md`] : [])
+				...(memory ? [memory] : []) // me/
 			],
 			aliases,
-			dataDir,
+			dataDir: root,
 			folder: folder ?? null,
 			home: await toolsStore.resolveServerHome(),
 			storeAddress: new URL(STORE_URL).host
@@ -550,13 +561,15 @@ class AgenticStore {
 	 * browser or on an MCP server. Throws when the call fails.
 	 */
 	private async dispatchTool(params: {
+		/** the site the person approved for a signed-in browser call: the desktop refuses the call if the page is on another site by then */
+		approvedHost?: string;
 		callbacks: AgenticFlowCallbacks;
 		context: ToolContext;
 		conversationId: string;
 		effectiveModel: string;
 		toolCall: ToolCall;
 	}): Promise<ToolExecutionResult> {
-		const { callbacks, context, conversationId, effectiveModel, toolCall } = params;
+		const { approvedHost, callbacks, context, conversationId, effectiveModel, toolCall } = params;
 		const { signal } = context;
 		const toolName = toolCall.function.name;
 		const toolSource = toolsStore.getToolSource(toolName);
@@ -673,7 +686,7 @@ class AgenticStore {
 			}
 
 			if ((BROWSER_TOOLS as readonly string[]).includes(toolName)) {
-				return executeBrowserTool(toolName as BrowserToolName, args, conversationId, signal);
+				return executeBrowserTool(toolName as BrowserToolName, args, conversationId, signal, approvedHost);
 			}
 
 			if (SANDBOX_MACHINE_TOOLS.includes(toolName)) {
@@ -734,8 +747,10 @@ class AgenticStore {
 
 		// a fresh guard for this run: it watches for the same call going round and round
 		this.loopGuards.set(conversationId, new LoopGuard());
+		this.memoryBudgets.set(conversationId, new MemoryBudget());
 		this.midRun.reset(conversationId);
 		this.loopStopped.delete(conversationId);
+		this.signedInRejected.delete(conversationId);
 		const events = harness.run(toAgenticMessages(messages) as Message[], harnessTools, signal, {
 			interrupted: () =>
 				this.gates.hasPendingSteeringMessage(conversationId) || this.loopStopped.has(conversationId),
@@ -971,15 +986,59 @@ class AgenticStore {
 			};
 		}
 
-		// How much to ask is a setting (see tool-approval.ts). Only server and browser tools are covered:
-		// a tool from an MCP server keeps its own prompt.
+		// The stored notes (the summary tree) may be read only so much per question, counted only for a call the guard let through: the third note, or a second exact-words lookup, is refused.
+		const overBudget = this.memoryBudgets.get(conversationId)?.charge(toolName, toolCall.function.arguments);
+
+		if (overBudget) {
+			logEvent('memory.budget_used', conversationId, { tool: toolName });
+
+			return { content: overBudget, details: [], durationMs: 0, isError: true, parts: [] };
+		}
+
+		// A connector's tool (an MCP server's, or a Google one) follows its own setting in Connectors, read fresh from the store now: Blocked is
+		// refused (even when this chat froze its list before the block), Needs approval asks every time, Always allow does not ask.
+		const connectorTarget = toolsStore.permissionTarget(toolName);
+		// The signed-in browser (a page opened with where="app", or an app-N tab) has the same three settings, under its own source; a rejection
+		// ends its use for the rest of this run.
+		const isBrowserTool = !connectorTarget && (BROWSER_TOOLS as readonly string[]).includes(toolName);
+		const signedInArgs = isBrowserTool ? argsOfCall(toolCall.function.arguments) : {};
+
+		// a browser call whose arguments cannot be read is refused here (it would otherwise skip the gate below)
+		if (isBrowserTool && signedInArgs === null) {
+			return { content: UNREADABLE_ARGS, details: [], durationMs: 0, isError: true, parts: [] };
+		}
+
+		const signedIn = isBrowserTool ? signedInUse(toolName, signedInArgs, await appTabUrl(signedInArgs?.tab, context.signal)) : null;
+		const signedInCall: SignedInDecision | null = signedIn
+			? this.signedInRejected.has(conversationId)
+				? { action: 'refuse', message: SIGNED_IN_REJECTED }
+				: decideSignedIn(await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, groupOfKind(signedIn.kind), context.signal, true), signedIn.kind)
+			: null;
+		const connectorCall: CallDecision | null = connectorTarget
+			? decideCall(await connectorPermissions.check(connectorTarget.source, connectorTarget.tool, connectorTarget.unknown, context.signal), toolName)
+			: signedInCall;
+
+		if (connectorCall?.action === 'refuse') {
+			logEvent(signedIn ? 'tool.signed_in_refused' : 'tool.connector_blocked', conversationId, { tool: toolName });
+
+			return { content: connectorCall.message, details: [], durationMs: 0, isError: true, parts: [] };
+		}
+
+		// How much to ask is a setting (see tool-approval.ts). Server and browser tools are covered; a connector's tool follows its own setting above.
 		const outside = guard.outside;
 		const covered = toolsStore.getToolSource(toolName) !== ToolSource.MCP;
-		const plan = covered
-			? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
-			: 'normal';
+		const plan = connectorCall
+			? outside
+				? 'outside-card'
+				: connectorCall.action === 'run'
+					? 'auto'
+					: 'normal'
+			: covered
+				? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
+				: 'normal';
 
 		let permission: ToolPermissionDecision;
+		let signedInHow: 'once' | 'always' | 'setting' | null = signedIn && connectorCall?.action === 'run' ? 'setting' : null;
 
 		if (plan === 'auto') {
 			permission = ToolPermissionDecision.ONCE;
@@ -993,8 +1052,45 @@ class AgenticStore {
 				serverLabel,
 				toolCall.id,
 				context.signal,
-				plan === 'outside-card' ? (outside ?? undefined) : undefined
+				plan === 'outside-card' ? (outside ?? undefined) : undefined,
+				connectorCall?.action === 'ask',
+				signedIn && connectorCall?.action === 'ask' ? signedIn : undefined
 			);
+
+			if (signedIn && connectorCall?.action === 'ask') {
+				logEvent(
+					permission === ToolPermissionDecision.DENY ? 'tool.signed_in_rejected' : permission === ToolPermissionDecision.ALWAYS ? 'tool.signed_in_always' : 'tool.signed_in_once',
+					conversationId,
+					{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
+				);
+
+				if (permission === ToolPermissionDecision.DENY) {
+					this.signedInRejected.add(conversationId); // nothing of it is used again in this run, and the model is told so
+
+					return { content: SIGNED_IN_REJECTED, details: [], durationMs: 0, isError: true, parts: [] };
+				}
+
+				if (permission === ToolPermissionDecision.ALWAYS) {
+					permission = ToolPermissionDecision.ONCE;
+					signedInHow = 'always';
+
+					// the store keeps the setting; if it refuses, this call still runs because the person said yes to it
+					try {
+						// only what the card said it covers: reading for a read card, opening and acting for the others (running code has no such button)
+						const covers = alwaysChange(signedIn.kind);
+
+						if (!covers) throw new Error('Running code is asked every time.');
+
+						await putPermissions(SIGNED_IN_SOURCE, { groups: covers }, context.signal);
+						void connectorPermissions.refresh();
+					} catch (error) {
+						toast.warning(`Allowed this time only. ${describeError(error)}`);
+						signedInHow = 'once';
+					}
+				} else {
+					signedInHow = 'once';
+				}
+			}
 
 			if (plan === 'outside-card' && outside) {
 				logEvent(
@@ -1039,6 +1135,7 @@ class AgenticStore {
 				permission === ToolPermissionDecision.DENY
 					? { content: 'Tool execution was denied by the user.', isError: true }
 					: await this.dispatchTool({
+							approvedHost: signedIn ? signedIn.host : undefined,
 							callbacks,
 							context,
 							conversationId,
@@ -1057,9 +1154,13 @@ class AgenticStore {
 		}
 
 		const durationMs = performance.now() - toolStartTime;
-		const { attachments, cleanedResult } = this.extractBase64Attachments(execution.content);
+		// the chat shows what was approved: one line first, which the model reads too
+		const approved = signedIn && signedInHow ? `${approvedNote(signedInHow, signedIn)}\n` : '';
+		const { attachments, cleanedResult } = this.extractBase64Attachments(`${approved}${execution.content}`);
 
 		this.loopGuards.get(conversationId)?.record(toolName, toolCall.function.arguments, cleanedResult);
+
+		if (execution.isError) this.memoryBudgets.get(conversationId)?.refund(toolName, toolCall.function.arguments);
 
 		return {
 			content: cleanedResult,
@@ -1260,10 +1361,11 @@ class AgenticStore {
 
 		if (settingsStore.config.confineToFolder === false) return clear;
 
-		const episodes = episodesDir();
+		const chatFolder = learningChatDir(conversationId);
 		const notes = workspaceNotesDir();
 		const paths = outsidePaths(name, toolCall.function.arguments, {
-			extraRoots: [...(notes ? [notes] : []), ...(episodes ? [`${episodes}/${conversationId}`] : [])],
+			// this chat's own folder (its notebook, episodes and notes) and the opened folder's working notes
+			extraRoots: [...(notes ? [notes] : []), ...(chatFolder ? [chatFolder] : [])],
 			folder,
 			home: await toolsStore.resolveServerHome()
 		});

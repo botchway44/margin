@@ -8,7 +8,7 @@
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { listJobs } from '#lib/services/schedule.service.ts';
+	import { listJobsOrRecoverable, rebuildJobs } from '#lib/services/schedule.service.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -21,6 +21,7 @@
 	import { onDestroy, onMount } from 'svelte';
 
 	let jobs = $state<JobRow[] | null>(null);
+	let recoverable = $state(0);
 	let loadError = $state('');
 	let note = $state('');
 	let noteIsError = $state(false);
@@ -34,11 +35,16 @@
 	/** loading -> loaded | empty | error: first load only, the skeleton held a moment, 15 s into the error */
 	const gate = createLoadGate(() => ({ count: jobs?.length ?? 0, failed: loadError !== '', loaded: jobs !== null }));
 	const view = $derived(gate.view);
-	const shown = $derived((jobs ?? []).filter((job) => job.name.toLowerCase().includes(search.trim().toLowerCase())));
+	// opened from a chat's "Scheduled from this chat" line: only the jobs that chat made
+	const fromChat = typeof location !== 'undefined' ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('chat') : null;
+	const shown = $derived((jobs ?? []).filter((job) => job.name.toLowerCase().includes(search.trim().toLowerCase()) && (!fromChat || job.parent === fromChat)));
 
 	async function load() {
 		try {
-			jobs = await listJobs();
+			const answer = await listJobsOrRecoverable();
+
+			jobs = answer.jobs;
+			recoverable = answer.recoverable;
 			loadError = '';
 		} catch (error) {
 			loadError = describeError(error);
@@ -78,6 +84,27 @@
 		return job.nextRun ? { hint, text: 'Active', tone: 'good' as const } : { hint, text: 'Finished' };
 	}
 
+	/** jobs.json was lost but the job folders are there: put the jobs back. A job keeps the approval it had; one whose text was edited by hand needs approving again. */
+	async function restore() {
+		busy = true;
+
+		try {
+			const outcome = await rebuildJobs();
+			const skipped = outcome.skipped.map((item) => `${item.path} (${item.reason})`);
+
+			const again = outcome.restored.filter((item) => !item.approved).length;
+
+			note = `Restored ${outcome.restored.length} scheduled ${outcome.restored.length === 1 ? 'task' : 'tasks'}.${again ? ` ${again === 1 ? 'One needs' : `${again} need`} your approval again before ${again === 1 ? 'it runs' : 'they run'}: re-approve ${again === 1 ? 'it' : 'them'} in the list.` : ''}${skipped.length ? ` Skipped: ${skipped.join('; ')}.` : ''}`;
+			noteIsError = skipped.length > 0 && outcome.restored.length === 0;
+			await load();
+		} catch (error) {
+			note = `Could not restore: ${describeError(error)}`;
+			noteIsError = true;
+		}
+
+		busy = false;
+	}
+
 	const open = (job: JobRow) => goto(`${resolve(ROUTES.SCHEDULED)}/${job.id}`);
 </script>
 
@@ -103,13 +130,21 @@
 	{:else if view === 'loading'}
 		<div aria-busy="true" data-testid="scheduled-loading"><SkeletonRows count={3} gapClass="gap-0" rowClass="h-[7.06rem] rounded-none border-b border-border max-md:h-[8.81rem]" /></div>
 	{:else if view === 'empty'}
-		<p class="text-body-sm text-muted-foreground" data-testid="scheduled-empty">No scheduled tasks yet. Ask the model in a chat to set one up.</p>
+		{#if recoverable > 0}
+			<div class="flex flex-col items-start gap-3" data-count={recoverable} data-testid="scheduled-restore">
+				<p class="text-body-sm text-muted-foreground">The list is empty, but {recoverable === 1 ? '1 scheduled task was' : `${recoverable} scheduled tasks were`} found in {recoverable === 1 ? 'its' : 'their'} folder{recoverable === 1 ? '' : 's'}. Restoring brings {recoverable === 1 ? 'it' : 'them'} back. {recoverable === 1 ? 'It keeps' : 'They keep'} the approval you last gave only if nothing about {recoverable === 1 ? 'it' : 'them'} has changed since; otherwise you approve again.</p>
+
+				<Button class="max-md:min-h-11" data-testid="scheduled-restore-button" disabled={busy} onclick={restore}>Restore {recoverable === 1 ? 'it' : 'them'}</Button>
+			</div>
+		{:else}
+			<p class="text-body-sm text-muted-foreground" data-testid="scheduled-empty">No scheduled tasks yet. Ask the model in a chat to set one up.</p>
+		{/if}
 	{:else if shown.length === 0}
 		<p class="text-body-sm text-muted-foreground">Nothing matches "{search}".</p>
 	{:else}
 		<div class="flex w-full flex-col" data-testid="scheduled-list">
 			{#each shown as job (job.id)}
-				<HomeRow data={{ 'data-job': job.id }} icon={ClockIcon} onopen={() => open(job)} status={rowStatus(job)} subtitle={`${scheduleText(job.schedule)} · ${jobDescription(job.prompt)}`} testid="scheduled-card" title={job.name}>
+				<HomeRow data={{ 'data-job': job.id, 'data-parent': job.parent ?? '' }} icon={ClockIcon} onopen={() => open(job)} status={rowStatus(job)} subtitle={`${scheduleText(job.schedule)}${job.parent ? ` · From ${job.parentTitle || 'a chat that was deleted'}` : ''} · ${jobDescription(job.prompt)}`} testid="scheduled-card" title={job.name}>
 					{#snippet trailing()}
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger aria-label="Actions for {job.name}" class="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="scheduled-menu">

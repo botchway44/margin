@@ -1,7 +1,8 @@
 // The Home page with the REAL model and the real app: the overview shows tasks split into "for you to review" and
 // "on my list", the model keeps the list itself and hands work back for review, the person closes it, and a task the
 // person adds can be done in the background after the native approval.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +10,6 @@ import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 import { execSync } from 'node:child_process';
 
-const STORE = 'http://127.0.0.1:8124';
 if (!process.env.SERVER_ENV) throw new Error('set SERVER_ENV to a temp file (the Configure step writes it)');
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
@@ -25,7 +25,7 @@ const wait = async (fn, ms = 300000) => { for (let t = 0; t < ms; t += 2000) { c
 const mine = async () => (await tasks()).filter((t) => !before.has(t.id));
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(5000);
 
@@ -174,11 +174,11 @@ try {
 	await sandboxRow.getByRole('button', { name: 'Start' }).click();
 	const startedAgain = await wait(async () => (await get('/api/sandbox')).sandbox === 'running', 120000);
 	check('5b: "Start" brings it back', Boolean(startedAgain));
-	const pidBefore = execSync("lsof -nP -t -iTCP:8124 -sTCP:LISTEN").toString().trim();
+	const pidBefore = execSync(`lsof -nP -t -iTCP:${new URL(STORE).port} -sTCP:LISTEN`).toString().trim();
 	const storeRow = systems.getByText('Chat store').locator('xpath=ancestor::div[contains(@class,"items-start")][1]');
 	await storeRow.getByRole('button', { name: 'Restart' }).click();
 	const storeBack = await wait(async () => {
-		try { return (await get('/health')).ok && execSync("lsof -nP -t -iTCP:8124 -sTCP:LISTEN").toString().trim() !== pidBefore; } catch { return false; }
+		try { return (await get('/health')).ok && execSync(`lsof -nP -t -iTCP:${new URL(STORE).port} -sTCP:LISTEN`).toString().trim() !== pidBefore; } catch { return false; }
 	}, 90000);
 	check('5c: "Restart" on the chat store row restarts it (a new process answers)', Boolean(storeBack));
 	const testPrefs = (process.env.STORE_EXTRA_ARGS.match(/--prefs-file (\S+)/) ?? [])[1];

@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1063" viewBox="0 0 1200 1063">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 101.71A14 14 0 0 1 506 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 63.07A14 14 0 0 1 506 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 158.42A14 14 0 0 1 506 172.42L14 172.42A14 14 0 0 1 0 158.42L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1063" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">The background watcher: how the store comes back</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">macOS launchd does the watching. Margin runs no second watcher of its own. The loop on the right is what happens each time the store</tspan><tspan x="0" y="37.44">stops.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="520" height="96.39" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">You turn it on</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Systems page, Background watcher, Turn on (it asks first). Off until you do.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 292.39)">
+      <rect width="520" height="115.71" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 101.71A14 14 0 0 1 506 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">launchd starts the store</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">A login item, app.margin.store, runs ONLY=store ./run.sh at login. It starts it </tspan><tspan x="0" y="32.76">again whenever it stops, for any reason, at most once every 10 seconds.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 464.1)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Is another store already running?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">The store takes a lock on ~/.margin/store.lock.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 464.1)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The new one exits</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">It says another Margin store is already running. The app, ./run.sh and the </tspan><tspan x="0" y="32.76">watcher can never run two.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 615.24)">
+      <rect width="520" height="77.07" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 63.07A14 14 0 0 1 506 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">The store runs</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Looks for due jobs every 15 seconds.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 615.24)">
+      <rect width="520" height="172.42" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 158.42A14 14 0 0 1 506 172.42L14 172.42A14 14 0 0 1 0 158.42L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">On every start</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">1. One line in watcher/events.jsonl: first, clean-restart, restarted-after-crash or </tspan><tspan x="0" y="32.76">login.</tspan><tspan x="0" y="52.08">2. Runs that were mid-way are marked interrupted.</tspan><tspan x="0" y="71.4">3. Missed runs are caught up: under an hour late runs once, later is recorded </tspan><tspan x="0" y="90.72">as missed.</tspan><tspan x="0" y="110.04">4. After a crash you get an Update: The store restarted itself.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 833.66)">
+      <rect width="520" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The store stops</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">A crash, kill -9, a Stop from Systems, or the Mac restarting.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 934.83)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Turn it off and the login item is removed. If the watcher itself started the store, the store stops with it. macOS keeps a login item out of Documents,</tspan><tspan x="0" y="33.18">Desktop and Downloads: if Margin lives in one of them, Turn on says so and installs nothing.</tspan></text>
+    </g>
+    <g transform="translate(40, 1005.01)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(77.84, 1005.48)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip7)"/>
+    </g>
+    <g transform="translate(113.84, 1005.01)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">main path</tspan></text>
+    </g>
+    <g transform="translate(202.68, 1005.48)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#1F1E1D"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip8)"/>
+    </g>
+    <g transform="translate(238.68, 1005.01)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">decision or stop</tspan></text>
+    </g>
+    <g transform="translate(374.84, 1005.48)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#FFFFFF"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip9)"/>
+    </g>
+    <g transform="translate(410.84, 1005.01)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">what the store does at start</tspan></text>
+    </g>
+    <g transform="translate(674.12, 1005.01)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">next</tspan></text>
+    </g>
+    <g transform="translate(775.16, 1005.01)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">then</tspan></text>
+    </g>
+    <g transform="translate(560, 350.25)">
+      <path d="M600 521.33L608 521.33C613.33 521.33 616 518.66 616 513.33L616 12C616 4 612 0 604 0L0 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-dasharray="8 7"/>
+    </g>
+    <g transform="translate(560, 344.25)">
+      <path d="M0 6L13 0L13 12L0 6Z" fill="#C6613F"/>
+    </g>
+    <g transform="translate(300, 251.14)">
+      <g>
+        <path d="M0 0L0 38.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 38.11L8.66 23.11L-8.66 23.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -30.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 412.85)">
+      <g>
+        <path d="M0 0L0 48.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 48.11L8.66 33.11L-8.66 33.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -25.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(564.5, 511.67)">
+      <g>
+        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-13.8, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 563.99)">
+      <g>
+        <path d="M0 0L0 48.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 48.11L8.66 33.11L-8.66 33.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -25.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(564.75, 653.78)">
+      <g>
+        <path d="M0 0L17.63 0C27.36 0 35.25 7.89 35.25 17.63L35.25 29.25C35.25 39.42 43.5 47.68 53.68 47.68L72.11 47.68" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M72.11 47.68L57.11 39.01L57.11 56.34Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-14.75, -26.16)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(900, 791.41)">
+      <g>
+        <path d="M0 0L0 39.26" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 39.26L6.35 28.26L-6.35 28.26Z" fill="#8B887E"/>
+      </g>
+      <g transform="translate(-50, -30.37)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(628.12, 1013.48)">
+      <g>
+        <path d="M0 0L34 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M34 0L19 -8.66L19 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-33, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(729.16, 1013.48)">
+      <g>
+        <path d="M0 0L34 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M34 0L23 -6.35L23 6.35Z" fill="#8B887E"/>
+      </g>
+      <g transform="translate(-33, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(580.08, 480.17)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(283.72, 575.74)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(836.4, 338.75)">
+      <rect width="127.2" height="23" rx="11.5" ry="11.5" fill="#C6613F"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="21.34" y="12.48">starts it again</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>

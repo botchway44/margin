@@ -11,6 +11,7 @@ import { ToolPermissionDecision } from '#lib/enums/index.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { permissionsStore } from '#lib/stores/permissions.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
+import type { SignedInUse } from '#lib/utils/signed-in-access.ts';
 import type {
 	DatabaseMessageExtra,
 	OutsideRequest,
@@ -135,17 +136,20 @@ export class AgenticGates {
 		serverLabel: string,
 		toolCallId: string,
 		signal?: AbortSignal,
-		outside?: OutsideRequest
+		outside?: OutsideRequest,
+		managed = false,
+		signedIn?: SignedInUse
 	): Promise<ToolPermissionDecision> {
 		const permissionKey = toolsStore.getPermissionKey(toolName);
 
 		// A call that reaches outside the opened folder is asked every time, even for a tool that is
 		// always allowed. "Always allow this folder" is the only answer that is remembered, and the store keeps it.
-		if (!outside && permissionKey && permissionsStore.hasTool(permissionKey)) {
+		// A tool whose setting is "Needs approval" in Connectors (`managed`) asks every time: "always allow" is that setting, changed there, never a click here.
+		if (!outside && !managed && permissionKey && permissionsStore.hasTool(permissionKey)) {
 			return ToolPermissionDecision.ONCE;
 		}
 
-		this.pendingPermissions.set(conversationId, { outside, serverLabel, toolCallId, toolName });
+		this.pendingPermissions.set(conversationId, { managed: managed && !outside ? true : undefined, outside, serverLabel, signedIn, toolCallId, toolName });
 
 		return new Promise<ToolPermissionDecision>((resolve) => {
 			if (signal?.aborted) {
@@ -165,6 +169,19 @@ export class AgenticGates {
 							? decision
 							: ToolPermissionDecision.ONCE
 					);
+
+					return;
+				}
+
+				if (signedIn) {
+					// once, always or reject. "Always" is NOT saved here: the caller saves it in the store (the setting of the signed-in browser), never in this app's own tool list.
+					resolve(decision === ToolPermissionDecision.DENY || decision === ToolPermissionDecision.ALWAYS ? decision : ToolPermissionDecision.ONCE);
+
+					return;
+				}
+
+				if (managed) {
+					resolve(decision === ToolPermissionDecision.DENY ? decision : ToolPermissionDecision.ONCE); // only this call: the setting is kept in Connectors
 
 					return;
 				}

@@ -1,6 +1,8 @@
 // The side panel: files open there (not inside the page), it is resized by dragging its edge, the width and
 // open state are kept, and the Browser and Tasks tabs work. Run against a throwaway store (--prefs-file <temp>).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { setViewport } from './helpers/window.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack-sandbox.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,12 +10,15 @@ import path from 'node:path';
 const dir = path.resolve(import.meta.dirname, '..');
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
+// the Home file shelf lists the sandbox's work folder; a throwaway store starts with none, so put one file there (what the sandbox itself would do)
+fs.mkdirSync(path.join(DATA, 'sandbox', 'work'), { recursive: true });
+fs.writeFileSync(path.join(DATA, 'sandbox', 'work', 'notes.md'), '# Notes\n\nA file the assistant made.\n');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 try {
 	const page = await app.firstWindow();
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
 	await page.waitForTimeout(5000);
 	const panel = page.getByTestId('side-panel');
@@ -42,13 +47,11 @@ try {
 	await page.waitForTimeout(600);
 	check('4b: the width you chose is remembered when you open it again', Math.abs((await panel.boundingBox()).width - after) < 4);
 	// in a smaller window the saved width is cut back so the chat keeps at least 520px
-	await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1100, 800));
-	await page.waitForTimeout(800);
+	await setViewport(app, page, 1100, 800, 800);
 	const narrow = (await panel.boundingBox()).width;
 	const inner = await page.evaluate(() => window.innerWidth);
 	check(`4c: (the window did not shrink in this test: the width rule itself is unit-tested) the panel is within its limit at ${inner}px, now (${Math.round(narrow)}px) so the chat keeps its room`, narrow <= Math.max(320, inner - 280 - 520) + 2);
-	await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
-	await page.waitForTimeout(600);
+	await setViewport(app, page, 1440, 900, 600);
 	await panel.getByRole('tab', { name: 'Browser' }).click();
 	await page.waitForTimeout(1500);
 	check('5: the Browser tab shows the live browser (its checks are in livebrowser.mjs)', (await panel.getByTestId('live-browser').count()) === 1);
@@ -56,6 +59,8 @@ try {
 	await page.waitForTimeout(800);
 	await panel.getByRole('tab', { name: 'Logs' }).click();
 	await page.waitForTimeout(2500);
+	await panel.getByTestId('logs-tab-store').click();
+	await page.waitForTimeout(1500);
 	check('5e: the Logs tab shows the store\'s log lines in the app', /chatstore|GET|POST|\d{2}:\d{2}/.test(await panel.getByTestId('logs-lines').innerText()));
 	await panel.getByRole('tab', { name: 'Files' }).click();
 	await page.waitForTimeout(800);

@@ -2,7 +2,8 @@
 //  A. tools are NOT confined to the opened folder (read and write outside it, behind the UI's prompt)
 //  B. a real compaction (Claude as the summary writer, on made-up text) saves a snapshot of the working notes
 //     and the episode files, and the compaction node records who wrote it
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +11,6 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -30,7 +30,7 @@ const previousWorkspace = (await get('/api/workspace')).path;
 const summarizerFile = path.join(home, 'summarizer.json');
 const summarizerBefore = fs.existsSync(summarizerFile) ? fs.readFileSync(summarizerFile, 'utf8') : null;
 const convId = crypto.randomUUID();
-const episodesDir = (await get('/api/memory')).episodesDir;
+const episodesDir = (await get(`/api/memory?conv=${convId}`)).episodesDir; // chats/<chat>/episodes
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
@@ -56,7 +56,7 @@ const newestReply = async (sent, exclude = new Set()) => {
 };
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	await page.waitForTimeout(5000);
 	const notesDir = path.join(wsBase, fs.readdirSync(wsBase).find((n) => !wsBefore.has(n)));
@@ -108,7 +108,7 @@ try {
 	if (node) console.log('        summary by', node.model, '->', node.content.slice(0, 120).replace(/\n/g, ' '));
 	const copies = fs.existsSync(path.join(notesDir, 'notes', 'history')) ? fs.readdirSync(path.join(notesDir, 'notes', 'history')).filter((n) => n.includes('episode-01')) : [];
 	check('B2: the working notes were copied into notes/history at the compaction', copies.length === 1 && fs.readFileSync(path.join(notesDir, 'notes', 'history', copies[0]), 'utf8').includes(marker));
-	check('B3: the episode files were saved', fs.existsSync(path.join(episodesDir, convId, 'episode-01.transcript.md')) && fs.existsSync(path.join(episodesDir, convId, 'episode-01.summary.md')));
+	check('B3: the episode files were saved', fs.existsSync(path.join(episodesDir, 'episode-01.transcript.md')) && fs.existsSync(path.join(episodesDir, 'episode-01.summary.md')));
 } finally {
 	await app.close();
 	for (const c of await get('/api/conversations')) {
@@ -121,7 +121,7 @@ try {
 	if (summarizerBefore === null) fs.rmSync(summarizerFile, { force: true });
 	else fs.writeFileSync(summarizerFile, summarizerBefore);
 	for (const n of fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []) if (!wsBefore.has(n)) fs.rmSync(path.join(wsBase, n), { recursive: true, force: true });
-	fs.rmSync(path.join(episodesDir, convId), { recursive: true, force: true });
+	fs.rmSync(path.dirname(episodesDir), { recursive: true, force: true });
 	for (const d of [proj, outside, profile]) fs.rmSync(d, { recursive: true, force: true });
 }
 console.log('restored: workspace =', (await get('/api/workspace')).path, '| summarizer =', (await get('/api/summarizer')).provider, '|', (await get('/api/conversations')).length, 'conversations');

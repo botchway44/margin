@@ -32,7 +32,7 @@
 	import { useChatScreenDragAndDrop } from '#lib/hooks/use-chat-screen-drag-and-drop.svelte.ts';
 	import { useChatScreenFileUpload } from '#lib/hooks/use-chat-screen-file-upload.svelte.ts';
 	import { useShowContextGauge } from '#lib/hooks/use-context-gauge.svelte.ts';
-	import { useKeyboardShortcuts } from '#lib/hooks/use-keyboard-shortcuts.svelte.ts';
+	import { onShortcut } from '#lib/shortcuts.ts';
 	import { createStickToBottom } from '#lib/hooks/use-stick-to-bottom.svelte.ts';
 	import {
 		chatStore,
@@ -50,7 +50,7 @@
 	import { parseFilesToMessageExtras } from '#lib/utils/browser-only.ts';
 	import { disableScrollHandling, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
 
 	let { showCenteredEmpty = false } = $props();
@@ -106,12 +106,17 @@
 	const dragAndDrop = useChatScreenDragAndDrop({
 		onDrop: fileUpload.handleFileUpload
 	});
-	const { handleKeydown } = useKeyboardShortcuts({
-		deleteActiveConversation: () => {
-			if (conversationsStore.activeConversation) {
-				showDeleteDialog = true;
-			}
-		}
+	// the keys that act on THIS chat (registry: constants/shortcut-registry.ts)
+	onMount(() => {
+		const unbind = [
+			onShortcut('delete-chat', () => {
+				if (conversationsStore.activeConversation) showDeleteDialog = true;
+			}),
+			onShortcut('compact-chat', () => void chatStore.compactConversation()),
+			onShortcut('stop-generating', () => void chatStore.stopGeneration())
+		];
+
+		return () => unbind.forEach((off) => off());
 	});
 
 	async function handleDeleteConfirm() {
@@ -319,7 +324,6 @@
 
 		if (chat) void folderState.refreshChat(chat.id, chat.cwd);
 	}}
-	onkeydown={handleKeydown}
 	onscroll={() => stick.handleScroll()}
 />
 

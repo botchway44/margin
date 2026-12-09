@@ -115,8 +115,10 @@
 	{:else}
 		<ul class="flex flex-col">
 			{#each items as item (item.id)}
-				<li class="flex items-start gap-1 border-b border-border" data-read={item.read} data-testid="update-row">
-					<button class="flex min-w-0 flex-1 items-start gap-3 text-left {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS}" data-testid="update-open" onclick={() => open(item)} type="button">
+				<li class="border-b border-border" data-read={item.read} data-testid="update-row">
+					<!-- the fill is on this box, so it covers the row AND its menu key (it used to stop at the key) -->
+					<div class="flex items-start gap-1 {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS} focus-within:bg-muted/60" data-testid="update-fill">
+					<button class="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none" data-testid="update-open" onclick={() => open(item)} type="button">
 						<span aria-label={item.read ? 'Read' : 'Unread'} class="mt-2 size-2 shrink-0 rounded-full {item.read ? 'bg-transparent' : 'bg-primary'}" data-testid="update-dot"></span>
 
 						<span class="min-w-0 flex-1">
@@ -143,7 +145,7 @@
 					</button>
 
 					<DropdownMenu.Root>
-						<DropdownMenu.Trigger aria-label="Actions for {item.title}" class="mt-1 flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="update-menu">
+						<DropdownMenu.Trigger aria-label="Actions for {item.title}" class="-mt-1 flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="update-menu">
 							<DotsThreeIcon size={20} weight="bold" />
 						</DropdownMenu.Trigger>
 
@@ -155,6 +157,7 @@
 							<DropdownMenu.Item disabled={busy} onclick={() => afterMenu(() => clearUpdates([item.id]), () => updatesStore.drop([item.id]))}>Dismiss</DropdownMenu.Item>
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
+					</div>
 				</li>
 			{/each}
 		</ul>

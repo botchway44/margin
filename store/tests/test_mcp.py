@@ -301,3 +301,12 @@ def test_headers_never_reach_the_catalog_routes_or_the_description(server):
     shown = json.dumps([catalog.describe_sources(), [t.name for t in catalog.listing("mcp-7f3a9c").tools]])
     assert SECRET not in shown
     assert catalog.describe_sources()[0]["hasSecret"] is True
+
+
+def test_the_server_list_is_read_from_the_key_the_app_writes_now_and_falls_back_to_the_old_one(server):
+    new = {"Margin.config": json.dumps({"mcpServers": json.dumps([entry(server, id="new1")])})}
+    old = {"LlamaUi.config": json.dumps({"mcpServers": json.dumps([entry(server, id="old1")])})}
+    assert [s.id for s in parse_servers(new)] == ["new1"]
+    assert [s.id for s in parse_servers(old)] == ["old1"]
+    assert [s.id for s in parse_servers({**old, **new})] == ["new1"]  # the new key wins
+    assert [s.id for s in parse_servers({**old, "Margin.config": json.dumps({"theme": "dark"})})] == ["old1"]  # a new key with no list does not hide the old list

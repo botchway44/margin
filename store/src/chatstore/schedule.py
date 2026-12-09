@@ -1,7 +1,18 @@
 """Scheduled jobs: a prompt, a schedule, and a model that runs the prompt on its own when the time comes.
 
     ~/.margin/schedule/jobs.json            the jobs (0600)
-    ~/.margin/schedule/runs/<job>/<t>.json   what each run did (the last KEEP_RUNS per job)
+    <job folder>/runs/<t>.json              what each run did (the last KEEP_RUNS per job); schedule/runs/<job>/ only for a job not yet moved
+
+A job's record also holds `parent`: the id of the chat that made it (the model's schedule_create tool, called in that chat), or None for a job
+made from a task, a built-in job, or a job from before the field existed. It is a label and a link, never part of the fingerprint (changing
+it needs no new approval). jobparent.py checks it at the edge and can backfill old jobs. It names the job's folder only after it passes the
+plain-id check (chatdirs.SAFE_ID); anything else counts as no parent. Deleting the chat never deletes the job: the job moves to `me/jobs/`
+and loses only this link (`Scheduler.detach_chats`).
+
+Each job also has a folder that describes itself (jobfolders.py): `chats/<parent>/jobs/<job>/` or `me/jobs/<job>/`, holding `job.json` (this
+record, written by `JobBook.save`), the run records, and the job's own rules, progress and notebook. `jobs.json` is the live list; the folders
+are the durable copy that `Scheduler.rebuild` restores it from (a restored job keeps its stored approval: it counts only while its signature
+still verifies, so a hand-edited job.json comes back unapproved).
 
 THE RULES, because nobody is watching a run:
   * A job the model creates (or whose prompt or schedule it changes) does NOT run until the person approves
@@ -26,8 +37,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from . import traces
+from . import sourcelog, traces
 from .approval import Approver
 from .catchup import CatchupBook, after_run, ensure_job, plain_reason
 from .connectors import ConnectorError, Registry, default_registry
@@ -37,7 +49,13 @@ from .toolsources.catalog import ToolCatalog
 from .toolsources.runtime import WHAT
 from .toolsources.jobtools import ToolsError, build_record, fingerprint_v2, is_v2, migrate_job, record_ok
 from .updates import Updates
+from .jobrecords import JobRecords
+from .safefile import write_private
 from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
+
+if TYPE_CHECKING:
+    from .db import Store
+    from .jobfolders import JobFolders
 
 MAX_JOBS = 20
 MAX_ALERTS = 3
@@ -50,7 +68,7 @@ FAILURES_TO_PAUSE = 3
 TICK_SECONDS = 15
 MANUAL_GAP_SECONDS = 60
 REPORT_MODES = ("always", "when_noticed", "never")  # when_noticed: only if the run told you something or failed
-JOB_ID = re.compile(r"^j-[0-9a-f]{8}$")
+JOB_ID = re.compile(r"^j-[0-9a-f]{8}\Z")
 
 
 class JobError(ValueError):
@@ -96,11 +114,13 @@ def run_key(started: float) -> str:
 
 
 class JobBook:
-    def __init__(self, home: Path, registry: Registry | None = None) -> None:
+    def __init__(self, home: Path, registry: Registry | None = None, folders: JobFolders | None = None) -> None:
         self.registry = registry or DEFAULT_REGISTRY
         self.home = home
         self.file = home / "jobs.json"
-        self.runs_dir = home / "runs"
+        self.runs_dir = home / "runs"  # where runs were kept before job folders (runs_path says where they are now)
+        self.folders = folders  # the job folders (jobfolders.py); without them the book behaves as it did before
+        self.records = JobRecords(home)  # deleted jobs and the latest approvals, kept in the schedule folder, protected from the model's file tools (the shell is not fenced, see docs/SECURITY.md; jobrecords.py)
         self._lock = threading.RLock()
 
     def _read(self) -> list[dict]:
@@ -146,6 +166,8 @@ class JobBook:
             jobs.append(job)
             jobs.sort(key=lambda j: j.get("created", 0))
             self._write(jobs)
+            if self.folders is not None:
+                self.folders.write(job)  # the same code path writes the job's own copy, so it is current after every change
 
     def update(self, job_id: str, **fields: object) -> dict:
         with self._lock:
@@ -157,26 +179,59 @@ class JobBook:
     def delete(self, job_id: str) -> None:
         with self._lock:
             self.get(job_id)
+            # the tombstone and the forgotten approval come FIRST: if either cannot be written the delete stops with the error and
+            # nothing else has changed (the job is still listed, its folder is there). Only then the list, then the folder; a crash in
+            # between leaves a deleted job that a rebuild refuses, never a job that could be brought back approved.
+            self.records.tombstone(job_id)  # a rebuild never brings a deleted job back, even from a perfect copy of its job.json
+            self.records.forget_approval(job_id)
             self._write([j for j in self._read() if j["id"] != job_id])
             for connector in self.registry.all():
                 connector.forget(job_id, self.home)
+            if self.folders is not None:
+                self.folders.remove(job_id)  # job.json goes with the folder (run chats' own folders are kept)
             folder = self.runs_dir / job_id
-            if folder.is_dir():
+            if folder.is_symlink():
+                folder.unlink()
+            elif folder.is_dir():
                 for f in folder.glob("*.json"):
                     f.unlink(missing_ok=True)
                 folder.rmdir()
 
+    def runs_path(self, job_id: str, make: bool = False) -> Path:
+        """The folder this job's run records are in: `runs/` inside its job folder, or the old `schedule/runs/<job>/` for a job that
+        has not been moved yet (or an unknown one). `make` creates (and if needed moves) the job folder; reading never does."""
+        legacy = self.runs_dir / job_id
+        if self.folders is None:
+            return legacy
+        try:
+            job = self.get(job_id)
+        except JobError:
+            return legacy
+        if make:
+            folder = self.folders.folder(job)
+            nested = (folder / "runs") if folder is not None else legacy
+        else:
+            nested = self.folders.where(job) / "runs"
+        if legacy.is_dir() and not legacy.is_symlink() and not any(nested.glob("*.json")) and any(legacy.glob("*.json")):
+            return legacy  # runs the move has not reached yet are still read where they are, even when the new folder exists but has none
+        return nested
+
+    def rebuild(self, validate: Callable[[dict], None] | None = None, chat_exists: Callable[[str], bool] | None = None) -> dict:
+        """Put back the jobs that have a job folder but no entry in jobs.json (jobs.json lost or damaged); see jobrebuild.py."""
+        from .jobrebuild import rebuild  # noqa: PLC0415  (jobrebuild imports this module)
+
+        return rebuild(self, validate, chat_exists)
+
     def add_run(self, job_id: str, record: dict) -> None:
-        folder = self.runs_dir / job_id
+        folder = self.runs_path(job_id, make=True)
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{run_key(record['started'])}.json"
-        path.write_text(json.dumps(record, indent=1), encoding="utf-8")
-        os.chmod(path, 0o600)
+        write_private(path, json.dumps(record, indent=1).encode())  # never through a link a chat's model might have put there
         for old in sorted(folder.glob("*.json"))[:-KEEP_RUNS]:
             old.unlink(missing_ok=True)
 
     def runs(self, job_id: str, limit: int = 10, full: bool = False) -> list[dict]:
-        folder = self.runs_dir / job_id
+        folder = self.runs_path(job_id)
         out: list[dict] = []
         for path in sorted(folder.glob("*.json"), reverse=True)[:limit] if folder.is_dir() else []:
             try:
@@ -191,7 +246,7 @@ class JobBook:
 
     def runs_page(self, job_id: str, limit: int, before: str | None, full: bool = False) -> dict:
         """Runs newest first, `limit` at a time. `before` is the nextCursor of the page before (a run's file name)."""
-        folder = self.runs_dir / job_id
+        folder = self.runs_path(job_id)
         names = sorted((p.stem for p in folder.glob("*.json")), reverse=True) if folder.is_dir() else []
         if before:
             last = decode_cursor(before)[0]
@@ -235,6 +290,7 @@ class Scheduler:
         self._stopped = threading.Event()
         self._thread: threading.Thread | None = None
         self.threads: list[threading.Thread] = []
+        self.model_state: Callable[[], str] | None = None  # the chat model's health ('ok', 'loading', 'failing', 'down'), set by the server (model_health.py)
 
     # ---- making and changing jobs -------------------------------------------------------------
 
@@ -298,7 +354,8 @@ class Scheduler:
             raise JobError(str(error)) from error
 
     def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None, access: object = None,
-               legacy: dict | None = None, tools: object = None, instances: object = None) -> dict:
+               legacy: dict | None = None, tools: object = None, instances: object = None, parent: str | None = None) -> dict:
+        """`parent` is the id of the chat that made the job, already checked (jobparent.check_parent); None for a job made any other way."""
         label, prompt = self._check_text(name, prompt)
         if tools is not None and (access is not None or self._old_fields(legacy)):
             raise JobError("give either access or tools, not both")
@@ -322,6 +379,7 @@ class Scheduler:
             "report": mode,
             **({"tools": record} if record is not None else {"access": grants}),
             "task": task,
+            "parent": parent,
             "pausedByFailure": False,
             "created": now,
             "nextRun": None,
@@ -356,8 +414,11 @@ class Scheduler:
             if self._spec(job).kind == "at" and next_run(self._spec(job), self.clock()) is None:
                 raise JobError("this one-time job's moment has already passed: change its schedule")
             upcoming = next_run(self._spec(job), self.clock())  # work out the time BEFORE saving anything
-            return self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
-                                    pausedByFailure=False, nextRun=upcoming)
+            saved = self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
+                                     pausedByFailure=False, nextRun=upcoming)
+            self.book.records.record_approval(job_id, str(seen), str(signature))  # the latest approval, kept in the schedule folder, protected from the model's file tools only (a rebuild asks it)
+        sourcelog.write("scheduler", "job.approved", job=job_id, name=job["name"], schedule=job["schedule"])
+        return saved
 
     def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None, access: object = None,
                legacy: dict | None = None, tools: object = None, instances: object = None) -> dict:
@@ -411,6 +472,43 @@ class Scheduler:
             raise JobError("this one-time job's moment has passed: change its schedule")
         return armed
 
+    def rebuild(self, chat_exists: Callable[[str], bool] | None = None) -> dict:
+        """Restore the jobs whose folders exist but whose entry in jobs.json is gone (jobs.json lost or damaged); see jobrebuild.py.
+        `chat_exists(chat id)` says whether a parent chat still exists: one that does not gives the job no parent (its folder moves to me/jobs).
+        Each restored job is reported with `approved`: whether its stored approval still counts (its signature verifies for exactly
+        this text). An approved, enabled one is armed again from now; one that does not count is never armed."""
+        def usable(record: dict) -> None:
+            parse_schedule(record["schedule"], self.clock(), stored=True)  # a schedule that cannot be read would stop the clock for every job
+
+        report = self.book.rebuild(usable, chat_exists)
+        for item in report["restored"]:
+            job = self.book.get(item["id"])
+            item["approved"] = self.is_approved(job)
+            if job["enabled"]:
+                self._arm(job)
+        return report
+
+    def detach_chats(self, chat_ids: object) -> list[str]:
+        """The chats were deleted: their jobs keep running and move to `me/jobs/`, losing only the link to the chat. -> the job ids moved."""
+        if not isinstance(chat_ids, list):
+            return []
+        gone = {c for c in chat_ids if isinstance(c, str)}
+        moved: list[str] = []
+        with self.book._lock:
+            for job in self.book.list():
+                if job.get("parent") in gone:
+                    self.book.update(job["id"], parent=None)  # not part of the fingerprint: the approval stands
+                    moved.append(job["id"])
+        if moved:
+            sourcelog.write("scheduler", "jobs.detached", jobs=len(moved))
+        return moved
+
+    def detach_missing_chats(self, store: Store) -> list[str]:
+        """After a delete that named no ids: detach the jobs whose chat the store no longer holds."""
+        parents = sorted({p for j in self.book.list() if isinstance(p := j.get("parent"), str)})
+        held = store.get_many("conversations", parents) if parents else []
+        return self.detach_chats([p for p, chat in zip(parents, held) if chat is None])
+
     def ensure_system_jobs(self) -> None:
         """The built-in jobs exist (made if missing). Called at start and before the Catch-me-up routes answer."""
         ensure_job(self)
@@ -420,6 +518,7 @@ class Scheduler:
             raise JobError("this task is built in, so it cannot be deleted: pause it instead")
         self.stop(job_id)
         self.book.delete(job_id)
+        sourcelog.write("scheduler", "job.deleted", job=job_id)
 
     # ---- running ------------------------------------------------------------------------------
 
@@ -432,6 +531,7 @@ class Scheduler:
             flag = self._running.get(job_id)
         if flag:
             flag.set()
+            sourcelog.write("scheduler", "run.stop_requested", job=job_id)
         return flag is not None
 
     def run_now(self, job_id: str) -> dict:
@@ -451,6 +551,7 @@ class Scheduler:
                 return False
             flag = threading.Event()
             self._running[job_id] = flag
+        sourcelog.write("scheduler", "job.fire", job=job_id, trigger=trigger)
         thread = threading.Thread(target=self._execute, args=(job_id, trigger, flag), daemon=True)
         self.threads = [t for t in self.threads if t.is_alive()] + [thread]
         thread.start()
@@ -468,6 +569,7 @@ class Scheduler:
                 continue
             if now - due > GRACE_SECONDS and not job.get("system"):  # a built-in job runs when the Mac wakes, however long it slept
                 self._record_missed(job, due)
+                sourcelog.write("scheduler", "run.missed", job=job["id"], late_seconds=int(now - due))
                 continue
             with self._guard:
                 if job["id"] in self._running:
@@ -516,7 +618,7 @@ class Scheduler:
         order is: interrupted runs are marked, then missed runs are caught up (tick). Returns how many runs were marked."""
         marked = 0
         for job in self.book.list():
-            folder = self.book.runs_dir / job["id"]
+            folder = self.book.runs_path(job["id"])
             for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
                 try:
                     record = json.loads(path.read_text(encoding="utf-8"))
@@ -527,6 +629,7 @@ class Scheduler:
                 now = self.clock()
                 reason = "The store stopped while this run was in progress (it was closed, crashed or the Mac lost power). The run did not finish."
                 self.book.add_run(job["id"], {**record, "finished": now, "status": "interrupted", "error": reason})
+                sourcelog.write("scheduler", "run.interrupted", job=job["id"])
                 self._tell(job, "interrupted", f"{job['name']}: interrupted", reason, run=run_key(record["started"]))
                 self._after_interrupted(job["id"], record, now)
                 marked += 1
@@ -556,8 +659,9 @@ class Scheduler:
         """What a run may be told about the job's past (a connector decides whether to use it): where the job's files are, and the
         last run that finished with a report."""
         previous = next((r for r in self.book.runs(job_id, 10) if r.get("status") == "ok" and str(r.get("answer", "")).strip()), None)
+        folder = self.book.folders.prompt_block(self.book.get(job_id)) if self.book.folders is not None else ""
         return {"home": str(self.book.home), "previous": {"answer": previous["answer"], "started": previous.get("started")} if previous else None,
-                "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
+                "folder": folder, "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
 
     def _progress(self, job_id: str, started: float, trigger: str, steps: list[dict]) -> None:
         """The steps done so far, written onto the still-running record so the run's chat can show them while it works. The finished
@@ -599,11 +703,13 @@ class Scheduler:
                     now = self.clock()  # it was changed, paused or un-approved while it waited its turn
                     self.book.add_run(job_id, {"job": job_id, "started": now, "finished": now, "status": "skipped", "trigger": trigger,
                                                "error": "the job was changed or paused before its turn: it needs the person's approval", "answer": "", "steps": []})
+                    sourcelog.write("scheduler", "run.skipped", job=job_id, name=job["name"], trigger=trigger, reason="changed or paused before its turn")
                     self._tell(job, "skipped", f"{job['name']}: not run", "It was changed or paused before its turn, so it needs your approval again.", run=run_key(now))
                     return
                 started = self.clock()
                 # written BEFORE the run so a store that dies mid-run leaves a record to find (recover): the finished record replaces it
                 self.book.add_run(job_id, {"job": job_id, "started": started, "status": "running", "trigger": trigger, "answer": "", "error": "", "steps": []})
+                sourcelog.write("scheduler", "run.start", job=job_id, name=job["name"], trigger=trigger)
                 try:
                     result = self.runner({**job, "context": {**self._context(job_id), "progress": lambda steps: self._progress(job_id, started, trigger, steps)}}, flag.is_set)
                 except Exception as error:  # noqa: BLE001  a crash in a run is a failed run, never a dead scheduler
@@ -614,6 +720,10 @@ class Scheduler:
                           "answer": _clip(result.answer, 8000), "error": _clip(result.error, 1000), "steps": steps,
                           **({"unavailable": result.unavailable[:20]} if result.unavailable else {}), **({"toolChanges": result.tool_changes[:50]} if result.tool_changes else {})}
                 self.book.add_run(job_id, record)
+                if self.book.folders is not None:
+                    self.book.folders.note_run(job, record)  # the job's notebook: what this run did, for the next one
+                sourcelog.write("scheduler", "run.finish", job=job_id, name=job["name"], trigger=trigger, status=result.status, seconds=finished - started,
+                                steps=len(result.steps), alerts=len(result.alerts), handovers=len(result.handovers), error=result.error if result.status != "ok" else "")
                 run_id = run_key(started)
                 traces.emit_job_run(job, record)
                 with self.book._lock:  # read and write together: a change the person made during the run is not lost
@@ -634,6 +744,7 @@ class Scheduler:
                             self._tell(job, "report", f"Ready for your review: {current['name']}", result.answer if ok else f"It did not finish: {result.error}", run=run_id)
                     elif paused:
                         changes.update(enabled=False, nextRun=None, pausedByFailure=True)
+                        sourcelog.write("scheduler", "job.paused", job=job_id, name=job["name"], failures=failures)
                     elif ok and trigger == "manual" and current.get("pausedByFailure"):
                         changes.update(pausedByFailure=False)  # the person ran it by hand and it worked: the failure claim is over (it stays paused until they turn it on)
                     elif spec.kind == "at" and trigger != "manual":

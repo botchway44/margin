@@ -13,6 +13,7 @@ const { createNotifier } = require('../notify');
 const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeTheme, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
+const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
@@ -465,8 +466,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (paused) throw new Error('The person took over the browser: nothing more was done.');
 	}
 
-	function click(wc, x, y) {
+	function click(wc, x, y, check) {
 		live();
+		if (check) check(); // the tab may have moved to another site since the call began
 		wc.focus();
 		const at = { x: Math.round(x), y: Math.round(y) };
 
@@ -478,8 +480,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	// The names the model uses -> the key names Electron's sendInputEvent takes
 	const KEYS = { arrowup: 'Up', arrowdown: 'Down', arrowleft: 'Left', arrowright: 'Right', escape: 'Esc', esc: 'Esc', return: 'Enter', enter: 'Enter', tab: 'Tab', backspace: 'Backspace', delete: 'Delete', space: 'Space', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown' };
 
-	function key(wc, name) {
+	function key(wc, name, check) {
 		live();
+		if (check) check();
 		const lower = String(name).toLowerCase();
 		const code = KEYS[lower] ?? (name.length === 1 ? name : /^f\d{1,2}$/i.test(name) ? name.toUpperCase() : null);
 
@@ -583,22 +586,31 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			return { ok: false, error: 'The person has taken over this browser. Tell them what you need and wait until they hand it back.' };
 		}
 		try {
-			if (action === 'open') return { ok: true, ...(await openUrl(String(args.url), { hidden: args.hidden === true })) };
+			// approved for one site and the page ended up on another (a redirect): the tab is closed and nothing of it is handed back
+			if (action === 'open') return guardOpen(await openUrl(String(args.url), { hidden: args.hidden === true }), args.expectHost, closeTab);
 			const wc = tab(args.tab);
 
-			if (action === 'snapshot') return { ok: true, ...(await script(wc, 'snapshot')) };
+			// a call approved for one site never acts on another: the tab may have moved since the card was shown
+			if (action !== 'close' && movedAway(wc.getURL(), args.expectHost)) return { ok: false, error: movedText(wc.getURL(), args.expectHost) };
+
+			const check = () => guardInput(wc, args.expectHost);
+			// what was read counts only if the page is STILL on the approved site once it settled; an act that took the page elsewhere shows nothing of it
+			const stayed = (value) => guardRead(wc, args.expectHost, () => settle(wc), value);
+			const afterAct = (here) => guardAct(here, args.expectHost);
+
+			if (action === 'snapshot') return stayed({ ok: true, ...(await script(wc, 'snapshot')) });
 			if (action === 'screenshot') {
 				const image = await wc.capturePage();
 
-				return { ok: true, png: image.toPNG().toString('base64') };
+				return stayed({ ok: true, png: image.toPNG().toString('base64') });
 			}
 			if (action === 'click') {
 				const at = await script(wc, 'rect', args.ref);
 
 				if (!at) return gone(args.ref);
-				click(wc, at.x, at.y);
+				click(wc, at.x, at.y, check);
 
-				return { ok: true, ...(await where(wc)) };
+				return afterAct(await where(wc));
 			}
 			if (action === 'type') {
 				if (args.noPassword === true) { // a scheduled job never types a password: logging in is the person's job
@@ -608,11 +620,12 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				}
 				if (!(await script(wc, 'focus', args.ref))) return gone(args.ref);
 				live();
+				check();
 				wc.focus();
 				await wc.insertText(String(args.text ?? '')); // focus() selected what was there, so this replaces it
-				if (args.submit === true) key(wc, 'Enter');
+				if (args.submit === true) key(wc, 'Enter', check);
 
-				return { ok: true, ...(await where(wc)) };
+				return afterAct(await where(wc));
 			}
 			if (action === 'select') {
 				const done = await wc.executeJavaScript(`(function(n, wanted){
@@ -632,9 +645,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				return done ? { ok: true } : { ok: false, error: `could not choose "${args.option}" in element ${args.ref}: is it a select with that option?` };
 			}
 			if (action === 'press') {
-				key(wc, String(args.key));
+				key(wc, String(args.key), check);
 
-				return { ok: true, ...(await where(wc)) };
+				return afterAct(await where(wc));
 			}
 			if (action === 'scroll') {
 				await wc.executeJavaScript(`window.scrollBy(0, ${args.direction === 'up' ? -700 : 700})`);
@@ -644,13 +657,13 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (action === 'back') {
 				if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
 
-				return { ok: true, ...(await where(wc)) };
+				return afterAct(await where(wc));
 			}
 			if (action === 'eval') {
 				const value = await wc.executeJavaScript(String(args.js));
 				const text = typeof value === 'string' ? value : JSON.stringify(value) ?? 'undefined';
 
-				return { ok: true, result: text.slice(0, MAX_EVAL_CHARS) };
+				return stayed({ ok: true, result: text.slice(0, MAX_EVAL_CHARS) });
 			}
 			if (action === 'close') {
 				closeTab(Number(args.tab));

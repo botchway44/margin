@@ -84,6 +84,10 @@ export interface OutsideRequest {
 export interface PendingPermissionRequest {
 	/** Set when the call reaches outside the opened folder: the person decides (once, always for that folder, or deny). */
 	outside?: OutsideRequest;
+	/** The tool's setting in Connectors is "Needs approval": the card offers Allow once and Deny only (an "always" choice is that setting). */
+	managed?: boolean;
+	/** The call uses the person's signed-in browser: the card says so in one line and offers Allow once, Always allow and Reject. */
+	signedIn?: { kind: 'read' | 'open' | 'act' | 'code'; host: string };
 	serverLabel: string;
 	toolCallId: string;
 	toolName: string;

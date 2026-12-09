@@ -21,7 +21,7 @@ import urllib.request
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
-from .summarize import SUMMARY_CONTEXT, SummaryUnavailable
+from .summarize import SummaryUnavailable
 
 
 def free_port() -> int:
@@ -85,7 +85,7 @@ def summary_server_args(env: Mapping[str, str] | None = None) -> tuple[str, ...]
     """
     raw = (os.environ if env is None else env).get(SUMMARY_GPU_LAYERS_ENV, "").strip()
     layers = raw if raw.isdigit() else "99"
-    return ("-c", str(SUMMARY_CONTEXT), "-np", "1", "-ngl", layers, "-fa", "on", "--jinja")
+    return ("-c", "32768", "-np", "1", "-ngl", layers, "-fa", "on", "--jinja")
 
 
 class OnDemandServer:

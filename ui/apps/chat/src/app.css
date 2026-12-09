@@ -290,7 +290,7 @@
 		}
 	}
 
-	/* An opaque copy of the sidebar panel's translucent tint, under what moves
+	/* The sidebar panel's own solid fill again, under what moves
 	   over the other sections while dragged */
 	.sidebar-drag-surface,
 	.sidebar-drag-overlay {

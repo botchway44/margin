@@ -1,21 +1,33 @@
 /**
- * The tutor notes (rules + progress) kept by the chatstore server, fetched once per page load.
+ * The tutor notes kept by the chatstore server: `me/` (about the person, every chat) plus ONE chat's own folder.
  *
- * They go into the system message of every request. The text is read once and then held, so it is
- * identical from one request to the next: that keeps the start of the prompt the same, which is
- * what lets the model server reuse its cache. Changing the notes takes effect after a page reload.
+ * They go into the system message of the request. They are fetched when a chat opens (`GET /api/memory?conv=`) and held
+ * for that chat, so the text is identical from one request to the next (that keeps the start of the prompt the same,
+ * which is what lets the model server reuse its cache). Another chat has its own held text, so opening it replaces the
+ * notes in the next request, and no chat ever sees another chat's folder. A new chat and a compaction read them again
+ * (`refreshChatMemory`); within a chat nothing changes the text. Without a chat id only `me/` is read.
  */
-import { setEpisodesDir } from '#lib/utils/episodes-dir.ts';
+import { setDataDir, setEpisodesDir } from '#lib/utils/episodes-dir.ts';
+import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { STORE_URL } from './remote-db';
 import { storeFailure, storeFetch } from './store-error';
 
-let loaded: Promise<void> | null = null;
-let text = '';
+interface ChatMemory {
+	text: string;
+	/** The folder with the person's own notes (me/), where the assistant edits them. */
+	memoryDir: string | null;
+	/** This chat's own folder (chats/<chat>), where its own rules and progress are. */
+	chatDir: string | null;
+}
+
+/** The held notes: key '' is me/ alone, any other key is a chat id. */
+const memories = new Map<string, ChatMemory>();
+const memoryLoads = new Map<string, Promise<void>>();
+let shared: Promise<void> | null = null;
 let principles = '';
 let folderText = '';
 let folderPath: string | null = null;
 let folderNotesDir: string | null = null;
-let notesMemoryDir: string | null = null;
 
 /** Reads the opened folder's description (map, project notes, the assistant's working notes). */
 async function loadWorkspace(): Promise<void> {
@@ -69,37 +81,71 @@ export function defaultPrinciplesText(): string {
 	return principles;
 }
 
-/** Resolves once the notes are loaded. A failed load is retried on the next call. */
-export function ensureLearningMemory(): Promise<void> {
-	loaded ??= Promise.all([
-		storeFetch(`${STORE_URL}/api/memory`).then(async (response) => {
-			if (!response.ok) throw await storeFailure(response);
+async function fetchChatMemory(convId: string | undefined): Promise<void> {
+	// The store lets the notes use 12% of the window (store/src/chatstore/limits.py), so it is told how big the window is.
+	const window = serverStore.contextSize;
+	const query = [
+		convId ? `conv=${encodeURIComponent(convId)}` : '',
+		window ? `window=${Math.floor(window)}` : ''
+	]
+		.filter(Boolean)
+		.join('&');
+	const response = await storeFetch(`${STORE_URL}/api/memory${query ? `?${query}` : ''}`);
 
-			const body = (await response.json()) as {
-				text?: string;
-				episodesDir?: string | null;
-				memoryDir?: string | null;
-			};
+	if (!response.ok) throw await storeFailure(response);
 
-			text = typeof body.text === 'string' ? body.text : '';
-			setEpisodesDir(typeof body.episodesDir === 'string' ? body.episodesDir : null);
-			notesMemoryDir = typeof body.memoryDir === 'string' ? body.memoryDir : null;
-		}),
-		loadWorkspace(),
-		loadDefaults()
-	])
-		.then(() => undefined)
-		.catch((error) => {
-			console.warn('Learning notes not loaded:', error);
-			loaded = null;
-		});
+	const body = (await response.json()) as {
+		text?: string;
+		episodesDir?: string | null;
+		memoryDir?: string | null;
+		chatDir?: string | null;
+		dataDir?: string | null;
+	};
 
-	return loaded;
+	memories.set(convId ?? '', {
+		text: typeof body.text === 'string' ? body.text : '',
+		memoryDir: typeof body.memoryDir === 'string' ? body.memoryDir : null,
+		chatDir: typeof body.chatDir === 'string' ? body.chatDir : null
+	});
+
+	if (convId) setEpisodesDir(convId, typeof body.episodesDir === 'string' ? body.episodesDir : null);
+
+	if (typeof body.dataDir === 'string') setDataDir(body.dataDir);
 }
 
-/** The notes as text for the system message, empty if there are none or they are not loaded. */
-export function learningMemoryText(): string {
-	return text;
+/** Resolves once the notes for this chat (or me/ alone) are loaded. A failed load is retried on the next call. */
+export function ensureLearningMemory(convId?: string): Promise<void> {
+	const key = convId ?? '';
+	let load = memoryLoads.get(key);
+
+	if (!load) {
+		load = fetchChatMemory(convId).catch((error) => {
+			console.warn('Learning notes not loaded:', error);
+			memoryLoads.delete(key);
+		});
+		memoryLoads.set(key, load);
+	}
+
+	shared ??= Promise.all([loadWorkspace(), loadDefaults()])
+		.then(() => undefined)
+		.catch((error) => {
+			console.warn('Workspace not loaded:', error);
+			shared = null;
+		});
+
+	return Promise.all([load, shared]).then(() => undefined);
+}
+
+/** Reads this chat's notes again: a new chat and a compaction start from the current files. Not called between them. */
+export function refreshChatMemory(convId: string): Promise<void> {
+	memoryLoads.delete(convId);
+
+	return ensureLearningMemory(convId);
+}
+
+/** The notes as text for the system message: me/ plus this chat's folder. Empty if there are none or they are not loaded. */
+export function learningMemoryText(convId?: string): string {
+	return (convId ? memories.get(convId) : undefined)?.text ?? memories.get('')?.text ?? '';
 }
 
 /** A description of the folder the desktop app opened (path, map, project notes), or ''. */
@@ -117,7 +163,12 @@ export function workspaceNotesDir(): string | null {
 	return folderNotesDir;
 }
 
-/** The folder with the user's learning notes (rules.md, progress.md), or null. */
-export function learningMemoryDir(): string | null {
-	return notesMemoryDir;
+/** The folder with the person's own notes (me/: rules.md, progress.md, notes.md), or null. */
+export function learningMemoryDir(convId?: string): string | null {
+	return (convId ? memories.get(convId) : undefined)?.memoryDir ?? memories.get('')?.memoryDir ?? null;
+}
+
+/** This chat's own folder (chats/<chat>: its rules.md and progress.md), or null until it is loaded. */
+export function learningChatDir(convId: string): string | null {
+	return memories.get(convId)?.chatDir ?? null;
 }

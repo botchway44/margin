@@ -7,7 +7,7 @@ A small model with no thinking step gave a usable 283-word summary of a 28k-toke
 Measured 2026-12-07: the small model (gemma-4 E4B) ALSO thinks first. llama-server returns that in `reasoning_content`
 and it counts against max_tokens, so a small limit leaves `content` empty with finish_reason "length". Turning the
 thinking off (`enable_thinking: false`) made it answer "no conversation provided" on a 24k-token chat, so it stays on
-and the limit leaves room for it.
+and the fixed limit (4096) leaves room for it.
 
 The UI sends the messages it would have sent to the main model plus the instruction. This calls
 the small model's own server (llama-server, OpenAI-compatible) and returns the text.
@@ -25,31 +25,11 @@ from dataclasses import dataclass, replace
 
 log = logging.getLogger("chatstore.summarize")
 
-# The small model's window (the `-c` the store starts it with; see ondemand.py) and what is kept free.
-SUMMARY_CONTEXT = 32768
-MIN_OUTPUT_TOKENS = 4096   # 1,500 ran out on real chats; a real summary needs room
-MAX_OUTPUT_TOKENS = 8192
-FLOOR_OUTPUT_TOKENS = 1024  # when the input leaves almost no room: the model reasons before it writes, so less than this cannot finish
-SAFETY_TOKENS = 1024       # token counts are estimated; keep a margin
-CHARS_PER_TOKEN = 4.0      # measured: 24,600 real tokens for 116,000 characters of English chat (4.7); 4 leaves a margin
-
 BRIEF_SUFFIX = (
     "\n\nIMPORTANT: your last answer was cut off because it was too long. Be brief this time: at most 250 words, "
     "plain sentences, no headings or lists. Keep every name and number, and every decision, exactly as written; "
     "leave out detail that is not one of those. Finish the summary."
 )
-
-
-def estimate_tokens(chars: int) -> int:
-    return int(chars / CHARS_PER_TOKEN) + 1
-
-
-def output_limit(input_tokens: int) -> int:
-    """How many tokens the summary may use: more when there is more to say (a quarter of the input),
-    never below a real summary's needs, never above what the window leaves after the input."""
-    wanted = max(MIN_OUTPUT_TOKENS, min(MAX_OUTPUT_TOKENS, input_tokens // 4))
-    room = SUMMARY_CONTEXT - input_tokens - SAFETY_TOKENS
-    return max(FLOOR_OUTPUT_TOKENS, min(wanted, room))
 
 
 class SummaryUnavailable(Exception):
@@ -95,9 +75,9 @@ def flatten(content: object) -> str:
 
 
 def summarize(
-    summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int | None = None, timeout: float = 600
+    summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int = 4096, timeout: float = 600
 ) -> Summary:
-    """Write the summary. The limit is derived from the input size unless given. A reply cut by the limit
+    """Write the summary. The limit is a fixed max_tokens. A reply cut by the limit
     (or empty) is retried once with a stricter "be brief" instruction; a second cut raises SummaryTruncated."""
     try:
         result = _ask(summary_url, messages, prompt, max_tokens, timeout)
@@ -116,7 +96,7 @@ def summarize(
             raise
 
 
-def _ask(summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int | None, timeout: float) -> Summary:
+def _ask(summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int, timeout: float) -> Summary:
     if not summary_url:
         raise SummaryUnavailable("no summary server is configured (start the store with --summary-url)")
     wire = [
@@ -125,8 +105,6 @@ def _ask(summary_url: str | None, messages: list[dict], prompt: str, max_tokens:
         if m.get("role") in ("system", "user", "assistant") and flatten(m.get("content")).strip()
     ]
     wire.append({"role": "user", "content": prompt})
-    if max_tokens is None:
-        max_tokens = output_limit(estimate_tokens(sum(len(m["content"]) for m in wire)))
     request = urllib.request.Request(
         summary_url.rstrip("/") + "/v1/chat/completions",
         json.dumps({"messages": wire, "max_tokens": max_tokens, "stream": False}).encode(),

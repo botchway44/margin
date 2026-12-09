@@ -6,6 +6,7 @@
  * state; consumed by conversationsStore, groupsStore and the chat flows.
  */
 
+import { messageForFork } from '#lib/utils/fork-message.ts';
 import { IDXDB_TABLES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { McpServerOverride } from '#lib/types/database.js';
@@ -126,7 +127,7 @@ export class DatabaseService {
 	 * @param ids - Conversation IDs to toggle
 	 * @returns Map of id -> new pinned state
 	 */
-	static async bulkToggleConversationPins(ids: string[]): Promise<Map<string, boolean>> {
+	static async bulkToggleConversationPins(ids: string[], now: number = Date.now()): Promise<Map<string, boolean>> {
 		const cleanIds = ids.filter((id): id is string => typeof id === 'string' && id.length > 0);
 		const result = new Map<string, boolean>();
 
@@ -142,7 +143,9 @@ export class DatabaseService {
 				if (!conv) continue;
 
 				const newPinned = !conv.pinned;
-				const updated: DatabaseConversation = { ...conv, pinned: newPinned };
+				const updated: DatabaseConversation = newPinned
+					? { ...conv, pinned: true, pinnedAt: now }
+					: { ...conv, pinned: false };
 
 				// a pinned chat shows under Pinned, which files no archived chat away
 				if (newPinned) delete updated.archived;
@@ -476,14 +479,11 @@ export class DatabaseService {
 						.filter((childId: string) => idMap.has(childId))
 						.map((childId: string) => idMap.get(childId)!);
 
-					return {
-						...msg,
-						children: newChildren,
-						convId: newConvId,
-						extra: options.includeAttachments ? msg.extra : undefined,
-						id: newId,
-						parent: newParent
-					};
+					return messageForFork(
+						msg,
+						{ children: newChildren, convId: newConvId, id: newId, parent: newParent },
+						options.includeAttachments
+					);
 				});
 				const lastClonedMessage = clonedMessages[clonedMessages.length - 1];
 				const newConv: DatabaseConversation = {
@@ -739,9 +739,10 @@ export class DatabaseService {
 	 * Toggles the pinned status of a conversation.
 	 *
 	 * @param id - Conversation ID
+	 * @param now - When, kept as `pinnedAt` so the newest pin leads the Pinned section
 	 * @returns The new pinned status
 	 */
-	static async toggleConversationPin(id: string): Promise<boolean> {
+	static async toggleConversationPin(id: string, now: number = Date.now()): Promise<boolean> {
 		const conversation = await db[IDXDB_TABLES.conversations].get(id);
 
 		if (!conversation) {
@@ -750,7 +751,7 @@ export class DatabaseService {
 
 		const newPinnedState = !conversation.pinned;
 
-		await this.updateConversation(id, { pinned: newPinnedState });
+		await this.updateConversation(id, newPinnedState ? { pinned: true, pinnedAt: now } : { pinned: false });
 
 		return newPinnedState;
 	}

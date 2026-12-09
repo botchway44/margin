@@ -1,5 +1,6 @@
 // The sandbox with the REAL model and the real app: the model must use sandbox_run / sandbox_check by itself.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,7 +8,6 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const home = dataDir();
 const runsDir = path.join(home, 'sandbox', 'work', '.runs');
@@ -30,7 +30,7 @@ const calls = async () => (await mine()).msgs.filter((m) => m.toolCalls).flatMap
 const replies = async (since) => (await mine()).msgs.filter((m) => m.role === 'assistant' && m.type === 'text' && m.timestamp >= since - 500).map((m) => m.content).join(' ');
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(5000);
 	const box = page.getByRole('textbox');
@@ -99,7 +99,6 @@ try {
 		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
 		await post('/api/conversations/delete', { ids: [c.id] });
 		fs.rmSync(path.join(home, 'chats', c.id), { recursive: true, force: true });
-		fs.rmSync(path.join(home, 'episodes', c.id), { recursive: true, force: true });
 	}
 	for (const n of fs.existsSync(runsDir) ? fs.readdirSync(runsDir) : []) if (!runsBefore.has(n)) fs.rmSync(path.join(runsDir, n), { force: true });
 	fs.rmSync(profile, { recursive: true, force: true });

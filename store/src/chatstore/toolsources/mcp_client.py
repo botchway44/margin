@@ -38,14 +38,20 @@ Resolver = Callable[[str, int], list[str]]
 
 
 class McpError(Exception):
-    """Something the person can be told in plain words: the server could not be used, and why."""
+    """Something the person can be told in plain words: the server could not be used, and why.
+    `kind` says which sort, for the health check: "network" (no answer in time, could not connect, server error), "auth" (it refused our key)
+    or "failed" (anything else: a reply the app cannot read, a refused address)."""
+
+    def __init__(self, message: str, kind: str = "failed") -> None:
+        super().__init__(message)
+        self.kind = kind
 
 
 def system_resolver(host: str, port: int) -> list[str]:
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError as error:
-        raise McpError(f"could not find the address of {host}") from error
+        raise McpError(f"could not find the address of {host}", kind="network") from error
     return list(dict.fromkeys(str(i[4][0]) for i in infos))
 
 
@@ -94,7 +100,7 @@ def resolve_target(url: str, resolver: Resolver, blocked_ports: frozenset[int]) 
     else:
         addresses = resolver(host, port)
         if not addresses:
-            raise McpError(f"could not find the address of {host}")
+            raise McpError(f"could not find the address of {host}", kind="network")
         for a in addresses:
             if not is_public(a):
                 raise McpError(f"{host} points to {a}, which is not a public internet address, so it was not used")
@@ -148,9 +154,9 @@ class McpClient:
         except ssl.SSLError as error:
             raise McpError(f"could not make a secure connection to {target.host} ({error.reason or 'certificate problem'})") from error
         except (TimeoutError, socket.timeout) as error:
-            raise McpError(f"could not connect to {target.host}:{target.port} (no answer in {int(wait)} seconds)") from error
+            raise McpError(f"could not connect to {target.host}:{target.port} (no answer in {int(wait)} seconds)", kind="network") from error
         except OSError as error:
-            raise McpError(f"could not connect to {target.host}:{target.port} ({error.strerror or 'connection refused'})") from error
+            raise McpError(f"could not connect to {target.host}:{target.port} ({error.strerror or 'connection refused'})", kind="network") from error
         connection = http.client.HTTPConnection(target.host, target.port)
         connection.sock = sock
         return connection
@@ -158,7 +164,7 @@ class McpClient:
     def _remaining(self, deadline: float, seconds: float) -> float:
         left = deadline - time.monotonic()
         if left <= 0:
-            raise McpError(f"did not answer in {seconds:g} seconds")
+            raise McpError(f"did not answer in {seconds:g} seconds", kind="network")
         return left
 
     def _post(self, body: dict, seconds: float, want: int | None) -> tuple[dict | None, http.client.HTTPResponse | None]:
@@ -183,9 +189,9 @@ class McpClient:
                 return None, response
             return self._read_message(connection, response, want, deadline, seconds), response
         except (TimeoutError, socket.timeout) as error:
-            raise McpError(f"did not answer in {seconds:g} seconds") from error
+            raise McpError(f"did not answer in {seconds:g} seconds", kind="network") from error
         except (http.client.HTTPException, OSError) as error:
-            raise McpError(f"the connection broke ({type(error).__name__})") from error
+            raise McpError(f"the connection broke ({type(error).__name__})", kind="network") from error
         finally:
             connection.close()
 
@@ -194,16 +200,18 @@ class McpClient:
         if 300 <= status < 400:
             raise McpError("the server tried to send us somewhere else (a redirect), so we stopped")
         if status in (401, 403):
-            raise McpError(f"the server would not let us in (it said {status}): check the sign-in details in its settings")
+            raise McpError(f"the server would not let us in (it said {status}): check the sign-in details in its settings", kind="auth")
         if status >= 400:
-            raise McpError(f"the server gave an error (it said {status})")
+            raise McpError(f"the server gave an error (it said {status})", kind="network" if status >= 500 else "failed")
 
     def _read_message(self, connection: http.client.HTTPConnection, response: http.client.HTTPResponse, want: int, deadline: float, seconds: float) -> dict:
         kind = (response.getheader("content-type") or "").split(";")[0].strip().lower()
         buffer = b""
         done = False
         while not done:
-            connection.sock.settimeout(self._remaining(deadline, seconds))
+            wait = self._remaining(deadline, seconds)
+            if connection.sock is not None:  # a server that closes after its reply has already let go of the socket
+                connection.sock.settimeout(wait)
             chunk = response.read1(8192) if hasattr(response, "read1") else response.read(8192)
             if not chunk:
                 done = True

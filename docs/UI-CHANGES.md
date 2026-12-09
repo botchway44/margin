@@ -7,12 +7,17 @@ Back to the [README](../README.md) or the [docs index](README.md).
 Sections:
 
 - [Where chats live](#where-chats-live)
+- [Settings save themselves](#settings-save-themselves)
 - [Compaction](#compaction)
 - [Memory and notes](#memory-and-notes)
 - [Tools, approval and safety](#tools-approval-and-safety)
 - [Sandbox machine](#sandbox-machine)
+- [Connectors page](#connectors-page)
 - [Folders and commands](#folders-and-commands)
 - [Home briefing](#home-briefing)
+- [Fold chevrons](#fold-chevrons)
+- [Keyboard shortcuts and pinned chats](#keyboard-shortcuts-and-pinned-chats)
+- [Browser sign-ins](#browser-sign-ins)
 - [Fixes](#fixes)
 - [Logs](#logs)
 - [Limits, each tested](#limits-each-tested)
@@ -30,6 +35,17 @@ Sections:
 - The first launch copies the browser's old settings into the file (only into an empty file) and removes them from the browser.
 - The Hugging Face sign-in is kept there too.
 - Real-app check (`desktop/test/prefs.mjs`, 7/7): a change lands in the file, a brand-new profile shows it, old browser settings move once, and a file that has settings is never overwritten.
+
+## Settings save themselves
+
+Settings used to wait for a "Save settings" button floating at the bottom right, far from the control you changed (2026-12-09: "how do i even know we need to change that"). Now:
+
+- **Most settings save the moment you change them**: checkboxes, selects, the theme, numbers and the other text boxes (a number or text box is saved when you leave it with Tab, Enter or a click elsewhere, never mid-typing).
+- **A small status says so** (`SettingsSaveStatus`, one component at the top of the pane, and above the bottom edge in the phone sheet): a green check and "Saved" that goes away by itself. If the settings file did not take the change it says which setting failed and why, with Retry (red alert icon, so colour and shape).
+- **Four settings keep an explicit Save**, because a half-typed value would break something: API key (every request uses it), system message (sent at the start of every chat), custom JSON (invalid until the last bracket) and custom CSS (restyles the page you are editing). Typing in one marks it "Edited" and shows a bar stuck to the bottom of the pane, only while something is unsaved: "Unsaved changes", the names of the settings, Discard and Save (`SettingsUnsavedBar`).
+- **Nothing is lost silently.** The unsaved edit lives in `stores/settings-draft.svelte.ts`, so leaving Settings and coming back shows the edit and the bar still waiting. Closing the Settings dialog with an unsaved edit asks: Save, Discard or Keep editing.
+- **One mechanism**: `utils/settings-save.ts` checks a value (numbers in range, custom JSON valid, Discover with the hub) for the dialog, the page and the phone sheet alike; `stores/settings-autosave.svelte.ts` saves and reports; `app-storage.ts` says whether the file really took the write (`settled`, `retryFailed`).
+- Real-app check (`desktop/test/settings-autosave.mjs`, 94/94 at 1440, 1024, 768 and 390): saved state shown and gone by itself, value in the settings file and after a reload, the bar and Edited mark appear only for an explicit setting, Discard puts the old value back, an edit survives leaving and returning, Save writes it, nothing covers the bar and its buttons are 44px tall on touch widths.
 
 ## Compaction
 
@@ -98,7 +114,7 @@ Test: `desktop/test/cycles.mjs`, real model.
 - So the prompt does not stop the fading with the small summary model. Things that must never be lost belong in `progress.md` / `rules.md`, which every chat loads again.
 - The small summary model's replies often hit its 1,500-token limit. 11 of 54 logged generations stopped at exactly 1,500, and many more stopped at 1,420-1,499. Real summaries were 730-930.
 - So the app used to switch to the chat model, which blocks the chat for minutes. Now the limit is 4,096. When a summary model is set up, a failure shows an error instead of switching to the chat model (`SummaryError.fallback` in `services/summary.ts`). The store sends `fallback: true` only when no summary model exists. This needs a store restart to take effect.
-- Why it writes so long is not measured. The log has no text, so I do not know if it is long structured output or repetition.
+- Why it writes so long was not measured then. Later finding (2026-12-07, branch `fix/summary-token-limit`): the small model thinks first, and its thinking tokens count against `max_tokens`, so a long chat can use up the limit before the summary is written. Turning thinking off made it answer "no conversation provided" on a 24k-token chat, so it stays on. The limit is a fixed 4096 in `summarize.py`; deriving it from the input size did not improve fact survival (PR #75, measured, noisy).
 
 ### Notes are added to, not rewritten
 
@@ -177,7 +193,7 @@ Code: `stampEstimatedSize` in `stores/chat`.
 Code: `utils/pinned-facts.ts`. Commands: `/pin`, `/pins`, `/unpin <number|all>`. The facts are stored on the conversation as `pinnedFacts`.
 
 - A fact you pin goes into the **system message of every request** of that chat. So no compaction can summarize it away (the system message is not part of what is compacted).
-- You can pin up to 20 facts of 500 characters each.
+- You can pin up to 30 facts of 500 characters each, 6,000 characters in all. `/pins` and the "Pinned" message show how full they are ("21 of 30, 4.1k of 6k characters"). Limits: `constants/memory-limits.constants.ts`.
 - A fact pinned in a new chat before its first message is given to the chat when it is created.
 - This replaces the idea of re-inserting facts after each compaction. The facts are never removed.
 - Real-app check (`desktop/test/pins.mjs`, real model):
@@ -207,10 +223,14 @@ Code: `store/src/chatstore/worknotes.py`.
 
 Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
-- Every compaction also saves what it summarized as plain files in `~/.margin/episodes/<conversation id>/`:
-  - `episode-NN.transcript.md`: the messages word for word, with attachments' text included. Each message is capped at 20,000 characters.
+- Every compaction also saves what it summarized as plain files in `~/.margin/chats/<conversation id>/episodes/` (it was `~/.margin/episodes/<conversation id>/`; moved by rename the first time the chat is opened):
+  - `episode-NN.transcript.md`: the messages word for word, with attachments' text included, and one line for every tool call the model made (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's arguments hidden). Each message is capped at 100,000 characters and one transcript file at 5 MB; the search index reads the first 60,000 characters of each. Limits: `store/src/chatstore/limits.py`.
   - `episode-NN.summary.md`.
-- The summary the model reads ends with a note. It says where those files are, and tells the model to search them with `grep_search` / `read_file` before saying it does not know.
+  - `ledger-NN.jsonl` and `ledger-NN.md`: the actions ledger, one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes, paths and addresses, and the `output_read` id when the whole result was saved). Built by code from the real calls and results, never by a model. A private tool shows its name only. The built-in file and shell tools (`read_file`, `exec_shell_command` and the rest of `chat_tools.py`) are public: their lines show arguments and a digest.
+  - `outputs/<id>.txt`: a copy of each public saved result a ledger line points at (up to 1 MB, 100 MB per chat), so the pointer still works after the 30-day cleanup of `~/.margin/outputs/`. `output_read` falls back to it.
+- After the summary the model reads the newest ledger lines (at most 20 lines and about 800 tokens, newest last; they are stored on the compaction node as `ledger`), so a tool fact the small summary writer left out is still in front of it. A chat with no tool calls gets the same frame as before.
+- The summary the model reads ends with the manifest of the stored notes (the summary tree, slice 4): one line per compaction (title, time, how many decisions and actions), the folder, and four rules: open the one line that matches with `read_file` (`node-NN.md`), a note is complete by itself, the exact words are in `episode-NN.transcript.md` (the last place to look), and at most 2 notes and 1 exact-words lookup per question. The tool executor enforces that count (`utils/memory-budget.ts`): the third note or second lookup is refused with "Memory budget used for this question: answer from what you have, or say it is not in your notes and ask." A compaction saved before the manifest existed keeps the old note that said to search the files with `grep_search` / `read_file`.
+- Each compaction also gets `node-NN.json` and `node-NN.md` (title, what it covers, up to 12 facts and decisions each with the words they came from, and the actions), `group-NN.md` once a chat has more than 24, and `tree.json` (STORE `memory_tree.py`). The facts come from the user's own sentences and the ledger by code; the small local model adds more later, in the background, and a fact whose quote is not in the transcript is dropped. Log: Memory tree in the Logs panel.
 - Checked with the real model (`desktop/test/episodes.mjs`): the small model's summary left out the planted secret word. The model then searched the transcript file and answered correctly.
 - The tools must be on (the default), and the UI asks "Allow once" the first time.
 - This is the step the other agents (Claude Code, Codex, Pi) also take.
@@ -220,10 +240,11 @@ Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
 Code: `services/learning-memory.ts`, and `withLearningNotes` in `services/chat.service.ts`.
 
-- The store serves `~/.margin/memory/rules.md` and `progress.md` at `/api/memory`.
-- They go at the start of the system message, once, with identical text on every request. So the server cache stays valid.
+- The store serves two folders at `/api/memory?conv=<chat id>`: `~/.margin/me/` (what the model knows about you: `rules.md`, `progress.md`, `notes.md`, for every chat) and `~/.margin/chats/<chat id>/` (the same file names, true of this chat only: a maths chat and a science chat keep their own level). Another chat's folder is never read. Without a chat id only `me/` is served.
+- The old `~/.margin/memory/rules.md` and `progress.md` were copied into `me/` once. The old files stay in `memory/` as a backup, with a `MOVED.txt` that says where the live copy is.
+- They go at the start of the system message, with identical text on every request of that chat (the page fetches them when the chat opens and holds them), so the server cache stays valid. Opening another chat uses that chat's own text. A new chat and a compaction read the files again.
 - The toggle is "Load my learning notes".
-- To change them, edit the files (they are links to the files in `~/Documents/Github/my-project/notes/`, outside any project), then reload the page.
+- To change them, open **Memory** in the app (Cmd+7): your `me/rules.md` and `me/progress.md` have an editor there (a copy of the old text is kept in `me/history/`), and the chat's own notes show there read-only. You can also edit the files in `me/` or in the chat's folder by hand; a new chat or the next compaction reads the change.
 
 ## Tools, approval and safety
 
@@ -255,13 +276,13 @@ Other notes:
 
 Code: `utils/folder-scope.ts`, `executeTool` in `stores/agentic`, and the permission card. Setting: "Ask before tools leave the opened folder" (on by default).
 
-- When a chat has a folder and a server tool call reaches a path outside it, the card says "<tool> wants to reach outside the opened folder". It lists the folder and the paths, and offers only **Allow once** or **Deny**.
+- When a chat has a folder and a server tool call reaches a path outside it, the card says "<tool> wants to reach outside the opened folder". It lists the folder and the paths, and offers only **Allow once** or **Reject**.
 - It asks every time, even for a tool you set to always allow. Nothing is remembered.
 - File tools (`read_file`, `write_file`, `edit_file`, `file_glob_search`, `grep_search`) are checked exactly. Relative paths resolve against the folder. `~` and `$HOME` resolve against the home folder. `..` is followed.
 - The assistant's own notes folder and this chat's saved episodes count as inside.
 - Real-model check (`desktop/test/confine.mjs`, 12 checks):
   - Reading and writing outside each showed the card.
-  - Deny kept the secret and the file away from the model.
+  - Reject kept the secret and the file away from the model.
   - A second request asked again.
   - Allow once worked.
   - A read inside the folder showed the normal prompt.
@@ -283,7 +304,7 @@ Code: `blockedPrivatePaths` in `utils/folder-scope.ts`, and `blockedPrivate` in 
 - This applies with no folder open too.
 - A search that starts above the store folder (the home folder, `/`) is blocked, because it would walk into it.
 - The shell is scanned for obvious paths to the store folder, and for the store's local web address (`127.0.0.1:8124`), so it cannot simply `curl` every chat. A command that builds its path at run time is not seen.
-- The model is also told where `rules.md` and `progress.md` are (`/api/memory`). This was added after a chat with the program's folder open searched the repo for them and found nothing.
+- The model is also told where the notes files are (`/api/memory`: the `me/` folder and the chat's own folder). This was added after a chat with the program's folder open searched the repo for them and found nothing.
 - Unit-tested (17 cases).
 - Real-model check (`desktop/test/privacy.mjs`, 6 checks):
   - With no folder open, reading another chat's saved file was blocked with no card, and the secret never reached the model.
@@ -404,6 +425,20 @@ Real-app check (`desktop/test/sandbox-settings.mjs`): both switches changed the 
 
 The tools themselves are switched on and off by "Offer the model a sandbox machine" in the Tools settings.
 
+## Connectors page
+
+Plan: [plans/connectors.md](plans/connectors.md) (C-127). Slice 1: the list and the Overview of one connector, over today's data, with no new capability.
+
+Code: `ui/apps/chat/src/routes/connectors/`, `lib/components/app/connectors/` (`ConnectorsList`, `ConnectorDetail`, `ConnectorTools`, `ConnectorDialogs`), `lib/stores/connector-entries.svelte.ts`, `lib/utils/connector-entries.ts` (the pure part), `lib/utils/mcp-servers-edit.ts`. Store: `store/src/chatstore/connectors/health.py`, `GET /api/connectors/health`.
+
+- **Full-screen pages like Scheduled.** `/connectors` is a list (search, `All | Google | MCP servers` when both exist, `Add`), "Needs attention" first and only when something does, then "Your connectors". A row opens `/connectors/<id>`. The Settings row (sidebar and phone sheet) navigates there; the old dialog tab is deleted.
+- **A connector is something the model calls as tools:** the Google service (ONE row; its accounts are listed on its own page) or an MCP server. **Browser sign-ins are not connectors** and are not on these pages.
+- **One health check, six states**, always words plus a shape: Connected (filled dot), Sign-in expired and Server not responding (triangle), Needs setup (ring with a dot), Stopped on purpose (hollow ring), Failed (square). Each asks for one button: Reconnect, Try again, Set up, Turn on, Details. The store keeps an answer 60 s; the page asks when it opens and every 5 minutes while open (never in the background). A server that only works in chat (WebSocket, older `/sse`) cannot be checked, so it says "Works in chat only".
+- **Detail (Overview only):** what it does, the tools in "Read-only" and "Can change things" groups with counts (five names, then "Show all N"), a safety box (where it sends data, private or not, the sign-in kind), the account and the Google client file (replace, remove, how to get it), and Remove with a confirm. No Permissions or Activity tab and no "Try it" chips yet: a tab with nothing behind it is a stub (slices 2 and 7).
+- **Nothing lost** (plan table 2.1): connect an account (Add menu), account rows (now on the Google page), Reconnect, Disconnect with confirm, the Google client file (upload, replace, remove, how to get it), search, "Needs reconnect" as Sign-in expired, the saved-on-this-computer line, MCP servers listed with turn on, turn off and remove. Adding an MCP server still opens the MCP editor from the Add menu until the add wizard (slice 3).
+- **Fixed on the way:** removing or turning off an MCP server works on the saved list itself; the chat's own server list is empty while assistant mode is off, and saving through it would have saved an empty list. The MCP client no longer crashes when a server closes the connection after its reply.
+- Tests: `store/tests/test_connector_health.py`, `tests/unit/connector-entries.test.ts`, `tests/unit/mcp-servers-edit.test.ts`, `desktop/test/connectors.mjs` (real Electron off-screen, a throwaway store with a fake Google and fake MCP servers, 1440, 1024, 768, 390).
+
 ## Folders and commands
 
 ### `/move` and `/copy`: change the working folder and bring the files
@@ -444,7 +479,7 @@ Real-app check (`desktop/test/move.mjs`, with the page's store calls redirected 
 Code: `/api/chatfolder`, `services/chat-folder.ts`, and `cwdFor` in `stores/agentic`.
 
 - The old problem: a chat with no folder chosen ran its file tools in the folder llama-server was started from (`llama-ui-lab`, the program's own source). So even the lecture chat kept exploring it.
-- Now a new chat gets `~/.margin/chats/<chat id>` recorded as its working folder, so the first message tells the model. A chat that already exists uses it at tool time.
+- Now a new chat gets `~/.margin/chats/<chat id>/work` recorded as its working folder (inside the chat's own folder, but apart from its notebook, episodes and notes, so files the model makes are never read as notes), so the first message tells the model. A chat that already exists uses it at tool time. A chat that already worked directly in `~/.margin/chats/<chat id>` (before memory v2) keeps that folder; its files are not moved.
 - A folder chosen on purpose (picker, `/cwd`, Open Folder) wins.
 - The desktop app now starts with no folder open unless you pass one. A folder remembered from last time was silently becoming every chat's folder.
 
@@ -466,6 +501,56 @@ One principle for each problem (AGENTS.md section 4):
 | The light theme overflowed sideways (C-72). | Nothing scrolls sideways. | Cards use `min-w-0`, clamped text and wrapping chips. The e2e checks `scrollWidth <= clientWidth` at 1440, 1024, 768 and 390. |
 
 Code: `ui/apps/chat/src/lib/components/app/home/` (one small component for each section: `HomeBrief`, `HomeForYou` with `ForYouCard`, `HomeTopics` with `TopicCard`, `HomeFold`, `HomeSystemsRow`), `.../app/systems/` (`SystemsPage`, `SystemsPanel`), and the rules in `lib/utils/home-brief.ts`. Test: `desktop/test/home-polish.mjs`.
+
+## Fold chevrons
+
+The arrow that folds a section is always at the far right of its header, after the title (owner, 2026-12-08: "arrow after the title on the far right").
+
+- One icon: `DisclosureChevron` (a small down arrow that turns half a turn when open). One header: `DisclosureTrigger`, for anything built on a Collapsible. The Home folds, the chat blocks (reasoning, tool calls, terminal output), the sidebar section headings and the models list use the same icon.
+- The whole header row is the button, so the target is at least 44px tall on a phone.
+- Moved from before the title: MCP connection log, server instructions, tools list, resource server and folder rows, Settings > Tools groups, the tools groups in the chat form's + menu.
+- Tests: `tests/unit/disclosure-guard.test.ts`, `tests/client/disclosure-chevron-right.svelte.test.ts`, `desktop/test/disclosure-right.mjs` (1440, 1024, 768, 390).
+
+## Keyboard shortcuts and pinned chats
+
+Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. And we can't pin conversations, which are important." (C-129)
+
+**One registry.** `constants/shortcut-registry.ts` lists every shortcut once: id, label, keys, group, scope and the sidebar destination it opens. Everything reads it: the hints on sidebar rows, menu items and tooltips; the **Keyboard shortcuts** list (Cmd+/, or Settings > Keyboard shortcuts), which is generated from it; and the one key handler (`shortcuts.ts`, one window listener). A component binds its keys with `onShortcut('<id>', fn)`. `tests/unit/shortcut-registry.test.ts` fails when an entry has no handler, two entries share keys, a key the desktop shell or macOS owns is reused, or a sidebar destination has no entry. The old three `useKeyboardShortcuts` listeners are gone.
+
+| Keys | What |
+|---|---|
+| Cmd+1 .. Cmd+7 | Home, Scheduled, Updates, Systems, Connectors, Browser sign-ins, Memory (the sidebar's order) |
+| Shift+Cmd+O, Cmd+K, Shift+Cmd+M, Cmd+, | New chat, Search, Models, Settings |
+| Cmd+[ , Cmd+] | Back, Forward |
+| Shift+Cmd+P | Pin or unpin this chat |
+| Shift+Cmd+E / S / D | Rename, export, delete this chat |
+| Option+Cmd+C, Cmd+. | Compact this chat, stop generating |
+| Shift+Cmd+F, Option+Cmd+P | Focus the message box, pick the model |
+| Shift+Cmd+Up / Down | Previous / next chat |
+| Option+Shift+Cmd+[ / ] , Shift+Cmd+X, Cmd+W | Previous / next tab, close tab, close tab then window |
+| Cmd+J, Option+Cmd+1..5 | Side panel; its Files, Browser, Tasks, Logs, Runs tabs |
+| Cmd+B, Cmd+/ | Show or hide the sidebar, this list |
+
+Why these keys: the places in the sidebar are Cmd plus a digit (free in Electron and macOS); chat actions are Shift+Cmd+letter; the side panel is Option+Cmd. Nothing the desktop menu (`desktop/main.js`: Cmd+O, T, W, L, Shift+B, R, T, Esc) or macOS (Cmd+H, M, Q, R) owns. Keys are matched by their physical code, and they are in-page handlers, never menu accelerators, so a key cannot fire twice. Hints show at rest on sidebar rows where there is a pointer (not on a phone), and in every menu item.
+
+**Pinning (root cause of "I cannot pin").** Pinning worked: the row menu's Pin wrote `pinned` to the store, it survived a reload, and a Pinned section existed. It was not findable and not reliable: (1) Pin lived only in the row's `...` menu, which shows on hover; there was no pin on the row, no key, and no pin in search results; (2) the section listed a pinned chat by its own age, so a chat pinned today but old sat deep in Pinned, behind Show more (6 rows), and looked like it had not been pinned. Now: a pin on the row (hover), the row menu, Shift+Cmd+P, a pin in every search result, a Pinned section that lists every pinned chat (never behind Show more), the newest pin first (`pinnedAt`), and a Pinned chats fold on Home. A chat on a phone is pinned from the hold menu. Tests: `pin-order.test.ts`, `pin-store.test.ts`, `desktop/test/shortcuts-pins.mjs` (1440, 1024, 768, 390).
+
+## Memory page (memory v2 slice 5, 2026-12-09)
+
+**What Margin remembers has its own pages, `/memory`** (sidebar row Memory, Cmd+7). Plan: `docs/plans/memory-v2.md` section 10 and 10.1. Three short lists on the first page: your own notes (rules, progress, and notes.md when it has text), scheduled tasks that belong to no chat (a row opens the Scheduled task), and the chats that have something stored (50 at a time, then Load more). A row is a title and one line; it opens its own page and nothing expands.
+
+- **A chat's page** shows "Remembered in this chat" (its rules, progress, notes and notebook, each a row that opens plain text) and "Stored parts (oldest first)" (each a row that opens the part). A part page shows the same text the model reads, with one key: "Open the exact words", which opens the transcript a page at a time.
+- **Your rules and progress open the one editor:** a text box, Save (off until something changes), a count against the 20,000-character limit, a copy of the old text in `me/history/`, and a plain refusal when the file changed while you were editing (the model may edit it in a chat; your own words are kept beside the new text, not thrown away). A note that is too long to edit here or not plain text is shown read-only with the reason. The save needs the page token. Leaving with unsaved words asks once, in the page.
+- **Not there yet (no stubs):** Edit, Delete and "Keep for all chats" on a note belong to live notes (slice 6); Projects arrive with workspaces W4.
+- Code: `ui/apps/chat/src/lib/components/app/memory/`, `routes/memory/`, `services/memory-page.service.ts`, `utils/memory-page.ts`; store `memory_page.py`. Tests: `store/tests/test_memory_page.py`, `tests/unit/memory-page.test.ts`, `desktop/test/memory-page.mjs`.
+
+## Browser sign-ins
+
+**The sites you signed in to in the Browser tab have their own page, `/signins` ("Browser sign-ins")** (C-127 slice 1b, plan `docs/plans/connectors.md` section 8). They used to sit at the bottom of the Connectors dialog; cookies are not connectors, so they moved.
+
+- `components/app/signins/SignInsList.svelte`: one row per site (same row style as Scheduled), a Sign out on each (with a confirm), "Sign out of everything" top right (with a confirm), the full-login note under Google, loading skeleton, a retry on error, and "No sites yet..." when empty. The data code is unchanged (`utils/browser-logins.ts`, `window.desktop.browser.run('logins' | 'signout' | 'signout-all')`). Only the desktop app has this browser; the web version says "Open the Margin app to see this."
+- Reached from a "Signed-in sites" link with a count in the Browser tab's header (`side-panel/LiveBrowser.svelte`), and from a "Browser sign-ins" row in Settings > General (desktop app only; it closes the Settings dialog).
+- Tested by `desktop/test/signins.mjs` (real Electron, temp profile, 1440/1024/768/390).
 
 ## Fixes
 
@@ -498,10 +583,46 @@ Code: `store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`.
   - `tool.outside_denied|allowed`
   - `loop.blocked|stopped`
 - It keeps metadata only. Long values are cut. Files older than 14 days are deleted.
-- `./logs.sh` follows all three files in a quiet view (warnings, errors, the app's events). Use `--all` for everything, and `--last 50` to look back.
+- `./logs.sh` follows these files and the store's own logs below in a quiet view (warnings, errors, the app's events, failed runs). Use `--all` for everything, and `--last 50` to look back.
 - `GET /api/log?tail=&kind=&conv=` reads the log.
 - The first real catch was the 400 "Cannot have 2 or more assistant messages at the end of the list" that a user saw in llama-server's log. The request's tail is now recorded, so the next time it happens, the log shows which kind of request built it. I have not found the cause yet, and I changed no message shaping.
 - You need to restart `run.sh` to get the copies of the server output. The app events work as soon as the store is restarted.
+
+### One log for each part (the Logs tab)
+
+Code: `store/src/chatstore/sourcelog.py`, `ui/apps/chat/src/lib/components/app/side-panel/LogsView.svelte`, `utils/log-sources.ts`, e2e `desktop/test/logs-tabs.mjs`.
+
+Everything Margin does that you may need to look at leaves a line in `~/.margin/logs`:
+
+| Tab | File | Written by |
+|---|---|---|
+| App events | `app-DATE.jsonl` | the chat app, through `POST /api/log` |
+| Scheduler | `scheduler.log` | the store: job approved or deleted, a job fired, a run started, finished (status, seconds), skipped, missed, interrupted, paused after failures |
+| Sandbox | `sandbox.log` | the store: machine created, started, stopped, reset; each command's program name, exit code and seconds |
+| Browser | `browser.log` | the store: each hidden and signed-in browser call (action, outcome, seconds) |
+| Tools | `tools.log` | the store: each tool call in a scheduled run (tool name, job, ok, seconds) |
+| Summaries | `summaries.log` | the store: each summary request (provider, turns, seconds, outcome) |
+| Updates | `updates.log` | the store: each update added (kind, job) and whether a system notification went out |
+| Chat store, Chat model, Control panel | `store.log`, `llama-server.log`, `desktop-services.log` | `run.sh`, llama-server and the desktop app's service controller (no times on their lines) |
+
+- A line is `time part event key=value ...`. Names, ids, counts, seconds and outcomes only. A command is logged by its program name (`pip`), never its text. No chat text, prompt, answer, tool output or arguments; a value that looks like a key, token, password or `user:password@` address is replaced by `[redacted]`, and a key such as `body`, `prompt` or `command` is dropped if a caller passes it.
+- Each file stops at 1 MB: the old one moves to `NAME.log.1` (one old copy is kept).
+- What the chat app itself reports (compaction, tool calls blocked or asked about, loop stops) is in App events. A scheduled job's tool calls, connectors and MCP servers included, are in Tools.
+- `GET /api/logs/sources` lists the files (the only list: `sourcelog.SOURCES`). `GET /api/logs/tail?file=<id>|all&lines=&before=&after=` reads one page: the newest lines, the page above (`before`) or what was written since (`after`, used by Follow). The name is looked up in that list; no path from a request is opened. "All" merges the sources whose lines start with a time, newest last.
+- A half-written last line waits until its newline is written.
+
+## Connector permissions (C-127 slice 2)
+
+Plan: `docs/plans/connectors.md` section 5. Tests: `store/tests/test_connector_permissions.py`, `ui/apps/chat/tests/unit/connector-permissions.test.ts`, and the real-app spec `desktop/test/connectors-permissions.mjs` (1440, 1024, 768, 390).
+
+- A connector page has two tabs, Overview and Permissions (each its own route, so Back works). Permissions lists the tools in two groups, "Read-only tools" and "Can change things". Each group has one setting menu that sets every tool in it ("Mixed" when they differ). Each tool row has its name, one clipped line, a setting menu and a chevron to `/connectors/<id>/tools/<name>` (the full text and inputs, read-only). On a phone the tool row is one link with its setting as a small label; the setting is changed on the tool's page.
+- Three settings, always a picture and words: Blocked (ban sign), Needs approval (raised hand), Always allow (tick).
+- Defaults: reads of a server you added are Always allow; anything that can change things, or has no hints, is Needs approval; Google's tools only read, so they are Always allow. `defaults: "strict"` (for catalog or imported servers, later slices) makes everything Needs approval.
+- **Blocked** takes the tool out of the list a NEW chat sends and out of Settings > Tools (zero tokens, no extra text). A chat that already froze its list keeps it, but the call is refused with a plain sentence. The refusal reads the setting fresh from the store at call time.
+- **Needs approval** in a chat uses the card that MCP tools already had (Allow once, Reject). For these tools there is no "always" menu: "always" is the setting, changed in Connectors. **Always allow** shows no card. A connector's setting replaces the global "Ask before tools" level for its tools.
+- Scheduled jobs: a setting is a ceiling, never a grant. Blocked removes the tool from every run (the run notes "'x' is blocked in Connectors" and goes on, like a tool the server dropped) and a blocked tool cannot be added to a task. Always allow never gives a task a tool its signed approval does not hold. Settings are in no fingerprint, so they never void an approval.
+- Where the store itself refuses: `POST /api/google/tool` (403) and every job run. Chat calls to an MCP server are made by the page, not the store, so for those the page reads the store's setting right before the call. A page that cannot reach the store asks first.
+- A damaged settings file blocks every tool, and no change is written over it (the damaged file is copied aside and left in place, so a restart is just as strict). "Start again" on the page clears it, after a confirmation.
 
 ## Limits, each tested
 
@@ -522,3 +643,41 @@ Tests: `desktop/test/limits.mjs` with the real model. The store checks run again
   - Auto-compaction triggers at 70% of the window, so it scales.
   - The small summary model keeps its own 32,768 window. So one summary request is capped by the writer (`inputTokens` in `providers.py`: 24,000 for the small model, 150,000 for Claude, 100,000 for Codex), not by the chat window.
   - You need to restart `run.sh` for a change to take effect. Use `CONTEXT=131072 ./run.sh` to go higher.
+
+### Connectors list shows services (2026-12-09)
+
+- `/connectors` lists SERVICES: one "Google" row ("Gmail, Calendar · 2 accounts", status = worst of its accounts, "Not connected" + Connect with none, never absent) and one row per MCP server. `/connectors/google` has a "Connected accounts" block (a row per account with its own status, Reconnect when expired, a "..." menu with Disconnect + confirm, "Add another account"), an About box (Developer, Category), and the Safety box ("Can send data to"). Old `google:<email>` addresses open the Google page. Permissions stay per service, shared by all accounts. No "Try it" prompts: they would need a real chat start, so none are shown.
+
+### Signed-in browser: the same three answers as every tool (C-137, 2026-12-09)
+
+- When the model uses YOUR signed-in browser (`browser_open` with `where="app"`, or any `app-N` tab), a chat shows one card with one short line naming the site and what it can do, and three answers: **Allow once**, an **Always allow** that says what it covers, and **Reject**. There are four kinds of call, each with its own line:
+  - **Read** (snapshot, screenshot): "Read <site>, where you are signed in, as you." The button says "Always allow reading on all sites" and saves ONLY the reading level.
+  - **Open**: "Open <site> as you, where you are signed in." A signed-in GET can sign you out or confirm something, so it is not a read. The button says "Always allow acting as you on all sites" (it covers every site, so it says so).
+  - **Act** (click, type, choose, press, scroll, back, close): "Click and type on <site> as you, where you are signed in." "Always allow acting as you on all sites" (it also allows reading).
+  - **Run code** (`browser_eval`): "Run code on <site> as you; it can read and send anything you can." It has NO Always allow button and asks every time, whatever the levels say.
+- Two levels, each Blocked / Needs approval / Always allow, default Needs approval for both (the usual "reads are allowed" default does not apply to this connector), kept by the store in `connector-permissions.json` under `signed_in_browser` and shown at the top of Browser sign-ins ("Assistant access": Reading, Acting as you). Each covers every site; there is no per-site scope.
+- Upgrading: a permissions file from before this change (stored `defaults: "added"`, tools all marked as changes) is read as strict for this connector. A Blocked or Needs approval that was set for "changes" carries over to reading, so nothing becomes more permissive (screenshot and tabs included), for chats and jobs. A damaged file blocks everything, is never overwritten by a setting change, and one copy is kept per damaged state; "Start again" is refused when the file is fine.
+- Known, not covered (existing): pages embedded in frames are not checked against the approved site separately; the check is on the tab's own address. An approved tab's input is also refused while the page is loading.
+- The site named on the card is bound to the call: the chat sends it, and the desktop browser refuses (and says why, handing back nothing) when the tab is on another site by the time the call runs, when a read finds the page moved while it was read, or when an open was redirected to another site (the tab is closed). A leading "www." is ignored.
+- **Reject** tells the model it was refused and nothing was read; the same run is not asked again. Blocked refuses with no card. `browser_tabs` lists your own pages only under Always allow for reading; otherwise the desktop is not even asked. A call whose arguments cannot be read (JSON null, a list, broken text) is refused.
+- The tool result starts with a line saying what was approved ("allowed once", "always allowed", or "in your settings").
+- Jobs: unchanged. A job still needs the signed-in browser in its own Access tab, and uses it without asking when it has it there; the levels are ceilings (Blocked is refused in jobs, the store enforces it) and never a grant.
+- A damaged permissions file: every tool stays Blocked, and a change to ONE connector is no longer written over it (that erased every other connector's settings). The page says so, the store keeps a copy, and "Start again" (a confirmation, sent alone) is the only way to clear it.
+- The shared card's third button is now **Reject** everywhere (it was Deny).
+- Tests: `store/tests/test_signed_in_permission.py`, `ui/apps/chat/tests/unit/{signed-in-access,signed-in-flow,browser-signed-in-tabs}.test.ts`, `desktop/test/host-guard.test.js`, `desktop/test/signedin-approval.mjs` (1440/1024/768/390, throwaway store).
+- Not built: per-site Always allow (the store's setting has no site scope).
+
+## Solid floating surfaces and a wider shortcuts dialog
+
+Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" and "widen this, the content can even be 2 columns".
+
+- **Why text bled through:** the shared floating panel (`matte-float`: menus, popovers, select lists, hover cards, drawers, dialogs in dark) filled at 86% with a blur, and the task card used `bg-muted/60`. Now `--float-panel-background` and `--float-panel-background-modal` are opaque (`surface-raised` and `surface-page`), `matte-float` has no backdrop blur, the task card uses `matte-float`, and the composer and `card-surface` fill with the new `--surface-glass-solid`.
+- **Same pattern elsewhere, fixed:** the sheet header fade, the models table sticky headers, the attachment preview file-info bar, its previous/next buttons and thumbnail strip, the carousel arrows and the sidebar bulk-action bar. Scrims (dialog and drop overlays) stay translucent on purpose.
+- **Keyboard shortcuts dialog:** up to 48rem wide (never wider than the window); from lg the groups sit in two columns of about equal height (a group never splits), below that one column.
+- Tests: `ui/apps/chat/tests/unit/floating-surface-guard.test.ts`, `desktop/test/floating-surfaces.mjs` (1440 and 390, light and dark).
+
+## Sidebar no longer flickers while the page scrolls (2026-12-09, second report)
+- **Cause (the hazard I could prove; the flicker itself did not show in the headless capture, see the PR):** `sidebar-surface` filled the sidebar at 60% see-through and ran `backdrop-filter: blur(24px) saturate(1.5)` on a sticky box next to the scrolling page (and over page text while peeking). That layer is re-worked against whatever paints behind it. The rows themselves were steady: with the real app, 33 chats, 3 pinned, the polls and a new chat firing, no row was created again, no style changed and no layout moved while the main column scrolled.
+- **Fix:** the sidebar fill is solid (`--sidebar-background` is the muted tint laid on `--surface-page`) and `sidebar-surface` has `backdrop-filter: none`. The width transition no longer lists `backdrop-filter`.
+- **Same pattern elsewhere:** `chat-form-surface` and `card-surface` are solid but still blurred behind; they now have no backdrop filter either.
+- **Guard:** `tests/unit/floating-surface-guard.test.ts` and `desktop/test/sidebar-flicker.mjs` (real app: rows not recreated, no style or class churn, no backdrop filter).

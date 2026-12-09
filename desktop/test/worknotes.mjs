@@ -1,13 +1,13 @@
 // Working memory with the real model: in chat 1 the model saves a fact into its notes file with its own
 // file tool; in a brand-new chat on the same folder it knows the fact (the notes are loaded into the prompt).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -39,7 +39,7 @@ const ask = async (page, text, until, ms = 240000) => {
 let notesFile = '';
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	const folders = fs.readdirSync(base).filter((n) => !before.has(n));
 	check('opening a folder creates its notes folder (outside the project)', folders.length === 1 && fs.existsSync(path.join(base, folders[0], 'NOTES.md')) && fs.readdirSync(proj).join() === 'README.md');

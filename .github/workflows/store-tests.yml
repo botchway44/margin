@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - "store/**"
+      # a documentation check, not a store test: editing a picture must not start the macOS job
+      - "!store/tests/test_diagrams.py"
   workflow_dispatch:
 
 permissions:

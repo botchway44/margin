@@ -6,7 +6,9 @@
 // "Waiting for your approval" with Approve and Deny; only the report setting changed -> still approved; the card's menu opens the
 // dialog (?edit=1); Escape with unsaved changes asks first; the dialog tells about re-approval before saving; a bad schedule
 // shows its error inline; no horizontal overflow and reachable fields at 1440 and 390.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -15,7 +17,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8201');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-edit-'));
 const STORE = 'http://127.0.0.1:8201';
 const UIPORT = 8202;
@@ -49,8 +51,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 try {
 	const page = await app.firstWindow();
 	const inMain = (fn, arg) => app.evaluate(fn, arg);
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
-	const size = async (width, height) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
+	const size = async (width, height) => { await setViewport(app, page, width, height, 500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const openJob = async (id, query = '') => { await page.evaluate(([i, q]) => { location.hash = `#/scheduled/${i}${q}`; location.reload(); }, [id, query]); await page.getByTestId('detail-status').waitFor({ timeout: 20000 }); };
 	const approveJob = async (id) => {

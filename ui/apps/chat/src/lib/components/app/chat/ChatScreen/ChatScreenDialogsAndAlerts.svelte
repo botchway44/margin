@@ -7,7 +7,7 @@
 		DialogFileUploadError
 	} from '#lib/components/app/index.ts';
 	import { ErrorDialogType } from '#lib/enums/index.ts';
-	import { mediaGalleryStore } from '#lib/stores/index.ts';
+	import { conversationsStore, mediaGalleryStore } from '#lib/stores/index.ts';
 
 	let {
 		activeErrorDialog,
@@ -26,6 +26,7 @@
 />
 
 <DialogConversationDelete
+	conversationId={conversationsStore.activeConversation?.id}
 	bind:open={showDeleteDialog}
 	onCancel={() => (showDeleteDialog = false)}
 	onConfirm={handleDeleteConfirm}

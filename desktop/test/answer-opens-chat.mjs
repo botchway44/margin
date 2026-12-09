@@ -1,10 +1,12 @@
 // Answering the model opens a CHAT, never a lone input box. REAL Electron app, THROWAWAY store (:8221), page server (:8222), temp profile.
-// The UI must be built with the throwaway store:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8221 npm run build)
+// The page is served from a copy of ui/apps/chat/dist with the store address rewritten (helpers/page.mjs); build it once with npm run build.
 // Checks (at 1440 and 390): /tasks/<id> of a task that needs input has NO textarea, one "Answer in chat" button; the click lands in
 // the task's own chat (history entry pushed: Back returns to the page) holding the question; a message sent there answers it (task back to
 // 'todo' with that comment). A task in review: "Discuss in chat" opens the chat, a plain message leaves it in review, and only after
 // "Send my next message back as changes" does a message send it back as changes.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -13,7 +15,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8221');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'answer-chat-'));
 const STORE = 'http://127.0.0.1:8221';
 const UIPORT = 8222;
@@ -55,8 +57,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
-	const size = async (width, height) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
+	const size = async (width, height) => { await setViewport(app, page, width, height, 500); };
 	const send = async (box, text) => { await box.click(); await box.fill(text); await page.locator('button[type=submit]').click(); }; // a phone's Return adds a line, so the Send button works at every width
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const openPage = async (id) => { await page.evaluate((h) => { location.hash = h; location.reload(); }, `#/tasks/${id}`); await page.getByTestId('task-page').waitFor({ timeout: 20000 }); await page.getByTestId('task-title').waitFor({ timeout: 20000 }); };

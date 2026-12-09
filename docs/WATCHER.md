@@ -4,6 +4,14 @@ Scheduled runs only fire while Margin's store is running. The background watcher
 starts the store when you log in and starts it again whenever it stops, so a run is not missed because the store
 died. It is **off until you turn it on** (Systems page, "Background watcher").
 
+## The picture: how the store comes back
+
+[![The background watcher and its restart loop](images/watcher-01-restart-loop.png)](images/watcher-01-restart-loop.svg)
+
+The left column is the first start. The right column is what happens every time the store stops: launchd starts it again, and each start writes one line and tidies runs.
+
+Where in the code: `store/src/chatstore/launchagent.py` (`KeepAlive`, `ThrottleInterval`), `instance.py` (lock and events), `schedule.py` (`recover`).
+
 ## What it does
 
 - Starts the store at login, using the same command the app uses (`ONLY=store ./run.sh`).

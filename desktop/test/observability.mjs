@@ -1,13 +1,13 @@
 // Two things, in the real app, with the model server replaced where it would only get in the way:
 //  A. a request the server refuses (the exact 400 from the user's log) is written to the run log with the shape of the request
 //  B. after a compaction while the model is busy, the context gauge no longer shows the old size (the node gets an estimate)
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -17,13 +17,12 @@ const previous = (await get('/api/workspace')).path;
 await post('/api/workspace', { path: null });
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const failedBefore = (await get('/api/log?tail=500&kind=request_failed')).length;
-const episodes = (await get('/api/memory')).episodesDir;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 let synthetic = null;
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(4000);
 	const box = page.getByRole('textbox');
@@ -63,6 +62,8 @@ try {
 	}
 	await post('/api/conversations/put', { docs: [{ id: synthetic, name: 'zz-observability', lastModified: Date.now(), currNode: msgs.at(-1).id }] });
 	await post('/api/messages/put', { docs: msgs });
+	// the summary writer is fixed (no model is loaded in the throwaway stack); what is measured is the size the gauge shows afterwards
+	await page.route('**/api/summarize', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ summary: 'Harbours, beekeeping and volcanoes were discussed; the notes are kept in files.', model: 'scripted', prompt_tokens: 0, wall_ms: 1 }) }));
 	await page.route('**/slots*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 0, is_processing: true, n_ctx: 32768 }]) }));
 	await page.evaluate((id) => { location.hash = `#/chat/${id}`; location.reload(); }, synthetic);
 	await page.waitForTimeout(5000);
@@ -92,7 +93,7 @@ try {
 		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
 		await post('/api/conversations/delete', { ids: [c.id] });
 	}
-	if (synthetic) fs.rmSync(path.join(episodes, synthetic), { recursive: true, force: true });
+	if (synthetic) fs.rmSync((await get(`/api/memory?conv=${synthetic}`)).chatDir, { recursive: true, force: true });
 	await post('/api/workspace', { path: previous || null });
 	fs.rmSync(profile, { recursive: true, force: true });
 }

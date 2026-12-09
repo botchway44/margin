@@ -6,13 +6,21 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 This page is a map. The full rules are with each feature, linked below.
 
+## The picture: who decides
+
+[![Trust boundaries: who decides and who is only believed](images/security-01-trust-boundaries.png)](images/security-01-trust-boundaries.svg)
+
+The model only proposes. Four fixed checks sit between a proposal and a tool running, and you feed them with your answers. Text from strangers goes to the model as data and nowhere else. The grey boxes at the bottom are the limits this page states.
+
+Where in the code: `store/src/chatstore/folderguard.py`, `approval.py`, `connectors/permissions.py`, `privacy.py`, `egress_proxy.py`, and the `GET /api/ui-token` and `x-margin-ui` checks in `store/src/chatstore/server.py`.
+
 ## What is stored where
 
 - Everything below lives in `~/.margin` (it was `~/.llama-ui-lab`; Margin moves it once and leaves a link at the old name, see [Install](INSTALL.md)). Tools that guard private files treat both names as the same folder.
 - Chats, notes and tasks: a SQLite database at `~/.margin/chats.db`, owned by the store (see [Architecture](ARCHITECTURE.md)).
 - Settings: `~/.margin/prefs.json` (mode 0600), shared by the desktop app and the browser ([UI changes](UI-CHANGES.md)).
-- Scheduled jobs: `~/.margin/schedule/jobs.json`. The approval public key is in `~/.margin/schedule/approver.json` ([Scheduled jobs](SCHEDULED-JOBS.md)).
-- Notebooks of your chats: `~/.margin/notebooks/<chat id>/` ([Notebook](NOTEBOOK.md)).
+- Scheduled jobs: the live list is `~/.margin/schedule/jobs.json`; each job also has a folder with its own `job.json` (mode 0600) in its chat's folder (`chats/<chat>/jobs/<job>/`) or in `me/jobs/<job>/`. A restore from those folders trusts only the signed text; the deleted-job list (`schedule/deleted.json`) and the latest approval of each job (`schedule/approvals.json`) are kept in the schedule folder, which the model's file tools cannot touch (the shell is not fenced, see the shell note in this section), so a planted or edited `job.json` can neither bring back a deleted job nor an older approval. The folder guard keeps the model's file tools off `job.json`, run records and notebooks. The approval public key is in `~/.margin/schedule/approver.json` ([Scheduled jobs](SCHEDULED-JOBS.md)).
+- One folder per chat, `~/.margin/chats/<chat id>/`: its notebook, episodes and notes ([Notebook](NOTEBOOK.md)), and `work/` for the files the model makes. The old folder names (`notebooks/`, `episodes/`, `memory/`) are refused by name for the model's file tools, even through the link left there. `~/.margin/me/` holds what the model knows about you. The model's file tools reach only `me/` and the folder of the chat it is working in.
 - Working notes for each folder: `~/.margin/workspaces/<name>-<hash>/` ([UI changes](UI-CHANGES.md)).
 - Google sign-in tokens and the client secret: the macOS Keychain (service `margin-google`), never a file ([Google connector](google-connector.md)).
 - The scheduled-job approval key: an Ed25519 key inside the desktop app, encrypted with the macOS Keychain ([Scheduled jobs](SCHEDULED-JOBS.md)).
@@ -26,7 +34,7 @@ This page is a map. The full rules are with each feature, linked below.
 
 ## Folders and files outside the opened folder
 
-- A chat works in one folder: the one you opened, or a folder of its own. When the model asks a file tool (read, write, edit, search) to use a place outside it, the chat stops and shows one short card. It names the tool and the path, and gives three answers: **Allow once**, **Always allow this folder** and **Deny**. Deny is the one that has the focus.
+- A chat works in one folder: the one you opened, or a folder of its own. When the model asks a file tool (read, write, edit, search) to use a place outside it, the chat stops and shows one short card. It names the tool and the path, and gives three answers: **Allow once**, **Always allow this folder** and **Reject**. Reject is the one that has the focus.
 - The path is checked where it really leads, not as it is written. `..`, `~`, `$HOME`, links (a link inside your folder that points elsewhere counts as elsewhere) and capital or small letters on a Mac are all followed. A file that does not exist yet is judged by the folder it would be made in.
 - "Always allow this folder" is saved for the folder you opened, in your settings (`Margin.folderAccess`, in `~/.margin/prefs.json`), and covers that folder and what is under it. It is not offered for the whole disk. Other opened folders do not share it. Only a click on the card can add to it.
 - The chat store (`~/.margin`, also reachable as `~/.llama-ui-lab`) is never allowed: not once, not always, not by a link that points into it. The decision is made by the store, not only by the screen, and the app runs a file tool only after the store has said yes or you have.

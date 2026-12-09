@@ -9,6 +9,7 @@
 	import { ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
 	import type { OutsideRequest } from '#lib/types/agentic.js';
+	import { alwaysLabel, signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
 		toolName: string;
@@ -20,16 +21,23 @@
 		command?: string;
 		/** The call reaches outside the opened folder: say where, offer once, always for that folder, or deny. */
 		outside?: OutsideRequest;
+		/** The tool's setting in Connectors is "Needs approval": only Allow once and Deny; "always" is that setting. */
+		managed?: boolean;
+		/** The call uses the person's signed-in browser: one line saying what it can do, then Allow once, an Always allow that says what it covers (none for running code) and Reject. */
+		signedIn?: SignedInUse;
 		onDecision: (decision: ToolPermissionDecision) => void;
 	}
 
-	let { command, onDecision, outside, serverLabel, toolName }: Props = $props();
+	let { command, managed = false, onDecision, outside, serverLabel, signedIn, toolName }: Props = $props();
 </script>
 
 <ChatMessageActionCard icon={ShieldQuestion}>
 	{#snippet message()}
 		{#if outside}
 			<span class="font-semibold">{toolName}</span> wants to use a place outside the opened folder.
+		{:else if signedIn}
+			<span class="font-semibold" data-testid="signedin-card">Your signed-in browser.</span>
+			<span data-testid="signedin-line">{signedInLine(signedIn)}</span>
 		{:else}
 			Allow use of <span class="font-semibold">{toolName}</span>{#if serverLabel}
 				&nbsp;from <span class="font-semibold">{serverLabel}</span>{/if}?
@@ -45,6 +53,10 @@
 
 				<p class="break-all">Opened folder: <span class="font-mono">{outside.folder}</span></p>
 			</div>
+		{/if}
+
+		{#if managed && !signedIn}
+			<p class="mb-3 text-caption text-muted-foreground" data-testid="managed-note">Set to "Needs approval" in Connectors. Change it there to stop being asked.</p>
 		{/if}
 
 		{#if command}
@@ -76,6 +88,38 @@
 					Always allow this folder
 				</Button>
 			{/if}
+		{:else if signedIn}
+			<Button
+				class="max-md:min-h-11"
+				data-testid="permission-allow-once"
+				onclick={() => onDecision(ToolPermissionDecision.ONCE)}
+				size="sm"
+				variant="outline"
+			>
+				Allow once
+			</Button>
+
+			{#if alwaysLabel(signedIn.kind)}
+				<Button
+					class="max-md:min-h-11"
+					data-testid="signedin-always"
+					onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}
+					size="sm"
+					variant="outline"
+				>
+					{alwaysLabel(signedIn.kind)}
+				</Button>
+			{/if}
+		{:else if managed}
+			<Button
+				class="max-md:min-h-11"
+				data-testid="permission-allow-once"
+				onclick={() => onDecision(ToolPermissionDecision.ONCE)}
+				size="sm"
+				variant="outline"
+			>
+				Allow once
+			</Button>
 		{:else}
 		<DropdownMenu.Root>
 			<ButtonGroup.Root>
@@ -133,7 +177,7 @@
 				if (outside) node.focus({ preventScroll: true });
 			}}
 		>
-			Deny
+			Reject
 		</Button>
 	{/snippet}
 </ChatMessageActionCard>

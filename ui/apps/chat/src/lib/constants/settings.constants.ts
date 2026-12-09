@@ -15,6 +15,7 @@ import Code from '@lucide/svelte/icons/code';
 import Database from '@lucide/svelte/icons/database';
 import FoldVertical from '@lucide/svelte/icons/fold-vertical';
 import FolderCheck from '@lucide/svelte/icons/folder-check';
+import Keyboard from '@lucide/svelte/icons/keyboard';
 import Funnel from '@lucide/svelte/icons/funnel';
 import ListRestart from '@lucide/svelte/icons/list-restart';
 import Mic from '@lucide/svelte/icons/mic';
@@ -46,6 +47,7 @@ export const SETTINGS_SECTIONS = {
 	DISPLAY: { slug: 'display', title: 'Display' },
 	GENERAL: { slug: 'general', title: 'General' },
 	IMPORT_EXPORT: { slug: 'import-export', title: 'Import/Export' },
+	KEYBOARD: { slug: 'keyboard', title: 'Keyboard shortcuts' },
 	SAMPLING_PENALTIES: { slug: 'sampling-penalties', title: 'Sampling & Penalties' },
 	SANDBOX: { slug: 'sandbox', title: 'Sandbox' },
 	SUMMARIES: { slug: 'summaries', title: 'Summaries' },
@@ -60,6 +62,7 @@ export const SETTINGS_SECTION_SLUGS = {
 	DISPLAY: SETTINGS_SECTIONS.DISPLAY.slug,
 	GENERAL: SETTINGS_SECTIONS.GENERAL.slug,
 	IMPORT_EXPORT: SETTINGS_SECTIONS.IMPORT_EXPORT.slug,
+	KEYBOARD: SETTINGS_SECTIONS.KEYBOARD.slug,
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.slug,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.slug,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.slug,
@@ -74,6 +77,7 @@ export const SETTINGS_SECTION_TITLES = {
 	DISPLAY: SETTINGS_SECTIONS.DISPLAY.title,
 	GENERAL: SETTINGS_SECTIONS.GENERAL.title,
 	IMPORT_EXPORT: SETTINGS_SECTIONS.IMPORT_EXPORT.title,
+	KEYBOARD: SETTINGS_SECTIONS.KEYBOARD.title,
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.title,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.title,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.title,
@@ -731,6 +735,13 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 		settings: [],
 		slug: SETTINGS_SECTION_SLUGS.CONNECTORS,
 		title: SETTINGS_SECTION_TITLES.CONNECTORS
+	},
+	// Keyboard shortcuts: opens the shortcuts list (a dialog of its own, generated from the registry)
+	{
+		icon: Keyboard,
+		settings: [],
+		slug: SETTINGS_SECTION_SLUGS.KEYBOARD,
+		title: SETTINGS_SECTION_TITLES.KEYBOARD
 	},
 	// Summaries: who writes compaction summaries (a custom tab, no fields)
 	{

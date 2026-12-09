@@ -5,14 +5,17 @@
  */
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
+import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import {
 	formatBrowserReply,
 	tabName,
 	toRequest,
 	type BrowserToolName,
+	parseTab,
 	type BrowserWhere
 } from '#lib/utils/browser-tool.ts';
+import { SIGNED_IN_SETTING_PLACE, SIGNED_IN_SOURCE, visibleTabs } from '#lib/utils/signed-in-access.ts';
 import { describeError } from './store-error';
 
 type Reply = Record<string, unknown> & { ok?: boolean; error?: string; tab?: number; tabs?: { tab: number; url: string; title: string }[] };
@@ -53,31 +56,53 @@ async function runApp(request: Record<string, unknown>, signal?: AbortSignal): P
 	return (await abortable(bridge.run(String(request.action), request), signal)) as Reply;
 }
 
+/** The address an app-N tab shows now, for the approval card ("Read mail.example.com..."). '' when it cannot be told: the card then says it without a site. */
+export async function appTabUrl(tab: unknown, signal?: AbortSignal): Promise<string> {
+	const parsed = parseTab(tab);
+
+	if (!parsed || parsed.where !== 'app') return '';
+
+	try {
+		const reply = await runApp({ action: 'tabs' }, signal);
+
+		return (reply.tabs ?? []).find((t) => t.tab === parsed.id)?.url ?? '';
+	} catch {
+		return '';
+	}
+}
+
 export async function executeBrowserTool(
 	toolName: BrowserToolName,
 	args: Record<string, unknown>,
 	conversationId: string | null,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	/** the site the person approved for a signed-in call: the desktop refuses the call when the page is on another site, and for an open when the page ends up on one */
+	approvedHost?: string
 ): Promise<ToolExecutionResult> {
 	const built = toRequest(toolName, args);
 
 	if ('error' in built) return { content: built.error, isError: true };
 
 	try {
-		// listing tabs asks both browsers
+		// Listing tabs asks the background browser always, and the person's own pages (the signed-in browser) only under Always allow: a list is
+		// a way to read them, so it follows the same setting. Under Needs approval or Blocked the desktop is not even asked.
 		if (toolName === 'browser_tabs') {
-			const [bg, app] = await Promise.all([runBackground(built.request, signal).catch(() => ({ tabs: [] }) as Reply), runApp(built.request, signal).catch(() => ({ tabs: [] }) as Reply)]);
+			const setting = await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, 'reads', signal, true);
+			const bg = await runBackground(built.request, signal).catch(() => ({ tabs: [] }) as Reply);
+			const app = setting === 'allow' ? await runApp(built.request, signal).catch(() => ({ tabs: [] }) as Reply) : ({ tabs: [] } as Reply);
+			const shown = visibleTabs(app.tabs ?? [], setting);
 			const rows = [
 				...(bg.tabs ?? []).map((t) => `${tabName('background', t.tab)}: ${t.title ? `"${t.title}" ` : ''}${t.url}`),
-				...(app.tabs ?? []).map((t) => `${tabName('app', t.tab)}: ${t.title ? `"${t.title}" ` : ''}${t.url}`)
+				...shown.tabs.map((t) => `${tabName('app', t.tab)}: ${t.title ? `"${t.title}" ` : ''}${t.url}`)
 			];
 			const taken = (app as { paused?: boolean }).paused ? 'The person has taken over the app browser: wait for them to hand it back.\n' : '';
+			const note = setting === 'allow' ? '' : `\nThe person's signed-in browser is not listed: it needs their approval (${SIGNED_IN_SETTING_PLACE}). To use one of their pages, call browser_open with where="app" and they will be asked.`;
 
-			return { content: rows.length ? taken + rows.join('\n') : 'No tabs are open.', isError: false };
+			return { content: (rows.length ? taken + rows.join('\n') : 'No tabs are open.') + note, isError: false };
 		}
 
 		const where = built.where as BrowserWhere;
-		const reply = where === 'app' ? await runApp(built.request, signal) : await runBackground(built.request, signal);
+		const reply = where === 'app' ? await runApp(approvedHost === undefined ? built.request : { ...built.request, expectHost: approvedHost }, signal) : await runBackground(built.request, signal);
 
 		logEvent('browser.action', conversationId, { action: toolName, ok: reply.ok === true, where });
 		if (!reply.ok) return { content: `Browser error: ${reply.error ?? 'unknown'}`, isError: true };

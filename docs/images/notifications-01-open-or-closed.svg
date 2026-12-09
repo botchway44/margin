@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1220" viewBox="0 0 1200 1220">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M20 0L500 0A20 20 0 0 1 520 20L520 512.74A20 20 0 0 1 500 532.74L20 532.74A20 20 0 0 1 0 512.74L0 20A20 20 0 0 1 20 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M20 0L500 0A20 20 0 0 1 520 20L520 512.74A20 20 0 0 1 500 532.74L20 532.74A20 20 0 0 1 0 512.74L0 20A20 20 0 0 1 20 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 82.39A14 14 0 0 1 526 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 61.82A14 14 0 0 1 526 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 81.14A14 14 0 0 1 466 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 81.14A14 14 0 0 1 466 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 100.46A14 14 0 0 1 466 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 61.82A14 14 0 0 1 466 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 61.82A14 14 0 0 1 466 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 78.64A14 14 0 0 1 466 92.64L14 92.64A14 14 0 0 1 0 78.64L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 81.14A14 14 0 0 1 1106 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1220" fill="#F0EEE6"/>
+    <g transform="translate(40, 462.21)">
+      <rect width="520" height="532.74" rx="20" ry="20" fill="#F8F6F0"/>
+      <path d="M20 0L500 0A20 20 0 0 1 520 20L520 512.74A20 20 0 0 1 500 532.74L20 532.74A20 20 0 0 1 0 512.74L0 20A20 20 0 0 1 20 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" stroke-dasharray="3 7" clip-path="url(#clip0)"/>
+      <g transform="translate(18, 8.57)">
+        <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Margin is open</tspan></text>
+      </g>
+      <g transform="translate(18, 36.55)">
+        <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.46">The app shows its own banner</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 462.21)">
+      <rect width="520" height="532.74" rx="20" ry="20" fill="#F8F6F0"/>
+      <path d="M20 0L500 0A20 20 0 0 1 520 20L520 512.74A20 20 0 0 1 500 532.74L20 532.74A20 20 0 0 1 0 512.74L0 20A20 20 0 0 1 20 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" stroke-dasharray="3 7" clip-path="url(#clip1)"/>
+      <g transform="translate(18, 8.57)">
+        <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Margin is closed</tspan></text>
+      </g>
+      <g transform="translate(18, 36.55)">
+        <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.46">The store starts the app for a moment, with no window</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Notifications: open or closed, a click opens the item</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">Every notification is Margin&apos;s own and carries a link to the thing it is about. Which path it takes depends on whether the app is</tspan><tspan x="0" y="37.44">open.</tspan></text>
+    </g>
+    <g transform="translate(330, 150)">
+      <rect width="540" height="96.39" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 82.39A14 14 0 0 1 526 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="107.64" y="18.5">The store has something to tell you</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="4.94" y="13.44">A run finished, a job needs approval, an agent needs you. It becomes an Update </tspan><tspan x="221.32" y="32.76">with a link.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(330, 296.39)">
+      <rect width="540" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 61.82A14 14 0 0 1 526 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="42.19" y="17.53">Has the app asked for updates in the last 90 seconds?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="109.65" y="13.44">That is how the store knows a window is open.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(60, 528.21)">
+      <rect width="480" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 81.14A14 14 0 0 1 466 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The app makes the banner</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">All app notifications and Dock bounces go through desktop/notify.js.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(60, 657.35)">
+      <rect width="480" height="95.14" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 81.14A14 14 0 0 1 466 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">You click it</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The window comes forward, also if it was minimised or hidden, and </tspan><tspan x="0" y="32.76">opens the item.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(660, 528.21)">
+      <rect width="480" height="114.46" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 100.46A14 14 0 0 1 466 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Notify-only mode</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The store runs: Margin --notify-only. No window, no Dock icon, no lock. </tspan><tspan x="0" y="32.76">macOS asks once to allow notifications from Margin.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(660, 676.67)">
+      <rect width="480" height="75.82" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 61.82A14 14 0 0 1 466 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The banner waits for a click</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Up to 30 minutes.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(660, 786.49)">
+      <rect width="480" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 61.82A14 14 0 0 1 466 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">You click it</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">It runs open margin://..., which launches Margin on the item.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(660, 882.31)">
+      <rect width="480" height="92.64" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 78.64A14 14 0 0 1 466 92.64L14 92.64A14 14 0 0 1 0 78.64L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">No Margin app found at all?</tspan></text>
+      </g>
+      <g transform="translate(16, 37)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">The store falls back to osascript. That banner says Script Editor and </tspan><tspan x="0" y="32.76">cannot open anything.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 1054.95)">
+      <rect width="1120" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 81.14A14 14 0 0 1 1106 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The link: margin://open?update=...&amp;job=...&amp;run=...&amp;task=...</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Only plain ids get through. The app turns it into the page route #/open/&lt;update&gt;/&lt;job&gt;/&lt;run&gt;/&lt;task&gt;, which opens the run as a chat, the task&apos;s page or the job&apos;s page. It works </tspan><tspan x="0" y="32.76">while the app runs, at a cold start and before the window exists.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 1163.44)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Tests never reach your screen: a test store writes notifications-suppressed.log instead (notify_guard.py).</tspan></text>
+    </g>
+    <g transform="translate(300, 372.21)">
+      <path d="M165 0L165 50C165 58 161 62 153 62L12 62C4 62 0 66 0 74L0 90" fill="none" stroke="#1F1E1D" stroke-width="2.8"/>
+    </g>
+    <g transform="translate(294, 449.21)">
+      <path d="M6 13L0 0L12 0L6 13Z" fill="#1F1E1D"/>
+    </g>
+    <g transform="translate(735, 372.21)">
+      <path d="M0 0L0 50C0 58 4 62 12 62L153 62C161 62 165 66 165 74L165 90" fill="none" stroke="#1F1E1D" stroke-width="2.8"/>
+    </g>
+    <g transform="translate(894, 449.21)">
+      <path d="M6 13L0 0L12 0L6 13Z" fill="#1F1E1D"/>
+    </g>
+    <g transform="translate(600, 251.14)">
+      <g>
+        <path d="M0 0L0 42.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 42.11L8.66 27.11L-8.66 27.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -28.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 628.1)">
+      <g>
+        <path d="M0 0L0 26.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 26.11L8.66 11.11L-8.66 11.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -36.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(900, 647.42)">
+      <g>
+        <path d="M0 0L0 26.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 26.11L8.66 11.11L-8.66 11.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -36.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(900, 757.24)">
+      <g>
+        <path d="M0 0L0 26.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 26.11L8.66 11.11L-8.66 11.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -36.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 994.95)">
+      <g>
+        <path d="M0 0L0 60" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 60L8.08 46L-8.08 46Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -20)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(900, 994.95)">
+      <g>
+        <path d="M0 0L0 60" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 60L8.08 46L-8.08 46Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -20)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(343.24, 422.71)">
+      <rect width="83.52" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="11.05" y="12.48">Yes: open</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(769.6, 422.71)">
+      <rect width="90.8" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="12.17" y="12.48">No: closed</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>

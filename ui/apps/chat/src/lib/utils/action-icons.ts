@@ -4,6 +4,7 @@ import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
 import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
 import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 import PlayIcon from 'phosphor-svelte/lib/PlayIcon';
+import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 import PowerIcon from 'phosphor-svelte/lib/PowerIcon';
 import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
 import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
@@ -24,6 +25,7 @@ export type ActionIcon = Component<{
  * Configure, edit-settings and similar all use Sliders, on purpose: one picture for "change how this behaves".
  */
 export const ACTION_ICONS: Readonly<Record<string, ActionIcon>> = {
+	'add another account': PlusIcon,
 	configure: SlidersIcon,
 	delete: TrashIcon,
 	disconnect: SignOutIcon,
@@ -38,6 +40,8 @@ export const ACTION_ICONS: Readonly<Record<string, ActionIcon>> = {
 	restart: ArrowClockwiseIcon,
 	retry: ArrowClockwiseIcon,
 	'run now': PlayIcon,
+	'sign out': SignOutIcon,
+	'sign out of everything': SignOutIcon,
 	start: PlayIcon,
 	stop: StopIcon,
 	'try again': ArrowClockwiseIcon,

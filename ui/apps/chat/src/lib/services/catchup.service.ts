@@ -24,6 +24,8 @@ export interface CatchupState {
 	status: CatchupStatus;
 	/** a plain reason, only when it failed or is paused */
 	reason: string;
+	/** it failed because of the chat model and the model answers again: Home offers "Try again" */
+	retry?: boolean;
 	/** when the last SUCCESSFUL run finished, in seconds; null when it never has */
 	runAt: number | null;
 	/** the run of the last try (its own chat explains a failure) */

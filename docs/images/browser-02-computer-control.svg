@@ -1,0 +1,432 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1216" viewBox="0 0 1200 1216">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1216" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Computer control: the permission wall</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">Off by default. When it is on, every action passes these checks in this order, in the app&apos;s main process, whatever the chat&apos;s own</tspan><tspan x="0" y="37.44">approval setting says.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="520" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">1  Was the kill switch pressed?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Cmd+Shift+Esc, or the Computer menu.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 150)">
+      <rect width="520" height="75.82" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Stopped</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Nothing more runs until you start it again.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1125, 167)">
+      <rect width="18" height="18" rx="3" ry="3" fill="#1F1E1D"/>
+      <g transform="translate(5, 5)">
+        <path d="M0 0L8 8M8 0L0 8" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(40, 281.82)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">2  Too fast, or too long without a look?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">At least 300 ms between actions, at most 60 a minute.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 281.82)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#F7E4DA"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Slows, refuses or checks in</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Over 60 a minute it refuses. After 150 actions it asks you to check in.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1124, 297.82)">
+      <ellipse cx="10" cy="10" rx="10" ry="10" fill="#C6613F"/>
+      <g transform="translate(0, 0.65)">
+        <text font-family="Helvetica" font-size="14" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="5.72" y="13.28">?</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 432.96)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">3  Is the app on the never list?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Terminal, System Settings, Keychain, password managers, editors with a </tspan><tspan x="0" y="32.76">terminal, Margin itself.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 432.96)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Refused</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Only a change to the code lifts it. No setting can.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1125, 449.96)">
+      <rect width="18" height="18" rx="3" ry="3" fill="#1F1E1D"/>
+      <g transform="translate(5, 5)">
+        <path d="M0 0L8 8M8 0L0 8" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(40, 584.1)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">4  Does it need your yes?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">First use of an app. Any typing (the card shows the text). Risky keys and </tspan><tspan x="0" y="32.76">buttons: send, delete, save, quit. A whole-screen picture.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 584.1)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#F7E4DA"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">A card asks you</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">You see what will happen before it does.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1124, 600.1)">
+      <ellipse cx="10" cy="10" rx="10" ry="10" fill="#C6613F"/>
+      <g transform="translate(0, 0.65)">
+        <text font-family="Helvetica" font-size="14" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="5.72" y="13.28">?</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 735.24)">
+      <rect width="520" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">5  Are you using the mouse or keyboard?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">It checks that you have been idle for a moment.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 735.24)">
+      <rect width="520" height="75.82" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The model steps back</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">It never fights you for the mouse.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1125, 752.24)">
+      <rect width="18" height="18" rx="3" ry="3" fill="#1F1E1D"/>
+      <g transform="translate(5, 5)">
+        <path d="M0 0L8 8M8 0L0 8" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(40, 867.06)">
+      <rect width="520" height="114.46" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">6  The helper does it</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">LlamaComputer, a small app with its own Accessibility and Screen Recording </tspan><tspan x="0" y="32.76">permissions. It will not type into a password field. The model is told what </tspan><tspan x="0" y="52.08">happened.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(524, 883.06)">
+      <ellipse cx="10" cy="10" rx="10" ry="10" fill="#3E7B57"/>
+      <g transform="translate(5, 6)">
+        <path d="M0 4L4 8L11 0" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(40, 1031.52)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip11)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">7  The run log</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">What kind of action, which app, how long the text was. Never the text.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 1031.52)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip12)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">While it is in control</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">A red border shows. Cmd+Shift+Esc stops it at any time.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 1158.19)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(77.84, 1156.66)">
+      <ellipse cx="10" cy="10" rx="10" ry="10" fill="#3E7B57"/>
+      <g transform="translate(5, 6)">
+        <path d="M0 4L4 8L11 0" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(105.84, 1158.19)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">runs</tspan></text>
+    </g>
+    <g transform="translate(160.88, 1156.66)">
+      <ellipse cx="10" cy="10" rx="10" ry="10" fill="#C6613F"/>
+      <g transform="translate(0, 0.65)">
+        <text font-family="Helvetica" font-size="14" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="5.72" y="13.28">?</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(188.88, 1158.19)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">asks you</tspan></text>
+    </g>
+    <g transform="translate(271.96, 1157.66)">
+      <rect width="18" height="18" rx="3" ry="3" fill="#1F1E1D"/>
+      <g transform="translate(5, 5)">
+        <path d="M0 0L8 8M8 0L0 8" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(298.96, 1158.19)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">refused or not now</tspan></text>
+    </g>
+    <g transform="translate(494.64, 1158.19)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">yes</tspan></text>
+    </g>
+    <g transform="translate(588.92, 1158.19)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">no, keep going</tspan></text>
+    </g>
+    <g transform="translate(564.5, 187.91)">
+      <g>
+        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-13.8, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(564.5, 329.39)">
+      <g>
+        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-13.8, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(144, 225.82)">
+      <g>
+        <path d="M0 0L0 56" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 56L8.66 41L-8.66 41Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(564.5, 480.53)">
+      <g>
+        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-13.8, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(144, 376.96)">
+      <g>
+        <path d="M0 0L0 56" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 56L8.66 41L-8.66 41Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(564.5, 631.67)">
+      <g>
+        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-13.8, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(144, 528.1)">
+      <g>
+        <path d="M0 0L0 56" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 56L8.66 41L-8.66 41Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(564.5, 773.15)">
+      <g>
+        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-13.8, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(144, 679.24)">
+      <g>
+        <path d="M0 0L0 56" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 56L8.66 41L-8.66 41Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(144, 811.06)">
+      <g>
+        <path d="M0 0L0 56" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 56L8.66 41L-8.66 41Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(144, 981.52)">
+      <g>
+        <path d="M0 0L0 50" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 50L8.66 35L-8.66 35Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -25)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(448.64, 1166.66)">
+      <g>
+        <path d="M0 0L34 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M34 0L20 -8.08L20 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-33, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(542.92, 1166.66)">
+      <g>
+        <path d="M0 0L34 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M34 0L19 -8.66L19 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-33, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(580.08, 156.41)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(580.08, 297.89)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(127.72, 242.32)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(580.08, 449.03)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(127.72, 393.46)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(580.08, 600.17)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(127.72, 544.6)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(580.08, 741.65)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(127.72, 695.74)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(127.72, 827.56)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>

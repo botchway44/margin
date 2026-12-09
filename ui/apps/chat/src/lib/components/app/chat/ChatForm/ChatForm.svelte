@@ -39,6 +39,7 @@
 		SpecialFileType,
 		ToolSource
 	} from '#lib/enums/index.ts';
+	import { onShortcut } from '#lib/shortcuts.ts';
 	import { useChatFormExpansion } from '#lib/hooks/use-chat-form-expansion.svelte.ts';
 	import { useChatFormPickers } from '#lib/hooks/use-chat-form-pickers.svelte.ts';
 	import {
@@ -417,8 +418,16 @@
 		].join(' ')
 	);
 
+	// the message box and its model picker answer their keys while they are on screen (registry: constants/shortcut-registry.ts)
 	onMount(() => {
+		const unbindKeys = [
+			onShortcut('focus-message', () => inputRef?.focus()),
+			onShortcut('model-picker', () => chatFormActionsRef?.openModelSelector())
+		];
+
 		micUnavailableReason = microphoneUnavailableReason();
+
+		return () => unbindKeys.forEach((off) => off());
 	});
 
 	/** Expands for the message as it stands, e.g. one put back after a send failed. */

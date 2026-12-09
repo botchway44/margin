@@ -306,3 +306,37 @@ def test_a_model_that_is_down_is_a_calm_busy_not_an_error(tmp_path):
     tools.bind(sched)
     result = AgentRunner("http://127.0.0.1:9", system_tools={"catchup": tools})({**sched.book.get(CATCHUP_JOB_ID), "context": {}}, lambda: False)
     assert result.status == "busy" and "did not answer" in result.error
+
+
+def test_a_model_reason_does_not_outlive_the_cause_and_offers_try_again(tmp_path):
+    """C-121: the model failed, then was restarted. Home must not keep saying 'not running'; it offers Try again (the person's own press runs the approved job)."""
+    sched, clock, seen, send, server = serve(tmp_path, lambda job, stop: RunResult("busy", error="the chat model did not answer (x)"))
+    try:
+        approve(sched)
+        state = {"now": "down"}
+        sched.model_state = lambda: state["now"]
+        send("/api/catchup/run", {})
+        settle(sched)
+        body = send("/api/catchup")[1]
+        assert body["status"] == "failed" and body["reason"] == "The chat model is not running." and body["retry"] is False
+        state["now"] = "failing"
+        assert send("/api/catchup")[1]["reason"] == "The chat model is running but failing. Restart it from Systems."
+        state["now"] = "ok"
+        body = send("/api/catchup")[1]
+        assert body["status"] == "failed" and body["retry"] is True and "back" in body["reason"]
+        assert body["approved"] is True  # nothing was bypassed: Try again is the existing run route, which still refuses an unapproved job
+    finally:
+        server.shutdown()
+
+
+def test_a_failure_that_was_not_the_model_never_offers_try_again(tmp_path):
+    sched, _, _, send, server = serve(tmp_path, lambda job, stop: RunResult("error", error="boom"))
+    try:
+        approve(sched)
+        sched.model_state = lambda: "ok"
+        send("/api/catchup/run", {})
+        settle(sched)
+        body = send("/api/catchup")[1]
+        assert body["status"] == "failed" and body["retry"] is False and body["reason"] == "It could not finish."
+    finally:
+        server.shutdown()

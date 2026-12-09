@@ -3,7 +3,7 @@ version: alpha
 name: Llama UI - Matte Glass
 description: >-
   Llama UI, the design system and components of Llama Chat, the chat client llama-server
-  bundles. Neutral and quiet: frosted matte surfaces with faint
+  bundles. Neutral and quiet: matte surfaces with faint
   blue-grey hairlines, near-flat fills, and status colours for success, warning, error and info. Tokens come in
   three tiers: primitives, semantic tokens (with a "-dark" twin where dark mode differs) and components. The colors, typography and
   rounded sections are generated from ui/lib/ui/src/lib/styles by `npm run design:tokens` in
@@ -77,6 +77,7 @@ colors:
   surface-lifted: '{colors.neutral-0}'
   surface-pressed: '{colors.neutral-0}'
   surface-glass: 'oklch(1 0 0 / 0.8)'
+  surface-glass-solid: '{colors.neutral-0}'
   surface-code: '{colors.neutral-100}'
   surface-overlay: '{colors.black-a40}'
   fg-default: '{colors.neutral-950}'
@@ -132,6 +133,7 @@ colors:
   surface-lifted-dark: 'oklch(0.371 0 0 / 0.8)'
   surface-pressed-dark: 'oklch(0.985 0 0 / 0.14)'
   surface-glass-dark: 'oklch(0.269 0 0 / 0.75)'
+  surface-glass-solid-dark: '{colors.neutral-800}'
   surface-code-dark: '{colors.neutral-900}'
   fg-default-dark: '{colors.neutral-50}'
   fg-soft-dark: 'color-mix(in oklch, {colors.fg-default-dark} 70%, transparent)'
@@ -741,8 +743,10 @@ here; if something really is missing, add it here first.
 built from it, is the local, private chat client that llama-server bundles, and the native
 Llama apps (Llama for Mac, Llama for Windows) open it in their own window. It should feel calm
 and tool-like: neutral greys, plenty of space, and surfaces that read as frosted matte glass
-rather than shiny plastic. Depth comes from blur, a faint hairline edge and soft shadows,
-never from strong gradients. Colour is reserved for meaning: the status colours (success,
+rather than shiny plastic. Depth comes from a faint hairline edge and soft shadows,
+never from strong gradients. **A surface that floats over text (dialog, popover, menu, card, toast, sticky bar or
+header) is always solid**: a translucent fill or a blur instead of a fill lets the text beneath bleed through
+and nobody can read either (`tests/unit/floating-surface-guard.test.ts` fails when one comes back). Colour is reserved for meaning: the status colours (success,
 warning, error and info), destructive actions, and the content itself.
 
 There are three layers between a person and a model: the **model** (the weights, a GGUF
@@ -971,12 +975,12 @@ matches the role of the surface instead of combining raw shadows.
   `inset-group-surface` point those slots at one component's tokens, so each component needs
   a single class.
 - **`matte-float`** and **`matte-float-modal`:** menus, popovers, select lists, hover cards
-  and drawers, and dialogs over the page colour. An 86% opaque panel with blur, a faint edge,
-  a rim and a deeper shadow. The edge is a hairline ring baked into the shadow as its last
+  and drawers, and dialogs over the page colour. A SOLID panel (no transparency, no blur: text under
+  a see-through panel bleeds through and cannot be read), a faint edge, a rim and a deeper shadow. The edge is a hairline ring baked into the shadow as its last
   layer (`edge-raised`). The panel's 1px border is its rim, the inner highlight
   (`highlight-inner`) right inside the ring; an inset shadow for the rim would sit inside
-  the border instead, and the 1px between the two would draw a double edge. In light mode
-  dialogs are solid white instead: over the dimmed page a translucent white turns grey.
+  the border instead, and the 1px between the two would draw a double edge. Dialogs
+  are solid white in light mode (over the dimmed page a translucent white turns grey) and the page colour in dark.
 - **`matte-key`:** buttons, selects, toggles and tabs. The matte finish: on top of the
   button's own fill it adds a light blur, a fill barely lighter at the top (`--key-sheen`, 12% white in light mode, 2% in dark)
   and a small drop shadow. It never changes the button colour and draws no rim of its own: every
@@ -1092,7 +1096,8 @@ screens. Status lamps, avatars and the round icon buttons in the chat form are f
   is the muted grey at 60% in light mode and 75% in dark mode.
 - **User message bubble:** the primary colour at 5% with `matte-sheen` and the very faint
   `edge-ambient` hairline, so it separates from the page without a visible border.
-- **Sidebar:** `sidebar-surface`, the muted fill at 60% with no inner highlight and the
+- **Sidebar:** `sidebar-surface`, the muted fill at 60% laid on the page colour (solid, no
+  backdrop blur, so it cannot flicker over a scrolling page), with no inner highlight and the
   ambient edge. On small screens it keeps a plain `shadow-md` instead.
 - **Inset groups:** `inset-group-surface` gathers rows inside a glass panel, like the
   sidebar footer's Models, MCP and Settings, instead of a rule between them and the rows

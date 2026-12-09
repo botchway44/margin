@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.notebook import PRIVATE, Notebook
 from chatstore.schedule import JobBook, Scheduler
@@ -30,7 +31,7 @@ def setup(tmp_path: Path, record: dict | None = None):
     book.add_run(JOB, record or rec)
     store = Store(str(tmp_path / "c.db"))
     sched = Scheduler(book, lambda job, stop: None, Updates(tmp_path / "u.json"))
-    nb = Notebook(tmp_path / "nb")
+    nb = Notebook(ChatDirs.at(tmp_path / "nb"))
     server = make_server(store, 0, scheduler=sched, notebook=nb)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, store, nb, f"http://127.0.0.1:{server.server_port}"
@@ -83,7 +84,7 @@ def test_shapes_match_what_the_ui_stores(tmp_path: Path) -> None:
         msgs = {m["id"]: m for m in store.query("messages", "convId", "eq", conv_id)}
         assert conv["name"].startswith("Morning mail")
         assert conv["currNode"] in msgs and isinstance(conv["lastModified"], int)
-        assert conv["scheduledRun"] == {"job": JOB, "run": "1796000000000", "at": 1_796_000_000_000, "manual": False, "status": "ok", "steps": 2}
+        assert conv["scheduledRun"] == {"job": JOB, "run": "1796000000000", "at": 1_796_000_000_000, "manual": False, "status": "ok", "steps": 2, "parentConvId": None, "parentTitle": None}
         assert conv["hiddenFromRecents"] is True
         root = next(m for m in msgs.values() if m["type"] == "root")
         assert root["parent"] is None and root["role"] == "system"
@@ -94,15 +95,15 @@ def test_shapes_match_what_the_ui_stores(tmp_path: Path) -> None:
             cur = msgs[cur["children"][0]]
             assert cur["parent"] == chain[-1]["id"] if chain else cur["parent"] == root["id"]
             chain.append(cur)
-        assert [m["role"] for m in chain] == ["user", "assistant", "tool", "assistant", "tool", "assistant"]
-        assert chain[0]["content"] == "Summarise my unread mail"
+        assert [m["role"] for m in chain] == ["system", "user", "assistant", "tool", "assistant", "tool", "assistant"]  # the system note (job block) sits between the root and the job's instructions
+        assert chain[0]["content"].startswith("This chat is one run of a scheduled job.") and chain[1]["content"] == "Summarise my unread mail"
         assert all(m["convId"] == conv_id and isinstance(m["timestamp"], int) for m in msgs.values())
         stamps = [m["timestamp"] for m in [root, *chain]]
         assert stamps == sorted(stamps)
-        calls = json.loads(chain[1]["toolCalls"])  # text, like the UI keeps it
+        calls = json.loads(chain[2]["toolCalls"])  # text, like the UI keeps it
         assert calls[0]["type"] == "function" and calls[0]["function"]["name"] == "gmail_read"
         assert json.loads(calls[0]["function"]["arguments"])["id"] == "m9"
-        assert chain[2]["toolCallId"] == calls[0]["id"] and chain[2]["content"] == MAIL
+        assert chain[3]["toolCallId"] == calls[0]["id"] and chain[3]["content"] == MAIL
         assert chain[-1]["content"] == "Two emails need you." and not chain[-1].get("toolCalls")
         assert conv["currNode"] == chain[-1]["id"]
     finally:
@@ -129,11 +130,11 @@ def test_creating_the_chat_does_not_feed_the_notebook(tmp_path: Path) -> None:
     server, store, nb, base = setup(tmp_path)
     try:
         conv_id = post(base, {"job": JOB, "run": "1796000000000"})[1]["conversationId"]
-        assert not (nb.root / conv_id).exists()  # nothing written to the notebook by opening the run
+        assert not (nb.dirs.chat(conv_id) / "notebook").exists()  # nothing written to the notebook by opening the run
         # and when the UI later syncs this chat, mail text is hidden exactly as for any chat
         ordered = sorted(store.query("messages", "convId", "eq", conv_id), key=lambda m: m["timestamp"])
         nb.sync(conv_id, [m for m in ordered if m["role"] != "system"])
-        log = (nb.root / conv_id / "log.jsonl").read_text()
+        log = (nb.dirs.chat(conv_id) / "notebook" / "log.jsonl").read_text()
         assert MAIL not in log and PRIVATE in log
     finally:
         server.shutdown()
@@ -179,7 +180,7 @@ def test_reopening_a_running_run_rebuilds_it_when_it_ends(tmp_path: Path) -> Non
         assert conv["scheduledRun"]["status"] == "ok"
         assert msgs[conv["currNode"]]["content"] == "All done."
         assert len([m for m in msgs.values() if m["role"] == "assistant" and m["content"] == "All done."]) == 1
-        assert len(msgs) == 2 + 2 * 2 + 1  # root, user, two steps, final: replaced, not duplicated
+        assert len(msgs) == 3 + 2 * 2 + 1  # root, system note, user, two steps, final: replaced, not duplicated
     finally:
         server.shutdown()
 

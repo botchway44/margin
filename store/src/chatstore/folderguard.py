@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from .prefs import Prefs
 FILE_TOOLS = {"read_file", "write_file", "edit_file", "file_glob_search", "grep_search", "read_media"}
 SEARCH_TOOLS = {"file_glob_search", "grep_search"}  # they walk everything under the path
 SHELL_TOOLS = {"exec_shell_command"}
+WRITE_TOOLS = {"write_file", "edit_file"}
 PATH_KEYS = ("path", "file_path", "filepath", "file", "directory", "dir", "cwd", "root")
 HARMLESS = re.compile(r"^/dev/(?:null|stdin|stdout|stderr|tty|zero|urandom)$")
 # a word that starts a path in a command: /abs, ~, $HOME, ${HOME}, .. (not the // of a web address)
@@ -46,6 +48,8 @@ class GuardRoots:
     data_dir: Path  # the store's private folder (~/.margin)
     allowed_private: list[Path] = field(default_factory=list)  # the bits of it THIS chat may use
     inside: list[Path] = field(default_factory=list)  # other places that count as inside the folder (the assistant's notes)
+    refuse: Callable[[str, bool, bool], bool] | None = None  # (real path, is a write, is a search) -> True: refused even inside an allowed folder (jobguard.py: job folders)
+    legacy: list[Path] = field(default_factory=list)  # where the notes, notebooks and episodes were before chats/<chat>/ and me/: refused by name, even through the link left there
 
 
 def _real(path: str | Path) -> str:
@@ -141,6 +145,7 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
         return {"verdict": "allow", "paths": [], "blocked": [], "canRemember": False}
     shell = tool in SHELL_TOOLS
     search = tool in SEARCH_TOOLS
+    writes = tool in WRITE_TOOLS or shell  # the shell may write anywhere it names
     blocked: list[str] = []
     ask: list[dict[str, str]] = []
     remember = not shell
@@ -152,9 +157,14 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
             continue
         if HARMLESS.match(real):
             continue
+        if roots.legacy and os.path.isabs(raw) and any((lex := os.path.abspath(raw)) == str(r) or lex.startswith(str(r).rstrip("/") + "/") for r in roots.legacy):
+            blocked.append(real)  # the old name of a private folder (the UI refuses it by its text; the link would let it through)
+            continue
         in_private = contained(real, roots.data_dir)
         if (in_private and not any(contained(real, a) for a in roots.allowed_private)) or (search and contained(roots.data_dir, real)):
             blocked.append(real)
+        elif in_private and roots.refuse is not None and roots.refuse(real, writes, search):
+            blocked.append(real)  # a job's own files inside an allowed folder (jobguard.py)
         elif in_private or contained(real, folder) or any(contained(real, r) for r in roots.inside):
             continue
         elif not shell and any(contained(real, g) for g in granted):

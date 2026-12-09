@@ -1,7 +1,9 @@
 // Row consistency in the REAL Electron app (off screen): Scheduled is ONE list with row dividers and plain-words schedules, and the Scheduled, Updates, sidebar and
 // Search rows all paint the SAME hover fill; Systems says "Running since HH:MM". THROWAWAY store (:8341), page server (:8342), temp profile and data folder.
 // Build the UI first with the throwaway store:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8341 npm run build)   Env: SHOTS=<dir> takes 1440/390 dark+light screenshots.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -10,7 +12,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8341');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'row-consistency-'));
 const STORE = 'http://127.0.0.1:8341';
 const UIPORT = 8342;
@@ -47,13 +49,11 @@ fs.writeFileSync(path.join(tmp, 'schedule', 'updates.json'), JSON.stringify([...
 for (const [id, name, ago] of [['c-1', 'Plan the trip to Kumasi', 30], ['c-2', 'Explain the lease clause', 200]]) await post('/api/conversations/put', { docs: [{ id, name, lastModified: (now - ago * 60) * 1000, currNode: '', mostRecentRole: 'user' }] });
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = async (fn, ...args) => (await app.browserWindow(page)).evaluate((w, [src, a]) => new Function('w', 'a', src)(w, a), [fn, args]);
 	const size = async (width, height) => {
-		await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height);
-		await page.waitForTimeout(500);
+		await setViewport(app, page, width, height, 500);
 	};
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });

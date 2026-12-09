@@ -61,8 +61,10 @@ The small summary model (gemma-4-E4B, loaded on demand) runs with all layers on 
 
 For a machine whose GPU memory is short, set `MARGIN_SUMMARY_GPU_LAYERS=0` in the environment of the chat store (a whole number, 0 = CPU). A bad value is ignored and falls back to 99. It takes effect the next time the summary model loads.
 
-## Summary model: how long a summary may be (C-17)
+## Summary model: thinking and the token limit (C-17)
 
-The small model thinks before it writes. llama-server returns that thinking in `reasoning_content`, and it counts against `max_tokens`, so a limit that is too small leaves the answer empty (`finish_reason: "length"`). Turning the thinking off (`enable_thinking: false`) made it answer "no conversation provided" on a 24k-token chat, so it stays on and the limit leaves room for it.
+The small model thinks before it writes. llama-server returns that thinking in `reasoning_content`, and it counts against `max_tokens`, so a limit that is too small leaves the answer empty (`finish_reason: "length"`). Turning the thinking off (`enable_thinking: false`) made it answer "no conversation provided" on a 24k-token chat, so it stays on and the fixed limit (4096) leaves room for it.
 
-`summarize.py` derives the limit from the input instead of a fixed number: a quarter of the input, at least 4096 and at most 8192, and never more than the window leaves (`SUMMARY_CONTEXT` minus the input minus 1,024 of margin), with a floor of 1024. The input is estimated at 4 characters per token (measured about 4.7 on English chat, so this errs safe). A reply that is cut off or empty is retried ONCE on the small model with a stricter "be brief" instruction. Only after that does the store answer 502 and the chat page may use the chat model. The log says which path ran (`summary path=small-ok`, `small-retry` or `fallback`, with running counts), and the reply carries `path`. Page summaries in the notebook use the same helper (they used a fixed 300). `store/tests/summary_eval.py` measures it on the real model.
+We tried deriving the limit from the input size (a quarter of it, between 4096 and 8192). The measurements (`store/tests/summary_eval.py`, real model) showed no gain in how often the summary finished, and fact survival was worse at 30 and 40 turn pairs, so the limit stays fixed.
+
+A reply that is cut off or empty is retried ONCE on the small model with a stricter "be brief" instruction. Only after that does the store answer 502 and the chat page may use the chat model. The log says which path ran (`summary path=small-ok`, `small-retry` or `fallback`, with running counts), and `/api/summarize` returns it as `path`.

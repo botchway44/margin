@@ -8,9 +8,10 @@
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
-	import { Braces, ChevronDown, ChevronRight, FolderOpen, Loader2 } from '@lucide/svelte';
+	import { Braces, FolderOpen, Loader2 } from '@lucide/svelte';
 	import { McpServerIdentity } from '#lib/components/app/mcp/index.ts';
 	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
+	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
 	import { mcpStore } from '#lib/stores/index.ts';
 	import type {
 		MCPResourceInfo,
@@ -92,21 +93,13 @@
 	{#if isFolder}
 		{@const folderCount = countTreeResources(node)}
 		<Collapsible.Root onOpenChange={() => onToggleFolder(folderId)} open={isFolderExpanded}>
-			<Collapsible.Trigger
-				class="flex w-full items-center gap-2 rounded px-2 py-1 text-body-sm hover:bg-muted/50"
-			>
-				{#if isFolderExpanded}
-					<ChevronDown class="size-icon-xs" />
-				{:else}
-					<ChevronRight class="size-icon-xs" />
-				{/if}
-
+			<DisclosureTrigger class="rounded px-2 py-1 text-body-sm hover:bg-muted/50">
 				<FolderOpen class="size-icon-sm text-muted-foreground" />
 
 				<span class="font-medium">{node.name}</span>
 
 				<CountBadge count={folderCount} tone="quiet" />
-			</Collapsible.Trigger>
+			</DisclosureTrigger>
 
 			<Collapsible.Content>
 				<div class="ml-4 flex flex-col gap-0.5 border-l border-border/50 pl-2">
@@ -152,15 +145,7 @@
 {/snippet}
 
 <Collapsible.Root onOpenChange={onToggleServer} open={isExpanded}>
-	<Collapsible.Trigger
-		class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-body-sm hover:bg-muted/50"
-	>
-		{#if isExpanded}
-			<ChevronDown class="size-icon-sm" />
-		{:else}
-			<ChevronRight class="size-icon-sm" />
-		{/if}
-
+	<DisclosureTrigger class="rounded px-2 py-1.5 text-body-sm hover:bg-muted/50">
 		<span class="inline-flex flex-col items-start gap-1 text-left">
 			<div class="inline-flex min-w-0 items-center gap-1.5">
 				<McpServerIdentity
@@ -184,7 +169,7 @@
 		{#if serverRes.loading}
 			<Loader2 class="ml-auto size-icon-xs animate-spin text-muted-foreground" />
 		{/if}
-	</Collapsible.Trigger>
+	</DisclosureTrigger>
 
 	<Collapsible.Content>
 		<div class="ml-4 flex flex-col gap-0.5 border-l border-border/50 pl-2">

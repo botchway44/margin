@@ -1,9 +1,14 @@
 import { MODEL_ICON } from './icons.constants';
 import {
+	SHORTCUT_HOME,
+	SHORTCUT_MEMORY,
 	SHORTCUT_MODELS,
 	SHORTCUT_NEW_CHAT,
+	SHORTCUT_SCHEDULED,
 	SHORTCUT_SEARCH,
-	SHORTCUT_SETTINGS
+	SHORTCUT_SETTINGS,
+	SHORTCUT_SYSTEMS,
+	SHORTCUT_UPDATES
 } from './keyboard-shortcuts.constants';
 import { ROUTES } from './routes.constants';
 import House from '@lucide/svelte/icons/house';
@@ -11,6 +16,7 @@ import Search from '@lucide/svelte/icons/search';
 import Settings from '@lucide/svelte/icons/settings';
 import SquarePen from '@lucide/svelte/icons/square-pen';
 import BellIcon from 'phosphor-svelte/lib/BellIcon';
+import BrainIcon from 'phosphor-svelte/lib/BrainIcon';
 import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
 import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 import { SidebarAction, ToolSource } from '#lib/enums/index.ts';
@@ -171,9 +177,12 @@ export const ROW_LONG_PRESS_SLOP_PX = 8;
 /** Max height for tool-result code blocks (json / source / diff / streaming code). */
 export const MAX_HEIGHT_CODE_BLOCK = '22rem';
 
+/** Pinned chats are few and chosen by the person: the Pinned section lists every one, never behind "Show more". */
+export const PINNED_SECTION_PREVIEW = Infinity;
+
 /** The sidebar's actions at its top: starting, finding and organizing chats. */
 export const SIDEBAR_ACTIONS_ITEMS: DesktopIconStripItem[] = [
-	{ action: SidebarAction.HOME, activeRouteId: ROUTES.HOME, icon: House, tooltip: 'Home' },
+	{ action: SidebarAction.HOME, activeRouteId: ROUTES.HOME, icon: House, keys: SHORTCUT_HOME, tooltip: 'Home' },
 	{
 		action: SidebarAction.NEW_CHAT,
 		icon: SquarePen,
@@ -181,9 +190,10 @@ export const SIDEBAR_ACTIONS_ITEMS: DesktopIconStripItem[] = [
 		tooltip: 'New chat'
 	},
 	{ action: SidebarAction.SEARCH, icon: Search, keys: SHORTCUT_SEARCH, tooltip: 'Search' },
-	{ action: SidebarAction.SCHEDULED, activeRoutePrefix: ROUTES.SCHEDULED, icon: ClockIcon, tooltip: 'Scheduled' },
-	{ action: SidebarAction.UPDATES, activeRoutePrefix: ROUTES.UPDATES, icon: BellIcon, tooltip: 'Updates' },
-	{ action: SidebarAction.SYSTEMS, activeRoutePrefix: ROUTES.SYSTEMS, icon: PulseIcon, tooltip: 'Systems' }
+	{ action: SidebarAction.SCHEDULED, activeRoutePrefix: ROUTES.SCHEDULED, icon: ClockIcon, keys: SHORTCUT_SCHEDULED, tooltip: 'Scheduled' },
+	{ action: SidebarAction.UPDATES, activeRoutePrefix: ROUTES.UPDATES, icon: BellIcon, keys: SHORTCUT_UPDATES, tooltip: 'Updates' },
+	{ action: SidebarAction.SYSTEMS, activeRoutePrefix: ROUTES.SYSTEMS, icon: PulseIcon, keys: SHORTCUT_SYSTEMS, tooltip: 'Systems' },
+	{ action: SidebarAction.MEMORY, activeRoutePrefix: ROUTES.MEMORY, icon: BrainIcon, keys: SHORTCUT_MEMORY, tooltip: 'Memory' }
 ];
 
 /** The sidebar's footer: managing the app around the chats. */

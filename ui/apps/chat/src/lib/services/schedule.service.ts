@@ -3,6 +3,7 @@
  * this page only asks it. A failure comes back as a tool error the model can read, never as a crash.
  */
 import { signalFor } from '#lib/utils/store-timeout.ts';
+import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
 import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
@@ -20,10 +21,12 @@ import {
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 import { describeError, StoreError, storeFetch } from './store-error';
 
-async function ask(method: 'GET' | 'POST', path: string, body?: object, signal?: AbortSignal): Promise<Record<string, unknown>> {
+const uiToken = createUiToken(STORE_URL);
+
+async function ask(method: 'GET' | 'POST', path: string, body?: object, signal?: AbortSignal, extraHeaders?: Record<string, string>): Promise<Record<string, unknown>> {
 	const response = await storeFetch(`${STORE_URL}${path}`, {
 		body: body ? JSON.stringify(body) : undefined,
-		headers: body ? { 'content-type': 'application/json' } : undefined,
+		headers: body ? { 'content-type': 'application/json', ...extraHeaders } : undefined,
 		method,
 		signal: signalFor(method, signal)
 	});
@@ -46,7 +49,7 @@ export async function executeScheduleTool(
 
 	if (blocked) return { content: blocked, isError: true };
 
-	const built = toScheduleRequest(toolName, args);
+	const built = toScheduleRequest(toolName, args, conversationId);
 
 	if ('error' in built) return { content: built.error, isError: true };
 
@@ -55,7 +58,7 @@ export async function executeScheduleTool(
 
 		logEvent('schedule.tool', conversationId, { action: toolName });
 
-		return { content: formatScheduleReply(toolName, reply, connectorsStore.list), isError: false };
+		return { content: formatScheduleReply(toolName, reply, connectorsStore.list, conversationId), isError: false };
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
@@ -65,6 +68,48 @@ export async function executeScheduleTool(
 
 // ---- the panel ----
 export const listJobs = async () => ((await ask('GET', '/api/schedule')).jobs ?? []) as (JobRow & { lastRuns?: RunRow[] })[];
+/** The jobs, and how many more could be restored from their folders (jobs.json lost; the store counts them only when the list is empty). */
+export async function listJobsOrRecoverable(): Promise<{ jobs: (JobRow & { lastRuns?: RunRow[] })[]; recoverable: number }> {
+	const answer = await ask('GET', '/api/schedule');
+
+	return { jobs: (answer.jobs ?? []) as (JobRow & { lastRuns?: RunRow[] })[], recoverable: Number(answer.recoverable ?? 0) };
+}
+
+export interface RebuildOutcome {
+	restored: { id: string; name: string; approved: boolean }[];
+	skipped: { path: string; reason: string }[];
+}
+
+/** Put back the jobs that have a folder but no entry in the list. The store never overwrites a listed job and names what it skipped. */
+export async function rebuildJobs(retried = false): Promise<RebuildOutcome> {
+	let answer: Record<string, unknown>;
+
+	try {
+		answer = await ask('POST', '/api/schedule/rebuild', {}, undefined, { [UI_TOKEN_HEADER]: await uiToken.get() });
+	} catch (error) {
+		if (error instanceof StoreError && error.status === 403 && !retried) {
+			uiToken.reset(); // the store may have been restarted: one fresh token, one more try
+
+			return rebuildJobs(true);
+		}
+
+		throw error;
+	}
+
+	return { restored: (answer.restored ?? []) as RebuildOutcome['restored'], skipped: (answer.skipped ?? []) as RebuildOutcome['skipped'] };
+}
+/** The jobs one chat made (the store filters by the job's parent). */
+export const jobsOfChat = async (chatId: string) => ((await ask('GET', `/api/schedule?parent=${encodeURIComponent(chatId)}`)).jobs ?? []) as JobRow[];
+/** How many jobs the given chats made: a delete confirmation says they are kept. 0 when the store cannot be asked. */
+export async function jobsMadeBy(chatIds: string[]): Promise<number> {
+	const wanted = new Set(chatIds);
+
+	try {
+		return (await listJobs()).filter((job) => job.parent && wanted.has(job.parent)).length;
+	} catch {
+		return 0;
+	}
+}
 export const jobRuns = async (id: string) => ((await ask('GET', `/api/schedule/runs?job=${encodeURIComponent(id)}&limit=10&full=1`)).runs ?? []) as RunRow[];
 /** What the desktop app answers to an approval. keyChanged: this computer's approval key differs from the one the store knows, and `error` says so in plain words. */
 export interface ApproveOutcome {

@@ -2,6 +2,14 @@
 
 Every notification belongs to Margin, and a click opens the thing it is about.
 
+## The picture: open or closed
+
+[![How a notification is shown when Margin is open or closed](images/notifications-01-open-or-closed.png)](images/notifications-01-open-or-closed.svg)
+
+The dark question splits the paths. Both end at the same link, which opens the run, the task or the job.
+
+Where in the code: `desktop/notify.js`, `desktop/notify-helper.js`, `desktop/entry.js`, `desktop/deeplink.js`, `store/src/chatstore/updates.py` (`ACTIVE_SECONDS`), `notify_send.py`, `notify_guard.py`.
+
 ## While Margin is open
 
 All of the app's notifications and Dock bounces go through `desktop/notify.js` (schedule updates, the agent browser, computer control). A click, or the Show button of a banner, brings the window forward (also if it was minimised or hidden) and opens the item.

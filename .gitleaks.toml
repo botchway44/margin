@@ -8,3 +8,22 @@ useDefault = true
 description = "fake token used by the MCP no-leak tests"
 paths = ['''store/tests/test_mcp\.py''']
 rules = ["generic-api-key"]
+
+# store/tests/test_connector_health.py holds a made-up header value ("tok-very-secret-123") used to prove a real
+# header value never appears in a health reply. It is not a credential. (History keeps its first version, which
+# the scanner flags by the variable name, so the file is listed here as well as renamed.)
+[[allowlists]]
+description = "fake header value used by the connector health no-leak test"
+paths = ['''store/tests/test_connector_health\.py''']
+rules = ["generic-api-key"]
+
+# store/tests/test_sourcelog.py, in its first commit only (b046a53), held made-up key, token and header strings to prove the
+# log writers redact them (3 findings: a curl Authorization header and two AWS-key shapes). They are synthetic test fixtures,
+# not credentials. The file now builds them at run time, so the current tree has none; history keeps that one commit. The
+# allowlist needs the commit AND the file AND the rule, so it covers nothing else.
+[[allowlists]]
+description = "synthetic fixtures in the first version of the log redaction tests"
+condition = "AND"
+commits = ["b046a53615b2fc8ecb5a8b0160dd918d6347fc90"]
+paths = ['''store/tests/test_sourcelog\.py''']
+rules = ["aws-access-token", "curl-auth-header"]

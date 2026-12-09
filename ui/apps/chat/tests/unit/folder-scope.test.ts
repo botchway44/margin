@@ -179,7 +179,7 @@ describe('the store folder under both of its names', async () => {
 	const { blockedPrivatePaths } = await import('#lib/utils/folder-scope.ts');
 	const moved = {
 		aliases: ['/Users/me/.llama-ui-lab'],
-		allowed: ['/Users/me/.margin/episodes/conv-1', '/Users/me/.margin/chats/conv-1'],
+		allowed: ['/Users/me/.margin/me', '/Users/me/.margin/chats/conv-1'],
 		dataDir: '/Users/me/.margin',
 		folder: '/Users/me/code/proj' as string | null,
 		home: '/Users/me',
@@ -192,6 +192,14 @@ describe('the store folder under both of its names', async () => {
 		expect(blocked('read_file', { path: '/Users/me/.margin/chats.db' })).toEqual(['/Users/me/.margin/chats.db']);
 		expect(blocked('exec_shell_command', { command: 'cat $HOME/.llama-ui-lab/schedule/approver.json' })).not.toEqual([]);
 		expect(blocked('grep_search', { path: '/Users/me/.llama-ui-lab', pattern: 'x' })).not.toEqual([]);
+	});
+
+	it('refuses the old folder names (notebooks/, episodes/, memory/) by their text, as the store guard does through the link', () => {
+		expect(blocked('read_file', { path: '/Users/me/.margin/episodes/conv-1/episode-01.transcript.md' })).toHaveLength(1);
+		expect(blocked('read_file', { path: '/Users/me/.margin/notebooks/conv-1/log.jsonl' })).toHaveLength(1);
+		expect(blocked('read_file', { path: '/Users/me/.margin/memory/rules.md' })).toHaveLength(1);
+		expect(blocked('read_file', { path: '/Users/me/.margin/me/rules.md' })).toEqual([]);
+		expect(blocked('read_file', { path: '/Users/me/.margin/chats/conv-1/episodes/episode-01.transcript.md' })).toEqual([]);
 	});
 
 	it('still lets this chat use its own folder when it was recorded under the old name', () => {

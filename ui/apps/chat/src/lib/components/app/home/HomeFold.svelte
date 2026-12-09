@@ -7,7 +7,7 @@
 	 */
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
-	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
+	import DisclosureChevron from '#lib/components/app/misc/DisclosureChevron.svelte';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
@@ -43,7 +43,7 @@
 
 		<Tooltip.Root>
 			<Tooltip.Trigger aria-controls="home-fold-body-{id}" aria-expanded={open} aria-label={verb} class="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors after:absolute after:inset-0 after:content-[''] group-hover/fold:text-foreground hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none lg:min-h-8 lg:min-w-8" data-testid="home-fold-{id}" onclick={() => (open = !open)} type="button">
-				<CaretDownIcon class="transition-transform motion-reduce:transition-none {open ? 'rotate-180' : ''}" size={14} />
+				<DisclosureChevron {open} />
 			</Tooltip.Trigger>
 
 			<Tooltip.Content class="z-9999"><span>{verb}</span></Tooltip.Content>
