@@ -124,7 +124,7 @@ Not memory, left alone: `phoenix/`, `watcher/`, `LlamaComputer.app/` (C-155 rena
   index/                         CACHE: notebook.sqlite, episodes.sqlite (rebuilt from the folders)
   cache/                         CACHE: outputs/ (30 days, 500 MB), claude-run/
   trash/<yyyy-mm-dd>/<what>/     deleted chats and workspaces, kept 30 days, then removed
-  migrations/workspaces-v1/      plan.json, journal.jsonl, report.md, chats.db.before (the migration's own record)
+  migrations/workspaces-v1/      plan.json (the last dry run), plan.<id>.json (each applied plan), journal.jsonl, report.md, chats.db.before-<id> (the migration's own record)
   logs/                          every log file
   sandbox/  phoenix/  watcher/  LlamaComputer.app/     services' own state (not memory)
 ```
@@ -301,7 +301,7 @@ Skeletons through `Loadable`, solid floating surfaces, Back always works, failur
 | Mode | Does |
 |---|---|
 | `--dry-run` (default) | reads only. Writes `migrations/workspaces-v1/plan.json` and `report.md`: every planned rename, every database field change, every conflict, every legacy item, counts. Changes no file and no row (the test hashes the whole tree before and after) |
-| `--apply` | first copies `chats.db` with SQLite's backup API to `migrations/workspaces-v1/chats.db.before`, then runs the plan step by step; each step is an intent line in `journal.jsonl`, then the action, then a done line with the hashes |
+| `--apply` | first copies `chats.db` with SQLite's backup API to `migrations/workspaces-v1/chats.db.before-<plan id>`, then runs the plan (saved as `plan.<id>.json`) step by step; each step is an intent line in `journal.jsonl`, then the action, then a done line with the hashes |
 | `--rollback` | before legacy removal only: replays the journal backwards (renames back, database fields back to the old values recorded in the journal). Never restores `chats.db.before` wholesale, so chats made since are kept |
 | `--remove-legacy --backup <file>` | a separate, explicit step (9.6) |
 
@@ -400,10 +400,11 @@ Built on `feat/workspaces-w1`. Tests: `store/tests/test_workspaces.py`, `test_wo
 
 **How the owner runs the migration.** Never automatic: nothing in the store or the app starts it.
 
+0. **Quit Margin and the store first.** The plan id hashes the live files (the database and every chat's files), so a running Margin changes the data between the dry run and the apply and the id stops matching.
 1. `python -m chatstore.workspaces_migrate --data-dir ~/.margin` is a dry run (there is no default folder). It changes nothing outside `migrations/workspaces-v1/` and prints a plan id. Read `migrations/workspaces-v1/report.md`. It lists counts and names, never file contents. Pass `--folder PATH` for a folder whose old folder notes it could not match.
-2. Quit Margin and the store (apply refuses while the store's lock is held).
-3. `python -m chatstore.workspaces_migrate --data-dir ~/.margin --apply --confirm <plan id>`. The id is tied to the data: if anything changed since the dry run the apply refuses and the dry run is read again. It copies `chats.db` to `migrations/workspaces-v1/chats.db.before`, journals every step before and after, moves by rename only, and checks every file's SHA-256 at its new place.
-4. If it was interrupted, run `--apply` again (no id needed): it finishes from the journal. To undo: `--rollback` (renames back, removes the links and files it made, puts back only the fields it changed; chats made since are kept).
+2. Keep Margin and the store stopped (apply refuses while the store's lock is held, and the store refuses to start while an apply is half done).
+3. `python -m chatstore.workspaces_migrate --data-dir ~/.margin --apply --confirm <plan id>`. The id is tied to the data: if anything changed since the dry run the apply refuses and the dry run is read again. It copies `chats.db` to `migrations/workspaces-v1/chats.db.before-<plan id>`, saves the plan as `plan.<id>.json`, journals every step before and after, moves by rename only, and checks every file's SHA-256 at its new place.
+4. If it was interrupted, run `--apply` again (no id needed): it finishes from the journal. To undo: `--rollback` (it undoes the apply the journal names, and refuses if the saved plan is not the one that was applied; run it again to undo an earlier apply; renames back, removes the links and files it made, puts back only the fields it changed; chats made since are kept).
 
 **Differences from the plan, and why.**
 - A `cwd` inside the data folder is dropped on write (the field is left out), not answered with an error: the page still sets the chat's own folder as `cwd` after it makes a chat (`conversations/index.svelte.ts`), so refusing would stop new chats from saving until W3 changes the page. The stored result is the plan's rule (empty means the chat's own `work/`).
@@ -412,5 +413,9 @@ Built on `feat/workspaces-w1`. Tests: `store/tests/test_workspaces.py`, `test_wo
 - A conversation saved before this change keeps having no `workspaceId` until the migration places it (it may belong to a project); a chat made after it is placed at once.
 - The old folder notes are matched to a folder by name and hash among: the chats' outside folders, `workspace.json`'s recent folders, folders with saved permissions, and `--folder`. Notes that match none stay where they are and are listed.
 - Folders attached from a chat's `cwd` or a saved permission get `access: "always"` (what they were allowed before), so nothing the person could do stops working; Q5's "ask each time" default applies to folders attached later (W2/W4).
+
+**Review fixes (PR #128, Opus review).** Rollback follows the plan named on the journal's begin line (`plan.<id>.json`, checked to hash to that id), so a later dry run or a second apply cannot make it undo nothing; each finished apply's journal is set aside and `--rollback` walks back one apply at a time. The backup is `chats.db.before-<plan id>` and is made again if the crash came between its intent and done lines. A rollback moves a chat folder that came into a workspace after the apply back to `chats/<chat>` and reports every folder it made that is still not empty. Names that differ only in case count as taken (case-insensitive disks), and a rename the disk refuses is a conflict. The store refuses to start (exit 0, a message) while a migration has a begin line and no finish. An imported chat's unknown `workspaceId` is dropped (it gets its own workspace). One writer lock covers every conversation write, and a failed write leaves no workspace. `me` and the other reserved ids are never a workspace folder. Op ids are `o0001...` within one journal and are NOT prefixed with the plan id: each apply has its own journal, and the plan id on its begin line is what ties them.
+
+**Difference (sidebar groups).** Q2's "a sidebar group becomes a project" is NOT in W1. The planner only lists the chats that are in a sidebar group in the report's Notes (each chat is placed by its folder as before). The `cwd` drop is logged (source `workspaces`, event `conversation.cwd_dropped`).
 
 **Not done in W1 (later slices).** The store's start-up offer to run the review (W4), moving a chat between workspaces and deleting to `trash/` (W4, W6), `--remove-legacy` (W7), forcing the search indexes to rebuild (they rebuild when a chat is next read), the guard's new allowed list and `folders.json` grants (W2), and redrawing `mem-04-folders` (the OpenPencil source is edited in the app; `ARCHITECTURE-MEMORY.md` says the picture shows the earlier layout).
