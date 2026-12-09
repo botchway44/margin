@@ -1,6 +1,6 @@
 """GET /api/memory/tree?conv=, GET /api/memory/node?conv=&id=, POST /api/memory/backfill {conv}, and what `POST /api/episodes` adds (memory_tree.py).
 
-The pages are plain files the model reads with its own file tools; these routes are for the app (the Memory page) and for the one-time catch-up of a
+The pages are plain files the model reads with its own file tools; these routes are for the app and for the one-time catch-up (the Memory page reads memory_page_routes.py, which shows a part with its name and exact words) of a
 chat whose compactions were saved before the tree existed.
 """
 

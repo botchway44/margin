@@ -244,7 +244,7 @@ Code: `services/learning-memory.ts`, and `withLearningNotes` in `services/chat.s
 - The old `~/.margin/memory/rules.md` and `progress.md` were copied into `me/` once. The old files stay in `memory/` as a backup, with a `MOVED.txt` that says where the live copy is.
 - They go at the start of the system message, with identical text on every request of that chat (the page fetches them when the chat opens and holds them), so the server cache stays valid. Opening another chat uses that chat's own text. A new chat and a compaction read the files again.
 - The toggle is "Load my learning notes".
-- To change them, edit the files in `me/` or in the chat's folder; a new chat or the next compaction reads the change.
+- To change them, open **Memory** in the app (Cmd+7): your `me/rules.md` and `me/progress.md` have an editor there (a copy of the old text is kept in `me/history/`), and the chat's own notes show there read-only. You can also edit the files in `me/` or in the chat's folder by hand; a new chat or the next compaction reads the change.
 
 ## Tools, approval and safety
 
@@ -519,7 +519,7 @@ Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. An
 
 | Keys | What |
 |---|---|
-| Cmd+1 .. Cmd+6 | Home, Scheduled, Updates, Systems, Connectors, Browser sign-ins (the sidebar's order) |
+| Cmd+1 .. Cmd+7 | Home, Scheduled, Updates, Systems, Connectors, Browser sign-ins, Memory (the sidebar's order) |
 | Shift+Cmd+O, Cmd+K, Shift+Cmd+M, Cmd+, | New chat, Search, Models, Settings |
 | Cmd+[ , Cmd+] | Back, Forward |
 | Shift+Cmd+P | Pin or unpin this chat |
@@ -534,6 +534,15 @@ Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. An
 Why these keys: the places in the sidebar are Cmd plus a digit (free in Electron and macOS); chat actions are Shift+Cmd+letter; the side panel is Option+Cmd. Nothing the desktop menu (`desktop/main.js`: Cmd+O, T, W, L, Shift+B, R, T, Esc) or macOS (Cmd+H, M, Q, R) owns. Keys are matched by their physical code, and they are in-page handlers, never menu accelerators, so a key cannot fire twice. Hints show at rest on sidebar rows where there is a pointer (not on a phone), and in every menu item.
 
 **Pinning (root cause of "I cannot pin").** Pinning worked: the row menu's Pin wrote `pinned` to the store, it survived a reload, and a Pinned section existed. It was not findable and not reliable: (1) Pin lived only in the row's `...` menu, which shows on hover; there was no pin on the row, no key, and no pin in search results; (2) the section listed a pinned chat by its own age, so a chat pinned today but old sat deep in Pinned, behind Show more (6 rows), and looked like it had not been pinned. Now: a pin on the row (hover), the row menu, Shift+Cmd+P, a pin in every search result, a Pinned section that lists every pinned chat (never behind Show more), the newest pin first (`pinnedAt`), and a Pinned chats fold on Home. A chat on a phone is pinned from the hold menu. Tests: `pin-order.test.ts`, `pin-store.test.ts`, `desktop/test/shortcuts-pins.mjs` (1440, 1024, 768, 390).
+
+## Memory page (memory v2 slice 5, 2026-12-09)
+
+**What Margin remembers has its own pages, `/memory`** (sidebar row Memory, Cmd+7). Plan: `docs/plans/memory-v2.md` section 10 and 10.1. Three short lists on the first page: your own notes (rules, progress, and notes.md when it has text), scheduled tasks that belong to no chat (a row opens the Scheduled task), and the chats that have something stored (50 at a time, then Load more). A row is a title and one line; it opens its own page and nothing expands.
+
+- **A chat's page** shows "Remembered in this chat" (its rules, progress, notes and notebook, each a row that opens plain text) and "Stored parts (oldest first)" (each a row that opens the part). A part page shows the same text the model reads, with one key: "Open the exact words", which opens the transcript a page at a time.
+- **Your rules and progress open the one editor:** a text box, Save (off until something changes), a count against the 20,000-character limit, a copy of the old text in `me/history/`, and a plain refusal when the file changed while you were editing (the model may edit it in a chat). Leaving with unsaved words asks once, in the page.
+- **Not there yet (no stubs):** Edit, Delete and "Keep for all chats" on a note belong to live notes (slice 6); Projects arrive with workspaces W4.
+- Code: `ui/apps/chat/src/lib/components/app/memory/`, `routes/memory/`, `services/memory-page.service.ts`, `utils/memory-page.ts`; store `memory_page.py`. Tests: `store/tests/test_memory_page.py`, `tests/unit/memory-page.test.ts`, `desktop/test/memory-page.mjs`.
 
 ## Browser sign-ins
 

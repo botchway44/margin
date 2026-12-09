@@ -19,7 +19,8 @@ export enum SidebarAction {
 	SEARCH = 'search',
 	SETTINGS = 'settings',
 	UPDATES = 'updates',
-	SYSTEMS = 'systems'
+	SYSTEMS = 'systems',
+	MEMORY = 'memory'
 }
 
 /** Kind of a sidebar conversation section, which can be dragged into another order. */

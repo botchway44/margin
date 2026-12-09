@@ -573,6 +573,10 @@
 				navigateBehind(() => goto(resolve(ROUTES.SYSTEMS)));
 
 				break;
+			case SidebarAction.MEMORY:
+				navigateBehind(() => goto(resolve(ROUTES.MEMORY)));
+
+				break;
 			case SidebarAction.NEW_CHAT:
 				navigateBehind(() => conversationsStore.openNewChat({ inNewTab: true }));
 
@@ -604,6 +608,7 @@
 			onShortcut('go-scheduled', () => handleSidebarAction(SidebarAction.SCHEDULED)),
 			onShortcut('go-updates', () => handleSidebarAction(SidebarAction.UPDATES)),
 			onShortcut('go-systems', () => handleSidebarAction(SidebarAction.SYSTEMS)),
+			onShortcut('go-memory', () => handleSidebarAction(SidebarAction.MEMORY)),
 			onShortcut('open-models', () => handleSidebarAction(SidebarAction.MANAGE_MODELS)),
 			onShortcut('open-settings', () => handleSidebarAction(SidebarAction.SETTINGS)),
 			onShortcut('toggle-sidebar', () => toggleExpandedMode())

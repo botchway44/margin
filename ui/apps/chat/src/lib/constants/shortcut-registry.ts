@@ -38,6 +38,7 @@ export const SHORTCUTS: ShortcutDef[] = [
 	{ destination: SidebarAction.SYSTEMS, group: 'Go to', id: 'go-systems', keys: ['cmd', '4'], label: 'Systems', scope: 'global' },
 	{ group: 'Go to', id: 'go-connectors', keys: ['cmd', '5'], label: 'Connectors', scope: 'global' },
 	{ group: 'Go to', id: 'go-signins', keys: ['cmd', '6'], label: 'Browser sign-ins', scope: 'global' },
+	{ destination: SidebarAction.MEMORY, group: 'Go to', id: 'go-memory', keys: ['cmd', '7'], label: 'Memory', scope: 'global' },
 	{ destination: SidebarAction.MANAGE_MODELS, group: 'Go to', id: 'open-models', keys: ['shift', 'cmd', 'm'], label: 'Models', scope: 'global' },
 	{ destination: SidebarAction.SETTINGS, group: 'Go to', id: 'open-settings', keys: ['cmd', ','], label: 'Settings', scope: 'global' },
 	{ group: 'Go to', id: 'go-back', keys: ['cmd', '['], label: 'Back', scope: 'global' },

@@ -159,6 +159,27 @@ class ChatDirs:
         """tree.json: the ids, titles, parents, times and the manifest of one chat. Derived: memory_tree.rebuild makes it again from the node files."""
         return self.episodes(conv) / "tree.json"
 
+    def notebook_where_it_is(self, conv: object) -> Path:
+        """The chat's notebook folder wherever it is now, WITHOUT moving anything (the Memory page lists many chats)."""
+        old = self.legacy_notebooks / check_id(conv) if self.legacy_notebooks else None
+        return old if old is not None and old.is_dir() and not old.is_symlink() else self.chat(conv) / "notebook"
+
+    def me_file(self, name: str) -> Path:
+        """One of the person's own notes (`rules.md`, `progress.md`, `notes.md`): the Memory page's editor writes these two places only."""
+        return self.me / name
+
+    def me_history(self) -> Path:
+        """The copies of a note the editor replaced (`me/history/`), so a save never loses the text it overwrote."""
+        return self.me / "history"
+
+    def chat_ids(self) -> list[str]:
+        """Every chat that has a folder of its own, in either layout (a run opened as a chat belongs to its job, not here)."""
+        ids: set[str] = set()
+        for root in (self.chats, self.legacy_notebooks, self.legacy_episodes):
+            if root is not None and root.is_dir():
+                ids |= {p.name for p in root.iterdir() if SAFE_ID.fullmatch(p.name) and p.is_dir() and not RUN_CHAT.fullmatch(p.name)}
+        return sorted(ids)
+
     def legacy_roots(self) -> list[Path]:
         return [p for p in (self.legacy_notebooks, self.legacy_episodes, self.legacy_memory) if p is not None]
 

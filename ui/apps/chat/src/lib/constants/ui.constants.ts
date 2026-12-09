@@ -1,6 +1,7 @@
 import { MODEL_ICON } from './icons.constants';
 import {
 	SHORTCUT_HOME,
+	SHORTCUT_MEMORY,
 	SHORTCUT_MODELS,
 	SHORTCUT_NEW_CHAT,
 	SHORTCUT_SCHEDULED,
@@ -15,6 +16,7 @@ import Search from '@lucide/svelte/icons/search';
 import Settings from '@lucide/svelte/icons/settings';
 import SquarePen from '@lucide/svelte/icons/square-pen';
 import BellIcon from 'phosphor-svelte/lib/BellIcon';
+import BrainIcon from 'phosphor-svelte/lib/BrainIcon';
 import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
 import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 import { SidebarAction, ToolSource } from '#lib/enums/index.ts';
@@ -190,7 +192,8 @@ export const SIDEBAR_ACTIONS_ITEMS: DesktopIconStripItem[] = [
 	{ action: SidebarAction.SEARCH, icon: Search, keys: SHORTCUT_SEARCH, tooltip: 'Search' },
 	{ action: SidebarAction.SCHEDULED, activeRoutePrefix: ROUTES.SCHEDULED, icon: ClockIcon, keys: SHORTCUT_SCHEDULED, tooltip: 'Scheduled' },
 	{ action: SidebarAction.UPDATES, activeRoutePrefix: ROUTES.UPDATES, icon: BellIcon, keys: SHORTCUT_UPDATES, tooltip: 'Updates' },
-	{ action: SidebarAction.SYSTEMS, activeRoutePrefix: ROUTES.SYSTEMS, icon: PulseIcon, keys: SHORTCUT_SYSTEMS, tooltip: 'Systems' }
+	{ action: SidebarAction.SYSTEMS, activeRoutePrefix: ROUTES.SYSTEMS, icon: PulseIcon, keys: SHORTCUT_SYSTEMS, tooltip: 'Systems' },
+	{ action: SidebarAction.MEMORY, activeRoutePrefix: ROUTES.MEMORY, icon: BrainIcon, keys: SHORTCUT_MEMORY, tooltip: 'Memory' }
 ];
 
 /** The sidebar's footer: managing the app around the chats. */
