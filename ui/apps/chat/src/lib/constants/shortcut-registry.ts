@@ -62,6 +62,7 @@ export const SHORTCUTS: ShortcutDef[] = [
 	{ group: 'Side panel', id: 'panel-files', keys: ['alt', 'cmd', '1'], label: 'Files', scope: 'global' },
 	{ group: 'Side panel', id: 'panel-browser', keys: ['alt', 'cmd', '2'], label: 'Browser', scope: 'global' },
 	{ group: 'Side panel', id: 'panel-tasks', keys: ['alt', 'cmd', '3'], label: 'Tasks', scope: 'global' },
+	{ group: 'Side panel', id: 'panel-context', keys: ['alt', 'cmd', '6'], label: 'Context (what is in the next prompt)', scope: 'global' },
 	{ group: 'Side panel', id: 'panel-logs', keys: ['alt', 'cmd', '4'], label: 'Logs', scope: 'global' },
 	{ group: 'Side panel', id: 'panel-runs', keys: ['alt', 'cmd', '5'], label: 'Runs (on a scheduled run’s chat)', scope: 'chat' },
 

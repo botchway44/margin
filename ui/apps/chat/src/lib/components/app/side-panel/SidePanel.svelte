@@ -1,6 +1,7 @@
 <script lang="ts">
-	/** The panel on the right: Files, Browser, Tasks and Logs tabs (Logs has one tab per log source, plus All), plus Runs on a scheduled run's own chat; drag its left edge to make it wider or narrower. */
+	/** The panel on the right: Files, Browser, Tasks, Context (what is in the next prompt) and Logs tabs (Logs has one tab per log source, plus All), plus Runs on a scheduled run's own chat; drag its left edge to make it wider or narrower. */
 	import BrowserPeek from './BrowserPeek.svelte';
+	import ContextView from '#lib/components/app/context/ContextView.svelte';
 	import { shortcutText } from '#lib/constants/shortcut-registry.ts';
 	import FileViewer from './FileViewer.svelte';
 	import LiveBrowser from './LiveBrowser.svelte';
@@ -22,6 +23,7 @@
 	import FileIcon from 'phosphor-svelte/lib/FileIcon';
 	import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon';
 	import FolderIcon from 'phosphor-svelte/lib/FolderIcon';
+	import GaugeIcon from 'phosphor-svelte/lib/GaugeIcon';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import ImageIcon from 'phosphor-svelte/lib/ImageIcon';
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
@@ -42,6 +44,7 @@
 		{ icon: FolderIcon, id: 'files', label: 'Files' },
 		{ icon: GlobeIcon, id: 'browser', label: 'Browser' },
 		{ icon: ListChecksIcon, id: 'tasks', label: 'Tasks' },
+		{ icon: GaugeIcon, id: 'context', label: 'Context' },
 		{ icon: ScrollIcon, id: 'logs', label: 'Logs' }
 	];
 	const RUNS_TAB: (typeof TABS)[number] = { icon: ClockIcon, id: 'runs', label: 'Runs' };
@@ -131,6 +134,10 @@
 					{/if}
 				{:else if sidePanel.tab === 'runs' && sidePanel.runRef}
 					<RunsTab runRef={sidePanel.runRef} />
+				{:else if sidePanel.tab === 'context'}
+					<div class="h-full overflow-auto" data-testid="side-context">
+						<ContextView />
+					</div>
 				{:else if sidePanel.tab === 'logs'}
 					<LogsView />
 				{:else}

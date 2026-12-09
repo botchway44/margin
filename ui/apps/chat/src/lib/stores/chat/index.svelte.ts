@@ -16,6 +16,7 @@ import {
 	SYSTEM_MESSAGE_PLACEHOLDER,
 	TITLE_GENERATION
 } from '#lib/constants/index.ts';
+import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import {
 	ErrorDialogType,
 	MessageRole,
@@ -1854,7 +1855,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		content: string,
 		extras?: DatabaseMessageExtra[]
 	): Promise<boolean> {
-		if (settingsStore.config.compactionAuto === false) return false;
+		const autoAt = autoCompactFraction(settingsStore.config);
+
+		if (autoAt === null) return false;
 
 		const contextSize = serverStore.contextSize;
 
@@ -1875,7 +1878,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		);
 
 		return (
-			this.estimateBranchTokens(content.length + attached) > contextSize * COMPACTION.AUTO_THRESHOLD
+			this.estimateBranchTokens(content.length + attached) > contextSize * autoAt
 		);
 	}
 

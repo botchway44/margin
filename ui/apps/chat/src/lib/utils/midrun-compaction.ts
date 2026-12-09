@@ -3,7 +3,7 @@
  *
  * Normal compaction happens when the user sends a message. A run (the model calling tools turn after turn) can
  * fill the window long before the user sends another one, so before each model call the run's messages are
- * checked: past 70% of the window, the older part of the RUN is replaced, in that request only, by a summary.
+ * checked: past the auto-compact point (70% unless changed) of the window, the older part of the RUN is replaced, in that request only, by a summary.
  * Nothing stored changes: the chat keeps every message, and the ordinary compaction still works from the full
  * text at the user's next message.
  *
@@ -107,6 +107,8 @@ export function toolCallsArePaired(messages: ApiChatMessageData[]): boolean {
 export interface MidRunDeps {
 	/** True when automatic compaction is switched on. */
 	enabled: () => boolean;
+	/** The share of the window where it fires (the auto-compact setting, utils/compaction-setting.ts); the default when not given. */
+	threshold?: () => number;
 	/** The model's window in tokens (null: unknown, so nothing is done). */
 	windowTokens: () => number | null;
 	/** What a request adds to the messages: the notes, the tool definitions. */
@@ -136,7 +138,7 @@ export class MidRunCompactor {
 
 			if (!this.deps.enabled() || !window) return current;
 
-			const limit = Math.floor(window * COMPACTION.AUTO_THRESHOLD);
+			const limit = Math.floor(window * (this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD));
 			const size = () => estimateRequestTokens(current) + this.deps.extraTokens(convId);
 
 			if (size() <= limit) return current;

@@ -21,6 +21,7 @@ import {
 	type ToolResult
 } from '@ggml-org/llama-harness';
 import { COMPACTION, DEFAULT_AGENTIC_CONFIG, NEWLINE, SETTINGS_KEYS } from '#lib/constants/index.ts';
+import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import {
 	AUDIO_MIME_TO_EXTENSION,
 	DATA_URI_BASE64_REGEX,
@@ -218,7 +219,8 @@ class AgenticStore {
 	private signedInRejected = new Set<string>();
 	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
 	private midRun = new MidRunCompactor({
-		enabled: () => settingsStore.config.compactionAuto !== false,
+		enabled: () => autoCompactFraction(settingsStore.config) !== null,
+		threshold: () => autoCompactFraction(settingsStore.config) ?? COMPACTION.AUTO_THRESHOLD,
 		extraTokens: (convId) =>
 			Math.ceil(((learningMemoryText(convId).length + workspaceText().length) / 3.5) * tokenScale()) +
 			1500,

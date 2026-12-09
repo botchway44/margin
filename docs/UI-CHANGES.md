@@ -528,7 +528,7 @@ Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. An
 | Shift+Cmd+F, Option+Cmd+P | Focus the message box, pick the model |
 | Shift+Cmd+Up / Down | Previous / next chat |
 | Option+Shift+Cmd+[ / ] , Shift+Cmd+X, Cmd+W | Previous / next tab, close tab, close tab then window |
-| Cmd+J, Option+Cmd+1..5 | Side panel; its Files, Browser, Tasks, Logs, Runs tabs |
+| Cmd+J, Option+Cmd+1..6 | Side panel; its Files, Browser, Tasks, Logs, Runs tabs, and Context (Option+Cmd+6) |
 | Cmd+B, Cmd+/ | Show or hide the sidebar, this list |
 
 Why these keys: the places in the sidebar are Cmd plus a digit (free in Electron and macOS); chat actions are Shift+Cmd+letter; the side panel is Option+Cmd. Nothing the desktop menu (`desktop/main.js`: Cmd+O, T, W, L, Shift+B, R, T, Esc) or macOS (Cmd+H, M, Q, R) owns. Keys are matched by their physical code, and they are in-page handlers, never menu accelerators, so a key cannot fire twice. Hints show at rest on sidebar rows where there is a pointer (not on a phone), and in every menu item.
@@ -672,3 +672,13 @@ Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" an
 - **Fix:** the sidebar fill is solid (`--sidebar-background` is the muted tint laid on `--surface-page`) and `sidebar-surface` has `backdrop-filter: none`. The width transition no longer lists `backdrop-filter`.
 - **Same pattern elsewhere:** `chat-form-surface` and `card-surface` are solid but still blurred behind; they now have no backdrop filter either.
 - **Guard:** `tests/unit/floating-surface-guard.test.ts` and `desktop/test/sidebar-flicker.mjs` (real app: rows not recreated, no style or class churn, no backdrop filter).
+
+### The Context tab (C-176)
+
+- The side panel has a Context tab for every chat: a stacked bar ("11% used, 3.6K of 32.8K"), a status line (green dot "Room left", hollow ring "Will compact before your next message", red dot "Old tool results are being dropped"), and one row per part of the next prompt (system prompt, memory, folder description, connected accounts, pinned facts, tools, summary of earlier, messages, formatting, room for the answer, free space). The rows add up to the window.
+- Clicking the gauge by the message box opens this tab (the old popover is gone). On a phone it opens the same view in the gauge's drawer.
+- "Compact by itself at" is a picker: 60%, 70%, 80% or Off. It writes the same setting as Settings, Summaries (`compactionAuto` is the switch, `compactionAutoAt` the point). Nothing else holds a copy of the point.
+- Counts come from the model server's own tokenizer (`/tokenize`), once per text, when the tab opens and after each reply, never while a reply is written. A count that could not be made exactly says "about". The tool list is counted through `/apply-template`; a model whose template cannot render tools shows "about".
+- Environment shows the opened folder with its git branch (read from `.git/HEAD`, no git process) and the instruction files the model was given. The store's `/api/memory` and `/api/workspace` now return `parts` (offsets into the text, UTF-16 units).
+- The gauge dial no longer uses amber: a dashed inner ring means it will compact, a red filled centre means the request is being trimmed.
+- Not built yet: per-file memory rows (C3), "Next to drop" and "before to after" for the last compaction (C4).

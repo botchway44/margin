@@ -65,6 +65,7 @@ import {
 	toolResultMediaParts
 } from '#lib/utils/media-content-parts.ts';
 import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
+import { joinNoteParts, promptNoteParts, type NotePart } from '#lib/utils/prompt-parts.ts';
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { RUN_JOB_BLOCK_START, scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
@@ -110,6 +111,48 @@ export function connectorNotesFor(conversationId?: string): [string, string] {
 }
 
 /**
+ * True when the first message is the person's own system message (so the default principles stay out). A message that
+ * already starts with the default is `withLearningNotes`' own output, not theirs; a run chat's job note is the store's, so the
+ * default principles still go first there.
+ */
+export function isOwnSystemMessage(first: { content?: unknown; role?: string } | undefined, fallback: string): boolean {
+	return (
+		first?.role === MessageRole.SYSTEM &&
+		typeof first.content === 'string' &&
+		first.content.trim() !== '' &&
+		!first.content.startsWith(fallback) &&
+		!first.content.startsWith(RUN_JOB_BLOCK_START)
+	);
+}
+
+/**
+ * The parts of the notes at the start of the system message, for the chat `convId`. The request joins them
+ * (`withLearningNotes`) and the Context tab counts them one by one: one function, so the tab shows what is sent.
+ * Same text on every request, so the server's cache stays valid: it changes only when the desktop app opens another
+ * folder (it reloads the page then).
+ */
+export function notePartsFor(
+	first: { content?: unknown; role?: string } | undefined,
+	pinned: string,
+	google: string,
+	jobConnectors: string,
+	convId?: string
+): NotePart[] {
+	const fallback = defaultPrinciplesText();
+
+	return promptNoteParts({
+		fallback,
+		folder: workspaceText(),
+		google,
+		jobConnectors,
+		learning: settingsStore.config.learningMemory === false ? '' : learningMemoryText(convId),
+		// The person's own system message wins: the default goes in only while theirs is empty.
+		ownSystem: isOwnSystemMessage(first, fallback),
+		pinned
+	});
+}
+
+/**
  * Puts the user's learning notes (me/ plus this chat's own folder: rules, progress, notes) at the start of the system
  * message, or adds a system message when the chat has none. Every request is built here, so the notes are in all of
  * them, and the text is the same each time (see learning-memory.ts), so the prompt start stays
@@ -124,22 +167,8 @@ export function withLearningNotes(
 	// the chat the request is for: its own notes are read, never another chat's (learning-memory.ts)
 	convId?: string
 ): ApiChatMessageData[] {
-	const learning = settingsStore.config.learningMemory === false ? '' : learningMemoryText(convId);
-	// Same text on every request, so the server's cache stays valid. It changes only when the
-	// desktop app opens another folder (it reloads the page then).
 	const first = messages[0];
-	const fallback = defaultPrinciplesText();
-	// The person's own system message wins: the default goes in only while theirs is empty. A message that
-	// already starts with the default is this function's own output, not theirs.
-	const own =
-		first?.role === MessageRole.SYSTEM &&
-		typeof first.content === 'string' &&
-		first.content.trim() !== '' &&
-		!first.content.startsWith(fallback) &&
-		!first.content.startsWith(RUN_JOB_BLOCK_START); // a run chat's job note is the store's, so the default principles still go first
-	const notes = [own ? '' : fallback, learning, workspaceText(), google, pinned, jobConnectors]
-		.filter(Boolean)
-		.join('\n\n');
+	const notes = joinNoteParts(notePartsFor(first, pinned, google, jobConnectors, convId));
 
 	if (!notes) return messages;
 

@@ -18,7 +18,7 @@
 
 	// on the key, at rest, the arc takes the icon colour of the key, not the muted one
 	const strokeLevelClass = $derived(
-		size === 'key' && level !== ColorLevel.WARNING && level !== ColorLevel.CRITICAL
+		size === 'key' && level !== ColorLevel.COMPACTING && level !== ColorLevel.CRITICAL
 			? 'text-accent-foreground'
 			: colorLevelTextClass(level)
 	);
@@ -41,9 +41,15 @@
 		r={dial.radius}
 		stroke="currentColor"
 		stroke-dasharray={circumference}
-		stroke-dashoffset={percent !== null ? circumference * (1 - percent / 100) : circumference}
+		stroke-dashoffset={percent !== null ? circumference * (1 - Math.min(percent, 100) / 100) : circumference}
 		stroke-linecap="round"
 		stroke-width={dial.strokeWidth}
 		transform="rotate(-90 {center} {center})"
 	/>
+	<!-- the shape that says the level without colour: a dashed inner ring = will compact, a filled centre = being trimmed -->
+	{#if level === ColorLevel.COMPACTING}
+		<circle cx={center} cy={center} data-testid="dial-compacting" r={Math.max(2, dial.radius - dial.strokeWidth - 1)} stroke="currentColor" stroke-dasharray="1.5 1.5" stroke-width="1" class="text-muted-foreground" />
+	{:else if level === ColorLevel.CRITICAL}
+		<circle class="text-fg-danger" cx={center} cy={center} data-testid="dial-critical" fill="currentColor" r={Math.max(1.5, dial.radius / 3)} />
+	{/if}
 </svg>

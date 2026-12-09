@@ -254,6 +254,7 @@
 			onShortcut('panel-files', () => sidePanel.show('files')),
 			onShortcut('panel-browser', () => sidePanel.show('browser')),
 			onShortcut('panel-tasks', () => sidePanel.show('tasks')),
+			onShortcut('panel-context', () => sidePanel.show('context')),
 			onShortcut('panel-logs', () => sidePanel.show('logs')),
 			// the Runs tab exists only on a scheduled run's own chat
 			onShortcut('panel-runs', () => {
