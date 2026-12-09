@@ -3,7 +3,7 @@
 // The live store (:8124), llama-server (:8123) and ~/Library/Application Support/Margin* are never touched: temp profile, temp store folder,
 // a fake page server on :8196 that answers /health and serves dist.
 // At 1440, 1024, 768 and 390 wide:
-//   - both keys are there, 44px tall on touch widths, inside the 44px strip, and overlap nothing (top-right keys, the phone menu key)
+//   - both keys are there, 44px tall on touch widths, inside the 52px strip, and overlap nothing (top-right keys, the phone menu key)
 //   - the strip is a drag region, the keys are no-drag, and the strip is covered end to end by the strip or a key (nothing else lies on it)
 //   - Home -> Scheduled -> a job -> a run's chat -> Updates, then Back x4 lands on each page in turn, Forward once, Cmd+[ and Cmd+] work
 //   - Back is disabled at the start and Forward after the newest page; states are read from the buttons, not from text
@@ -49,11 +49,13 @@ fs.mkdirSync(runsDir, { recursive: true });
 const now = Math.floor(Date.now() / 1000);
 fs.writeFileSync(path.join(runsDir, `${(now - 600) * 1000}.json`), JSON.stringify({ job: job.id, started: now - 600, finished: now - 591, status: 'ok', trigger: 'manual', answer: 'Two mails need a reply.', error: '', steps: [] }));
 
+// one unread update, so the bell pill shows in the top-right group
+fs.writeFileSync(path.join(tmp, 'schedule', 'updates.json'), JSON.stringify([{ id: 'u-00000001', time: now - 100, job: job.id, jobName: 'Email check', kind: 'report', urgent: false, title: 'Two mails need a reply', body: 'Two mails need a reply.', read: false, notified: true }]));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
+	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow, webContents }, [src, a]) => { const w = BrowserWindow.fromWebContents(webContents.getAllWebContents().find((x) => x.getType() === 'window' && x.getURL().startsWith('http://127.0.0.1'))); return new Function('w', 'a', src)(w, a); }, [fn, args]);
 	const size = async (width, height) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	const hash = () => page.evaluate(() => location.hash.split('?')[0]);
@@ -62,12 +64,12 @@ try {
 	const enabled = async (id) => !(await page.getByTestId(id).isDisabled());
 	const settle = () => page.waitForTimeout(700);
 	// the sidebar's own row; on a phone the sidebar sits under the page until the menu key slides it aside
-	// Scheduled and Updates are rows of the desktop sidebar; the phone drawer has neither (Home's "Manage" opens Scheduled), so a
+	// Scheduled and Updates are rows of the desktop sidebar; the phone drawer has neither (Home's Scheduled "See all" opens it), so a
 	// phone walks Home -> Scheduled -> job -> run chat -> a new chat. Returns the page kind of the 2nd and 5th step.
 	const hasRow = (label) => page.locator('aside button').filter({ hasText: label }).first().isVisible();
 	const toScheduled = async () => {
 		if (await hasRow('Scheduled')) await page.locator('aside button').filter({ hasText: 'Scheduled' }).first().click();
-		else await page.getByRole('button', { name: /Manage/ }).first().click();
+		else await page.getByTestId('home-fold-head-scheduled').getByRole('button', { name: /See all/ }).click();
 		await settle();
 	};
 	const toLast = async () => {
@@ -92,15 +94,19 @@ try {
 		const strip = await page.getByTestId('titlebar').boundingBox();
 		const back = await page.getByTestId('nav-back').boundingBox();
 		const fwd = await page.getByTestId('nav-forward').boundingBox();
-		check(`@${w}: the strip is 44px tall and spans the window (${Math.round(strip.width)}x${Math.round(strip.height)})`, Math.round(strip.height) === 44 && strip.x === 0 && Math.round(strip.width) === w);
+		check(`@${w}: the strip is 52px tall and spans the window (${Math.round(strip.width)}x${Math.round(strip.height)})`, Math.round(strip.height) === 52 && strip.x === 0 && Math.round(strip.width) === w);
 		check(`@${w}: both keys sit inside the strip, vertically centred, Back left of Forward`, [back, fwd].every((b) => b.y >= strip.y && b.y + b.height <= strip.y + strip.height && Math.abs(b.y + b.height / 2 - (strip.y + strip.height / 2)) <= 1) && back.x < fwd.x);
 		check(`@${w}: the keys start clear of the traffic lights (x ${Math.round(back.x)} >= 80)`, back.x >= 80);
 		check(`@${w}: the keys are ${touch ? '>= 44px (touch)' : '>= 32px'} (${Math.round(back.width)}x${Math.round(back.height)})`, touch ? back.width >= 44 && back.height >= 44 && fwd.width >= 44 && fwd.height >= 44 : back.width >= 32 && back.height >= 32);
+		const pill = await page.getByLabel(/unread updates/).boundingBox();
+		check(`@${w}: the unread bell pill is centred in the strip (pill centre ${pill && Math.round(pill.y + pill.height / 2)}, strip centre ${strip.y + strip.height / 2})`, !!pill && Math.abs(pill.y + pill.height / 2 - (strip.y + strip.height / 2)) <= 1);
+		if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${w}.png`, clip: { x: 0, y: 0, width: w, height: 160 } });
 		const others = [];
 		for (const loc of [page.getByTestId('top-right-keys'), page.getByRole('button', { name: 'Expand navigation' })]) if (await loc.count()) { const b = await loc.first().boundingBox(); if (b) others.push(b); }
 		check(`@${w}: the keys overlap neither the top-right keys nor the phone menu key (${others.length} checked)`, others.every((o) => !hit(back, o) && !hit(fwd, o)));
 		check(`@${w}: the key's tooltips and labels exist`, (await page.getByTestId('nav-back').getAttribute('aria-label')) === 'Back' && (await page.getByTestId('nav-forward').getAttribute('aria-label')) === 'Forward');
-		const regions = await page.evaluate(() => { const s = (id) => getComputedStyle(document.querySelector(`[data-testid=${id}]`)).getPropertyValue('-webkit-app-region'); return { strip: s('titlebar'), keys: s('titlebar-keys'), back: getComputedStyle(document.querySelector('[data-testid=nav-back]')).getPropertyValue('-webkit-app-region') }; });
+		const regions = await page.evaluate(() => { const s = (id) => getComputedStyle(document.querySelector(`[data-testid=${id}]`)).getPropertyValue('-webkit-app-region'); return { strip: s('titlebar'), keys: s('titlebar-keys'), back: getComputedStyle(document.querySelector('[data-testid=nav-back]')).getPropertyValue('-webkit-app-region'), right: [...document.querySelectorAll('[data-testid=top-right-keys]')].map((x) => getComputedStyle(x).getPropertyValue('-webkit-app-region')) }; });
+		check(`@${w}: the bell and side-panel keys sit in a no-drag box, or a real click is swallowed by the strip (${regions.right.join(',')})`, regions.right.length > 0 && regions.right.every((r) => r === 'no-drag'));
 		check(`@${w}: the strip drags (${regions.strip}) and the keys do not (${regions.keys})`, regions.strip === 'drag' && regions.keys === 'no-drag');
 		// every point along the strip belongs to the strip, its keys, or a button of the top-right group (which is a no-drag button by design)
 		const stray = await page.evaluate(() => { const bad = []; for (let x = 0; x < innerWidth; x += 8) { const el = document.elementFromPoint(x, 22); if (!el) continue; if (el.closest('[data-testid=titlebar]') || el.closest('[data-testid=top-right-keys]')) continue; bad.push(`${x}:${el.tagName}.${(el.getAttribute('data-testid') || el.className || '').toString().slice(0, 30)}`); } return bad; });
@@ -113,7 +119,7 @@ try {
 		const trail = [start];
 		await toScheduled(); trail.push(await hash());
 		check(`@${w}: Scheduled opened`, trail[1] === '#/scheduled');
-		await page.getByTestId('scheduled-card').first().locator('button').first().click(); await settle(); trail.push(await hash());
+		await page.locator(`[data-testid=scheduled-card][data-job="${job.id}"]`).getByTestId('row-open').click(); await page.getByTestId('history-run').first().waitFor({ timeout: 20000 }); await settle(); trail.push(await hash());
 		check(`@${w}: the job page opened`, trail[2] === `#/scheduled/${job.id}`);
 		await page.getByTestId('history-run').first().click(); await page.waitForURL(/#\/chat\//, { timeout: 20000 }); await settle(); trail.push(await hash());
 		check(`@${w}: the run's chat opened`, /^#\/chat\//.test(trail[3]));

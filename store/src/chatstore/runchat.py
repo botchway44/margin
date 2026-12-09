@@ -27,6 +27,15 @@ from .schedule import JobBook, JobError
 
 RUN_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 _lock = threading.Lock()
+LIVE = {"running"}  # statuses of a run that has not ended: the chat is rebuilt on every open until it has
+UNFINISHED = {  # what the final message says when the record has no error text of its own
+    "timeout": "It took too long, so it was stopped before it wrote a report.",
+    "busy": "The model was busy with your chat, so it did not run. It will try again next time.",
+    "interrupted": "Margin was closed while it was running, so it did not finish.",
+    "stopped": "You stopped it before it wrote a report.",
+    "skipped": "It was not run: it was changed or paused before its turn.",
+    "missed": "It was due while Margin was closed, so it was not run.",
+}
 
 
 class NotFound(JobError):
@@ -84,8 +93,10 @@ def _build(job: dict, record: dict) -> tuple[dict, list[dict]]:
         offset += 2
     if status == "ok":
         text = str(record.get("answer", ""))
+    elif status in LIVE:  # still going: no fake answer and no failure. The chat shows its working indicator until this fills in.
+        text = ""
     else:  # no fake answer: say what went wrong
-        text = str(record.get("error") or f"This run did not finish ({status or 'unknown'}).")
+        text = str(record.get("error") or UNFINISHED.get(status) or f"This run ended without a report ({status or 'unknown'}).")
     final = message("final", "assistant", chain[-1]["id"], text, offset)
     chain.append(final)
     for parent, child in zip(chain, chain[1:]):
@@ -93,7 +104,8 @@ def _build(job: dict, record: dict) -> tuple[dict, list[dict]]:
     when = time.strftime("%b %-d, %H:%M", time.localtime(at / 1000))
     conv = {"id": conv_id, "name": f"{job.get('name', 'Scheduled run')} - {when}"[:120], "lastModified": _ms(record.get("finished") or record.get("started")),
             "currNode": final["id"],
-            "scheduledRun": {"job": job["id"], "run": run_id, "at": at, "manual": record.get("trigger") == "manual", "status": status},
+            "scheduledRun": {"job": job["id"], "run": run_id, "at": at, "manual": record.get("trigger") == "manual", "status": status,
+                            "steps": len([x for x in record.get("steps") or [] if isinstance(x, dict)])},
             "hiddenFromRecents": True}
     return conv, chain
 
@@ -108,9 +120,22 @@ def open_run(store: Store, book: JobBook, job_id: object, run_id: object) -> dic
     record = find_run(book, job_id, run_id)
     conv_id = conversation_id(job_id, run_id)
     with _lock:
-        if store.get_many("conversations", [conv_id])[0] is not None:
-            return {"conversationId": conv_id, "created": False}
+        existing = store.get_many("conversations", [conv_id])[0]
         conv, messages = _build(job, record)
+        if existing is None:
+            store.put("messages", messages)
+            store.put("conversations", [conv])  # last, so a half-written chat is never listed
+            return {"conversationId": conv_id, "created": True}
+        previous = existing.get("scheduledRun")
+        shown = previous if isinstance(previous, dict) else {}
+        if all(shown.get(k) == conv["scheduledRun"][k] for k in ("status", "steps")):
+            return {"conversationId": conv_id, "created": False}
+        # the run moved on (a step finished, or it ended): rebuild it. The ids are fixed, so the rebuilt rows REPLACE the old ones.
+        # A chat the person already continued keeps its own messages and its place: only the run's own rows are refreshed, and the
+        # final row keeps the replies hung under it.
+        old_final = store.get_many("messages", [f"{conv_id}-final"])[0]
+        if old_final is not None:
+            messages[-1]["children"] = old_final.get("children") or []
         store.put("messages", messages)
-        store.put("conversations", [conv])  # last, so a half-written chat is never listed
-    return {"conversationId": conv_id, "created": True}
+        store.put("conversations", [{**existing, "scheduledRun": conv["scheduledRun"], "lastModified": conv["lastModified"]}])
+    return {"conversationId": conv_id, "created": False}

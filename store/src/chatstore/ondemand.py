@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from .summarize import SUMMARY_CONTEXT, SummaryUnavailable
@@ -73,6 +73,21 @@ def sweep_orphan(pid_path: Path, binary: str) -> int | None:
     return pid
 
 
+SUMMARY_GPU_LAYERS_ENV = "MARGIN_SUMMARY_GPU_LAYERS"
+
+
+def summary_server_args(env: Mapping[str, str] | None = None) -> tuple[str, ...]:
+    """llama-server arguments for the summary model: its window, one slot, and how many layers go on the GPU.
+
+    Default 99 (all). Measured on the 4B summary model (docs/plans/gpu-offload.md, C-113): a 3.2k-token page summary takes
+    14 s on the GPU and 150 s on the CPU (-ngl 0), far over the 30 s bar, so it stays on the GPU. `MARGIN_SUMMARY_GPU_LAYERS=0`
+    moves it to the CPU for a machine whose GPU memory is short. A value that is not a whole number >= 0 is ignored.
+    """
+    raw = (os.environ if env is None else env).get(SUMMARY_GPU_LAYERS_ENV, "").strip()
+    layers = raw if raw.isdigit() else "99"
+    return ("-c", str(SUMMARY_CONTEXT), "-np", "1", "-ngl", layers, "-fa", "on", "--jinja")
+
+
 class OnDemandServer:
     def __init__(
         self,
@@ -84,7 +99,7 @@ class OnDemandServer:
         pid_path: Path | None = None,
         # The small model's window. providers.py limits one summary request to 24,000 tokens, about 75% of it:
         # change both together.
-        extra_args: tuple[str, ...] = ("-c", str(SUMMARY_CONTEXT), "-np", "1", "-ngl", "99", "-fa", "on", "--jinja"),
+        extra_args: tuple[str, ...] | None = None,
     ) -> None:
         self.binary, self.model = binary, model
         self.idle_seconds, self.start_timeout = idle_seconds, start_timeout
@@ -92,7 +107,7 @@ class OnDemandServer:
         self.pid_path = pid_path
         if pid_path is not None:
             sweep_orphan(pid_path, binary)  # a model left behind by a store that was killed
-        self.extra_args = extra_args
+        self.extra_args = summary_server_args() if extra_args is None else extra_args
         self._lock = threading.Lock()
         self._process: subprocess.Popen[bytes] | None = None
         self._port = 0

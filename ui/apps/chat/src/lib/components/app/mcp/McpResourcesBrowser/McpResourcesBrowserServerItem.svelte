@@ -6,6 +6,7 @@
 		sortTreeChildren
 	} from './mcp-resources-browser';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import { Braces, ChevronDown, ChevronRight, FolderOpen, Loader2 } from '@lucide/svelte';
 	import { McpServerIdentity } from '#lib/components/app/mcp/index.ts';
@@ -104,7 +105,7 @@
 
 				<span class="font-medium">{node.name}</span>
 
-				<span class="text-caption text-muted-foreground">({folderCount})</span>
+				<CountBadge count={folderCount} tone="quiet" />
 			</Collapsible.Trigger>
 
 			<Collapsible.Content>

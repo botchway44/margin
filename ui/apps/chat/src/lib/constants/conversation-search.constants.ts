@@ -6,10 +6,10 @@
 /** Recent chats shown before typing, so the actions stay in view below them. */
 export const CONVERSATION_SEARCH_RECENT_LIMIT = 5;
 
-/** Title matches kept while typing; the rest stays reachable by typing more. */
+/** Title matches in one page; "Load more" at the end of the Chats section brings the next page. */
 export const CONVERSATION_SEARCH_MATCH_LIMIT = 50;
 
-/** Chats matched by their messages; the scan stops once this many are found, newest first. */
+/** Chats matched by their messages in one go; the scan stops once this many are found, newest first, and carries on from there when asked for more. */
 export const CONVERSATION_SEARCH_CONTENT_LIMIT = 20;
 
 /** Pause after typing before the messages are scanned. */
@@ -26,3 +26,6 @@ export const CONVERSATION_SEARCH_HUB_LIMIT = 8;
 
 /** Pause after typing before Hugging Face is asked, as long as the Discover search waits. */
 export const CONVERSATION_SEARCH_HUB_DEBOUNCE_MS = 300;
+
+/** Pause after typing before the chat store is asked for matching titles. */
+export const CONVERSATION_SEARCH_TITLE_DEBOUNCE_MS = 120;

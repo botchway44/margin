@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Loadable from '#lib/components/app/misc/Loadable.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
@@ -45,13 +48,17 @@
 		allowExternal = next.allowExternal;
 	}
 
-	onMount(async () => {
+	async function read(): Promise<void> {
+		loadError = '';
+
 		try {
 			load(await getSummarizer());
 		} catch (error) {
-			loadError = error instanceof Error ? error.message : String(error);
+			loadError = describeError(error);
 		}
-	});
+	}
+
+	onMount(read);
 
 	function pick(id: string) {
 		provider = id;
@@ -68,7 +75,7 @@
 			message = 'Saved. The next compaction uses this.';
 			messageIsError = false;
 		} catch (error) {
-			message = error instanceof Error ? error.message : String(error);
+			message = describeError(error);
 			messageIsError = true;
 		} finally {
 			busy = false;
@@ -84,7 +91,7 @@
 
 			message = `Works (${result.model}): "${result.summary.trim().slice(0, 160)}"`;
 		} catch (error) {
-			message = error instanceof Error ? error.message : String(error);
+			message = describeError(error);
 			messageIsError = true;
 		} finally {
 			busy = false;
@@ -103,13 +110,10 @@
 		</p>
 	</div>
 
-	{#if loadError}
-		<p class="text-body-sm text-destructive">
-			Cannot reach the chat store: {loadError}
-		</p>
-	{:else if !info}
-		<p class="text-body-sm text-muted-foreground">Loading...</p>
-	{:else}
+	<Loadable back={false} onretry={read} state={{ count: info ? 1 : 0, failed: loadError !== '', loaded: info !== null }} testid="summaries" what="the summary settings">
+		{#snippet skeleton()}<SkeletonRows count={3} rowClass="h-[4.5rem] rounded-lg" />{/snippet}
+
+{#if info}
 		<div class="space-y-2" role="radiogroup" aria-label="Summary writer">
 			{#each info.providers as p (p.id)}
 				<label
@@ -200,5 +204,6 @@
 				{message}
 			</p>
 		{/if}
-	{/if}
+{/if}
+	</Loadable>
 </div>

@@ -428,8 +428,14 @@ class FakeModel(ThreadingHTTPServer):
                 body = json.loads(handler.rfile.read(int(handler.headers["content-length"])))
                 self.requests.append(body)
                 reply = next(self.replies) if not callable(self.replies) else self.replies(body)
-                data = json.dumps({"choices": [{"message": reply}]}).encode()
-                handler.send_response(200)
+                if body.get("stream"):  # like llama-server: the reply as server-sent events, whole message in one delta
+                    delta = {"content": reply.get("content", ""), "tool_calls": [{"index": i, **tc} for i, tc in enumerate(reply.get("tool_calls") or [])]}
+                    data = b"data: " + json.dumps({"choices": [{"delta": delta}]}).encode() + b"\n\ndata: [DONE]\n\n"
+                    handler.send_response(200)
+                    handler.send_header("content-type", "text/event-stream")
+                else:
+                    data = json.dumps({"choices": [{"message": reply}]}).encode()
+                    handler.send_response(200)
                 handler.send_header("content-length", str(len(data)))
                 handler.end_headers()
                 handler.wfile.write(data)
@@ -738,7 +744,7 @@ def test_a_missed_run_is_told_to_the_person(tmp_path):
 def test_read_notified_clear_and_the_cap(tmp_path):
     clock = Clock()
     seen: list[tuple[str, str]] = []
-    inbox = Updates(tmp_path / "u.json", fallback=lambda t, b: seen.append((t, b)), clock=clock)
+    inbox = Updates(tmp_path / "u.json", fallback=lambda t, b, link="": seen.append((t, b)), clock=clock)
     a = inbox.add("j-1", "J", "first", "body")
     b = inbox.add("j-1", "J", "second\x00\x07", "x" * 2000, urgent=True)
     assert b["title"] == "second" and len(b["body"]) == 800  # control characters out, long text cut
@@ -946,3 +952,17 @@ def test_old_tasks_without_a_run_still_list(tmp_path):
                                                       "createdBy": "assistant", "source": "scheduled job: x", "job": None, "log": []}]))
     old = TaskBook(tmp_path / "tasks.json").list()[0]
     assert old["title"] == "Old" and old["fromJob"] is None and old["fromRun"] is None
+
+
+def test_a_manual_run_that_works_clears_the_failure_pause_note(tmp_path) -> None:
+    """C-123: the header must not keep saying "paused after repeated failures" when the newest run just worked.
+    The job stays paused (the person turns it on), but the failure claim goes."""
+    sched, _, calls, _ = make(tmp_path)
+    job = sched.create("morning", "say hi", "every 1h")
+    yes(sched, job["id"])
+    sched.book.update(job["id"], enabled=False, pausedByFailure=True, failures=3)
+    sched.run_now(job["id"])
+    settle(sched)
+    after = sched.book.get(job["id"])
+    assert len(calls) == 1
+    assert after["pausedByFailure"] is False and after["failures"] == 0 and after["enabled"] is False

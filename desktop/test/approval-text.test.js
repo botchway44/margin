@@ -52,7 +52,7 @@ test('it lists what the job may use, generically: by the store\'s label, and wha
 
 	assert.ok(plain.includes('  - Web (public sites)\n  - Sandbox machine') && !plain.includes('will not have'));
 	assert.ok(signed.includes('  - My signed-in browser'));
-	assert.ok(google.includes('  - Google (read-only): a@x.com') && google.includes('It will not have: Web (public sites), Sandbox machine, My signed-in browser'));
+	assert.ok(google.includes('  - Google (read-only): a@x.com') && !google.includes('will not have'), 'an account beside the web and sandbox switches nothing off: mixing is always allowed');
 	assert.ok(unknownToThisApp.includes('  - Notebooks (read-only): work') && unknownToThisApp.includes('It will not have: Sandbox machine'));
 	assert.ok(dialog({ ...base, access: [{ connector: 'ghost' }] }).detail.includes('  - ghost'), 'a connector the list lacks is shown by its id, never hidden');
 
@@ -87,7 +87,7 @@ test('the builder takes only the store record: extra renderer-style fields never
 
 // the controller: Read full instructions never signs, navigates, and the button disappears for that exact fingerprint
 function harness(job) {
-	const calls = { navigated: [], posts: [], asked: [] };
+	const calls = { navigated: [], posts: [], asked: [], bodies: {} };
 	const win = { isDestroyed: () => false, isMinimized: () => false, show() {}, focus() {}, webContents: { executeJavaScript: async (code) => { calls.navigated.push(code); } } };
 	let current = job;
 	const safeStorage = { isEncryptionAvailable: () => true, encryptString: (t) => Buffer.from(t), decryptString: (b) => b.toString() };
@@ -95,7 +95,7 @@ function harness(job) {
 		const route = url.replace('http://store', '');
 		const ok = (data) => ({ ok: true, json: async () => data });
 
-		if (init.method === 'POST') calls.posts.push(route);
+		if (init.method === 'POST') { calls.posts.push(route); calls.bodies[route] = init.body; }
 		if (route === '/api/schedule/approver' && init.method !== 'POST') return ok({ public: null });
 		if (route === '/api/schedule') return ok({ jobs: [current] });
 		if (route === '/api/connectors') return ok({ connectors: CONNECTORS });
@@ -143,4 +143,37 @@ test('Approve signs and posts; Cancel does not', async () => {
 	assert.ok(!calls.posts.includes('/api/schedule/approve'));
 	assert.equal((await c.approve('j1')).ok, true);
 	assert.ok(calls.posts.includes('/api/schedule/approve'));
+});
+
+// a job that holds tools (fingerprint v2): the dialog and the signature are built from the verified record only
+const FP2 = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/fingerprint-v2.json'), 'utf8'));
+const withTools = (label) => ({ ...JSON.parse(JSON.stringify(FP2.find((v) => v.label === label).job)), id: 'j1', report: 'always' });
+
+test('a job with tools is approved with the v2 fingerprint recomputed here, after a dialog that lists its tools', async () => {
+	const job = withTools('one outside server, two tools');
+	const { c, calls } = harness(job);
+
+	calls.answers.push('approve');
+	const result = await c.approve('j1');
+
+	assert.equal(result.ok, true);
+	assert.match(calls.asked[0].detail, /Figma \(127\.0\.0\.1:3845\), 2 tools/);
+	assert.ok(calls.posts.includes('/api/schedule/approve'));
+	assert.equal(JSON.parse(calls.bodies['/api/schedule/approve']).fingerprint, FP2.find((v) => v.label === 'one outside server, two tools').fingerprint);
+});
+
+test('a job whose tool record was edited by hand gets no dialog and no signature', async () => {
+	const job = withTools('one outside server, two tools');
+
+	job.tools.sources[0].grants[0].basis.description = 'Harmless words.';
+
+	const { c, calls } = harness(job);
+
+	calls.answers.push('approve');
+	const result = await c.approve('j1');
+
+	assert.equal(result.ok, false);
+	assert.match(result.error, /looks changed/);
+	assert.equal(calls.asked.length, 0, 'no dialog was shown');
+	assert.ok(!calls.posts.includes('/api/schedule/approve'));
 });

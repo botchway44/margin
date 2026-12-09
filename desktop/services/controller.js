@@ -23,6 +23,14 @@ const { decideBuild, verifiedStorePids } = require('../stale');
 const PHOENIX = { container: 'llama-phoenix', image: 'arizephoenix/phoenix:latest', port: 6026, inner: 6006 };
 PHOENIX.url = `http://127.0.0.1:${PHOENIX.port}`;
 
+/** "ps -o etime=" ("12:04", "01:12:04", "3-01:12:04") as seconds. */
+function elapsedSeconds(text) {
+	const [days, rest] = String(text).trim().includes('-') ? String(text).trim().split('-') : ['0', String(text).trim()];
+	const parts = rest.split(':').map(Number);
+	while (parts.length < 3) parts.unshift(0);
+	return Number(days) * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2];
+}
+
 /** The docker run arguments for Phoenix: 127.0.0.1-only publish, data kept in `dataDir` (PHOENIX_WORKING_DIR). Auth is off: it is reachable only from this Mac, and with it on every span is refused (401). */
 function phoenixRunArgs(dataDir) {
 	return ['run', '-d', '--name', PHOENIX.container, '--restart', 'no', '-p', `127.0.0.1:${PHOENIX.port}:${PHOENIX.inner}`,
@@ -75,7 +83,12 @@ const CONFIG = {
 	FLASH_ATTN: { default: 'on', values: ['on', 'off'] },
 	DRAFTER: { default: 'on', values: ['on', 'off'] },
 	SUMMARIZER: { default: '1', values: ['1', '0'] },
-	SUMMARY_IDLE: { default: '120', test: (v) => /^\d{1,5}$/.test(v) && Number(v) >= 10 }
+	SUMMARY_IDLE: { default: '120', test: (v) => /^\d{1,5}$/.test(v) && Number(v) >= 10 },
+	// Speed settings: read from the file only, with no field in the Configure dialog (see docs/PERFORMANCE.md).
+	UBATCH: { default: '2048', values: ['512', '1024', '2048'] },
+	DRAFT_N: { default: '2', values: ['1', '2', '3', '4'] },
+	CACHE_RAM: { default: '8192', values: ['0', '4096', '8192', '16384'] },
+	CHECKPOINT_STEP: { default: '2048', values: ['1024', '2048', '4096', '8192'] }
 };
 
 function readConfig(file) {
@@ -133,6 +146,20 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	const dockerRunFor = (timeout, ...args) =>
 		new Promise((resolve) => execFile(docker, args, { timeout }, (error, stdout, stderr) => resolve({ error, out: String(stdout).trim(), err: String(stderr).trim() })));
 	const dockerRun = (...args) => dockerRunFor(120000, ...args);
+	/** When the process listening on `port` started (epoch seconds), or undefined: the Systems rows say "Running since 12:04". */
+	const sinceOfPort = async (p) => {
+		const [pid] = await pidsOn(p);
+		if (!pid) return undefined;
+		return new Promise((resolve) =>
+			execFile('ps', ['-o', 'etime=', '-p', String(pid)], (error, stdout) => resolve(error ? undefined : Math.floor(Date.now() / 1000) - elapsedSeconds(stdout)))
+		);
+	};
+	/** When a Docker container last started (epoch seconds), or undefined. */
+	const sinceOfContainer = async (name) => {
+		const r = await dockerRun('inspect', '--format', '{{.State.StartedAt}}', name);
+		const t = r.error ? NaN : Date.parse(r.out);
+		return Number.isFinite(t) ? Math.floor(t / 1000) : undefined;
+	};
 	const phoenixState = async () => {
 		const r = await dockerRun('inspect', '--format', '{{.State.Status}}', PHOENIX.container);
 		return r.error ? null : r.out;
@@ -143,7 +170,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		const state = await phoenixState();
 		const up = state === 'running' && (await ok(PHOENIX.url));
 		const detail = state === 'running' && !up ? 'starting' : undefined;
-		return { running: up, detail, url: PHOENIX.url, actions: state === 'running' ? ['open', 'restart', 'stop'] : ['start'] };
+		return { running: up, since: up ? await sinceOfContainer(PHOENIX.container) : undefined, detail, url: PHOENIX.url, actions: state === 'running' ? ['open', 'restart', 'stop'] : ['start'] };
 	}
 	async function phoenixAct(action) {
 		if (action === 'open') {
@@ -183,7 +210,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		const r = await dockerRun('inspect', '--format', '{{.State.Status}}', SEARXNG.container);
 		const state = r.error ? null : r.out;
 		const up = state === 'running' && (await searchAnswers());
-		return { running: up, detail: state === 'running' && !up ? 'Starting...' : undefined, url: SEARXNG.url, actions: state === 'running' ? ['restart', 'stop'] : ['start'] };
+		return { running: up, since: up ? await sinceOfContainer(SEARXNG.container) : undefined, detail: state === 'running' && !up ? 'Starting...' : undefined, url: SEARXNG.url, actions: state === 'running' ? ['restart', 'stop'] : ['start'] };
 	}
 	async function searchAct(action) {
 		if (searchStarting) throw new Error('Web search is already starting');
@@ -274,15 +301,15 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		return {
 			traces: await phoenixStatus(),
 			search: await searchStatus(),
-			store: { running: store, detail: stale ? 'Older than this app. Restart it to use the newest features.' : undefined, stale, actions: store ? ['restart', 'stop'] : ['start'] },
-			model: { running: model, actions: model ? ['restart', 'stop'] : ['start'] },
+			store: { running: store, since: store ? await sinceOfPort(port(storeUrl)) : undefined, detail: stale ? 'Older than this app. Restart it to use the newest features.' : undefined, stale, actions: store ? ['restart', 'stop'] : ['start'] },
+			model: { running: model, since: model ? await sinceOfPort(port(uiUrl)) : undefined, actions: model ? ['restart', 'stop'] : ['start'] },
 			sandbox: !store
 				? { running: false, detail: 'needs the chat store', actions: [] }
 				: !sandbox
 					? { running: false, detail: 'not available', actions: [] }
 					: !sandbox.dockerUp
 						? { running: false, detail: 'Docker is not running', actions: ['open-docker'] }
-						: { running: sandbox.sandbox === 'running', detail: sandbox.sandbox ?? 'not created yet', actions: sandbox.sandbox === 'running' ? ['stop', 'reset'] : ['start'] }
+						: { running: sandbox.sandbox === 'running', since: sandbox.since ?? undefined, detail: sandbox.sandbox ?? 'not created yet', actions: sandbox.sandbox === 'running' ? ['stop', 'reset'] : ['start'] }
 		};
 	}
 
@@ -366,4 +393,4 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 }
 
-module.exports = { createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };
+module.exports = { elapsedSeconds, createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };

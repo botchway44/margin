@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { KeyboardShortcutInfo } from '#lib/components/app/index.ts';
 	import {
@@ -128,7 +129,7 @@
 					</span>
 
 					{#if item.action === SidebarAction.UPDATES && updatesStore.unread > 0}
-						<span aria-label="{updatesStore.unread} unread" class="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-caption font-medium text-primary-foreground" data-testid="updates-badge">{updatesStore.unread}</span>
+						<CountBadge count={updatesStore.unread} data-testid="updates-badge" label="{updatesStore.unread} unread" />
 					{/if}
 
 					{#if item.keys}

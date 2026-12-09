@@ -1,14 +1,22 @@
 <script lang="ts">
 	/** The new-chat greeting: a time-of-day line, then one quiet line saying what waits for you (only when something does). */
-	import { type HomeSnapshot,loadHome } from '#lib/services/home.service.ts';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import { type HomeSnapshot } from '#lib/services/home.service.ts';
+	import { lastHome, loadHomeCached } from '#lib/services/home-cache.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { onDestroy, onMount } from 'svelte';
 
-	let snap = $state<HomeSnapshot | null>(null);
+	/** what was read last (kept across pages), so the line shows at once; null only before the first answer of this window */
+	let snap = $state<HomeSnapshot | null>(lastHome());
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	onMount(() => {
-		const refresh = async () => (snap = await loadHome());
+		const refresh = async () => {
+			const next = await loadHomeCached();
+
+			// a failed look keeps the line that is there; with nothing held it is just no line (this greeting is not a place for an error)
+			if (next.store || !snap) snap = next;
+		};
 
 		void refresh();
 		timer = setInterval(refresh, 30_000);
@@ -32,9 +40,14 @@
 <div class="text-center" data-testid="home-glance">
 	<h1 class="font-serif text-display font-normal tracking-tight">{greeting}</h1>
 
-	{#if parts.length}
-		<button class="mt-2 text-body-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" data-testid="glance-status" onclick={() => goto('#/home')} type="button">
-			{parts.join(' · ')}
-		</button>
-	{/if}
+	<!-- the line has a slot of its own (one body-sm line), so the greeting does not move when the counts arrive or when there are none -->
+	<div class="mt-2 flex h-6 items-center justify-center" data-testid="glance-slot">
+		{#if !snap}
+			<SkeletonBlock class="h-4 w-44" />
+		{:else if parts.length}
+			<button class="text-body-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" data-testid="glance-status" onclick={() => goto('#/home')} type="button">
+				{parts.join(' · ')}
+			</button>
+		{/if}
+	</div>
 </div>

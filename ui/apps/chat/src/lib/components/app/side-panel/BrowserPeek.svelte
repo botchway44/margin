@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * The agent's browsers, and yours to drive: type an address (or pick a bookmark) and open it in the visible
 	 * window or the hidden browser the agent uses. The hidden browser's page is shown as a picture you can click and
 	 * type into, so you can take it somewhere yourself (and sign in to a site) before handing it to the agent.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
 	import AppWindowIcon from 'phosphor-svelte/lib/AppWindowIcon';
@@ -32,7 +34,7 @@
 	const none = (): Record<string, unknown> => ({});
 	/** A failed call, with what went wrong in words (an app opened before this panel existed has no handler yet). */
 	const failed = (error: unknown): Record<string, unknown> => {
-		const text = error instanceof Error ? error.message : String(error);
+		const text = describeError(error);
 
 		return { error: /No handler registered|not allowed/i.test(text) ? 'The desktop app was opened before this existed: quit it (Cmd+Q) and open it again.' : text, ok: false };
 	};
@@ -217,7 +219,7 @@
 			{/if}
 		{:else}
 			{#if tabs === null}
-				<p class="text-body-sm text-muted-foreground">Loading...</p>
+				<SkeletonRows count={2} gapClass="gap-1" rowClass="h-[3.25rem] rounded-lg" />
 			{:else if tabs.length === 0}
 				<p class="text-body-sm text-muted-foreground">No pages open. Type an address above, or ask me to browse for you.</p>
 			{/if}

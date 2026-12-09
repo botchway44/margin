@@ -79,9 +79,18 @@ function cronText(expression: string): string | null {
 	const dow = [...new Set(dowRaw.map((d) => d % 7))].sort((a, b) => a - b);
 	const everyHour = hours.length === 24;
 	const everyMinute = minutes.length === 60;
+	const step = /^\*\/(\d+)$/.exec(fields[1]);
+	const span = /^(\d{1,2})-(\d{1,2})$/.exec(fields[1]);
 	let time: string;
+	let interval = false;
 
-	if (everyHour && everyMinute) time = 'Every minute';
+	if (minutes.length === 1 && step && hours.length > 1) {
+		time = `Every ${step[1]} hours${minutes[0] === 0 ? '' : `, at ${minutes[0]} past`}`;
+		interval = true;
+	} else if (minutes.length === 1 && span && minutes[0] === 0 && hours.length > 6) {
+		time = `Every hour from ${clock(hours[0], 0)} to ${clock(hours[hours.length - 1], 0)}`;
+		interval = true;
+	} else if (everyHour && everyMinute) time = 'Every minute';
 	else if (everyHour && fields[0].startsWith('*/')) time = `Every ${fields[0].slice(2)} minutes`;
 	else if (everyHour && minutes.length === 1) time = minutes[0] === 0 ? 'Every hour' : `Every hour at ${minutes[0]} past`;
 	else if (hours.length * minutes.length <= 6) time = `At ${listWords(hours.flatMap((h) => minutes.map((m) => clock(h, m))))}`;
@@ -96,7 +105,7 @@ function cronText(expression: string): string | null {
 	else if (!weekdayAny) parts.push(`on ${dayWords(dow)}`);
 
 	if (months.length < 12) parts.push(`in ${listWords(months.map((m) => MONTH_NAMES[m - 1]))}`);
-	else if (dayAny && weekdayAny && !everyHour) parts[parts.length - 1] += ', every day';
+	else if (dayAny && weekdayAny && !everyHour && !interval) parts[parts.length - 1] += ', every day';
 
 	return parts.join(' ');
 }
@@ -132,7 +141,7 @@ export function jobStatusText(
 
 	if (!job.approved) return 'Waiting for your approval';
 
-	if (job.pausedByFailure) return 'Paused after repeated failures';
+	if (job.pausedByFailure) return 'Paused after repeated failures. Turn it back on to try again.';
 
 	if (!job.enabled) return 'Paused';
 

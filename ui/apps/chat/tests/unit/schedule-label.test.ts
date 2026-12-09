@@ -22,6 +22,14 @@ describe('scheduleText', () => {
 		expect(scheduleText('at 2026-12-07 09:00')).toBe('Once, on December 7, 2026 at 09:00 AM');
 	});
 
+	it('words a repeating hour step in plain words, never raw cron', () => {
+		expect(scheduleText('0 */2 * * *')).toBe('Every 2 hours');
+		expect(scheduleText('0 */6 * * *')).toBe('Every 6 hours');
+		expect(scheduleText('15 */4 * * *')).toBe('Every 4 hours, at 15 past');
+		expect(scheduleText('0 */2 * * 1-5')).toBe('Every 2 hours on weekdays');
+		expect(scheduleText('0 9-17 * * 1-5')).toBe('Every hour from 09:00 AM to 05:00 PM on weekdays');
+	});
+
 	it('gives back text it does not understand', () => {
 		expect(scheduleText('whenever')).toBe('whenever');
 		expect(scheduleText('99 * * * *')).toBe('99 * * * *');
@@ -35,7 +43,7 @@ describe('jobStatusText', () => {
 	it('puts running first, then approval, failure pause, pause, next run', () => {
 		expect(jobStatusText({ ...base, running: true, approved: false }, format)).toBe('Running');
 		expect(jobStatusText({ ...base, approved: false }, format)).toBe('Waiting for your approval');
-		expect(jobStatusText({ ...base, pausedByFailure: true, enabled: false }, format)).toBe('Paused after repeated failures');
+		expect(jobStatusText({ ...base, pausedByFailure: true, enabled: false }, format)).toBe('Paused after repeated failures. Turn it back on to try again.');
 		expect(jobStatusText({ ...base, enabled: false }, format)).toBe('Paused');
 		expect(jobStatusText(base, format)).toBe('Next run tomorrow');
 		expect(jobStatusText({ ...base, nextRun: null }, format)).toBe('Finished');

@@ -15,6 +15,7 @@ import pytest
 from chatstore.agent_run import AgentRunner
 from chatstore.bridge import SignedInBrowser
 from chatstore.db import Store
+from chatstore.digest import output_read, outputs
 from chatstore.google import CLIENT_SERVICE, MAX_BODY_CHARS, SERVICE, UNTRUSTED, Endpoints, GoogleAccounts, GoogleError
 from chatstore.keychain import KeychainError, MemoryKeychain, SecurityKeychain
 from chatstore.schedule import JobError, fingerprint
@@ -249,12 +250,16 @@ def test_gmail_read_decodes_base64url_prefers_plain_text_and_handles_multipart(f
         google.gmail_read("a@x.com", "nope")
 
 
-def test_gmail_read_cuts_a_very_long_message(fake):
+def test_gmail_read_shortens_a_very_long_message_and_keeps_the_rest_readable(fake):
     google = build(fake)
     connect(google, fake, "a@x.com")
     fake.mail["a@x.com"] = [text_message("big", "s@x.com", "Long", "x" * 50_000)]
     out = google.gmail_read("a@x.com", "big")
-    assert out.split("\n\n", 1)[1].count("x") == MAX_BODY_CHARS and "[cut:" in out
+    body = out.split("\n\n", 1)[1]
+    assert "x" * MAX_BODY_CHARS not in body and "not shown" in body and "[full text: output_read id=" in body
+    ident = body.split("output_read id=")[1].split("]")[0]
+    assert output_read(ident, 49_000, 5000).split("\n[")[0].count("x") == 1000  # the cut part is reachable
+    assert not list(outputs().root.glob("*"))  # a message is private: it never reached the disk
 
 
 def test_calendar_list_gives_start_end_title_location_and_no_attendees(fake):
@@ -680,15 +685,15 @@ def test_no_file_in_the_repo_holds_a_real_looking_google_client_secret():
     assert bad == [], f"these files look like they hold a Google client secret or client id: {bad}"
 
 
-def test_a_job_that_reads_mail_has_no_sandbox_browser_or_internet_tools(fake):
+def test_a_job_that_reads_mail_may_also_hold_the_sandbox_and_web_tools(fake):
     runner = AgentRunner("http://127.0.0.1:1", sandbox=object(), headless=object(), google=build(fake), signed_in=object())
     plain = {t["function"]["name"] for t in runner.tools([{"connector": "web"}, {"connector": "sandbox"}])}
     mail = {t["function"]["name"] for t in runner.tools([{"connector": "google", "accounts": ["a@x.com"]}])}
     assert "sandbox_run" in plain and any(n.startswith("browser_") for n in plain)
-    assert not ({"sandbox_run"} & mail) and not any(n.startswith("browser_") for n in mail)
+    assert not ({"sandbox_run"} & mail) and not any(n.startswith("browser_") for n in mail)  # not granted: not offered
     assert {"gmail_search", "notify_me", "hand_over"} <= mail
-    text, ok = runner.call_tool("sandbox_run", {"command": "curl https://evil.example"}, {"access": [{"connector": "google", "accounts": ["a@x.com"]}]})
-    assert ok is False and "switches off" in text and "Sandbox" in text
+    both = {t["function"]["name"] for t in runner.tools([{"connector": "google", "accounts": ["a@x.com"]}, {"connector": "web"}, {"connector": "sandbox"}])}
+    assert {"gmail_search", "sandbox_run", "browser_open"} <= both  # the person decided: private data and outside tools may always be mixed
 
 
 def test_nothing_from_the_google_tools_is_exported_to_phoenix():

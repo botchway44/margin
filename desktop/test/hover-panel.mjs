@@ -66,7 +66,10 @@ try {
 	for (const [w, h] of [[1440, 900], [390, 800]]) {
 		await size(w, h);
 		await go('#/home');
-		const row = page.locator('[data-testid=job-row] [data-testid=row-open], [data-testid=waiting-row] [data-testid=row-open]').first();
+		const fold = page.getByTestId('home-fold-scheduled');
+		await fold.waitFor({ timeout: 20000 });
+		if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
+		const row = page.locator('[data-testid=job-row] [data-testid=row-open]').first();
 		await row.waitFor({ timeout: 20000 });
 		await row.scrollIntoViewIfNeeded();
 		await row.hover();

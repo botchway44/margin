@@ -575,6 +575,10 @@
 				navigateBehind(() => goto(resolve(ROUTES.UPDATES)));
 
 				break;
+			case SidebarAction.SYSTEMS:
+				navigateBehind(() => goto(resolve(ROUTES.SYSTEMS)));
+
+				break;
 			case SidebarAction.NEW_CHAT:
 				navigateBehind(() => conversationsStore.openNewChat({ inNewTab: true }));
 

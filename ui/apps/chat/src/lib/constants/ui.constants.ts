@@ -11,6 +11,7 @@ import Search from '@lucide/svelte/icons/search';
 import Settings from '@lucide/svelte/icons/settings';
 import SquarePen from '@lucide/svelte/icons/square-pen';
 import BellIcon from 'phosphor-svelte/lib/BellIcon';
+import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
 import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 import { SidebarAction, ToolSource } from '#lib/enums/index.ts';
 import type { DesktopIconStripItem } from '#lib/types/index.ts';
@@ -181,7 +182,8 @@ export const SIDEBAR_ACTIONS_ITEMS: DesktopIconStripItem[] = [
 	},
 	{ action: SidebarAction.SEARCH, icon: Search, keys: SHORTCUT_SEARCH, tooltip: 'Search' },
 	{ action: SidebarAction.SCHEDULED, activeRoutePrefix: ROUTES.SCHEDULED, icon: ClockIcon, tooltip: 'Scheduled' },
-	{ action: SidebarAction.UPDATES, activeRoutePrefix: ROUTES.UPDATES, icon: BellIcon, tooltip: 'Updates' }
+	{ action: SidebarAction.UPDATES, activeRoutePrefix: ROUTES.UPDATES, icon: BellIcon, tooltip: 'Updates' },
+	{ action: SidebarAction.SYSTEMS, activeRoutePrefix: ROUTES.SYSTEMS, icon: PulseIcon, tooltip: 'Systems' }
 ];
 
 /** The sidebar's footer: managing the app around the chats. */

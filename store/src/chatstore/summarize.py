@@ -20,7 +20,7 @@ import logging
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 log = logging.getLogger("chatstore.summarize")
@@ -66,6 +66,16 @@ class Summary:
     model: str
     prompt_tokens: int
     wall_ms: int
+    path: str = "small-ok"  # which path ran: "small-ok" or "small-retry" (a failure is "fallback", counted by note_fallback)
+
+
+# How many summaries took each path since the store started, so "does the small model cope" is a number, not a feeling.
+PATH_COUNTS: dict[str, int] = {"small-ok": 0, "small-retry": 0, "fallback": 0}
+
+
+def note_fallback() -> None:
+    PATH_COUNTS["fallback"] += 1
+    log.warning("summary path=fallback counts=%s", PATH_COUNTS)
 
 
 def flatten(content: object) -> str:
@@ -90,11 +100,17 @@ def summarize(
     """Write the summary. The limit is derived from the input size unless given. A reply cut by the limit
     (or empty) is retried once with a stricter "be brief" instruction; a second cut raises SummaryTruncated."""
     try:
-        return _ask(summary_url, messages, prompt, max_tokens, timeout)
+        result = _ask(summary_url, messages, prompt, max_tokens, timeout)
+        PATH_COUNTS["small-ok"] += 1
+        log.info("summary path=small-ok counts=%s", PATH_COUNTS)
+        return result
     except SummaryTruncated as first:
         log.warning("summary model ran out of tokens (%s); making one retry with a stricter be-brief instruction", first)
         try:
-            return _ask(summary_url, messages, prompt + BRIEF_SUFFIX, max_tokens, timeout)
+            result = replace(_ask(summary_url, messages, prompt + BRIEF_SUFFIX, max_tokens, timeout), path="small-retry")
+            PATH_COUNTS["small-retry"] += 1
+            log.info("summary path=small-retry counts=%s", PATH_COUNTS)
+            return result
         except SummaryTruncated:
             log.warning("summary model ran out of tokens again after the retry; falling back (the chat model, or an error if none is allowed)")
             raise

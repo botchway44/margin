@@ -12,7 +12,10 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { createNotifier } = require('../notify');
+const { buildLink } = require('../deeplink');
 const { approvalDialog, answerOf } = require('./approval-text');
+const { fingerprintV2, isV2 } = require('./toolsigning');
 
 const { KEY_FILE, KEY_CHANGED_NOTE, oldKeyDirs, migrateKey, keyDecision, keyChangedDialog } = require('./key-migration');
 
@@ -52,6 +55,8 @@ function accessParts(job, connectors) {
  *  Shared test vectors: store/tests/fingerprint-grants.json (both sides are tested against them).
  *  Computed HERE from the job record the dialog is built from, so the app never signs a fingerprint the store merely claims. */
 function fingerprintOf(job, connectors) {
+	if (isV2(job)) return fingerprintV2(job); // a job that holds tools: every tool hash is recomputed from the record first (toolsigning.js)
+
 	const texts = [job.name, job.prompt, job.schedule, ...accessParts(job, connectors)];
 	const parts = texts.map((text) => Buffer.from(String(text), 'utf8'));
 	const prefix = (n) => Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
@@ -66,6 +71,7 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	const shown = new Set();
 	const readSet = new Set(); // fingerprints of jobs whose page the person was sent to read, this session only
 	const notifications = []; // what was shown, for tests and the log
+	const notifier = createNotifier({ Notification, app, parent, onLog });
 	let priv = null;
 	let publicHex = null;
 	let timer = null;
@@ -244,22 +250,10 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	}
 
 	function showUpdate(item) {
-		const note = new Notification({ title: item.title, body: `${item.jobName}: ${item.body}`.slice(0, 240), silent: !item.urgent });
-		const record = { id: item.id, title: item.title, shown: false };
+		const record = notifier.notify({ title: item.title, body: `${item.jobName}: ${item.body}`.slice(0, 240), silent: !item.urgent, link: buildLink({ id: item.id, job: item.job, run: item.run, task: item.task }), bounce: item.urgent });
 
-		note.on('show', () => { record.shown = true; });
-		note.on('click', () => {
-			const win = parent && parent();
-
-			if (win && !win.isDestroyed()) {
-				if (win.isMinimized()) win.restore();
-				win.show();
-				win.focus();
-				win.webContents.executeJavaScript("location.hash = '#/updates'").catch(() => {});
-			}
-		});
+		record.id = item.id;
 		notifications.push(record);
-		note.show();
 
 		return record;
 	}
@@ -285,7 +279,6 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 
 		if (fresh.length) {
 			await ask('POST', '/api/updates/notified', { ids: fresh.map((i) => i.id) }).catch(() => {});
-			if (fresh.some((i) => i.urgent) && app.dock) app.dock.bounce('informational');
 		}
 
 		state.unread = listing.unread;

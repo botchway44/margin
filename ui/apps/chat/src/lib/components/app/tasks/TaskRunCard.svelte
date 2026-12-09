@@ -39,11 +39,19 @@
 				<Button class="min-h-11 sm:min-h-0" onclick={() => (all = !all)} size="sm" variant="ghost">{all ? 'Show less' : 'Show all'}</Button>
 			{/if}
 
-			{#if task.status === 'input'}<span class="text-caption text-muted-foreground">Reply below to answer.</span>{/if}
+			{#if task.status === 'input'}
+				<span class="text-caption text-muted-foreground">Reply below to answer.</span>
+			{:else if runTaskStore.sendBackNext}
+				<span class="text-caption text-muted-foreground" data-testid="task-card-sendback-hint">Your next message goes back as changes.</span>
+			{/if}
 
 			<span class="flex-1"></span>
 
-			<Button class="min-h-11 sm:min-h-0" data-testid="task-card-done" onclick={() => runTaskStore.done()} size="sm" variant="secondary">Mark as done</Button>
+			{#if task.status === 'review'}
+				<Button aria-pressed={runTaskStore.sendBackNext} class="min-h-11 sm:min-h-0" data-testid="task-card-sendback" onclick={() => (runTaskStore.sendBackNext = !runTaskStore.sendBackNext)} size="sm" variant={runTaskStore.sendBackNext ? 'default' : 'outline'}>Send my next message back as changes</Button>
+			{/if}
+
+			<Button class="min-h-11 sm:min-h-0" data-testid="task-card-done" onclick={() => runTaskStore.done()} size="sm" variant="secondary">{task.status === 'review' ? 'Looks good: close it' : 'Mark as done'}</Button>
 
 			<Button class="min-h-11 sm:min-h-0" data-testid="task-card-dismiss" onclick={() => runTaskStore.dismiss()} size="sm" variant="ghost">Dismiss</Button>
 		</div>

@@ -10,6 +10,7 @@ import pytest
 
 from chatstore import webtools
 from chatstore.db import Store
+from chatstore.digest import output_read, outputs
 from chatstore.egress_proxy import is_public
 from chatstore.prefs import Prefs
 from chatstore.server import make_server
@@ -138,8 +139,10 @@ def test_html_conversion_keeps_only_30_links() -> None:
 def test_clipping_and_other_content_types(site: int) -> None:
     f = local(site)
     out = fetch(f"http://127.0.0.1:{site}/long", max_chars=1000, fetcher=f)
-    assert "Clipped at 1000 characters" in out and out.count("abcdefghij") == 100
-    assert "Clipped" not in fetch(f"http://127.0.0.1:{site}/text", fetcher=f)
+    ident = out.split("output_read id=")[1].split("]")[0]
+    assert "not shown" in out and out.count("abcdefghij") <= 100
+    assert output_read(ident, 0, 8000).startswith("abcdefghij") and len(outputs().load(ident) or "") == 20000  # nothing is lost
+    assert "output_read" not in fetch(f"http://127.0.0.1:{site}/text", fetcher=f)
     assert "image/png" in fetch(f"http://127.0.0.1:{site}/image", fetcher=f)
     assert "404" in fetch(f"http://127.0.0.1:{site}/missing", fetcher=f)
 

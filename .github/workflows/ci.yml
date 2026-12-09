@@ -1,0 +1,124 @@
+name: CI
+
+# Runs on pull requests (not on every push to main: the PR already passed, and every run spends the GitHub minutes
+# quota; macOS minutes count 10x). Docs-only changes skip it. Store tests (the one macOS job) are in store-tests.yml
+# and only run when store/ changes. Real-Electron tests are NOT here: they need a display. See electron-nightly.yml.
+# Anyone can also run it by hand: Actions tab, "Run workflow".
+
+on:
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "**/*.png"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-tests:
+    name: Desktop tests (node --test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: desktop
+      - name: Run node tests
+        working-directory: desktop
+        run: node --test test/*.test.js
+
+  ui-check:
+    name: UI type check (svelte-check, no new errors)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/apps/chat/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: ui/apps/chat
+      - name: svelte-check (known baseline is 11 errors, all under lib/demo)
+        working-directory: ui/apps/chat
+        run: |
+          npx svelte-kit sync
+          npx svelte-check --output machine | tee /tmp/svelte-check.txt | tail -3
+          python3 "$GITHUB_WORKSPACE/scripts/ci/svelte-check-gate.py" < /tmp/svelte-check.txt
+
+  ui-build-and-unit:
+    name: UI build and unit tests (includes the Llama brand guard)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/apps/chat/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: ui/apps/chat
+      # remote-store.test.ts starts the real store with `uv run chatstore`, so uv must be there and warm.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: store/uv.lock
+      - run: uv sync --frozen
+        working-directory: store
+      - name: Build
+        working-directory: ui/apps/chat
+        run: npm run build
+      - name: Unit tests
+        working-directory: ui/apps/chat
+        run: npx vitest run --project=unit
+      - name: Llama brand guard (scans the fresh build)
+        working-directory: ui/apps/chat
+        run: npx vitest run --project=unit tests/unit/no-llama-brand.test.ts
+
+  secret-scan:
+    name: No secrets (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash scripts/ci/secret-scan.sh
+
+  licenses:
+    name: Licenses and third-party notices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: License allowlist (no GPL, AGPL or unknown)
+        run: python3 scripts/ci/license-check.py
+      - name: THIRD_PARTY_NOTICES.md matches the lockfiles
+        run: python3 scripts/ci/third-party.py --check

@@ -1,7 +1,10 @@
 <script lang="ts">
 	/** One file the assistant made, shown in full: a picture as itself, text as text (nothing in it can run). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { type ArtifactRow, artifactUrl } from '#lib/services/home.service.ts';
+	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
 
@@ -13,11 +16,32 @@
 	let { file, onback }: Props = $props();
 	let text = $state<string | null>(null);
 	let loading = $state(true);
+	/** the store did not answer (or not in time): an error with Retry, not "too big or not text" */
+	let failed = $state(false);
+
+	function read(path: string) {
+		text = null;
+		failed = false;
+		loading = true;
+
+		void fetch(artifactUrl(path), { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) })
+			.then((r) => (r.ok ? r.text() : null))
+			.then((t) => {
+				if (file.path === path) text = t;
+			})
+			.catch(() => {
+				if (file.path === path) failed = true;
+			})
+			.finally(() => {
+				if (file.path === path) loading = false;
+			});
+	}
 
 	$effect(() => {
 		const path = file.path;
 
 		text = null;
+		failed = false;
 		loading = true;
 
 		if (file.kind === 'image' || file.size > 1024 * 1024 || file.name.endsWith('.pdf')) {
@@ -26,13 +50,7 @@
 			return;
 		}
 
-		void fetch(artifactUrl(path))
-			.then((r) => (r.ok ? r.text() : null))
-			.then((t) => {
-				if (file.path === path) text = t;
-			})
-			.catch(() => (text = null))
-			.finally(() => (loading = false));
+		read(path);
 	});
 
 	function size(bytes: number): string {
@@ -57,7 +75,9 @@
 		{#if file.kind === 'image'}
 			<img alt={file.name} class="mx-auto max-w-full p-3" src={artifactUrl(file.path)} />
 		{:else if loading}
-			<p class="p-3 text-body-sm text-muted-foreground">Loading...</p>
+			<SkeletonText class="p-3" lineClass="h-[1.1rem]" lines={8} />
+		{:else if failed}
+			<div class="p-3"><LoadError back={false} onretry={() => read(file.path)} testid="file" what="this file" /></div>
 		{:else if text !== null}
 			<pre class="p-3 font-mono text-caption leading-relaxed whitespace-pre-wrap">{text}</pre>
 		{:else}

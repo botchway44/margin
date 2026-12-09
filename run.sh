@@ -31,17 +31,20 @@ SERVER_ENV="${SERVER_ENV:-$DATA_DIR/server.env}"
 if [ -f "$SERVER_ENV" ]; then
   while IFS='=' read -r key value; do
     case "$key" in
-      CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE)
+      CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE|UBATCH|DRAFT_N|CACHE_RAM|CHECKPOINT_STEP)
         [[ "$value" =~ ^[A-Za-z0-9_.]+$ ]] || continue
         [ -n "${!key:-}" ] || export "$key=$value" ;;
     esac
   done < "$SERVER_ENV"
 fi
 
-# llama-server: the one you point at, else the PATH (Homebrew), else a build in ~/.local/share/llama.cpp/bin.
+# llama-server: the one you point at, else your own build in ~/.local/share/llama.cpp/bin (newer than Homebrew's: it knows
+# newer models, e.g. "unknown pre-tokenizer type 'qwen4'" with Homebrew's build), else the PATH (Homebrew).
+# 2026-12-08: the app's Restart button used Homebrew's older build, which cannot load the owner's model.
 if [ -z "${LLAMA_SERVER:-}" ]; then
-  LLAMA_SERVER="$(command -v llama-server || true)"
-  [ -n "$LLAMA_SERVER" ] || LLAMA_SERVER="$HOME/.local/share/llama.cpp/bin/llama-server"
+  OWN_BUILD="$HOME/.local/share/llama.cpp/bin/llama-server"
+  if [ -x "$OWN_BUILD" ]; then LLAMA_SERVER="$OWN_BUILD"; else LLAMA_SERVER="$(command -v llama-server || true)"; fi
+  [ -n "$LLAMA_SERVER" ] || LLAMA_SERVER="$OWN_BUILD"
 fi
 # The chat model: MODEL if set, else the first .gguf (not a vision or drafter file, first shard only) under MODELS.
 # MODELS defaults to ~/.margin/models, then ~/.lmstudio/models.
@@ -81,6 +84,15 @@ GPU_LAYERS="${GPU_LAYERS:-99}"      # layers on the GPU (99 = all)
 PARALLEL="${PARALLEL:-1}"           # slots: how many answers at once (each gets CONTEXT / PARALLEL)
 FLASH_ATTN="${FLASH_ATTN:-on}"      # on / off
 DRAFTER="${DRAFTER:-on}"            # the MTP speed-up drafter: on / off
+# Measured on this model (docs/PERFORMANCE.md "Model settings"): a bigger batch reads the prompt 15% faster,
+# a drafter that guesses 2 tokens ahead (not 3) writes 19% faster and wastes 40% fewer guesses.
+UBATCH="${UBATCH:-2048}"            # prompt tokens read per step (-b and -ub): 512 / 1024 / 2048
+DRAFT_N="${DRAFT_N:-2}"             # tokens the drafter guesses ahead: 1 to 4
+# Qwen4 can only rewind to a saved checkpoint, so a middle edit re-reads from the last one: every 2048 tokens
+# re-reads 2.4x less than the default. The host cache keeps each chat's state so a job or a title in between
+# does not make the next turn re-read everything (turn 2: 0.55 s with it, 11.4 s with --cache-ram 0).
+CACHE_RAM="${CACHE_RAM:-8192}"      # MiB of RAM the server keeps chat states in (0 = off)
+CHECKPOINT_STEP="${CHECKPOINT_STEP:-2048}"  # tokens between checkpoints
 PORT="${PORT:-8123}"
 STORE_PORT="${STORE_PORT:-8124}"
 TOOLS="${TOOLS:-all}"
@@ -89,12 +101,15 @@ case "$ONLY" in ""|store|model) ;; *) echo "ONLY is store or model" >&2; exit 1 
 TOOLS_RUNTIME="${TOOLS_RUNTIME:-}"
 DIST="$HERE/ui/apps/chat/dist"
 
+# ONLY=store (the background watcher starts it this way at login) needs none of the model, the vision file or the built page.
+if [ "$ONLY" != "store" ]; then
 [ -x "$LLAMA_SERVER" ] || { echo "llama-server not found. Install it (brew install llama.cpp) or set LLAMA_SERVER. See docs/INSTALL.md" >&2; exit 1; }
 [ -e "$MODEL" ] || { echo "no model found. Put a .gguf file in ~/.margin/models or set MODEL. See docs/INSTALL.md" >&2; exit 1; }
 [ -n "$MMPROJ" ] && [ -e "$MMPROJ" ] || { MMPROJ=""; echo "no vision file (mmproj*.gguf) next to the model: images are off" >&2; }
 [ -n "$MTP" ] && [ -e "$MTP" ] || { MTP=""; DRAFTER=off; }
+fi
 command -v uv >/dev/null 2>&1 || { echo "uv not found. Install it (brew install uv). See docs/INSTALL.md" >&2; exit 1; }
-[ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
+[ "$ONLY" = "store" ] || [ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
 [ "$SUMMARIZER" = "1" ] && [ ! -e "$SUMMARY_MODEL" ] && { echo "no summary model at $SUMMARY_MODEL: summaries will use the main model" >&2; SUMMARIZER=0; }
 check_ports=("$PORT" "$STORE_PORT")
 [ "$ONLY" = "store" ] && check_ports=("$STORE_PORT")
@@ -145,12 +160,13 @@ fi
 
 if [ "$ONLY" != "store" ]; then
 spec_args=()
-[ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max 3)
+[ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max "$DRAFT_N")
 mm_args=()
 [ -n "$MMPROJ" ] && mm_args=(--mmproj "$MMPROJ")
 "$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
   ${spec_args[@]+"${spec_args[@]}"} \
   -ngl "$GPU_LAYERS" -c "$CONTEXT" -np "$PARALLEL" -fa "$FLASH_ATTN" --cache-type-k "$CACHE_TYPE" --cache-type-v "$CACHE_TYPE" \
+  -b "$UBATCH" -ub "$UBATCH" --cache-ram "$CACHE_RAM" -cms "$CHECKPOINT_STEP" \
   --no-reasoning-preserve --slot-save-path "$HOME/.cache/llama-slots" \
   --path "$DIST" --port "$PORT" ${tool_args[@]+"${tool_args[@]}"} > >(tee -a "$LOGDIR/llama-server.log") 2>&1 &
 pids+=($!)

@@ -193,3 +193,26 @@ def test_fallback_to_the_chat_model_is_allowed_only_when_no_summary_model_exists
         assert code == 503 and body["fallback"] is False  # a model is set up and failed: no quiet switch
     finally:
         none_configured.shutdown(); broken.shutdown()
+
+
+def test_the_path_that_ran_is_reported_and_counted():
+    from chatstore.summarize import PATH_COUNTS
+    before = dict(PATH_COUNTS)
+    model, _, url = fake_model("", script=[("ok", "stop")])
+    try:
+        assert summarize(url, [{"role": "user", "content": "hi"}], "S.").path == "small-ok"
+    finally:
+        model.shutdown()
+    model, _, url = fake_model("", script=[("cut", "length"), ("done", "stop")])
+    try:
+        assert summarize(url, [{"role": "user", "content": "hi"}], "S.").path == "small-retry"
+    finally:
+        model.shutdown()
+    assert PATH_COUNTS["small-ok"] == before["small-ok"] + 1 and PATH_COUNTS["small-retry"] == before["small-retry"] + 1
+
+
+def test_the_summary_server_window_is_the_one_the_limit_assumes():
+    from chatstore.ondemand import summary_server_args
+    from chatstore.summarize import SUMMARY_CONTEXT
+    args = summary_server_args({})
+    assert args[args.index("-c") + 1] == str(SUMMARY_CONTEXT)

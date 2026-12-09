@@ -6,8 +6,9 @@
  * warming. No reactive state; consumed by chatStore and its managers.
  */
 
-import { appStorage } from '#lib/services/app-storage.ts';
 import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
+import { defaultPrinciplesText, learningMemoryText, workspaceText } from './learning-memory';
+import { describeTail, logEvent } from './runlog';
 import {
 	API_CHAT,
 	API_SLOTS,
@@ -35,17 +36,12 @@ import {
 	ReasoningFormat,
 	StreamConnectionState
 } from '#lib/enums/index.ts';
-import { modelsStore } from '#lib/stores/models/index.svelte.ts';
-import { serverStore } from '#lib/stores/llama-server.svelte.ts';
-import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
-import { fitToContext } from '#lib/utils/context-fit.ts';
-import { connectedSourcesHint } from '#lib/utils/connected-hint.ts';
-import { toolsStore } from '#lib/stores/tools.svelte.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
-import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
-import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
-import { describeTail, logEvent } from './runlog';
-import { learningMemoryText, workspaceText } from './learning-memory';
+import { serverStore } from '#lib/stores/llama-server.svelte.ts';
+import { modelsStore } from '#lib/stores/models/index.svelte.ts';
+import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
+import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import type {
 	ApiChatCompletionToolCall,
 	ApiChatMessageContentPart,
@@ -60,12 +56,17 @@ import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
 import { isAbortError } from '#lib/utils/abort.ts';
 import { ApiError } from '#lib/utils/api-fetch.ts';
 import { getAuthHeaders, getJsonHeaders } from '#lib/utils/api-headers.ts';
+import { connectedSourcesHint } from '#lib/utils/connected-hint.ts';
+import { fitToContext } from '#lib/utils/context-fit.ts';
 import { formatAttachmentText } from '#lib/utils/formatters.ts';
 import {
 	audioContentPart,
 	imageContentPart,
 	toolResultMediaParts
 } from '#lib/utils/media-content-parts.ts';
+import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
+import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
+import { scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
 
 /** How stored messages are shaped for the model a request goes to. */
@@ -90,6 +91,25 @@ function streamStorageKey(conversationId: string): string {
 }
 
 /**
+ * The two lines that depend on the connectors, as `[connected sources, connectors a job may use]`. They are kept
+ * with the chat's frozen tool list: an account that connects mid-chat would move the start of the prompt and make
+ * the server re-read the whole chat, so it shows up in the next chat. They name only tools the frozen list offers.
+ */
+export function connectorNotesFor(conversationId?: string): [string, string] {
+	const build = (): string[] => {
+		const offered = toolsStore.offeredNames(conversationId);
+
+		return [
+			connectedSourcesHint(connectorsStore.list, offered),
+			offered.has('schedule_create') ? scheduleConnectorsText(connectorsStore.list) : ''
+		];
+	};
+	const [sources = '', jobs = ''] = toolsStore.frozenNotes(conversationId, build, connectorsStore.list.length > 0);
+
+	return [sources, jobs];
+}
+
+/**
  * Puts the user's learning notes (rules + progress) at the start of the system message, or adds
  * a system message when the chat has none. Every request is built here, so the notes are in all of
  * them, and the text is the same each time (see learning-memory.ts), so the prompt start stays
@@ -98,16 +118,27 @@ function streamStorageKey(conversationId: string): string {
 export function withLearningNotes(
 	messages: ApiChatMessageData[],
 	pinned = '',
-	google = connectedSourcesHint(connectorsStore.list, new Set(toolsStore.browserTools.map((t) => t.function.name)))
+	google = '',
+	// the connector list a scheduled job may use: it changes mid-chat, so it is the last thing in the notes
+	jobConnectors = ''
 ): ApiChatMessageData[] {
 	const learning = settingsStore.config.learningMemory === false ? '' : learningMemoryText();
 	// Same text on every request, so the server's cache stays valid. It changes only when the
 	// desktop app opens another folder (it reloads the page then).
-	const notes = [learning, workspaceText(), pinned, google].filter(Boolean).join('\n\n');
+	const first = messages[0];
+	const fallback = defaultPrinciplesText();
+	// The person's own system message wins: the default goes in only while theirs is empty. A message that
+	// already starts with the default is this function's own output, not theirs.
+	const own =
+		first?.role === MessageRole.SYSTEM &&
+		typeof first.content === 'string' &&
+		first.content.trim() !== '' &&
+		!first.content.startsWith(fallback);
+	const notes = [own ? '' : fallback, learning, workspaceText(), google, pinned, jobConnectors]
+		.filter(Boolean)
+		.join('\n\n');
 
 	if (!notes) return messages;
-
-	const first = messages[0];
 
 	// A list can pass through here more than once (a request is rebuilt from its own output):
 	// the notes go in once.
@@ -117,7 +148,7 @@ export function withLearningNotes(
 		return [{ ...first, content: `${notes}\n\n${first.content}` }, ...messages.slice(1)];
 	}
 
-	return [{ role: MessageRole.SYSTEM, content: notes } as ApiChatMessageData, ...messages];
+	return [{ content: notes, role: MessageRole.SYSTEM } as ApiChatMessageData, ...messages];
 }
 
 export class ChatService {
@@ -964,14 +995,13 @@ export class ChatService {
 
 			return true;
 		});
-
 		// a tool call cut off by Stop can still sit on the message: the server
 		// would reject the whole request on its arguments
 		// the server refuses a request that ends in two assistant messages: repair it in the request only
 		// the facts the user pinned in THIS chat (from the stored messages' chat id) ride in the system message
 		const first = messages[0] as { convId?: string } | undefined;
 		const request = repairTrailingAssistants(
-			withLearningNotes(dropIncompleteToolCalls(converted), pinnedFactsBlock(first?.convId))
+			withLearningNotes(dropIncompleteToolCalls(converted), pinnedFactsBlock(first?.convId), ...connectorNotesFor(first?.convId))
 		);
 		const contextSize = serverStore.contextSize;
 

@@ -1,6 +1,6 @@
 """Measurement, not a test (not run by pytest): does the REAL small summary model finish a summary, and keep the facts?
 
-    cd store && uv run python tests/summary_eval.py [--chats 10] [--old path/to/old_summarize.py] [--model path.gguf]
+    cd store && uv run python tests/summary_eval.py [--sizes 30,60,100] [--chats 3] [--repeats 3] [--compactions] [--old path/to/old_summarize.py]
 
 Builds throwaway synthetic chats (fixed seed, no owner data), 10 planted facts each (names, numbers, decisions) among
 long filler turns, then asks the small model for a compaction summary exactly as the store does (the same default prompt
@@ -100,39 +100,71 @@ def load(path: Path | None):
     return module
 
 
+def run_one(module, server, messages, prompt):
+    """(text, status, prompt tokens). status is "complete" or "FALLBACK ..." (the store would use the chat model)."""
+    with server.use() as url:
+        try:
+            result = module.summarize(url, messages, prompt)
+            return result.text, "complete", result.prompt_tokens
+        except (module.SummaryTruncated, module.SummaryUnavailable) as error:
+            return "", f"FALLBACK ({error})", 0
+
+
+def compaction_rounds(module, server, prompt: str, seed: int, rounds: int = 4, turns: int = 60) -> tuple[int, int]:
+    """Plant 10 facts across the new turns of `rounds` compactions. Each round summarizes the earlier notes plus the new
+    turns (as the app does). Returns (facts surviving in the last notes, facts planted)."""
+    messages, facts = make_chat(seed, turns)
+    step = len(messages) // rounds
+    notes = ""
+    for r in range(rounds):
+        chunk = messages[r * step:(r + 1) * step if r < rounds - 1 else len(messages)]
+        head = [{"role": "user", "content": f"Notes so far, keep them word for word:\n{notes}"}] if notes else []
+        text, status, _ = run_one(module, server, head + chunk, prompt)
+        if status != "complete":
+            return 0, len(facts)  # a fallback is not the small model finishing: nothing counted
+        notes = text
+    return sum(survives(f, notes) for _, f in facts), len(facts)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--chats", type=int, default=10)
+    ap.add_argument("--sizes", default="30,60,100", help="chat sizes in turn pairs")
+    ap.add_argument("--chats", type=int, default=3, help="chats per size")
+    ap.add_argument("--repeats", type=int, default=3)
+    ap.add_argument("--compactions", action="store_true", help="also run the 4-compaction fact check")
     ap.add_argument("--old", type=Path)
     ap.add_argument("--model", type=Path, default=DEFAULT_MODEL)
-    ap.add_argument("--turns", type=int, default=90)
+    ap.add_argument("--context", type=int, default=0, help="window to start the model with (default: the store's own); a smaller one saves RAM")
+    ap.add_argument("--binary", default="/opt/homebrew/bin/llama-server")
     args = ap.parse_args()
     module = load(args.old)
     prompt = default_prompt()
-    binary = "/opt/homebrew/bin/llama-server"
+    extra = None
+    if args.context:
+        module.SUMMARY_CONTEXT = args.context  # the limit helper must know the real window (the old module has no such name: harmless)
+        extra = ("-c", str(args.context), "-np", "1", "-ngl", "99", "-fa", "on", "--jinja")
+    sizes = [int(x) for x in args.sizes.split(",")]
     with tempfile.TemporaryDirectory() as tmp:
-        server = OnDemandServer(binary, str(args.model), idle_seconds=5, log_path=Path(tmp) / "model.log", pid_path=Path(tmp) / "pid")
-        done = kept = total = 0
+        server = OnDemandServer(args.binary, str(args.model), idle_seconds=600, log_path=Path(tmp) / "model.log", pid_path=Path(tmp) / "pid", extra_args=extra)
         try:
-            for seed in range(args.chats):
-                messages, facts = make_chat(seed, args.turns)
-                started = time.monotonic()
-                with server.use() as url:
-                    real = 0
-                    try:
-                        result = module.summarize(url, messages, prompt)
-                        text, status, real = result.text, "complete", result.prompt_tokens
-                    except module.SummaryTruncated as error:
-                        text, status = "", f"FALLBACK ({error})"
-                found = [f for _, f in facts if survives(f, text)]
-                done += status == "complete"
-                kept += len(found)
-                total += len(facts)
-                print(f"chat {seed}: {status}; prompt {real} tok; "
-                      f"{len(text.split())} words; facts {len(found)}/{len(facts)}; {time.monotonic() - started:.0f}s", flush=True)
+            for repeat in range(args.repeats):
+                for turns in sizes:
+                    done = 0
+                    for c in range(args.chats):
+                        seed = 1000 * repeat + 10 * turns + c
+                        messages, facts = make_chat(seed, turns)
+                        started = time.monotonic()
+                        text, status, tokens = run_one(module, server, messages, prompt)
+                        done += status == "complete"
+                        kept = sum(survives(f, text) for _, f in facts)
+                        print(f"RESULT repeat={repeat} turns={turns} chat={c} {status.split(' ')[0]} prompt_tok={tokens} facts={kept}/10 "
+                              f"{time.monotonic() - started:.0f}s", flush=True)
+                    print(f"FINISHED repeat={repeat} turns={turns} {done}/{args.chats}", flush=True)
+                if args.compactions:
+                    kept, total = compaction_rounds(module, server, prompt, seed=5000 + repeat)
+                    print(f"COMPACT repeat={repeat} surviving={kept}/{total}", flush=True)
         finally:
             server.close()
-        print(f"\nSUMMARY: complete {done}/{args.chats}; facts kept {kept}/{total} (counted over all chats, a fallback keeps none)")
 
 
 if __name__ == "__main__":

@@ -9,7 +9,8 @@
  * request is atomic on the server. One person using one UI does not hit the gap; if that
  * changes, add a server-side batch endpoint.
  */
-import { explainStoreError } from './store-stale';
+import type { Page } from '#lib/utils/infinite-list.svelte.ts';
+import { offlineFailure, storeFailure, storeFetch } from './store-error';
 
 export const STORE_URL: string =
 	(import.meta.env.VITE_STORE_URL as string | undefined) ?? 'http://127.0.0.1:8124';
@@ -25,28 +26,52 @@ async function post<R>(table: string, action: string, body: object): Promise<R> 
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify(body)
 		});
-	} catch {
-		throw new Error(
-			`Cannot reach the chat store at ${STORE_URL}. Is it running? (run: chatstore)`
-		);
+	} catch (error) {
+		throw offlineFailure(error);
 	}
 	if (response.status === 409) throw new Error('ConstraintError: id already exists');
 	if (!response.ok) {
-		const text = await response.text();
-		const said = explainStoreError(response.status, text);
-
-		throw new Error(said === text ? `chat store said ${response.status}: ${text}` : said);
+		throw await storeFailure(response);
 	}
 	return (await response.json()) as R;
 }
 
 async function list<T>(table: string, order?: string): Promise<T[]> {
 	const query = order ? `?order=${encodeURIComponent(order)}` : '';
-	const response = await fetch(`${STORE_URL}/api/${table}${query}`).catch(() => {
-		throw new Error(`Cannot reach the chat store at ${STORE_URL}. Is it running? (run: chatstore)`);
-	});
-	if (!response.ok) throw new Error(`chat store said ${response.status}`);
+	const response = await storeFetch(`${STORE_URL}/api/${table}${query}`);
+	if (!response.ok) throw await storeFailure(response);
 	return (await response.json()) as T[];
+}
+
+/** What a page of a table is asked with. The store clamps `limit` to its own maximum. */
+export interface PageOptions {
+	cursor?: string | null;
+	limit: number;
+	order?: string;
+	/** keep only pinned chats, or only chats in a group */
+	only?: 'pinned' | 'grouped';
+	archived?: boolean;
+	/** false: leave out the chats a scheduled run made */
+	runs?: boolean;
+	/** chat names containing this text (a search) */
+	q?: string;
+}
+
+async function pageOf<T>(table: string, options: PageOptions): Promise<Page<T>> {
+	const query = new URLSearchParams({ desc: '1', limit: String(options.limit) });
+
+	if (options.order) query.set('order', options.order);
+	if (options.cursor) query.set('cursor', options.cursor);
+	if (options.only) query.set('only', options.only);
+	if (options.archived !== undefined) query.set('archived', options.archived ? '1' : '0');
+	if (options.runs !== undefined) query.set('runs', options.runs ? '1' : '0');
+	if (options.q) query.set('q', options.q);
+
+	const response = await storeFetch(`${STORE_URL}/api/${table}?${query}`);
+
+	if (!response.ok) throw await storeFailure(response);
+
+	return (await response.json()) as Page<T>;
 }
 
 /** A lazy result set. Mirrors the parts of Dexie's Collection the UI calls. */
@@ -201,6 +226,11 @@ export class Table<T extends Doc> {
 
 	toArray(): Promise<T[]> {
 		return list<T>(this.name);
+	}
+
+	/** One page, newest first, from the store's keyset paging. */
+	page(options: PageOptions): Promise<Page<T>> {
+		return pageOf<T>(this.name, options);
 	}
 
 	toCollection(): Collection<T> {

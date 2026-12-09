@@ -12,6 +12,7 @@
 		MenuIcon,
 		SidebarNavigation
 	} from '#lib/components/app/index.ts';
+	import FolderGoneDialog from '#lib/components/app/folder/FolderGoneDialog.svelte';
 	import TitleBar from '#lib/components/app/misc/TitleBar.svelte';
 	import UpdatesPill from '#lib/components/app/misc/UpdatesPill.svelte';
 	import SidePanel from '#lib/components/app/side-panel/SidePanel.svelte';
@@ -518,7 +519,18 @@
 
 	<ModeWatcher />
 
-	<Toaster closeButton richColors theme={mode.current} />
+	<!-- On a phone the bottom holds the composer and the tab bar, so toasts go to the top, under the title strip. Buttons are touch size below lg. -->
+	<Toaster
+		closeButton
+		mobileOffset={{ top: 112 }}
+		position={deviceStore.isMobile ? 'top-center' : 'bottom-right'}
+		richColors
+		style="--width: 480px"
+		theme={mode.current}
+		toastOptions={{ classes: { actionButton: 'min-h-11 min-w-11 lg:min-h-0 lg:min-w-0', cancelButton: 'min-h-11 min-w-11 lg:min-h-0 lg:min-w-0' } }}
+	/>
+
+	<FolderGoneDialog />
 
 	{#if dropImport.isDragOver}
 		<DropImportOverlay />

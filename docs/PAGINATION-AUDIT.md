@@ -1,0 +1,65 @@
+# Pagination audit
+
+Owner, 2026-12-08: "we are not paginating things, either we lazy load paginations or use real paginations but we cant just be showing everything."
+
+Rule from this audit: **no list loads or shows everything.** A list that can grow without a fixed ceiling is read a page at a time.
+A list the code itself caps at a small fixed number may stay whole, and the cap is written down here.
+
+## The mechanism (one for all)
+
+- **Store.** `GET <list>?limit=N&cursor=...` answers `{items, nextCursor, hasMore}`. The order is newest first with the
+  row id as tie-break (a keyset, not an offset), so a row added or removed between two pages never repeats or skips one.
+  The cursor is opaque (`store/src/chatstore/pager.py`). `limit` is cut to `MAX_PAGE` (200) on the server; below 1 is a 400.
+  A call with no `limit` and no `cursor` still gets the old plain answer, so an old desktop build keeps working.
+- **UI.** `InfiniteList` (`ui/apps/chat/src/lib/utils/infinite-list.svelte.ts`) holds the pages loaded, shares one request
+  between scroll events, drops answers that arrive after a reset, keeps what is shown when a page fails, and merges a poll into
+  the newest page. `InfiniteSentinel.svelte` ends a list: scrolling near it loads the next page, the **Load more** button is
+  always there for the keyboard (under reduced motion it is the only way a page loads), and skeleton rows of the same
+  height stand in while a page comes, so nothing below jumps. `useKeepScroll` keeps the place for Back.
+- Counts: shown exactly only when the store has them for free (the Updates unread count is exact; chat counts are not shown).
+
+## The lists
+
+| List | Where | Store route and limit today | Rows it can reach | What it did | Fix |
+|---|---|---|---|---|---|
+| Chats list and sidebar Recents | `stores/conversations/index.svelte.ts` (`loadConversations`), `SidebarNavigationConversationList.svelte` | `GET /api/conversations` had no limit | unbounded (thousands) | read every chat document at start, rendered all on "Show more" | **Paged**: 50 newest, plus every pinned and every grouped chat (so those sections are whole), Load more at the end of Recents. A scheduled run's chat never takes a slot. |
+| Search dialog, titles | `DialogSearch.svelte` | filtered the loaded list in the browser | unbounded | with a query, all matching titles | **Paged**: the store matches titles (`q=`), 50 per page, Load more at the end of Chats |
+| Search dialog, messages | `DialogSearch.svelte`, `conversation-search.service.ts` (`ConversationContentScan`) | scanned the whole list, one request a chat | unbounded | stopped at 20 matches, no way to see more | **Paged**: walks chats 200 at a time, 20 matches per go, carries on from where it stopped on Load more |
+| Mobile search page | `routes/search/+page.svelte` | filtered the loaded list | unbounded | all matches | **Paged** like the dialog titles |
+| Updates | `UpdatesList.svelte`, `stores/updates.svelte.ts` | `GET /api/updates` returned 100 | store keeps 200 | showed 100 rows, polled all of them every 30 s | **Paged**: 20 a page; the poll refreshes only the newest page and keeps the older pages loaded; read and dismiss change the rows on screen without sending the person back to page one |
+| Run history (job page, Runs tab) | `ScheduledJobDetail.svelte`, `RunsTab.svelte` | `GET /api/schedule/runs` limit 30 | store keeps 30 | fetched 30 runs with all their steps every 5 to 10 s | **Paged**: 10 a page (`paged=1`, `before=`); the poll refreshes the newest page only |
+| Home: Recent chats | `home.service.ts` `loadHome` | read every chat to show 6 | unbounded | one request for all chats every 10 s | **Fixed**: asks for 6 |
+| Home: Catch up topics, For you | `home.service.ts` | updates limit 100, tasks all (store caps 100) | 100 | grouped up to 100 updates | **Bounded**: asks for the newest 50 updates; the Updates page pages the rest |
+| Home: Made for you (files) | `artifacts.py` | `listing()` caps at 60 files, scan capped at 2,000 | 60 | shelf shows 6, "See all" opens the Files tab | already fine: the store caps it and the shelf shows 6 |
+| Home: Scheduled, On my list | `HomeOverview.svelte` | jobs: store caps at 20 (`MAX_JOBS`); tasks cap 100 | 20 and 100 | all of them | already fine for jobs; tasks: board line (Home files are another builder's) |
+| Scheduled jobs list | `ScheduledList.svelte` | `GET /api/schedule` | 20 (`MAX_JOBS`) | all | already fine: 20 is a hard cap |
+| Tasks | `tasks.py` (`MAX_TASKS` 100), `tasks.service.ts` | `GET /api/tasks` returns all 100 | 100 | all | already fine at a fixed cap of 100; board line to page if the cap is lifted |
+| Messages inside a long chat | `database.service.ts` `getConversationMessages` | `messages/query` by chat, no limit | unbounded | loads and renders the whole chat | **Not fixed here, board line**: the branching tree logic needs every message of a branch; it needs a branch-aware paging design, not a list helper |
+| Export picker | `SettingsChatImportExportTab.svelte`, `ConversationSelection.svelte` | `getAllConversations` | unbounded | lists every chat with a checkbox, counts messages of each | **Not fixed here, board line**: kept whole on purpose (it is "choose from everything") so export is not silently cut to the loaded pages; it needs its own paging and server-side counts |
+| Models (local) | `routes/models`, `models.service.ts` | the model server's own `/models` | tens | all | already fine: a person's installed models |
+| Models (Discover, Hugging Face) | `huggingface.service.ts` | Hub `limit` param | Hub pages | already limited | already fine |
+| Logs views | `server.py` `api/logs/tail`, `SystemsPage.svelte` | `lines` clamped 10 to 2000 | 2,000 lines | last N lines | already fine: a bounded tail |
+| Tool lists, MCP tools | `toolsources/mcp.py` `MAX_TOOLS` 200, `jobtools.py` 100 | caps in the store | 200 | all | already fine: capped by the store; board line if a picker is ever added |
+| Connectors | `connectors/` registry | code-defined | under 10 | all | already fine: a fixed registry |
+| Notes (notebook pages) | `notebook.py` | per chat; `search` returns top N; sync at most 200 messages | 200 per sync | top results | already fine: ranked top-N |
+| Artifacts | `artifacts.py` | 60 files | 60 | all | already fine |
+
+## Measured (throwaway store, 5,000 chats made through the API)
+
+Median of 5 requests, local store, 5,000 chats with short names:
+
+| Request | Time | Response |
+|---|---|---|
+| old: whole list | 8.0 ms | 622,780 bytes |
+| page 1 (limit 50) | 2.5 ms | 6,106 bytes |
+| title search page (50) | 2.7 ms | 1,279 bytes |
+
+With 2,000 chats in the real Electron app the sidebar's first row painted 123 to 249 ms after reload and the first page was 4,458 bytes. The browser also stopped holding every chat document: the first paint holds 51 rows.
+
+## Not fixed in this PR (each is a board line)
+
+- Messages in a long chat (branch-aware paging).
+- Export picker (own paging, server-side counts).
+- A pinned or grouped chat beyond the first 200 of each is not in its section until its page loads.
+- Fork families: archive, move to a group or pin works on the forks that are loaded; a fork not loaded is left as it was.
+- Tasks on Home (fixed cap 100).

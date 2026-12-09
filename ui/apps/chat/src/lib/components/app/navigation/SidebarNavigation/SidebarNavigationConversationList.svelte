@@ -5,6 +5,8 @@
 	import SidebarNavigationSectionHeading from './SidebarNavigationSectionHeading.svelte';
 	import SidebarNavigationSelectionBar from './SidebarNavigationSelectionBar.svelte';
 	import SidebarNavigationShowMore from './SidebarNavigationShowMore.svelte';
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import { FolderPlus, MoreHorizontal, Pin } from '@lucide/svelte';
 	import { ContextMenuActions, DropdownMenuActions } from '#lib/components/app/index.ts';
@@ -117,6 +119,29 @@
 			({ conversation }) =>
 				!conversation.pinned && !conversation.archived && !groupsStore.groupIdOf(conversation)
 		)
+	);
+
+	// older chats come a page at a time: the end of Recent loads the next page (scrolling there, or the Load more button)
+	const pager = {
+		get error() {
+			return conversationsStore.list.error;
+		},
+		get hasMore() {
+			return conversationsStore.list.hasMore;
+		},
+		get items() {
+			return conversationsStore.list.items;
+		},
+		get loadingMore() {
+			return conversationsStore.list.loadingMore;
+		},
+		loadMore: () => conversationsStore.loadMoreConversations()
+	};
+
+	/** Recent shows its first rows until "Show more"; the next page is offered once the rows loaded are all in view. */
+	const recentEndVisible = $derived(
+		uiStore.isSidebarSectionExpanded(SIDEBAR_SECTION_IDS.RECENT) ||
+			unpinnedConversations.length <= SIDEBAR_SECTION_PREVIEW_COUNT
 	);
 
 	/** How long the other sections take to slide aside for a moved one. */
@@ -388,13 +413,29 @@
 						</li>
 					{/each}
 
-					{#if conversations.length === 0}
+					{#if !conversationsStore.list.loaded}
+						<li aria-busy="true" class="p-0" data-testid="sidebar-loading">
+							<SkeletonRows count={5} gapClass="gap-1" rowClass="h-9 rounded-lg" />
+						</li>
+					{:else if conversations.length === 0 && conversationsStore.list.error}
+						<li class="px-2 py-4 text-center" data-testid="sidebar-error">
+							<p class="mb-2 text-body-sm text-muted-foreground">Can't reach the chat store.</p>
+
+							<button class="min-h-11 text-body-sm underline underline-offset-2" data-testid="sidebar-retry" onclick={() => void conversationsStore.loadConversations()} type="button">Retry</button>
+						</li>
+					{:else if conversations.length === 0 && !conversationsStore.list.hasMore}
 						<li class="px-2 py-4 text-center">
 							<p class="mb-4 p-4 text-body-sm text-muted-foreground">No conversations yet</p>
 						</li>
 					{/if}
 
 					{@render showMore(SIDEBAR_SECTION_IDS.RECENT, unpinnedConversations.length)}
+
+					{#if recentEndVisible}
+						<li class="p-0">
+							<InfiniteSentinel list={pager} testid="sidebar" />
+						</li>
+					{/if}
 				</ul>
 			</Collapsible.Content></Collapsible.Root
 		>

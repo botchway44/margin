@@ -1,7 +1,7 @@
 """What a connector is, and the registry that holds them.
 
 A CONNECTOR is one thing a scheduled task may be given access to: the public web, the sandbox machine, the person's
-signed-in browser, a Google account, a notes file... Everything generic (checking a job, signing it for approval, building a
+signed-in browser, an account of the person's, a notes file... Everything generic (checking a job, signing it for approval, building a
 run's tools and prompt, the Access tab in the app) goes through the registry and knows no connector by name.
 
 Adding a connector = write one `Connector` subclass and add it to `default_registry` (connectors/__init__.py). Nothing in
@@ -46,12 +46,17 @@ class Connector:
     label = ""
     description = ""  # one plain line, shown next to the toggle
     read_only = True  # False when it can change something outside the run
+    # True: what its tools bring back (and what the model sent them) comes from a linked account or an outside service, so the
+    # notebook, saved episodes and exported traces never keep it (privacy.py). Only a connector whose tools touch nothing
+    # of the person's (the public web, the sandbox, its own notes) says False. Not declaring it fails safe: private.
+    private_data = True
     has_accounts = False  # True: a grant names which accounts (checkboxes); False: it is on or off
     default = False  # True: a job made without an `access` list has it (older jobs read the same way)
     excludes: tuple[str, ...] = ()  # ids of connectors that are NOT available while this one is granted
     legacy_keys: tuple[str, ...] = ()  # job fields older versions used for this connector (read once, then dropped)
     tag: str | None = None  # the name in the approval signature; defaults to the id. NEVER change it once shipped.
     max_accounts = 5
+    contract = "1"  # raise it when one of this connector's tools gains power or changes its inputs: jobs that hold the tool then need a new yes
     keywords: tuple[str, ...] = ()  # words in a task that suggest it needs this connector (the chat checks them)
     hint = ""  # shown when it is not set up: how to set it up
 
@@ -139,6 +144,11 @@ class Registry:
     def describe(self) -> list[dict]:
         return [c.describe(self) for c in self._list]
 
+    def public_tool_names(self) -> set[str]:
+        """The tools of connectors that declared `private_data = False`. A name that a private connector also uses stays private."""
+        private = {name for c in self._list if c.private_data for name in c.tool_names()}
+        return {name for c in self._list if not c.private_data for name in c.tool_names()} - private
+
     # ---- grants -------------------------------------------------------------------------------
 
     def defaults(self) -> list[dict]:
@@ -182,7 +192,7 @@ class Registry:
         return self.overlay(grants, job)
 
     def overlay(self, grants: list[dict], fields: dict, strict: bool = False) -> list[dict]:
-        """Apply old-style fields (signedIn, googleAccounts...) over grants. strict=True (a request) raises on a bad value; a stored job's bad value is skipped."""
+        """Apply old-style fields (the fields older versions used) over grants. strict=True (a request) raises on a bad value; a stored job's bad value is skipped."""
         by_id = {g["connector"]: g for g in grants}
         for connector in self._list:
             try:
@@ -225,7 +235,7 @@ class Registry:
 
     def signature_parts(self, job: dict) -> list[bytes]:
         """What the grants add to the fingerprint, in registry order. A job with nothing special adds nothing, so a job that
-        has only what older jobs had (the defaults, plus the signed-in browser and Google accounts) keeps its old fingerprint.
+        has only what older jobs had (the defaults, plus the signed-in browser and account connectors) keeps its old fingerprint.
           * a connector that is not a default adds `tag:1` (or `tag:a,b` with accounts) when granted;
           * a default connector adds `without:tag` when it is missing, unless a granted connector excludes it anyway."""
         grants = self.grants_of(job)

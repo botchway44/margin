@@ -6,6 +6,7 @@
 import { logEvent } from './runlog';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import { formatComputerReply, toComputerRequest, type ComputerReply, type ComputerToolName } from '#lib/utils/computer-tool.ts';
+import { describeError } from './store-error';
 
 export async function executeComputerTool(toolName: ComputerToolName, args: Record<string, unknown>, conversationId: string | null): Promise<ToolExecutionResult> {
 	const built = toComputerRequest(toolName, args);
@@ -24,6 +25,6 @@ export async function executeComputerTool(toolName: ComputerToolName, args: Reco
 
 		return { content: formatComputerReply(toolName, reply), isError: false };
 	} catch (error) {
-		return { content: `Computer error: ${error instanceof Error ? error.message : String(error)}`, isError: true };
+		return { content: `Computer error: ${describeError(error)}`, isError: true };
 	}
 }

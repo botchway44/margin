@@ -9,6 +9,7 @@
 // resolves to must be a public internet address. localhost, the LAN, cloud metadata and file: are refused.
 //
 // Every action answers in the same shape as browser/headless_daemon.py, so the model's tools do not care which one ran.
+const { createNotifier } = require('../notify');
 const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeTheme, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
@@ -490,14 +491,14 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		wc.sendInputEvent({ type: 'keyUp', keyCode: code });
 	}
 
+	const notifier = createNotifier({ Notification, app, parent, onLog });
 	let lastTold = 0;
 
 	/** The Mac's own ways of saying "come back": a Dock bounce and a notification (at most one a minute). */
 	function needPerson(message) {
 		if (Date.now() - lastTold < 60_000) return;
 		lastTold = Date.now();
-		if (process.platform === 'darwin' && app.dock) app.dock.bounce('informational');
-		if (Notification.isSupported()) new Notification({ title: 'Agent browser', body: message }).show();
+		notifier.notify({ title: 'Agent browser', body: message, bounce: true });
 	}
 
 	const gone = (ref) => ({ ok: false, error: `there is no element ${ref} on this page: take a new snapshot` });
