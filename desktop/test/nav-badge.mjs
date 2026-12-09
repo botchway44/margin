@@ -1,8 +1,9 @@
-// The Updates count in the sidebar is a badge on the top right of the bell icon, never a number floating mid-row, in the REAL Electron app,
+// The Updates count in the sidebar sits at the FAR RIGHT of its row, in the same slot as the shortcut hint, in the REAL Electron app,
 // THROWAWAY store (:8251), page server (:8252), temp profile. Build the page once first (cd ui/apps/chat && npm run build).
-// At 1440 (the sidebar rows) and 390 (a phone has no row: the pill at the top right), with 1, 12 and 120 unread (shows "99+"): the badge box overlaps the icon's top-right corner, sits left of the label text,
-// does not overlap the label or the shortcut hint, is inside the sidebar (not clipped by its edge) and not cut by the icon box, has a solid
-// fill, and nothing overflows horizontally. Cropped pictures of the sidebar rows (light and dark) go to $NAV_BADGE_SHOTS (read them).
+// At 1440, with 1, 13 and 120 unread (shows "99+"): the count's box is inside the row, right-aligned with the other rows' shortcut hints, clear of
+// the icon, the label and the rows above and below; the shortcut is hidden while a count shows; row hover and keyboard focus swap the shortcut in, in
+// the SAME box (no layout shift); labels stay aligned with the other rows; with no unread the shortcut shows at rest. At 390 a phone has no row: the pill
+// at the top right holds the count. Cropped pictures (light and dark, at rest and hovered) go to $NAV_BADGE_SHOTS (read them).
 import { electron } from './helpers/launch.mjs';
 import { pageFor } from './helpers/page.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -68,22 +69,28 @@ try {
 		await page.waitForTimeout(700); // the rows fade in
 	};
 
+	const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height }; };
 	const geometry = () => page.evaluate(() => {
+		const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height }; };
+		const rowOf = (name) => [...document.querySelectorAll('aside a, aside button')].find((e) => new RegExp('^' + name + '(\\s|$)').test(e.textContent.trim()) && e.getBoundingClientRect().width > 0);
+		const rows = Object.fromEntries(['Scheduled', 'Updates', 'Systems'].map((n) => [n, rowOf(n)]));
+		const labelOf = (row, name) => [...row.querySelectorAll('span')].find((e) => e.textContent.trim() === name && e.children.length === 0);
 		const badge = document.querySelector('[data-testid=updates-badge]');
-		const row = badge.closest('a, button');
-		const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
-		const icon = row.querySelector('svg');
-		const label = [...row.querySelectorAll('span')].find((e) => /^Updates$/.test(e.textContent.trim()) && !e.contains(badge));
-		const hint = row.querySelector('kbd');
-		const side = row.closest('[data-slot=sidebar], aside, nav') ?? document.body;
-		const visible = (e) => e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none';
-		return { badge: box(badge), icon: box(icon), label: label ? box(label) : null, hint: visible(hint) ? box(hint) : null, row: box(row), side: box(side), text: badge.textContent.trim(), bg: getComputedStyle(badge).backgroundColor, vw: window.innerWidth };
+		const info = (row, name) => { const kbd = row.querySelector('kbd'); const slot = row.querySelector('[data-testid=row-slot]'); return { row: box(row), icon: box(row.querySelector('svg')), label: box(labelOf(row, name)), kbd: kbd && getComputedStyle(kbd).display !== 'none' ? { ...box(kbd), opacity: Number(getComputedStyle(kbd).opacity) } : null, slot: slot ? box(slot) : null }; };
+		return { updates: info(rows.Updates, 'Updates'), scheduled: info(rows.Scheduled, 'Scheduled'), systems: info(rows.Systems, 'Systems'), badge: badge ? { ...box(badge), opacity: Number(getComputedStyle(badge).opacity), text: badge.textContent.trim(), bg: getComputedStyle(badge).backgroundColor } : null, side: box(rows.Updates.closest('aside') ?? document.body), vw: window.innerWidth };
 	});
 	const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+	const near = (a, b, d = 1.5) => Math.abs(a - b) <= d;
+	const solid = (bg) => !/\/\s*[\d.]+%?\s*\)|rgba\(/.test(bg) || /\/\s*1\s*\)|,\s*1\s*\)/.test(bg);
+	const focusRow = (on) => page.evaluate((focus) => { const row = [...document.querySelectorAll('aside a, aside button')].find((e) => /^Updates(\s|$|\d)/.test(e.textContent.trim()) && e.getBoundingClientRect().width > 0); if (focus) row.focus(); else row.blur(); }, on);
+	const shoot = async (name, g) => {
+		const r = g.updates.row;
+		await page.screenshot({ path: path.join(SHOTS, name), clip: { x: Math.max(0, r.left - 12), y: r.top - 56, width: Math.min(r.w + 24, 600), height: r.h + 112 } });
+	};
 
 	// 390: a phone's sidebar has no Updates row (the page has none either); its count is the pill at the top right, a count INSIDE the pill, right of the bell
 	await size(390, 900);
-	for (const [unread, text] of [[12, '12'], [1, '1'], [120, '99+']]) {
+	for (const [unread, text] of [[13, "13"], [1, "1"], [120, "99+"]]) {
 		seed(unread);
 		await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 		await page.getByTestId('updates-pill-count').waitFor({ timeout: 20000 });
@@ -109,31 +116,57 @@ try {
 		}
 	}
 
-	for (const width of [1440]) {
-		await size(width, 900);
-		for (const [unread, text] of [[12, '12'], [1, '1'], [120, '99+']]) {
-			seed(unread);
-			await open(width);
-			const g = await geometry();
-			const tag = `@${width} (${unread} unread)`;
-			check(`1${tag}: the badge reads "${text}" (${g.text})`, g.text === text);
-			check(`2${tag}: it touches the icon box at its top-right corner (within 2px) and the bell stays visible`, overlap(g.badge, { left: g.icon.left - 2, right: g.icon.right + 2, top: g.icon.top - 2, bottom: g.icon.bottom + 2 }) && g.badge.right > (g.icon.left + g.icon.right) / 2 && g.badge.top < (g.icon.top + g.icon.bottom) / 2);
-			check(`3${tag}: it sits left of the label and does not overlap it or the shortcut hint`, g.label && g.badge.right <= g.label.left + 1 && !overlap(g.badge, g.label) && (!g.hint || !overlap(g.badge, g.hint)));
-			check(`4${tag}: it is inside the row and the window, not clipped at the edge (badge left ${Math.round(g.badge.left)}, sidebar left ${Math.round(g.side.left)}, top ${Math.round(g.badge.top)}, row top ${Math.round(g.row.top)})`, g.badge.left >= g.side.left && g.badge.top >= g.row.top - 6 && g.badge.right <= g.vw && g.badge.left >= 0);
-			check(`5${tag}: the fill is solid (${g.bg})`, !/\/\s*[\d.]+%?\s*\)|rgba\(/.test(g.bg) || /\/\s*1\s*\)|,\s*1\s*\)/.test(g.bg));
-			check(`6${tag}: no horizontal overflow`, await noOverflow());
-			if (unread === 12 || unread === 120) {
-				const row = page.getByTestId('updates-badge').first().locator('xpath=ancestor::*[self::a or self::button][1]');
-				const rb = await row.boundingBox();
-				const clip = { x: Math.max(0, rb.x - 12), y: Math.max(0, rb.y - 60), width: Math.min(width - Math.max(0, rb.x - 12), rb.width + 24), height: rb.height + 120 };
-				await page.screenshot({ path: path.join(SHOTS, `rows-${width}-${unread}-light.png`), clip });
-				await page.evaluate(() => document.documentElement.classList.add('dark'));
-				await page.waitForTimeout(300);
-				await page.screenshot({ path: path.join(SHOTS, `rows-${width}-${unread}-dark.png`), clip });
-				const dg = await geometry();
-				check(`7${tag}: in dark the badge is still on the icon corner and solid (${dg.bg})`, overlap(dg.badge, { left: dg.icon.left - 2, right: dg.icon.right + 2, top: dg.icon.top - 2, bottom: dg.icon.bottom + 2 }));
-				await page.evaluate(() => document.documentElement.classList.remove('dark'));
-			}
+	await size(1440, 900);
+	// no unread: the shortcut shows at rest, as on every other row, and there is no count
+	seed(0);
+	{
+		await page.evaluate(() => { location.hash = '#/'; location.reload(); });
+		await page.waitForTimeout(2500);
+		const none = await page.evaluate(() => { const row = [...document.querySelectorAll('aside a, aside button')].find((e) => /^Updates(\s|$)/.test(e.textContent.trim())); const k = row?.querySelector('kbd'); return { badges: document.querySelectorAll('[data-testid=updates-badge]').length, kbd: k ? Number(getComputedStyle(k).opacity) : -1 }; });
+		check(`0@1440 (0 unread): no count, and the shortcut shows at rest (opacity ${none.kbd})`, none.badges === 0 && none.kbd === 1);
+	}
+	for (const [unread, text] of [[13, '13'], [1, '1'], [120, '99+']]) {
+		seed(unread);
+		await open(1440);
+		const g = await geometry();
+		const tag = `@1440 (${unread} unread)`;
+		const b = g.badge;
+		check(`1${tag}: the count reads "${text}" (${b.text})`, b.text === text);
+		check(`2${tag}: its box is inside its row and the sidebar (row ${Math.round(g.updates.row.left)}-${Math.round(g.updates.row.right)}, count ${Math.round(b.left)}-${Math.round(b.right)})`, b.left >= g.updates.row.left && b.right <= g.updates.row.right && b.top >= g.updates.row.top && b.bottom <= g.updates.row.bottom && b.right <= g.side.right && b.left >= g.side.left);
+		check(`3${tag}: it is right-aligned with the shortcut hints of the rows above and below (right edges ${Math.round(b.right)} and ${Math.round(g.scheduled.kbd.right)})`, near(b.right, g.scheduled.kbd.right) && near(b.right, g.systems.kbd.right));
+		check(`4${tag}: it does not touch the icon, the label or the rows above and below`, !overlap(b, g.updates.icon) && !overlap(b, g.updates.label) && b.left >= g.updates.label.right && b.top >= g.scheduled.row.bottom && b.bottom <= g.systems.row.top);
+		check(`5${tag}: labels stay aligned (label left ${Math.round(g.updates.label.left)} vs ${Math.round(g.scheduled.label.left)} and ${Math.round(g.systems.label.left)}; icons ${Math.round(g.updates.icon.left)} vs ${Math.round(g.scheduled.icon.left)})`, near(g.updates.label.left, g.scheduled.label.left) && near(g.updates.label.left, g.systems.label.left) && near(g.updates.icon.left, g.scheduled.icon.left) && near(g.updates.row.h, g.scheduled.row.h));
+		check(`6${tag}: at rest the count shows and the Updates shortcut is hidden, while the other rows keep theirs`, b.opacity === 1 && g.updates.kbd.opacity === 0 && g.scheduled.kbd.opacity === 1);
+		check(`7${tag}: the fill is solid (${b.bg}) and nothing overflows horizontally`, solid(b.bg) && (await noOverflow()));
+		await page.mouse.move(2, 2);
+		if (unread === 13 || unread === 120) await shoot(`rows-${unread}-light.png`, g);
+
+		// hover swaps the shortcut in, same box
+		const r = g.updates.row;
+		await page.mouse.move((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+		await page.waitForTimeout(500);
+		const h = await geometry();
+		check(`8${tag}: hovering the row hides the count and shows the shortcut in the same box (kbd ${Math.round(h.updates.kbd.left)}-${Math.round(h.updates.kbd.right)} vs count ${Math.round(b.left)}-${Math.round(b.right)})`, h.badge.opacity === 0 && h.updates.kbd.opacity === 1 && near(h.updates.kbd.right, b.right) && near(h.updates.slot.w, g.updates.slot.w, 0.5) && near(h.updates.slot.left, g.updates.slot.left, 0.5) && near(h.updates.label.left, g.updates.label.left));
+		if (unread === 13) await shoot('rows-13-hover-light.png', h);
+		await page.mouse.move(2, 2);
+		await page.waitForTimeout(400);
+
+		// keyboard focus does the same
+		await page.keyboard.press('Shift');
+		await focusRow(true);
+		await page.waitForTimeout(500);
+		const f = await geometry();
+		check(`9${tag}: keyboard focus on the row swaps the shortcut in, in the same box`, f.badge.opacity === 0 && f.updates.kbd.opacity === 1 && near(f.updates.kbd.right, b.right) && near(f.updates.slot.w, g.updates.slot.w, 0.5));
+		await focusRow(false);
+		if (unread === 13) {
+			await page.evaluate(() => document.documentElement.classList.add('dark'));
+			await page.waitForTimeout(300);
+			await shoot('rows-13-dark.png', g);
+			await page.mouse.move((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+			await page.waitForTimeout(500);
+			await shoot('rows-13-hover-dark.png', g);
+			await page.mouse.move(2, 2);
+			await page.evaluate(() => document.documentElement.classList.remove('dark'));
 		}
 	}
 } catch (error) {
