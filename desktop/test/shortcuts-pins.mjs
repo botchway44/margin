@@ -8,7 +8,8 @@
 //   - pinning: the hover pin on a row, the row's menu, Cmd+Shift+P, and the pin in a search result each pin a chat; the newest pin leads Pinned;
 //     chats pinned long ago and deep in history are all listed (never behind "Show more"); it all survives a reload; Home lists the pinned chats
 // States are read from the store and from DOM state, not from page text.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -55,13 +56,12 @@ const pinnedInStore = async () => (await chats()).filter((c) => c.pinned);
 const isPinned = async (id) => Boolean((await chats()).find((c) => c.id === id)?.pinned);
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_TEST_OFFSCREEN: '1' } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow, webContents }, [src, a]) => { const w = BrowserWindow.fromWebContents(webContents.getAllWebContents().find((x) => x.getType() === 'window' && x.getURL().startsWith('http://127.0.0.1'))); return new Function('w', 'a', src)(w, a); }, [fn, args]);
 	// DARK=1 looks at the dark theme (screenshots only; the checks are the same)
 	if (process.env.DARK) await page.emulateMedia({ colorScheme: 'dark' });
-	const size = async (width, height) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(600); };
+	const size = async (width, height) => { await setViewport(app, page, width, height, 600); };
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	const hash = () => page.evaluate(() => location.hash.split('?')[0]);
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -164,7 +164,12 @@ try {
 		const after = await pinnedIds();
 		check(`@${w}: the newest pin leads Pinned (${after.slice(0, 3).join(',')})`, after[0] === id && after.length === before.length + 1);
 		check(`@${w}: no horizontal overflow after pinning`, await noOverflow());
-		if (process.env.SHOT && !touch === (w === 1440)) await page.screenshot({ path: `${process.env.SHOT}-pinned-${w}.png` });
+		if (process.env.SHOT && (w === 1440 || touch)) {
+			// the Pinned heading and its first rows in view (a cropped look, never the whole screen)
+			await page.locator('[data-sidebar-slot="pinned"]').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+			await settle(400);
+			await page.screenshot({ clip: { height: Math.min(h, 620), width: w, x: 0, y: 0 }, path: `${process.env.SHOT}-pinned-${w}.png` });
+		}
 		first = false;
 	}
 
