@@ -1,9 +1,8 @@
 <script lang="ts">
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
-	import { ChevronDown, ChevronUp } from '@lucide/svelte';
-	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
-	import type { Snippet } from 'svelte';
+	import DisclosureChevron from '#lib/components/app/misc/DisclosureChevron.svelte';
+		import type { Snippet } from 'svelte';
 
 	interface Props {
 		children: Snippet;
@@ -54,11 +53,7 @@
 			? 'opacity-0 group-hover:opacity-100'
 			: ''}"
 	>
-		{#if open}
-			<ChevronUp class={ICON_CLASS_DEFAULT} />
-		{:else}
-			<ChevronDown class={ICON_CLASS_DEFAULT} />
-		{/if}
+		<DisclosureChevron {open} />
 	</span>
 {/snippet}
 

@@ -5,7 +5,7 @@
 	import ModelId from '../ModelId.svelte';
 	import type { ModelQuantGroup } from './utils';
 	import { configuredContext } from './utils';
-	import { ChevronDown, ChevronUp } from '@lucide/svelte';
+	import DisclosureChevron from '#lib/components/app/misc/DisclosureChevron.svelte';
 	import { MODEL_ROW_GRID_CLASS, MODEL_ROW_TRAILING_CELL_CLASS } from '#lib/constants/index.ts';
 	import { KeyboardKey, ModelGroupKind } from '#lib/enums/index.ts';
 	import { deviceStore, modelsStore } from '#lib/stores/index.ts';
@@ -86,10 +86,6 @@
 	</span>
 
 	<span class="flex justify-center {MODEL_ROW_TRAILING_CELL_CLASS}">
-		{#if expanded}
-			<ChevronUp class="size-icon-sm text-muted-foreground" />
-		{:else}
-			<ChevronDown class="size-icon-sm text-muted-foreground" />
-		{/if}
+		<DisclosureChevron class="text-muted-foreground" open={expanded} />
 	</span>
 </div>
