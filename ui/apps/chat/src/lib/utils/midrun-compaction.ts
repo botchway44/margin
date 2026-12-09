@@ -90,7 +90,11 @@ const PIN_NOTE = /<pin-update-([0-9a-f]{24})>[\s\S]*?<\/pin-update-\1>/g;
  * pin change told in a replaced message would be lost: its note goes after the summary instead, in the same order, so the bytes stay the same on every call.
  */
 function pinNotesOf(replaced: ApiChatMessageData[]): string {
-	const notes = replaced.filter((m) => m.role === MessageRole.USER && typeof m.content === 'string').flatMap((m) => String(m.content).match(PIN_NOTE) ?? []);
+	const textOf = (m: ApiChatMessageData): string =>
+		typeof m.content === 'string'
+			? m.content
+			: (m.content ?? []).map((part) => ('text' in part && typeof part.text === 'string' ? part.text : '')).join('\n');
+	const notes = replaced.filter((m) => m.role === MessageRole.USER).flatMap((m) => textOf(m).match(PIN_NOTE) ?? []);
 
 	return notes.length ? `\n\n${notes.join('\n\n')}` : '';
 }

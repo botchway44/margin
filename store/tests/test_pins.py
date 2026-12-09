@@ -862,7 +862,7 @@ def test_two_store_objects_on_one_folder_lose_no_update_and_share_no_temp_file(d
     assert not errors and len(active_texts(make(dirs))) == 30 and not list(dirs.chat(CONV).glob("*.tmp"))
 
 
-@pytest.mark.parametrize("text", ["bidi \u202eevil", "isolate \u2066x", "zero\u200bwidth", "bom\ufeffhere", "mark \u200fx"])
+@pytest.mark.parametrize("text", ["bidi \u202eevil", "isolate \u2066x", "zero\u200bwidth", "bom\ufeffhere", "mark \u200fx", "tag hello\U000e0068\U000e0069", "tag end\U000e007f", "vs a\ufe0fb", "vs sup a\U000e0100b", "alm\u061cx", "mongolian\u180ex", "soft\u00adhyphen", "anno\ufff9x\ufffa\ufffb"])
 def test_invisible_direction_and_zero_width_characters_cannot_be_pinned(dirs: ChatDirs, text: str):
     with pytest.raises(pins.BadPin):
         make(dirs).add(CONV, hand(text))
@@ -872,3 +872,37 @@ def test_the_same_words_in_another_unicode_form_are_one_pin(dirs: ChatDirs):
     store = make(dirs)
     store.add(CONV, hand("caf\u00e9 is open"))
     assert store.add(CONV, hand("cafe\u0301 is open"))["outcome"] == "duplicate"
+
+
+def test_copy_to_a_fork_gives_the_new_chat_the_active_pins_as_hand_pins_with_their_origin_words_and_never_the_removed_ones(dirs: ChatDirs):
+    src, dst = make(dirs), make(dirs)
+    src.add(CONV, hand("kept one"))
+    src.add(CONV, {"text": "Error E-4471", "from": "tool", "tool": "sandbox_run"})
+    gone = src.add(CONV, hand("dropped"))["pin"]["id"]
+    src.remove(CONV, gone)
+    view = dst.copy(CONV, OTHER)["pins"]
+    assert [p["text"] for p in view["pins"]] == ["kept one", "Error E-4471"]
+    assert all(p["kind"] == "hand" and p["origin"] == "hand" for p in view["pins"])
+    assert view["pins"][1]["from"] == "tool" and view["pins"][1]["tool"] == "sandbox_run"
+    assert [p["text"] for p in src.read(CONV)["pins"]] == ["kept one", "Error E-4471"]  # the source is untouched
+    assert len(dst.copy(CONV, OTHER)["pins"]["pins"]) == 2  # copying again adds nothing twice
+
+
+def test_copy_refuses_the_same_chat_and_a_bad_id(dirs: ChatDirs):
+    store = make(dirs)
+    with pytest.raises(pins.BadPin):
+        store.copy(CONV, CONV)
+    with pytest.raises(BadChatId):
+        store.copy(CONV, "../x")
+
+
+def test_the_copy_route_needs_the_token_and_copies(tmp_path: Path):
+    server = start(tmp_path)
+    try:
+        call(server, "/api/pins/add", {"conv": CONV, "pin": hand("fork me")})
+        assert call(server, "/api/pins/copy", {"from": CONV, "to": OTHER}, token=None)[0] == 403
+        status, body = call(server, "/api/pins/copy", {"from": CONV, "to": OTHER})
+        assert status == 200 and [p["text"] for p in body["pins"]["pins"]] == ["fork me"]
+        assert call(server, "/api/pins/copy", {"from": CONV, "to": CONV})[0] == 400
+    finally:
+        server.shutdown()

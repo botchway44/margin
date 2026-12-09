@@ -35,7 +35,7 @@ import {
 } from '#lib/utils/index.ts';
 import { goto } from '#lib/utils/navigation.ts';
 import { takePendingFacts } from '#lib/utils/pinned-facts.ts';
-import { addPin, forgetHeldPins } from '#lib/services/pins.service.ts';
+import { addPin, copyPins, forgetHeldPins } from '#lib/services/pins.service.ts';
 import { describeError } from '#lib/services/store-error.ts';
 import { withSearchChatsDisabled } from '#lib/utils/search-chats.ts';
 import { browser } from '$app/env';
@@ -460,6 +460,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 						}
 					}
 				}
+				for (const id of idsToRemove) forgetHeldPins(id);
 				this.conversations = this.conversations.filter((c) => !idsToRemove.has(c.id));
 
 				if (this.activeConversation && idsToRemove.has(this.activeConversation.id)) {
@@ -565,6 +566,11 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			);
 
 			this.conversations = [newConv, ...this.conversations];
+
+			// the fork starts with the pins the source has now (the store copies them as hand pins)
+			await copyPins(this.activeConversation.id, newConv.id).catch((error: unknown) =>
+				toast.warning(`The pins were not copied to the fork. ${describeError(error)}`)
+			);
 
 			await goto(RouterService.chat(newConv.id));
 

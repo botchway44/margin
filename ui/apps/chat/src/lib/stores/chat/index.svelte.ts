@@ -93,7 +93,7 @@ import {
 	setPendingFacts,
 	unpinTargets
 } from '#lib/utils/pinned-facts.ts';
-import { addPin, readPins, removePin, takePinDelta } from '#lib/services/pins.service.ts';
+import { addPin, readPins, removePin, takePinDelta, type PinNote } from '#lib/services/pins.service.ts';
 import { reportModelFailure } from '#lib/services/systems.service.ts';
 import { isModelFailure } from '#lib/utils/model-health.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -170,7 +170,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		parent: string = '-1',
 		extras?: DatabaseMessageExtra[],
 		isSynthetic?: boolean,
-		pinDelta?: string
+		pin?: PinNote
 	): Promise<DatabaseMessage> {
 		const activeConv = conversationsStore.activeConversation;
 
@@ -197,7 +197,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				convId: activeConv.id,
 				extra: extras,
 				isSynthetic,
-				...(pinDelta ? { pinDelta } : {}),
+				...(pin ?? {}),
 				role,
 				timestamp: Date.now(),
 				toolCalls: '',
@@ -966,7 +966,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			}
 
 			// Pins that changed since the held pins block ride on this message, so the system message (and the server's cache) stays as it is.
-			const pinDelta = await takePinDelta(currentConv.id).catch(() => '');
+			const pin = await takePinDelta(currentConv.id, conversationsStore.activeMessages).catch(() => null);
 			const userMessage = await this.addMessage(
 				MessageRole.USER,
 				content,
@@ -974,7 +974,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				parentIdForUserMessage ?? '-1',
 				allExtras,
 				undefined,
-				pinDelta
+				pin ?? undefined
 			);
 
 			if (isNewConversation && content)
@@ -2209,9 +2209,13 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					await DatabaseService.updateMessage(node.id, saved);
 				}
 
-				await refreshWorkspace();
-				// the chat's own notes may have changed too: a compaction rewrites the prompt after the system message anyway
-				await refreshChatMemory(convId);
+				try {
+					await refreshWorkspace();
+				} finally {
+					// the chat's own notes may have changed too: a compaction rewrites the prompt after the system message anyway. The pins block is rebuilt here
+					// (even if the workspace read failed); until it is, the kept steps keep their pin notes (pins.service.ts foldPinNotes).
+					await refreshChatMemory(convId);
+				}
 
 				// One episode has nothing to merge with.
 				if (episodeNumber >= 2 && settingsStore.config.compactionMergeWithClaude === true) {

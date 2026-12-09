@@ -8,6 +8,7 @@
  * (`pending`), which are given to the chat when it is created. The old conversation field `pinnedFacts` is not written any more (the store moved it in).
  */
 import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
+import { cpLength } from './pins-block';
 
 export const MAX_PINNED_FACTS = MEMORY_LIMITS.PINNED_MAX_FACTS;
 export const MAX_PINNED_FACT_CHARS = MEMORY_LIMITS.PINNED_MAX_FACT_CHARS;
@@ -23,8 +24,8 @@ export function addFact(current: string[], text: string): PinResult {
 
 	if (!fact) return { ok: false, reason: 'Say what to pin: /pin the secret word is BANANA-7731' };
 
-	if (fact.length > MAX_PINNED_FACT_CHARS) {
-		return { ok: false, reason: `Too long to pin (${fact.length} characters, the most is ${MAX_PINNED_FACT_CHARS}).` };
+	if (cpLength(fact) > MAX_PINNED_FACT_CHARS) {
+		return { ok: false, reason: `Too long to pin (${cpLength(fact)} characters, the most is ${MAX_PINNED_FACT_CHARS}).` };
 	}
 
 	if (current.includes(fact)) return { ok: false, reason: 'That is already pinned.' };
@@ -35,7 +36,7 @@ export function addFact(current: string[], text: string): PinResult {
 
 	const used = pinnedChars(current);
 
-	if (used + fact.length > MAX_PINNED_TOTAL_CHARS) {
+	if (used + cpLength(fact) > MAX_PINNED_TOTAL_CHARS) {
 		return { ok: false, reason: `Pinned facts may use ${MAX_PINNED_TOTAL_CHARS} characters in all (${used} used). Remove one with /unpin <number>.` };
 	}
 
@@ -44,7 +45,7 @@ export function addFact(current: string[], text: string): PinResult {
 
 /** Characters the pinned facts use together: the second cap, so a few long facts cannot crowd the window. */
 export function pinnedChars(facts: string[]): number {
-	return facts.reduce((sum, f) => sum + f.length, 0);
+	return facts.reduce((sum, f) => sum + cpLength(f), 0);
 }
 
 /** "21 of 30, 4.1k of 6k characters": how full the pins are. */

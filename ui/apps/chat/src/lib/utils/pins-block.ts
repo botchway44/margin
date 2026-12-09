@@ -25,23 +25,41 @@ export const DELTA_LIST_MAX = 10;
 const TOKEN_TRIES = 8;
 // whitespace that folds to one space; the NEL and line and paragraph separators count as line ends
 const SPACING = /[\s\u0085\u2028\u2029]+/g;
-// removed outright: C0/C1 controls, zero-width and direction marks and embeddings/isolates, word joiners, BOM
+// removed outright: C0/C1 controls, soft hyphen, Arabic letter mark, Mongolian vowel separator, zero-width and direction marks, embeddings and isolates,
+// word joiners, variation selectors, BOM, interlinear annotation marks and the Unicode TAG characters (U+E0000..E007F hide whole messages in plain sight).
+// The `u` flag makes the astral ranges real ranges (without it they are read as surrogate halves).
 const INVISIBLE =
-	// eslint-disable-next-line no-control-regex
-	/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+	// eslint-disable-next-line no-control-regex, no-misleading-character-class
+	/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufe00-\ufe0f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
 
-/** One line of plain, visible text: spacing folded, control and direction characters gone, cut at `max` characters. */
+/** Length in code points (what the store counts with `len()`): an emoji is one, never two UTF-16 units. */
+export function cpLength(text: string): number {
+	return [...text].length;
+}
+
+/** The first `max` code points of `text`: never cuts a surrogate pair in half. */
+export function cpSlice(text: string, max: number): string {
+	let out = '';
+	let n = 0;
+
+	for (const ch of text) {
+		if (n++ >= max) break;
+
+		out += ch;
+	}
+
+	return out;
+}
+
+/** One line of plain, visible text: spacing folded, control and direction characters gone, cut at `max` code points. */
 export function sanitizePinText(
 	text: string,
 	max: number = MEMORY_LIMITS.PINNED_MAX_FACT_CHARS
 ): string {
-	return text
-		.replace(SPACING, ' ')
-		.replace(INVISIBLE, '')
-		.replace(SPACING, ' ')
-		.trim()
-		.slice(0, max)
-		.trim();
+	return cpSlice(
+		text.replace(SPACING, ' ').replace(INVISIBLE, '').replace(SPACING, ' ').trim(),
+		max
+	).trim();
 }
 
 /** Where a pin's words came from, as the model is told. */
@@ -99,13 +117,12 @@ function fit(pins: readonly BlockPin[]): Line[] {
 
 		if (!text) continue;
 
-		if (
-			lines.length >= MEMORY_LIMITS.PINNED_MAX_FACTS ||
-			used + text.length > MEMORY_LIMITS.PINNED_MAX_TOTAL_CHARS
-		)
-			break;
+		if (lines.length >= MEMORY_LIMITS.PINNED_MAX_FACTS) break;
 
-		used += text.length;
+		// a pin that does not fit is skipped, not the end of the list: a later, shorter pin may still fit
+		if (used + cpLength(text) > MEMORY_LIMITS.PINNED_MAX_TOTAL_CHARS) continue;
+
+		used += cpLength(text);
 		lines.push({ label: pinLabel(pin), text });
 	}
 

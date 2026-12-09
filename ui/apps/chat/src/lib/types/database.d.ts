@@ -169,6 +169,8 @@ export interface DatabaseMessage {
 	isSynthetic?: boolean;
 	/** On a user message: a short fenced note of the pins added or removed since the held pins block (utils/pins-block.ts), sent after the text on every request. */
 	pinDelta?: string;
+	/** With `pinDelta`: the pins (JSON, id and words) as they were when it was sent. The next note on this branch is measured from it, so editing or branching never loses a note. */
+	pinSeen?: string;
 	/** Steps a compaction node keeps as written before it, read by the model after its summary */
 	kept?: number;
 	/** On a compaction node: the newest lines of the actions ledger the store built from the tool calls it folded (store ledger.py), shown to the model after the summary */

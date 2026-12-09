@@ -271,3 +271,27 @@ export function buildSiblingInfoMap(
 
 	return siblingMap;
 }
+
+/**
+ * The sibling an edited user message becomes. It keeps the pin note (and the list it was measured from) the original carried: the note was taken
+ * when the original was sent, and the model must still hear of those pin changes on the new branch.
+ */
+export function editedBranchDraft(
+	msg: DatabaseMessage,
+	content: string,
+	extra: DatabaseMessageExtra[] | undefined,
+	now: number
+): Omit<DatabaseMessage, 'id'> {
+	return {
+		children: [],
+		content,
+		convId: msg.convId,
+		extra,
+		model: msg.model,
+		...(msg.pinDelta ? { pinDelta: msg.pinDelta, pinSeen: msg.pinSeen } : {}),
+		role: msg.role,
+		timestamp: now,
+		toolCalls: msg.toolCalls || '',
+		type: msg.type
+	};
+}

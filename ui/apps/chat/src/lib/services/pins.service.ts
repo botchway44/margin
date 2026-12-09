@@ -10,9 +10,11 @@
  * delta stays "what changed since the block". The conversation's old `pinnedFacts` field is never written here: the store moves it in once, on first read.
  */
 import { STORE_URL } from './remote-db';
-import { storeFailure, storeFetch } from './store-error';
+import { describeError, storeFailure, storeFetch } from './store-error';
+import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
 import { type BlockPin, diffPins, pinDeltaNote, pinsBlock } from '#lib/utils/pins-block.ts';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
+import { toast } from 'svelte-sonner';
 
 const uiToken = createUiToken(STORE_URL);
 const FROMS: readonly BlockPin['from'][] = ['you', 'assistant', 'tool', 'run', 'web'];
@@ -77,8 +79,8 @@ export function parseView(body: unknown): PinsView {
 		counts: {
 			active: num(c.active, pins.length),
 			chars: num(c.chars, 0),
-			charsMax: num(c.charsMax, 6000),
-			max: num(c.max, 30),
+			charsMax: num(c.charsMax, MEMORY_LIMITS.PINNED_MAX_TOTAL_CHARS),
+			max: num(c.max, MEMORY_LIMITS.PINNED_MAX_FACTS),
 			older: num(c.older, 0)
 		},
 		pins
@@ -104,7 +106,7 @@ export async function readPins(conv: string): Promise<PinsView> {
 }
 
 async function write(
-	action: 'add' | 'remove' | 'undo',
+	action: 'add' | 'remove' | 'undo' | 'copy',
 	body: object,
 	retried = false
 ): Promise<PinsView> {
@@ -126,11 +128,10 @@ async function write(
 	const record: Record<string, unknown> =
 		typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : {};
 	const view = parseView(record.pins);
+	const target = body as { conv?: string; to?: string };
+	const key = target.conv ?? target.to;
 
-	latest.set(
-		typeof (body as { conv?: unknown }).conv === 'string' ? (body as { conv: string }).conv : '',
-		view.pins
-	);
+	if (key) latest.set(key, view.pins);
 
 	return view;
 }
@@ -144,6 +145,11 @@ export function removePin(conv: string, id: string): Promise<PinsView> {
 	return write('remove', { conv, id });
 }
 
+/** A fork starts with the active pins of the chat it was made from (the store copies them as hand pins, same limits). */
+export async function copyPins(from: string, to: string): Promise<PinsView> {
+	return write('copy', { from, to });
+}
+
 export function undoPin(conv: string, id: string): Promise<PinsView> {
 	return write('undo', { conv, id });
 }
@@ -152,12 +158,31 @@ export function undoPin(conv: string, id: string): Promise<PinsView> {
 
 interface Held {
 	block: string;
-	/** The list the block (plus every delta taken so far) stands for: the next delta is the difference from this. */
+	/** The list the block stands for. It changes only when the block is rebuilt. */
 	snapshot: BlockPin[];
+	/** When the block was built (ms): a compaction node older than this has been folded into it. */
+	at: number;
+}
+
+/** What a user message that carries a pin note says about the list: the pins as they were when it was sent (JSON of the slim list). */
+export interface PinNote {
+	pinDelta: string;
+	pinSeen: string;
+}
+
+/** The parts of a stored message these functions read. */
+export interface NoteMessage {
+	pinDelta?: string;
+	pinSeen?: string;
+	type?: string;
+	content?: string | readonly object[];
+	timestamp?: number;
+	convId?: string;
 }
 
 const held = new Map<string, Held>();
 const loads = new Map<string, Promise<void>>();
+const warned = new Set<string>();
 const keyOf = (conv: string) => `margin.pins.held.v1.${conv}`;
 const slim = (p: BlockPin): BlockPin => ({
 	from: p.from,
@@ -167,12 +192,33 @@ const slim = (p: BlockPin): BlockPin => ({
 	tool: p.tool
 });
 
+/** Says once per failure streak that the pins could not be read, so a prompt without them is never a silent surprise. */
+function warnOnce(conv: string, error: unknown): void {
+	console.warn('Pins not read:', error);
+
+	if (warned.has(conv)) return;
+
+	warned.add(conv);
+	toast.warning(
+		`Your pins could not be read, so this message goes without them. ${describeError(error)}`
+	);
+}
+
 function remember(conv: string, h: Held): void {
 	try {
 		localStorage.setItem(keyOf(conv), JSON.stringify(h));
 	} catch {
 		/* no storage (private mode, full): the block is rebuilt on the next load, which costs one cache miss */
 	}
+}
+
+function parseSlim(list: unknown): BlockPin[] | null {
+	if (!Array.isArray(list)) return null;
+
+	return list
+		.map(parsePin)
+		.filter((p): p is StorePin => p !== null)
+		.map(slim);
 }
 
 function recall(conv: string): Held | null {
@@ -182,17 +228,12 @@ function recall(conv: string): Held | null {
 
 		if (typeof raw !== 'object' || raw === null) return null;
 
-		const { block, snapshot } = raw as Record<string, unknown>;
+		const { at, block, snapshot } = raw as Record<string, unknown>;
+		const list = parseSlim(snapshot);
 
-		if (typeof block !== 'string' || !Array.isArray(snapshot)) return null;
+		if (typeof block !== 'string' || !list) return null;
 
-		return {
-			block,
-			snapshot: snapshot
-				.map(parsePin)
-				.filter((p): p is StorePin => p !== null)
-				.map(slim)
-		};
+		return { at: typeof at === 'number' ? at : 0, block, snapshot: list };
 	} catch {
 		return null;
 	}
@@ -200,13 +241,17 @@ function recall(conv: string): Held | null {
 
 async function build(conv: string): Promise<void> {
 	const { pins } = await readPins(conv);
-	const h: Held = { block: pinsBlock(pins), snapshot: pins.map(slim) };
+	const h: Held = { at: Date.now(), block: pinsBlock(pins), snapshot: pins.map(slim) };
 
 	held.set(conv, h);
+	warned.delete(conv);
 	remember(conv, h);
 }
 
-/** Resolves once this chat's block is held: read back from this browser if it was made before, else built from the store. A failed read is retried next time. */
+/**
+ * Resolves once this chat's block is held: the one kept in this browser if there is one (the same bytes as before), else built from the store.
+ * A failed read holds nothing, says so once, and is retried next time.
+ */
 export function ensureHeldPins(conv: string): Promise<void> {
 	if (held.has(conv)) return Promise.resolve();
 
@@ -216,9 +261,7 @@ export function ensureHeldPins(conv: string): Promise<void> {
 		const kept = recall(conv);
 
 		load = (kept ? Promise.resolve().then(() => void held.set(conv, kept)) : build(conv))
-			.catch((error: unknown) => {
-				console.warn('Pins not loaded:', error);
-			})
+			.catch((error: unknown) => warnOnce(conv, error))
 			.finally(() => loads.delete(conv));
 		loads.set(conv, load);
 	}
@@ -226,10 +269,55 @@ export function ensureHeldPins(conv: string): Promise<void> {
 	return load;
 }
 
+/** Another window of the app held or rebuilt this chat's block: use its bytes, so both windows send the same system message. */
+export function adoptStored(key: string, value: string | null): void {
+	const prefix = keyOf('');
+
+	if (!value || !key.startsWith(prefix)) return;
+
+	try {
+		const raw: unknown = JSON.parse(value);
+		const { at, block, snapshot } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<
+			string,
+			unknown
+		>;
+		const list = parseSlim(snapshot);
+
+		if (typeof block === 'string' && list)
+			held.set(key.slice(prefix.length), {
+				at: typeof at === 'number' ? at : 0,
+				block,
+				snapshot: list
+			});
+	} catch {
+		/* not ours */
+	}
+}
+
+if (typeof window !== 'undefined')
+	window.addEventListener('storage', (e) => adoptStored(e.key ?? '', e.newValue));
+
+/**
+ * A new block from the store's list now: called when a compaction finishes (the notes are folded into it). If the store cannot be read the old block and
+ * the notes stay as they were (and are not dropped, see foldPinNotes), and it says so once.
+ */
+export async function rebuildHeldPins(conv: string): Promise<boolean> {
+	try {
+		await build(conv);
+
+		return true;
+	} catch (error) {
+		warnOnce(conv, error);
+
+		return false;
+	}
+}
+
 /** A deleted chat's held block is not needed any more. */
 export function forgetHeldPins(conv: string): void {
 	held.delete(conv);
 	latest.delete(conv);
+	warned.delete(conv);
 
 	try {
 		localStorage.removeItem(keyOf(conv));
@@ -238,46 +326,87 @@ export function forgetHeldPins(conv: string): void {
 	}
 }
 
-/** A new block from the store's list now: called at a new chat's start and when a compaction finishes (the delta is folded in). */
-export async function rebuildHeldPins(conv: string): Promise<void> {
-	try {
-		await build(conv);
-	} catch (error) {
-		console.warn('Pins not rebuilt:', error);
-	}
-}
-
 /** The block for the chat's system message ('' when there are no pins, or they are not loaded yet). The same text on every call until the next rebuild. */
 export function heldPinsBlock(conv: string | undefined | null): string {
 	return (conv ? held.get(conv)?.block : undefined) ?? '';
 }
 
+const isBoundary = (m: NoteMessage) =>
+	m.type === 'compaction' && typeof m.content === 'string' && m.content.trim().length > 0;
+
+/** True when the held block was built after this compaction node: the node's pin notes are in it. */
+function folded(conv: string, node: NoteMessage): boolean {
+	return (held.get(conv)?.at ?? 0) >= (node.timestamp ?? Infinity);
+}
+
 /**
- * What changed since the held block (and the deltas already taken), as the note for the next user message, or ''. Taking it moves the baseline on, so a
- * pin change is told to the model once. The store is asked first, so a pin made elsewhere (another tab, an automatic rule) is included.
+ * The request's messages with the pin notes of the steps a compaction kept as written removed, ONCE the block was rebuilt after that compaction (so they
+ * are told once, not twice). Until then (the rebuild is still running, or it failed) the notes stay: the old block plus the notes is the whole truth.
  */
-export async function takePinDelta(conv: string): Promise<string> {
+export function foldPinNotes<T extends NoteMessage>(messages: readonly T[]): T[] {
+	const node = messages.findLast(isBoundary);
+
+	if (!node?.convId || !folded(node.convId, node)) return [...messages];
+
+	// the request lists a compaction's kept steps AFTER its node, so "before the compaction" is told by time, not by place
+	return messages.map((m) =>
+		m.pinDelta && (m.timestamp ?? Infinity) < (node.timestamp ?? 0)
+			? { ...m, pinDelta: undefined, pinSeen: undefined }
+			: m
+	);
+}
+
+/** The list the model has been told about at the end of `path`: the last pin note's list after the last folded compaction, else the block's list. */
+function baselineFor(conv: string, h: Held, path: readonly NoteMessage[]): BlockPin[] {
+	const at = path.findLastIndex(isBoundary);
+	const usable = at >= 0 && folded(conv, path[at]) ? path.slice(at + 1) : path;
+
+	for (let i = usable.length - 1; i >= 0; i--) {
+		const seen = usable[i].pinSeen;
+
+		if (!usable[i].pinDelta || !seen) continue;
+
+		try {
+			const list = parseSlim(JSON.parse(seen));
+
+			if (list) return list;
+		} catch {
+			/* an unreadable record: look further back */
+		}
+	}
+
+	return h.snapshot;
+}
+
+/**
+ * What changed since what the model has been told on THIS branch (the block's list plus the notes on the active path), as the note and the list for the
+ * next user message, or null when nothing changed or the store could not be read (then nothing is told and nothing is lost: the next message asks again).
+ * The baseline is read from the path, never kept in one global place, so editing a message or sending from an earlier point cannot lose a note.
+ */
+export async function takePinDelta(
+	conv: string,
+	path: readonly NoteMessage[] = []
+): Promise<PinNote | null> {
 	await ensureHeldPins(conv);
 
 	const h = held.get(conv);
 
-	if (!h) return '';
+	if (!h) return null;
 
-	let now = latest.get(conv) ?? [];
+	let now: StorePin[];
 
 	try {
 		now = (await readPins(conv)).pins;
-	} catch {
-		/* the store did not answer: what was last seen is used */
+		warned.delete(conv);
+	} catch (error) {
+		warnOnce(conv, error);
+
+		return null;
 	}
 
-	const { added, removed } = diffPins(h.snapshot, now);
+	const before = baselineFor(conv, h, path);
+	const { added, removed } = diffPins(before, now);
 	const note = pinDeltaNote(added, removed, now.length);
 
-	if (!note) return '';
-
-	h.snapshot = now.map(slim);
-	remember(conv, h);
-
-	return note;
+	return note ? { pinDelta: note, pinSeen: JSON.stringify(now.map(slim)) } : null;
 }

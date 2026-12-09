@@ -65,7 +65,7 @@ import {
 	imageContentPart,
 	toolResultMediaParts
 } from '#lib/utils/media-content-parts.ts';
-import { heldPinsBlock } from './pins.service';
+import { foldPinNotes, heldPinsBlock } from './pins.service';
 import { joinNoteParts, promptNoteParts, type NotePart } from '#lib/utils/prompt-parts.ts';
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { RUN_JOB_BLOCK_START, scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
@@ -1011,9 +1011,11 @@ export class ChatService {
 		model?: string | null
 	): Promise<ApiChatMessageData[]> {
 		const options = ChatService.conversionOptionsFor(model);
+		// a compaction's kept steps lose their pin notes once the rebuilt pins block holds them (never before: pins.service.ts foldPinNotes)
+		const source = foldPinNotes(messages);
 		const converted = (
 			await Promise.all(
-				messages.map((msg) => {
+				source.map((msg) => {
 					if ('id' in msg && 'convId' in msg && 'timestamp' in msg) {
 						return ChatService.convertDbMessageToApiChatMessageData(
 							msg as DatabaseMessage & { extra?: DatabaseMessageExtra[] },

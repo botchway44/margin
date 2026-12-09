@@ -8,6 +8,12 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const warnings: string[] = [];
+
+vi.mock('svelte-sonner', () => ({
+	toast: { info: vi.fn(), success: vi.fn(), warning: (m: string) => warnings.push(m) }
+}));
+
 interface FakePin {
 	id: string;
 	t: number;
@@ -79,6 +85,7 @@ beforeEach(() => {
 	calls = [];
 	down = false;
 	local = new Map();
+	warnings.length = 0;
 	vi.resetModules();
 	vi.stubGlobal('localStorage', {
 		getItem: (k: string) => local.get(k) ?? null,
@@ -100,6 +107,14 @@ beforeEach(() => {
 
 			if (url.includes('/api/pins') && method === 'GET')
 				return json(view(new URL(url).searchParams.get('conv') ?? ''));
+
+			if (url.endsWith('/api/pins/copy')) {
+				const c = JSON.parse(body) as { from: string; to: string };
+
+				store[c.to] = (store[c.from] ?? []).map((p) => ({ ...p, id: `p${next++}`, kind: 'hand' }));
+
+				return json({ outcome: 'ok', pins: view(c.to) });
+			}
 
 			if (url.includes('/api/pins/')) {
 				if (headers.get('x-margin-ui') !== TOKEN) return json({ error: 'no token' }, 403);
@@ -168,7 +183,7 @@ describe('the store is the source of truth', () => {
 				if (statSync(p).isDirectory()) walk(p);
 				else if (
 					/\.(ts|svelte)$/.test(name) &&
-					/pinnedFacts\s*[:=]|pinnedFacts\s*\}\s*\)|['"]pinnedFacts['"]\s+in\b/.test(
+					/pinnedFacts\s*[:=]|[{,]\s*pinnedFacts\s*[,}]|\.\.\.[^,}]*pinnedFacts|\[['"]pinnedFacts['"]\]\s*=|['"]pinnedFacts['"]\s+in\b/.test(
 						readFileSync(p, 'utf8').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '')
 					)
 				)
@@ -197,10 +212,11 @@ describe('cache safety: the system message does not change between compactions',
 		expect(after).toBe(before);
 		expect(after).not.toContain('a brand new pin');
 
-		const delta = await m.takePinDelta('A');
+		const note = await m.takePinDelta('A', []);
+		const delta = note?.pinDelta ?? '';
 
 		expect(delta).toContain('added [you pinned]: "a brand new pin"');
-		expect(await m.takePinDelta('A')).toBe(''); // once
+		expect(await m.takePinDelta('A', [{ pinDelta: delta, pinSeen: note?.pinSeen }])).toBeNull(); // once: the branch has been told
 
 		const user: DatabaseMessage = {
 			children: [],
@@ -264,7 +280,7 @@ describe('cache safety: the system message does not change between compactions',
 		await m.removePin('A', 'p2');
 
 		expect(m.heldPinsBlock('A')).toBe(block);
-		expect(await m.takePinDelta('A')).toContain('removed: "drop me"');
+		expect((await m.takePinDelta('A'))?.pinDelta).toContain('removed: "drop me"');
 	});
 
 	it('a pin made in the store by someone else (another tab, the rules of a later slice) is found at the next message', async () => {
@@ -280,7 +296,7 @@ describe('cache safety: the system message does not change between compactions',
 			})
 		];
 
-		expect(await m.takePinDelta('A')).toContain(
+		expect((await m.takePinDelta('A'))?.pinDelta).toContain(
 			'added [seen in a tool result: sandbox_run]: "made elsewhere"'
 		);
 	});
@@ -296,7 +312,7 @@ describe('cache safety: the system message does not change between compactions',
 		await m.rebuildHeldPins('A');
 
 		expect(m.heldPinsBlock('A')).toContain('- [you pinned] second');
-		expect(await m.takePinDelta('A')).toBe('');
+		expect(await m.takePinDelta('A')).toBeNull();
 	});
 
 	it('a failed store read is not held: the block is empty now and is built at the next try', async () => {
@@ -306,7 +322,7 @@ describe('cache safety: the system message does not change between compactions',
 		down = true;
 		await m.ensureHeldPins('A');
 		expect(m.heldPinsBlock('A')).toBe('');
-		expect(await m.takePinDelta('A')).toBe('');
+		expect(await m.takePinDelta('A')).toBeNull();
 
 		down = false;
 		await m.ensureHeldPins('A');
@@ -327,7 +343,7 @@ describe('cache safety: the system message does not change between compactions',
 		await m2.ensureHeldPins('A');
 
 		expect(m2.heldPinsBlock('A')).toBe(block);
-		expect(await m2.takePinDelta('A')).toContain('added before reload'); // still a delta: not yet in the block
+		expect((await m2.takePinDelta('A'))?.pinDelta).toContain('added before reload'); // still a delta: not yet in the block
 	});
 
 	it('every held block is a fresh fence, and hostile pin text in the store cannot end it', async () => {
@@ -339,5 +355,167 @@ describe('cache safety: the system message does not change between compactions',
 
 		expect(lines.filter((l) => l.startsWith('- ['))).toHaveLength(1);
 		expect(lines.at(-1)).toMatch(/^<\/pins-[0-9a-f]{24}>$/);
+	});
+});
+
+describe('review fixes: a note is never lost, never invented, and never told before it is safe to drop', () => {
+	const msg = (over: Record<string, unknown>) =>
+		({
+			children: [],
+			content: 'x',
+			convId: 'A',
+			id: 'm',
+			parent: null,
+			role: 'user',
+			timestamp: 5,
+			type: 'text',
+			...over
+		}) as unknown as DatabaseMessage;
+
+	it('editing a message that has a reply keeps its pin note on the new branch, and a send from an earlier point is told again', async () => {
+		store.A = [pin('one'), pin('two')];
+		const m = await import('#lib/services/pins.service.ts');
+		const { editedBranchDraft } = await import('#lib/utils/branching.ts');
+
+		await m.ensureHeldPins('A');
+		await m.removePin('A', 'p2'); // /unpin 2
+		const note = await m.takePinDelta('A', []);
+		const sent = msg({ id: 'u1', pinDelta: note?.pinDelta, pinSeen: note?.pinSeen });
+
+		expect(note?.pinDelta).toContain('removed: "two"');
+
+		const branch = editedBranchDraft(sent, 'edited words', undefined, 9);
+
+		expect(branch.pinDelta).toBe(note?.pinDelta);
+		expect(branch.pinSeen).toBe(note?.pinSeen);
+		expect(branch.content).toBe('edited words');
+		// the branch has been told: nothing more to say on it. Sending from a point BEFORE the message (a path without it) says it again: it is not lost.
+		expect(await m.takePinDelta('A', [branch as DatabaseMessage])).toBeNull();
+		expect((await m.takePinDelta('A', []))?.pinDelta).toContain('removed: "two"');
+		expect(editedBranchDraft(msg({}), 'e', undefined, 1)).not.toHaveProperty('pinDelta');
+	});
+
+	it('a failed store read tells nothing, keeps the baseline, and says so ONCE; the next good read gives the right note', async () => {
+		store.A = [pin('one'), pin('two')];
+		const m = await import('#lib/services/pins.service.ts');
+
+		await m.ensureHeldPins('A');
+		down = true;
+
+		expect(await m.takePinDelta('A', [])).toBeNull(); // not "every pin was removed"
+		expect(await m.takePinDelta('A', [])).toBeNull();
+		expect(warnings).toHaveLength(1);
+
+		down = false;
+		store.A = [pin('one', { id: 'p1' })];
+		const note = await m.takePinDelta('A', []);
+
+		expect(note?.pinDelta).toContain('removed: "two"');
+		expect(note?.pinDelta).not.toContain('removed: "one"');
+	});
+
+	it('a block kept in this browser is used when the store cannot be read (the prompt keeps its pins), with a warning', async () => {
+		store.A = [pin('one')];
+		const m1 = await import('#lib/services/pins.service.ts');
+
+		await m1.ensureHeldPins('A');
+		const block = m1.heldPinsBlock('A');
+
+		vi.resetModules();
+		down = true;
+		const m2 = await import('#lib/services/pins.service.ts');
+
+		await m2.ensureHeldPins('A');
+
+		expect(m2.heldPinsBlock('A')).toBe(block);
+		expect(await m2.takePinDelta('A', [])).toBeNull();
+		expect(warnings.length).toBeLessThanOrEqual(1);
+	});
+
+	it('the kept steps keep their pin notes until the rebuilt block exists, and a failed rebuild never drops them', async () => {
+		store.A = [pin('one')];
+		const m = await import('#lib/services/pins.service.ts');
+
+		await m.ensureHeldPins('A');
+		const kept = msg({ id: 'k', pinDelta: 'NOTE', timestamp: Date.now() - 10 });
+		const node = msg({
+			content: 'SUMMARY',
+			id: 'n',
+			timestamp: Date.now() + 5,
+			type: 'compaction'
+		});
+		const after = msg({ id: 'u', pinDelta: 'LATER', timestamp: Date.now() + 50 });
+		// the request lists the kept steps AFTER the node
+		const list = [node, kept, after];
+
+		expect(m.foldPinNotes(list).find((x) => x.id === 'k')?.pinDelta).toBe('NOTE'); // gap: the block is older than the node
+
+		down = true;
+		await new Promise((r) => setTimeout(r, 10));
+		expect(await m.rebuildHeldPins('A')).toBe(false);
+		expect(m.foldPinNotes(list).find((x) => x.id === 'k')?.pinDelta).toBe('NOTE'); // failed rebuild: still there
+
+		down = false;
+		expect(await m.rebuildHeldPins('A')).toBe(true);
+		const out = m.foldPinNotes(list);
+
+		expect(out.find((x) => x.id === 'k')?.pinDelta).toBeUndefined(); // folded into the block now
+		expect(out.find((x) => x.id === 'u')?.pinDelta).toBe('LATER'); // a message after the node keeps its note
+		expect(list[1].pinDelta).toBe('NOTE'); // the stored message is untouched
+	});
+
+	it('after a folded compaction the baseline is the new block, not a note from before it', async () => {
+		store.A = [pin('one')];
+		const m = await import('#lib/services/pins.service.ts');
+
+		await m.ensureHeldPins('A');
+		await m.addPin('A', 'two');
+		const old = await m.takePinDelta('A', []);
+		const before = msg({ id: 'b', pinDelta: old?.pinDelta, pinSeen: old?.pinSeen, timestamp: 1 });
+		const node = msg({ content: 'S', id: 'n', timestamp: 2, type: 'compaction' });
+
+		await new Promise((r) => setTimeout(r, 5));
+		await m.rebuildHeldPins('A');
+
+		expect(await m.takePinDelta('A', [before, node])).toBeNull();
+	});
+
+	it('a fork gets the source pins through the store (with the token), and its messages drop the source notes', async () => {
+		store.A = [pin('one'), pin('two')];
+		const m = await import('#lib/services/pins.service.ts');
+		const { messageForFork } = await import('#lib/utils/fork-message.ts');
+		const view = await m.copyPins('A', 'B');
+
+		expect(calls.find((c) => c.url.endsWith('/api/pins/copy'))?.token).toBe(TOKEN);
+		expect(view.pins.map((p) => p.text)).toEqual(['one', 'two']);
+		expect((await m.readPins('B')).pins).toHaveLength(2);
+
+		const copy = messageForFork(
+			msg({ pinDelta: 'N', pinSeen: '[]' }),
+			{ children: [], convId: 'B', id: 'x', parent: null },
+			true
+		);
+
+		expect(copy.pinDelta).toBeUndefined();
+		expect(copy.pinSeen).toBeUndefined();
+	});
+});
+
+describe('the Context tab counts what is really in the prompt', () => {
+	it('messageText includes the pin note of a user message, and not of another role', async () => {
+		const { messageText } = await import('#lib/services/context-inputs.ts');
+		const user = {
+			content: 'hi',
+			pinDelta: 'NOTE-TEXT',
+			role: 'user'
+		} as unknown as DatabaseMessage;
+		const asst = {
+			content: 'hi',
+			pinDelta: 'NOTE-TEXT',
+			role: 'assistant'
+		} as unknown as DatabaseMessage;
+
+		expect(messageText(user).text).toBe('hi\n\nNOTE-TEXT');
+		expect(messageText(asst).text).toBe('hi');
 	});
 });
