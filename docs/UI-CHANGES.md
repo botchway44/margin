@@ -696,3 +696,10 @@ Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" an
 - Not built yet: a Pins row (pins P2, branch `feat/pins-p2`; the place is marked `PINS_ROW_SLOT` in `ContextView.svelte`), and screens for Messages, Tools, System prompt and Folder description (the plan's 3.2).
 - Formatting is the template's own tokens for the whole next request, measured with `/apply-template` (about, when the server cannot render it). The total is the size of the NEXT request, so a pin added after the last reply is in it; it can differ slightly from the gauge dial, which shows the server's count of the last reply.
 - With the picker Off a plain line says the chat can overflow the window.
+
+### Home retries a failing chat model (C-172)
+
+- When the chat model fails (alive but every request fails, or nothing answers), Home's Systems line says "Retrying the chat model: try 2 of 3, next in 15s." with a pulsing grey dot. The tries are 5 s, 15 s and 45 s apart; each is a fresh look at the model, not the 30 s cache. Home reads the page every 2 s while this runs.
+- After the third try the line says "Down: the chat model did not come back after 3 tries, so Margin stopped trying." with a red dot and one Restart button (Start when the model is stopped). It does not loop and does not hide the failure. When the model answers, the line and the button go away and a later failure gets a fresh set of three tries.
+- Each step is a line in the Model health log: `retry.start`, `retry.try`, `retry.gave_up`, `retry.reset`.
+- What it does not do: it never restarts anything by itself. A model that has died is restarted by the app's own watchdog (C-187); a model that is alive but failing is restarted only when the person presses Restart. The Systems page still shows "Running but failing" as before (it does not show the countdown yet). Tries advance only while something asks for the health (Home or the Systems page open, or the desktop app's own checks).

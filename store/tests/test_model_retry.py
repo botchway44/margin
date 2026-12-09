@@ -174,78 +174,23 @@ def test_giving_up_is_final_until_the_model_answers(lines: list) -> None:
     assert retry.answer()["retry"]["phase"] == "retrying"
 
 
-def test_note_restart_is_logged_once_per_try_and_never_for_try_zero(lines: list) -> None:
-    retry, health, clock = make()
-    health.state = "failing"
-    retry.answer()
-    assert retry.note_restart(1) is False  # no try has happened yet
-    clock.t += 5
-    retry.answer()
-    assert retry.note_restart(1) is True
-    assert retry.note_restart(1) is False  # the same try is not restarted twice
-    assert lines[-1][0] == "retry.restart"
-    assert lines[-1][1]["attempt"] == 1
-
-
-def test_an_unowned_model_is_never_restarted_by_the_store() -> None:
-    """The store has no way to start or stop a process at all: only the desktop app, and only for what it started."""
-    import chatstore.model_retry as module
-
-    source = open(module.__file__).read()
-    for word in ("subprocess", "os.kill", "Popen"):
-        assert word not in source
-
-
-def test_the_route_carries_retry_and_takes_a_restarted_note(lines: list) -> None:
+def test_the_route_carries_retry(lines: list) -> None:
     import json
     import threading
-    import urllib.error
     import urllib.request
 
     from chatstore.db import Store
     from chatstore.model_gate import ModelGate
     from chatstore.server import make_server
 
-    clock = Clock()
-    gate = ModelGate("http://127.0.0.1:9", clock=clock)  # nothing there: down
+    gate = ModelGate("http://127.0.0.1:9")  # nothing there: down
     server = make_server(Store(":memory:"), 0, gate=gate)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_port}"
-
-    def post(body: dict) -> tuple[int, dict]:
-        request = urllib.request.Request(f"{base}/api/model/health/restarted", json.dumps(body).encode(), {"content-type": "application/json"}, method="POST")
-        try:
-            with urllib.request.urlopen(request, timeout=5) as response:
-                return response.status, json.load(response)
-        except urllib.error.HTTPError as error:
-            return error.code, json.load(error)
-
     try:
-        with urllib.request.urlopen(f"{base}/api/model/health", timeout=5) as response:
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/api/model/health", timeout=5) as response:
             answer = json.load(response)
         assert answer["state"] == "down"
         assert answer["retry"]["phase"] == "retrying"
-        assert post({"attempt": "one"})[0] == 400
-        assert post({"attempt": 1}) == (200, {"logged": False})  # no try has happened yet
-        clock.t += 5
-        with urllib.request.urlopen(f"{base}/api/model/health", timeout=5) as response:
-            assert json.load(response)["retry"]["attempt"] == 1
-        assert post({"attempt": 1}) == (200, {"logged": True})
+        assert answer["retry"]["of"] == 3
     finally:
         server.shutdown()
-
-
-def test_a_restart_holds_the_clock_so_a_loading_model_is_not_hit_again(lines: list) -> None:
-    retry, health, clock = make()
-    health.state = "down"
-    retry.answer()
-    clock.t += 5
-    retry.answer()  # try 1
-    assert retry.note_restart(1) is True
-    clock.t += 15  # the 15 s backoff would be due now, but the model is still starting
-    retry.answer()
-    assert health.rechecks == 1
-    assert retry.answer()["retry"]["nextInSeconds"] > 0
-    clock.t += 90
-    retry.answer()
-    assert health.rechecks == 2

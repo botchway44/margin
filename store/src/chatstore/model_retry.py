@@ -8,14 +8,13 @@ model working ends it. After try 3 fails the phase is `gave_up`: it stays there,
   retrying  a countdown is running: `attempt` tries done so far, `nextInSeconds` until the next one
   gave_up   all tries failed: the model is down for good until someone restarts it
 
-What it does NOT do: restart anything. The store cannot start or stop a process. Only the desktop app restarts a model, and only one it
-started itself (desktop/services/model-retry.js); it tells the store with `note_restart` so the try is in the log. A model the person
-started outside Margin is only re-checked and shown, never touched.
+What it does NOT do: restart anything. A try is only a fresh look. A model that DIED (nothing answers) is restarted by the app's own
+watchdog (desktop/store-keeper.js, C-187), which also never touches a model it did not need to start; this file only makes the state
+visible on Home. A model that is alive but failing is never restarted automatically: after the last try the person gets a Restart button.
 
 Time moves only when something asks (the page and the desktop app both poll the health route every few seconds), so a try is as late
 as the next poll. A model that is `loading` is neither good nor bad: a restart is under way, so no try is used and the clock waits.
-A restart by the desktop app also holds the next try back by RESTART_GRACE seconds, so a model that is still starting is not restarted again.
-Every step is a line in the model's own log (source `model-health`): retry.start, retry.try, retry.restart, retry.gave_up, retry.reset.
+Every step is a line in the model's own log (source `model-health`): retry.start, retry.try, retry.gave_up, retry.reset.
 """
 
 from __future__ import annotations
@@ -27,7 +26,6 @@ from typing import Literal, Protocol
 from . import sourcelog
 
 DELAYS = (5.0, 15.0, 45.0)  # the wait before try 1, try 2, try 3
-RESTART_GRACE = 90.0  # after the desktop app restarts the model, the next try waits at least this long: it is still loading
 
 Phase = Literal["idle", "retrying", "gave_up"]
 
@@ -48,7 +46,6 @@ class ModelRetry:
         self._phase: Phase = "idle"
         self._attempt = 0
         self._due = 0.0
-        self._restarted = 0  # the last try the desktop app restarted the model for
 
     def answer(self) -> dict:
         """The model's health, plus `retry`: {phase, attempt, of, nextInSeconds}. Advances the countdown when a try is due."""
@@ -62,16 +59,6 @@ class ModelRetry:
             base = self._bad(base)
         return {**base, "retry": self._view()}
 
-    def note_restart(self, attempt: int) -> bool:
-        """The desktop app restarted a model it owns for try `attempt`. True the first time for that try, so the log says it once."""
-        with self._lock:
-            if self._phase != "retrying" or attempt < 1 or attempt > self._attempt or attempt <= self._restarted:
-                return False
-            self._restarted = attempt
-            self._due = max(self._due, self.clock() + RESTART_GRACE)
-        sourcelog.write("model-health", "retry.restart", attempt=attempt, of=len(self.delays), by="desktop")
-        return True
-
     def _view(self) -> dict:
         with self._lock:
             wait = round(max(0.0, self._due - self.clock())) if self._phase == "retrying" else None
@@ -79,7 +66,7 @@ class ModelRetry:
 
     def _reset(self, base: dict) -> None:
         with self._lock:
-            was, self._phase, self._attempt, self._restarted = self._phase, "idle", 0, 0
+            was, self._phase, self._attempt = self._phase, "idle", 0
         if was != "idle":
             sourcelog.write("model-health", "retry.reset", state=base["state"])
 
@@ -87,7 +74,7 @@ class ModelRetry:
         now = self.clock()
         with self._lock:
             if self._phase == "idle":
-                self._phase, self._attempt, self._restarted, self._due = "retrying", 0, 0, now + self.delays[0]
+                self._phase, self._attempt, self._due = "retrying", 0, now + self.delays[0]
                 started = True
             else:
                 started = False
