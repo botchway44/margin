@@ -63,7 +63,7 @@ try {
 	const size = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const body = () => page.locator('body').innerText();
-	const shot = async (name) => { const dirOut = path.resolve(dir, '../assets/screenshots'); fs.mkdirSync(dirOut, { recursive: true }); await page.locator('main').first().screenshot({ path: path.join(dirOut, name) }).catch(() => page.screenshot({ path: path.join(dirOut, name) })); };
+	const shot = async (name) => { const dirOut = process.env.SHOTS || path.join(os.tmpdir(), 'run-live-shots'); fs.mkdirSync(dirOut, { recursive: true }); await page.locator('main').first().screenshot({ path: path.join(dirOut, name) }).catch(() => page.screenshot({ path: path.join(dirOut, name) })); };
 	const theme = (dark) => page.evaluate((d) => document.documentElement.classList.toggle('dark', d), dark);
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	await page.waitForTimeout(4000);
