@@ -16,6 +16,7 @@ Sections:
 - [Folders and commands](#folders-and-commands)
 - [Home briefing](#home-briefing)
 - [Fold chevrons](#fold-chevrons)
+- [Keyboard shortcuts and pinned chats](#keyboard-shortcuts-and-pinned-chats)
 - [Browser sign-ins](#browser-sign-ins)
 - [Fixes](#fixes)
 - [Logs](#logs)
@@ -504,6 +505,30 @@ The arrow that folds a section is always at the far right of its header, after t
 - The whole header row is the button, so the target is at least 44px tall on a phone.
 - Moved from before the title: MCP connection log, server instructions, tools list, resource server and folder rows, Settings > Tools groups, the tools groups in the chat form's + menu.
 - Tests: `tests/unit/disclosure-guard.test.ts`, `tests/client/disclosure-chevron-right.svelte.test.ts`, `desktop/test/disclosure-right.mjs` (1440, 1024, 768, 390).
+
+## Keyboard shortcuts and pinned chats
+
+Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. And we can't pin conversations, which are important." (C-129)
+
+**One registry.** `constants/shortcut-registry.ts` lists every shortcut once: id, label, keys, group, scope and the sidebar destination it opens. Everything reads it: the hints on sidebar rows, menu items and tooltips; the **Keyboard shortcuts** list (Cmd+/, or Settings > Keyboard shortcuts), which is generated from it; and the one key handler (`shortcuts.ts`, one window listener). A component binds its keys with `onShortcut('<id>', fn)`. `tests/unit/shortcut-registry.test.ts` fails when an entry has no handler, two entries share keys, a key the desktop shell or macOS owns is reused, or a sidebar destination has no entry. The old three `useKeyboardShortcuts` listeners are gone.
+
+| Keys | What |
+|---|---|
+| Cmd+1 .. Cmd+6 | Home, Scheduled, Updates, Systems, Connectors, Browser sign-ins (the sidebar's order) |
+| Shift+Cmd+O, Cmd+K, Shift+Cmd+M, Cmd+, | New chat, Search, Models, Settings |
+| Cmd+[ , Cmd+] | Back, Forward |
+| Shift+Cmd+P | Pin or unpin this chat |
+| Shift+Cmd+E / S / D | Rename, export, delete this chat |
+| Option+Cmd+C, Cmd+. | Compact this chat, stop generating |
+| Shift+Cmd+F, Option+Cmd+P | Focus the message box, pick the model |
+| Shift+Cmd+Up / Down | Previous / next chat |
+| Option+Shift+Cmd+[ / ] , Shift+Cmd+X, Cmd+W | Previous / next tab, close tab, close tab then window |
+| Cmd+J, Option+Cmd+1..5 | Side panel; its Files, Browser, Tasks, Logs, Runs tabs |
+| Cmd+B, Cmd+/ | Show or hide the sidebar, this list |
+
+Why these keys: the places in the sidebar are Cmd plus a digit (free in Electron and macOS); chat actions are Shift+Cmd+letter; the side panel is Option+Cmd. Nothing the desktop menu (`desktop/main.js`: Cmd+O, T, W, L, Shift+B, R, T, Esc) or macOS (Cmd+H, M, Q, R) owns. Keys are matched by their physical code, and they are in-page handlers, never menu accelerators, so a key cannot fire twice. Hints show at rest on sidebar rows where there is a pointer (not on a phone), and in every menu item.
+
+**Pinning (root cause of "I cannot pin").** Pinning worked: the row menu's Pin wrote `pinned` to the store, it survived a reload, and a Pinned section existed. It was not findable and not reliable: (1) Pin lived only in the row's `...` menu, which shows on hover; there was no pin on the row, no key, and no pin in search results; (2) the section listed a pinned chat by its own age, so a chat pinned today but old sat deep in Pinned, behind Show more (6 rows), and looked like it had not been pinned. Now: a pin on the row (hover), the row menu, Shift+Cmd+P, a pin in every search result, a Pinned section that lists every pinned chat (never behind Show more), the newest pin first (`pinnedAt`), and a Pinned chats fold on Home. A chat on a phone is pinned from the hold menu. Tests: `pin-order.test.ts`, `pin-store.test.ts`, `desktop/test/shortcuts-pins.mjs` (1440, 1024, 768, 390).
 
 ## Browser sign-ins
 

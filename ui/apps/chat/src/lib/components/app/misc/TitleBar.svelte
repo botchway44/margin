@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
+	import { shortcutText } from '#lib/constants/shortcut-registry.ts';
 	import { navHistory } from '#lib/stores/nav-history.svelte.ts';
 	import { onMount } from 'svelte';
 
@@ -27,7 +28,7 @@
 				<ChevronLeft class="size-5" />
 			</Tooltip.Trigger>
 
-			<Tooltip.Content class="z-9999"><span>Back  ⌘[</span></Tooltip.Content>
+			<Tooltip.Content class="z-9999"><span>Back  {shortcutText('go-back')}</span></Tooltip.Content>
 		</Tooltip.Root>
 
 		<Tooltip.Root>
@@ -42,7 +43,7 @@
 				<ChevronRight class="size-5" />
 			</Tooltip.Trigger>
 
-			<Tooltip.Content class="z-9999"><span>Forward  ⌘]</span></Tooltip.Content>
+			<Tooltip.Content class="z-9999"><span>Forward  {shortcutText('go-forward')}</span></Tooltip.Content>
 		</Tooltip.Root>
 	</div>
 </header>

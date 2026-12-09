@@ -9,6 +9,7 @@
 		Loader2,
 		MessageSquare,
 		Pin,
+		PinOff,
 		X
 	} from '@lucide/svelte';
 	import { ActionIcon, KeyboardShortcutInfo, ModelOrgAvatar } from '#lib/components/app/index.ts';
@@ -71,6 +72,8 @@
 		/** Org whose avatar stands in for the icon, e.g. a Hub model's base org. */
 		org?: string;
 		pinned?: boolean;
+		/** Pins or unpins the chat right here, so a found chat is kept without opening it first. */
+		togglePin?: () => Promise<void>;
 		/** Where the query matched, shown under the label */
 		snippet?: ConversationSearchSnippet;
 		run: () => void;
@@ -113,6 +116,9 @@
 		return !needle || label.toLowerCase().includes(needle);
 	}
 
+	/** What a pin or unpin here just made of a chat, until the list is read again: a found chat may be older than the ones the store holds. */
+	const pinNow = new SvelteMap<string, boolean>();
+
 	function chatEntry(
 		conversation: DatabaseConversation,
 		snippet?: ConversationSearchSnippet
@@ -122,9 +128,12 @@
 			id: `chat-${conversation.id}`,
 			label: conversation.name,
 			meta: formatRelativeTime(conversation.lastModified),
-			pinned: conversation.pinned,
+			pinned: pinNow.get(conversation.id) ?? conversation.pinned,
 			run: () => close(() => goto(RouterService.chat(conversation.id))),
-			snippet
+			snippet,
+			togglePin: async () => {
+				pinNow.set(conversation.id, await conversationsStore.toggleConversationPin(conversation.id));
+			}
 		};
 	}
 
@@ -548,7 +557,33 @@
 			<span class="min-w-0 flex-1 truncate">{entry.label}</span>
 		{/if}
 
-		{#if entry.pinned}
+		{#if entry.togglePin}
+			<!-- a pinned chat shows its pin always; any other shows it while the row is under the pointer or chosen -->
+			<span
+				aria-label={entry.pinned ? 'Unpin conversation' : 'Pin conversation'}
+				class="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:text-foreground max-md:size-11 {entry.pinned || isActive
+					? 'opacity-100'
+					: 'opacity-0 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100'}"
+				data-pinned={entry.pinned ? 'true' : 'false'}
+				data-testid="search-pin"
+				onclick={(event) => {
+					event.stopPropagation();
+					void entry.togglePin?.();
+				}}
+				onkeydown={(event) => {
+					// Enter and Space press the pin, not the row; Escape and the arrows stay the dialog's
+					if (event.key === 'Enter' || event.key === ' ') {
+						event.stopPropagation();
+						event.preventDefault();
+						void entry.togglePin?.();
+					}
+				}}
+				role="button"
+				tabindex={-1}
+			>
+				{#if entry.pinned}<PinOff class={ICON_CLASS_SM} />{:else}<Pin class={ICON_CLASS_SM} />{/if}
+			</span>
+		{:else if entry.pinned}
 			<Pin aria-label="Pinned" class="{ICON_CLASS_SM} shrink-0 text-muted-foreground" />
 		{/if}
 

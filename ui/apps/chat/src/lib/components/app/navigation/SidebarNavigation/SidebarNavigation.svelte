@@ -34,9 +34,9 @@
 		SIDEBAR_TOGGLE_MS
 	} from '#lib/constants/index.ts';
 	import { SidebarAction, TooltipSide } from '#lib/enums/index.ts';
-	import { useKeyboardShortcuts } from '#lib/hooks/use-keyboard-shortcuts.svelte.ts';
 	import { useMarqueeSelection } from '#lib/hooks/use-marquee-selection.svelte.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
+	import { onShortcut } from '#lib/shortcuts.ts';
 	import {
 		chatStore,
 		conversationsStore,
@@ -48,16 +48,10 @@
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { fade } from 'svelte/transition';
 
-	const { handleKeydown } = useKeyboardShortcuts({
-		openModelsManager: () => handleSidebarAction(SidebarAction.MANAGE_MODELS),
-		openSearch: () => handleSidebarAction(SidebarAction.SEARCH),
-		openSettings: () => handleSidebarAction(SidebarAction.SETTINGS),
-		toggleSidebar: () => toggleExpandedMode()
-	});
 
 	let innerWidth = $state(0);
 	let logoHovered = $state(false);
@@ -600,9 +594,26 @@
 				break;
 		}
 	}
+
+	// the sidebar's destinations and its own toggle: each key is a registry entry (constants/shortcut-registry.ts)
+	onMount(() => {
+		const unbind = [
+			onShortcut('go-home', () => handleSidebarAction(SidebarAction.HOME)),
+			onShortcut('new-chat', () => handleSidebarAction(SidebarAction.NEW_CHAT)),
+			onShortcut('search', () => handleSidebarAction(SidebarAction.SEARCH)),
+			onShortcut('go-scheduled', () => handleSidebarAction(SidebarAction.SCHEDULED)),
+			onShortcut('go-updates', () => handleSidebarAction(SidebarAction.UPDATES)),
+			onShortcut('go-systems', () => handleSidebarAction(SidebarAction.SYSTEMS)),
+			onShortcut('open-models', () => handleSidebarAction(SidebarAction.MANAGE_MODELS)),
+			onShortcut('open-settings', () => handleSidebarAction(SidebarAction.SETTINGS)),
+			onShortcut('toggle-sidebar', () => toggleExpandedMode())
+		];
+
+		return () => unbind.forEach((off) => off());
+	});
 </script>
 
-<svelte:window bind:innerWidth onkeydown={handleKeydown} />
+<svelte:window bind:innerWidth />
 
 {#if innerWidth > 768 || page.route.id !== ROUTES.SEARCH}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->

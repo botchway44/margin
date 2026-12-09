@@ -586,3 +586,10 @@ export { default as DialogDiscoverModels } from './DialogDiscoverModels.svelte';
  * in the chat form.
  */
 export { default as DialogSystemMessageEdit } from './DialogSystemMessageEdit.svelte';
+
+/**
+ * **DialogShortcuts** - the list of every keyboard shortcut, opened with Cmd+/ or `uiStore.openShortcuts`
+ *
+ * Generated from the shortcut registry, so it is never out of date.
+ */
+export { default as DialogShortcuts } from './DialogShortcuts.svelte';

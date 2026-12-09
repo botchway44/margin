@@ -24,7 +24,7 @@
 	} from '#lib/constants/index.ts';
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
-	import { deviceStore, modelsStore, serverStore, settingsStore } from '#lib/stores/index.ts';
+	import { deviceStore, modelsStore, serverStore, settingsStore, uiStore } from '#lib/stores/index.ts';
 	import { settingsDraft } from '#lib/stores/settings-draft.svelte.ts';
 	import { saveDraft, settingsSave } from '#lib/stores/settings-save-live.svelte.ts';
 	import type { SettingsSection, SettingsSectionTitle } from '#lib/types/index.ts';
@@ -80,6 +80,13 @@
 		// Connectors is a page of its own, not a tab of this one
 		if (found?.slug === SETTINGS_SECTION_SLUGS.CONNECTORS) {
 			void goto(resolve(ROUTES.CONNECTORS));
+
+			return;
+		}
+
+		// the shortcuts list is a dialog of its own, read from the registry
+		if (found?.slug === SETTINGS_SECTION_SLUGS.KEYBOARD) {
+			uiStore.openShortcuts();
 
 			return;
 		}

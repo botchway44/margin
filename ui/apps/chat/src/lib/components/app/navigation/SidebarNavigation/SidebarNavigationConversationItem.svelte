@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
-	import { GitBranch, Loader2, MoreHorizontal, Square } from '@lucide/svelte';
+	import { GitBranch, Loader2, MoreHorizontal, Pin, PinOff, Square } from '@lucide/svelte';
 	import {
 		ContextMenuActions,
 		ConversationActions,
-		DropdownMenuActions
+		DropdownMenuActions,
+		KeyboardShortcutInfo
 	} from '#lib/components/app/index.ts';
 	import { TruncatedText } from '#lib/components/app/index.ts';
 	import { LIST_ROW_COMPACT_CLASS, ROW_HELD_CLASS } from '#lib/constants/css-classes.constants.ts';
@@ -13,12 +14,14 @@
 		FORK_TREE_DEPTH_PADDING,
 		ICON_CLASS_DEFAULT,
 		ROW_LONG_PRESS_MS,
+		SHORTCUT_PIN_CONVERSATION,
 		UI_DATA_ATTRS
 	} from '#lib/constants/index.ts';
 	import { useLongPress } from '#lib/hooks/use-long-press.svelte.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import {
 		chatStore,
+		conversationsStore,
 		deviceStore,
 		settingsStore,
 		sidebarDragStore,
@@ -89,6 +92,12 @@
 		if (control && control !== event.currentTarget) return;
 
 		sidebarDragStore.pressConversation(event, conversation.id);
+	}
+
+	// the pin key on the row: one press, no menu. The row's own press (open the chat) is not taken.
+	function handlePin(event: Event) {
+		event.stopPropagation();
+		void conversationsStore.toggleConversationPin(conversation.id);
 	}
 
 	function handleStop(event: Event) {
@@ -320,6 +329,29 @@
 			{#if !isSelectionMode && renderActionsDropdown}
 				<!-- a phone opens the menu by holding the row, so it shows no trigger -->
 				<div class="actions flex items-center" hidden={deviceStore.isMobile}>
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							<div
+								aria-label={conversation.pinned ? 'Unpin conversation' : 'Pin conversation'}
+								class="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+								data-testid="row-pin"
+								onclick={handlePin}
+								onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), handlePin(e))}
+								role="button"
+								tabindex="0"
+							>
+								{#if conversation.pinned}<PinOff class="h-3.5 w-3.5" />{:else}<Pin class="h-3.5 w-3.5" />{/if}
+							</div>
+						</Tooltip.Trigger>
+
+						<Tooltip.Content>
+							<p class="flex items-center gap-2">
+								{conversation.pinned ? 'Unpin' : 'Pin'}
+								{#if isActive}<KeyboardShortcutInfo keys={SHORTCUT_PIN_CONVERSATION} visible />{/if}
+							</p>
+						</Tooltip.Content>
+					</Tooltip.Root>
+
 					<DropdownMenuActions
 						bind:open={dropdownOpen}
 						{actions}
