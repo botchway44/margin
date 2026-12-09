@@ -13,7 +13,7 @@ import { sliceAtLastCompaction } from '#lib/utils/compaction.ts';
 import { COMPACTION } from '#lib/constants/compaction.constants.ts';
 import type { PartKey } from '#lib/utils/context-breakdown.ts';
 import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
-import type { NotePartKey } from '#lib/utils/prompt-parts.ts';
+import { joinNoteParts, type NotePartKey } from '#lib/utils/prompt-parts.ts';
 
 export interface InputPart {
 	key: PartKey;
@@ -25,6 +25,8 @@ export interface InputPart {
 
 export interface ContextInputs {
 	parts: InputPart[];
+	/** The next request as the template sees it: one system message (notes + the person's own), then the chat's messages. */
+	request: Array<{ content: string; role: string }>;
 	tools: OpenAIToolDefinition[];
 }
 
@@ -79,7 +81,12 @@ export function collectContextInputs(convId: string, messages: readonly Database
 		else add('messages', text, images);
 	}
 
+	const system = [joinNoteParts(notes), ...view.filter(isPrefix).map((m) => m.content.trim())].filter(Boolean).join('\n\n');
+	const request = [
+		...(system ? [{ content: system, role: 'system' }] : []),
+		...view.filter((m) => !isPrefix(m)).map((m) => ({ content: messageText(m).text, role: m.role as string }))
+	];
 	const agentic = agenticStore.getConfig(settingsStore.config).enabled;
 
-	return { parts: [...bucket.values()], tools: agentic ? toolsStore.listedFor(convId) : [] };
+	return { parts: [...bucket.values()], request, tools: agentic ? toolsStore.listedFor(convId) : [] };
 }

@@ -57,6 +57,7 @@ import { isAbortError } from '#lib/utils/abort.ts';
 import { ApiError } from '#lib/utils/api-fetch.ts';
 import { getAuthHeaders, getJsonHeaders } from '#lib/utils/api-headers.ts';
 import { connectedSourcesHint } from '#lib/utils/connected-hint.ts';
+import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { fitToContext } from '#lib/utils/context-fit.ts';
 import { formatAttachmentText } from '#lib/utils/formatters.ts';
 import {
@@ -1038,7 +1039,7 @@ export class ChatService {
 		const contextSize = serverStore.contextSize;
 
 		// Last line of defence: a tool loop can outgrow the window between two compactions.
-		if (settingsStore.config.compactionAuto === false || !contextSize) return request;
+		if (autoCompactFraction(settingsStore.config) === null || !contextSize) return request;
 
 		return fitToContext(request, Math.floor(contextSize * COMPACTION.REQUEST_LIMIT));
 	}

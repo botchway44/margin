@@ -1,6 +1,6 @@
 // Compaction in the middle of a long run, in the real app and with the real tool server, with ONLY the model replaced
 // by a scripted one (14 file reads of ~20,000 characters each, then "ALL DONE") and the summary writer replaced by a fixed answer.
-// Expected: when the run passes 70% of the window the older part is replaced by the summary in the NEXT request only,
+// Expected: when the run passes the auto-compact point (the default 70%) of the window the older part is replaced by the summary in the NEXT request only,
 // every request stays valid (each tool result keeps its call), the newest read is still there, and the stored chat keeps all 14.
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';

@@ -2,9 +2,9 @@
  * The numbers behind the Context tab: what each part of the next prompt costs, and how they add up to the window.
  * Pure: the counting (services/token-count.ts) is done before, so this is easy to test.
  *
- * The rows always add up to the window: the counted parts, a "Formatting" row (the chat template's own tokens, found by
- * subtraction from the real prompt size the model reported for the last reply), "Room for the answer" (what is kept above the
- * request limit) and "Free space". When the parts are rough and overshoot the real size, they are scaled down into it.
+ * The rows always add up to the window: the counted parts, a "Formatting" row (the chat template's own tokens around the
+ * whole next request, measured by services/token-count.ts), "Room for the answer" (what is kept above the request limit)
+ * and "Free space".
  */
 import { COMPACTION } from '#lib/constants/compaction.constants.ts';
 import type { DotState } from '#lib/components/app/misc/StatusDot.svelte';
@@ -39,49 +39,26 @@ export interface Breakdown {
 	rows: BreakdownRow[];
 	total: number | null;
 	used: number;
-	/** True when `used` is the model's own count of the last request. */
-	usedExact: boolean;
 }
 
 interface BreakdownInput {
 	/** The auto-compact point as a share of the window (null: Off). */
 	autoAt: number | null;
+	/** The template's own tokens around the parts (services/token-count.ts `formatting`), or null when not measured. */
+	formatting: { exact: boolean; tokens: number } | null;
 	parts: CountedPart[];
-	/** What the model reported for the last reply (prompt + output), or null before the first reply. */
-	realUsed: number | null;
 	/** The model's window in tokens, or null when not known. */
 	total: number | null;
 }
 
-export function buildBreakdown({ autoAt, parts, realUsed, total }: BreakdownInput): Breakdown {
-	const kept = PART_ORDER.map((key) => parts.find((p) => p.key === key)).filter((p): p is CountedPart => p !== undefined && p.tokens > 0);
-	const sum = kept.reduce((n, p) => n + p.tokens, 0);
-	let counted = kept.map((p) => ({ ...p }));
-	let formatting = 0;
-	let used = sum;
-	let usedExact = false;
-
-	if (realUsed !== null && realUsed > 0) {
-		usedExact = true;
-		used = realUsed;
-
-		if (realUsed >= sum) formatting = realUsed - sum;
-		else {
-			// the parts overshoot the model's own count (rough counts, or a result stubbed to fit): shrink them into it
-			const scale = realUsed / sum;
-
-			counted = counted.map((p) => ({ ...p, exact: false, tokens: Math.floor(p.tokens * scale) }));
-
-			const biggest = counted.reduce((best, p, i) => (p.tokens > counted[best].tokens ? i : best), 0);
-
-			counted[biggest].tokens += realUsed - counted.reduce((n, p) => n + p.tokens, 0);
-		}
-	}
-
+/** The size of the NEXT request: the counted parts plus the template's own tokens. Never the last reply's size. */
+export function buildBreakdown({ autoAt, formatting, parts, total }: BreakdownInput): Breakdown {
+	const counted = PART_ORDER.map((key) => parts.find((p) => p.key === key)).filter((p): p is CountedPart => p !== undefined && p.tokens > 0);
 	const rows: BreakdownRow[] = counted.map((p) => ({ exact: p.exact, key: p.key, share: null, tokens: p.tokens }));
 
-	if (formatting > 0) rows.push({ exact: true, key: 'formatting', share: null, tokens: formatting });
+	if (formatting && formatting.tokens > 0) rows.push({ exact: formatting.exact, key: 'formatting', share: null, tokens: formatting.tokens });
 
+	const used = rows.reduce((n, r) => n + r.tokens, 0);
 	let answer = 0;
 	let free = 0;
 
@@ -94,13 +71,12 @@ export function buildBreakdown({ autoAt, parts, realUsed, total }: BreakdownInpu
 	const withShare = rows.map((r) => ({ ...r, share: total !== null && total > 0 ? r.tokens / total : null }));
 
 	return {
-		allExact: counted.every((p) => p.exact),
+		allExact: rows.every((r) => r.exact),
 		autoAtTokens: total !== null && total > 0 && autoAt !== null ? Math.round(total * autoAt) : null,
 		percentUsed: total !== null && total > 0 ? (used / total) * 100 : null,
 		rows: withShare,
 		total: total !== null && total > 0 ? total : null,
-		used,
-		usedExact
+		used
 	};
 }
 

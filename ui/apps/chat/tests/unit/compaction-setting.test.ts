@@ -1,4 +1,4 @@
-import { AUTO_COMPACT_CHOICES, autoCompactChoice, autoCompactFraction, autoCompactUpdates } from '#lib/utils/compaction-setting.ts';
+import { AUTO_COMPACT_CHOICES, autoCompactChoice, autoCompactFraction, autoCompactUpdates, writeAutoCompact } from '#lib/utils/compaction-setting.ts';
 import { describe, expect, it } from 'vitest';
 
 describe('the auto-compact setting (one source: compactionAuto + compactionAutoAt)', () => {
@@ -41,5 +41,23 @@ describe('the auto-compact setting (one source: compactionAuto + compactionAutoA
 	it('writes nothing when the choice is already the one in force', () => {
 		expect(autoCompactUpdates(70, {})).toEqual([]);
 		expect(autoCompactUpdates('off', { compactionAuto: false })).toEqual([]);
+	});
+});
+
+describe('writeAutoCompact: the two keys are never half changed', () => {
+	it('writes both keys in order when they are kept', async () => {
+		const written: string[] = [];
+		const ok = await writeAutoCompact(60, { compactionAuto: false }, async (key) => (written.push(key), true));
+
+		expect(ok).toBe(true);
+		expect(written).toEqual(['compactionAutoAt', 'compactionAuto']);
+	});
+
+	it('does not write the second key when the first was not kept', async () => {
+		const written: string[] = [];
+		const ok = await writeAutoCompact(60, { compactionAuto: false }, async (key) => (written.push(key), false));
+
+		expect(ok).toBe(false);
+		expect(written).toEqual(['compactionAutoAt']);
 	});
 });

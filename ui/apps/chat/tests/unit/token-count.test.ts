@@ -112,3 +112,73 @@ describe('TokenCounter.countTools: the tool list costs what the template adds', 
 		expect(applyTemplate).not.toHaveBeenCalled();
 	});
 });
+
+describe('TokenCounter: another model has another tokenizer', () => {
+	it('keeps counts apart per model: a switch asks the new model, switching back is cached', async () => {
+		let model = 'a';
+		let perChar = 4;
+		const tokenize = vi.fn(async (text: string) => Math.ceil(text.length / perChar));
+		const counter = new TokenCounter({ applyTemplate: async () => null, available: () => true, estimate: () => 1, scope: () => model, tokenize });
+
+		expect((await counter.count('a'.repeat(40))).tokens).toBe(10);
+		model = 'b';
+		perChar = 2;
+
+		expect((await counter.count('a'.repeat(40))).tokens).toBe(20); // not the other model's 10
+		model = 'a';
+
+		expect((await counter.count('a'.repeat(40))).tokens).toBe(10);
+		expect(tokenize).toHaveBeenCalledTimes(2);
+	});
+
+	it('counts the tool list per model too', async () => {
+		let model = 'a';
+		let perTool = 40;
+		const applyTemplate = async (body: { tools?: object[] }) => 'x'.repeat(40 + (body.tools?.length ?? 0) * perTool);
+		const counter = new TokenCounter({ applyTemplate, available: () => true, estimate: (t) => t.length, scope: () => model, tokenize: async (t) => Math.ceil(t.length / 4) });
+		const tools = [{ function: { name: 'a' }, type: 'function' }];
+
+		expect((await counter.countTools(tools)).tokens).toBe(10);
+		model = 'b';
+		perTool = 80;
+
+		expect((await counter.countTools(tools)).tokens).toBe(20);
+	});
+});
+
+describe('TokenCounter.formatting: the template around the parts, from the whole next request', () => {
+	const messages = [{ content: 'a'.repeat(40), role: 'system' }, { content: 'b'.repeat(40), role: 'user' }];
+
+	// a template that wraps each message in 8 characters (2 tokens) and the whole in 16 (4 tokens)
+	const lengthOf = (m: object): number => ('content' in m && typeof m.content === 'string' ? m.content.length : 0);
+	const wrap = async (body: { messages: object[] }) => 'x'.repeat(16 + body.messages.reduce((n: number, m) => n + lengthOf(m) + 8, 0));
+	const mk = (over: Partial<CounterDeps> = {}) => new TokenCounter({ applyTemplate: wrap, available: () => true, estimate: (t) => t.length, tokenize: async (t) => Math.ceil(t.length / 4), ...over });
+
+	it('is the rendered whole request minus the counted parts, exact when the parts were', async () => {
+		// whole = 16 + 2 x (40 + 8) = 112 chars = 28 tokens; parts = 10 + 10
+		expect(await mk().formatting({ messages, partsExact: true, partsTokens: 20, tools: [] })).toEqual({ exact: true, tokens: 8 });
+	});
+
+	it('is "about" when a part was only estimated', async () => {
+		expect((await mk().formatting({ messages, partsExact: false, partsTokens: 20, tools: [] })).exact).toBe(false);
+	});
+
+	it('does not depend on anything but the request: a pin added after the last reply is just one more message', async () => {
+		const withPin = [...messages, { content: 'p'.repeat(40), role: 'system' }];
+
+		expect(await mk().formatting({ messages: withPin, partsExact: true, partsTokens: 30, tools: [] })).toEqual({ exact: true, tokens: 10 });
+	});
+
+	it('falls back to a dummy-message measurement, marked "about", when the whole request cannot be rendered', async () => {
+		const refuse = async (body: { messages: object[] }) => (body.messages.length > 2 ? null : wrap(body));
+		const got = await mk({ applyTemplate: refuse }).formatting({ messages: [...messages, ...messages], partsExact: true, partsTokens: 40, tools: [] });
+
+		expect(got.exact).toBe(false);
+		expect(got.tokens).toBeGreaterThan(0);
+	});
+
+	it('is a small "about" guess when the model is not loaded or nothing renders', async () => {
+		expect((await mk({ available: () => false }).formatting({ messages, partsExact: true, partsTokens: 20, tools: [] })).exact).toBe(false);
+		expect((await mk({ applyTemplate: async () => null }).formatting({ messages, partsExact: true, partsTokens: 20, tools: [] })).exact).toBe(false);
+	});
+});

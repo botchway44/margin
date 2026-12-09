@@ -13,7 +13,7 @@ from chatstore.gitbranch import git_branch
 from chatstore.memory import budget_chars, load_memory_parts
 from chatstore.server import make_server
 from chatstore.textunits import utf16_len
-from chatstore.workspace import MAX_TOTAL_CHARS, describe_parts
+from chatstore.workspace import CUT_MARKER, MAX_TOTAL_CHARS, describe_parts
 
 
 def units(text: str) -> bytes:
@@ -148,7 +148,7 @@ def test_workspace_parts_when_the_size_limit_cuts(tmp_path: Path):
     text, parts = describe_parts(root)
     assert "cut off" in text and len(text) <= MAX_TOTAL_CHARS + 100
     assert_exact_cover(text, parts)
-    assert parts[-1]["cut"] is True and cut(text, parts[-1]).endswith("[working folder notes cut off]")
+    assert parts[-1]["cut"] is True and cut(text, parts[-1]).endswith(CUT_MARKER)
 
 
 def test_workspace_missing_folder_has_no_parts(tmp_path: Path):
@@ -238,3 +238,19 @@ def test_linked_worktree_pointer_is_read_only_when_it_is_a_real_folder(tmp_path:
     (tmp_path / "y" / ".git").write_text("something else\n")
     assert git_branch(tmp_path / "y") is None
     assert main
+
+
+def test_workspace_parts_when_non_ascii_text_comes_before_the_cut(tmp_path: Path):
+    root = project(tmp_path / "p")
+    for i in range(300):
+        (root / f"fïle{i:03}-{'ñ' * 90}.txt").write_text("x")
+    for name in ("AGENTS.md", "CLAUDE.md", "README.md"):
+        (root / name).write_text("🙂é" * 30_000)
+    text, parts = describe_parts(root)
+    assert text.endswith(CUT_MARKER)
+    assert_exact_cover(text, parts)  # offsets count UTF-16 units, so emoji and accents before the cut must not shift them
+    assert parts[-1]["cut"] is True
+
+
+def test_branch_name_loses_bidi_control_characters(tmp_path: Path):
+    assert git_branch(git_dir(tmp_path, "ref: refs/heads/fe\u202eat\u2066ure\n")) == "feature"

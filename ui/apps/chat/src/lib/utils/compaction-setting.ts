@@ -48,3 +48,19 @@ export function autoCompactUpdates(choice: AutoCompactChoice, config: AutoCompac
 
 	return updates;
 }
+
+/**
+ * Puts `choice` in force by writing its keys one after the other through `change` (the settings autosave, which answers true when the
+ * value was kept). If a write fails the next is NOT written, so the two keys never end up half changed. True when everything was kept.
+ */
+export async function writeAutoCompact(
+	choice: AutoCompactChoice,
+	config: AutoCompactConfig,
+	change: (key: string, value: string | boolean) => Promise<boolean>
+): Promise<boolean> {
+	for (const [key, value] of autoCompactUpdates(choice, config)) {
+		if (!(await change(key, value))) return false;
+	}
+
+	return true;
+}

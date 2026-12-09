@@ -34,7 +34,44 @@ describe('the Context tab: no amber, one setting', () => {
 
 		expect(effect.indexOf('chatStore.isLoading || chatStore.isStreaming()')).toBeGreaterThan(-1);
 		expect(effect.indexOf('chatStore.isStreaming()')).toBeLessThan(effect.indexOf('activeMessages'));
-		expect(read('stores/context-panel.svelte.ts')).toMatch(/if \(chatStore\.isLoading \|\| chatStore\.isStreaming\(\)\) return;/);
+		const store = read('stores/context-panel.svelte.ts');
+
+		expect(store).toMatch(/busy: chatStore\.isLoading \|\| chatStore\.isStreaming\(\)/);
+		expect(store.indexOf('if (plan.clear)')).toBeLessThan(store.indexOf('if (!plan.run'));
+		expect(store.indexOf('if (!plan.run')).toBeLessThan(store.indexOf('await ensureLearningMemory'));
+	});
+});
+
+describe('the Context tab: which chat, which setting', () => {
+	it('takes the chat from the route, not from the store\'s active conversation (it stays set after leaving a chat)', () => {
+		const view = read('components/app/context/ContextView.svelte');
+
+		expect(view).toMatch(/const convId = \$derived\(page\.params\.id \?\? null\)/);
+		expect(view).not.toMatch(/const convId = \$derived\(conversationsStore\.activeConversation/);
+	});
+
+	it('reads the auto-compact setting only through utils/compaction-setting.ts (the request trim too)', () => {
+		for (const file of ['services/chat.service.ts', 'stores/chat/index.svelte.ts', 'stores/agentic/index.svelte.ts']) {
+			expect(read(file), file).not.toMatch(/config\.compactionAuto\b/);
+		}
+	});
+
+	it('the picker writes through writeAutoCompact (never the second key after a failed first)', () => {
+		expect(read('components/app/context/AutoCompactPicker.svelte')).toContain('writeAutoCompact(');
+	});
+
+	it('the picker\'s targets are 44px tall at every width (touch tablets too)', () => {
+		const picker = read('components/app/context/AutoCompactPicker.svelte');
+
+		expect(picker).toContain('min-h-11');
+		expect(picker).not.toMatch(/md:min-h-\d/);
+	});
+
+	it('says plainly what Off does, and closes the phone drawer on Compact now', () => {
+		const view = read('components/app/context/ContextView.svelte');
+
+		expect(view).toContain('data-testid="context-auto-off"');
+		expect(view).toMatch(/if \(inDrawer\) gaugePopupClose\(\)/);
 	});
 });
 

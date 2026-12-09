@@ -2,8 +2,10 @@
 
 Only a plain `ref: refs/heads/<name>` answers. A detached HEAD (a commit id), a damaged or oversized HEAD, a folder with no `.git`,
 a `.git` or `HEAD` that is a link (never followed: it could point anywhere), and a name with control characters or `..` all answer None.
-A linked worktree has a `.git` FILE saying `gitdir: <folder>`; that folder is used only when it is a real folder (not a link)
-that holds a real HEAD file, and only its HEAD is read.
+A linked worktree has a `.git` FILE saying `gitdir: <folder>`. That pointer MAY name a folder anywhere on the disk (it is not
+confined to the project); it is used only when it is a real folder (not a link) that holds a real HEAD file, and only its HEAD is
+read, and only a `ref: refs/heads/<name>` line ever answers, so nothing else in it can be shown. Bidirectional-control characters
+(which can reorder the text on screen) are stripped from the name.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from pathlib import Path
 
 MAX_HEAD_BYTES = 1024
 MAX_NAME_CHARS = 200
+BIDI = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 REF = re.compile(r"ref: refs/heads/(?P<name>[^\x00-\x1f\x7f]+)")
 
 
@@ -55,7 +58,7 @@ def git_branch(root: Path) -> str | None:
     if len(raw) > MAX_HEAD_BYTES:
         return None
     found = REF.fullmatch(raw.decode("utf-8", errors="replace").strip())
-    name = found.group("name") if found else ""
+    name = BIDI.sub("", found.group("name")) if found else ""
     if not name or len(name) > MAX_NAME_CHARS or ".." in name.split("/") or name.startswith("/") or name.endswith("/"):
         return None
     return name

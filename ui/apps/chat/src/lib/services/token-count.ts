@@ -27,6 +27,8 @@ export interface CounterDeps {
 	/** False while the model is not loaded: nothing is asked of the server then. */
 	available: () => boolean;
 	estimate: (text: string) => number;
+	/** Which model counts: another model has another tokenizer, so its counts are kept apart (the model's id; '' when there is one). */
+	scope?: () => string;
 	/** The cache size limit (texts). */
 	maxEntries?: number;
 	/** The exact token count of a text, or null when the server did not answer. */
@@ -35,6 +37,9 @@ export interface CounterDeps {
 
 const DEFAULT_MAX_ENTRIES = 5000;
 const PARALLEL = 4;
+/** The guess when nothing can be measured: a small wrapper and a few tokens per message. */
+const FORMAT_GUESS_BASE = 8;
+const FORMAT_GUESS_PER_MESSAGE = 4;
 const PROBE_MESSAGES = [{ content: 'hi', role: 'user' }];
 
 /** A cheap 2 x 32-bit hash plus the length: the cache key of a text, so a long text is not held twice. */
@@ -61,6 +66,10 @@ export class TokenCounter {
 		this.maxEntries = deps.maxEntries ?? DEFAULT_MAX_ENTRIES;
 	}
 
+	private key(text: string): string {
+		return `${this.deps.scope?.() ?? ''}|${keyOf(text)}`;
+	}
+
 	private remember(key: string, tokens: number): void {
 		this.cache.delete(key);
 		this.cache.set(key, tokens);
@@ -85,7 +94,7 @@ export class TokenCounter {
 				return;
 			}
 
-			const key = keyOf(text);
+			const key = this.key(text);
 			const known = this.cache.get(key);
 
 			if (known !== undefined) {
@@ -126,7 +135,7 @@ export class TokenCounter {
 		if (tools.length === 0) return { exact: true, tokens: 0 };
 
 		const json = JSON.stringify(tools);
-		const key = keyOf(json);
+		const key = this.key(json);
 		const known = this.tools.get(key);
 
 		if (known !== undefined) return { exact: true, tokens: known };
@@ -151,6 +160,45 @@ export class TokenCounter {
 		this.tools.set(key, difference);
 
 		return { exact: true, tokens: difference };
+	}
+
+	/**
+	 * The template's own tokens around the parts (role markers, separators): the size of the whole NEXT request, rendered by
+	 * `/apply-template`, minus the parts already counted. It is exact when the server rendered and counted the whole request and
+	 * every part was exact; otherwise "about": measured with a dummy message (a fixed wrapper plus a little per extra message),
+	 * or a small guess when the model is not loaded. Never taken from the last reply, so thinking tokens and pins added since
+	 * do not skew it.
+	 */
+	async formatting(request: { messages: Array<{ content: string; role: string }>; partsExact: boolean; partsTokens: number; tools: object[] }): Promise<TokenCount> {
+		const { messages, partsExact, partsTokens, tools } = request;
+		const guess = { exact: false, tokens: FORMAT_GUESS_BASE + FORMAT_GUESS_PER_MESSAGE * messages.length };
+
+		if (!this.deps.available() || messages.length === 0) return guess;
+
+		const whole = await this.deps.applyTemplate({ messages, ...(tools.length > 0 ? { tools } : {}) });
+
+		if (whole !== null) {
+			const [counted] = await this.countMany([whole]);
+
+			if (counted.exact) return { exact: partsExact, tokens: Math.max(0, counted.tokens - partsTokens) };
+		}
+
+		// the whole request could not be rendered (a template that refuses some message order): measure the wrapper with a dummy message
+		const [one, two] = await Promise.all([
+			this.deps.applyTemplate({ messages: [{ content: '.', role: 'user' }] }),
+			this.deps.applyTemplate({ messages: [{ content: '.', role: 'user' }, { content: '.', role: 'assistant' }] })
+		]);
+
+		if (one === null || two === null) return guess;
+
+		const [dot, a, b] = await this.countMany(['.', one, two]);
+
+		if (!dot.exact || !a.exact || !b.exact) return guess;
+
+		const wrapper = Math.max(0, a.tokens - dot.tokens);
+		const perMessage = Math.max(0, b.tokens - a.tokens - dot.tokens);
+
+		return { exact: false, tokens: wrapper + perMessage * Math.max(0, messages.length - 1) };
 	}
 
 	clear(): void {
@@ -183,6 +231,7 @@ export const tokenCounter = new TokenCounter({
 		return typeof answer?.prompt === 'string' ? answer.prompt : null;
 	},
 	available: () => contextStatsStore.isActiveModelLoaded,
+	scope: () => contextStatsStore.activeModelId ?? '',
 	estimate: (text) => Math.ceil((text.length / 3.5) * tokenScale()),
 	tokenize: async (text) => {
 		const answer = await post<{ tokens?: unknown }>(API_TOKENIZE.TOKENIZE, { add_special: false, content: text });

@@ -5,13 +5,17 @@
 	 */
 	import { settingsSave } from '#lib/stores/settings-save-live.svelte.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
-	import { AUTO_COMPACT_CHOICES, autoCompactChoice, autoCompactUpdates, type AutoCompactChoice } from '#lib/utils/compaction-setting.ts';
+	import { AUTO_COMPACT_CHOICES, autoCompactChoice, writeAutoCompact, type AutoCompactChoice } from '#lib/utils/compaction-setting.ts';
 
 	const choices: { label: string; value: AutoCompactChoice }[] = [...AUTO_COMPACT_CHOICES.map((v) => ({ label: `${v}%`, value: v })), { label: 'Off', value: 'off' as const }];
 	const current = $derived(autoCompactChoice(settingsStore.config));
 
 	async function pick(choice: AutoCompactChoice) {
-		for (const [key, value] of autoCompactUpdates(choice, settingsStore.config)) await settingsSave.change(key, value);
+		await writeAutoCompact(choice, settingsStore.config, async (key, value) => {
+			await settingsSave.change(key, value);
+
+			return settingsSave.status !== 'failed';
+		});
 	}
 </script>
 
@@ -20,7 +24,7 @@
 
 	<div aria-labelledby="auto-compact-label" class="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1" role="radiogroup">
 		{#each choices as choice (choice.value)}
-			<button aria-checked={current === choice.value} class="min-h-11 rounded-md px-2 text-body-sm transition-colors md:min-h-8 {current === choice.value ? 'bg-background text-foreground ring-1 ring-border' : 'text-muted-foreground hover:text-foreground'}" data-testid="auto-compact-{choice.value}" onclick={() => pick(choice.value)} role="radio" type="button">{choice.label}</button>
+			<button aria-checked={current === choice.value} class="min-h-11 rounded-md px-2 text-body-sm transition-colors {current === choice.value ? 'bg-background text-foreground ring-1 ring-border' : 'text-muted-foreground hover:text-foreground'}" data-testid="auto-compact-{choice.value}" onclick={() => pick(choice.value)} role="radio" type="button">{choice.label}</button>
 		{/each}
 	</div>
 

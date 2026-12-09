@@ -70,8 +70,10 @@ try {
 	});
 	await page.route('**/apply-template', (route) => {
 		const body = JSON.parse(route.request().postData() || '{}');
-		// a template that renders the tools: 400 characters (100 tokens) more with them
-		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt: 'x'.repeat(40 + (Array.isArray(body.tools) && body.tools.length > 0 ? 400 : 0)) }) });
+		// a template that renders the tools (400 characters, 100 tokens, more with them) and wraps every message in 40 characters of markers
+		const msgs = Array.isArray(body.messages) ? body.messages : [];
+		const text = msgs.map((m) => `<|m|>${typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}`).join('');
+		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt: text + 'x'.repeat(Array.isArray(body.tools) && body.tools.length > 0 ? 400 : 0) }) });
 	});
 	await page.route('**/v1/chat/completions', async (route) => {
 		const req = route.request();
@@ -112,14 +114,15 @@ try {
 		check(`${width}: the gauge opened ${inDrawer ? 'the drawer' : 'the side panel on its Context tab'}`, inDrawer ? width <= 768 : (await page.getByTestId('side-tab-context').getAttribute('aria-selected')) === 'true');
 
 		const rows = await rowsOf();
-		const used = REAL_PROMPT + REAL_ANSWER;
+		const used = sum(rows, ['answer', 'free']);
 		const total = 32768;
 		const keys = rows.map((r) => r.key);
 		console.log('        rows:', rows.map((r) => `${r.key}=${r.tokens}`).join(' '));
 		check(`${width}: it lists the parts of the prompt (system prompt, messages, formatting) and the room`, ['system', 'messages', 'formatting', 'answer', 'free'].every((k) => keys.includes(k)));
-		check(`${width}: the parts and Formatting add up to the real prompt size the model reported (${used})`, sum(rows, ['answer', 'free']) === used);
+		const fmt = rows.find((r) => r.key === 'formatting');
+		check(`${width}: Formatting is the template's own markers around the next request (a few tokens, exact), not the last reply's size minus the parts (${fmt?.tokens})`, Boolean(fmt) && fmt.tokens > 0 && fmt.tokens < 100 && fmt.exact && used !== REAL_PROMPT + REAL_ANSWER);
 		check(`${width}: every row together adds up to the window (${total})`, sum(rows) === total);
-		check(`${width}: the headline says the real size, ${Math.round((used / total) * 100)}% used`, (await page.getByTestId('context-percent').textContent())?.trim() === `${Math.round((used / total) * 100)}%`);
+		check(`${width}: the headline says the next request's size, ${Math.round((used / total) * 100)}% used`, (await page.getByTestId('context-percent').textContent())?.trim() === `${Math.round((used / total) * 100)}%`);
 		const messages = rows.find((r) => r.key === 'messages');
 		check(`${width}: Messages is the count of the two stored messages from the tokenizer (${tokensOf(USER) + tokensOf(ANSWER)})`, messages?.tokens === tokensOf(USER) + tokensOf(ANSWER) && messages.exact);
 		check(`${width}: the tool list is counted exactly through the template (100 tokens)`, rows.find((r) => r.key === 'tools')?.tokens === 100 && rows.find((r) => r.key === 'tools').exact);
@@ -137,7 +140,7 @@ try {
 		// the picker writes the one saved setting
 		const sixty = page.getByTestId('auto-compact-60');
 		const eighty = page.getByTestId('auto-compact-80');
-		if (inDrawer) {
+		if (width <= 768) {
 			const targets = await Promise.all([sixty, page.getByTestId('auto-compact-70'), eighty, page.getByTestId('auto-compact-off')].map((l) => l.boundingBox()));
 			check(`${width}: the picker's tap targets are at least 44px tall`, targets.every((b) => b && b.height >= 43.5));
 		}
@@ -149,7 +152,8 @@ try {
 		check(`${width}: the line under it names where it compacts (80% of ${total} = 26.2K): "${at?.trim()}"`, /26\.2K/.test(at ?? ''));
 		await page.getByTestId('auto-compact-off').click();
 		await page.waitForTimeout(1200);
-		check(`${width}: Off switches the same setting off (compactionAuto false) and the "compacts when" line goes`, /compactionAuto[^A]?[^,]*false/.test((await prefs()).replace(/\\"/g, '"')) && (await page.getByTestId('context-auto-at').count()) === 0);
+		check(`${width}: Off switches the same setting off (compactionAuto false) and the "compacts when" line goes`, /"compactionAuto"\s*:\s*false/.test((await prefs()).replace(/\\"/g, '"')) && (await page.getByTestId('context-auto-at').count()) === 0);
+		check(`${width}: with Off, one plain line says the chat can overflow the window`, /can grow past the window/.test((await page.getByTestId('context-auto-off').textContent()) ?? ''));
 		await page.getByTestId('auto-compact-70').click();
 		await page.waitForTimeout(1200);
 		check(`${width}: 70% puts it back on`, (await page.getByTestId('auto-compact-70').getAttribute('aria-checked')) === 'true' && (await page.getByTestId('context-auto-at').count()) === 1);
@@ -164,6 +168,16 @@ try {
 		if (width === 390) await page.screenshot({ path: path.join(SHOTS, 'context-390.png') });
 		if (inDrawer) await page.keyboard.press('Escape');
 	}
+
+	// leaving the chat: the open Context tab on Home asks for a chat instead of showing the last chat's rows
+	console.log('--- Home (1440)');
+	await open(1440, 900);
+	await page.locator('[aria-label="Context usage"]:visible').first().click();
+	await page.waitForSelector('[data-testid="context-rows"]', { timeout: 30000 });
+	await page.evaluate(() => { location.hash = '#/home'; });
+	await page.waitForTimeout(2500);
+	// the side panel is only drawn on a chat's page, so on Home the old chat's rows are gone: either no Context view, or one asking for a chat
+	check('on Home no rows of the chat just left are shown', (await page.getByTestId('context-rows').count()) === 0 && ((await page.getByTestId('context-view').count()) === 0 || (await page.getByTestId('context-no-chat').count()) === 1));
 
 	// a tokenizer that does not answer: every count is an estimate, and the rows say so
 	console.log('--- the tokenizer is down (1440)');

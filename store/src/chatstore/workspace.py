@@ -28,6 +28,7 @@ MAX_GUIDE_CHARS = 2500
 MAX_TOTAL_CHARS = 9000
 MAX_TREE_LINES = 70
 TREE_DEPTH = 2
+CUT_MARKER = "\n[working folder notes cut off]"  # what the size limit appends; the parts and their tests match it by this name
 SECRET_NAMES = {".env", ".npmrc", ".pypirc", "id_rsa", "id_ed25519", "credentials.json"}
 
 
@@ -134,7 +135,7 @@ def describe_parts(root: Path, notes_base: Path | None = None) -> tuple[str, lis
         at += len(body) + (2 if index < len(sections) - 1 else 0)
     limit = len(text) > MAX_TOTAL_CHARS
     if limit:
-        text = text[:MAX_TOTAL_CHARS] + "\n[working folder notes cut off]"
+        text = text[:MAX_TOTAL_CHARS] + CUT_MARKER
     pieces: list[dict[str, object]] = []
     for index, (name, path, _) in enumerate(sections):
         if limit and starts[index] >= MAX_TOTAL_CHARS:
@@ -144,12 +145,12 @@ def describe_parts(root: Path, notes_base: Path | None = None) -> tuple[str, lis
         end = len(text) if last_here else reaches
         pieces.append({"scope": "folder", "file": name, "path": str(path) if path else None, "start": utf16_len(text[: starts[index]]), "end": utf16_len(text[:end]), "cut": bool(last_here)})
     if notes_base is not None:
-        from .worknotes import prompt_block
+        from .worknotes import TOO_LONG_MARK, prompt_block
 
         block = prompt_block(notes_base, root)
         start = utf16_len(text)
         text += "\n\n" + block
-        pieces.append({"scope": "notes", "file": "NOTES.md", "path": None, "start": start, "end": utf16_len(text), "cut": "[NOTES.md is too long" in block})
+        pieces.append({"scope": "notes", "file": "NOTES.md", "path": None, "start": start, "end": utf16_len(text), "cut": TOO_LONG_MARK in block})
     return text, pieces
 
 

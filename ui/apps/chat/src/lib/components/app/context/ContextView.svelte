@@ -22,6 +22,8 @@
 	import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 	import { compactedWhen } from '#lib/utils/compacted-when.ts';
 	import { contextStatus, formatTokens } from '#lib/utils/context-breakdown.ts';
+	import { gaugePopupClose } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
+	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 
 	interface Props {
@@ -32,12 +34,14 @@
 	let { inDrawer = false }: Props = $props();
 
 	const gauge = useContextGauge();
-	const convId = $derived(conversationsStore.activeConversation?.id ?? null);
+	// the chat comes from the ROUTE: the store's active conversation stays set after leaving a chat (AGENTS.md), so Home would show it
+	const convId = $derived(page.params.id ?? null);
+	const activeId = $derived(conversationsStore.activeConversation?.id ?? null);
 	const breakdown = $derived(contextPanel.breakdown);
 	const autoAt = $derived(autoCompactFraction(settingsStore.config));
 	const status = $derived(contextStatus(breakdown?.percentUsed ?? null, autoAt));
 	const env = $derived(contextPanel.environment);
-	const rough = $derived(breakdown !== null && !breakdown.usedExact && !breakdown.allExact);
+	const rough = $derived(breakdown !== null && !breakdown.allExact);
 	// the point is shown from the picker (the setting), so it moves the moment it is changed, before the next count
 	const autoAtTokens = $derived(breakdown?.total != null && autoAt !== null ? Math.round(breakdown.total * autoAt) : null);
 
@@ -49,22 +53,35 @@
 	// Count when the tab opens and after each reply. While a reply streams nothing is counted: the busy flag is read first, so the
 	// per-chunk churn of the messages is not even tracked then.
 	$effect(() => {
-		if (chatStore.isLoading || chatStore.isStreaming()) return;
-
 		void convId;
+		void activeId;
+
+		// another chat (or Home) clears the rows at once, even while a reply streams: the store decides (utils/context-refresh.ts)
+		if (chatStore.isLoading || chatStore.isStreaming()) {
+			untrack(() => void contextPanel.refresh(convId));
+
+			return;
+		}
+
 		void conversationsStore.activeMessages.length;
 		void conversationsStore.activeMessages.at(-1)?.content.length;
 		void gauge.contextUsed;
 		void gauge.contextTotal;
 		void gauge.isActiveModelLoaded;
 
-		untrack(() => void contextPanel.refresh());
+		untrack(() => void contextPanel.refresh(convId));
 	});
 
 	const showCompactButton = $derived(chatStore.canCompact(conversationsStore.activeMessages));
 	const isCompacting = $derived(convId !== null && chatStore.isCompacting(convId));
 	const isCompactDisabled = $derived(convId === null || chatStore.isChatLoading(convId) || agenticStore.isRunning(convId));
 	const detail = (key: string) => (key === 'memory' ? (env.notes > 0 ? `${env.notes} note ${env.notes === 1 ? 'file' : 'files'}` : 'Notes about you and this chat') : undefined);
+	function handleCompact() {
+		// the drawer closes as it did, so the chat shows the compaction
+		if (inDrawer) gaugePopupClose();
+
+		void chatStore.compactConversation();
+	}
 	const folderLine = $derived(env.folder ? env.folder.replace(/^\/Users\/[^/]+/, '~') : '');
 </script>
 
@@ -78,7 +95,7 @@
 			<span class="flex-1"></span>
 
 			{#if showCompactButton}
-				<Button class="gap-1.5" data-testid="context-compact" disabled={isCompactDisabled} onclick={() => chatStore.compactConversation()} size="sm" variant="secondary">
+				<Button class="gap-1.5" data-testid="context-compact" disabled={isCompactDisabled} onclick={handleCompact} size="sm" variant="secondary">
 					{#if isCompacting}
 						<Loader2 class="size-icon-md animate-spin" />Compacting...
 					{:else}
@@ -94,7 +111,7 @@
 			<ContextGaugeLoadModel isLoading={gauge.isActiveModelLoading} modelId={gauge.activeModelId} onLoad={gauge.loadModel} />
 		{/if}
 
-		<Loadable back={false} onretry={() => contextPanel.refresh()} state={{ count: breakdown ? breakdown.rows.length : 0, failed: false, loaded: breakdown !== null }} testid="context" what="the context">
+		<Loadable back={false} onretry={() => contextPanel.refresh(convId)} state={{ count: breakdown ? breakdown.rows.length : 0, failed: false, loaded: breakdown !== null }} testid="context" what="the context">
 			{#snippet skeleton()}<SkeletonRows count={6} rowClass="h-11 rounded-lg" />{/snippet}
 
 			{#if breakdown}
@@ -123,6 +140,8 @@
 
 					{#if autoAtTokens !== null}
 						<p class="text-caption text-muted-foreground" data-testid="context-auto-at">Compacts when the prompt reaches about {formatTokens(autoAtTokens)}.</p>
+					{:else if autoAt === null}
+						<p class="text-caption text-muted-foreground" data-testid="context-auto-off">Off: the chat can grow past the window, and then the model cannot answer it.</p>
 					{/if}
 				</div>
 

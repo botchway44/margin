@@ -58,7 +58,7 @@ Settings used to wait for a "Save settings" button floating at the bottom right,
 
 Code: `stores/chat/index.svelte.ts` (`shouldAutoCompact`) and `utils/context-fit.ts`. Setting: "Compact automatically when the context is nearly full" (on by default).
 
-- Before a message is sent, the app checks the size. If the chat plus the notes would use more than 70% of the window (rough sizes), it compacts first.
+- Before a message is sent, the app checks the size. If the chat plus the notes would use more than the auto-compact point of the window (70% unless changed to 60% or 80% in the Context tab or Settings; rough sizes), it compacts first. When the point is Off it never compacts by itself.
 - Every request is also shrunk to at most 85% of the window. It does this by dropping old tool results (the newest two are kept, then the biggest one is cut). So a tool loop that reads many files cannot hit "request exceeds the available context size" between two compactions.
 - Nothing is deleted from the stored chat.
 - Before this, the UI compacted only when you clicked.
@@ -68,13 +68,13 @@ Code: `stores/chat/index.svelte.ts` (`shouldAutoCompact`) and `utils/context-fit
 - The app learns from the server's error how far its size estimate is off (`utils/token-scale.ts`, unit-tested).
 - **A chat that is already far over the window is not rescued.** The dialog says "This chat is too long" and offers "Start a new chat" (`desktop/test/toolong.mjs`, real server).
 - Not checked: a long real tool loop that overflows in the middle of a run (unit-tested only).
-- The 70% and 85% shares are my choice. They are not measured.
+- The 70% default and the 85% shares are my choice. They are not measured.
 
 ### Compaction in the middle of a run
 
 Code: `utils/midrun-compaction.ts`, hooked in `inferenceClient` in `stores/agentic`, with `COMPACTION.MIDRUN_PROMPT`.
 
-- Before each model call of a run, the app checks the run's messages. If they would pass 70% of the window, the older part of the RUN is replaced by a summary, in that request only.
+- Before each model call of a run, the app checks the run's messages. If they would pass the auto-compact point of the window (70% unless changed), the older part of the RUN is replaced by a summary, in that request only.
 - The stored chat is untouched. So the ordinary compaction still works from the full text at your next message.
 - The cut falls between steps. The kept part never starts with a tool result, so each tool call keeps its result.
 - The newest step always stays. The system messages (notes, pinned facts) stay too.
@@ -631,7 +631,7 @@ Tests: `desktop/test/limits.mjs` with the real model. The store checks run again
   - 65,536 tokens is about 0.7-1.3 GB. 131,072 is about 1.4-2.7 GB. 262,144 is about 2.8-5.4 GB.
   - These are estimates from the header. They are not measured on this build.
   - The real costs are the re-reading time after a cache miss, and memory pressure. This Mac has 48 GB, the model files are about 32 GB, and swap was 5.2 of 6 GB when I looked.
-  - Auto-compaction triggers at 70% of the window, so it scales.
+  - Auto-compaction triggers at the chosen point (70% by default) of the window, so it scales.
   - The small summary model keeps its own 32,768 window. So one summary request is capped by the writer (`inputTokens` in `providers.py`: 24,000 for the small model, 150,000 for Claude, 100,000 for Codex), not by the chat window.
   - You need to restart `run.sh` for a change to take effect. Use `CONTEXT=131072 ./run.sh` to go higher.
 
@@ -681,4 +681,6 @@ Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" an
 - Counts come from the model server's own tokenizer (`/tokenize`), once per text, when the tab opens and after each reply, never while a reply is written. A count that could not be made exactly says "about". The tool list is counted through `/apply-template`; a model whose template cannot render tools shows "about".
 - Environment shows the opened folder with its git branch (read from `.git/HEAD`, no git process) and the instruction files the model was given. The store's `/api/memory` and `/api/workspace` now return `parts` (offsets into the text, UTF-16 units).
 - The gauge dial no longer uses amber: a dashed inner ring means it will compact, a red filled centre means the request is being trimmed.
-- Not built yet: per-file memory rows (C3), "Next to drop" and "before to after" for the last compaction (C4).
+- Not built yet: a row that opens its own screen (Messages, Tools, memory files), per-file memory rows (C3), "Next to drop" and "before to after" for the last compaction (C4).
+- Formatting is the template's own tokens for the whole next request, measured with `/apply-template` (about, when the server cannot render it). The total is the size of the NEXT request, so a pin added after the last reply is in it; it can differ slightly from the gauge dial, which shows the server's count of the last reply.
+- With the picker Off a plain line says the chat can overflow the window.
