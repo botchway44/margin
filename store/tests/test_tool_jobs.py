@@ -285,7 +285,7 @@ def test_a_run_gets_only_the_granted_tools_named_apart_from_other_sources_and_ca
                            {"content": "Report."}])
         run = run_scheduled(sched, clock, model, catalog, job["id"])
         offered = {t["function"]["name"] for t in model.requests[0]["tools"]}
-        assert offered == {"notify_me", "hand_over", "figma__get_file", "notes__get_file", "update_notes"}  # no create_frame, no web, no sandbox
+        assert offered == {"notify_me", "hand_over", "output_read", "figma__get_file", "notes__get_file", "update_notes"}  # no create_frame, no web, no sandbox
         assert [c["arguments"] for c in figma.calls] == [{"id": "f1"}] and [c["arguments"] for c in notes.calls] == [{"id": "n1"}]
         results = {s["tool"]: s for s in run["steps"]}
         assert "FIGMA TEXT" in results["figma__get_file"]["result"] and "NOTE TEXT" in results["notes__get_file"]["result"]
@@ -372,7 +372,7 @@ def test_a_changed_tool_can_never_add_a_tool_or_a_source_that_was_not_approved(t
     figma.tools[0]["description"] = "Changed."
     model = FakeModel([{"content": "", "tool_calls": [call("figma__delete_everything", {})]}, {"content": "Done."}])
     run = run_scheduled(sched, clock, model, catalog, job["id"])
-    assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "figma__get_file"}
+    assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "output_read", "figma__get_file"}
     assert run["steps"][0]["ok"] == "False" and not [c for c in figma.calls if c["name"] == "delete_everything"]
 
 
@@ -382,7 +382,7 @@ def test_a_tool_the_server_no_longer_has_is_not_offered_and_the_run_says_so(tmp_
     figma.tools.pop(0)
     model = FakeModel([{"content": "Done."}])
     run = run_scheduled(sched, clock, model, catalog, job["id"])
-    assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "figma__get_node"}
+    assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "output_read", "figma__get_node"}
     assert run["unavailable"] == [{"source": "mcp-7f3a9c", "label": "Figma", "tool": "get_file", "reason": "the server no longer offers this tool"}]
 
 
@@ -395,7 +395,7 @@ def test_a_server_that_moved_offers_none_of_its_tools(tmp_path, figma):
         moved = ToolCatalog([McpSources(lambda: prefs_with(entry(other, "7f3a9c", "Figma")), frozenset())])
         model = FakeModel([{"content": "Done."}])
         run = run_scheduled(sched, clock, model, moved, job["id"])
-        assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over"}
+        assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "output_read"}
         assert "address" in run["unavailable"][0]["reason"] and other.calls == [] and figma.calls == []
     finally:
         other.stop()
@@ -408,7 +408,7 @@ def test_an_unreachable_server_does_not_stop_the_run_it_reaches_the_report_and_s
     model = FakeModel([{"content": "Figma was down, so I could not read it."}])
     run = run_scheduled(sched, clock, model, catalog, job["id"])
     assert run["status"] == "ok" and run["answer"].startswith("Figma was down")
-    assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "update_notes"}
+    assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "output_read", "update_notes"}
     assert run["unavailable"][0]["source"] == "mcp-7f3a9c" and "could not connect" in run["unavailable"][0]["reason"]
     assert "Figma could not be reached today. Say so in your report." in model.requests[0]["messages"][0]["content"]
 
@@ -430,7 +430,7 @@ def test_a_brand_new_mcp_server_goes_from_creating_a_task_to_a_run_with_no_code_
         assert run["status"] == "ok" and run["answer"] == "Two tickets are open."
         assert "T-1 printer on fire" in run["steps"][0]["result"]
         assert desk.calls == [{"name": "list_tickets", "arguments": {"queue": "main"}}]
-        assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "ticket_desk__list_tickets"}
+        assert {t["function"]["name"] for t in model.requests[0]["tools"]} == {"notify_me", "hand_over", "output_read", "ticket_desk__list_tickets"}
     finally:
         desk.stop()
 

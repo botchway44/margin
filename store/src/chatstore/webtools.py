@@ -29,13 +29,13 @@ from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlparse
 
 from .connectors.web import UNTRUSTED
+from .digest import CHAT_CLIP, clip_with_ref, html_to_text
 from .egress_proxy import PORTS, is_public
 
 USER_AGENT = "Margin/1.0 (+local assistant)"
 MAX_REDIRECTS = 3
 TIMEOUT = 10.0
 MAX_BYTES = 2 * 1024 * 1024
-MAX_LINKS = 30
 TEXT_TYPES = ("text/html", "text/plain", "application/json", "application/xml", "text/xml", "application/rss+xml", "application/atom+xml")
 SEARCH_URL_PREF = "Margin.searchUrl"
 LOCAL_SEARCH_URL = "http://127.0.0.1:8888"  # the SearXNG Margin starts itself (desktop/services/controller.js, part "search")
@@ -193,99 +193,15 @@ class Fetcher:
             raise WebError(f"could not reach {host}: {error}") from error
 
 
-# ---------------------------------------------------------------- HTML to text
-
-SKIP = {"script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg", "iframe", "template", "head"}
-BLOCK = {"p", "div", "section", "article", "main", "br", "tr", "table", "ul", "ol", "blockquote", "pre", "figure", "dl", "dt", "dd"}
-VOID = {"br", "hr", "img", "input", "meta", "link", "area", "base", "col", "embed", "source", "track", "wbr"}
-
-
-class Readable(HTMLParser):
-    def __init__(self, base: str) -> None:
-        super().__init__(convert_charrefs=True)
-        self.base = base
-        self.title = ""
-        self.parts: list[str] = []
-        self.skipping: list[str] = []
-        self.in_title = False
-        self.links: list[str] = []
-        self.href: str | None = None
-        self.heading = 0
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "title":
-            self.in_title = True
-            return
-        if self.skipping:
-            if tag in SKIP and tag not in VOID:
-                self.skipping.append(tag)
-            return
-        if tag in SKIP:
-            if tag not in VOID:
-                self.skipping.append(tag)
-            return
-        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
-            self.heading = int(tag[1])
-            self.parts.append("\n\n" + "#" * self.heading + " ")
-        elif tag == "li":
-            self.parts.append("\n- ")
-        elif tag in BLOCK:
-            self.parts.append("\n")
-        elif tag == "a":
-            self.href = dict(attrs).get("href") or None
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "title":
-            self.in_title = False
-            return
-        if self.skipping:
-            if tag == self.skipping[-1]:
-                self.skipping.pop()
-            return
-        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
-            self.heading = 0
-            self.parts.append("\n")
-        elif tag in BLOCK:
-            self.parts.append("\n")
-        elif tag == "a":
-            if self.href and len(self.links) < MAX_LINKS and not self.href.startswith(("#", "javascript:", "mailto:")):
-                self.links.append(urljoin(self.base, self.href))
-                self.parts.append(f" [{self.links[-1]}]")
-            self.href = None
-
-    def handle_data(self, data: str) -> None:
-        if self.in_title:
-            self.title += data
-        elif not self.skipping:
-            self.parts.append(data)
-
-    def result(self) -> tuple[str, str]:
-        raw = "".join(self.parts)
-        lines = [" ".join(line.split()) for line in raw.split("\n")]
-        out: list[str] = []
-        for line in lines:
-            if line or (out and out[-1]):
-                out.append(line)
-        return " ".join(self.title.split()), "\n".join(out).strip()
-
-
-def html_to_text(html: str, base: str) -> tuple[str, str]:
-    """(title, readable text)"""
-    parser = Readable(base)
-    parser.feed(html)
-    parser.close()
-    return parser.result()
-
-
-def clip(text: str, limit: int) -> tuple[str, bool]:
-    return (text, False) if len(text) <= limit else (text[:limit].rstrip(), True)
+# the one HTML-to-text is in digest.py (web pages here, email bodies in google.py)
 
 
 STRICT = Fetcher()
 
 
-def fetch(url: str, max_chars: int = 12000, fetcher: Fetcher | None = None) -> str:
-    """The page as readable text (with the UNTRUSTED marker), or a plain-words failure."""
+def fetch(url: str, max_chars: int = CHAT_CLIP, fetcher: Fetcher | None = None) -> str:
+    """The page as readable text (with the UNTRUSTED marker), or a plain-words failure. A page longer than max_chars is saved whole:
+    the model gets its head, its tail and the output_read id for the rest."""
     max_chars = max(500, min(int(max_chars), 60000))
     try:
         page = (fetcher or STRICT).get(str(url).strip())
@@ -295,13 +211,10 @@ def fetch(url: str, max_chars: int = 12000, fetcher: Fetcher | None = None) -> s
         title, text = html_to_text(page.text, page.url)
     else:
         title, text = "", page.text.strip()
-    text, clipped = clip(text, max_chars)
     lines = [UNTRUSTED, f"URL: {page.url}"]
     if title:
         lines.append(f"Title: {title}")
-    lines += ["", text or "(the page has no readable text)"]
-    if clipped:
-        lines.append(f"\n[Clipped at {max_chars} characters. The page is longer; ask for a larger max_chars or follow a link.]")
+    lines += ["", clip_with_ref(text, max_chars) or "(the page has no readable text)"]
     return "\n".join(lines)
 
 

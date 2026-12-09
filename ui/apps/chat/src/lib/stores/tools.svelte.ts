@@ -48,6 +48,7 @@ import {
 	buildScheduleToolDefinitions,
 	buildTaskToolDefinitions} from '#lib/utils/index.ts';
 import { buildNotebookToolDefinitions } from '#lib/utils/notebook-tool.ts';
+import { buildOutputToolDefinitions } from '#lib/utils/output-tool.ts';
 import { buildWebToolDefinitions } from '#lib/utils/web-tool.ts';
 import { browser } from '$app/env';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -138,6 +139,8 @@ class ToolsStore {
 	get browserTools(): OpenAIToolDefinition[] {
 		const tools: OpenAIToolDefinition[] = [
 			buildGetDatetimeToolDefinition(),
+			// the rest of any long result (web page, email, file): always on, because a result's pointer is useless without it
+			...buildOutputToolDefinitions(),
 			buildSandboxToolDefinition(!!settingsStore.config.symbolicMathEnabled),
 			// disabled by default, see searchChatsDefaultDisabledMigration
 			buildSearchChatsToolDefinition()
@@ -836,6 +839,7 @@ const APP_TOOL_PARTS: [RegExp, string][] = [
 	[/^task_/, 'Tasks'],
 	[/^schedule_/, 'Scheduled jobs'],
 	[/^notebook_/, 'Notebook'],
+	[/^output_/, 'Long results'],
 	[/^(google_|gmail_|calendar_|drive_|contacts_|tasks_)/, 'Google (read-only)'],
 	[/^sandbox/, 'Sandbox machine'],
 	[/^web_/, 'Web search and pages'],

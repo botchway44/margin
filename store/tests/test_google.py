@@ -15,6 +15,7 @@ import pytest
 from chatstore.agent_run import AgentRunner
 from chatstore.bridge import SignedInBrowser
 from chatstore.db import Store
+from chatstore.digest import output_read, outputs
 from chatstore.google import CLIENT_SERVICE, MAX_BODY_CHARS, SERVICE, UNTRUSTED, Endpoints, GoogleAccounts, GoogleError
 from chatstore.keychain import KeychainError, MemoryKeychain, SecurityKeychain
 from chatstore.schedule import JobError, fingerprint
@@ -249,12 +250,16 @@ def test_gmail_read_decodes_base64url_prefers_plain_text_and_handles_multipart(f
         google.gmail_read("a@x.com", "nope")
 
 
-def test_gmail_read_cuts_a_very_long_message(fake):
+def test_gmail_read_shortens_a_very_long_message_and_keeps_the_rest_readable(fake):
     google = build(fake)
     connect(google, fake, "a@x.com")
     fake.mail["a@x.com"] = [text_message("big", "s@x.com", "Long", "x" * 50_000)]
     out = google.gmail_read("a@x.com", "big")
-    assert out.split("\n\n", 1)[1].count("x") == MAX_BODY_CHARS and "[cut:" in out
+    body = out.split("\n\n", 1)[1]
+    assert "x" * MAX_BODY_CHARS not in body and "not shown" in body and "[full text: output_read id=" in body
+    ident = body.split("output_read id=")[1].split("]")[0]
+    assert output_read(ident, 49_000, 5000).split("\n[")[0].count("x") == 1000  # the cut part is reachable
+    assert not list(outputs().root.glob("*"))  # a message is private: it never reached the disk
 
 
 def test_calendar_list_gives_start_end_title_location_and_no_attendees(fake):
