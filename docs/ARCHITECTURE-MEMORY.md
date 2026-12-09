@@ -121,7 +121,8 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
     ME.md                     short index, made by code
     rules.md                  how to work with this person (was memory/rules.md)
     progress.md               the person's level and history (was memory/progress.md)
-    notes.md  notes.jsonl     notes the person approved with "Keep for all chats"
+    notes.md  notes.jsonl     notes the person approved ("Keep for all chats", the "Add to what I know" chip,
+                              or the scheduled consolidation job, which keeps Undo copies in me/history/)
     notebook/ episodes/ runs/ same sub-folders as a chat, for the app-wide record
   chats/<chat>/               ONE FOLDER PER CHAT
     CHAT.md                   short index, made by code: what is here, how to open it
@@ -132,7 +133,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
     episodes/                 transcripts, summaries, ledger-NN, node-NN, group-NN,
                               tree.json, outputs/                (was episodes/<chat>)
     runs/                     this chat's events and tool-run records
-    work/                     files the model generates (new chats)
+    work/                     files the model generates; every save is a new version (.versions/)
   jobs/<job>/                 ONE FOLDER PER SCHEDULED JOB, same shape
     JOB.md rules.md progress.md notes.md notebook/ episodes/ runs/ work/
   workspaces/<folder>-<hash>/ unchanged: NOTES.md for an opened project folder
