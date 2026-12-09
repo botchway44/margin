@@ -72,6 +72,14 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 			name: 'pins'
 		},
 		{
+			action: ChatFormCommandAction.AUTOPINS,
+			description: 'Turn pinning as we go on or off for this chat',
+			disabled: false,
+			keywords: ['automatic', 'pins', 'remember'],
+			name: 'autopins',
+			takesArgument: true
+		},
+		{
 			action: ChatFormCommandAction.UNPIN,
 			description: 'Remove a pinned fact (its number, or all)',
 			disabled: false,

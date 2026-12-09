@@ -77,6 +77,7 @@
 	import type { ClassValue } from 'svelte/elements';
 	import { toast } from 'svelte-sonner';
 	import { signalInteractive } from '#lib/services/model-interactive.ts';
+	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
 
 	interface Props {
 		// Data
@@ -217,6 +218,7 @@
 				.getServers()
 				.some((s) => s.enabled && prefs.isServerToolsEnabled(s.id) && s.url.trim());
 		},
+		onAutoPins: (argument: string) => void autoPinsCommand(argument),
 		onCompact: () => chatStore.compactConversation(),
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => void chatStore.showPinnedFacts(),
