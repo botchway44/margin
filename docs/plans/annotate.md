@@ -365,16 +365,16 @@ Each slice also updates `docs/UI-CHANGES.md` (one short section "Mark up") and, 
 | Memory: Mark up holds a full-size bitmap | One surface open at a time; release the bitmap on close; PDF renders one page; cap before keeping the flatten. |
 | Model has no vision | Marks become text only, with a one-line explanation (6). |
 
-## 12. Open questions for the owner (max 6)
+## 12. Owner answers (2026-12-09)
 
-| # | Question | Recommendation | Cheaper default if you say nothing |
-|---|---|---|---|
-| 1 | Opened from inside a chat, should Send add to that chat or start a new one? | Add to that chat; from anywhere else start a new chat. | Same (this is the rule in 4.1). |
-| 2 | First build: image only (so you can try it in a day), or image + Browser together? | Image first, then Browser right after. | Image first. |
-| 3 | Should a marked-up page from a signed-in site be left out of the notebook and "learning notes"? | DECIDED 2026-12-08: NO special private tagging. The owner trusts the local model with his own data. | A capture is an ordinary user message; no extra private tag. |
-| 4 | Keep a copy of every marked-up picture in "Made for you"? | No: only in the chat; one "Save a copy" button. | No. |
-| 5 | Text and code files: marks as quoted text notes (no picture), picture optional? | Yes (5.4). | Yes. |
-| 6 | Pins/numbers only (simple), or also free text on the picture (more tools)? | Keep the 6 tools: pin, box, arrow, highlight, pen, text. | Ship without Text and Pen first if you want fewer tools (4 tools). |
+| # | Decision |
+|---|---|
+| 1 | Inside a chat, Send adds to that chat; from anywhere else it starts a new chat. |
+| 2 | **Image and Browser are built together** (not image first). |
+| 3 | No special private tagging (decided 2026-12-08). |
+| 4 | No copy in "Made for you"; only in the chat, plus one "Save a copy" button. |
+| 5 | Text and code files: marks become quoted text notes, picture optional. |
+| 6 | All 6 tools: pin, box, arrow, highlight, pen, text. |
 
 ## 13. Definition of done (every slice)
 
