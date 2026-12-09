@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1266" viewBox="0 0 1200 1266">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1266" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">One compaction, step by step</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">What a compaction keeps, what it folds, who writes the summary and what is saved. Terracotta is the main path, dark boxes are</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">decisions.</text>
+<rect x="40" y="150" width="520" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Over 70% of the window before a send?</text>
+<text x="56" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">The page estimates the size of the chat.</text>
+<rect x="640" y="150" width="520" height="75.82" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="656" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Send as it is</text>
+<text x="656" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">No compaction. The notebook still records each answer.</text>
+<rect x="40" y="281.82" width="520" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="313.97" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">1 Cut</text>
+<text x="56" y="335.57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Keep the newest steps as written: at most 5, and at most 3000</text>
+<text x="56" y="354.89" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">tokens. A step is a message of yours, or an answer with its tool</text>
+<text x="56" y="374.21" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">results, never split. Everything older is folded.</text>
+<rect x="40" y="453.53" width="520" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="484.83" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Earlier notes under 5000 tokens?</text>
+<text x="56" y="506.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">The notes are the summary of earlier compactions.</text>
+<rect x="640" y="413.53" width="520" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="444.83" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Yes: keep them word for word</text>
+<text x="656" y="466.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">A summary of only the new part is added below them, so old details</text>
+<text x="656" y="485.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">cannot fade.</text>
+<rect x="640" y="522.67" width="520" height="95.14" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="656" y="553.97" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">No: summarize it all again</text>
+<text x="656" y="575.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Lossy, but the notes never crowd out the chat. The words are still</text>
+<text x="656" y="594.49" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">in the episode files.</text>
+<rect x="40" y="673.81" width="520" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="705.96" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">2 Summary writer</text>
+<text x="56" y="727.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Default: a small Gemma on this Mac. It sees only the words of</text>
+<text x="56" y="746.88" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">system, user and assistant messages. Tool results are dropped</text>
+<text x="56" y="766.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">before it reads.</text>
+<circle cx="534" cy="699.81" r="10" fill="#3E7B57"/><path d="M529,699.81 L533,703.81 L540,695.81" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="640" y="673.81" width="520" height="115.71" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="656" y="705.11" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Claude or Codex, if you choose it</text>
+<text x="656" y="726.31" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Same text only, but it leaves this Mac. You must tick allow</text>
+<text x="656" y="745.63" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">external.</text>
+<path d="M1134,689.81 L1144,707.81 L1124,707.81 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1133" y="695.81" width="2" height="6" fill="#FFFFFF"/><circle cx="1134" cy="704.81" r="1.2" fill="#FFFFFF"/>
+<path d="M300,225.82 L300,281.82" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="280.08" y="242.32" width="39.84" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="300" y="258.5" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Yes</text>
+<path d="M560,187.91 L640,187.91" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<rect x="583.72" y="156.41" width="32.56" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="600" y="172.59" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">No</text>
+<path d="M300,397.53 L300,453.53" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M600,491.44 L600,473.1 Q600,461.1 612,461.1 L640,461.1" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M600,491.44 L600,558.24 Q600,570.24 612,570.24 L640,570.24" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M560,491.44 L600,491.44" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="580.08" y="449.6" width="39.84" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="600" y="465.78" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Yes</text>
+<rect x="583.72" y="558.74" width="32.56" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="600" y="574.92" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">No</text>
+<path d="M300,529.35 L300,673.81" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M560,731.665 L640,731.665" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7" marker-end="url(#ah-grey)"/>
+<rect x="583.72" y="700.165" width="32.56" height="23" rx="11.5" fill="#F0EEE6"/>
+<text x="600" y="716.345" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="middle">or</text>
+<rect x="40" y="859.52" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="891.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">3 The node, in the chat</text>
+<text x="56" y="913.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The notes text and how many steps were kept.</text>
+<text x="56" y="932.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">In chats.db, in the chat itself.</text>
+<rect x="420" y="859.52" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="436" y="891.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">3 Episode files</text>
+<text x="436" y="913.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The folded words word for word, and the</text>
+<text x="436" y="932.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">summary. episodes/episode-NN.transcript.md</text>
+<text x="436" y="951.91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">and .summary.md. Sent without waiting.</text>
+<rect x="800" y="859.52" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="816" y="891.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">3 Actions ledger</text>
+<text x="816" y="913.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">One line per folded tool call, built by code</text>
+<text x="816" y="932.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">with no model. episodes/ledger-NN. The newest</text>
+<text x="816" y="951.91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">lines stay on the node.</text>
+<path d="M300,789.52 L300,831.52" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M220,831.52 L980,831.52" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M220,831.52 L220,859.52" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M600,831.52 L600,859.52" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M980,831.52 L980,859.52" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="40" y="1031.23" width="550" height="115.71" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="56" y="1063.38" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">4 Optional: Claude merges the episodes</text>
+<text x="56" y="1084.98" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">From the 2nd compaction, only when its setting is on. It reads up to</text>
+<text x="56" y="1104.3" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">300,000 characters and writes consolidated.md. Text leaves this Mac.</text>
+<rect x="610" y="1031.23" width="550" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="626" y="1063.38" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">4 The next request is read early</text>
+<text x="626" y="1084.98" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The page asks the model server to read the new start of the chat now.</text>
+<text x="626" y="1104.3" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">It is skipped when the model is busy, and then the next send pays for</text>
+<text x="626" y="1123.62" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">the re-read.</text>
+<path d="M564,1047.23 L574,1065.23 L554,1065.23 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="563" y="1053.23" width="2" height="6" fill="#FFFFFF"/><circle cx="564" cy="1062.23" r="1.2" fill="#FFFFFF"/>
+<path d="M220,975.23 L220,1003.23" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M600,975.23 L600,1003.23" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M980,975.23 L980,1003.23" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M220,1003.23 L980,1003.23" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M315,1003.23 L315,1031.23" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-grey)"/>
+<path d="M885,1003.23 L885,1031.23" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-grey)"/>
+<text x="40" y="1176.94" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">What the model reads after this is in the next picture.</text>
+<text x="40" y="1221.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<circle cx="87.84" cy="1216.94" r="10" fill="#3E7B57"/><path d="M82.84,1216.94 L86.84,1220.94 L93.84,1212.94" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="105.84" y="1221.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">stays on this Mac</text>
+<path d="M258.76,1206.94 L268.76,1224.94 L248.76,1224.94 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="257.76" y="1212.94" width="2" height="6" fill="#FFFFFF"/><circle cx="258.76" cy="1221.94" r="1.2" fill="#FFFFFF"/>
+<text x="276.76" y="1221.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">can leave this Mac</text>
+<path d="M426.44,1216.94 L460.44,1216.94" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<text x="472.44" y="1221.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">always</text>
+<path d="M541,1216.94 L575,1216.94" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-grey)"/>
+<text x="587" y="1221.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">optional</text>
+</svg>

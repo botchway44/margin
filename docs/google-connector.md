@@ -10,6 +10,14 @@ You bring your own Google client file. The steps are below. A task is given Goog
 
 Margin ships with no Google client of its own. You make one in your own Google Cloud project (about 10 minutes, free) and give Margin the file.
 
+## The picture: from your client file to an answer
+
+[![Connecting Google and what happens on each use](images/google-01-connect-and-use.png)](images/google-01-connect-and-use.svg)
+
+The first row is done in Google's console, the second in Margin, the third every time a chat or job reads something. The red box is the one step that leaves this Mac.
+
+Where in the code: `desktop/google/oauth.js` (sign-in with PKCE), `store/src/chatstore/google.py`, `keychain.py`, `connectors/google_access.py`, `connectors/permissions.py`.
+
 ## Set it up
 
 1. Go to console.cloud.google.com and create a project.
@@ -42,7 +50,7 @@ Keep the file private. Margin stores its secret in the macOS Keychain. Never com
   - search and read Drive files: Google Docs as text, Sheets as CSV of the first sheet, Slides as text, and plain text/markdown/csv/json files up to 1 MB. PDFs, images and other binary files are not read. They are only named, with a link;
   - search contacts (name, emails, phones);
   - list tasks.
-- Every answer is cut at 20,000 characters.
+- A long mail or file is not cut off: the model sees its head and tail (about 6,000 characters in all) with an `output_read` id for the rest. The whole text is kept in the store's memory only, because these tools are private (`google.py`, `digest.py`).
 - It has no permission to send, change, create or delete anything.
 
 ### Accounts and services

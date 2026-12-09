@@ -55,9 +55,9 @@
 <path d="M980,804.06 L980,860.06" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
 <rect x="40" y="1012.45" width="540" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
 <text x="56" y="1044.6" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Looking back later</text>
-<text x="56" y="1066.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The model can search: notebook_search and notebook_read, search_chats</text>
-<text x="56" y="1085.52" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">(it also finds episodes), read_file on the episodes folder, and</text>
-<text x="56" y="1104.84" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">output_read for long tool results.</text>
+<text x="56" y="1066.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The model can search: notebook_search (it also finds this chat's</text>
+<text x="56" y="1085.52" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">episodes) and notebook_read, search_chats (other chats), read_file on</text>
+<text x="56" y="1104.84" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">the episodes folder, and output_read for long tool results.</text>
 <rect x="620" y="1012.45" width="540" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
 <text x="636" y="1044.6" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Where the pieces live</text>
 <text x="636" y="1066.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">~/.margin/chats/&lt;chat&gt;/ holds notebook/, episodes/ and notes.</text>

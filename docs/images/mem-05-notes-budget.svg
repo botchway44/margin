@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="872" viewBox="0 0 1200 872">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="872" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">How your notes reach the prompt</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">The notes are plain files. They share one budget, 12% of the model's window, so they can never crowd out the chat. They are read when</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">a chat opens, not on every message.</text>
+<rect x="40" y="150" width="250" height="158.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">1 A chat opens</text>
+<text x="56" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The page asks the store: GET</text>
+<text x="56" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">/api/memory?conv=&lt;chat&gt;.</text>
+<rect x="330" y="150" width="250" height="158.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="346" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">2 The store reads</text>
+<text x="346" y="205.9" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">files</text>
+<text x="346" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">me/ first, then this chat's</text>
+<text x="346" y="246.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">folder. Order: rules.md,</text>
+<text x="346" y="266.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">progress.md, notes.md.</text>
+<text x="346" y="285.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Nothing else.</text>
+<rect x="620" y="150" width="250" height="158.78" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="636" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">3 They share the</text>
+<text x="636" y="205.9" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">budget</text>
+<text x="636" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Each folder cuts what does</text>
+<text x="636" y="246.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">not fit (below).</text>
+<rect x="910" y="150" width="250" height="158.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="926" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">4 System message</text>
+<text x="926" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The text is held for that</text>
+<text x="926" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">chat, so every request starts</text>
+<text x="926" y="242.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">the same and the cache is</text>
+<text x="926" y="261.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">kept.</text>
+<path d="M290,229.39 L330,229.39" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M580,229.39 L620,229.39" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M870,229.39 L910,229.39" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<text x="40" y="364.78" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">The budget, for a 32k window</text>
+<rect x="40" y="384.78" width="1120" height="44" rx="10" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<rect x="40" y="384.78" width="44.8" height="44" rx="10" fill="#1F1E1D"/>
+<rect x="84.8" y="384.78" width="89.6" height="44" rx="10" fill="#C6613F"/>
+<text x="186.4" y="412.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">the rest of the window: the chat, the frame, the tools and the answer</text>
+<text x="40" y="452.78" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">whole window = 100%</text>
+<rect x="40" y="474.78" width="360" height="115.71" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="506.93" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">me/: one third</text>
+<text x="56" y="528.53" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">4% of the window, about 4,600 characters.</text>
+<text x="56" y="547.85" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Applies to every chat.</text>
+<rect x="420" y="474.78" width="360" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="436" y="506.93" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">This chat: two thirds</text>
+<text x="436" y="528.53" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">8% of the window, about 9,200 characters.</text>
+<text x="436" y="547.85" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Only this chat.</text>
+<rect x="800" y="474.78" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="816" y="506.93" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">A file over its share</text>
+<text x="816" y="528.53" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Cut at the limit with a line telling the</text>
+<text x="816" y="547.85" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">model to tidy it now. A full copy is saved in</text>
+<text x="816" y="567.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">history/.</text>
+<text x="40" y="646.49" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Two other limits, and when the notes are read again</text>
+<rect x="40" y="666.49" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="698.64" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Folder notes</text>
+<text x="56" y="720.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">NOTES.md of the opened folder, up to 6000</text>
+<text x="56" y="739.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">characters. Shared by chats on that folder.</text>
+<rect x="420" y="666.49" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="436" y="698.64" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Pinned facts</text>
+<text x="436" y="720.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">/pin: up to 30 facts, 500 characters each,</text>
+<text x="436" y="739.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">6000 in all.</text>
+<rect x="800" y="666.49" width="360" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="816" y="698.64" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Read again when</text>
+<text x="816" y="720.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">A new chat opens, and at each compaction.</text>
+<text x="816" y="739.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Edit a file mid-chat and the model sees it</text>
+<text x="816" y="758.88" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">then.</text>
+<text x="40" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="77.84" y="814.2" width="26" height="16" rx="5" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="113.84" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">me/</text>
+<rect x="162.12" y="814.2" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="198.12" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">this chat</text>
+<rect x="286.96" y="814.2" width="26" height="16" rx="5" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="322.96" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a limit</text>
+<rect x="398.28" y="814.2" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="434.28" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">when it refreshes</text>
+</svg>

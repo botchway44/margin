@@ -14,6 +14,14 @@ The model can use three things. Each one starts only when needed, and each one i
 | **Visible browser** (`browser_*`, `where="app"`) | A native macOS window of the desktop app. It has the system title bar, a frosted background, tabs, an address bar, a ⌘T/⌘W/⌘L/⌘[ menu, a right-click menu and swipe to go back. The Dock icon bounces and you get a notification when it needs you. | Things you should see or join, such as logging in or a CAPTCHA. **Take over** hands the window to you. | `desktop/browser/` |
 | **Computer control** (`computer_*`, off by default) | A small Swift helper app, `LlamaComputer`. It holds the macOS Accessibility and Screen Recording permissions. | Opening and using Word, Notes, Finder and similar apps. | `desktop/computer/` |
 
+## The picture: two browsers, one way out
+
+[![The hidden and the visible browser, and the egress proxy](images/browser-01-hidden-and-visible.png)](images/browser-01-hidden-and-visible.svg)
+
+Look at the two lanes and the single box under them. Both browsers reach the web only through the egress proxy, so both refuse private addresses. The visible one has its own cookies and you can join in.
+
+Where in the code: `ui/apps/chat/src/lib/utils/browser-tool.ts` (`where`), `store/src/chatstore/browser.py`, `browser/headless_daemon.py`, `desktop/browser/controller.js` (own cookie jar, tab and time limits, its own copy of the proxy), `store/src/chatstore/egress_proxy.py`.
+
 ## How the two browsers work
 
 - They share the tools `browser_open/snapshot/screenshot/click/type/select/press/scroll/back/eval/tabs/close`.
@@ -44,6 +52,14 @@ Computer control:
 - stops when you press **⌘⇧Esc**.
 
 The rules are in `desktop/computer/policy.js`. They are applied in the main process, whatever the chat's own tool-approval setting says.
+
+## The picture: computer control, the order of checks
+
+[![The checks every computer control action passes](images/browser-02-computer-control.png)](images/browser-02-computer-control.svg)
+
+Read the dark boxes from the top. The first one that answers wins. Steps 4 and 5 are the ones you feel: a card asks you, or the model steps back while you use the mouse.
+
+Where in the code: `desktop/computer/controller.js` (the seven steps are listed in its header comment), `desktop/computer/policy.js` (never list, what asks, the pace), `desktop/computer/helper/main.swift` (password fields).
 
 ## Set up computer control (once)
 

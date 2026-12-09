@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1147" viewBox="0 0 1200 1147">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1147" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Building a release</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">One command runs nine steps and stops at the first failure. It never tags, uploads or publishes. Only the owner publishes, by hand.</text>
+<text x="40" y="170" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">Prove and build</text>
+<text x="40" y="192" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">Steps 1 to 4</text>
+<text x="425" y="170" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">Check what was built</text>
+<text x="425" y="192" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">Steps 5 to 7</text>
+<text x="810" y="170" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">Write the results</text>
+<text x="810" y="192" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">Steps 8 and 9</text>
+<rect x="40" y="216" width="350" height="115.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="246.45" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">1 The scanner finds a planted</text>
+<text x="56" y="267.7" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">problem</text>
+<text x="56" y="288.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">A positive control first, so a clean result</text>
+<text x="56" y="307.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">can be trusted.</text>
+<rect x="40" y="361.14" width="350" height="113.21" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="391.59" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">2 Build the chat UI</text>
+<text x="56" y="412.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">From a clean environment. Only</text>
+<text x="56" y="431.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">127.0.0.1:8124 may be baked in, and no</text>
+<text x="56" y="451.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Llama mark or name.</text>
+<rect x="40" y="504.35" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="534.8" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">3 Run the tests</text>
+<text x="56" y="555.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The brand guard, the desktop tests and the</text>
+<text x="56" y="574.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">store tests.</text>
+<rect x="40" y="628.24" width="350" height="132.53" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="658.69" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">4 Package</text>
+<text x="56" y="679.49" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Stage run.sh, store, browser, scripts, the</text>
+<text x="56" y="698.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">UI, docs and licenses. electron-builder</text>
+<text x="56" y="718.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">makes an unsigned dmg and zip for Apple</text>
+<text x="56" y="737.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Silicon.</text>
+<path d="M215,331.14 L215,361.14" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M215,474.35 L215,504.35" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M215,598.24 L215,628.24" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="425" y="216" width="350" height="113.21" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="441" y="246.45" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">5 Scan the packaged app</text>
+<text x="441" y="267.25" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">No personal files, no secrets, no Llama</text>
+<text x="441" y="286.57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">mark. The notices are inside. Ad-hoc</text>
+<text x="441" y="305.89" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">signed, no Developer ID.</text>
+<rect x="425" y="359.21" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="441" y="389.66" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">6 Open the dmg and the zip</text>
+<text x="441" y="410.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The dmg mounts and holds Margin.app, and is</text>
+<text x="441" y="429.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">scanned again. The zip holds the notices.</text>
+<rect x="425" y="483.1" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="441" y="513.55" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">7 Start the packaged app</text>
+<text x="441" y="534.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">On a throwaway HOME and spare ports (18123,</text>
+<text x="441" y="553.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">18124). It must open on the setup screen.</text>
+<path d="M600,329.21 L600,359.21" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M600,453.1 L600,483.1" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M390,694.505 L398.75,694.505 Q407.5,694.505 407.5,685.755 L407.5,281.355 Q407.5,272.605 416.25,272.605 L425,272.605" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="810" y="216" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="246.45" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">8 SHA256SUMS</text>
+<text x="826" y="267.25" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">A checksum for each file, written and then</text>
+<text x="826" y="286.57" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">checked.</text>
+<rect x="810" y="339.89" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="370.34" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">9 Release notes draft</text>
+<text x="826" y="391.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">RELEASE-NOTES-DRAFT.md, from</text>
+<text x="826" y="410.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">RELEASE_NOTES.md plus the checksums.</text>
+<path d="M985,309.89 L985,339.89" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M775,530.045 L783.75,530.045 Q792.5,530.045 792.5,521.295 L792.5,271.695 Q792.5,262.945 801.25,262.945 L810,262.945" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="40" y="810.77" width="1120" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="842.07" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">What comes out</text>
+<text x="56" y="863.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Margin-&lt;version&gt;-mac-arm64.dmg and .zip, SHA256SUMS, RELEASE-NOTES-DRAFT.md and mac-arm64/Margin.app.</text>
+<rect x="40" y="942.59" width="550" height="114.46" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="56" y="973.89" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">On GitHub</text>
+<text x="56" y="995.09" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The release workflow runs the same script on a macOS runner, started by</text>
+<text x="56" y="1014.41" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">hand. It uploads the files as workflow artifacts. If you type a tag, it</text>
+<text x="56" y="1033.73" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">makes a draft release. It never publishes and never tags.</text>
+<rect x="610" y="942.59" width="550" height="114.46" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="626" y="973.89" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">By hand, only the owner</text>
+<text x="626" y="995.09" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Set the version in desktop/package.json. Tag it. Create a GitHub</text>
+<text x="626" y="1014.41" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">release. Upload the zip and dmg. Use the draft notes. Review, then</text>
+<text x="626" y="1033.73" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">publish.</text>
+<text x="40" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="77.84" y="1089.05" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="113.84" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">main path</text>
+<rect x="202.68" y="1089.05" width="26" height="16" rx="5" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="238.68" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a check that can stop it</text>
+<rect x="428.92" y="1089.05" width="26" height="16" rx="5" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="464.92" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a step</text>
+<rect x="533.48" y="1089.05" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="569.48" y="1102.05" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">optional</text>
+</svg>
