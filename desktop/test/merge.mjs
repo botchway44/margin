@@ -3,7 +3,7 @@
 //   on : /compact starts from the merged notes, saves episode 3, asks for a merge WITH allowExternal, and the merge covers 3.
 //   off: the same chat compacts from its own notes and no merge is requested (control).
 import { electron } from './helpers/launch.mjs';
-import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -50,13 +50,12 @@ const mergeCalls = [];
 try {
 	const page = await app.firstWindow();
 	await page.waitForURL(UI_RE, { timeout: 60000 });
-	await page.evaluate((m) => {
-		const k = Object.keys(localStorage).find((x) => x.endsWith('.config')) ?? 'LlamaCppWebui.config';
-		const c = JSON.parse(localStorage.getItem(k) || '{}');
-		c.compactionMergeWithClaude = m === 'on';
-		c.toolApproval = 'all';
-		localStorage.setItem(k, JSON.stringify(c));
-	}, mode);
+	// the app keeps its settings in the store's prefs file (services/app-storage.ts), not in the browser
+	const prefs = (await get('/api/prefs')).items ?? {};
+	const c = JSON.parse(prefs['Margin.config'] || '{}');
+	c.compactionMergeWithClaude = mode === 'on';
+	c.toolApproval = 'all';
+	await post('/api/prefs', { key: 'Margin.config', value: JSON.stringify(c) });
 	await page.route('**/api/episodes**', async (route) => {
 		const req = route.request();
 		const url = new URL(req.url());

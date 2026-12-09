@@ -1,10 +1,13 @@
 import {
 	buildScheduleToolDefinitions,
+	scheduleConnectorsText,
 	formatJob,
 	formatScheduleReply,
 	jobState,
 	REPORT_NOTE,
 	SCHEDULE_TOOLS,
+	scheduleErrorText,
+	SCHEDULE_HELP,
 	toScheduleRequest,
 	type JobRow
 } from '#lib/utils/schedule-tool.ts';
@@ -61,15 +64,16 @@ describe('schedule tools', () => {
 		expect(toScheduleRequest('schedule_update', { access: [], id: 'j-1' })).toMatchObject({ body: { access: [], id: 'j-1' } });
 		expect(toScheduleRequest('schedule_update', { id: 'j-1' })).toHaveProperty('error');
 
-		for (const name of ['schedule_create', 'schedule_update']) {
-			const definition = buildScheduleToolDefinitions([NOTES]).find((d) => d.function.name === name)!;
-			const text = JSON.stringify(definition.function.parameters);
+		// the connector list is volatile, so it lives in the system message, never in a tool definition (a change there re-reads the whole chat)
+		expect(JSON.stringify(buildScheduleToolDefinitions())).not.toMatch(/On by default|Needs accounts/);
+		expect(buildScheduleToolDefinitions.length).toBe(0);
 
-			expect(text).toContain('Notebooks');
-			expect(text).not.toMatch(/google|signedIn|signed-in/i);
-		}
+		const text = scheduleConnectorsText([NOTES]);
 
-		expect(JSON.stringify(buildScheduleToolDefinitions(FAKE_CONNECTORS).find((d) => d.function.name === 'schedule_create')!.function.parameters)).toContain('On by default');
+		expect(text).toContain('Notebooks');
+		expect(text).not.toMatch(/google|signedIn|signed-in/i);
+		expect(scheduleConnectorsText(FAKE_CONNECTORS)).toContain('On by default');
+		expect(scheduleConnectorsText([])).toContain('could not be loaded');
 		expect(buildScheduleToolDefinitions().find((d) => d.function.name === 'schedule_create')!.function.description).not.toMatch(/google|signedIn/i);
 	});
 
@@ -122,5 +126,38 @@ describe('schedule tools', () => {
 		expect(reports.startsWith(REPORT_NOTE)).toBe(true);
 		expect(reports).toContain('3 tool calls');
 		expect(formatScheduleReply('schedule_results', { runs: [] })).toBe('This job has not run yet.');
+	});
+});
+
+describe('schedule tool text diet (C-113 PR 7)', () => {
+	const create = () => buildScheduleToolDefinitions().find((d) => d.function.name === 'schedule_create')!;
+
+	it('schedule_create costs under 1,700 characters in every request (it was 2,912)', () => {
+		expect(JSON.stringify(create()).length).toBeLessThan(1700);
+	});
+
+	it('the short text still says the rules that matter on every call', () => {
+		const text = JSON.stringify(create());
+
+		for (const must of ['notify_me', 'approve', 'no chat history', 'cron']) expect(text).toContain(must);
+	});
+
+	it('the long details moved into the help the model gets when it misuses the tool', () => {
+		for (const must of ['*/30 * * * *', '@daily', 'every 2h', 'in 30m', 'at 2026-12-07 09:00', 'get_datetime', '5 minutes', 'when_noticed', 'notify_me', 'access'])
+			expect(SCHEDULE_HELP).toContain(must);
+
+		expect(JSON.stringify(create())).not.toContain('*/30 * * * *');
+	});
+
+	it('a create with a missing prompt or schedule, or a rejected one, carries that help', () => {
+		const noSchedule = toScheduleRequest('schedule_create', { prompt: 'x' });
+		const noPrompt = toScheduleRequest('schedule_create', { schedule: 'every 1h' });
+
+		expect(noSchedule).toHaveProperty('error', expect.stringContaining(SCHEDULE_HELP));
+		expect(noPrompt).toHaveProperty('error', expect.stringContaining(SCHEDULE_HELP));
+		expect(scheduleErrorText('schedule_create', 'Schedule error: bad cron')).toContain(SCHEDULE_HELP);
+		expect(scheduleErrorText('schedule_update', 'Schedule error: bad cron')).toContain(SCHEDULE_HELP);
+		// the other tools do not need it
+		expect(scheduleErrorText('schedule_delete', 'Schedule error: no such job')).toBe('Schedule error: no such job');
 	});
 });

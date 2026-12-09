@@ -6,14 +6,14 @@
 // (what dataDir() answers inside the spec, because MARGIN_DATA_DIR is set). Everything is stopped when the spec ends.
 // Needs the chat page built (ui/apps/chat/dist) and uv for the store. Never uses :8123 / :8124.
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { pageCopy } from './page.mjs';
 
 const root = path.resolve(import.meta.dirname, '../../..');
-const DIST = path.join(root, 'ui/apps/chat/dist');
-const BAKED_STORE = 'http://127.0.0.1:8124'; // the address the page was built with; rewritten in a COPY of the page
 
 const freePort = () => new Promise((resolve, reject) => {
 	const s = net.createServer();
@@ -42,25 +42,45 @@ const until = async (fn, ms, what) => {
 	throw new Error(`stack: ${what} did not start`);
 };
 
-function pageCopy(dest, storeUrl) {
-	if (!fs.existsSync(path.join(DIST, 'index.html'))) throw new Error('stack: the chat page is not built (cd ui/apps/chat && npm run build)');
-	fs.cpSync(DIST, dest, { recursive: true });
-	const chunks = path.join(dest, '_app/immutable');
+// A loaded model for the page to pick, so a spec that SCRIPTS the model (page.route on /v1/chat/completions) can send a message:
+// the router with no model lists none, and the page then refuses to send. Only the model lists are answered here; the tool
+// server, the page and everything else pass straight through to the real llama-server.
+const FAKE_CONTEXT = 32768;
+const FAKE_MODEL = { id: 'scripted', object: 'model', owned_by: 'llamacpp', created: 0, in_cache: true, path: '/none/scripted.gguf', status: { value: 'loaded', args: [] } };
 
-	for (const f of fs.readdirSync(chunks, { recursive: true })) {
-		const p = path.join(chunks, f);
+function withFakeModel(publicPort, realPort) {
+	const server = http.createServer((req, res) => {
+		const pathname = new URL(req.url, 'http://x').pathname;
 
-		if (!f.endsWith('.js') || !fs.statSync(p).isFile()) continue;
-		const text = fs.readFileSync(p, 'utf8');
+		if (req.method === 'GET' && (pathname === '/v1/models' || pathname === '/models')) return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ object: 'list', data: [FAKE_MODEL] }));
+		if (req.method === 'GET' && pathname === '/props') {
+			// the router reports no context window (n_ctx 0); a loaded model has one, and compaction is measured against it
+			return http.get({ host: '127.0.0.1', port: realPort, path: req.url }, (r) => {
+				let text = '';
 
-		if (text.includes(BAKED_STORE)) fs.writeFileSync(p, text.replaceAll(BAKED_STORE, storeUrl));
-	}
+				r.on('data', (d) => { text += d; });
+				r.on('end', () => {
+					const props = JSON.parse(text || '{}');
+
+					props.default_generation_settings = { ...props.default_generation_settings, n_ctx: FAKE_CONTEXT };
+					res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(props));
+				});
+			}).on('error', () => res.writeHead(502).end());
+		}
+		const up = http.request({ host: '127.0.0.1', port: realPort, path: req.url, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode ?? 502, r.headers); r.pipe(res); });
+
+		up.on('error', () => res.writeHead(502).end());
+		req.pipe(up);
+	});
+
+	return new Promise((resolve) => server.listen(publicPort, '127.0.0.1', () => resolve(server)));
 }
 
-export async function startStack({ storeArgs = [], tools = 'all' } = {}) {
+export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Boolean(process.env.MARGIN_STACK_FAKE_MODEL), sandbox = Boolean(process.env.MARGIN_STACK_SANDBOX) } = {}) {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-stack-'));
 	const data = path.join(tmp, 'data');
 	const uiPort = await freePort();
+	const modelPort = fakeModel ? await freePort() : uiPort; // the real llama-server listens here; with a fake model a small front door takes uiPort
 	const storePort = await freePort();
 	const UI = `http://127.0.0.1:${uiPort}`;
 	const STORE = `http://127.0.0.1:${storePort}`;
@@ -71,12 +91,25 @@ export async function startStack({ storeArgs = [], tools = 'all' } = {}) {
 	pageCopy(path.join(tmp, 'dist'), STORE);
 	const env = { ...process.env, MARGIN_DATA_DIR: data, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE };
 
-	kids.push(spawn('uv', ['run', '-q', 'chatstore', '--port', String(storePort), '--no-sandbox', '--traces-url', '', '--agent-url', UI, '--allow-origin', UI, '--allow-origin', `http://localhost:${uiPort}`, ...storeArgs], { cwd: path.join(root, 'store'), env, stdio: 'ignore' }));
-	kids.push(spawn('llama-server', ['--models-dir', path.join(tmp, 'models'), '--path', path.join(tmp, 'dist'), '--port', String(uiPort), '--tools', tools], { env, stdio: 'ignore' }));
+	// like run.sh, the store's own output goes to <data>/logs/store.log (the side panel's Logs tab tails that file)
+	fs.mkdirSync(path.join(data, 'logs'), { recursive: true });
+	const storeLog = fs.openSync(path.join(data, 'logs', 'store.log'), 'a');
+
+	kids.push(spawn('uv', ['run', '-q', 'chatstore', '--port', String(storePort), ...(sandbox ? [] : ['--no-sandbox']), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI, '--allow-origin', `http://localhost:${uiPort}`, ...storeArgs], { cwd: path.join(root, 'store'), env, stdio: ['ignore', storeLog, storeLog] }));
+	kids.push(spawn('llama-server', ['--models-dir', path.join(tmp, 'models'), '--path', path.join(tmp, 'dist'), '--port', String(modelPort), '--tools', tools], { env, stdio: 'ignore' }));
+	let front = null;
+
+	if (fakeModel) {
+		await until(() => healthy(`http://127.0.0.1:${modelPort}`), 60000, 'the chat page server');
+		front = await withFakeModel(uiPort, modelPort);
+	}
 	for (const k of kids) k.unref(); // a spec that forgets process.exit still ends
 	const stop = () => {
-		for (const k of kids) if (k.exitCode === null) k.kill('SIGTERM');
-		fs.rmSync(tmp, { recursive: true, force: true });
+		front?.close();
+		for (const k of kids) if (k.exitCode === null) k.kill('SIGTERM'); // by PID (uv forwards it to the store)
+		try {
+			fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+		} catch { /* a process of the stack still held a file: the folder is in the system temp dir and is cleared later */ }
 	};
 
 	process.on('exit', stop);

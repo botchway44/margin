@@ -19,9 +19,18 @@ This page is a map. The full rules are with each feature, linked below.
 
 ## What asks you first
 
-- Tool calls: the chat asks before a tool runs, at the level set in "Approve tool calls". It also asks before tools leave the opened folder ([UI changes](UI-CHANGES.md)).
+- Tool calls: the chat asks before a tool runs, at the level set in "Approve tool calls" ([UI changes](UI-CHANGES.md)).
+- Files outside the opened folder: see "Folders and files outside the opened folder" below.
 - Scheduled jobs do not run until you approve their exact text in a native dialog ([Scheduled jobs](SCHEDULED-JOBS.md)).
 - Computer control asks before it uses an app for the first time, before typing, and before risky keys ([Browsers and computer control](BROWSER-AND-COMPUTER.md)).
+
+## Folders and files outside the opened folder
+
+- A chat works in one folder: the one you opened, or a folder of its own. When the model asks a file tool (read, write, edit, search) to use a place outside it, the chat stops and shows one short card. It names the tool and the path, and gives three answers: **Allow once**, **Always allow this folder** and **Deny**. Deny is the one that has the focus.
+- The path is checked where it really leads, not as it is written. `..`, `~`, `$HOME`, links (a link inside your folder that points elsewhere counts as elsewhere) and capital or small letters on a Mac are all followed. A file that does not exist yet is judged by the folder it would be made in.
+- "Always allow this folder" is saved for the folder you opened, in your settings (`Margin.folderAccess`, in `~/.margin/prefs.json`), and covers that folder and what is under it. It is not offered for the whole disk. Other opened folders do not share it. Only a click on the card can add to it.
+- The chat store (`~/.margin`, also reachable as `~/.llama-ui-lab`) is never allowed: not once, not always, not by a link that points into it. The decision is made by the store, not only by the screen, and the app runs a file tool only after the store has said yes or you have.
+- The setting "Approve tool calls" still decides how much asks. At "Everything" (the default) a call outside the folder runs without the card, and the log records it (`tool.outside_auto`). Private files stay blocked at every level.
 
 ## Privacy rules
 
@@ -31,6 +40,8 @@ This page is a map. The full rules are with each feature, linked below.
 
 ## Known limits
 
-- The tools are not confined to the opened folder ([Desktop app](DESKTOP.md)).
+- The model's tools run in the model server, not in Margin. The card and the store's check are the fence, and they apply to the file tools. The shell tool takes free text, so it is only scanned for obvious paths (`/abs`, `~`, `$HOME`, `..`): a command that builds a path while it runs is not seen, and "Always allow this folder" never covers the shell.
+- A link can be swapped between the check and the moment the tool opens the file. This is a narrow window and is not closed.
+- If the store cannot be reached, the app falls back to a plainer check that cannot see links and cannot remember "always allow".
 - Any program running as you can read the Keychain entries ([Google connector](google-connector.md)).
 - Computer control's clicking, typing and screenshots of real apps have not been run ([Browsers and computer control](BROWSER-AND-COMPUTER.md)).

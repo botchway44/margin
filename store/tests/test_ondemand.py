@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from chatstore.db import Store
-from chatstore.ondemand import OnDemandServer
+from chatstore.ondemand import OnDemandServer, summary_server_args
 from chatstore.server import make_server
 from chatstore.summarize import SummaryUnavailable
 
@@ -82,12 +82,12 @@ def test_overlapping_uses_share_one_process_and_it_stays_until_the_last_one_fini
     def long_user():
         with server.use():
             inside.set()
-            release.wait(5)
+            release.wait(60)
 
     thread = threading.Thread(target=long_user)
     try:
         thread.start()
-        assert inside.wait(5)
+        assert inside.wait(30)  # the first start can be slow on a busy CI machine
         with server.use():  # a second request while the first is still running
             pass
         time.sleep(0.8)  # longer than the idle time: still running, the first user is not done
@@ -236,3 +236,16 @@ def test_the_sweep_never_touches_a_process_that_is_not_an_orphan_or_not_the_serv
         assert sweep_orphan(tmp_path / "missing", fake[0]) is None
     finally:
         sleeper.kill()
+
+
+def test_summary_model_stays_on_the_gpu_by_default_and_the_layers_are_an_option():
+    def layers(env):
+        args = summary_server_args(env)
+        return args[args.index("-ngl") + 1]
+
+    # Measured (docs/plans/gpu-offload.md): a 3.2k-token page summary takes 14 s on the GPU and 150 s on the CPU.
+    assert layers({}) == "99"
+    assert layers({"MARGIN_SUMMARY_GPU_LAYERS": "0"}) == "0"
+    assert layers({"MARGIN_SUMMARY_GPU_LAYERS": "nonsense"}) == "99"  # a bad value never breaks summaries
+    assert layers({"MARGIN_SUMMARY_GPU_LAYERS": "-3"}) == "99"
+    assert summary_server_args({})[:4] == ("-c", "32768", "-np", "1")

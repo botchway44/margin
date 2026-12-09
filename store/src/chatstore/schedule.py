@@ -29,8 +29,13 @@ from pathlib import Path
 
 from . import traces
 from .approval import Approver
+from .catchup import CatchupBook, after_run, ensure_job
 from .connectors import ConnectorError, Registry, default_registry
+from .pager import decode_cursor, encode_cursor
 from .tasks import TaskBook
+from .toolsources.catalog import ToolCatalog
+from .toolsources.runtime import WHAT
+from .toolsources.jobtools import ToolsError, build_record, fingerprint_v2, is_v2, migrate_job, record_ok
 from .updates import Updates
 from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
 
@@ -60,6 +65,9 @@ class RunResult:
     steps: list[dict] = field(default_factory=list)
     alerts: list[dict] = field(default_factory=list)  # what the job's model asked to tell the person during the run
     handovers: list[dict] = field(default_factory=list)  # work or questions the run put on the person's list (hand_over)
+    unavailable: list[dict] = field(default_factory=list)  # tools or sources a job holds that this run could not use, each with a plain reason
+    tool_changes: list[dict] = field(default_factory=list)  # granted tools the server changed since the person approved them
+    system: dict[str, list[dict]] = field(default_factory=dict)  # what a built-in job's own tools made, by name (catchup.py)
 
 
 Runner = Callable[[dict, Callable[[], bool]], RunResult]
@@ -71,7 +79,9 @@ DEFAULT_REGISTRY = default_registry()  # the connectors with no services wired: 
 def fingerprint(job: dict, registry: Registry | None = None) -> str:
     """What the person approves: the name, the prompt, the schedule and what the job may access (its connectors).
     Change any of them and the approval is void. A job with only what older jobs had keeps its old fingerprint byte for byte
-    (connectors/base.py: Registry.fingerprint)."""
+    (connectors/base.py: Registry.fingerprint). A job that holds `tools` (not `access`) has fingerprint v2 (toolsources/jobtools.py)."""
+    if is_v2(job):
+        return fingerprint_v2(job)
     return (registry or DEFAULT_REGISTRY).fingerprint(job)
 
 
@@ -104,7 +114,7 @@ class JobBook:
             except OSError:
                 pass
             return []
-        return [self.registry.migrate(j) for j in data if isinstance(j, dict) and JOB_ID.match(str(j.get("id", "")))] if isinstance(data, list) else []
+        return [migrate_job(j, self.registry) for j in data if isinstance(j, dict) and JOB_ID.match(str(j.get("id", "")))] if isinstance(data, list) else []
 
     def _write(self, jobs: list[dict]) -> None:
         self.home.mkdir(parents=True, exist_ok=True)
@@ -129,7 +139,9 @@ class JobBook:
     def save(self, job: dict) -> None:
         with self._lock:
             jobs = [j for j in self._read() if j["id"] != job["id"]]
-            job.update(self.registry.migrate(job))  # kept in the one form: `access` set, the old fields gone
+            kept = migrate_job(job, self.registry)  # kept in the one form: `access` set (or `tools`), the old fields gone
+            job.clear()
+            job.update(kept)
             job["fingerprint"] = fingerprint(job, self.registry)
             jobs.append(job)
             jobs.sort(key=lambda j: j.get("created", 0))
@@ -177,6 +189,27 @@ class JobBook:
         return out
 
 
+    def runs_page(self, job_id: str, limit: int, before: str | None, full: bool = False) -> dict:
+        """Runs newest first, `limit` at a time. `before` is the nextCursor of the page before (a run's file name)."""
+        folder = self.runs_dir / job_id
+        names = sorted((p.stem for p in folder.glob("*.json")), reverse=True) if folder.is_dir() else []
+        if before:
+            last = decode_cursor(before)[0]
+            names = [n for n in names if n < str(last)]
+        chosen = names[:limit]
+        out: list[dict] = []
+        for name in chosen:
+            try:
+                record = json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                continue
+            if not full:
+                record = {k: v for k, v in record.items() if k != "steps"} | {"stepCount": len(record.get("steps", []))}
+            out.append({**record, "id": record.get("id") or name})
+        more = len(names) > limit
+        return {"runs": out, "nextCursor": encode_cursor([chosen[-1]]) if more else None, "hasMore": more}
+
+
 class Scheduler:
     def __init__(
         self,
@@ -186,8 +219,11 @@ class Scheduler:
         clock: Callable[[], float] = time.time,
         approver: Approver | None = None,
         tasks: TaskBook | None = None,
+        catalog: ToolCatalog | None = None,
     ) -> None:
         self.tasks = tasks
+        self.catchup = CatchupBook(book.home / "catchup.json", clock)  # what the built-in 'Catch me up' job wrote (catchup.py)
+        self.catalog = catalog  # the live tool catalog: what a job may hold as `tools`
         self.book = book
         self.runner = runner
         self.updates = updates
@@ -204,7 +240,7 @@ class Scheduler:
 
     def _ok(self, job: dict) -> bool:
         """Approved for real: this exact text, with a signature from the desktop app's key. A flag in the file is not enough."""
-        return (job.get("approved") is True and job.get("approvedFingerprint") == fingerprint(job, self.book.registry)
+        return (job.get("approved") is True and (not is_v2(job) or record_ok(job)) and job.get("approvedFingerprint") == fingerprint(job, self.book.registry)
                 and self.approver.verify(job["id"], job["approvedFingerprint"], job.get("approvalSig")))
 
     def is_approved(self, job: dict) -> bool:
@@ -252,10 +288,22 @@ class Scheduler:
         except ConnectorError as error:
             raise JobError(str(error)) from error
 
+    def _tools(self, tools: object, instances: object) -> dict:
+        """The job's tools record, written from the live catalog (never from the request's own words)."""
+        if self.catalog is None:
+            raise JobError("tools are not enabled in this store")
+        try:
+            return build_record(self.catalog, tools, instances)
+        except ToolsError as error:
+            raise JobError(str(error)) from error
+
     def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None, access: object = None,
-               legacy: dict | None = None) -> dict:
+               legacy: dict | None = None, tools: object = None, instances: object = None) -> dict:
         label, prompt = self._check_text(name, prompt)
-        grants = self._access(access, legacy)
+        if tools is not None and (access is not None or self._old_fields(legacy)):
+            raise JobError("give either access or tools, not both")
+        record = self._tools(tools, instances) if tools is not None else None
+        grants = self._access(access, legacy) if record is None else []
         mode = self._report_mode(report)
         if len(self.book.list()) >= MAX_JOBS:
             raise JobError(f"there are already {MAX_JOBS} jobs: delete one first")
@@ -272,7 +320,7 @@ class Scheduler:
             "enabled": True,
             "approved": False,
             "report": mode,
-            "access": grants,
+            **({"tools": record} if record is not None else {"access": grants}),
             "task": task,
             "pausedByFailure": False,
             "created": now,
@@ -312,14 +360,26 @@ class Scheduler:
                                     pausedByFailure=False, nextRun=upcoming)
 
     def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None, access: object = None,
-               legacy: dict | None = None) -> dict:
+               legacy: dict | None = None, tools: object = None, instances: object = None) -> dict:
         job = self.book.get(job_id)
         changes: dict[str, object] = {}
-        if access is not None or self._old_fields(legacy):
-            grants = self._access(access, legacy, base=self.book.registry.grants_of(job))
-            if grants != self.book.registry.grants_of(job):
+        if tools is not None and (access is not None or self._old_fields(legacy)):
+            raise JobError("give either access or tools, not both")
+        if tools is not None:
+            record = self._tools(tools, instances)
+            if not is_v2(job) or record != job["tools"]:  # a job from before becomes v2 here, never silently; the same tools again change nothing
+                changes["tools"] = record
+                changes["approved"] = False
+        elif access is not None or self._old_fields(legacy):
+            was_v2 = is_v2(job)
+            grants = self._access(access, legacy, base=None if was_v2 else self.book.registry.grants_of(job))
+            if was_v2 or grants != self.book.registry.grants_of(job):
                 changes["access"] = grants
                 changes["approved"] = False  # different access is a different job: a new yes
+                if was_v2:
+                    changes["tools"] = None  # and back to the older form
+        if job.get("system") and ((name is not None and name != job["name"]) or (prompt is not None and prompt != job["prompt"])):
+            raise JobError("this task is built in: its name and wording cannot be changed. You can pause it, change how often it runs, and change what it may read")
         if name is not None or prompt is not None:
             label, text = self._check_text(name if name is not None else job["name"], prompt if prompt is not None else job["prompt"])
             changes["name"] = label
@@ -351,7 +411,13 @@ class Scheduler:
             raise JobError("this one-time job's moment has passed: change its schedule")
         return armed
 
+    def ensure_system_jobs(self) -> None:
+        """The built-in jobs exist (made if missing). Called at start and before the Catch-me-up routes answer."""
+        ensure_job(self)
+
     def delete(self, job_id: str) -> None:
+        if self.book.get(job_id).get("system"):
+            raise JobError("this task is built in, so it cannot be deleted: pause it instead")
         self.stop(job_id)
         self.book.delete(job_id)
 
@@ -400,7 +466,7 @@ class Scheduler:
             if job.get("lastRun") and now - job["lastRun"] < MIN_GAP:  # the floor holds even when the clock jumps back
                 self.book.update(job["id"], nextRun=job["lastRun"] + MIN_GAP)
                 continue
-            if now - due > GRACE_SECONDS:
+            if now - due > GRACE_SECONDS and not job.get("system"):  # a built-in job runs when the Mac wakes, however long it slept
                 self._record_missed(job, due)
                 continue
             with self._guard:
@@ -444,11 +510,74 @@ class Scheduler:
         self.book.update(job["id"], nextRun=None if once else next_run(spec, now), lastRun=now, lastStatus="missed",
                          enabled=job["enabled"] and not once)
 
+    def recover(self, store_started: float) -> int:
+        """A store that stopped mid-run (killed, crashed, the Mac lost power) left run records with no `finished`. Mark each one
+        'interrupted' with a plain reason, tell the person once, and keep the job going. Call this BEFORE the first tick, so the
+        order is: interrupted runs are marked, then missed runs are caught up (tick). Returns how many runs were marked."""
+        marked = 0
+        for job in self.book.list():
+            folder = self.book.runs_dir / job["id"]
+            for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+                try:
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                except (json.JSONDecodeError, OSError):
+                    continue
+                if not isinstance(record, dict) or record.get("finished") is not None or not isinstance(record.get("started"), (int, float)) or record["started"] >= store_started:
+                    continue
+                now = self.clock()
+                reason = "The store stopped while this run was in progress (it was closed, crashed or the Mac lost power). The run did not finish."
+                self.book.add_run(job["id"], {**record, "finished": now, "status": "interrupted", "error": reason})
+                self._tell(job, "interrupted", f"{job['name']}: interrupted", reason, run=run_key(record["started"]))
+                self._after_interrupted(job["id"], record, now)
+                marked += 1
+        return marked
+
+    def _after_interrupted(self, job_id: str, record: dict, now: float) -> None:
+        with self.book._lock:
+            try:
+                current = self.book.get(job_id)
+            except JobError:
+                return
+            changes: dict[str, object] = {"lastRun": record["started"], "lastStatus": "interrupted", "lastAnswer": "Interrupted: the store stopped during this run."}
+            if current.get("task"):
+                changes.update(enabled=False, nextRun=None)  # a job made for one task runs once, however it ends
+                if self.tasks is not None:
+                    self.tasks.finish_job(current["task"], False, "The store stopped while this ran, so it did not finish.")
+            elif current["enabled"] and self._ok(current):
+                spec = self._spec(current)
+                due = current.get("nextRun")
+                if spec.kind == "at":
+                    changes.update(enabled=False, nextRun=None)
+                elif due is None:
+                    changes["nextRun"] = next_run(spec, now)  # a time already due is left alone: the catch-up that follows decides on it
+            self.book.update(job_id, **changes)
+
     def _context(self, job_id: str) -> dict:
         """What a run may be told about the job's past (a connector decides whether to use it): where the job's files are, and the
         last run that finished with a report."""
         previous = next((r for r in self.book.runs(job_id, 10) if r.get("status") == "ok" and str(r.get("answer", "")).strip()), None)
-        return {"home": str(self.book.home), "previous": {"answer": previous["answer"], "started": previous.get("started")} if previous else None}
+        return {"home": str(self.book.home), "previous": {"answer": previous["answer"], "started": previous.get("started")} if previous else None,
+                "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
+
+    def report_tool_changes(self, job_id: str, changes: list[dict]) -> None:
+        """A run found that granted tools changed since the person approved them. The tools stay in use (the owner's choice, so their
+        work is not broken), so the person must be told, prominently: ONE urgent update per tool per change, and a `toolChanges` badge on
+        the job until the tool is approved again. A change already told (same new hash) is not told again."""
+        with self.book._lock:
+            try:
+                job = self.book.get(job_id)
+            except JobError:
+                return
+            known = job.get("toolChanges") if isinstance(job.get("toolChanges"), dict) else {}
+            now = {c["tool"]: {k: c[k] for k in ("source", "name", "what", "newRequired", "removed", "hash")} | {"since": known[c["tool"]]["since"] if known.get(c["tool"], {}).get("hash") == c["hash"] and "since" in known[c["tool"]] else self.clock()} for c in changes}
+            fresh = [c for c in changes if known.get(c["tool"], {}).get("hash") != c["hash"]]
+            if now != known:
+                self.book.update(job_id, toolChanges=now)
+        for c in fresh:
+            what = " and ".join(WHAT[w] for w in c["what"] if w in WHAT) or "something"
+            extra = (f" It now also needs: {', '.join(c['newRequired'])}." if c["newRequired"] else "") + (f" It no longer has: {', '.join(c['removed'])}." if c["removed"] else "")
+            self._tell(job, "alert", f"'{c['name']}' from {c['source']} changed",
+                       f"'{c['name']}' from {c['source']} changed since you approved '{job['name']}' ({what}).{extra} It is still being used. Open the task to read it, and approve it again.", urgent=True)
 
     def _execute(self, job_id: str, trigger: str, flag: threading.Event) -> None:
         try:
@@ -464,6 +593,8 @@ class Scheduler:
                     self._tell(job, "skipped", f"{job['name']}: not run", "It was changed or paused before its turn, so it needs your approval again.", run=run_key(now))
                     return
                 started = self.clock()
+                # written BEFORE the run so a store that dies mid-run leaves a record to find (recover): the finished record replaces it
+                self.book.add_run(job_id, {"job": job_id, "started": started, "status": "running", "trigger": trigger, "answer": "", "error": "", "steps": []})
                 try:
                     result = self.runner({**job, "context": self._context(job_id)}, flag.is_set)
                 except Exception as error:  # noqa: BLE001  a crash in a run is a failed run, never a dead scheduler
@@ -471,7 +602,8 @@ class Scheduler:
                 finished = self.clock()
                 steps = [{k: _clip(v, 500) for k, v in step.items()} for step in result.steps[:60]]
                 record = {"job": job_id, "started": started, "finished": finished, "status": result.status, "trigger": trigger,
-                          "answer": _clip(result.answer, 8000), "error": _clip(result.error, 1000), "steps": steps}
+                          "answer": _clip(result.answer, 8000), "error": _clip(result.error, 1000), "steps": steps,
+                          **({"unavailable": result.unavailable[:20]} if result.unavailable else {}), **({"toolChanges": result.tool_changes[:50]} if result.tool_changes else {})}
                 self.book.add_run(job_id, record)
                 run_id = run_key(started)
                 traces.emit_job_run(job, record)
@@ -496,6 +628,11 @@ class Scheduler:
                     elif spec.kind == "at" and trigger != "manual":
                         changes.update(enabled=False, nextRun=None)  # a one-time job is finished
                     self.book.update(job_id, **changes)
+                if job.get("system"):
+                    try:
+                        after_run(self, job, run_id, result, trigger, finished)
+                    except Exception as error:  # noqa: BLE001  a problem writing Home's topics must not kill the scheduler
+                        self._tell(job, "problem", f"{job['name']}: could not save what it found", str(error), run=run_id)
                 for item in result.handovers[:MAX_ALERTS]:  # work done for the person, or a question for them: on their list
                     self._hand_over(job, item, run_id)
                 for alert in result.alerts[:MAX_ALERTS]:  # the model saw what it was told to watch for
@@ -506,7 +643,7 @@ class Scheduler:
                     pass  # the task's own "ready for review" update was sent above
                 elif ok and mode == "always":
                     self._tell(job, "report", f"{job['name']}: done", result.answer, run=run_id)
-                elif not ok and result.status not in ("stopped",):
+                elif not ok and (result.status not in ("stopped",) and not (job.get("system") and result.status == "busy")):  # a built-in job never nags about a model that is off
                     self._tell(job, "problem", f"{job['name']}: {result.status}" + (" (paused after repeated failures)" if paused else ""), result.error or result.answer, run=run_id)
                 elif ok and mode == "when_noticed" and not noticed:
                     pass  # it looked and saw nothing: say nothing
@@ -517,6 +654,9 @@ class Scheduler:
     # ---- the clock ----------------------------------------------------------------------------
 
     def start(self) -> None:
+        self.ensure_system_jobs()
+        self.recover(self.clock())  # the runs the last store left unfinished are marked before anything is caught up
+
         def loop() -> None:
             while not self._stopped.wait(TICK_SECONDS):
                 try:

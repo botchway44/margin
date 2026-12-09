@@ -3,6 +3,7 @@
  * key. The store keeps the key in the macOS Keychain and never sends it back: only whether one is saved.
  */
 import { STORE_URL } from './remote-db';
+import { storeFailure, storeFetch } from './store-error';
 import { systemsAct } from './systems.service';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 
@@ -69,7 +70,7 @@ async function ask(method: 'GET' | 'POST', body?: Record<string, unknown>, retri
 		headers[UI_TOKEN_HEADER] = await uiToken.get();
 	}
 
-	const response = await fetch(`${STORE_URL}/api/search/config`, { body: body ? JSON.stringify(body) : undefined, headers, method });
+	const response = await storeFetch(`${STORE_URL}/api/search/config`, { body: body ? JSON.stringify(body) : undefined, headers, method });
 
 	if (response.status === 403 && body && !retried) {
 		uiToken.reset(); // the store may have restarted: one fresh token, one more try
@@ -77,9 +78,9 @@ async function ask(method: 'GET' | 'POST', body?: Record<string, unknown>, retri
 		return ask(method, body, true);
 	}
 
-	const data: unknown = await response.json().catch(() => null);
+	if (!response.ok) throw await storeFailure(response);
 
-	if (!response.ok) throw new Error(String((data as Record<string, unknown> | null)?.error ?? `the chat store said ${response.status}`));
+	const data: unknown = await response.json().catch(() => null);
 
 	const config = parseSearchConfig(data);
 

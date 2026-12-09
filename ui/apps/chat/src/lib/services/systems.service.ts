@@ -4,6 +4,7 @@
  * or the model is down. In a plain browser only the sandbox can be controlled (through the store).
  */
 import { STORE_URL } from './remote-db';
+import { describeError } from './store-error';
 
 export type PartName = 'store' | 'model' | 'sandbox' | 'traces' | 'search';
 export type PartAction = 'start' | 'stop' | 'restart' | 'reset' | 'open-docker' | 'open';
@@ -11,6 +12,8 @@ export type PartAction = 'start' | 'stop' | 'restart' | 'reset' | 'open-docker' 
 export interface PartState {
 	running: boolean;
 	detail?: string;
+	/** when it started running (epoch seconds), for the "Running since 12:04" tooltip */
+	since?: number;
 	/** where it can be opened (Phoenix) */
 	url?: string;
 	actions: PartAction[];
@@ -38,7 +41,9 @@ function part(value: unknown): PartState {
 
 	const url = 'url' in value && typeof value.url === 'string' ? value.url : undefined;
 
-	return { actions, detail, running, url };
+	const since = 'since' in value && typeof value.since === 'number' && value.since > 0 ? value.since : undefined;
+
+	return { actions, detail, running, since, url };
 }
 
 async function ok(url: string): Promise<boolean> {
@@ -71,11 +76,11 @@ export async function systemsStatus(): Promise<SystemsState> {
 
 	if (store) {
 		try {
-			const s: { dockerUp?: boolean; sandbox?: string | null } = await (await fetch(`${STORE_URL}/api/sandbox`)).json();
+			const s: { dockerUp?: boolean; sandbox?: string | null; since?: number | null } = await (await fetch(`${STORE_URL}/api/sandbox`)).json();
 
 			sandbox = !s.dockerUp
 				? { actions: [], detail: 'Docker is not running', running: false }
-				: { actions: s.sandbox === 'running' ? ['stop', 'reset'] : ['start'], detail: s.sandbox ?? 'not created yet', running: s.sandbox === 'running' };
+				: { actions: s.sandbox === 'running' ? ['stop', 'reset'] : ['start'], detail: s.sandbox ?? 'not created yet', running: s.sandbox === 'running', since: s.since ?? undefined };
 		} catch {
 			sandbox = { actions: [], detail: 'not available', running: false };
 		}
@@ -94,7 +99,7 @@ export async function systemsAct(name: PartName | 'docker' | 'logs', action: Par
 
 			return result.ok === true ? null : String(result.error ?? 'it did not work');
 		} catch (error) {
-			const text = error instanceof Error ? error.message : String(error);
+			const text = describeError(error);
 
 			return /No handler registered/i.test(text) ? 'The desktop app was opened before these controls existed: quit it (Cmd+Q) and open it again.' : text;
 		}
@@ -138,6 +143,6 @@ export async function setServerConfig(config: Record<string, string>): Promise<s
 
 		return result.ok === true ? null : String(result.error ?? 'it was not saved');
 	} catch (error) {
-		return `It was not saved: ${error instanceof Error ? error.message : String(error)}`;
+		return `It was not saved: ${describeError(error)}`;
 	}
 }

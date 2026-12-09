@@ -3,6 +3,7 @@
 // It opens a throw-away project, asks the model to read a file in it, approves the tool, and checks
 // the answer holds a code word that exists only in that file. It deletes its own conversation.
 import { electron } from './helpers/launch.mjs';
+import { mainWindow } from './helpers/window.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -31,7 +32,7 @@ try {
 
 	const stored = await (await fetch(`${STORE}/api/workspace`)).json();
 	check('the store describes it (map + AGENTS.md)', stored.text.includes('answer.txt') && stored.text.includes('Zebra'));
-	check('the window title names the folder', (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle())).includes(path.basename(proj)));
+	check('the window title names the folder', (await mainWindow(app)('return w.getTitle();')).includes(path.basename(proj)));
 
 	await page.waitForLoadState('load');
 	const box = page.getByRole('textbox');

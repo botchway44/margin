@@ -1,7 +1,10 @@
 <script lang="ts">
 	/** The servers' logs, read in the app (the last lines, refreshed every few seconds): the store, the model, the control panel. */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
+	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
 	import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon';
 	import { onDestroy, onMount } from 'svelte';
 
@@ -21,7 +24,7 @@
 
 	async function load() {
 		try {
-			const response = await fetch(`${STORE_URL}/api/logs/tail?file=${file}&lines=400`);
+			const response = await fetch(`${STORE_URL}/api/logs/tail?file=${file}&lines=400`, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
 			const data: { lines?: string[]; error?: string } = await response.json();
 
 			lines = data.lines ?? [];
@@ -55,7 +58,13 @@
 		{/if}
 	</div>
 
-	{#if error}<p class="px-3 pt-2 text-caption text-destructive">{error}</p>{/if}
+	{#if error && lines !== null}<p class="px-3 pt-2 text-caption text-destructive">{error}</p>{/if}
 
-	<pre bind:this={box} class="min-h-0 flex-1 overflow-auto p-3 font-mono text-caption-sm leading-relaxed whitespace-pre-wrap" data-testid="logs-lines">{lines === null ? 'Loading...' : lines.length ? lines.join('\n') : 'Nothing written yet.'}</pre>
+	{#if lines === null && error}
+		<div class="p-3"><LoadError back={false} onretry={() => void load()} testid="logs" what="the logs" /></div>
+	{:else if lines === null}
+		<div aria-busy="true" class="min-h-0 flex-1 p-3" data-testid="logs-loading"><SkeletonText lineClass="h-[0.9rem]" lines={10} /></div>
+	{:else}
+		<pre bind:this={box} class="min-h-0 flex-1 overflow-auto p-3 font-mono text-caption-sm leading-relaxed whitespace-pre-wrap" data-testid="logs-lines">{lines.length ? lines.join('\n') : 'Nothing written yet.'}</pre>
+	{/if}
 </div>

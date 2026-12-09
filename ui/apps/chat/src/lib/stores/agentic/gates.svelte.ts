@@ -13,6 +13,7 @@ import { permissionsStore } from '#lib/stores/permissions.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import type {
 	DatabaseMessageExtra,
+	OutsideRequest,
 	PendingPermissionRequest,
 	SteeringMessage
 } from '#lib/types/index.ts';
@@ -134,12 +135,12 @@ export class AgenticGates {
 		serverLabel: string,
 		toolCallId: string,
 		signal?: AbortSignal,
-		outside?: { folder: string; paths: string[] }
+		outside?: OutsideRequest
 	): Promise<ToolPermissionDecision> {
 		const permissionKey = toolsStore.getPermissionKey(toolName);
 
 		// A call that reaches outside the opened folder is asked every time, even for a tool that is
-		// always allowed, and the answer is never remembered.
+		// always allowed. "Always allow this folder" is the only answer that is remembered, and the store keeps it.
 		if (!outside && permissionKey && permissionsStore.hasTool(permissionKey)) {
 			return ToolPermissionDecision.ONCE;
 		}
@@ -158,8 +159,12 @@ export class AgenticGates {
 				this.pendingPermissions.set(conversationId, null);
 
 				if (outside) {
-					// remembered by nobody: the next call outside the folder asks again
-					resolve(decision === ToolPermissionDecision.DENY ? decision : ToolPermissionDecision.ONCE);
+					// only the folder choice is remembered (by the store); any other yes is for this call alone
+					resolve(
+						decision === ToolPermissionDecision.DENY || decision === ToolPermissionDecision.ALWAYS_FOLDER
+							? decision
+							: ToolPermissionDecision.ONCE
+					);
 
 					return;
 				}

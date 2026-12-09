@@ -102,10 +102,10 @@ def notes_for(folder: Path, expect: int) -> dict:
     if expect < 1 or not contiguous(numbers, expect):
         return {"usable": False}
     merged = read_consolidated(folder)
-    covers = merged[1] if merged and merged[1] <= expect else 0
+    covers = merged[1] if merged is not None and merged[1] <= expect else 0
     return {
         "usable": True,
-        "consolidated": merged[0] if covers else None,
+        "consolidated": merged[0] if merged is not None and covers else None,
         "covers": covers,
         "later": [read_summary(folder, n) for n in range(covers + 1, expect + 1)],
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import ModelLoadHighlight from '../ModelLoadHighlight.svelte';
 	import ModelsSelectorReasoningBadge from './ModelsSelectorReasoningBadge.svelte';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
@@ -270,11 +271,7 @@
 {/snippet}
 
 {#if ms.loading && ms.options.length === 0 && ms.isMultiModel}
-	<div class="flex items-center gap-2 text-caption text-muted-foreground">
-		<Loader2 class="size-icon-sm animate-spin" />
-
-		Loading models...
-	</div>
+	<span data-testid="models-selector-loading"><SkeletonBlock class="h-6 w-32 rounded-sm" /></span>
 {:else if ms.options.length === 0 && ms.isMultiModel}
 	{#if displayModel}
 		<span

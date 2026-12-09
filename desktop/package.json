@@ -4,19 +4,23 @@
   "version": "0.1.0",
   "private": true,
   "description": "Desktop shell for the Llama Chat lab: opens a project folder so the model's tools work on it.",
-  "main": "main.js",
+  "main": "entry.js",
   "type": "commonjs",
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
+    "test:app": "node test/helpers/run-all.mjs",
     "e2e": "node test/e2e.mjs",
     "stage": "bash scripts/stage-release.sh",
-    "dist": "bash scripts/stage-release.sh && electron-builder --mac zip dmg --arm64 --publish never"
+    "dist": "bash scripts/stage-release.sh && electron-builder --mac zip dmg --arm64 --publish never",
+    "typecheck": "bash scripts/typecheck.sh"
   },
   "devDependencies": {
+    "@types/node": "^24.19.4",
     "electron": "^38.0.0",
     "electron-builder": "^26.18.0",
-    "playwright-core": "^1.50.0"
+    "playwright-core": "^1.50.0",
+    "typescript": "^6.0.3"
   },
   "license": "MIT",
   "author": "Margin contributors",
@@ -27,6 +31,14 @@
     "directories": {
       "output": "release"
     },
+    "protocols": [
+      {
+        "name": "Margin link",
+        "schemes": [
+          "margin"
+        ]
+      }
+    ],
     "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
     "files": [
       "**/*",
@@ -34,7 +46,9 @@
       "!build/**",
       "!release/**",
       "!scripts/**",
-      "!node_modules/.cache/**"
+      "!node_modules/.cache/**",
+      "!tsconfig.json",
+      "!typecheck-baseline.txt"
     ],
     "extraResources": [
       {

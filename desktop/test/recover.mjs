@@ -52,7 +52,7 @@ try {
 	const page = await app.firstWindow();
 	page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.log('[page]', m.text().slice(0, 300)));
 	await page.waitForURL(UI_RE, { timeout: 60000 });
-	await page.goto(`http://127.0.0.1:8123/#/chat/${convId}`);
+	await page.goto(`${UI}/#/chat/${convId}`);
 	await page.reload();
 	await page.waitForTimeout(3000);
 	const box = page.getByRole('textbox');

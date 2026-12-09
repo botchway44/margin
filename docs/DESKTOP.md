@@ -24,10 +24,14 @@ Use **File > Open Folder** (Cmd+O). There is also File > Open Recent and Close F
 - **The tools** are the ones from llama-server: `read_file`, `file_glob_search`, `grep_search`, `edit_file`, `write_file`, `exec_shell_command` and more. The UI asks "Allow once / always" before the first use of each one.
 - The Electron app has its own browser profile, so the allow-list starts empty (it is separate from Chrome). Chats are shared, because they live in the store.
 
+## Keep the store running
+
+Scheduled runs need the store running. Turn on the **Background watcher** on the Systems page and macOS starts the store at login and again if it stops. See [WATCHER.md](WATCHER.md).
+
 ## Honest limits
 
-- The tools are **not confined to the folder**. The folder is only where they start, and what the model is told. `exec_shell_command` can still reach anywhere your user can. This is why the permission prompt exists.
-- A tool server that confines the model to the folder would be a separate piece of work.
+- The file tools are checked against the folder by the chat store and ask before leaving it ([Security](SECURITY.md)). `exec_shell_command` is only scanned for obvious paths and can still reach anywhere your user can.
+- If the folder you opened is deleted or moved, Margin says so in one message at start (and at the top of a chat that used it) and offers "Choose another folder" or "Open without a folder". Chats are never lost.
 - Opening another folder reloads the page. Old chats keep the folder they were made in.
 - Only macOS was tried.
 

@@ -27,7 +27,7 @@ fs.writeFileSync(path.join(OLD, 'a.py'), 'print(1)');
 fs.writeFileSync(path.join(OLD, 'sub', 'b.txt'), 'b');
 fs.writeFileSync(path.join(OLD, 'not-mine.txt'), 'made by a shell command, not by write_file');
 
-const server = spawn('uv', ['run', '-q', 'chatstore', '--port', String(PORT), '--db', `${T}/chats.db`, '--workspace-file', `${T}/ws.json`, '--episodes-dir', `${T}/ep`, '--notes-dir', `${T}/notes`, '--chats-dir', `${T}/chats`, '--log-dir', `${T}/logs`, '--summarizer-file', `${T}/s.json`, '--memory-dir', `${T}/mem`, '--no-sandbox', '--allow-origin', 'http://127.0.0.1:8123'], { cwd: path.join(dir, '..', 'store'), env: { ...process.env, PATH: `${home}/.local/bin:${process.env.PATH}` }, stdio: 'ignore' });
+const server = spawn('uv', ['run', '-q', 'chatstore', '--port', String(PORT), '--db', `${T}/chats.db`, '--workspace-file', `${T}/ws.json`, '--episodes-dir', `${T}/ep`, '--notes-dir', `${T}/notes`, '--chats-dir', `${T}/chats`, '--log-dir', `${T}/logs`, '--summarizer-file', `${T}/s.json`, '--memory-dir', `${T}/mem`, '--no-sandbox', '--allow-origin', UI], { cwd: path.join(dir, '..', 'store'), env: { ...process.env, PATH: `${home}/.local/bin:${process.env.PATH}` }, stdio: 'ignore' });
 for (let i = 0; i < 40; i++) { try { if ((await fetch(`${TEST}/health`)).ok) break; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 500)); }
 const get = async (p) => (await fetch(TEST + p)).json();
 const post = (p, b) => fetch(TEST + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -49,8 +49,8 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 try {
 	const page = await app.firstWindow();
 	await page.waitForURL(UI_RE, { timeout: 60000 });
-	// every call to the real store's address goes to the throwaway one
-	await page.route('http://127.0.0.1:8124/**', (route) => route.continue({ url: route.request().url().replace('http://127.0.0.1:8124', TEST) }));
+	// every call the page makes to the stack's store goes to this spec's own throwaway store (which has the working-directory test data)
+	await page.route(`${STORE}/**`, (route) => route.continue({ url: route.request().url().replace(STORE, TEST) }));
 	const run = async (id, command) => {
 		await page.evaluate((cid) => { location.hash = `#/chat/${cid}`; location.reload(); }, id);
 		await page.waitForTimeout(5000);

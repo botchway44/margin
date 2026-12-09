@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { cn } from '@ggml-org/llama-ui/utils';
 	import { Folder } from '@lucide/svelte';
 	import { UI_DATA_ATTRS } from '#lib/constants/index.ts';
@@ -38,7 +39,7 @@
 	class="max-h-48 overflow-y-auto py-2"
 >
 	{#if isSearching && results.length === 0}
-		<div class="px-2 py-1.5 text-body-sm text-muted-foreground">Searching...</div>
+		<SkeletonRows class="px-2" count={3} gapClass="gap-1" rowClass="h-7 rounded-sm" />
 	{:else if error}
 		<div class="px-2 py-1.5 text-body-sm text-destructive">{error}</div>
 	{:else if results.length === 0}

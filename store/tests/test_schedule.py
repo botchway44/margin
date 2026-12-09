@@ -428,8 +428,14 @@ class FakeModel(ThreadingHTTPServer):
                 body = json.loads(handler.rfile.read(int(handler.headers["content-length"])))
                 self.requests.append(body)
                 reply = next(self.replies) if not callable(self.replies) else self.replies(body)
-                data = json.dumps({"choices": [{"message": reply}]}).encode()
-                handler.send_response(200)
+                if body.get("stream"):  # like llama-server: the reply as server-sent events, whole message in one delta
+                    delta = {"content": reply.get("content", ""), "tool_calls": [{"index": i, **tc} for i, tc in enumerate(reply.get("tool_calls") or [])]}
+                    data = b"data: " + json.dumps({"choices": [{"delta": delta}]}).encode() + b"\n\ndata: [DONE]\n\n"
+                    handler.send_response(200)
+                    handler.send_header("content-type", "text/event-stream")
+                else:
+                    data = json.dumps({"choices": [{"message": reply}]}).encode()
+                    handler.send_response(200)
                 handler.send_header("content-length", str(len(data)))
                 handler.end_headers()
                 handler.wfile.write(data)
@@ -738,7 +744,7 @@ def test_a_missed_run_is_told_to_the_person(tmp_path):
 def test_read_notified_clear_and_the_cap(tmp_path):
     clock = Clock()
     seen: list[tuple[str, str]] = []
-    inbox = Updates(tmp_path / "u.json", fallback=lambda t, b: seen.append((t, b)), clock=clock)
+    inbox = Updates(tmp_path / "u.json", fallback=lambda t, b, link="": seen.append((t, b)), clock=clock)
     a = inbox.add("j-1", "J", "first", "body")
     b = inbox.add("j-1", "J", "second\x00\x07", "x" * 2000, urgent=True)
     assert b["title"] == "second" and len(b["body"]) == 800  # control characters out, long text cut

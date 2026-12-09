@@ -232,6 +232,7 @@ export type {
 	AgenticFlowResult,
 	SteeringMessage,
 	PendingPermissionRequest,
+	OutsideRequest,
 	AgenticSection,
 	ToolResultLine,
 	ContinueIntent

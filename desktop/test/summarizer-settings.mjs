@@ -26,7 +26,7 @@ try {
 	await page.waitForTimeout(4000);
 	await page.getByText('Summaries', { exact: true }).first().click();
 	await page.getByText('Who writes the summaries').waitFor({ timeout: 15000 });
-	check('the Summaries screen opens and lists the providers', (await page.getByRole('radio').count()) === 4);
+	check('the Summaries screen opens and lists the providers', (await page.getByRole('radiogroup', { name: 'Summary writer' }).getByRole('radio').count()) === 4);
 	await page.screenshot({ path: path.join(os.tmpdir(), 'summaries-1.png') });
 
 	await page.getByText('Claude (Anthropic), through Claude Code').click();

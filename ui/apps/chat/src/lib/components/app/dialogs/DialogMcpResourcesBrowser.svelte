@@ -2,6 +2,7 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import { Braces, FolderOpen, Loader2, Plus, X } from '@lucide/svelte';
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import {
 		McpResourcePreview,
 		McpResourcesBrowser,
@@ -267,7 +268,7 @@
 				<span>MCP Resources</span>
 
 				{#if totalCount > 0}
-					<span class="text-body-sm font-normal text-muted-foreground">({totalCount})</span>
+					<CountBadge count={totalCount} label="{totalCount} resources" tone="quiet" />
 				{/if}
 			</Dialog.Title>
 

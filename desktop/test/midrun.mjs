@@ -3,7 +3,7 @@
 // Expected: when the run passes 70% of the window the older part is replaced by the summary in the NEXT request only,
 // every request stays valid (each tool result keeps its call), the newest read is still there, and the stored chat keeps all 14.
 import { electron } from './helpers/launch.mjs';
-import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

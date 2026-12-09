@@ -3,6 +3,8 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
 	import { Label } from '@ggml-org/llama-ui/ui/label';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import {
 		engineLine,
 		getSearchConfig,
@@ -10,9 +12,9 @@
 		removeBraveKey,
 		saveBraveKey,
 		saveOwnUrl,
-		startLocalSearch,
-		type SearchConfig
-	} from '#lib/services/search.service.ts';
+		type SearchConfig,
+		startLocalSearch	} from '#lib/services/search.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import { onMount } from 'svelte';
 
@@ -35,7 +37,7 @@
 			message = done;
 		} catch (error) {
 			isError = true;
-			message = error instanceof Error ? error.message : String(error);
+			message = describeError(error);
 		}
 
 		busy = false;
@@ -47,7 +49,7 @@
 			own = config.own;
 		} catch (error) {
 			isError = true;
-			message = error instanceof Error ? error.message : String(error);
+			message = describeError(error);
 		}
 	}
 
@@ -74,7 +76,11 @@
 		<h3 class="text-body-sm font-medium">Search engine</h3>
 	</div>
 
-	<p class="text-body-sm text-muted-foreground" data-testid="search-engine-line">{config ? engineLine(config.engine) : 'Checking...'}</p>
+	{#if config}
+		<p class="text-body-sm text-muted-foreground" data-testid="search-engine-line">{engineLine(config.engine)}</p>
+	{:else}
+		<div class="flex h-5 items-center" data-testid="search-engine-loading"><SkeletonBlock class="h-4 w-64 max-w-full" /></div>
+	{/if}
 
 	{#if desktop}
 		<Button data-testid="search-start-local" disabled={busy || config?.localRunning === true} onclick={() => void startLocal()} size="sm" variant="secondary">
@@ -103,11 +109,11 @@
 			<div class="flex items-center gap-2" data-testid="search-brave-saved">
 				<span class="text-body-sm">Saved</span>
 
-				<Button disabled={busy} onclick={() => void act(removeBraveKey, 'Removed.')} size="sm" variant="ghost">Remove</Button>
+				<ActionButton disabled={busy} onclick={() => void act(removeBraveKey, 'Removed.')} variant="ghost" verb="Remove" />
 			</div>
 		{:else}
 			<div class="flex gap-2">
-				<Input autocomplete="off" bind:value={key} data-testid="search-brave" id="search-brave" type="password" />
+				<Input bind:value={key} autocomplete="off" data-testid="search-brave" id="search-brave" type="password" />
 
 				<Button
 					disabled={busy || key.trim().length < 8}

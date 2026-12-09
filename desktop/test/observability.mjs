@@ -2,7 +2,7 @@
 //  A. a request the server refuses (the exact 400 from the user's log) is written to the run log with the shape of the request
 //  B. after a compaction while the model is busy, the context gauge no longer shows the old size (the node gets an estimate)
 import { electron } from './helpers/launch.mjs';
-import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -63,6 +63,8 @@ try {
 	}
 	await post('/api/conversations/put', { docs: [{ id: synthetic, name: 'zz-observability', lastModified: Date.now(), currNode: msgs.at(-1).id }] });
 	await post('/api/messages/put', { docs: msgs });
+	// the summary writer is fixed (no model is loaded in the throwaway stack); what is measured is the size the gauge shows afterwards
+	await page.route('**/api/summarize', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ summary: 'Harbours, beekeeping and volcanoes were discussed; the notes are kept in files.', model: 'scripted', prompt_tokens: 0, wall_ms: 1 }) }));
 	await page.route('**/slots*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 0, is_processing: true, n_ctx: 32768 }]) }));
 	await page.evaluate((id) => { location.hash = `#/chat/${id}`; location.reload(); }, synthetic);
 	await page.waitForTimeout(5000);

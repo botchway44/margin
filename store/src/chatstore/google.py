@@ -29,8 +29,8 @@ import urllib.request
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from html.parser import HTMLParser
 
+from .digest import CHAT_CLIP, clip_with_ref, email_latest, html_to_text
 from .keychain import Keychain, KeychainError, default_keychain
 
 SERVICE = "margin-google"
@@ -43,7 +43,7 @@ CLIENT_ID_SUFFIX = ".apps.googleusercontent.com"
 INDEX = "__index__"  # the keychain item that lists the connected emails (no secret in it)
 MAX_ACCOUNTS_PER_JOB = 5
 EARLY_SECONDS = 60
-MAX_BODY_CHARS = 20_000
+MAX_BODY_CHARS = CHAT_CLIP  # a longer message or file is saved whole: the model gets head + tail + an output_read id (digest.py). These tools are private, so the saved copy stays in memory.
 MAX_SEARCH = 20
 MAX_DAYS = 30
 HTTP_SECONDS = 30
@@ -70,7 +70,6 @@ SCOPE_URLS = {
 }
 SCOPE_WORDS = {"gmail": "read Gmail", "calendar": "read Calendar", "drive": "read Drive files", "contacts": "read Contacts", "tasks": "read Tasks"}
 SERVICE_LABELS = {"gmail": "Gmail", "calendar": "Calendar", "drive": "Drive", "contacts": "Contacts", "tasks": "Tasks"}
-GOOGLE_TOOLS = ("google_accounts", "gmail_search", "gmail_read", "calendar_list", "drive_search", "drive_read", "contacts_search", "tasks_list")
 
 
 @dataclass(frozen=True)
@@ -112,37 +111,6 @@ def scope_names(scopes: object) -> list[str]:
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
         return None
-
-
-class _Text(HTMLParser):
-    SKIP = {"script", "style", "head", "title"}
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self._skip = 0
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in self.SKIP:
-            self._skip += 1
-        elif tag in ("br", "p", "div", "tr", "li", "h1", "h2", "h3"):
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in self.SKIP and self._skip:
-            self._skip -= 1
-
-    def handle_data(self, data: str) -> None:
-        if not self._skip:
-            self.parts.append(data)
-
-
-def html_to_text(html: str) -> str:
-    parser = _Text()
-    parser.feed(html)
-    parser.close()
-    lines = [" ".join(line.split()) for line in "".join(parser.parts).splitlines()]
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 def _b64url(data: object) -> str:
@@ -540,9 +508,8 @@ class GoogleAccounts:
                 walk(child, depth + 1)
 
         walk(message.get("payload"))
-        text = "\n".join(plain).strip() or html_to_text("\n".join(html))
-        cut = len(text) > MAX_BODY_CHARS
-        text = text[:MAX_BODY_CHARS] + (f"\n[cut: the message is longer than {MAX_BODY_CHARS} characters]" if cut else "")
+        text = "\n".join(plain).strip() or html_to_text("\n".join(html), links=False)[1]
+        text = email_latest(text, private=True, limit=MAX_BODY_CHARS)
         head = "\n".join(f"{label}: {headers.get(key, '')}" for label, key in (("from", "from"), ("to", "to"), ("subject", "subject"), ("date", "date")))
         return f"{UNTRUSTED}\n{head}\n\n{text or '(no text in this message)'}"
 
@@ -614,8 +581,7 @@ class GoogleAccounts:
             return (f"{UNTRUSTED}\n{head}\nThis type of file is not readable here (only Google Docs, Sheets, Slides and plain text files). "
                     f"size: {size if size is not None else 'unknown'} bytes\nLink: {meta.get('webViewLink', '(none)')}")
         text = raw.decode("utf-8", "replace").strip()
-        cut = more or len(text) > MAX_BODY_CHARS
-        text = text[:MAX_BODY_CHARS] + (f"\n[cut: the file is longer than {MAX_BODY_CHARS} characters]" if cut else "")
+        text = clip_with_ref(text, MAX_BODY_CHARS, private=True) + ("\n[the file itself is longer than could be fetched: the rest is not available]" if more else "")
         return f"{UNTRUSTED}\n{head}\n\n{text or '(no text in this file)'}"
 
     def contacts_search(self, account: object, query: object, max_results: object = None, allowed: Collection[str] | None = None) -> str:
@@ -631,8 +597,8 @@ class GoogleAccounts:
             if not isinstance(person, dict):
                 continue
 
-            def values(key: str, field: str) -> str:
-                items = person.get(key)
+            def values(key: str, field: str, source: dict = person) -> str:
+                items = source.get(key)
                 return ", ".join(str(i.get(field, "")) for i in items if isinstance(i, dict)) if isinstance(items, list) else ""
 
             rows.append(f"name: {values('names', 'displayName')}\nemails: {values('emailAddresses', 'value')}\nphones: {values('phoneNumbers', 'value')}")
@@ -707,4 +673,4 @@ TOOL_DEFINITIONS = [
 ]
 
 
-__all__ = ["GOOGLE_TOOLS", "TOOL_DEFINITIONS", "Endpoints", "GoogleAccounts", "GoogleError", "KeychainError", "UNTRUSTED", "normalize_email"]
+__all__ = ["TOOL_DEFINITIONS", "Endpoints", "GoogleAccounts", "GoogleError", "KeychainError", "UNTRUSTED", "normalize_email"]

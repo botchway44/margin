@@ -1,0 +1,37 @@
+name: Store tests
+
+# The only macOS job (macOS minutes are billed at 10x). It runs only when the store changes, and on demand.
+# Docs-only or UI-only pull requests do not spend any macOS minutes.
+
+on:
+  pull_request:
+    paths:
+      - "store/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  store-tests:
+    name: Store tests (pytest)
+    # macOS, because Margin is a macOS app and the store's orphan sweep assumes macOS process rules
+    # (an orphan is adopted by pid 1; on a Linux runner a helper process adopts it instead).
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: store/uv.lock
+      - name: Run pytest
+        working-directory: store
+        run: uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py
+

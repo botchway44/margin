@@ -7,16 +7,15 @@
  * falls back to the chat model.
  */
 import { STORE_URL } from './remote-db';
+import { StoreError, storeFetch } from './store-error';
 
 /** The store refused or failed. `fallback` is true only when no summary model is set up at all. */
-export class SummaryError extends Error {
+export class SummaryError extends StoreError {
 	fallback: boolean;
-	status: number;
 
 	constructor(message: string, status: number, fallback: boolean) {
-		super(message);
+		super(status, message);
 		this.name = 'SummaryError';
-		this.status = status;
 		this.fallback = fallback;
 	}
 }
@@ -31,7 +30,7 @@ export async function summarizeViaStore(
 	prompt: string,
 	signal?: AbortSignal
 ): Promise<StoreSummary> {
-	const response = await fetch(`${STORE_URL}/api/summarize`, {
+	const response = await storeFetch(`${STORE_URL}/api/summarize`, {
 		body: JSON.stringify({ messages, prompt }),
 		headers: { 'content-type': 'application/json' },
 		method: 'POST',

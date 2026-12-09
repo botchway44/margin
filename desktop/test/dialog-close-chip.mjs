@@ -3,9 +3,11 @@
 // The live store (:8124), llama-server (:8123) and ~/Library/Application Support/Margin* are never touched: temp profile, temp store folder.
 // Checks at 1440 and 390: the close X of the Edit task dialog (and, at 1440 where Settings is a dialog, Settings) lies fully inside the dialog box
 // with >= 12px inset, is not clipped by the window, is >= 44px, is labelled "Close", and the title does not run under it; Escape closes.
-// Home rows with a status chip: the chip's right edge is within 16px of the row's right edge and its centre is in the row's middle third (1440);
+// Home rows with a status chip: the chip's right edge is within 16px of the row's trailing open-caret (the last thing in the row) and its centre is in the row's middle third (1440);
 // rows stay >= 44px; no horizontal overflow.
 import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -14,7 +16,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8211');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dialog-chip-'));
 const STORE = 'http://127.0.0.1:8211';
 const UIPORT = 8212;
@@ -48,8 +50,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
-	const size = async (width, height) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
+	const size = async (width, height) => { await setViewport(app, page, width, height, 500); };
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	await app.evaluate(() => { global.__desktop.scheduleJobs.setConfirm(async () => true); });
 	await app.evaluate((_, i) => global.__desktop.scheduleJobs.run('approve', { id: i }), activeJob.id);
@@ -102,16 +103,21 @@ try {
 	for (const [w, h] of [[1440, 900], [390, 800]]) {
 		await size(w, h);
 		await go('#/home');
-		await page.locator('[data-testid=waiting-row] [data-testid=row-open]').first().waitFor({ timeout: 20000 });
+		const fold = page.getByTestId('home-fold-scheduled');
+		await fold.waitFor({ timeout: 20000 });
+		if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
 		await page.locator('[data-testid=job-row] [data-testid=row-open]').first().waitFor({ timeout: 20000 });
-		for (const sel of ['waiting-row', 'job-row']) {
+		for (const sel of ['job-row']) {
 			const wrap = page.getByTestId(sel).first();
 			await wrap.scrollIntoViewIfNeeded();
 			const row = await wrap.getByTestId('row-open').boundingBox();
 			const chip = await wrap.getByTestId('row-status').boundingBox();
-			const gap = row.x + row.width - (chip.x + chip.width);
+			// the row ends with its open-caret (data-testid=row-affordance, one shared row treatment): the chip sits right before it
+			const caret = await wrap.getByTestId('row-affordance').boundingBox();
+			const gap = caret.x - (chip.x + chip.width);
+			check(`home@${w} ${sel}: the caret is the row's last element, inside the row`, caret.x + caret.width <= row.x + row.width + 0.5 && caret.x > chip.x + chip.width);
 			const mid = (chip.y + chip.height / 2 - row.y) / row.height;
-			check(`home@${w} ${sel}: the chip's right edge is within 16px of the row's (${Math.round(gap)}px)`, gap >= 0 && gap <= 16);
+			check(`home@${w} ${sel}: the chip's right edge is within 16px of the row's open-caret (${Math.round(gap)}px)`, gap >= 0 && gap <= 16);
 			if (w === 1440) check(`home@${w} ${sel}: the chip is centred in the row's middle third (${mid.toFixed(2)})`, mid >= 1 / 3 && mid <= 2 / 3);
 			check(`home@${w} ${sel}: the row is >= 44px tall (${Math.round(row.height)})`, row.height >= 43.5);
 			if (w === 1440) check(`home@${w} ${sel}: the row is one line of text tall at most 72px (${Math.round(row.height)})`, row.height <= 72);

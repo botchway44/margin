@@ -3,6 +3,7 @@
 	import ChatScreenDialogsAndAlerts from './ChatScreenDialogsAndAlerts.svelte';
 	import ChatScreenGreeting from './ChatScreenGreeting.svelte';
 	import ChatScreenMobileHeader from './ChatScreenMobileHeader.svelte';
+	import FolderGoneBanner from '#lib/components/app/folder/FolderGoneBanner.svelte';
 	import HomeRecentActivity from '#lib/components/app/home/HomeRecentActivity.svelte';
 	import {
 		ChatFormContextGauge,
@@ -41,6 +42,11 @@
 		settingsStore,
 		uiStore
 	} from '#lib/stores/index.ts';
+	import ChatMessagesSkeleton from '#lib/components/app/chat/ChatMessages/ChatMessagesSkeleton.svelte';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import { folderState } from '#lib/stores/folder-state.svelte.ts';
+	import { openingChat } from '#lib/stores/opening-chat.svelte.ts';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { parseFilesToMessageExtras } from '#lib/utils/browser-only.ts';
 	import { disableScrollHandling, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -66,6 +72,8 @@
 	let chatScreenForm: ChatScreenForm | undefined = $state();
 	let activeErrorDialog = $derived(chatStore.errorDialogState);
 	let isServerLoading = $derived(serverStore.loading);
+	/** opening a chat from the list: message skeletons (never the last chat's messages), 15 s into an error with Retry; nothing when no chat is being opened */
+	const opening = createLoadGate(() => ({ count: 0, failed: openingChat.failed, loaded: !openingChat.pending }));
 	let hasPropsError = $derived(!!serverStore.error);
 	let isCurrentConversationLoading = $derived(chatStore.isLoading || chatStore.isStreaming());
 	let chatFormBottomPosition = $derived.by(() => {
@@ -287,6 +295,13 @@
 		return () => stick.detach();
 	});
 
+	// a chat opened on a folder that is gone says so at the top (the store looks; nothing is kept in the browser)
+	$effect(() => {
+		const chat = conversationsStore.activeConversation;
+
+		if (chat) void folderState.refreshChat(chat.id, chat.cwd);
+	});
+
 	// the form growing (the editor expanding, more lines) keeps the latest message
 	// in view above it while the reader sits at the bottom
 	$effect(() => {
@@ -298,7 +313,15 @@
 	<ChatScreenDragOverlay />
 {/if}
 
-<svelte:window onkeydown={handleKeydown} onscroll={() => stick.handleScroll()} />
+<svelte:window
+	onfocus={() => {
+		const chat = conversationsStore.activeConversation;
+
+		if (chat) void folderState.refreshChat(chat.id, chat.cwd);
+	}}
+	onkeydown={handleKeydown}
+	onscroll={() => stick.handleScroll()}
+/>
 
 {#if isServerLoading}
 	<ServerLoadingSplash />
@@ -335,7 +358,13 @@
 			</div>
 		{/if}
 
-		{#if !isEmpty}
+		<FolderGoneBanner />
+
+		{#if opening.view === 'loading'}
+			<ChatMessagesSkeleton />
+		{:else if opening.view === 'error'}
+			<div class="mx-auto mt-4 w-full max-w-3xl"><LoadError onretry={() => opening.retry(() => openingChat.retry())} testid="chat" what="this chat" /></div>
+		{:else if !isEmpty}
 			<ChatMessages
 				messages={conversationsStore.activeMessages}
 				onMessagesReady={handleMessagesReady}

@@ -29,7 +29,7 @@ const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 let outsideCards = 0;
-const OUTSIDE = 'wants to reach outside the opened folder';
+const OUTSIDE = 'wants to use a place outside the opened folder';
 const lastReply = async (since) => {
 	const convs = (await get('/api/conversations')).filter((c) => !existing.has(c.id));
 	const all = await get('/api/messages');

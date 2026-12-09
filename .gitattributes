@@ -1,0 +1,19 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.zip binary
+*.pdf binary
+*.db binary
+package-lock.json -diff linguist-generated
+uv.lock -diff linguist-generated
+*.webm binary
+*.wav binary
+# vendored copies keep their original line endings
+ui/apps/chat/src/lib/vendors/** -text

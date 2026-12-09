@@ -5,6 +5,7 @@
 // because the live llama-server serves the main checkout's older build. Needs: bash scripts/make-app.sh and (cd ui/apps/chat && npm run build).
 // It restores any Margin.sidePanel* (or other) pref the run changed.
 import { electron } from './helpers/launch.mjs';
+import { setViewport } from './helpers/window.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -55,10 +56,8 @@ try {
 		});
 	});
 	page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
 	const size = async (width, height) => {
-		await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height);
-		await page.waitForTimeout(500);
+		await setViewport(app, page, width, height, 500);
 		const inner = await page.evaluate(() => window.innerWidth);
 		if (Math.abs(inner - width) > 2) throw new Error(`the window did not become ${width}px wide (innerWidth ${inner})`);
 	};
@@ -104,7 +103,7 @@ try {
 	await page.screenshot({ path: path.join(SHOTS, 'dialog-form-1440.png') });
 
 	// 5. Connect with Gmail ticked. The sign-in goes to the person's default browser (shell.openExternal) and nowhere inside Margin
-	const windowsNow = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+	const windowsNow = async () => (await windowCounts(app)).total;
 	const googleTabs = async () => JSON.stringify(await page.evaluate(() => window.desktop.browser.run('tabs'))).includes('accounts.google.com');
 	const windowsBefore = await windowsNow();
 	check('4c: before Connect the in-app browser has no Google tab', !(await googleTabs()));
@@ -123,7 +122,7 @@ try {
 	for (let i = 0; i < 20 && (await page.getByTestId('google-open-again').isDisabled()); i++) await page.waitForTimeout(250); // the address arrives with the next one-second poll
 	check('6: the waiting state has Open again, Copy link and Cancel (on, with the address known)', (await page.getByTestId('google-open-again').isEnabled()) && (await page.getByTestId('google-copy-link').isEnabled()) && (await page.getByTestId('google-cancel').isVisible()));
 	check('5d: the in-app browser still has no Google tab, and Connect made no window (the address went only to shell.openExternal)', !(await googleTabs()) && (await windowsNow()) === windowsBefore);
-	const frames = page.frames().map((f) => f.url()).concat(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().flatMap((w) => [w.webContents.getURL(), ...w.contentView.children.map((v) => v.webContents?.getURL() ?? '')])));
+	const frames = page.frames().map((f) => f.url()).concat(await windowUrls(app));
 	check('5e: no frame, window or view of Margin shows accounts.google.com', !frames.some((u) => u.includes('accounts.google.com')));
 	await page.screenshot({ path: path.join(SHOTS, 'dialog-waiting-1440.png') });
 	await page.getByTestId('google-open-again').click();

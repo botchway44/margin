@@ -3,7 +3,10 @@
  * chats, sandbox), the model server (is it answering?) and, in the desktop app, the approval key. A part that cannot
  * be reached comes back as null: the page says so for that part and shows the rest.
  */
+import { type CatchupState, getCatchup } from './catchup.service';
 import { STORE_URL } from './remote-db';
+import { scheduleText } from '#lib/utils/schedule-label.ts';
+import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 import type { UpdatesListing } from './updates.service';
 import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
 import type { TaskRow } from '#lib/utils/task-tool.ts';
@@ -30,6 +33,8 @@ export function artifactUrl(path: string): string {
 }
 
 export interface HomeSnapshot {
+	/** the built-in Catch me up task; null when this store has none */
+	catchup: CatchupState | null;
 	artifacts: ArtifactRow[] | null;
 	/** when every chat was last touched (ms), for the week's activity */
 	chatTimes: number[];
@@ -44,6 +49,10 @@ export interface HomeSnapshot {
 	approvals: 'ready' | 'not-set-up' | 'needs-desktop' | 'unknown';
 }
 
+/** Home shows a few of each: the newest chats and updates. Each has its own page for the rest, which pages. */
+const HOME_CHATS = 6;
+const HOME_UPDATES = 50;
+
 async function json<T>(url: string): Promise<T | null> {
 	try {
 		const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
@@ -55,16 +64,17 @@ async function json<T>(url: string): Promise<T | null> {
 }
 
 export async function loadHome(): Promise<HomeSnapshot> {
-	const [jobs, updates, tasks, chats, sandbox, slots, approver, health, artifacts] = await Promise.all([
+	const [jobs, updates, tasks, chats, sandbox, slots, approver, health, artifacts, catchup] = await Promise.all([
 		json<{ jobs: HomeSnapshot['jobs'] }>(`${STORE_URL}/api/schedule`),
-		json<UpdatesListing>(`${STORE_URL}/api/updates`),
+		json<UpdatesListing>(`${STORE_URL}/api/updates?limit=${HOME_UPDATES}`),
 		json<{ tasks: TaskRow[] }>(`${STORE_URL}/api/tasks`),
-		json<HomeChat[]>(`${STORE_URL}/api/conversations?order=lastModified&desc=1`),
+		json<Page<HomeChat>>(`${STORE_URL}/api/conversations?order=lastModified&desc=1&limit=${HOME_CHATS}&runs=0&archived=0`),
 		json<{ dockerUp: boolean; mode: string }>(`${STORE_URL}/api/sandbox`),
 		json<{ is_processing?: boolean }[]>('/slots'),
 		json<{ public: string | null }>(`${STORE_URL}/api/schedule/approver`),
 		json<{ ok: boolean }>(`${STORE_URL}/health`),
-		json<{ files: ArtifactRow[] }>(`${STORE_URL}/api/artifacts`)
+		json<{ files: ArtifactRow[] }>(`${STORE_URL}/api/artifacts`),
+		getCatchup()
 	]);
 	const desktop = typeof window === 'undefined' ? undefined : window.desktop?.schedule;
 
@@ -79,8 +89,9 @@ export async function loadHome(): Promise<HomeSnapshot> {
 	return {
 		approvals,
 		artifacts: artifacts?.files ?? null,
-		chats: chats ? chats.slice(0, 6) : null,
-		chatTimes: chats ? chats.map((c) => c.lastModified) : [],
+		catchup,
+		chats: chats ? chats.items : null,
+		chatTimes: chats ? chats.items.map((c) => c.lastModified) : [],
 		jobs: jobs?.jobs ?? null,
 		model: Array.isArray(slots) ? { busy: slots.some((s) => s.is_processing) } : null,
 		sandbox,
@@ -124,7 +135,7 @@ export function activity(snap: HomeSnapshot): ActivityItem[] {
 
 	for (const job of snap.jobs ?? [])
 		if (!job.approved)
-			items.push({ excerpt: job.prompt, href: `#/scheduled/${job.id}`, id: `job-${job.id}`, kind: 'approve', label: `Needs your approval · ${job.schedule}`, needsYou: true, time: job.lastRun ?? Date.now() / 1000, title: job.name });
+			items.push({ excerpt: job.prompt, href: `#/scheduled/${job.id}`, id: `job-${job.id}`, kind: 'approve', label: `Needs your approval · ${scheduleText(job.schedule)}`, needsYou: true, time: job.lastRun ?? Date.now() / 1000, title: job.name });
 
 	for (const item of snap.updates?.items ?? [])
 		if (!item.read && !/^(Ready for your review|Needs your input):/.test(item.title))

@@ -20,7 +20,9 @@ const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController } = require('./services/controller');
 const { dataDir } = require('./datadir');
-const { expectedBuildId, restartFailureText } = require('./stale');
+const { linkFromArgv, parseLink } = require('./deeplink');
+const { goTo, showWindow } = require('./notify');
+const { expectedBuildId, restartFailureText, staleDialogOptions } = require('./stale');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, checkSetup, setupPage } = require('./lib');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
@@ -277,14 +279,7 @@ async function checkStoreBuild() {
 	const preset = process.env.MARGIN_STALE_ANSWER;
 	const choice = preset
 		? preset === 'restart' ? 0 : 1
-		: (await dialog.showMessageBox(win, {
-				type: 'question',
-				message: "Margin's background service is older than this app. Restart it?",
-				detail: 'It keeps running after you quit Margin, so it can be left over from an older version. Restarting takes a few seconds. Your chats are not touched and the model keeps running.',
-				buttons: ['Restart', 'Not now'],
-				defaultId: 0,
-				cancelId: 1
-			})).response;
+		: (await dialog.showMessageBox(win, staleDialogOptions())).response;
 
 	if (choice !== 0) return; // Not now: keep working; Home > Systems keeps showing it
 	const result = await services.run('restart', { name: 'store' });
@@ -306,7 +301,7 @@ async function createWindow() {
 		title: windowTitle(workspace),
 		backgroundColor: '#111111',
 		// the page draws the title bar (Back, Forward) beside the traffic lights; the strip around them drags the window
-		...(process.platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 16 } } : {}),
+		...(process.platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 20 } } : {}),
 		webPreferences: {
 			preload: path.join(__dirname, 'preload.js'),
 			contextIsolation: true,
@@ -372,7 +367,8 @@ async function startUp() {
 	if (await waitUntilReady()) {
 		await readState();
 		refresh();
-		if (win) await win.loadURL(UI_URL);
+		if (win) await win.loadURL(takePendingHash(UI_URL));
+		applyPendingLink();
 		void checkStoreBuild();
 	}
 }
@@ -427,6 +423,53 @@ for (const [channel, act] of [
 
 
 
+// ---- margin:// links: a notification's click opens or raises Margin and lands on the item ----
+let pendingHash = null; // a link that arrived before the page could take it (cold start, or the model's page still loading)
+
+/** The page is the real app (not the setup or loading screen), so a route can be set now. */
+const pageReady = () => Boolean(win && !win.isDestroyed() && win.webContents.getURL().startsWith(UI_URL) && !win.webContents.isLoading());
+
+async function openLink(link) {
+	const hash = parseLink(link);
+
+	if (!hash) return false;
+
+	log(`link: ${link.split('?')[0]}`);
+	showWindow(win);
+
+	if (pageReady()) return goTo(win, hash);
+
+	pendingHash = hash;
+
+	return true;
+}
+
+/** The page address for a load: the waiting link's route on the end, once. */
+function takePendingHash(base) {
+	const hash = pendingHash;
+
+	pendingHash = null;
+
+	return hash ? `${base}/${hash}` : base;
+}
+
+function applyPendingLink() {
+	if (!pendingHash || !pageReady()) return;
+
+	const hash = pendingHash;
+
+	pendingHash = null;
+	void goTo(win, hash);
+}
+
+app.on('open-url', (event, url) => { // macOS: a margin:// link, also before the window exists
+	event.preventDefault();
+	void openLink(url);
+});
+if (!process.env.MARGIN_TEST_OFFSCREEN && !app.isDefaultProtocolClient('margin')) {
+	app.setAsDefaultProtocolClient('margin');
+}
+
 const single = app.requestSingleInstanceLock();
 
 if (!single) {
@@ -437,6 +480,10 @@ if (!single) {
 			if (win.isMinimized()) win.restore();
 			win.focus();
 		}
+		const link = linkFromArgv(argv);
+
+		if (link) void openLink(link);
+
 		const folder = folderFromArgv(argv);
 
 		if (folder) setWorkspace(folder).catch((e) => log(`open failed: ${e.message}`));
@@ -472,11 +519,14 @@ if (!single) {
 		// carried silently into new chats (that is how every chat ended up working in the program's own source).
 		if (!requested && workspace) await setWorkspace(null).catch(() => {});
 
+		const startLink = linkFromArgv(process.argv);
+
+		if (startLink) pendingHash = parseLink(startLink); // the first load of the page starts on the item (a route set after the load loses to the app's own redirect to Home)
 		await createWindow();
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 
 		// For the end-to-end test only: lets a script drive the same functions the menu uses.
-		global.__desktop = { checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
+		global.__desktop = { openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 	});
 
 	app.on('before-quit', () => {

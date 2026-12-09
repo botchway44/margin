@@ -183,9 +183,10 @@ export class ChatStreamManager {
 		let ids: string[];
 
 		try {
-			const all = await DatabaseService.getAllConversations();
+			// the newest page: a chat that is generating was written in lately, so it is among them
+			const recent = await DatabaseService.getConversationsPage({ limit: 200 });
 
-			ids = all.map((c) => c.id).filter((id) => !!id);
+			ids = recent.items.map((c) => c.id).filter((id) => !!id);
 		} catch (e) {
 			console.warn('syncRemoteRunningStreams DB read failed:', e);
 

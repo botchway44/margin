@@ -18,7 +18,8 @@ export enum SidebarAction {
 	SCHEDULED = 'scheduled',
 	SEARCH = 'search',
 	SETTINGS = 'settings',
-	UPDATES = 'updates'
+	UPDATES = 'updates',
+	SYSTEMS = 'systems'
 }
 
 /** Kind of a sidebar conversation section, which can be dragged into another order. */

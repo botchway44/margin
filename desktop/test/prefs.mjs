@@ -7,8 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const PREFS = process.env.PREFS_FILE;
-if (!PREFS) throw new Error('set PREFS_FILE to the throwaway store\'s --prefs-file');
+const PREFS = process.env.PREFS_FILE ?? path.join(DATA, 'prefs.json'); // the stack's store keeps its prefs in its throwaway data folder
 const dir = path.resolve(import.meta.dirname, '..');
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));

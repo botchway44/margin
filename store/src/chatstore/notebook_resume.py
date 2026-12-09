@@ -3,7 +3,7 @@ answer, the open tasks, and the tail of the index. Meant to be read first after 
 
 from __future__ import annotations
 
-import json
+from .toolcalls import tool_names
 
 MAX_CHARS = 3000
 
@@ -14,11 +14,7 @@ def _clip(text: str, limit: int) -> str:
 
 
 def _tool_names(entry: dict) -> list[str]:
-    try:
-        calls = json.loads(entry.get("toolCalls") or "[]")
-    except ValueError:
-        return []
-    return [str(c.get("function", {}).get("name", "?")) for c in calls if isinstance(c, dict)]
+    return tool_names(entry.get("toolCalls"))
 
 
 def build_resume(entries: list[dict], index: str, open_tasks: list[dict]) -> str:

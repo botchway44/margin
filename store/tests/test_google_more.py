@@ -4,8 +4,8 @@ import pytest
 
 from chatstore import traces
 from chatstore.agent_run import AgentRunner
-from chatstore.google import GOOGLE_TOOLS, MAX_BODY_CHARS, UNTRUSTED, GoogleAccounts, GoogleError, scope_names
-from chatstore.notebook import GOOGLE_TOOLS as NOTEBOOK_TOOLS
+from chatstore.digest import output_read, outputs
+from chatstore.google import MAX_BODY_CHARS, UNTRUSTED, GoogleAccounts, GoogleError, scope_names
 
 from fake_google import FakeGoogle
 from test_google import build, connect, fake, script  # noqa: F401  (fake is a fixture)
@@ -67,12 +67,14 @@ def test_a_doc_is_exported_as_text_a_sheet_as_csv_and_slides_as_text(fake):
     assert exports == {"doc1": "text/plain", "sh1": "text/csv", "sl1": "text/plain"}
 
 
-def test_a_long_export_is_cut_at_20000_characters(fake):
+def test_a_long_export_is_shortened_and_the_rest_is_one_output_read_away(fake):
     google = build(fake)
     connect(google, fake, "a@x.com", ALL)
     put(fake, "a@x.com", "doc1", "Big", DOC, b"x" * (MAX_BODY_CHARS + 500))
     out = google.drive_read("a@x.com", "doc1")
-    assert "[cut:" in out and out.count("x") == MAX_BODY_CHARS
+    ident = out.split("output_read id=")[1].split("]")[0]
+    assert "not shown" in out and "x" * MAX_BODY_CHARS not in out and output_read(ident, MAX_BODY_CHARS, 1000).split("\n[")[0].count("x") == 500
+    assert not list(outputs().root.glob("*"))
 
 
 def test_a_text_file_is_read_up_to_1mb_and_refused_above(fake):
@@ -158,11 +160,15 @@ def test_google_accounts_says_which_services_each_account_has(fake):
     assert "can read Drive files, read Tasks (read-only)" in google.describe()
 
 
-def test_the_new_tools_are_declared_everywhere_they_must_be():
+def test_the_new_tools_are_private_because_the_connector_declares_them():
+    from chatstore.connectors import default_registry
     from chatstore.google import TOOL_DEFINITIONS
+    from chatstore.privacy import ToolPrivacy
     new = {"drive_search", "drive_read", "contacts_search", "tasks_list"}
-    assert new <= set(GOOGLE_TOOLS) and new <= set(NOTEBOOK_TOOLS) and new <= traces._PRIVATE_TOOLS
-    assert {t["function"]["name"] for t in TOOL_DEFINITIONS} == set(GOOGLE_TOOLS) == set(NOTEBOOK_TOOLS) == traces._PRIVATE_TOOLS
+    declared = {t["function"]["name"] for t in TOOL_DEFINITIONS}
+    privacy = ToolPrivacy.from_registry(default_registry())
+    assert new <= declared and all(privacy.is_private(name) for name in declared)
+    assert declared == default_registry().get("google").tool_names()  # one list: the connector's own tool definitions
 
 
 def test_every_new_tool_is_untrusted_even_when_empty(fake):
@@ -173,7 +179,7 @@ def test_every_new_tool_is_untrusted_even_when_empty(fake):
         assert google.run_tool(name, {"account": "a@x.com", **args}).startswith(UNTRUSTED)
 
 
-def test_the_runner_offers_the_new_tools_only_for_the_jobs_own_accounts_and_still_no_sandbox_or_browser(fake):
+def test_the_runner_offers_the_new_tools_only_for_the_jobs_own_accounts_beside_the_sandbox_and_web(fake):
     google = build(fake)
     connect(google, fake, "a@x.com", ALL)
     connect(google, fake, "b@y.com", ALL)
@@ -189,7 +195,7 @@ def test_the_runner_offers_the_new_tools_only_for_the_jobs_own_accounts_and_stil
     assert refused2["ok"] is False
     names = {t["function"]["name"] for t in model.requests[0]["tools"]}
     assert {"drive_search", "drive_read", "contacts_search", "tasks_list"} <= names
-    assert not any(n == "sandbox_run" or n.startswith("browser_") for n in names)
+    assert "sandbox_run" in names  # mixing private data with other tools is allowed
     assert not any(r["path"].startswith("/drive/v3/files/d2") for r in fake.requests)
     plain = AgentRunner(model.url, FakeSandbox(), None, google=google).tools()
     assert not {"drive_search", "drive_read", "contacts_search", "tasks_list"} & {t["function"]["name"] for t in plain}

@@ -1,29 +1,39 @@
 <script lang="ts">
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
 	import InstructionsText from './InstructionsText.svelte';
-	import { approve, deny, REPORT_CHOICES, remove, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
-	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
+	import { approve, deny, remove, REPORT_CHOICES, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
 	import ScheduledJobEdit from './ScheduledJobEdit.svelte';
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
+	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
+	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
+	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { allJobRuns, getJob, openRunChat } from '#lib/services/schedule.service.ts';
-	import { goto } from '#lib/utils/navigation.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
-	import { jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
+	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
-	import { permissionLines, producedUpdate, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
+	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
+	import { goto } from '#lib/utils/navigation.ts';
 	import { wantsEdit } from '#lib/utils/schedule-edit.ts';
+	import { jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
+	import { permissionLines, producedUpdate, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
 	import { type JobRow, type RunRow, when } from '#lib/utils/schedule-tool.ts';
-	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
 	import { resolve } from '$app/paths';
+	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
 	import { onDestroy, onMount } from 'svelte';
 
 	let { id }: { id: string } = $props();
 
 	let job = $state<JobRow | null>(null);
-	let runs = $state<RunRow[]>([]);
+	// the history comes a page at a time (the store keeps 30); the poll refreshes only the newest page
+	const runList = new InfiniteList<RunRow>((cursor) => jobRunsPage(id, cursor), runKey, (run) => run.started);
+	const runs = $derived([...runList.items].sort((a, b) => b.started - a.started));
 	let missing = $state(false);
 	let loadError = $state('');
 	let note = $state('');
@@ -45,11 +55,14 @@
 				return;
 			}
 
-			runs = (await allJobRuns(id)).sort((a, b) => b.started - a.started);
+			await runList.refreshHead();
+
+			if (runList.error && !runList.items.length) throw new Error(runList.error);
+
 			job = found; // after the runs, so the page never says "It has not run yet" while they load
 			loadError = '';
 		} catch (error) {
-			loadError = error instanceof Error ? error.message : String(error);
+			loadError = describeError(error);
 		}
 	}
 
@@ -108,20 +121,22 @@
 		try {
 			goto(RouterService.chat(await openRunChat(id, runKey(run))));
 		} catch (error) {
-			note = error instanceof Error ? error.message : String(error);
+			note = describeError(error);
 			noteIsError = true;
 		}
 	}
 
+	/** loading -> loaded | error: first load only, the skeleton held a moment, 15 s into the error */
+	const gate = createLoadGate(() => ({ count: job ? 1 : 0, failed: loadError !== '', loaded: job !== null }));
 	const permissions = $derived(job ? permissionLines(job, connectorsStore.list) : []);
 </script>
 
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8" data-testid="scheduled-detail">
 	{#if missing}
 		<p class="text-body-sm text-muted-foreground">This task is gone. <a class="underline" href={resolve(ROUTES.SCHEDULED)}>Back to Scheduled tasks</a></p>
-	{:else if loadError && !job}
-		<p class="text-body-sm text-muted-foreground" data-testid="scheduled-error">Can't reach the chat store. <button class="underline underline-offset-2" onclick={load} type="button">Retry</button></p>
-	{:else if !job}
+	{:else if gate.view === 'error'}
+		<LoadError onretry={() => gate.retry(load)} testid="scheduled" what="this task" />
+	{:else if gate.view === 'loading' || !job}
 		<div class="flex flex-col gap-6" data-testid="scheduled-detail-loading">
 			<SkeletonBlock class="h-5 w-48" />
 
@@ -131,7 +146,7 @@
 				<div class="flex flex-col gap-2">
 					<SkeletonBlock class="h-6 w-24" />
 
-					{#each [0, 1, 2] as n (n)}<SkeletonBlock class="h-11 w-full" />{/each}
+					<SkeletonRows count={3} gapClass="gap-2" rowClass="h-11" />
 				</div>
 
 				<div class="flex flex-col gap-5">
@@ -169,10 +184,10 @@
 						<Switch checked={!job.enabled} data-testid="paused-toggle" disabled={busy} onCheckedChange={() => act(() => togglePaused(job!))} />
 					</label>
 
-					<Button disabled={busy || job.running} onclick={() => act(() => runNow(job!))} variant="outline">Run now</Button>
+					<ActionButton disabled={busy || job.running} onclick={() => act(() => runNow(job!))} size="default" variant="outline" verb="Run now" />
 
 					{#if job.running}
-						<Button disabled={busy} onclick={() => act(() => stop(job!))} variant="outline">Stop</Button>
+						<ActionButton disabled={busy} onclick={() => act(() => stop(job!))} size="default" variant="outline" verb="Stop" />
 					{/if}
 				{:else}
 					<Button data-testid="detail-approve" disabled={busy} onclick={() => act(() => approve(job!))}>Approve...</Button>
@@ -180,9 +195,9 @@
 					<Button data-testid="detail-deny" disabled={busy} onclick={denyJob} variant="outline">Deny</Button>
 				{/if}
 
-				<Button data-testid="edit-job" disabled={busy} onclick={() => (editing = true)} variant="outline">Edit</Button>
+				<ActionButton data-testid="edit-job" disabled={busy} onclick={() => (editing = true)} size="default" variant="outline" verb="Edit" />
 
-				<Button class="text-destructive" data-testid="delete-job" disabled={busy} onclick={() => (deleting = true)} variant="outline">Delete</Button>
+				{#if !job.system}<ActionButton class="text-destructive" data-testid="delete-job" disabled={busy} onclick={() => (deleting = true)} size="default" variant="outline" verb="Delete" />{/if}
 			</div>
 		</div>
 
@@ -201,7 +216,7 @@
 				<ul class="flex flex-col">
 					{#each runs as run (runKey(run))}
 						<li class="border-b border-border">
-							<button class="flex min-h-11 w-full items-center gap-2 py-2 text-left text-body-sm hover:text-foreground" data-testid="history-run" onclick={() => openRun(run)} type="button">
+							<button class="flex items-center gap-2 text-left text-body-sm {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS} w-[calc(100%+1.5rem)]" data-testid="history-run" onclick={() => openRun(run)} type="button">
 								<span class="min-w-0 flex-1 truncate">{runLabel(run)}</span>
 
 								{#if run.status !== 'ok' && run.status !== 'stopped'}
@@ -213,6 +228,8 @@
 						</li>
 					{/each}
 				</ul>
+
+				<InfiniteSentinel list={runList} rowClass="h-11" rows={2} testid="history" />
 			</section>
 
 			<section class="flex min-w-0 flex-col gap-5" data-testid="job-info">
@@ -266,10 +283,10 @@
 </div>
 
 {#if job}
-	<ScheduledJobEdit {job} bind:open={editing} onsaved={(_saved, kind) => { note = kind === 'approval' ? 'Saved. This task waits for your approval before it runs again.' : 'Saved.'; noteIsError = false; void load(); }} />
+	<ScheduledJobEdit bind:open={editing} {job} onsaved={(_saved, kind) => { note = kind === 'approval' ? 'Saved. This task waits for your approval before it runs again.' : 'Saved.'; noteIsError = false; void load(); }} />
 {/if}
 
-<AlertDialog.Root open={deleting} onOpenChange={(value) => (deleting = value)}>
+<AlertDialog.Root onOpenChange={(value) => (deleting = value)} open={deleting}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete "{job?.name}"?</AlertDialog.Title>

@@ -5,7 +5,7 @@
 // Expected: 2 real searches, then the third identical call is blocked, three blocked calls in a row stop the
 // run, and the model is never asked a sixth time.
 import { electron } from './helpers/launch.mjs';
-import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

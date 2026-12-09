@@ -2,6 +2,7 @@
 // re-attached or re-placed when only the chat text changes. Samples the window's child views every few ms while the
 // chat page streams text and the panel's tab list refreshes.
 import { electron } from './helpers/launch.mjs';
+import { inApp } from './helpers/window.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,8 +27,7 @@ try {
 	await page.keyboard.press('Enter');
 	await page.waitForTimeout(5000);
 	// sample in the main process every 4ms: how often the docked page leaves the window or changes bounds
-	await app.evaluate(({ BrowserWindow }) => {
-		const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(new URL(process.env.LLAMA_UI_URL).host));
+	await inApp(app, String.raw`
 		const log = { samples: 0, missing: 0, boundsChanges: 0, blank: 0, last: '' };
 		globalThis.__flick = log;
 		globalThis.__flickTimer = setInterval(() => {
@@ -40,7 +40,7 @@ try {
 			if (log.last && b !== log.last) log.boundsChanges += 1;
 			log.last = b;
 		}, 4);
-	});
+	`);
 	const before = await page.evaluate(() => window.desktop.browser.run('tabs'));
 	// a reply streaming: the chat text grows and lays out again, many times a second, for 6 seconds
 	await page.evaluate(() => new Promise((done) => {

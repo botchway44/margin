@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 NETWORK = "llama-sandbox-net"
@@ -86,6 +87,17 @@ class Sandbox:
         """'running', 'exited', ... or None when there is no such container."""
         done = self._docker("inspect", "--format", "{{.State.Status}}", name, check=False)
         return done.stdout.strip() if done.returncode == 0 else None
+
+    def _since(self, name: str) -> float | None:
+        """When the container last started (epoch seconds), or None when it is not running."""
+        done = self._docker("inspect", "--format", "{{.State.Running}} {{.State.StartedAt}}", name, check=False)
+        flag, _, stamp = done.stdout.strip().partition(" ")
+        if done.returncode != 0 or flag != "true":
+            return None
+        try:
+            return datetime.fromisoformat(stamp[:19] + "+00:00").timestamp()  # "2026-12-08T10:00:00.123456789Z"
+        except ValueError:
+            return None
 
     # -- the saved mode ------------------------------------------------------------------------------
     def mode(self) -> str:
@@ -281,6 +293,7 @@ class Sandbox:
             "dockerUp": up,
             "sandbox": self._state(self.sandbox_name) if up else None,
             "proxy": self._state(self.proxy_name) if up else None,
+            "since": self._since(self.sandbox_name) if up else None,
             "mode": self.mode(),
             "workFolder": str(self.work),
         }
