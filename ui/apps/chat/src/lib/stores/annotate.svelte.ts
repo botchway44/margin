@@ -4,6 +4,15 @@
  */
 import { type History, type Mark, newHistory } from '#lib/utils/annotate/model.ts';
 
+/** What a surface that can read its own words (a web page) says sits under the marks. A page with a password box says nothing. */
+export interface SurfaceWords {
+	/** mark id -> the words under it */
+	covered: Record<string, string>;
+	password: boolean;
+	/** words the person had selected when they froze the page */
+	selection: string;
+}
+
 /** What a surface hands the layer: one or more pictures and where they came from. The layer knows nothing about browsers, files or PDFs. */
 export interface Loaded {
 	picture: Blob;
@@ -20,7 +29,7 @@ export interface PagedSource {
 }
 
 export interface Surface {
-	kind: 'image' | 'pdf';
+	kind: 'browser' | 'image' | 'pdf';
 	/** stable per picture, so the marks come back when it is opened again */
 	key: string;
 	title: string;
@@ -34,6 +43,14 @@ export interface Surface {
 	openPages?: () => Promise<PagedSource>;
 	/** the page to show first (1 when absent) */
 	startPage?: number;
+	/** asked once, at Send, for the words under the marks (a web page); never a picture-only surface */
+	words?: (marks: Mark[]) => Promise<SurfaceWords>;
+	/** words the person had selected on the surface when they opened Mark up */
+	selected?: string;
+	/** one plain line shown under the title, e.g. "The page was long, so the picture was scaled down." */
+	notice?: string;
+	/** called once when the layer closes however it closes (Close, Discard, Send): puts a hidden live view back */
+	release?: () => void;
 }
 
 /** The words and picture one Send put aside for a chat's own message box. */
@@ -52,7 +69,15 @@ class AnnotateStore {
 	private seq = 0;
 
 	close(): void {
+		this.leave();
+	}
+
+	/** Closes the layer and lets the surface put things back (once). */
+	private leave(): void {
+		const left = this.surface;
+
 		this.surface = null;
+		left?.release?.();
 	}
 
 	deliverToChat(chatId: string, message: string, files: ChatUploadedFile[]): void {
@@ -63,7 +88,7 @@ class AnnotateStore {
 	discard(): void {
 		if (this.surface) this.kept.delete(this.surface.key);
 
-		this.surface = null;
+		this.leave();
 	}
 
 	hasMarks(key: string): boolean {
@@ -79,6 +104,8 @@ class AnnotateStore {
 	}
 
 	open(surface: Surface): void {
+		if (this.surface && this.surface !== surface) this.leave();
+
 		this.surface = surface;
 	}
 

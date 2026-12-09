@@ -1,6 +1,6 @@
 # Plan: annotate pages and documents and send them to the model (C-128)
 
-Status: plan only, no app code. Written 2026-12-08.
+Status: slices 1 (images) and 2 (Browser) built; 3 to 5 not yet. Written 2026-12-08.
 
 Owner request (2026-12-08): "i want the ability to annotate browser pages and send it directly to the model from the browser added, same for documents and anything, if that makes sense."
 
@@ -171,19 +171,21 @@ The live page is a native view above the HTML, so marking works by **freezing**:
 
 1. Person presses **Mark up** in the Browser toolbar (`ActionButton`, icon `PencilSimpleLine`, label "Mark up").
 2. `LiveBrowser` calls the existing `window.desktop.browser.run('screenshot', {tab})` -> PNG of what is on screen. In the same moment it calls `snapshot` (text + clickables) and one new small action `marksContext` (below) in the page.
-3. The native view is hidden through the existing `sidePanel.covered`/`place()` mechanism (the same one dialogs use), and the PNG is shown in its place with the layer on top. Pixel for pixel the same picture, so nothing jumps.
+3. The native view is hidden IN PLACE (`setVisible(false)`; not undocked, because moving it to another window changes its size and the page reflows away from the picture), and the PNG is shown in its place with the layer on top. Pixel for pixel the same picture, so nothing jumps.
 4. **Send** or **Close** restores the live view. Close discards nothing until Discard is chosen; the page does not reload.
 
 **Visible viewport vs whole page.** Default is **what is on screen** (what the person was looking at, and the cheapest). One extra choice in the toolbar overflow: "Whole page". It uses `fullPage` (already in `browser-tool.ts:74` as `full_page`; the controller must implement it: scroll-stitch or `Page.captureScreenshot` with `captureBeyondViewport` via `wc.debugger`; the builder checks which works with the existing view, and caps the height at 6000 px, scaled down by the cap in 4.3). A whole page that is taller than the cap is sent as a "strip" with a warning line "Page was long: scaled down", never silently.
 
 **Scrolling pages.** Marks are tied to the frozen picture, not the live page. If the person scrolls the live page, they have left Mark-up mode, so there is no drift. Press Mark up again for a new picture. (We do not try to anchor marks to the live DOM; that is brittle and out of scope.)
 
-**Context under each mark.** One new bridge action, `marksContext`, runs a small function in `page_script.js` with the mark positions in **CSS pixels of the viewport** (we convert from fractions using the screenshot size and device scale) and returns for each point `document.elementFromPoint(x, y)` -> the nearest meaningful ancestor's `innerText` (clipped 600 chars), its tag, and the link `href` if any; for a box, the text of elements whose rect intersects it, in reading order, clipped. Also `window.getSelection().toString()` if the person had text selected when they pressed Mark up (that becomes mark 1's `covered` if they made no marks yet, as a "Selected text" line). Page `title` and `location.href` come from the `tabs`/`snapshot` result. No DOM dump is sent; only these clipped strings.
+**Context under each mark.** One new bridge action, `marksContext`, runs a small function in `page_script.js` with the mark positions in **CSS pixels of the viewport** (we convert from fractions using the screenshot size and device scale) and returns for each point `document.elementFromPoint(x, y)` -> the nearest ancestor with words of its own (within 4 levels, never a wrapper bigger than 60% of the screen), its `innerText` (clipped 600 chars), its tag, and the link `href` if any; for a box, the text of elements whose rect intersects it, in reading order, clipped. Also `window.getSelection().toString()` if the person had text selected when they pressed Mark up (sent as one line, "Text I had selected on the page, quoted"). Page `title` and `location.href` come from the `tabs`/`snapshot` result. No DOM dump is sent; only these clipped strings.
 
 **Signed-in pages.** The visible browser has its own cookie jar and the page can be a mail, bank or admin page. Rules:
 - The picture and context are sent to the **local** model only, by a deliberate button press, and shown in the message box first, so the person sees exactly the text going out. The picture is visible in the attachment strip.
-- The page is never changed to hide anything. When the page has a password field, or its address is on the saved sign-ins list (`desktop/test/logins.mjs` knows them), the Mark up bar shows one line: "This page may show private information. It stays on this Mac." (optional hint, owner may drop it) This is information, not a block.
+- The page is never changed to hide anything. When the page has a password field, or its address is on the saved sign-ins list (`desktop/test/logins.mjs` knows them), a page with a visible password box is NOT captured at all (lead's slice-2 brief): no picture and no words, and one calm line with a lock says so. Other signed-in pages are captured as before (information, not a block).
 - Saving follows section 7.
+
+**Phone:** the app has no side panel on a phone, so no Browser tab exists there (checked by the spec at 390).
 
 **Not in v1:** marking the hidden background browser (nobody sees it), a drawing layer that follows scroll, a DOM-anchored highlight.
 

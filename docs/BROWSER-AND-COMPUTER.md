@@ -29,6 +29,10 @@ Where in the code: `ui/apps/chat/src/lib/utils/browser-tool.ts` (`where`), `stor
 - A snapshot lists everything clickable with a number. The model works from numbers, not from guessed pixels.
 - Pages are text from strangers. Every result is marked as data, never as instructions.
 
+## Mark up on the visible browser
+
+The side panel's Browser tab has **Mark up** and **Mark up whole page**. The live page is a native view above the chat page, so it is frozen into a picture first (`markupCapture` in `desktop/browser/controller.js`), hidden in place with `setVisible(false)` (same size, never moved or reloaded) and shown again by `markupRelease`. When the person presses Send, `marksContext` asks the page (`context` in `browser/page_script.js`) for the words under each mark, clipped to 600 characters. Those words are quoted in the message as page data. A page with a visible password box answers `markupCapture` and `marksContext` with nothing at all. These three actions are for the person's own hands, so they answer even while the person has taken over the browser; the model has no tool for them. Test: `desktop/test/annotate-browser.mjs`, `desktop/test/marks-context.test.js`.
+
 ## Safety
 
 The visible browser:
