@@ -34,7 +34,7 @@ Owner: "do the skeleton loader, i dont see where it is so please work on these".
 | Sidebar recents | `SidebarNavigationConversationList` | "No conversations yet" flash | skeleton rows (`SkeletonRows`) until the first page; a failed first page shows an error with Retry (`sidebar-error`), not "empty" |
 | Chat page opening a conversation | `ChatScreen`, `chat/[id]/+page` | old chat or blank | message skeletons; 15 s error with Retry and Go to Home |
 | Run chat page | same chat page | same | same |
-| Search page and dialog | `routes/search`, `DialogSearch` | local filter, nothing waits | handled by C-94 |
+| Search page and dialog | `routes/search`, `DialogSearch` | both sections wait on the store; a section header shows the shared "Searching" spinner and the end shows skeleton rows (one shared state, `hooks/conversation-search.svelte.ts`) | handled by C-94 |
 | Updates | `UpdatesList` | skeleton (one frame) | `createLoadGate` (minimum display, 15 s into `LoadError` with Retry and a way back) |
 | Scheduled list | `ScheduledList` | skeleton (one frame) | gate: held, 15 s error, card height matches |
 | Scheduled detail | `ScheduledJobDetail` | skeleton (one frame) | gate and `SkeletonRows` |

@@ -10,4 +10,5 @@ export * from './misc';
 export * from './settings';
 export * from './models';
 export * from './navigation';
+export * from './search';
 export * from './servers';

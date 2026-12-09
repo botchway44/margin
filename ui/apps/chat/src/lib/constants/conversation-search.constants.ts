@@ -1,5 +1,5 @@
 /**
- * Search dialog constants: how many results each section keeps and how long typing settles
+ * Search constants (the Search dialog and the phone's Search page share one state, hooks/conversation-search.svelte.ts): how many results each section keeps and how long typing settles
  * before the slower searches (message content, Hugging Face) run. The message search is the store's ranked word index
  * (FTS5, one row per chat), see services/conversation-search.service.ts.
  */
