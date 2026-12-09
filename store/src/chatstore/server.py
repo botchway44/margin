@@ -14,6 +14,7 @@
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
+    GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=   ranked word search over every chat, a page of hits with snippets (fts.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
@@ -67,7 +68,7 @@ from .db import Conflict, Store
 from .memory import load_memory
 from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
-from .episodes import SAFE_ID, save_episode
+from .episodes import SAFE_ID, save_episode, search_episodes
 from . import runlog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
@@ -312,6 +313,8 @@ def make_server(
                 return self._watcher_info()
             if parts == ["api", "search", "config"]:
                 return self._send(200, self._search_config())
+            if parts == ["api", "search", "messages"]:
+                return self._search_messages(parse_qs(url.query))
             if parts == ["api", "google", "accounts"]:
                 if google is None:
                     return self._send(404, {"error": "Google accounts are not enabled"})
@@ -518,6 +521,18 @@ def make_server(
                 return self._send(200, {"runs": scheduler.book.runs(job_id, limit, query.get("full") == ["1"])})
             self._send(404, {"error": "not found"})
 
+        def _search_messages(self, query: dict[str, list[str]]) -> None:
+            """Ranked words search over every chat (fts.py): q, optional conv (repeat or comma list), from/to (ms), limit, cursor."""
+            try:
+                def moment(name: str) -> float | None:
+                    return float(query[name][0]) if query.get(name, [""])[0] != "" else None
+
+                convs = [c for raw in query.get("conv", []) for c in raw.split(",") if c]
+                page = store.search_messages(query.get("q", [""])[0], convs, moment("from"), moment("to"), query.get("limit", [None])[0], query.get("cursor", [None])[0])
+            except ValueError as error:  # a bad number, limit or cursor (BadCursor is a ValueError)
+                return self._send(400, {"error": str(error)})
+            self._send(200, page)
+
         def _notebook_get(self, query: str) -> None:
             if notebook is None:
                 return self._send(404, {"error": "the notebook is not enabled"})
@@ -529,7 +544,10 @@ def make_server(
                 if what == "page":
                     return self._send(200, {"page": notebook.page(conv, q.get("page", [""])[0])})
                 if what == "search":
-                    return self._send(200, {"found": notebook.search(conv, q.get("q", [""])[0])})
+                    words = q.get("q", [""])[0]
+                    found = notebook.search(conv, words)
+                    # the compaction transcripts of this chat, in the same answer, so one call covers both
+                    return self._send(200, {"found": found, "episodes": search_episodes(episodes_dir, conv, words) if episodes_dir is not None else []})
                 if what == "resume":
                     open_tasks = scheduler.tasks.list() if scheduler is not None and scheduler.tasks is not None else []
                     return self._send(200, {"resume": notebook.resume(conv, open_tasks)})

@@ -59,13 +59,13 @@ export const SEARCH_CHATS_DATE_TIME_REGEX =
 export const SEARCH_CHATS_HELP = `How to use search_chats (read-only; the current chat is hidden, you already see it):
 Returns chats, each with messages from what the user saw: user and assistant text only (tool output is skipped), numbered #1..#N in chat order. Dates are in the user's local time.
 - List chats: limit_messages=0 gives one line per chat (title, conv_id, date); raise limit_chats and page with offset_chats.
-- Find chats: by_matches=["%paris%", "%eiffel%"] matches the title or any message (case-insensitive, % = any text, _ = one char, no % means "contains"). A chat matches if any pattern does. For AND within a message use "%a%b%" (order matters, add "%b%a%" for either order).
+- Find chats: by_matches=["paris", "eiffel tower"] searches titles and messages by words (any case; plurals and endings match; filler words like "what did we" are ignored). Each entry needs all its words in one message, or in the title; a chat matches if any entry does. Chats come best match first. Use a few distinctive words, not a whole sentence. Do not use % or _ wildcards.
 - Read chats: by_conv_ids=["<conv_id>"] with message_selection "latest" (default) or "earliest".
 - Time range: from_timestamp (inclusive) and to_timestamp (exclusive), ISO 8601 like 2026-11-10 or 2026-11-10T14:30, local time. Only messages in the range are searched and shown, and only chats with messages in it are returned. With from_timestamp, message_selection defaults to "earliest".
-Example, "what was my last question in the chat about paris?": by_matches=["%paris%"], message_selection="latest", limit_messages=4, then answer from the last user message.
+Example, "what was my last question in the chat about paris?": by_matches=["paris"], message_selection="latest", limit_messages=4, then answer from the last user message.
 Example, "what did we talk about yesterday?": from_timestamp=<yesterday's date>, to_timestamp=<today's date>, limit_messages=2.`;
 
-const DESCRIPTION = `Find and read the user's other saved chats (read-only; the current chat is hidden). Returns chats with their user and assistant messages, in local time. Filter with by_matches (LIKE patterns, % = any text), by_conv_ids, or from_timestamp / to_timestamp (ISO 8601); limit_messages=0 lists chats only. A wrong call returns an error with the full usage and examples.`;
+const DESCRIPTION = `Find and read the user's other saved chats (read-only; the current chat is hidden). Returns chats with their user and assistant messages, in local time. Filter with by_matches (words, best match first), by_conv_ids, or from_timestamp / to_timestamp (ISO 8601); limit_messages=0 lists chats only. A wrong call returns an error with the full usage and examples.`;
 
 export function buildSearchChatsToolDefinition(): OpenAIToolDefinition {
 	return {
@@ -80,7 +80,7 @@ export function buildSearchChatsToolDefinition(): OpenAIToolDefinition {
 						type: JsonSchemaType.ARRAY
 					},
 					by_matches: {
-						description: `LIKE patterns on titles and message text, any of them, max ${SEARCH_CHATS_PATTERN_MAX_CHARS} chars each`,
+						description: `Words to find in titles and message text; any entry may match, max ${SEARCH_CHATS_PATTERN_MAX_CHARS} chars each`,
 						items: { type: JsonSchemaType.STRING },
 						type: JsonSchemaType.ARRAY
 					},

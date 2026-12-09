@@ -12,6 +12,7 @@ import sqlite3
 import threading
 from collections.abc import Iterable
 
+from . import fts
 from .pager import MAX_PAGE, clamp_limit, decode_cursor, encode_cursor
 
 TABLES = {"conversations", "messages", "groups"}
@@ -48,6 +49,7 @@ class Store:
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
+        fts.ensure(self._db)  # the search index: created, and filled from documents that were there before it
         # One connection is shared by every request thread, and SQLite does not allow two
         # statements on it at once: reads take this lock too, or an overlapping read and write
         # fails with 'bad parameter or other API misuse'.
@@ -89,7 +91,7 @@ class Store:
         """One page of a table, by keyset: rows after `cursor` in (order, id) order, at most `limit` (never over MAX_PAGE).
 
         only: "pinned" or "grouped" keeps just those chats. archived=False drops filed-away chats; runs=False drops the
-        chats a scheduled run made. name_contains matches the chat name, case-insensitively, as plain text."""
+        chats a scheduled run made. name_contains matches the chat name, case-insensitively, as plain text, or words in the chat's messages (fts.py)."""
         self._check(table, order)
         size = clamp_limit(limit)
         key = f"COALESCE(json_extract(data, '$.{order}'), 0)"
@@ -111,8 +113,10 @@ class Store:
             where.append("(json_extract(data, '$.scheduledRun') IS NULL OR json_extract(data, '$.scheduledRun') = 0)")
         if name_contains:
             escaped = name_contains.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            where.append("LOWER(COALESCE(json_extract(data, '$.name'), '')) LIKE ? ESCAPE '\\'")
-            params.append(f"%{escaped.lower()}%")
+            name_like = "LOWER(COALESCE(json_extract(data, '$.name'), '')) LIKE ? ESCAPE '\\'"
+            in_chat = fts.chats_matching(name_contains) if table == "conversations" else None  # words inside the chat too
+            where.append(f"({name_like} OR {in_chat[0]})" if in_chat else name_like)
+            params += [f"%{escaped.lower()}%", *(in_chat[1] if in_chat else [])]
         direction = "DESC" if descending else "ASC"
         sql = f"SELECT data, {key} FROM docs WHERE {' AND '.join(where)} ORDER BY {key} {direction}, id {direction} LIMIT ?"
         with self._lock:
@@ -124,6 +128,13 @@ class Store:
             "nextCursor": encode_cursor([rows[size - 1][1], items[-1]["id"]]) if more else None,
             "hasMore": more,
         }
+
+    def search_messages(
+        self, text: str, convs: list[str] | None = None, since: float | None = None, until: float | None = None,
+        limit: object = None, cursor: str | None = None,
+    ) -> dict:
+        """Ranked words search over what the person could read in every chat (see fts.py): a page of hits with snippets."""
+        return fts.search(self._db, self._lock, text, convs, since, until, limit, cursor)
 
     def get_many(self, table: str, ids: Iterable[str]) -> list[dict | None]:
         self._check(table)

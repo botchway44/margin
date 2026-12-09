@@ -11,7 +11,7 @@ The idea (the person's, 2026-12-06): like a notebook in class or a shopping list
 chat can be freed and carry on, because the notes are on disk; to look back, the model reads the index and opens
 only the pages it needs, then lets them go. Summaries and the other stored notes stay as they are.
 
-Retrieval is plain on purpose (an index line per page and a word search); it is the part to improve next.
+Retrieval: an index line per page, and a ranked word search over an FTS5 index in search.sqlite (fts_files.py).
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from . import notebook_rank
+from .fts_files import FileIndex
 from .privacy import PRIVATE_MARK, ToolTraffic, is_private, redact_private_tool_output
 from .toolcalls import call_names, tool_names
 
@@ -62,6 +63,7 @@ class Notebook:
         self.private_tool = private_tool  # is a tool's output and input private? (privacy.py: the connectors say)
         self.lock = threading.Lock()
         self.private: set[str] = set()  # chats whose words are not written down (see refresh_private)
+        self.index_file = FileIndex(root / "search.sqlite")  # word search over the pages (fts_files.py); derived, rebuilt from the log
         self.prefs = prefs  # a Prefs (anything with .all() -> dict[str, str]); read again at every sync
 
     def refresh_private(self) -> None:
@@ -107,6 +109,7 @@ class Notebook:
             except (OSError, ValueError):
                 written = set()
             entries = self._entries(folder)
+            self._ensure_index(conv, folder, entries)  # an index that is behind the log is rebuilt BEFORE new pages are added to it
             turn = max((e.get("page", 0) for e in entries), default=0)
             added = []
             private = self.keep_private()
@@ -140,10 +143,36 @@ class Notebook:
                 for page in sorted({e["page"] for e in added}):
                     self._write_page(folder, page, [e for e in entries if e["page"] == page])
                 self._write_index(folder, entries)
+                for page in sorted({e["page"] for e in added}):
+                    self.index_file.put(str(conv), str(page), *self._page_parts([e for e in entries if e["page"] == page]), stamp=self._stamp(folder))
                 tmp = written_file.with_suffix(".tmp")
                 tmp.write_text(json.dumps(sorted(written)))
                 os.replace(tmp, written_file)
             return {"added": len(added), "pages": turn}
+
+    @staticmethod
+    def _stamp(folder: Path) -> str:
+        log = folder / "log.jsonl"
+        return str(log.stat().st_size) if log.exists() else "0"
+
+    @staticmethod
+    def _page_parts(entries: list[dict]) -> tuple[str, str]:
+        """The person's words, and everything else on the page. The entries are already redacted (private tools, private chats)."""
+        mine = " ".join(str(e.get("text") or "") for e in entries if e["role"] == "user")
+        fields = lambda e: ("reasoning", "toolCalls") if e["role"] == "user" else ("text", "reasoning", "toolCalls")  # a user's text is in `mine`
+        other = " ".join(str(e.get(k) or "") for e in entries for k in fields(e))
+        return mine, other
+
+    def _ensure_index(self, conv: object, folder: Path, entries: list[dict]) -> None:
+        """Rebuild the chat's search rows from its log when the index is behind it (a notebook written before the index
+        existed, a deleted index file). Cheap when nothing changed: one comparison."""
+        stamp = self._stamp(folder)
+        if self.index_file.stamp(str(conv)) == stamp:
+            return
+        by_page: dict[int, list[dict]] = {}
+        for e in entries:
+            by_page.setdefault(e["page"], []).append(e)
+        self.index_file.rebuild(str(conv), {str(p): self._page_parts(es) for p, es in by_page.items()}, stamp)
 
     @staticmethod
     def _entry(m: dict, turn: int, traffic: ToolTraffic, reasoning: str, private: bool) -> dict:
@@ -206,7 +235,7 @@ class Notebook:
         return text if len(text) <= PAGE_CHARS else text[:PAGE_CHARS] + f"\n[... page cut at {PAGE_CHARS} characters]"
 
     def search(self, conv: object, query: object, limit: int = notebook_rank.TOP) -> list[dict]:
-        """The best pages for the words of the query, ranked (BM25; the person's own words count more than tool output),
+        """The best pages for the words of the query, ranked (FTS5 bm25; the person's own words count more than tool output),
         each with a piece of text around the best-matching place and its score. If ranking finds nothing, pages that
         contain every word as typed (the v1 behaviour, which also matches parts of words and file names)."""
         text_query = str(query or "")
@@ -214,13 +243,12 @@ class Notebook:
             raise NotebookError("give some words to look for")
         folder = self._dir(conv)
         pages = folder / "pages"
-        texts = {int(p.stem): p.read_text(encoding="utf-8") for p in sorted(pages.glob("????.md"))} if pages.exists() else {}
-        weighted: dict[int, list[tuple[str, float]]] = {}
-        for e in self._entries(folder):
-            weighted.setdefault(e["page"], []).append((" ".join(str(e.get(k) or "") for k in ("text", "reasoning", "toolCalls")), notebook_rank.USER_WEIGHT if e["role"] == "user" else 1.0))
-        ranked = notebook_rank.rank({p: weighted.get(p, [(t, 1.0)]) for p, t in texts.items()}, text_query)
+        with self.lock:
+            self._ensure_index(conv, folder, self._entries(folder))
+        ranked = self.index_file.search(text_query, str(conv), limit)
         if ranked:
-            return [{"page": p, "score": round(score, 3), "snippet": notebook_rank.snippet(texts[p], text_query, SNIPPET)} for p, score in ranked[:limit]]
+            return [{"page": int(r["key"]), "score": r["score"], "snippet": r["snippet"]} for r in ranked]
+        texts = {int(p.stem): p.read_text(encoding="utf-8") for p in sorted(pages.glob("????.md"))} if pages.exists() else {}
         words = [w for w in text_query.lower().split() if w][:8]
         found = []
         for number, text in sorted(texts.items()):

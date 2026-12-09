@@ -1,0 +1,173 @@
+"""Ranked word search over the chat messages with SQLite FTS5 (standard library only, no model, no embeddings).
+
+`docs_fts` is a search index kept in step with the `docs` table by triggers: a message or a chat name is indexed when
+it is written, changed or deleted, so nothing has to call the index. It holds only what the person could read in the
+chat: the text of user and assistant messages (never tool output or tool arguments, never a synthetic message) and the
+chat names. The index is derived data: an old database gets it filled once on open (`ensure`), safe to repeat.
+
+User text is never given to FTS5 as syntax (`match_query` quotes every word), so quotes, AND, OR, *, : and brackets are
+plain words and cannot raise an error.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+import threading
+
+from .notebook_rank import STOP
+from .pager import BadCursor, clamp_limit, decode_cursor, encode_cursor
+
+WORD = re.compile(r"\w+")
+MAX_TERMS = 12
+MAX_INDEXED_CHARS = 20_000  # a pasted file must not double the database
+MAX_CONVS = 500
+VERSION = "messages-v1"
+
+_MESSAGE_OK = ("json_extract({d},'$.role') IN ('user','assistant') AND json_type({d},'$.content')='text' "
+               "AND trim(json_extract({d},'$.content'))<>'' AND COALESCE(json_extract({d},'$.isSynthetic'),0)=0")
+_NAME_OK = "json_type({d},'$.name')='text' AND trim(json_extract({d},'$.name'))<>''"
+
+SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS fts_rows (rid INTEGER PRIMARY KEY, tbl TEXT NOT NULL, id TEXT NOT NULL, UNIQUE (tbl, id));
+CREATE TABLE IF NOT EXISTS fts_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
+    content, conv UNINDEXED, kind UNINDEXED, role UNINDEXED, ts UNINDEXED, mid UNINDEXED, tokenize='porter unicode61');
+"""
+
+
+def _fill(table: str, data: str, ident: str, ok: str, text: str, kind: str, role: str, ts: str) -> str:
+    """Index one document: its row id comes from fts_rows (so a delete is by rowid, never a scan)."""
+    return (f"INSERT INTO docs_fts(rowid, content, conv, kind, role, ts, mid) SELECT rid, {text}, "
+            f"{'json_extract(' + data + ',' + chr(39) + '$.convId' + chr(39) + ')' if table == 'messages' else ident}, '{kind}', {role}, {ts}, {ident} "
+            f"FROM fts_rows WHERE tbl='{table}' AND id={ident} AND {ok.format(d=data)}")
+
+
+def _triggers() -> str:
+    out = []
+    for event in ("INSERT", "UPDATE"):
+        for table, ok, text, kind, role, ts in (
+            ("messages", _MESSAGE_OK, f"substr(json_extract(new.data,'$.content'),1,{MAX_INDEXED_CHARS})", "message", "json_extract(new.data,'$.role')", "json_extract(new.data,'$.timestamp')"),
+            ("conversations", _NAME_OK, f"substr(json_extract(new.data,'$.name'),1,{MAX_INDEXED_CHARS})", "chat", "NULL", "NULL"),
+        ):
+            out.append(
+                f"CREATE TRIGGER IF NOT EXISTS docs_fts_{event.lower()}_{table} AFTER {event} ON docs WHEN new.tbl='{table}' BEGIN "
+                f"DELETE FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl='{table}' AND id=new.id); "
+                f"INSERT OR IGNORE INTO fts_rows(tbl, id) VALUES ('{table}', new.id); "
+                f"{_fill(table, 'new.data', 'new.id', ok, text, kind, role, ts)}; END;"
+            )
+    out.append(
+        "CREATE TRIGGER IF NOT EXISTS docs_fts_delete AFTER DELETE ON docs WHEN old.tbl IN ('messages','conversations') BEGIN "
+        "DELETE FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl=old.tbl AND id=old.id); "
+        "DELETE FROM fts_rows WHERE tbl=old.tbl AND id=old.id; END;"
+    )
+    return "\n".join(out)
+
+
+def ensure(db: sqlite3.Connection) -> None:
+    """Create the index and its triggers, and fill it from the documents already there (once; a half-done fill is redone)."""
+    db.executescript(SCHEMA + _triggers())
+    if db.execute("SELECT value FROM fts_meta WHERE key='version'").fetchone() == (VERSION,):
+        return
+    with db:  # one transaction: all of it or none of it
+        db.execute("DELETE FROM docs_fts")
+        db.execute("DELETE FROM fts_rows")
+        db.execute("INSERT INTO fts_rows(tbl, id) SELECT tbl, id FROM docs WHERE tbl IN ('messages','conversations')")
+        for table, ok, text, kind, role, ts in (
+            ("messages", _MESSAGE_OK, f"substr(json_extract(d.data,'$.content'),1,{MAX_INDEXED_CHARS})", "message", "json_extract(d.data,'$.role')", "json_extract(d.data,'$.timestamp')"),
+            ("conversations", _NAME_OK, f"substr(json_extract(d.data,'$.name'),1,{MAX_INDEXED_CHARS})", "chat", "NULL", "NULL"),
+        ):
+            conv = "json_extract(d.data,'$.convId')" if table == "messages" else "d.id"
+            db.execute(
+                f"INSERT INTO docs_fts(rowid, content, conv, kind, role, ts, mid) SELECT r.rid, {text}, {conv}, '{kind}', {role}, {ts}, d.id "
+                f"FROM docs d JOIN fts_rows r ON r.tbl=d.tbl AND r.id=d.id WHERE d.tbl='{table}' AND {ok.format(d='d.data')}"
+            )
+        db.execute("INSERT OR REPLACE INTO fts_meta(key, value) VALUES ('version', ?)", (VERSION,))
+
+
+def match_query(text: str, any_word: bool = False, prefix_last: bool = False) -> str | None:
+    """FTS5 MATCH text from what a person typed: every word quoted, filler words ("what did we decide about") left out
+    unless nothing else is left. Words are ANDed, or ORed with any_word. prefix_last makes the last word a prefix (typing).
+    None when there is no word at all."""
+    words = list(dict.fromkeys(w for w in WORD.findall(text)))
+    kept = [w for w in words if w.lower() not in STOP] or words
+    kept = kept[:MAX_TERMS]
+    if not kept:
+        return None
+    terms = [f'"{w}"' for w in kept]
+    if prefix_last:
+        terms[-1] += "*"
+    return (" OR " if any_word else " ").join(terms)
+
+
+def score_of(rank: float) -> float:
+    """bm25 is negative (lower is better); shown as a positive number, higher is better. FTS5 floors a word found in most
+    of a small collection at about zero, so a hit never shows below 0.001."""
+    return max(round(-rank, 3), 0.001)
+
+
+def _filters(convs: list[str] | None, since: float | None, until: float | None) -> tuple[str, list[object]]:
+    sql, params = "", []
+    if convs:
+        if len(convs) > MAX_CONVS:
+            raise ValueError(f"at most {MAX_CONVS} chats at a time")
+        sql += f" AND conv IN ({','.join('?' * len(convs))})"
+        params += list(convs)
+    if since is not None:
+        sql += " AND (kind='chat' OR ts >= ?)"
+        params.append(since)
+    if until is not None:
+        sql += " AND (kind='chat' OR ts < ?)"
+        params.append(until)
+    return sql, params
+
+
+def search(db: sqlite3.Connection, lock: threading.Lock, text: str, convs: list[str] | None = None, since: float | None = None,
+           until: float | None = None, limit: object = None, cursor: str | None = None) -> dict:
+    """One page of hits, best first (bm25), by keyset: after the (score, row) of the last hit shown. Words are ANDed; if
+    that finds nothing on the first page, any word will do. Each hit is a message or a chat name with a marked snippet."""
+    size = clamp_limit(limit, 20)
+    extra, extra_params = _filters(convs, since, until)
+    empty = {"items": [], "nextCursor": None, "hasMore": False}
+    after = decode_cursor(cursor) if cursor else None
+    if after is not None and (len(after) != 3 or after[2] not in ("all", "any")):
+        raise BadCursor("that page marker is not valid; start the list again")
+    modes = [after[2]] if after else ["all", "any"]
+    for mode in modes:
+        query = match_query(text, any_word=mode == "any")
+        if query is None:
+            return empty
+        where = "docs_fts MATCH ?" + extra
+        keyed = "SELECT rowid AS rid, bm25(docs_fts) AS r FROM docs_fts WHERE " + where
+        params: list[object] = [query, *extra_params]
+        if after:
+            keyed = f"SELECT rid, r FROM ({keyed}) WHERE r > ? OR (r = ? AND rid > ?)"
+            params += [after[0], after[0], after[1]]
+        with lock:
+            ranked = db.execute(f"{keyed} ORDER BY r, rid LIMIT ?", (*params, size + 1)).fetchall()
+            if not ranked:
+                continue
+            page = ranked[:size]
+            marks = ",".join("?" * len(page))
+            rows = {
+                row[0]: row
+                for row in db.execute(
+                    f"SELECT rowid, mid, conv, kind, role, ts, snippet(docs_fts, 0, '[', ']', '…', 24) FROM docs_fts WHERE docs_fts MATCH ? AND rowid IN ({marks})",
+                    (query, *[r[0] for r in page]),
+                )
+            }
+        items = [
+            {"id": row[1], "convId": row[2], "kind": row[3], "role": row[4], "timestamp": row[5], "snippet": row[6], "score": score_of(score)}
+            for rid, score in page if (row := rows.get(rid))
+        ]
+        more = len(ranked) > size
+        return {"items": items, "nextCursor": encode_cursor([page[-1][1], page[-1][0], mode]) if more else None, "hasMore": more}
+    return empty
+
+
+def chats_matching(text: str) -> tuple[str, list[object]] | None:
+    """SQL for the chat list's search box: ids of chats with a message that has every typed word (the last one as a prefix)."""
+    query = match_query(text, prefix_last=True)
+    if query is None:
+        return None
+    return "id IN (SELECT conv FROM docs_fts WHERE docs_fts MATCH ? AND kind='message')", [query]

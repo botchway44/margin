@@ -64,9 +64,19 @@ export interface SearchChatsTimeRange {
 	to?: number;
 }
 
+/** One hit of the store's word search: a message, or a chat title (`kind` 'chat', `id` is the chat) */
+export interface SearchChatsHit {
+	convId: string;
+	id: string;
+	kind: 'message' | 'chat';
+	score: number;
+}
+
 export interface SearchChatsLoader {
 	/** Messages of the given conversations (all for `null`); with `range`, only of conversations with a message in [from, to) */
 	messages(convIds: string[] | null, range?: SearchChatsTimeRange): Promise<DatabaseMessage[]>;
+	/** The store's ranked word search (FTS5): best hits first, within the chats and the time range */
+	find(words: string, convIds: string[] | null, range?: SearchChatsTimeRange): Promise<SearchChatsHit[]>;
 }
 
 /** Tool policy with search_chats disabled, for rows that predate the tool */
@@ -266,53 +276,18 @@ export function parseSearchChatsParams(raw: Record<string, unknown>): SearchChat
 	};
 }
 
-/** SQL LIKE (`%` any run, `_` one char) without regex, so a pattern cannot backtrack exponentially */
-function like(text: string, pattern: string): boolean {
-	let si = 0;
-	let pi = 0;
-	let star = -1;
-	let mark = 0;
-
-	while (si < text.length) {
-		if (
-			pi < pattern.length &&
-			(pattern[pi] === '_' || (pattern[pi] !== '%' && pattern[pi] === text[si]))
-		) {
-			si++;
-			pi++;
-		} else if (pi < pattern.length && pattern[pi] === '%') {
-			star = pi++;
-			mark = si;
-		} else if (star !== -1) {
-			pi = star + 1;
-			si = ++mark;
-		} else {
-			return false;
-		}
-	}
-
-	while (pi < pattern.length && pattern[pi] === '%') pi++;
-
-	return pi === pattern.length;
-}
-
 interface Matcher {
-	test(text: string): boolean;
-	/** Offset in `text` of the longest literal part of the first matching pattern, -1 if none */
+	/** Offset in `text` of the first of the searched words, -1 if none (only used to centre the excerpt) */
 	locate(text: string): number;
 }
 
-function buildMatcher(patterns: string[]): Matcher {
-	// a pattern without % means "contains"
-	const compiled = patterns.map((p) => {
-		const lower = p.toLowerCase();
-		const pattern = lower.includes('%') ? lower : `%${lower}%`;
-		const needle = pattern
-			.split(/[%_]+/)
-			.reduce((best, part) => (part.length > best.length ? part : best), '');
+/** The words of a pattern: `%` and `_` are only wildcards in the old LIKE syntax, the search is by words now */
+export function patternWords(pattern: string): string {
+	return pattern.replace(/[%_]+/g, ' ').trim().replace(/\s+/g, ' ');
+}
 
-		return { needle, pattern };
-	});
+function buildMatcher(patterns: string[]): Matcher {
+	const words = patterns.flatMap((p) => patternWords(p).toLowerCase().split(' ')).filter(Boolean);
 
 	return {
 		locate: (text) => {
@@ -321,16 +296,9 @@ function buildMatcher(patterns: string[]): Matcher {
 			// lowercasing can change the length (e.g. U+0130), then offsets do not map back
 			if (lower.length !== text.length) return -1;
 
-			const hit = compiled.find(({ pattern }) => like(lower, pattern));
+			const at = words.map((w) => lower.indexOf(w)).filter((i) => i >= 0);
 
-			if (!hit) return -1;
-
-			return hit.needle ? lower.indexOf(hit.needle) : 0;
-		},
-		test: (text) => {
-			const lower = text.toLowerCase();
-
-			return compiled.some(({ pattern }) => like(lower, pattern));
+			return at.length > 0 ? Math.min(...at) : -1;
 		}
 	};
 }
@@ -529,6 +497,35 @@ function describeQuery(params: SearchChatsParams): string {
 	return parts.join(' ');
 }
 
+interface FoundHits {
+	/** Chats with a hit, message ids hit, chat ids hit by title, best score per chat */
+	chats: Set<string>;
+	messages: Set<string>;
+	score: Map<string, number>;
+	titles: Set<string>;
+}
+
+/** One store search per pattern (a chat matches if any pattern does), merged */
+async function findHits(
+	patterns: string[],
+	convIds: string[] | null,
+	range: SearchChatsTimeRange | undefined,
+	loader: SearchChatsLoader
+): Promise<FoundHits> {
+	const lists = await Promise.all(patterns.map((p) => loader.find(patternWords(p), convIds, range)));
+	const found: FoundHits = { chats: new Set(), messages: new Set(), score: new Map(), titles: new Set() };
+
+	for (const hit of lists.flat()) {
+		found.chats.add(hit.convId);
+		found.score.set(hit.convId, Math.max(found.score.get(hit.convId) ?? 0, hit.score));
+
+		if (hit.kind === 'chat') found.titles.add(hit.convId);
+		else found.messages.add(hit.id);
+	}
+
+	return found;
+}
+
 /**
  * Run a search and render the result as text for the model.
  * `conversations` holds the candidates: all conversations, or only those of by_conv_ids.
@@ -568,42 +565,36 @@ export async function searchChats(
 	const isInRange = (m: DatabaseMessage) =>
 		(fromTimestamp === undefined || m.timestamp >= fromTimestamp) &&
 		(toTimestamp === undefined || m.timestamp < toTimestamp);
+	const range = timed ? { from: fromTimestamp, to: toTimestamp } : undefined;
+	const found = params.byMatches
+		? await findHits(params.byMatches, byConvIds ? candidates.map((c) => c.id) : null, range, loader)
+		: null;
 	const toHit = (conv: DatabaseConversation, raw: DatabaseMessage[]): ChatHit => {
 		const messages = visibleMessages(conv, raw);
 		const inRange = timed ? messages.filter(isInRange) : messages;
-		const matched = matcher ? inRange.filter((m) => matcher.test(m.content)) : [];
+		const matched = found ? inRange.filter((m) => found.messages.has(m.id)) : [];
 
-		return { conv, inRange, matched, messages, titleMatched: !!matcher?.test(conv.name ?? '') };
+		return { conv, inRange, matched, messages, titleMatched: !!found?.titles.has(conv.id) };
 	};
 
 	let hits: ChatHit[];
 
-	if (matcher || timed) {
-		// which chats qualify depends on their messages, so read them before paging
-		const ids = byConvIds ? candidates.map((c) => c.id) : null;
-		const range = timed ? { from: fromTimestamp, to: toTimestamp } : undefined;
-		const byConv = groupByConversation(await loader.messages(ids, range));
+	if (found || timed) {
+		// the word search already chose the chats (and their messages); only those are read, to build the visible branch
+		const wanted = found ? candidates.filter((c) => found.chats.has(c.id)) : candidates;
+		const ids = found || byConvIds ? wanted.map((c) => c.id) : null;
+		const byConv = groupByConversation(ids?.length === 0 ? [] : await loader.messages(ids, range));
 
 		hits = [];
 
-		for (const conv of candidates) {
-			const raw = byConv.get(conv.id) ?? [];
-
-			// cheap check on all messages before building the visible branch
-			if (
-				matcher &&
-				!matcher.test(conv.name ?? '') &&
-				!raw.some((m) => typeof m.content === 'string' && matcher.test(m.content))
-			) {
-				continue;
-			}
-
-			const hit = toHit(conv, raw);
+		for (const conv of wanted) {
+			const hit = toHit(conv, byConv.get(conv.id) ?? []);
 
 			// with a time window, a chat needs visible messages inside it, a title match is not enough
 			if (timed && hit.inRange.length === 0) continue;
 
-			if (matcher && !hit.titleMatched && hit.matched.length === 0) continue;
+			// a hit on an edited-away branch is not shown: the chat needs a visible match or a title match
+			if (found && !hit.titleMatched && hit.matched.length === 0) continue;
 
 			hits.push(hit);
 		}
@@ -613,7 +604,9 @@ export async function searchChats(
 
 	const sign = params.order === SearchChatsOrder.ASC ? 1 : -1;
 
-	hits.sort((a, b) => sign * (a.conv.lastModified - b.conv.lastModified));
+	// words: best match first (the store's ranking); otherwise by last activity
+	if (found) hits.sort((a, b) => (found.score.get(b.conv.id) ?? 0) - (found.score.get(a.conv.id) ?? 0) || b.conv.lastModified - a.conv.lastModified);
+	else hits.sort((a, b) => sign * (a.conv.lastModified - b.conv.lastModified));
 
 	const total = hits.length;
 	const page = hits.slice(params.offsetChats, params.offsetChats + params.limitChats);
@@ -625,13 +618,13 @@ export async function searchChats(
 		page.forEach((hit, i) => (page[i] = toHit(hit.conv, byConv.get(hit.conv.id) ?? [])));
 	}
 
-	const orderLabel = params.order === SearchChatsOrder.ASC ? 'oldest first' : 'newest first';
-	const range =
+	const orderLabel = found ? 'best match first' : params.order === SearchChatsOrder.ASC ? 'oldest first' : 'newest first';
+	const showing =
 		page.length === 0
 			? `showing none of ${total}`
 			: `showing ${params.offsetChats + 1}-${params.offsetChats + page.length} of ${total}`;
 	const header = [
-		`${`${total} chat(s) ${describeQuery(params)}`.trim()} (${orderLabel}, ${range})`,
+		`${`${total} chat(s) ${describeQuery(params)}`.trim()} (${orderLabel}, ${showing})`,
 		...notes
 	].join('\n');
 	const headerSeparator = '\n\n';
