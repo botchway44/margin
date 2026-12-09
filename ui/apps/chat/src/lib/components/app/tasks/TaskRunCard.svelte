@@ -27,7 +27,7 @@
 </script>
 
 {#if task}
-	<section class="pointer-events-auto mx-auto mb-2 w-full max-w-3xl rounded-xl border border-border bg-muted/60 p-3" data-testid="task-card">
+	<section class="pointer-events-auto mx-auto mb-2 w-full max-w-3xl rounded-xl matte-float border p-3" data-testid="task-card">
 		<p class="text-body-sm font-medium" data-testid="task-card-title">{task.status === 'input' ? 'This task needs your input' : 'This task is ready for your review'}</p>
 
 		<p class="mt-0.5 text-caption text-muted-foreground">{task.title}</p>
