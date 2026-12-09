@@ -1,91 +1,329 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1222" viewBox="0 0 1200 1222">
-<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
-<rect width="1200" height="1222" fill="#F0EEE6"/>
-<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Install and first run</text>
-<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">Three free programs and one model file, once. Then the app checks them itself. About 15 minutes, mostly the model download.</text>
-<rect x="40" y="150" width="350" height="153.1" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="56" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">1 llama.cpp</text>
-<text x="56" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">brew install llama.cpp. Margin finds</text>
-<text x="56" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">llama-server on your PATH, in</text>
-<text x="56" y="241.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">/opt/homebrew/bin, /usr/local/bin,</text>
-<text x="56" y="260.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">~/.local/bin, or</text>
-<text x="56" y="279.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">~/.local/share/llama.cpp/bin.</text>
-<rect x="425" y="150" width="350" height="153.1" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="441" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">2 A model file</text>
-<text x="441" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">One .gguf file in ~/.margin/models (or LM</text>
-<text x="441" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Studio's folder). Qwen2.5 3B is about 2 GB</text>
-<text x="441" y="241.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">and needs no account.</text>
-<rect x="810" y="150" width="350" height="153.1" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="826" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">3 uv</text>
-<text x="826" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">brew install uv. It runs the chat store and</text>
-<text x="826" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">fetches Python 3.12 for you.</text>
-<path d="M215,303.1 L215,331.1" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M600,303.1 L600,331.1" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M985,303.1 L985,331.1" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M215,331.1 L985,331.1" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="40" y="359.1" width="520" height="95.14" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="56" y="390.4" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">4 Download Margin and drag it to Applications</text>
-<text x="56" y="411.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The dmg or the zip from the Releases page. Apple Silicon, macOS 12</text>
-<text x="56" y="430.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">or later.</text>
-<path d="M300,331.1 L300,359.1" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="40" y="510.24" width="520" height="114.46" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="541.54" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">First open: does macOS block it?</text>
-<text x="56" y="562.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Margin is not signed with an Apple Developer ID. You may see:</text>
-<text x="56" y="582.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">cannot be opened because the developer cannot be verified, or: is</text>
-<text x="56" y="601.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">damaged. The app is not damaged.</text>
-<path d="M300,454.24 L300,510.24" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="640" y="510.24" width="520" height="114.46" rx="14" fill="#F7E4DA" stroke="#C6613F" stroke-width="1.5"/>
-<text x="656" y="541.54" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Yes: do one of these, once</text>
-<text x="656" y="562.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Right-click Margin, choose Open, then Open again in the dialog. Or</text>
-<text x="656" y="582.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">in Terminal: xattr -dr com.apple.quarantine</text>
-<text x="656" y="601.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">/Applications/Margin.app</text>
-<path d="M560,567.47 L640,567.47" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<rect x="580.08" y="535.97" width="39.84" height="23" rx="11.5" fill="#1F1E1D"/>
-<text x="600" y="552.15" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Yes</text>
-<rect x="40" y="694.7" width="520" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="726" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Does the app find all three?</text>
-<text x="56" y="747.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">llama-server, a .gguf model and uv. The check runs every time the</text>
-<text x="56" y="766.52" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">app opens.</text>
-<path d="M144,624.7 L144,694.7" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="127.72" y="648.2" width="32.56" height="23" rx="11.5" fill="#1F1E1D"/>
-<text x="144" y="664.38" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">No</text>
-<path d="M796,624.7 L796,652.7 Q796,664.7 784,664.7 L468,664.7 Q456,664.7 456,676.7 L456,694.7" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="772.44" y="653.2" width="47.12" height="23" rx="11.5" fill="#F0EEE6"/>
-<text x="796" y="669.38" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="middle">then</text>
-<rect x="640" y="694.7" width="520" height="95.14" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="656" y="726" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">No: the setup screen</text>
-<text x="656" y="747.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">It says exactly what is missing. Buttons: Open the setup guide, and</text>
-<text x="656" y="766.52" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Try again. Install it, press Try again.</text>
-<path d="M560,742.27 L640,742.27" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
-<rect x="583.72" y="710.77" width="32.56" height="23" rx="11.5" fill="#1F1E1D"/>
-<text x="600" y="726.95" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">No</text>
-<rect x="40" y="845.84" width="520" height="95.14" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="56" y="877.14" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Yes: the model loads</text>
-<text x="56" y="898.34" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">run.sh starts the model and the store. The first start takes a</text>
-<text x="56" y="917.66" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">minute or more. The chat opens by itself.</text>
-<path d="M300,789.84 L300,845.84" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<rect x="280.08" y="806.34" width="39.84" height="23" rx="11.5" fill="#1F1E1D"/>
-<text x="300" y="822.52" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Yes</text>
-<path d="M1056,789.84 L1056,881.41 Q1056,893.41 1044,893.41 L560,893.41" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7" marker-end="url(#ah-grey)"/>
-<rect x="1014.24" y="859.91" width="83.52" height="23" rx="11.5" fill="#5F5C54"/>
-<text x="1056" y="876.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Try again</text>
-<text x="40" y="996.98" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Optional</text>
-<rect x="40" y="1016.98" width="550" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="56" y="1049.13" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Docker</text>
-<text x="56" y="1070.73" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Install OrbStack or Docker Desktop and start it. Margin starts the</text>
-<text x="56" y="1090.05" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">containers itself from Home &gt; Systems: the sandbox, the Phoenix trace</text>
-<text x="56" y="1109.37" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">viewer and local web search. Without Docker, the rest works.</text>
-<rect x="610" y="1016.98" width="550" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="626" y="1049.13" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Google</text>
-<text x="626" y="1070.73" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Create your own Google client and connect it, read-only. See</text>
-<text x="626" y="1090.05" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">google-connector.md.</text>
-<text x="40" y="1177.69" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
-<rect x="77.84" y="1164.69" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="113.84" y="1177.69" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">main path</text>
-<rect x="202.68" y="1164.69" width="26" height="16" rx="5" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="238.68" y="1177.69" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a check</text>
-<rect x="314" y="1164.69" width="26" height="16" rx="5" fill="#F7E4DA" stroke="#C6613F" stroke-width="1.5"/>
-<text x="350" y="1177.69" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a one-time step</text>
-<rect x="479.4" y="1164.69" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="515.4" y="1177.69" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">optional or a retry</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1222" viewBox="0 0 1200 1222">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 139.1A14 14 0 0 1 336 153.1L14 153.1A14 14 0 0 1 0 139.1L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 139.1A14 14 0 0 1 336 153.1L14 153.1A14 14 0 0 1 0 139.1L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 139.1A14 14 0 0 1 336 153.1L14 153.1A14 14 0 0 1 0 139.1L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 101.71A14 14 0 0 1 536 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 101.71A14 14 0 0 1 536 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip13">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip14">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1222" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Install and first run</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">Three free programs and one model file, once. Then the app checks them itself. About 15 minutes, mostly the model download.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="350" height="153.1" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 139.1A14 14 0 0 1 336 153.1L14 153.1A14 14 0 0 1 0 139.1L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">1  llama.cpp</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">brew install llama.cpp. Margin finds llama-server </tspan><tspan x="0" y="32.76">on your PATH, in /opt/homebrew/bin, /usr/local/bin, </tspan><tspan x="0" y="52.08">~/.local/bin, or ~/.local/share/llama.cpp/bin.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(425, 150)">
+      <rect width="350" height="153.1" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 139.1A14 14 0 0 1 336 153.1L14 153.1A14 14 0 0 1 0 139.1L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">2  A model file</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">One .gguf file in ~/.margin/models (or LM Studio&apos;s </tspan><tspan x="0" y="32.76">folder). Qwen2.5 3B is about 2 GB and needs no </tspan><tspan x="0" y="52.08">account.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(810, 150)">
+      <rect width="350" height="153.1" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 139.1A14 14 0 0 1 336 153.1L14 153.1A14 14 0 0 1 0 139.1L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">3  uv</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">brew install uv. It runs the chat store and fetches </tspan><tspan x="0" y="32.76">Python 3.12 for you.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 359.1)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">4  Download Margin and drag it to Applications</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The dmg or the zip from the Releases page. Apple Silicon, macOS 12 or later.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 510.24)">
+      <rect width="520" height="114.46" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">First open: does macOS block it?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Margin is not signed with an Apple Developer ID. You may see: cannot be </tspan><tspan x="0" y="32.76">opened because the developer cannot be verified, or: is damaged. The app is </tspan><tspan x="0" y="52.08">not damaged.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 510.24)">
+      <rect width="520" height="114.46" rx="14" ry="14" fill="#F7E4DA"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Yes: do one of these, once</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Right-click Margin, choose Open, then Open again in the dialog. Or in </tspan><tspan x="-0.12" y="32.76">Terminal: xattr -dr com.apple.quarantine /Applications/Margin.app</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 694.7)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Does the app find all three?</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">llama-server, a .gguf model and uv. The check runs every time the app opens.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 694.7)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">No: the setup screen</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">It says exactly what is missing. Buttons: Open the setup guide, and Try again. </tspan><tspan x="0" y="32.76">Install it, press Try again.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 845.84)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Yes: the model loads</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">run.sh starts the model and the store. The first start takes a minute or more. </tspan><tspan x="-0.12" y="32.76">The chat opens by itself.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 975.55)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Optional</tspan></text>
+    </g>
+    <g transform="translate(40, 1016.98)">
+      <rect width="550" height="115.71" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 101.71A14 14 0 0 1 536 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Docker</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Install OrbStack or Docker Desktop and start it. Margin starts the containers itself </tspan><tspan x="0" y="32.76">from Home &gt; Systems: the sandbox, the Phoenix trace viewer and local web </tspan><tspan x="0" y="52.08">search. Without Docker, the rest works.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(610, 1016.98)">
+      <rect width="550" height="115.71" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L536 0A14 14 0 0 1 550 14L550 101.71A14 14 0 0 1 536 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Google</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Create your own Google client and connect it, read-only. See google-connector.md.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 1164.22)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(77.84, 1164.69)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip11)"/>
+    </g>
+    <g transform="translate(113.84, 1164.22)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">main path</tspan></text>
+    </g>
+    <g transform="translate(202.68, 1164.69)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#1F1E1D"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip12)"/>
+    </g>
+    <g transform="translate(238.68, 1164.22)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">a check</tspan></text>
+    </g>
+    <g transform="translate(314, 1164.69)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#F7E4DA"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip13)"/>
+    </g>
+    <g transform="translate(350, 1164.22)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">a one-time step</tspan></text>
+    </g>
+    <g transform="translate(479.4, 1164.69)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip14)"/>
+    </g>
+    <g transform="translate(515.4, 1164.22)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">optional or a retry</tspan></text>
+    </g>
+    <g transform="translate(456, 624.7)">
+      <path d="M340 0L340 28C340 36 336 40 328 40L12 40C4 40 0 44 0 52L0 70" fill="none" stroke="#C6613F" stroke-width="3"/>
+    </g>
+    <g transform="translate(450, 681.7)">
+      <path d="M6 13L0 0L12 0L6 13Z" fill="#C6613F"/>
+    </g>
+    <g transform="translate(560, 789.84)">
+      <path d="M496 0L496 91.57C496 99.57 492 103.57 484 103.57L0 103.57" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-dasharray="8 7"/>
+    </g>
+    <g transform="translate(560, 887.41)">
+      <path d="M0 6L13 0L13 12L0 6Z" fill="#8B887E"/>
+    </g>
+    <g transform="translate(215, 303.1)">
+      <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(600, 303.1)">
+      <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(985, 303.1)">
+      <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(215, 331.1)">
+      <path d="M0 0L770 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(335, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 331.1)">
+      <g>
+        <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 458.99)">
+      <g>
+        <path d="M0 0L0 48.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 48.11L8.66 33.11L-8.66 33.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -25.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(564.5, 567.47)">
+      <g>
+        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-13.8, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(144, 624.7)">
+      <g>
+        <path d="M0 0L0 70" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 70L8.66 55L-8.66 55Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -15)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(564.5, 742.27)">
+      <g>
+        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-13.8, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(300, 794.59)">
+      <g>
+        <path d="M0 0L0 48.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 48.11L8.66 33.11L-8.66 33.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -25.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(580.08, 535.97)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(127.72, 648.2)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(772.44, 653.2)">
+      <rect width="47.12" height="23" rx="11.5" ry="11.5" fill="#F0EEE6"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="9.84" y="12.48">then</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(583.72, 710.77)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(280.08, 806.34)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1014.24, 859.91)">
+      <rect width="83.52" height="23" rx="11.5" ry="11.5" fill="#5F5C54"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="13.22" y="12.48">Try again</tspan></text>
+      </g>
+    </g>
+  </g>
 </svg>
