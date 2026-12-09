@@ -4,6 +4,11 @@ Why: the main model thinks before it writes. Asked for a 1,500-token summary it 
 thinking and wrote nothing (measured 2026-12-05), and it takes the main model away from the chat.
 A small model with no thinking step gave a usable 283-word summary of a 28k-token chat in 19 s.
 
+Measured 2026-12-07: the small model (gemma-4 E4B) ALSO thinks first. llama-server returns that in `reasoning_content`
+and it counts against max_tokens, so a small limit leaves `content` empty with finish_reason "length". Turning the
+thinking off (`enable_thinking: false`) made it answer "no conversation provided" on a 24k-token chat, so it stays on
+and the fixed limit (4096) leaves room for it.
+
 The UI sends the messages it would have sent to the main model plus the instruction. This calls
 the small model's own server (llama-server, OpenAI-compatible) and returns the text.
 """
@@ -11,10 +16,20 @@ the small model's own server (llama-server, OpenAI-compatible) and returns the t
 from __future__ import annotations
 
 import json
+import logging
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+
+
+log = logging.getLogger("chatstore.summarize")
+
+BRIEF_SUFFIX = (
+    "\n\nIMPORTANT: your last answer was cut off because it was too long. Be brief this time: at most 250 words, "
+    "plain sentences, no headings or lists. Keep every name and number, and every decision, exactly as written; "
+    "leave out detail that is not one of those. Finish the summary."
+)
 
 
 class SummaryUnavailable(Exception):
@@ -31,6 +46,16 @@ class Summary:
     model: str
     prompt_tokens: int
     wall_ms: int
+    path: str = "small-ok"  # which path ran: "small-ok" or "small-retry" (a failure is "fallback", counted by note_fallback)
+
+
+# How many summaries took each path since the store started, so "does the small model cope" is a number, not a feeling.
+PATH_COUNTS: dict[str, int] = {"small-ok": 0, "small-retry": 0, "fallback": 0}
+
+
+def note_fallback() -> None:
+    PATH_COUNTS["fallback"] += 1
+    log.warning("summary path=fallback counts=%s", PATH_COUNTS)
 
 
 def flatten(content: object) -> str:
@@ -52,6 +77,26 @@ def flatten(content: object) -> str:
 def summarize(
     summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int = 4096, timeout: float = 600
 ) -> Summary:
+    """Write the summary. The limit is a fixed max_tokens. A reply cut by the limit
+    (or empty) is retried once with a stricter "be brief" instruction; a second cut raises SummaryTruncated."""
+    try:
+        result = _ask(summary_url, messages, prompt, max_tokens, timeout)
+        PATH_COUNTS["small-ok"] += 1
+        log.info("summary path=small-ok counts=%s", PATH_COUNTS)
+        return result
+    except SummaryTruncated as first:
+        log.warning("summary model ran out of tokens (%s); making one retry with a stricter be-brief instruction", first)
+        try:
+            result = replace(_ask(summary_url, messages, prompt + BRIEF_SUFFIX, max_tokens, timeout), path="small-retry")
+            PATH_COUNTS["small-retry"] += 1
+            log.info("summary path=small-retry counts=%s", PATH_COUNTS)
+            return result
+        except SummaryTruncated:
+            log.warning("summary model ran out of tokens again after the retry; falling back (the chat model, or an error if none is allowed)")
+            raise
+
+
+def _ask(summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int, timeout: float) -> Summary:
     if not summary_url:
         raise SummaryUnavailable("no summary server is configured (start the store with --summary-url)")
     wire = [

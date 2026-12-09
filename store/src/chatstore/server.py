@@ -114,7 +114,7 @@ from .transfer import TransferError, find_folders, transfer
 from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
 from .launchagent import Launchd, WatcherError
-from .summarize import SummaryTruncated, SummaryUnavailable, summarize
+from .summarize import SummaryTruncated, SummaryUnavailable, note_fallback, summarize
 
 
 GOOGLE_SOURCE = "google"  # the tool source the Google chat tools belong to (connectors/google_access.py)
@@ -1367,12 +1367,13 @@ def make_server(
                 logged("failed", reason=str(error)[:120])
                 return self._send(503, {"error": str(error), "fallback": no_model})
             except SummaryTruncated as error:
+                note_fallback()
                 logged("failed", reason=str(error)[:120])
                 return self._send(502, {"error": str(error)})
             logged("done", chars=len(result.text), prompt_tokens=result.prompt_tokens)
             self._send(
                 200,
-                {"summary": result.text, "model": result.model, "prompt_tokens": result.prompt_tokens, "wall_ms": result.wall_ms},
+                {"summary": result.text, "model": result.model, "prompt_tokens": result.prompt_tokens, "wall_ms": result.wall_ms, "path": result.path},
             )
 
         def log_message(self, format: str, *args: object) -> None:

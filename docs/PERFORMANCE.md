@@ -60,3 +60,11 @@ There is no `--n-cpu-moe`. Apple Silicon has one shared memory, so putting exper
 The small summary model (gemma-4-E4B, loaded on demand) runs with all layers on the GPU (`-ngl 99`). Measured on 2026-12-08 (throwaway servers, same model and flags): a page summary of 3.2k tokens and a 300-token answer took 13.6 s on the GPU (prompt 2.7 s, 27.6 tokens/s) and 150 s on the CPU (prompt 20.6 s, about 2.3 tokens/s). A 12.9k-token page took 20.6 s on the GPU. The CPU is far over the 30 s bar, so it stays on the GPU.
 
 For a machine whose GPU memory is short, set `MARGIN_SUMMARY_GPU_LAYERS=0` in the environment of the chat store (a whole number, 0 = CPU). A bad value is ignored and falls back to 99. It takes effect the next time the summary model loads.
+
+## Summary model: thinking and the token limit (C-17)
+
+The small model thinks before it writes. llama-server returns that thinking in `reasoning_content`, and it counts against `max_tokens`, so a limit that is too small leaves the answer empty (`finish_reason: "length"`). Turning the thinking off (`enable_thinking: false`) made it answer "no conversation provided" on a 24k-token chat, so it stays on and the fixed limit (4096) leaves room for it.
+
+We tried deriving the limit from the input size (a quarter of it, between 4096 and 8192). The measurements (`store/tests/summary_eval.py`, real model) showed no gain in how often the summary finished, and fact survival was worse at 30 and 40 turn pairs, so the limit stays fixed.
+
+A reply that is cut off or empty is retried ONCE on the small model with a stricter "be brief" instruction. Only after that does the store answer 502 and the chat page may use the chat model. The log says which path ran (`summary path=small-ok`, `small-retry` or `fallback`, with running counts), and `/api/summarize` returns it as `path`.
