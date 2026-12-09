@@ -150,7 +150,6 @@ Code: `store/src/chatstore/providers.py`, `services/summarizer.ts`, `SettingsCha
 - The list is fixed in the store. The page can only pick from it and can never send a command to run. Model names are checked against a strict pattern.
 - A provider that sends text off this Mac is refused until the request says `allowExternal`. The screen makes you tick a box.
 - Only Claude and Codex show the "sends text off this Mac" badge: red with a warning triangle and the words (shared `BadgeOffMac`, never amber). The local model shows none. The tick box for it has a red border too.
-- The connected-sources line sent to the model is now one header plus one line per signed-in source (`Label (account id (what it allowed), read-only): tools. Pass account="id".`), the wording measured at 30/30 first-turn right tool against 27/30 for the old single line (C-153). It is built by `connectedSourcesHint` and knows no source by name.
 - Claude and Codex run read-only, with no tools, from a clean folder (`~/.margin/claude-run`), so no project instructions are loaded.
 - "Test it" asks the provider to summarize a made-up two-line chat, so nothing of yours is sent.
 - Checked for real: the screen in the desktop app (pick Claude + haiku, consent, save; Test it returned a real summary; switch back). Codex was checked through the store API with the same made-up chat (5.8 s).

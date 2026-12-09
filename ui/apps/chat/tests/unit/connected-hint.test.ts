@@ -16,15 +16,6 @@ const google = (accounts: { id: string; description: string; ok?: boolean }[]): 
 const all = (list: ConnectorInfo[]) => new Set(list.flatMap((c) => c.tools));
 
 describe('connectedSourcesHint', () => {
-	it('is exactly the mapped variant (C-153): a header, then one line per source with its tools and the account to pass', () => {
-		const text = connectedSourcesHint(FAKE_CONNECTORS, all(FAKE_CONNECTORS));
-		const [header, ...lines] = text.split('\n');
-
-		expect(header).toBe('Connected sources (the person signed in; use these tools for them, not the browser, web or disk):');
-		expect(lines).toHaveLength(1); // only Notebooks has a signed-in account
-		expect(lines[0]).toMatch(/^- Notebooks \(account home \(Plain text notes\), .*\): notes_read.*\. Pass account="home"/);
-		expect(text).not.toContain('Use them first');
-	});
 	it('names every connected account of a source, what each allowed, and the tools', () => {
 		const list = [google([{ id: 'a@gmail.com', description: 'mail, calendar' }, { id: 'b@work.org', description: 'files' }])];
 		const text = connectedSourcesHint(list, all(list));
@@ -33,7 +24,7 @@ describe('connectedSourcesHint', () => {
 		expect(text).toContain('mail, calendar');
 		expect(text).toContain('b@work.org');
 		expect(text).toContain('gmail_search');
-		expect(text.split(/\s+/).length).toBeLessThan(90);
+		expect(text.split(/\s+/).length).toBeLessThan(60);
 	});
 	it('works for a source the app has never heard of, with no change to the app', () => {
 		const text = connectedSourcesHint(FAKE_CONNECTORS, all(FAKE_CONNECTORS));
