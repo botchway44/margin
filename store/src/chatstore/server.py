@@ -1355,7 +1355,9 @@ def main() -> None:
 
         threading.Thread(target=stop_when_idle, daemon=True).start()
     traces.configure(args.traces_url)
-    configure_outputs(OutputStore(Path(args.db).parent / "outputs"))  # saved whole results of long tool calls live next to chats.db (digest.py)
+    pool = OutputStore(Path(args.db).parent / "outputs")  # saved whole results of long tool calls live next to chats.db (digest.py)
+    pool.archive_root = Path(args.episodes_dir)  # the copies a ledger line points at (ledger.py) outlive the pool's cleanup
+    configure_outputs(pool)
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
     scheduler = None
     bridge = SignedInBrowser()

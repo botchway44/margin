@@ -15,6 +15,8 @@ Where outputs live, and what is private (decided here, tested in tests/test_dige
     it before, inside the one reply; nothing private is now stored anywhere it was not.
   * An id is 24 random URL-safe characters. output_read checks it against ^[A-Za-z0-9_-]{16,64}$ before any file is touched, so
     "../x", "a/b", NUL bytes and the like never reach the disk.
+  * A public output that a ledger line points at (ledger.py) is also copied to <episodes>/<chat>/outputs/<id>.txt, and `load` falls
+    back to that copy, so the pointer outlives the cleanup below. Cleanup never touches those copies.
   * Cleanup: files older than MAX_AGE_SECONDS (7 days) go, then the oldest go until the folder is under MAX_BYTES (200 MB). It runs
     when the store starts and after every CLEAN_EVERY saves. Nothing else ever deletes them.
 """
@@ -54,6 +56,7 @@ class OutputStore:
 
     def __init__(self, root: Path, max_bytes: int = MAX_BYTES, max_age: float = MAX_AGE_SECONDS) -> None:
         self.root = Path(root)
+        self.archive_root: Path | None = None  # the episodes folder: <chat>/outputs/<id>.txt copies made for the ledger (ledger.py)
         self.max_bytes = max_bytes
         self.max_age = max_age
         self._private: OrderedDict[str, str] = OrderedDict()
@@ -88,7 +91,14 @@ class OutputStore:
         try:
             return (self.root / f"{ident}.txt").read_text(encoding="utf-8")
         except OSError:
-            return None
+            pass
+        if self.archive_root is not None:  # the pool copy is gone (cleanup); a ledger line's copy lives as long as the chat
+            for copy in self.archive_root.glob(f"*/outputs/{ident}.txt"):  # ident passed valid_id: no path characters
+                try:
+                    return copy.read_text(encoding="utf-8")
+                except OSError:
+                    continue
+        return None
 
     def cleanup(self) -> None:
         """Remove old files, then the oldest until the folder fits. Never raises: housekeeping must not stop the store."""

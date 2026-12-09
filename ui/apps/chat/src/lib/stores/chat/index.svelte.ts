@@ -2150,7 +2150,13 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 						)
 					),
 				summary
-			).then(async () => {
+			).then(async (ledger) => {
+				// The tool actions the store listed by code: kept on the node, shown to the model after the summary.
+				if (ledger) {
+					writeNode({ ledger });
+					await DatabaseService.updateMessage(node.id, { ledger });
+				}
+
 				await refreshWorkspace();
 
 				// One episode has nothing to merge with.

@@ -169,6 +169,8 @@ export interface DatabaseMessage {
 	isSynthetic?: boolean;
 	/** Steps a compaction node keeps as written before it, read by the model after its summary */
 	kept?: number;
+	/** On a compaction node: the newest lines of the actions ledger the store built from the tool calls it folded (store ledger.py), shown to the model after the summary */
+	ledger?: string;
 	children: string[];
 	extra?: DatabaseMessageExtra[];
 	timings?: ChatMessageTimings;
