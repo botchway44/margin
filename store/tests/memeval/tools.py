@@ -40,11 +40,12 @@ class ToolBox:
     """One conversation's tools. `episodes` is the folder holding this chat's episode files; reads outside it are refused.
     `budget` (arm A3) mirrors the app: at most 2 notes opened and 1 exact-words lookup per question (`begin_question` starts a new one)."""
 
-    def __init__(self, notebook: Notebook, conv: str, episodes: Path, other_chats: dict[str, str] | None = None, budget: bool = False) -> None:
+    def __init__(self, notebook: Notebook, conv: str, episodes: Path, other_chats: dict[str, str] | None = None, budget: bool = False, max_output: int = OUTPUT_MAX) -> None:
         self.notebook, self.conv, self.episodes = notebook, conv, episodes.resolve()
         self.other_chats = other_chats or {}
         self.budget, self.used = budget, {"note": 0, "exact": 0}
         self.refused = 0
+        self.max_output = max_output  # a long chat in a small window: the app shrinks old tool output to stay under the window, so does the harness
 
     def begin_question(self) -> None:
         self.used, self.refused = {"note": 0, "exact": 0}, 0
@@ -72,7 +73,7 @@ class ToolBox:
             return "Error: the arguments must be an object."
         arguments = {k: str(v) for k, v in args.items()}
         text = BUDGET_REFUSED if self._over_budget(name, arguments) else self._dispatch(name, arguments)
-        return text if len(text) <= OUTPUT_MAX else text[:OUTPUT_MAX] + "\n[output cut]"
+        return text if len(text) <= self.max_output else text[: self.max_output] + "\n[output cut]"
 
     def _dispatch(self, name: str, args: dict[str, str]) -> str:
         if name == "notebook_index":

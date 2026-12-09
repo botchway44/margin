@@ -92,7 +92,7 @@ The check is `desktop/test/notebook-model.mjs` (6/6).
 - **Two stages, one model at a time, throwaway ports.** The small summary model writes the summaries; then the chat model answers from the stored contexts, with the tools served in process. It never uses ports 8123 or 8124.
 - **Scored by code.** Each answer is recovered, wrong (a stale or invented value) or unknown ("I do not have it"). It also counts tool calls, hops (model turns that asked for tools), tokens per question and the size of the frame. Medians over 3 seeds x 3 repeats.
 - **Re-read after a compaction (C-131).** `--reread` fills the server's cache with the chat as it was before the compaction, then counts the tokens the server encodes for the next question with the pre-encode skipped, and again with the new context sent first (what `triggerCompactionPreEncode` does).
-- **Tool output of private tools is never kept.** `exec_shell_command` and `read_file` on the person's own disk are private (`privacy.py`): their output is not in the notebook or the episodes, so a fact only they returned cannot be found after a compaction. This is by design; the harness uses the public `sandbox_run` for tool facts.
+- **Only public tools are kept.** The sandbox (`sandbox_run`) and the built-in file and shell tools (`read_file`, `exec_shell_command`, `write_file`, `grep_search`) are public (`chat_tools.py`, `PUBLIC_CHAT_TOOLS`), so their arguments and output are in the notebook, the episodes and the ledger, and the harness plants tool facts through all of them. Output of a private tool (a linked account, an outside server) is replaced by a mark, so a fact only it returned cannot be found after a compaction; that is by design and the harness does not plant such facts.
 
 Run: `~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf> --model-label <name> --reread`, then `--report --model-label <name>` for the tables.
 
@@ -115,7 +115,7 @@ Setup: gemma-4-E4B Q3_K_S wrote the summaries (`-c 8192`); Qwen3.5-9B Q4_K_M ans
 | A2 | 3 | 9 | 8 (8-9) | 4/4 | 2/3 | 2/2 | 0/1 | 0 | 2 | 0 (3) | 2766 | 1850 |
 | A2 | 4 | 9 | 9 (7-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 3292 | 2611 |
 
-**Caveat: on the median the harness is at its ceiling.** Every arm recovers 9 of 10 at every N, so the medians cannot rank the arms. The spread under them can: per question (36 answers per arm), A0 recovers the tool facts 26 to 30 times in 36, A1 (pins) 36 in 36, and A2 (ledger) 36 in 36 for the error code and build id but only 22 in 36 for the config value. A better test needs a harder chat (next harness step, `docs/plans/memory-v2.md` section 12).
+**Caveat: on the median the harness is at its ceiling.** Every arm recovers 9 of 10 at every N, so the medians cannot rank the arms. The spread under them can: per question (36 answers per arm), A0 recovers the tool facts 26 to 30 times in 36, A1 (pins) 36 in 36, and A2 (ledger) 36 in 36 for the error code and build id but only 22 in 36 for the config value. A better test needs a harder chat: that is harness v2 below (`docs/plans/memory-v2.md` section 12.0).
 
 What it says:
 
@@ -148,6 +148,27 @@ uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.
 ```
 
 Not measured here: a model that thinks (`--thinking`), real 27k-token chats, other summary writers, and A3.
+
+### Harness v2: the chat fills the window (2026-12-09)
+
+The baseline above is at its ceiling because its chat is small. Harness v2 grows one chat to a share of the chat model's context window and asks the arms questions on it: `memory_eval.py --window 16384` (the Qwen3.5-9B stand-in run with `-c 16384`) or `--window 32768` (the real model's window). Details are in `docs/plans/memory-v2.md` section 12.0; results and what they can and cannot rank are in [`docs/evals/memory-baseline-2026-12-09-long.md`](evals/memory-baseline-2026-12-09-long.md).
+
+- **Size and compactions.** About 800 messages for a 16k window, about half of the turns tool steps (`sandbox_run`, `read_file`, `exec_shell_command`, `write_file`). Four compactions fire by the real 70% rule; the question after compaction N is asked with the live messages after it filling the window to `--fill` (0.84). The size is counted with per-kind token constants measured on the model (`memeval/tokens.py`), because the app's 3.5 characters per token was wrong by 20% to 30% for this mix: filler prose is 6.6 characters per token, tool output 2.1. The results table has a "window used" column, the server's own count.
+- **16 to 30 questions per arm and N** in five kinds: user facts, tool facts, corrected facts (one corrected in a later stretch), two preferences, and one "action" per stretch (which file did you save the X notes to: only the ledger or the notebook has it). Distractors with the same shape sit in the filler (other error codes, build ids, `retry_limit` lines, prices, contacts, file names).
+- **The preference check was fixed**: the name may be anywhere in the answer, and the pin holds the person's own words.
+- **Reports**: `--report` (per arm and N, with the window used), `--report --questions` (per question and arm: recovered / wrong / unknown, summed over runs and N).
+- **Result (Qwen3.5-9B at `-c 16384`, thinking off, 3 seeds x 3 repeats, the request 79% to 92% of the window by the server's count).** Share of questions recovered over all four N, median of the 9 runs: **A0 (today) 49%** (37% to 55%), **A1 (pins) 88%** (80% to 92%), **A2 (ledger) 55%** (44% to 60%). By kind, A0 recovers user facts 82%, corrected facts 51%, tool facts 24%, actions 11%, preferences 21%; pins fix tool facts (90%), corrected facts (88%) and actions (100%); the ledger fixes only actions (52%). The harness now ranks the arms; it cannot yet rank A0 against A2 on user, tool and corrected facts, the effect of N, or preferences, and it has not run the 32k window or a thinking model. 6% to 15% of the A0 and A2 answers copy the formulaic filler instead of answering (a limit of the chat). Tables, per-question counts, the re-read at this size, limits and the exact 32k command: [`docs/evals/memory-baseline-2026-12-09-long.md`](evals/memory-baseline-2026-12-09-long.md).
+- **Run** (a throwaway folder outside the repo; about 3.5 hours for 3 seeds x 3 repeats on an M-series Mac with 48 GB):
+
+```
+cd store
+~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --window 16384 \
+  --summary-model ~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf
+~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --window 16384 \
+  --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf \
+  --model-label qwen3.5-9b --arms A0,A1,A2 --reread --reread-repeats 1
+uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
+```
 
 ### Arm A3, the summary tree (slice 4, 2026-12-09): one seed, one repeat
 

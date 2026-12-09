@@ -53,7 +53,7 @@ def test_world_is_fixed_and_plants_all_ten_items():
     a, b = build(SEED), build(SEED)
     assert [m["content"] for m in a.messages] == [m["content"] for m in b.messages]
     assert build(SEED + 1).messages != a.messages
-    assert len(a.items) == 10 and {k: sum(1 for i in a.items if i.kind == k) for k in KINDS} == {"user": 4, "tool": 3, "superseded": 2, "preference": 1}
+    assert len(a.items) == 10 and {k: sum(1 for i in a.items if i.kind == k) for k in KINDS} == {"user": 4, "tool": 3, "superseded": 2, "preference": 1, "action": 0}
     tool_messages = [m for m in a.messages if m["role"] == "tool"]
     for item_id in ("t-error", "t-config", "t-build"):
         item = item_of(a, item_id)
@@ -131,7 +131,7 @@ def test_medians_over_runs_ignore_one_wild_run():
     right = lambda: [scoring.Trace(i, i.pin, (), 0, 10, 5) for i in world.items]  # noqa: E731
     bad = [scoring.Trace(i, "I do not have that.", (), 0, 10, 5) for i in world.items]
     s = scoring.summarise_runs([right(), right(), bad])
-    assert s["recovered"] == 9.0 and s["unknown"] == 1.0  # the preference pin does not start with the name: one miss
+    assert s["recovered"] == 10.0 and s["unknown"] == 0.0  # the pin is the person's own words: it names them, so the preference counts
     assert scoring.median([0, 9, 4]) == 4
 
 
@@ -214,7 +214,7 @@ def test_results_file_round_trips_and_rescoring_uses_the_stored_answers():
         rows = report.load(path, "m")
         assert len(report.done_keys(rows)) == 3 and report.load(path, "other") == []
         text = report.tables(rows)
-    assert "| A0 | 1 | 3 | 6 (6-6) | 2/4 | 3/3 | 1/2 | 0/1 | 2 | 2 |" in text  # six of ten recovered; two wrong, two unknown
+    assert "| A0 | 1 | 3 | 6 (6-6) | 10 | 2/4 | 3/3 | 1/2 | 0/1 | 0/0 | 2 | 2 | 0 | 0 |" in text  # six of ten recovered; two wrong, two unknown
 
 
 def test_summary_prompt_frame_and_hint_match_the_ui_constants():
@@ -226,6 +226,7 @@ def test_summary_prompt_frame_and_hint_match_the_ui_constants():
     assert escape(compaction.LEDGER_INTRO) in ts and f"MEMORY_FRAME_MAX_TOKENS: {compaction.MEMORY_FRAME_MAX_TOKENS}" in ts
     assert compaction.NOTES_SEPARATOR.encode("unicode_escape").decode() in ts
     assert compaction.CONTEXT_TEMPLATE.split("\n")[0] in ts
+    assert re.search(rf"AUTO_THRESHOLD: {compaction.AUTO_THRESHOLD}", ts)
     assert re.search(rf"MAX_NOTES_TOKENS: {compaction.MAX_NOTES_TOKENS}", ts) and re.search(rf"DEFAULT_PRESERVED_STEPS: {compaction.KEPT_STEPS}", ts)
     assert re.search(rf"DEFAULT_PRESERVED_TOKENS: {compaction.KEPT_TOKENS}", ts) and re.search(rf"CHARS_PER_TOKEN: {compaction.CHARS_PER_TOKEN}", ts)
 
