@@ -6,7 +6,7 @@ Owner request (2026-12-08): "i want the ability to annotate browser pages and se
 
 ## 1. In one paragraph
 
-One shared **Mark up** layer sits on top of any picture-like surface. The person marks (box, arrow, pen, highlight, pin with a note, text) and presses ONE button, **Send to the model**. Margin burns the marks into a PNG, keeps the marks as a numbered list, opens a **chat** with the picture attached and the notes already typed in the message box, and puts the cursor there. The person can edit and press Send. The model reads the picture and the text in the normal user message. **No new tool, no change to the frozen tool list.**
+One shared **Mark up** layer sits on top of any picture-like surface. The person marks (box, arrow, pen, highlight, note (a numbered pin with a note), text) and presses ONE button, **Send to the model**. Margin burns the marks into a PNG, keeps the marks as a numbered list, opens a **chat** with the picture attached and the notes already typed in the message box, and puts the cursor there. The person can edit and press Send. The model reads the picture and the text in the normal user message. **No new tool, no change to the frozen tool list.**
 
 ## 2. What exists today (read from the code)
 
@@ -51,7 +51,7 @@ All geometry is stored in **picture coordinates, as fractions 0..1** of the pict
 
 ```ts
 type Point = { x: number; y: number };            // 0..1 of the picture
-type MarkKind = 'box' | 'arrow' | 'pen' | 'highlight' | 'pin' | 'text';
+type MarkKind = 'box' | 'arrow' | 'pen' | 'highlight' | 'note' | 'text';
 
 interface MarkBase {
   id: string;            // random, stable for undo
@@ -63,9 +63,9 @@ interface MarkBase {
 interface BoxMark       extends MarkBase { kind: 'box' | 'highlight'; a: Point; b: Point }
 interface ArrowMark     extends MarkBase { kind: 'arrow'; from: Point; to: Point }
 interface PenMark       extends MarkBase { kind: 'pen'; points: Point[] }   // simplified to <= 200 points
-interface PinMark       extends MarkBase { kind: 'pin'; at: Point }
+interface NoteMark      extends MarkBase { kind: 'note'; at: Point }
 interface TextMark      extends MarkBase { kind: 'text'; at: Point }        // the text IS the note
-type Mark = BoxMark | ArrowMark | PenMark | PinMark | TextMark;
+type Mark = BoxMark | ArrowMark | PenMark | NoteMark | TextMark;
 
 interface Surface {                // what the surface hands in
   kind: 'image' | 'browser' | 'pdf' | 'text' | 'window';
@@ -385,3 +385,5 @@ Each slice also updates `docs/UI-CHANGES.md` (one short section "Mark up") and, 
 4. PR body ends "Same pattern elsewhere: fixed / logged as C-nn" and lists the siblings checked (any other image viewer, any other attachment preview, any other toolbar).
 5. Servers started are stopped by PID; worktree removed after merge.
 6. Not verified is listed only if physically impossible.
+
+**Naming (owner, 2026-12-09, pins plan Q6):** the Mark up tool formerly called "pin" is called **Note** so that "Pin" only ever means a fact kept in a chat (docs/plans/pins.md). "Pin chat" in the sidebar stays.
