@@ -59,18 +59,9 @@ const ASKS: { ask: string; tool: string }[] = [
 	{ ask: 'which Google accounts are connected?', tool: 'google_accounts' }
 ];
 
-// Variants of the context. "none" is the baseline; "current" is what the app sends today; the others are candidate rewordings.
-const VARIANT_TEXT: Record<string, string> = {
-	none: '',
-	current: HINT,
-	// one line per source: tool name beside what it is for, with the account to pass
-	mapped: [
-		'Connected sources (the person signed in; use these tools for them, not the browser, web or disk):',
-		`- Google (account ${ACCOUNT}, read-only): calendar_list = events and meetings; gmail_search / gmail_read = email; drive_search / drive_read = Drive files; contacts_search = people and phone numbers; tasks_list = to-dos; google_accounts = which accounts are connected. Pass account="${ACCOUNT}".`,
-		'- Figma (account sam-figma, read-only): figma_get_file = open or read a Figma file.'
-	].join('\n')
-};
-const VARIANTS = (process.env.VARIANTS ?? 'none,current,mapped').split(',');
+// Variants of the context. "none" is the baseline; "mapped" is the line the app ships (connectedSourcesHint), the single source of truth.
+const VARIANT_TEXT: Record<string, string> = { none: '', mapped: HINT };
+const VARIANTS = (process.env.VARIANTS ?? 'none,mapped').split(',');
 
 interface Pick { tool: string | null; account: string | null; text: string }
 

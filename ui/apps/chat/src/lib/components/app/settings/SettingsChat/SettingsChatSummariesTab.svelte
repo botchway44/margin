@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { BadgeOffMac } from '#lib/components/app/badges/index.ts';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { describeError } from '#lib/services/store-error.ts';
@@ -135,12 +136,7 @@
 						<span class="block text-body-sm font-medium">
 							{p.label}
 
-							{#if p.leavesMachine}
-								<span
-									class="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-caption text-amber-600 dark:text-amber-400"
-									>sends text off this Mac</span
-								>
-							{/if}
+							<BadgeOffMac class="ml-1" leavesMachine={p.leavesMachine} />
 
 							{#if !p.available}
 								<span class="ml-1 text-caption text-muted-foreground">(not available here)</span>
@@ -179,7 +175,7 @@
 		{/if}
 
 		{#if needsConsent}
-			<div class="flex items-start gap-2 rounded-lg border border-amber-500/40 p-3">
+			<div class="flex items-start gap-2 rounded-lg border border-destructive/40 p-3">
 				<Checkbox id="summary-consent" bind:checked={allowExternal} />
 
 				<Label for="summary-consent" class="text-body-sm leading-snug">

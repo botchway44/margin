@@ -6,9 +6,10 @@
  */
 import type { ConnectorInfo } from '#lib/utils/connectors.ts';
 
+const HEADER = 'Connected sources (the person signed in; use these tools for them, not the browser, web or disk):';
+
 export function connectedSourcesHint(connectors: ConnectorInfo[], offered: ReadonlySet<string>): string {
-	const parts: string[] = [];
-	const tools = new Set<string>();
+	const lines: string[] = [];
 
 	for (const connector of connectors) {
 		const usable = connector.tools.filter((name) => offered.has(name));
@@ -17,12 +18,10 @@ export function connectedSourcesHint(connectors: ConnectorInfo[], offered: Reado
 		if (!connector.hasAccounts || !accounts.length || !usable.length) continue;
 
 		const who = accounts.map((a) => (a.description ? `${a.id} (${a.description})` : a.id)).join(', ');
+		const pass = accounts.map((a) => `"${a.id}"`).join(' or ');
 
-		parts.push(`${connector.label}${connector.readOnly ? ' read-only' : ''}: ${who}`);
-		for (const name of usable) tools.add(name);
+		lines.push(`- ${connector.label} (account ${who}${connector.readOnly ? ', read-only' : ''}): ${usable.join(', ')}. Pass account=${pass}.`);
 	}
 
-	if (!parts.length) return '';
-
-	return `Connected sources: ${parts.join('; ')}. Tools: ${[...tools].join(', ')}. Use them first for questions about these, not the disk or browser.`;
+	return lines.length ? [HEADER, ...lines].join('\n') : '';
 }
