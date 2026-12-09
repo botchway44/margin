@@ -4,6 +4,10 @@
 // At 1440, 1024, 768 and 390: click the gauge by the message box -> the Context tab (or, on a phone, the drawer) shows the rows; they add up to the
 // window (data-tokens), the parts to the headline total; the auto-compact picker changes the SAME saved setting (read back from the store);
 // no horizontal overflow; the surface is opaque; touch targets are 44px at 390; nothing amber.
+// C3/C4 (all four widths): the Memory row is one button that opens its own screen (scope rows with sizes, the read budget, no accordion); a scope opens
+// its files; a file with a Memory page opens that page and Back returns; the drawer closes on that. A second chat (a compaction that recorded 21K -> 4K,
+// then eight steps with big tool results): "Next to drop" opens a names-and-sizes screen with no text of any message, "Last compacted" says when and both
+// numbers, the stored-parts row goes to the Memory page; an old compaction without numbers shows only its time.
 // Also (1440): the folder's branch and instruction files show; a tokenizer that fails gives rows marked "about"; nothing is counted while a reply is
 // being written, and the tab is counted again after it.
 import { electron } from './helpers/launch.mjs';
@@ -40,6 +44,46 @@ root.children = [user.id];
 user.children = [answer.id];
 await post('/api/conversations/put', { docs: [{ id: convId, name: 'zz-context-tab-test', lastModified: Date.now(), currNode: answer.id }] });
 await post('/api/messages/put', { docs: [root, user, answer] });
+
+// the notes the model is given: yours (me/) and this chat's own (written into the throwaway data folder, as the store reads them)
+const writeNote = (rel, text) => { const p = path.join(DATA, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+writeNote('me/rules.md', 'Keep answers short.\nCall me Kofi.\n');
+writeNote('me/progress.md', 'Learning how tides work.\n');
+writeNote(`chats/${convId}/rules.md`, 'Explain with a picture first.\n');
+
+// a second chat: an earlier compaction that recorded 21000 -> 4000 tokens, then eight steps; the first two carry big tool results
+const convId2 = id();
+const MARK = 'FILE-BODY-MARKER-must-never-show';
+const chain = [];
+const link = (m) => { const prev = chain[chain.length - 1]; if (prev) { m.parent = prev.id; prev.children.push(m.id); } chain.push(m); return m; };
+const mk = (role, content, extra = {}) => link({ id: id(), convId: convId2, role, type: 'text', content, extra: [], parent: null, children: [], timestamp: Date.now() - 100000 + chain.length * 1000, ...extra });
+link({ id: id(), convId: convId2, role: 'system', type: 'root', content: '', parent: null, children: [], timestamp: Date.now() - 200000 });
+mk('user', 'An old question.');
+mk('assistant', 'An old answer.');
+const compactionNode = mk('assistant', 'Earlier we looked at tides.', { type: 'compaction', kept: 0, contextBefore: 21000, contextAfter: 4000, contextApproximate: false, manifest: 'Stored parts you can open:\n- n1 Tides (the folder is {dir})' });
+const BIG = [[`${MARK} `.repeat(900), 'read_file'], [`${MARK} `.repeat(400), 'grep_search']];
+for (let i = 0; i < 8; i++) {
+	mk('user', `Question ${i}. `.repeat(10));
+	const tool = BIG[i] ? BIG[i][1] : 'read_file';
+	const callId = `call-${i}`;
+	mk('assistant', `Looking at it ${i}.`, { toolCalls: JSON.stringify([{ id: callId, type: 'function', function: { name: tool, arguments: '{}' } }]) });
+	mk('tool', BIG[i] ? BIG[i][0] : `short result ${i} `.repeat(20), { toolCallId: callId });
+	mk('assistant', `Answer ${i}. `.repeat(12), { timings: { prompt_n: 2000, cache_n: 0, predicted_n: 100, predicted_ms: 100, prompt_ms: 100 } });
+}
+await post('/api/conversations/put', { docs: [{ id: convId2, name: 'zz-context-tab-test-2', lastModified: Date.now(), currNode: chain[chain.length - 1].id }] });
+await post('/api/messages/put', { docs: chain });
+
+// a third chat: an OLD compaction that recorded no numbers (only its time)
+const convId3 = id();
+const r3 = { id: id(), convId: convId3, role: 'system', type: 'root', content: '', parent: null, children: [], timestamp: Date.now() - 9000 };
+const c3 = { id: id(), convId: convId3, role: 'assistant', type: 'compaction', content: 'Old summary.', kept: 2, extra: [], parent: r3.id, children: [], timestamp: Date.now() - 8000 };
+const u3 = { id: id(), convId: convId3, role: 'user', type: 'text', content: 'A question after it.', extra: [], parent: c3.id, children: [], timestamp: Date.now() - 7000 };
+const a3 = { id: id(), convId: convId3, role: 'assistant', type: 'text', content: 'An answer.', extra: [], parent: u3.id, children: [], model: 'scripted', timings: { prompt_n: 900, cache_n: 0, predicted_n: 20, predicted_ms: 10, prompt_ms: 10 }, timestamp: Date.now() - 6000 };
+r3.children = [c3.id];
+c3.children = [u3.id];
+u3.children = [a3.id];
+await post('/api/conversations/put', { docs: [{ id: convId3, name: 'zz-context-tab-test-3', lastModified: Date.now(), currNode: a3.id }] });
+await post('/api/messages/put', { docs: [r3, c3, u3, a3] });
 
 // a folder with a git branch and a project instructions file, built at run time
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'ctx-proj-'));
@@ -89,9 +133,9 @@ try {
 		});
 	});
 
-	const open = async (width, height) => {
+	const open = async (width, height, chat = convId) => {
 		await setViewport(app, page, width, height, 600);
-		await page.evaluate((hash) => { location.hash = hash; location.reload(); }, `#/chat/${convId}`);
+		await page.evaluate((hash) => { location.hash = hash; location.reload(); }, `#/chat/${chat}`);
 		await page.waitForTimeout(4000);
 		await page.waitForSelector('[data-testid="context-gauge"], [aria-label="Context usage"]', { timeout: 30000 });
 		await page.waitForTimeout(1500);
@@ -158,6 +202,39 @@ try {
 		await page.waitForTimeout(1200);
 		check(`${width}: 70% puts it back on`, (await page.getByTestId('auto-compact-70').getAttribute('aria-checked')) === 'true' && (await page.getByTestId('context-auto-at').count()) === 1);
 
+		// ---- C3: the Memory row opens its own screen (no accordion), a scope opens its files, a file with a page opens that page
+		const memRow = page.getByTestId('context-row-memory');
+		check(`${width}: the Memory row is one button (not a row with a box inside it)`, (await memRow.evaluate((el) => el.tagName)) === 'BUTTON');
+		const tap = async (loc) => (await loc.boundingBox())?.height ?? 0;
+		check(`${width}: the Memory row's tap target is at least 44px (${Math.round(await tap(memRow))})`, (await tap(memRow)) >= 43.5);
+		await memRow.click();
+		await page.getByTestId('context-memory').waitFor({ timeout: 10000 });
+		check(`${width}: it opens the Memory screen, with a back arrow, and the list is gone`, (await page.getByTestId('context-back').count()) === 1 && (await page.getByTestId('context-rows').count()) === 0);
+		const scopeKeys = await page.$$eval('[data-testid^="context-memory-scope-"][data-tokens]', (els) => els.map((e) => ({ key: e.getAttribute('data-testid').replace('context-memory-scope-', ''), tokens: Number(e.getAttribute('data-tokens')) })));
+		check(`${width}: one row per scope with its size: your notes and this chat's (${scopeKeys.map((k) => `${k.key}=${k.tokens}`).join(' ')})`, scopeKeys.some((k) => k.key === 'me' && k.tokens > 0) && scopeKeys.some((k) => k.key === 'chat' && k.tokens > 0));
+		check(`${width}: the read budget line says it from the budget's own limits`, (await page.getByTestId('context-memory-budget').textContent())?.trim() === 'Notes read 0 of 2 this run. Exact-words lookups 0 of 1.');
+		check(`${width}: no stored part opened yet, and the screen says so`, (await page.getByTestId('context-memory-opened-none').count()) === 1);
+		const targets = await page.$$eval('[data-testid^="context-memory-scope-"][data-tokens], [data-testid="context-back"]', (els) => els.map((e) => e.getBoundingClientRect().height));
+		check(`${width}: every row and the back arrow on it is at least 44px tall (${targets.map(Math.round).join(',')})`, targets.every((h) => h >= 43.5));
+		check(`${width}: the Memory screen has no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
+		const meTokens = scopeKeys.find((k) => k.key === 'me').tokens;
+		await page.getByTestId('context-memory-scope-me').click();
+		await page.getByTestId('context-memory-scope').waitFor({ timeout: 10000 });
+		const fileRows = await page.$$eval('[data-testid^="context-memory-file-"][data-tokens]', (els) => els.map((e) => ({ id: e.getAttribute('data-testid'), tokens: Number(e.getAttribute('data-tokens')) })));
+		check(`${width}: your notes open as a list of files whose sizes add up to the scope (${fileRows.map((f) => f.tokens).join('+')} = ${meTokens})`, fileRows.length === 2 && fileRows.reduce((n, f) => n + f.tokens, 0) === meTokens);
+		await page.getByTestId('context-back').click();
+		check(`${width}: Back from a scope returns to the Memory screen, Back again to the list`, (await page.getByTestId('context-memory').count()) === 1 && (await (async () => { await page.getByTestId('context-back').click(); return page.getByTestId('context-rows').count(); })()) === 1);
+		await page.getByTestId('context-row-memory').click();
+		await page.getByTestId('context-memory-scope-me').click();
+		await page.getByTestId('context-memory-file-me-rules.md').click();
+		await page.waitForFunction(() => location.hash.includes('/memory/about/rules'), null, { timeout: 15000 });
+		check(`${width}: a file with a Memory page opens that page (${await page.evaluate(() => location.hash)})`, true);
+		check(`${width}: ${inDrawer ? 'the drawer closed behind it' : 'the page is the Memory page'}`, (await page.getByTestId('context-drawer').count()) === 0);
+		await page.goBack();
+		await page.waitForFunction((cid) => location.hash.includes(`/chat/${cid}`), convId, { timeout: 15000 });
+		check(`${width}: Back returns to the chat`, true);
+		await page.waitForTimeout(1500);
+
 		if (width === 1440) {
 			await page.screenshot({ path: path.join(SHOTS, 'context-1440.png') });
 			check('1440: the folder shows with its git branch (feature/ctx-demo)', (await page.getByTestId('context-branch').textContent())?.trim() === 'feature/ctx-demo');
@@ -168,6 +245,56 @@ try {
 		if (width === 390) await page.screenshot({ path: path.join(SHOTS, 'context-390.png') });
 		if (inDrawer) await page.keyboard.press('Escape');
 	}
+
+	// ---- C4 (and the stored-parts row of C3): a chat with an earlier compaction that recorded its sizes, then eight steps
+	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844]]) {
+		console.log(`--- next to drop, ${width} x ${height}`);
+		await open(width, height, convId2);
+		await page.locator('[aria-label="Context usage"]:visible').first().click();
+		await page.waitForSelector('[data-testid="context-rows"]', { timeout: 30000 });
+		await page.waitForTimeout(1200);
+		const inDrawer = (await page.getByTestId('context-drawer').count()) > 0;
+		const rows = await rowsOf();
+		check(`${width}: with a compaction in the chat the rows still add up to the window (${sum(rows)})`, sum(rows) === 32768 && rows.some((r) => r.key === 'summary'));
+		const last = (await page.getByTestId('context-last-compacted').textContent())?.trim() ?? '';
+		check(`${width}: "Last compacted" says when and both numbers: "${last}"`, /^Last compacted .+, 21K before, 4K after, 0 steps kept as written\.$/.test(last));
+		const drop = page.getByTestId('context-next-drop');
+		check(`${width}: "Next to drop" is one row, a button of at least 44px (${Math.round((await drop.boundingBox())?.height ?? 0)})`, (await drop.evaluate((el) => el.tagName)) === 'BUTTON' && ((await drop.boundingBox())?.height ?? 0) >= 43.5);
+		const dropTokens = Number(await drop.getAttribute('data-tokens'));
+		await drop.click();
+		await page.getByTestId('context-drop').waitFor({ timeout: 10000 });
+		const oldest = await page.$$eval('[data-testid^="context-drop-oldest-"][data-tokens]', (els) => els.map((e) => ({ label: e.querySelector('span span')?.textContent ?? '', tokens: Number(e.getAttribute('data-tokens')) })));
+		const biggest = await page.$$eval('[data-testid^="context-drop-big-"][data-tokens]', (els) => els.map((e) => ({ label: e.querySelector('span span')?.textContent ?? '', tokens: Number(e.getAttribute('data-tokens')) })));
+		check(`${width}: it lists the oldest messages that would fold (${oldest.map((o) => `${o.label}=${o.tokens}`).join(', ')})`, oldest.length === 5 && oldest[0].label === 'Your message');
+		check(`${width}: and the biggest tool results, by the tool's name, biggest first (${biggest.map((b) => `${b.label}=${b.tokens}`).join(', ')})`, biggest.length >= 2 && biggest[0].label === 'read_file' && biggest[1].label === 'grep_search' && biggest[0].tokens > biggest[1].tokens);
+		check(`${width}: the biggest result is about what its text costs (${tokensOf(`${MARK} `.repeat(900))})`, Math.abs(biggest[0].tokens - tokensOf(`${MARK} `.repeat(900))) <= 4);
+		check(`${width}: the folded total on the first screen is at least the biggest result (${dropTokens})`, dropTokens >= biggest[0].tokens);
+		const screenText = (await page.getByTestId('context-drop').innerText()) ?? '';
+		check(`${width}: no text of any message is shown, names and sizes only`, !screenText.includes('FILE-BODY') && !/Question \d|Looking at it|short result/.test(screenText));
+		check(`${width}: the screen has no horizontal overflow (${await overflow()}px) and its rows are 44px tall`, (await overflow()) <= 0 && (await page.$$eval('[data-testid^="context-drop-"][data-tokens]', (els) => els.every((e) => e.getBoundingClientRect().height >= 43.5))));
+		await page.getByTestId('context-back').click();
+		check(`${width}: Back returns to the list`, (await page.getByTestId('context-rows').count()) === 1);
+		// the list of stored parts the compaction left in the prompt goes to the Memory page for this chat
+		await page.getByTestId('context-row-memory').click();
+		const tree = page.getByTestId('context-memory-scope-tree');
+		check(`${width}: the stored-parts list is a row with its size on the Memory screen`, (await tree.count()) === 1 && Number(await tree.getAttribute('data-tokens')) > 0);
+		await tree.click();
+		await page.waitForFunction((cid) => location.hash.includes(`/memory/chat/${cid}`), convId2, { timeout: 15000 });
+		check(`${width}: it opens this chat's page in Memory`, true);
+		await page.goBack();
+		await page.waitForFunction((cid) => location.hash.includes(`/chat/${cid}`), convId2, { timeout: 15000 });
+		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'context-drop-1440.png') });
+		if (inDrawer) await page.keyboard.press('Escape');
+	}
+
+	console.log('--- an old compaction (1440)');
+	await open(1440, 900, convId3);
+	await page.locator('[aria-label="Context usage"]:visible').first().click();
+	await page.waitForSelector('[data-testid="context-rows"]', { timeout: 30000 }).catch(() => {});
+	await page.waitForSelector('[data-testid="context-last-compacted"]', { timeout: 30000 });
+	const oldLine = (await page.getByTestId('context-last-compacted').textContent())?.trim() ?? '';
+	check(`an old compaction shows only its time and the steps kept, no made-up numbers: "${oldLine}"`, /^Last compacted .+, 2 steps kept as written\.$/.test(oldLine) && !/before|after|about/.test(oldLine));
+	check('and nothing to fold means no "Next to drop" row', (await page.getByTestId('context-next-drop').count()) === 0);
 
 	// leaving the chat: the open Context tab on Home asks for a chat instead of showing the last chat's rows
 	console.log('--- Home (1440)');
@@ -213,8 +340,10 @@ try {
 	check('and the rows still add up to the window', sum(after) === 32768);
 } finally {
 	await app.close();
-	await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: convId });
-	await post('/api/conversations/delete', { ids: [convId] });
+	for (const c of [convId, convId2, convId3]) {
+		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c });
+		await post('/api/conversations/delete', { ids: [c] });
+	}
 	for (const d of [proj, profile]) fs.rmSync(d, { recursive: true, force: true });
 }
 console.log(`${results.filter(Boolean).length}/${results.length} checks passed`, DATA ? '' : '');

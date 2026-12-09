@@ -84,3 +84,33 @@ describe('compactedWhen', () => {
 		expect(compactedWhen(new Date(2026, 10, 29, 14, 2).getTime(), now, 'en-US')).toBe('Nov 29');
 	});
 });
+
+describe('the Context tab: memory rows and compaction facts (C3, C4)', () => {
+	it('the Memory row opens its own screen (a button), the other rows stay plain', () => {
+		const row = read('components/app/context/ContextRow.svelte');
+		const view = read('components/app/context/ContextView.svelte');
+
+		expect(row).toContain('onopen');
+		expect(view).toMatch(/onopen=\{[^}]*memory/);
+		expect(view).not.toMatch(/<details|<summary|Accordion|Collapsible/);
+	});
+
+	it('keeps ONE named place for the Pins row (pins P2 is another builder\'s)', () => {
+		expect(read('components/app/context/ContextView.svelte').match(/PINS_ROW_SLOT/g)?.length).toBe(1);
+	});
+
+	it('the counts of the new rows are made in the store (when the tab opens or after a reply), never in a component', () => {
+		const store = read('stores/context-panel.svelte.ts');
+
+		expect(store).toContain('memoryScopes(');
+		expect(store).toContain('selectNextToDrop(');
+		expect(read('components/app/context/ContextMemoryScreen.svelte')).not.toMatch(/tokenCounter/);
+	});
+
+	it('compaction records its before and after beside `kept`, in the two places it stamps the size', () => {
+		const store = read('stores/chat/index.svelte.ts');
+
+		expect(store).toContain('beforeRecord(');
+		expect(store.match(/afterRecord\(/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+	});
+});

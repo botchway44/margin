@@ -6,7 +6,7 @@
  * cached, so after a reply only the new messages cost a call.
  */
 import { collectContextInputs } from '#lib/services/context-inputs.ts';
-import { ensureLearningMemory, learningMemoryFiles, workspaceBranch, workspaceGuideFiles, workspacePath } from '#lib/services/learning-memory.ts';
+import { ensureLearningMemory, learningMemoryFiles, learningMemoryPieces, workspaceBranch, workspaceGuideFiles, workspacePath } from '#lib/services/learning-memory.ts';
 import { tokenCounter } from '#lib/services/token-count.ts';
 import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 import { contextStatsStore } from '#lib/stores/chat/context-stats.svelte.ts';
@@ -18,6 +18,10 @@ import { planRefresh } from '#lib/utils/context-refresh.ts';
 import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { buildBreakdown, type Breakdown, type CountedPart } from '#lib/utils/context-breakdown.ts';
 import { COMPACTION } from '#lib/constants/compaction.constants.ts';
+import { lastCompactedText } from '#lib/utils/compaction-record.ts';
+import { manifestSection, sliceAtLastCompaction } from '#lib/utils/compaction.ts';
+import { memoryScopes, type MemoryScopeRow } from '#lib/utils/context-memory.ts';
+import { describeDrop, selectNextToDrop, type DropDescription } from '#lib/utils/next-to-drop.ts';
 
 export interface ContextEnvironment {
 	branch: string | null;
@@ -30,14 +34,19 @@ export interface ContextEnvironment {
 }
 
 export interface LastCompaction {
-	kept: number | null;
 	at: number;
+	/** The line to show: when, tokens before and after (only what was recorded), steps kept. */
+	text: string;
 }
 
 class ContextPanelStore {
 	breakdown = $state<Breakdown | null>(null);
 	environment = $state<ContextEnvironment>({ branch: null, folder: null, instructions: [], notes: 0 });
 	lastCompaction = $state<LastCompaction | null>(null);
+	/** The Memory screens' rows: one per scope of the notes, with the files inside (names and sizes, counted with the rest). */
+	memory = $state<MemoryScopeRow[]>([]);
+	/** What the next compaction would fold, or null when there is nothing to fold. */
+	nextDrop = $state<DropDescription | null>(null);
 	/** True while the first count of a chat is running (a skeleton shows, once). */
 	loading = $state(false);
 	/** Why counts are rough, when they are: the model is not loaded. */
@@ -58,6 +67,8 @@ class ContextPanelStore {
 			this.run++;
 			this.breakdown = null;
 			this.lastCompaction = null;
+			this.memory = [];
+			this.nextDrop = null;
 			this.shownFor = convId;
 			this.loading = convId !== null;
 		}
@@ -74,7 +85,18 @@ class ContextPanelStore {
 		const messages = [...conversationsStore.activeMessages] as DatabaseMessage[];
 		const inputs = collectContextInputs(conv.id, messages);
 		const flat = inputs.parts.flatMap((part) => part.texts.map((text) => ({ key: part.key, text })));
-		const [counted, tools] = await Promise.all([tokenCounter.countMany(flat.map((f) => f.text)), tokenCounter.countTools(inputs.tools)]);
+		// the Memory screens and "Next to drop" count their own texts here, in the same calls: the same texts as the parts above are answered from the cache
+		const pieces = learningMemoryPieces(conv.id);
+		const lastNode = [...messages].reverse().find((m) => m.type === MessageType.COMPACTION && m.content.trim().length > 0);
+		const manifestText = lastNode?.manifest?.trim() ? manifestSection(lastNode.manifest, conv.id).trim() : '';
+		const dropped = selectNextToDrop(sliceAtLastCompaction(messages), chatStore.compactionPreserve(sliceAtLastCompaction(messages)));
+		const [counted, tools, pieceCounts, manifestCount, dropCounts] = await Promise.all([
+			tokenCounter.countMany(flat.map((f) => f.text)),
+			tokenCounter.countTools(inputs.tools),
+			tokenCounter.countMany(pieces.map((p) => p.text)),
+			tokenCounter.count(manifestText),
+			tokenCounter.countMany((dropped?.items ?? []).map((i) => i.text))
+		]);
 
 		if (run !== this.run) return; // a newer count started: this one is stale
 
@@ -109,6 +131,17 @@ class ContextPanelStore {
 			parts: all,
 			total: contextStatsStore.contextTotal
 		});
+		this.memory = memoryScopes(
+			pieces.map((p, i) => ({ cut: p.cut, exact: pieceCounts[i].exact, file: p.file, scope: p.scope, tokens: pieceCounts[i].tokens })),
+			manifestText ? manifestCount : null
+		);
+		this.nextDrop = dropped
+			? describeDrop(
+					dropped.items,
+					dropped.items.map((item, i) => dropCounts[i].tokens + item.images * COMPACTION.TOKENS_PER_IMAGE),
+					dropCounts.every((c) => c.exact) && dropped.items.every((item) => item.images === 0)
+				)
+			: null;
 		this.roughReason = contextStatsStore.isActiveModelLoaded ? null : 'the model is not loaded';
 		this.environment = {
 			branch: workspaceBranch(),
@@ -117,9 +150,7 @@ class ContextPanelStore {
 			notes: learningMemoryFiles(conv.id).length
 		};
 
-		const node = [...messages].reverse().find((m) => m.type === MessageType.COMPACTION && m.content.trim().length > 0);
-
-		this.lastCompaction = node ? { at: node.timestamp, kept: typeof node.kept === 'number' ? node.kept : null } : null;
+		this.lastCompaction = lastNode ? { at: lastNode.timestamp, text: lastCompactedText(lastNode) } : null;
 		this.loading = false;
 	}
 }
