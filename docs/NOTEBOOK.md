@@ -20,12 +20,12 @@ Code: `store/src/chatstore/notebook.py` and `services/notebook.service.ts`. Tool
 
 It works without a model, unless noted.
 
-- **Ranked search** (`notebook_rank.py`): BM25 over the pages.
-  - Words are lower-cased and stemmed (plurals, -ing, -ed, a final e).
-  - Common question words are ignored.
-  - A word you typed counts 3 times as much as a word in an answer or tool result.
-  - `notebook_search` returns the best 8 pages, each with a score and a snippet centred on the best-matching place.
-  - If ranking finds nothing, it falls back to the v1 rule: every word as typed. That still finds parts of file names.
+- **Ranked search** (`fts_files.py`): SQLite FTS5 with bm25, one small `search.sqlite` file beside the notebook pages and episode files (it replaced the first BM25-on-every-search code in PR #64).
+  - The index is derived data: it is rebuilt from the files when it falls behind, and a row is replaced, never doubled.
+  - Words are stemmed by the `porter` tokenizer, and common question words are ignored (`STOP` in `notebook_rank.py`).
+  - A word you typed counts 3 times as much as a word in an answer or tool result (bm25 column weights).
+  - `notebook_search` returns the best 8 pages, each with a score and a snippet, and also returns matching episode transcripts.
+  - If FTS finds nothing, it falls back to the v1 rule: every word as typed. That still finds parts of file names.
 - **Summaries** (the small model, optional):
   - `index.md` gets a line `→ summary` under a page when `pages/0007.summary.txt` exists. The page itself is never touched.
   - `POST /api/notebook/summarize {conv}` writes up to 3 summaries, one page at a time. The input is cut at 6000 characters, and the output at 60 words.
