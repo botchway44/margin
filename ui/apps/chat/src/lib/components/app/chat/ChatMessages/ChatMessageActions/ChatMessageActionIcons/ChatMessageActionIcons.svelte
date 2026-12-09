@@ -34,6 +34,9 @@
 		showRawOutputSwitch = false
 	}: Props = $props();
 
+	// a finger needs 44px: the icons stay 24px on a pointer device and take a 44px target on a phone (the row grows with them)
+	const TOUCH_TARGET = 'max-md:size-11';
+
 	const messageActions = getChatMessageActionsContext();
 	const editCtx = getChatMessageEditContext();
 
@@ -65,7 +68,7 @@
 	}
 </script>
 
-<div class="relative {justify === 'start' ? 'mt-2' : ''} flex h-6 items-center justify-between">
+<div class="relative {justify === 'start' ? 'mt-2' : ''} flex h-6 items-center justify-between max-md:h-11">
 	<div
 		class="{actionsPosition === 'left'
 			? 'left-0'
@@ -78,24 +81,25 @@
 		<div
 			class="pointer-events-auto inset-0 flex items-center gap-1 opacity-100 transition-all duration-150"
 		>
-			<ActionIcon icon={Copy} onclick={messageActions.copy} tooltip="Copy" />
+			<ActionIcon class={TOUCH_TARGET} icon={Copy} onclick={messageActions.copy} tooltip="Copy" />
 
-			<ActionIcon icon={Edit} onclick={editCtx.startEdit} tooltip="Edit" />
+			<ActionIcon class={TOUCH_TARGET} icon={Edit} onclick={editCtx.startEdit} tooltip="Edit" />
 
 			{#if messageActions.pin}
-				<ActionIcon icon={Pin} onclick={messageActions.pin} tooltip="Pin" />
+				<ActionIcon class={TOUCH_TARGET} icon={Pin} onclick={messageActions.pin} tooltip="Pin" />
 			{/if}
 
 			{#if onRegenerate}
-				<ActionIcon icon={RefreshCw} onclick={() => onRegenerate()} tooltip="Regenerate" />
+				<ActionIcon class={TOUCH_TARGET} icon={RefreshCw} onclick={() => onRegenerate()} tooltip="Regenerate" />
 			{/if}
 
 			{#if onContinue}
-				<ActionIcon icon={ArrowRight} onclick={onContinue} tooltip="Continue" />
+				<ActionIcon class={TOUCH_TARGET} icon={ArrowRight} onclick={onContinue} tooltip="Continue" />
 			{/if}
 
 			{#if messageActions.forkConversation}
 				<ActionIcon
+					class={TOUCH_TARGET}
 					icon={GitBranch}
 					onclick={() => messageActions.setShowForkDialog(true)}
 					tooltip="Fork conversation"
@@ -104,13 +108,14 @@
 
 			{#if messageActions.share}
 				<ActionIcon
+					class={TOUCH_TARGET}
 					icon={SHARE_ACTION.icon}
 					onclick={messageActions.share}
 					tooltip={SHARE_ACTION.label}
 				/>
 			{/if}
 
-			<ActionIcon icon={Trash2} onclick={messageActions.requestDelete} tooltip="Delete" />
+			<ActionIcon class={TOUCH_TARGET} icon={Trash2} onclick={messageActions.requestDelete} tooltip="Delete" />
 		</div>
 	</div>
 

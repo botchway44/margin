@@ -5,7 +5,6 @@
 	 * The bar shows only for a selection inside ONE part (utils/selection/text-range.ts); a selection across two parts shows no bar (the keyboard
 	 * shortcut says why). Solid, with the icon AND the word, 44px tall.
 	 */
-	import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
 	import KeyboardShortcutInfo from '#lib/components/app/misc/KeyboardShortcutInfo.svelte';
 	import { shortcutKeys } from '#lib/constants/shortcut-registry.ts';
 	import { pinRange } from '#lib/services/pin-hand.service.ts';
@@ -15,6 +14,7 @@
 		rangeFromSelection,
 		REFUSAL_TEXT
 	} from '#lib/utils/selection/text-range.ts';
+	import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
@@ -85,7 +85,7 @@
 			// nothing selected: the key is not ours here; a selection that cannot be pinned says why
 			if (found.reason === 'empty') return false;
 
-			toast.warning(REFUSAL_TEXT[found.reason]);
+			toast.info(REFUSAL_TEXT[found.reason]);
 		});
 
 		document.addEventListener('selectionchange', refresh);
@@ -116,11 +116,11 @@
 		bind:this={bar}
 		style:left="{left}px"
 		style:top="{top}px"
-		class="matte-float fixed z-50 flex h-11 items-center rounded-xl border px-1 shadow-md"
+		aria-label="Selected words"
+		class="matte-float fixed z-50 flex h-11 items-center rounded-xl border px-1"
 		data-testid="selection-bar"
 		onmousedown={(event) => event.preventDefault()}
 		role="toolbar"
-		aria-label="Selected words"
 		tabindex="-1"
 	>
 		<button
@@ -133,7 +133,11 @@
 
 			Pin
 
-			<KeyboardShortcutInfo class="max-md:hidden [@media(hover:none)]:hidden" keys={shortcutKeys('pin-selection')} visible />
+			<KeyboardShortcutInfo
+				class="max-md:hidden [@media(hover:none)]:hidden"
+				keys={shortcutKeys('pin-selection')}
+				visible
+			/>
 		</button>
 	</div>
 {/if}

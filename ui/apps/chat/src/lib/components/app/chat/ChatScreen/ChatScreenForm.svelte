@@ -1,7 +1,7 @@
 <script lang="ts">
+	import LiveRunRefresh from '#lib/components/app/chat/LiveRunRefresh.svelte';
 	import { ChatForm } from '#lib/components/app/index.ts';
 	import ChatJobsLine from '#lib/components/app/scheduled/ChatJobsLine.svelte';
-	import LiveRunRefresh from '#lib/components/app/chat/LiveRunRefresh.svelte';
 	import PinLine from '#lib/components/app/selection/PinLine.svelte';
 	import TaskRunCard from '#lib/components/app/tasks/TaskRunCard.svelte';
 	import { SETTINGS_KEYS, SYSTEM_MESSAGE_PLACEHOLDER } from '#lib/constants/index.ts';

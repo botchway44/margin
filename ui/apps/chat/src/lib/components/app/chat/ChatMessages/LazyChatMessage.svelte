@@ -78,12 +78,12 @@
 
 <div
 	bind:this={wrapperEl}
-	data-message-id={message.id}
 	class={[
 		'chat-message',
 		eager && 'chat-message--eager',
 		message.isSynthetic && message.type !== MessageType.COMPACTION && 'chat-message--synthetic'
 	]}
+	data-message-id={message.id}
 >
 	{#if shouldMount}
 		<ChatMessage

@@ -1,14 +1,15 @@
 /**
  * `/pin`, `/pins`, `/unpin`: what the person types, checked before it is sent to the store.
  *
- *   /pin the secret word is BANANA-7731     keeps it          /pins   lists them          /unpin 2   drops the second
+ *   /pin the secret word is BANANA-7731     keeps it          /pins   opens the chat's Memory page and lists them          /unpin 2   drops the second
+ * (pins by selection and from a whole message are `services/pin-hand.service.ts`, docs/plans/pins.md slice P3)
  *
  * The pins live in the chat store (`chats/<chat>/pins.jsonl`, docs/plans/pins.md): services/pins.service.ts reads and changes them, and
  * utils/pins-block.ts turns them into the text the model reads. Nothing is kept here except the facts pinned in a new chat BEFORE its first message
  * (`pending`), which are given to the chat when it is created. The old conversation field `pinnedFacts` is not written any more (the store moved it in).
  */
-import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
 import { cpLength } from './pins-block';
+import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
 
 export const MAX_PINNED_FACTS = MEMORY_LIMITS.PINNED_MAX_FACTS;
 export const MAX_PINNED_FACT_CHARS = MEMORY_LIMITS.PINNED_MAX_FACT_CHARS;
@@ -40,7 +41,7 @@ export function addFact(current: string[], text: string): PinResult {
 		return { ok: false, reason: `Pinned facts may use ${MAX_PINNED_TOTAL_CHARS} characters in all (${used} used). Remove one with /unpin <number>.` };
 	}
 
-	return { ok: true, facts: [...current, fact] };
+	return { facts: [...current, fact], ok: true };
 }
 
 /** Characters the pinned facts use together: the second cap, so a few long facts cannot crowd the window. */
@@ -61,7 +62,7 @@ export type UnpinResult = { ok: true; ids: string[] } | { ok: false; reason: str
 export function unpinTargets(current: { id: string }[], argument: string): UnpinResult {
 	const text = argument.trim().toLowerCase();
 
-	if (text === 'all') return { ok: true, ids: current.map((p) => p.id) };
+	if (text === 'all') return { ids: current.map((p) => p.id), ok: true };
 
 	const n = Number(text);
 
@@ -69,7 +70,7 @@ export function unpinTargets(current: { id: string }[], argument: string): Unpin
 		return { ok: false, reason: current.length ? `Say which one: /unpin 1 to ${current.length}, or /unpin all.` : 'Nothing is pinned.' };
 	}
 
-	return { ok: true, ids: [current[n - 1].id] };
+	return { ids: [current[n - 1].id], ok: true };
 }
 
 export function listFacts(facts: string[]): string {

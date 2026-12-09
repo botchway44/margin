@@ -66,12 +66,11 @@ describe('rangeFromSelection', () => {
 	});
 
 	it('refuses a selection that spills from a part into the text outside any part', () => {
+		const user = part('body', 'you', 'My budget is 4200');
 		const outside = document.createElement('p');
 
 		outside.textContent = 'Chat chrome text';
 		root.append(outside);
-
-		const user = part('body', 'you', 'My budget is 4200');
 
 		expect(rangeFromSelection(select(user.firstChild!, 3, outside.firstChild!, 4))).toEqual({ ok: false, reason: 'two-parts' });
 	});

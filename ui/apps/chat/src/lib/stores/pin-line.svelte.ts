@@ -25,16 +25,16 @@ class PinLineStore {
 	line = $state<PinLineState | null>(null);
 	private timer: ReturnType<typeof setTimeout> | undefined;
 
+	clear(): void {
+		clearTimeout(this.timer);
+		this.line = null;
+	}
+
 	show(line: PinLineState): void {
 		clearTimeout(this.timer);
 		this.line = line;
 		// an Undo that is still on offer stays a while; a plain note goes sooner
 		this.timer = setTimeout(() => this.clear(), line.kind === 'added' ? GONE_MS : 6000);
-	}
-
-	clear(): void {
-		clearTimeout(this.timer);
-		this.line = null;
 	}
 }
 

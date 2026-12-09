@@ -3,10 +3,10 @@
  * the Browser"). Pure: nothing is sent here, the service sends what this builds. The store checks every field again; these limits are its own
  * (store/src/chatstore/limits.py: PIN_ID_CHARS, PIN_URL_CHARS, PIN_TITLE_CHARS, PIN_TOOL_CHARS).
  */
-import type { HandPinSpec } from '#lib/services/pins.service.ts';
-import { cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 import { pinTextFrom } from './pin-spec';
 import type { PartInfo, PinRange } from './text-range';
+import type { HandPinSpec } from '#lib/services/pins.service.ts';
+import { cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 
 const ID_MAX = 80;
 const URL_MAX = 2000;
@@ -18,10 +18,15 @@ export type BuiltPin =
 	| { ok: false; reason: string };
 
 const fits = (value: string) => value.length > 0 && value.length <= ID_MAX;
-const toolOf = (tool: string | null) => (tool ? cpSlice(sanitizePinText(tool, TOOL_MAX), TOOL_MAX) || null : null);
+const toolOf = (tool: string | null) =>
+	tool ? cpSlice(sanitizePinText(tool, TOOL_MAX), TOOL_MAX) || null : null;
 
 /** Where the pin sits in its chat. A scheduled run's chat names the run, and a tool part of it is a run step (`from: run`). */
-function refOf(part: PartInfo, run: string | null, span: { start: number; end: number } | null): Record<string, string | number> | null {
+function refOf(
+	part: PartInfo,
+	run: string | null,
+	span: { start: number; end: number } | null
+): Record<string, string | number> | null {
 	if (!fits(part.msg)) return null;
 
 	const ref: Record<string, string | number> = { msg: part.msg };
@@ -72,7 +77,13 @@ export function buildMessagePin(msg: string, from: 'you' | 'assistant', text: st
 	return {
 		ok: true,
 		shortened: made.shortened,
-		spec: { from, quote: made.quote, ref: refOf({ from, msg, part: 'body', tool: null }, null, null), text: made.text, tool: null }
+		spec: {
+			from,
+			quote: made.quote,
+			ref: refOf({ from, msg, part: 'body', tool: null }, null, null),
+			text: made.text,
+			tool: null
+		}
 	};
 }
 
@@ -95,7 +106,10 @@ export function buildWebPin(selected: string, url: string, title: string): Built
 		spec: {
 			from: 'web',
 			quote: made.quote,
-			ref: { title: cpSlice(sanitizePinText(title, TITLE_MAX), TITLE_MAX) || url.slice(0, TITLE_MAX), url },
+			ref: {
+				title: cpSlice(sanitizePinText(title, TITLE_MAX), TITLE_MAX) || url.slice(0, TITLE_MAX),
+				url
+			},
 			text: made.text,
 			tool: null
 		}

@@ -3,6 +3,7 @@
 	import ChatScreenDialogsAndAlerts from './ChatScreenDialogsAndAlerts.svelte';
 	import ChatScreenGreeting from './ChatScreenGreeting.svelte';
 	import ChatScreenMobileHeader from './ChatScreenMobileHeader.svelte';
+	import ChatMessagesSkeleton from '#lib/components/app/chat/ChatMessages/ChatMessagesSkeleton.svelte';
 	import FolderGoneBanner from '#lib/components/app/folder/FolderGoneBanner.svelte';
 	import HomeRecentActivity from '#lib/components/app/home/HomeRecentActivity.svelte';
 	import {
@@ -14,6 +15,8 @@
 		ChatScreenStreamResumeStatus,
 		ServerLoadingSplash
 	} from '#lib/components/app/index.ts';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import SelectionBar from '#lib/components/app/selection/SelectionBar.svelte';
 	import {
 		CHAT_FORM_BOTTOM_OFFSET,
 		CHAT_FORM_CHROME_FADE_MS,
@@ -32,8 +35,9 @@
 	import { useChatScreenDragAndDrop } from '#lib/hooks/use-chat-screen-drag-and-drop.svelte.ts';
 	import { useChatScreenFileUpload } from '#lib/hooks/use-chat-screen-file-upload.svelte.ts';
 	import { useShowContextGauge } from '#lib/hooks/use-context-gauge.svelte.ts';
-	import { onShortcut } from '#lib/shortcuts.ts';
 	import { createStickToBottom } from '#lib/hooks/use-stick-to-bottom.svelte.ts';
+	import { onShortcut } from '#lib/shortcuts.ts';
+	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import {
 		chatStore,
 		conversationsStore,
@@ -42,13 +46,9 @@
 		settingsStore,
 		uiStore
 	} from '#lib/stores/index.ts';
-	import ChatMessagesSkeleton from '#lib/components/app/chat/ChatMessages/ChatMessagesSkeleton.svelte';
-	import LoadError from '#lib/components/app/misc/LoadError.svelte';
-	import SelectionBar from '#lib/components/app/selection/SelectionBar.svelte';
-	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import { openingChat } from '#lib/stores/opening-chat.svelte.ts';
-	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { parseFilesToMessageExtras } from '#lib/utils/browser-only.ts';
+	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { disableScrollHandling, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';

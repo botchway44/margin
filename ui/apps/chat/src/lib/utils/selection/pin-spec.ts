@@ -24,7 +24,6 @@ const FACT_LINE = [
 	/\bv?\d+\.\d+\.\d+(?:[-+][\w.]+)?\b/,
 	/\b\d+(?:\.\d+)?\s?(?:ms|s|MB|KB|GB|kB|%)(?!\w)/
 ];
-
 const hasFact = (line: string): boolean => FACT_LINE.some((p) => p.test(line));
 
 export interface PinText {
@@ -48,14 +47,22 @@ function units(quote: string, max: number): string[] {
 		if (!text) continue;
 
 		if (cpLength(text) <= max) out.push(text);
-		else out.push(...(text.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) ?? []).map((s) => s.trim()).filter(Boolean));
+		else
+			out.push(
+				...(text.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) ?? [])
+					.map((s) => s.trim())
+					.filter(Boolean)
+			);
 	}
 
 	return out;
 }
 
 /** The pin's words from a selection: whole when they fit, else the verbatim lines that fit. */
-export function pinTextFrom(raw: string, max: number = MEMORY_LIMITS.PINNED_MAX_FACT_CHARS): PinTextResult {
+export function pinTextFrom(
+	raw: string,
+	max: number = MEMORY_LIMITS.PINNED_MAX_FACT_CHARS
+): PinTextResult {
 	const quote = stripInvisible(raw).replace(/\r\n?/g, '\n').trim();
 	const whole = sanitizePinText(quote, Number.MAX_SAFE_INTEGER);
 
@@ -68,6 +75,7 @@ export function pinTextFrom(raw: string, max: number = MEMORY_LIMITS.PINNED_MAX_
 	const lines = units(quote, max).filter((u) => cpLength(u) <= max);
 	const first = lines[0];
 	const wanted = new Set<number>();
+
 	let used = 0;
 
 	const take = (index: number): void => {

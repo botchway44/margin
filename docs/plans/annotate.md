@@ -33,6 +33,8 @@ One component, `MarkUp.svelte`, used by every surface. A surface gives it a **pi
 
 ### 3.1 Files (all small, split at 300 lines)
 
+**Built by pins P3:** the selection helper (`utils/selection/text-range.ts`) and the selection bar (`components/app/selection/SelectionBar.svelte`) already exist and hold one action, Pin. Slice 4 ADDS "Add note" (`Cmd+Shift+M`) to that bar and reads the same `{part, start, end, quoted}`; it does not build a second helper.
+
 | File | Job |
 |---|---|
 | `annotate/MarkUp.svelte` | Frame: picture + SVG overlay + toolbar + notes sheet + Send. |

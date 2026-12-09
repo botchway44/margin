@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
+	import FolderGoneDialog from '#lib/components/app/folder/FolderGoneDialog.svelte';
 	import {
 		DialogConfirmation,
 		DialogConversationSelection,
@@ -13,7 +14,6 @@
 		MenuIcon,
 		SidebarNavigation
 	} from '#lib/components/app/index.ts';
-	import FolderGoneDialog from '#lib/components/app/folder/FolderGoneDialog.svelte';
 	import TitleBar from '#lib/components/app/misc/TitleBar.svelte';
 	import UpdatesPill from '#lib/components/app/misc/UpdatesPill.svelte';
 	import SidePanel from '#lib/components/app/side-panel/SidePanel.svelte';
@@ -33,8 +33,8 @@
 	import { usePwa } from '#lib/hooks/use-pwa.svelte.ts';
 	import { useSidebarReveal } from '#lib/hooks/use-sidebar-reveal.svelte.ts';
 	import { pinWebPayload } from '#lib/services/pin-hand.service.ts';
-	import { checkStoreBuild } from '#lib/services/store-stale.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
+	import { checkStoreBuild } from '#lib/services/store-stale.ts';
 	import { handleShortcutKeydown, onShortcut } from '#lib/shortcuts.ts';
 	import { startHuggingFace } from '#lib/stores/huggingface.svelte.ts';
 	import {
@@ -52,15 +52,15 @@
 	import { initStores } from '#lib/stores/init.ts';
 	import { navHistory } from '#lib/stores/nav-history.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { hapticTap } from '#lib/utils/index.ts';
 	import { resolveTabTarget, resolveWindowCloseTab } from '#lib/utils/chat-tabs.ts';
+	import { hapticTap } from '#lib/utils/index.ts';
 	import { goto, syncLinkHistoryMode } from '#lib/utils/navigation.ts';
+	import { runPageRef } from '#lib/utils/run-page.ts';
 	import { serverUrl } from '#lib/utils/server-config.ts';
 	import { browser } from '$app/env';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { runPageRef } from '#lib/utils/run-page.ts';
 	import { mode, ModeWatcher } from 'mode-watcher';
 	import { untrack } from 'svelte';
 	import { onMount } from 'svelte';
@@ -481,8 +481,6 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			style:transform={revealTransform}
-			data-app-scroll
-			data-testid="app-main"
 			class={[
 				'min-w-0 flex-1 md:relative md:h-(--app-h) md:overflow-y-auto md:overscroll-contain',
 				deviceStore.isMobile && 'relative z-10 bg-background',
@@ -497,6 +495,8 @@
 				// closes the sidebar; forced on every descendant, as the fixed bars opt back into events
 				sidebarReveal.isRevealed && 'touch-none [&_*]:pointer-events-none!'
 			]}
+			data-app-scroll
+			data-testid="app-main"
 			onclickcapture={sidebarReveal.handleClickCapture}
 			onpointercancel={sidebarReveal.handlePointerUp}
 			onpointerdown={sidebarReveal.handlePointerDown}

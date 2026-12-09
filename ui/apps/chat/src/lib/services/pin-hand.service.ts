@@ -5,15 +5,19 @@
  * from a press by the person.
  */
 import { addHandPin, removePin } from './pins.service';
+import { RouterService } from './router.service';
 import { logEvent } from './runlog';
 import { describeError } from './store-error';
-import { RouterService } from './router.service';
-import { pinLine } from '#lib/stores/pin-line.svelte.ts';
 import { conversationsStore } from '#lib/stores/index.ts';
-import { type BuiltPin, buildMessagePin, buildRangePin, buildWebPin } from '#lib/utils/selection/pin-ref.ts';
+import { pinLine } from '#lib/stores/pin-line.svelte.ts';
+import { goto } from '#lib/utils/navigation.ts';
+import {
+	buildMessagePin,
+	buildRangePin,
+	buildWebPin,
+	type BuiltPin} from '#lib/utils/selection/pin-ref.ts';
 import { shortenedNote } from '#lib/utils/selection/pin-spec.ts';
 import type { PinRange } from '#lib/utils/selection/text-range.ts';
-import { goto } from '#lib/utils/navigation.ts';
 import { toast } from 'svelte-sonner';
 
 const LANDED_MS = 2500;
@@ -21,7 +25,7 @@ const LANDED_MS = 2500;
 /** Sends a built pin to the chat now open; the line says what happened. Returns whether a pin was made. */
 async function send(built: BuiltPin, msg: string | null, url: string | null): Promise<boolean> {
 	if (!built.ok) {
-		toast.warning(built.reason);
+		toast.info(built.reason);
 
 		return false;
 	}
@@ -29,7 +33,7 @@ async function send(built: BuiltPin, msg: string | null, url: string | null): Pr
 	const conv = conversationsStore.activeConversation?.id;
 
 	if (!conv) {
-		toast.warning('Open a chat first. A pin belongs to one chat.');
+		toast.info('Open a chat first. A pin belongs to one chat.');
 
 		return false;
 	}
@@ -37,7 +41,11 @@ async function send(built: BuiltPin, msg: string | null, url: string | null): Pr
 	try {
 		const added = await addHandPin(conv, built.spec);
 
-		logEvent('pin.changed', conv, { count: added.view.pins.length, from: built.spec.from, how: 'hand' });
+		logEvent('pin.changed', conv, {
+			count: added.view.pins.length,
+			from: built.spec.from,
+			how: 'hand'
+		});
 		pinLine.show({
 			conv,
 			id: added.pin?.id ?? null,
@@ -50,7 +58,7 @@ async function send(built: BuiltPin, msg: string | null, url: string | null): Pr
 
 		return true;
 	} catch (error) {
-		toast.warning(describeError(error)); // the store says why in plain words (a full list, too long)
+		toast.error(describeError(error)); // the store says why in plain words (a full list, too long)
 
 		return false;
 	}
@@ -64,7 +72,11 @@ export function pinRange(range: PinRange): Promise<boolean> {
 }
 
 /** Pin a whole message's words. */
-export function pinMessageText(msg: string, from: 'you' | 'assistant', text: string): Promise<boolean> {
+export function pinMessageText(
+	msg: string,
+	from: 'you' | 'assistant',
+	text: string
+): Promise<boolean> {
 	return send(buildMessagePin(msg, from, text), msg, null);
 }
 
@@ -84,7 +96,7 @@ export async function undoPinLine(): Promise<void> {
 		logEvent('pin.changed', line.conv, { how: 'undo' });
 		pinLine.show({ ...line, id: null, kind: 'removed' });
 	} catch (error) {
-		toast.warning(describeError(error));
+		toast.error(describeError(error));
 	}
 }
 
@@ -94,21 +106,28 @@ export async function goToMessage(conv: string, msg: string): Promise<boolean> {
 		await goto(RouterService.chat(conv));
 	}
 
+	// The chat may still be gliding to its end (it follows new rows while the reader is at the bottom) and a row far above is mounted only when it comes near
+	// the window, so the scroll is repeated until the message itself is in view.
 	for (let tries = 0; tries < 40; tries++) {
 		const el = document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(msg)}"]`);
 
 		if (el) {
 			el.scrollIntoView({ behavior: 'instant', block: 'center' });
-			el.setAttribute('data-landed', '');
-			setTimeout(() => el.removeAttribute('data-landed'), LANDED_MS);
 
-			return true;
+			const box = el.getBoundingClientRect();
+
+			if (box.height > 0 && box.top < window.innerHeight && box.bottom > 0) {
+				el.setAttribute('data-landed', '');
+				setTimeout(() => el.removeAttribute('data-landed'), LANDED_MS);
+
+				return true;
+			}
 		}
 
 		await new Promise((resolve) => setTimeout(resolve, 100));
 	}
 
-	toast.warning('That message is not in this chat any more (it may be on another branch).');
+	toast.info('That message is not in this chat any more (it may be on another branch).');
 
 	return false;
 }
@@ -122,7 +141,7 @@ export function pinWebPayload(words: object): Promise<boolean> {
 	const { text, title, url } = record;
 
 	if (typeof text !== 'string' || typeof url !== 'string') {
-		toast.warning('Those words could not be pinned.');
+		toast.error('Those words could not be pinned.');
 
 		return Promise.resolve(false);
 	}

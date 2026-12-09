@@ -49,9 +49,13 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
 };
 
 const elementOf = (node: Node | null): Element | null =>
-	node === null ? null : node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
-
-const partOf = (node: Node | null): Element | null => elementOf(node)?.closest(PIN_PART_SELECTOR) ?? null;
+	node === null
+		? null
+		: node.nodeType === Node.ELEMENT_NODE
+			? (node as Element)
+			: node.parentElement;
+const partOf = (node: Node | null): Element | null =>
+	elementOf(node)?.closest(PIN_PART_SELECTOR) ?? null;
 
 /** The part's identity from its attributes; null when a part is marked badly (then nothing is pinned from it). */
 export function partInfo(element: Element): PartInfo | null {
@@ -79,7 +83,8 @@ export function rangeFromSelection(
 	selection: Selection | null,
 	doc: Document = document
 ): RangeResult {
-	if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return { ok: false, reason: 'empty' };
+	if (!selection || selection.rangeCount === 0 || selection.isCollapsed)
+		return { ok: false, reason: 'empty' };
 
 	const range = selection.getRangeAt(0);
 	const first = partOf(range.startContainer);
@@ -100,7 +105,13 @@ export function rangeFromSelection(
 	const clamped = range.cloneRange();
 
 	if (range.compareBoundaryPoints(Range.START_TO_START, inside) < 0) {
-		if (!onlySpacing(doc, [range.startContainer, range.startOffset], [inside.startContainer, inside.startOffset])) {
+		if (
+			!onlySpacing(
+				doc,
+				[range.startContainer, range.startOffset],
+				[inside.startContainer, inside.startOffset]
+			)
+		) {
 			return { ok: false, reason: 'two-parts' };
 		}
 
@@ -108,7 +119,13 @@ export function rangeFromSelection(
 	}
 
 	if (range.compareBoundaryPoints(Range.END_TO_END, inside) > 0) {
-		if (!onlySpacing(doc, [inside.endContainer, inside.endOffset], [range.endContainer, range.endOffset])) {
+		if (
+			!onlySpacing(
+				doc,
+				[inside.endContainer, inside.endOffset],
+				[range.endContainer, range.endOffset]
+			)
+		) {
 			return { ok: false, reason: 'two-parts' };
 		}
 
