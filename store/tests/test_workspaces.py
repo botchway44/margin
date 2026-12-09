@@ -1,0 +1,256 @@
+"""Workspaces slice W1 (docs/plans/workspaces.md sections 4.2, 4.3, 6.3, 6.8): the records, the paths, and what the store does when a
+conversation is made. Throwaway folders only; never ~/.margin, never a running store."""
+
+import json
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+from chatstore.chatdirs import ChatDirs
+from chatstore.db import Store
+from chatstore.workspaces import Workspaces, WorkspaceError, implicit_slug, slugify, ConversationRules
+
+CHAT = "9ad6d2a6-bd74-4b52-bbcd-ec6f75685f5f"
+OTHER = "f8ce0687-fbc1-4908-b2ae-d4c05213ddb5"
+
+
+def rig(tmp_path: Path) -> tuple[Store, ChatDirs, Workspaces]:
+    dirs = ChatDirs.at(tmp_path)
+    spaces = Workspaces(dirs)
+    store = Store(str(tmp_path / "chats.db"))
+    store.bind_rules(ConversationRules(store, spaces))
+    dirs.bind_workspaces(spaces.of_chat(store))
+    return store, dirs, spaces
+
+
+# ---- names (section 4.2) ------------------------------------------------------------------------------------
+
+def test_implicit_name_is_c_and_the_first_eight_hex_of_the_chat_id():
+    assert implicit_slug(CHAT) == "c-9ad6d2a6"
+    assert re.fullmatch(r"c-[0-9a-f]{8}", implicit_slug("not-a-uuid-at-all"))  # an id that is not hex still gets a stable, safe name
+    assert implicit_slug("not-a-uuid-at-all") == implicit_slug("not-a-uuid-at-all")
+
+
+@pytest.mark.parametrize("name,slug", [("CS329Z", "cs329z"), ("Llama UI Lab!", "llama-ui-lab"), ("  --Spanish  class--  ", "spanish-class"), ("日本語", "project"), ("a" * 80, "a" * 40)])
+def test_a_project_slug_is_lower_case_and_short(name: str, slug: str):
+    assert slugify(name) == slug
+
+
+def test_reserved_names_are_never_a_slug(tmp_path: Path):
+    spaces = Workspaces(ChatDirs.at(tmp_path))
+    for name in ("me", "index", "cache", "trash"):
+        assert slugify(name) not in ("me", "index", "cache", "trash")
+        with pytest.raises(WorkspaceError):
+            spaces.create(name, name, project=True)
+    for bad in ("../x", "A b", "", "x" * 41, "a/b"):
+        with pytest.raises(WorkspaceError):
+            spaces.create(bad, "n", project=True)
+
+
+def test_a_clash_adds_a_number(tmp_path: Path):
+    spaces = Workspaces(ChatDirs.at(tmp_path))
+    assert spaces.create_project("Spanish") == "spanish"
+    assert spaces.create_project("Spanish") == "spanish-2"
+    assert spaces.create_project("Spanish") == "spanish-3"
+
+
+# ---- records ---------------------------------------------------------------------------------------------------------
+
+def test_a_project_has_its_files_written_whole(tmp_path: Path):
+    spaces = Workspaces(ChatDirs.at(tmp_path))
+    folder = tmp_path / "outside" / "CS329Z"
+    folder.mkdir(parents=True)
+    ws = spaces.create_project("CS329Z", folders=[folder])
+    root = tmp_path / "workspaces" / ws
+    assert sorted(p.name for p in root.iterdir()) == ["WORKSPACE.md", "folders.json", "workspace.json"]
+    assert not list(root.rglob("*.tmp"))
+    assert spaces.read(ws).project is True and spaces.read(ws).name == "CS329Z"
+    assert [f.path for f in spaces.folders(ws)] == [str(folder)] and spaces.folders(ws)[0].label == "CS329Z"
+    assert spaces.find_by_folder(folder) == ws and spaces.find_by_folder(tmp_path / "nowhere") is None
+    assert "made by Margin" in (root / "WORKSPACE.md").read_text()  # the marker: a view, rebuilt by code
+
+
+def test_a_second_folder_with_the_same_name_gets_a_number_in_one_workspace(tmp_path: Path):
+    spaces = Workspaces(ChatDirs.at(tmp_path))
+    a, b = tmp_path / "a" / "src", tmp_path / "b" / "src"
+    a.mkdir(parents=True), b.mkdir(parents=True)
+    ws = spaces.create_project("Two", folders=[a, b])
+    assert [f.label for f in spaces.folders(ws)] == ["src", "src-2"]
+
+
+def test_a_workspace_id_is_checked_before_it_becomes_a_path(tmp_path: Path):
+    dirs = ChatDirs.at(tmp_path)
+    for bad in ("../etc", "a/b", "", ".", "..", "C-1", "x" * 41):
+        with pytest.raises(ValueError):
+            dirs.workspace(bad)
+    assert dirs.workspace("cs329z") == tmp_path / "workspaces" / "cs329z"
+    assert dirs.chat_in("cs329z", CHAT) == tmp_path / "workspaces" / "cs329z" / "chats" / CHAT
+
+
+# ---- the conversation-create path (section 6.3, 6.8) -------------------------------------------------------------------
+
+def test_a_conversation_made_with_no_workspace_gets_an_implicit_one(tmp_path: Path):
+    store, dirs, spaces = rig(tmp_path)
+    store.add("conversations", [{"id": CHAT, "name": "Hello", "lastModified": 5}])
+    doc = store.get_many("conversations", [CHAT])[0]
+    assert doc is not None and doc["workspaceId"] == "c-9ad6d2a6"
+    assert spaces.read("c-9ad6d2a6") is not None and spaces.read("c-9ad6d2a6").project is False
+    assert dirs.chat(CHAT) == tmp_path / "workspaces" / "c-9ad6d2a6" / "chats" / CHAT
+    # the same through put (every other way a conversation is made goes through put)
+    store.put("conversations", [{"id": OTHER, "name": "Two", "lastModified": 6}])
+    other = store.get_many("conversations", [OTHER])[0]
+    assert other is not None and other["workspaceId"] == "c-f8ce0687"
+
+
+def test_two_chats_whose_ids_start_alike_get_two_workspaces(tmp_path: Path):
+    store, _, _ = rig(tmp_path)
+    store.add("conversations", [{"id": "9ad6d2a6-0000", "lastModified": 1}, {"id": "9ad6d2a6-1111", "lastModified": 2}])
+    ids = {d["workspaceId"] for d in store.all("conversations")}
+    assert ids == {"c-9ad6d2a6", "c-9ad6d2a6-2"}
+
+
+def test_a_workspace_that_does_not_exist_is_refused(tmp_path: Path):
+    store, _, _ = rig(tmp_path)
+    with pytest.raises(ValueError, match="workspace"):
+        store.add("conversations", [{"id": CHAT, "workspaceId": "nowhere", "lastModified": 1}])
+    assert store.get_many("conversations", [CHAT]) == [None]
+    with pytest.raises(ValueError):
+        store.put("conversations", [{"id": CHAT, "workspaceId": "../../etc", "lastModified": 1}])
+
+
+def test_a_chat_can_be_made_in_an_existing_project(tmp_path: Path):
+    store, dirs, spaces = rig(tmp_path)
+    ws = spaces.create_project("Spanish")
+    store.add("conversations", [{"id": CHAT, "workspaceId": ws, "lastModified": 1}])
+    assert dirs.chat(CHAT) == tmp_path / "workspaces" / "spanish" / "chats" / CHAT
+
+
+def test_the_stored_workspace_wins_over_what_a_client_sends_back(tmp_path: Path):
+    """The page saves the whole conversation again after every change, and it may not know the field: that must not lose or change it."""
+    store, _, spaces = rig(tmp_path)
+    other = spaces.create_project("Other")
+    store.add("conversations", [{"id": CHAT, "name": "a", "lastModified": 1}])
+    kept = store.get_many("conversations", [CHAT])[0]["workspaceId"]
+    store.put("conversations", [{"id": CHAT, "name": "renamed", "lastModified": 2}])  # no field
+    store.put("conversations", [{"id": CHAT, "name": "renamed again", "lastModified": 3, "workspaceId": other}])  # a move is not done by saving
+    final = store.get_many("conversations", [CHAT])[0]
+    assert final["workspaceId"] == kept and final["name"] == "renamed again"
+
+
+def test_a_chat_from_before_workspaces_is_left_for_the_migration(tmp_path: Path):
+    store, dirs, _ = rig(tmp_path)
+    plain = Store(str(tmp_path / "chats.db"))  # written by an older store: no policy bound
+    plain.put("conversations", [{"id": CHAT, "name": "old", "lastModified": 1}])
+    plain.close()
+    store.put("conversations", [{"id": CHAT, "name": "old, renamed", "lastModified": 2}])
+    assert "workspaceId" not in store.get_many("conversations", [CHAT])[0]  # the migration decides where it goes (it may belong to a project)
+    assert dirs.chat(CHAT) == tmp_path / "chats" / CHAT  # and its files are still found where they are
+
+
+def test_a_cwd_inside_the_data_folder_is_never_stored(tmp_path: Path):
+    store, _, _ = rig(tmp_path)
+    alias = tmp_path.parent / (tmp_path.name + "-old-name")
+    os.symlink(tmp_path, alias)
+    outside = tmp_path.parent / (tmp_path.name + "-outside")
+    outside.mkdir()
+    for index, cwd in enumerate([str(tmp_path / "chats" / CHAT / "work"), f"{alias}/chats/{CHAT}", str(tmp_path / "me"), str(tmp_path)]):
+        store.put("conversations", [{"id": f"c{index}", "cwd": cwd, "lastModified": 1}])
+        assert "cwd" not in store.get_many("conversations", [f"c{index}"])[0], cwd  # empty means the chat's own work/ folder
+    store.put("conversations", [{"id": "keep", "cwd": str(outside), "lastModified": 1}])
+    assert store.get_many("conversations", ["keep"])[0]["cwd"] == str(outside)
+    store.put("conversations", [{"id": "lookalike", "cwd": str(tmp_path) + "-copy", "lastModified": 1}])  # a sibling folder with the same prefix is outside
+    assert store.get_many("conversations", ["lookalike"])[0]["cwd"] == str(tmp_path) + "-copy"
+
+
+def test_run_chats_and_task_chats_are_placed_by_their_job(tmp_path: Path):
+    store, dirs, _ = rig(tmp_path)
+    store.add("conversations", [{"id": CHAT, "lastModified": 1}])
+    parents = {"j-11111111": CHAT, "j-22222222": None}
+    store.bind_rules(ConversationRules(store, Workspaces(dirs), parent_of=lambda job: parents.get(job)))
+    store.add("conversations", [{"id": "sched-j-11111111-100", "lastModified": 2}, {"id": "sched-j-22222222-200", "lastModified": 3}, {"id": "sched-j-33333333-300", "lastModified": 4}])
+    got = {d["id"]: d["workspaceId"] for d in store.all("conversations")}
+    assert got["sched-j-11111111-100"] == got[CHAT] == "c-9ad6d2a6"
+    assert got["sched-j-22222222-200"] == "me" and got["sched-j-33333333-300"] == "me"
+
+
+def test_the_workspace_field_is_indexed(tmp_path: Path):
+    store, _, spaces = rig(tmp_path)
+    ws = spaces.create_project("Spanish")
+    store.add("conversations", [{"id": CHAT, "workspaceId": ws, "lastModified": 1}, {"id": OTHER, "lastModified": 2}])
+    assert [d["id"] for d in store.query("conversations", "workspaceId", "eq", ws)] == [CHAT]
+
+
+# ---- the resolver -------------------------------------------------------------------------------------------------------------
+
+def test_the_resolver_finds_a_chat_where_it_is(tmp_path: Path):
+    dirs = ChatDirs.at(tmp_path)
+    where: dict[str, str] = {}
+    dirs.bind_workspaces(where.get)
+    legacy = tmp_path / "chats" / CHAT
+    legacy.mkdir(parents=True)
+    assert dirs.chat(CHAT) == legacy  # no workspace known: the old place
+    where[CHAT] = "c-9ad6d2a6"
+    assert dirs.chat(CHAT) == legacy  # a workspace is known but the files are still at the old place: nothing is moved under a chat in use
+    new = tmp_path / "workspaces" / "c-9ad6d2a6" / "chats" / CHAT
+    new.mkdir(parents=True)
+    assert dirs.chat(CHAT) == new  # once the new folder exists it wins
+    legacy.rmdir()
+    os.symlink(os.path.relpath(new, legacy.parent), legacy)  # the link the migration leaves
+    assert dirs.chat(CHAT) == new and dirs.job("j-11111111", CHAT) == new / "jobs" / "j-11111111"
+    (new / "jobs").mkdir()
+    assert new / "jobs" in dirs.job_roots()
+
+
+def test_every_place_is_named_once(tmp_path: Path):
+    dirs = ChatDirs.at(tmp_path)
+    assert dirs.cache == tmp_path / "cache" and dirs.trash == tmp_path / "trash" and dirs.logs == tmp_path / "logs"
+    assert dirs.schedule == tmp_path / "schedule" and dirs.migrations == tmp_path / "migrations" / "workspaces-v1"
+    assert dirs.workspaces == tmp_path / "workspaces" and dirs.index == tmp_path / "index"
+    assert dirs.outputs() == tmp_path / "cache" / "outputs"  # nothing at the old place: the new one
+    (tmp_path / "outputs").mkdir()
+    assert dirs.outputs() == tmp_path / "outputs"  # an old pool that is still there is still the pool, until the cleanup moves it
+    assert dirs.claude_run() == tmp_path / "cache" / "claude-run"
+
+
+def test_a_run_chat_whose_job_is_its_own_parent_does_not_loop(tmp_path: Path):
+    dirs = ChatDirs.at(tmp_path)
+    dirs.bind_jobs(lambda job: "sched-j-11111111-1")  # a job whose parent is one of its own runs
+    assert dirs.chat("sched-j-11111111-1") == tmp_path / "chats" / "sched-j-11111111-1" / "jobs" / "j-11111111" / "runs" / "1"
+
+
+# ---- folder notes follow their workspace ---------------------------------------------------------------------------------------
+
+def test_the_folder_notes_of_a_project_folder_live_in_its_workspace(tmp_path: Path):
+    from chatstore import worknotes
+
+    spaces = Workspaces(ChatDirs.at(tmp_path))
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    ws = spaces.create_project("proj", folders=[folder])
+    base = tmp_path / "workspaces"
+    assert worknotes.folder_dir(base, folder) == base / ws
+    directory = worknotes.ensure(base, folder)
+    assert directory == base / ws and (directory / "notes.md").is_file() and not (directory / "NOTES.md").exists()
+    assert not list(base.glob("proj-*"))  # no second, old-style folder is made beside it
+    (directory / "notes.md").write_text("# Notes\nthe plan\n", encoding="utf-8")
+    block = worknotes.prompt_block(base, folder)
+    assert "the plan" in block
+    copy = worknotes.snapshot(directory, "episode-01")
+    assert copy is not None and copy.parent == directory / "history"
+    # what the folder guard may let the model reach: the notes, never the chats that sit beside them
+    allowed = worknotes.allowed_paths(base, folder)
+    assert directory / "notes.md" in allowed and directory not in allowed and directory / "chats" not in allowed
+    assert directory / "workspace.json" not in allowed
+
+
+def test_the_old_folder_notes_still_work_before_the_migration(tmp_path: Path):
+    from chatstore import worknotes
+
+    base = tmp_path / "workspaces"
+    folder = tmp_path / "proj"
+    folder.mkdir()
+    directory = worknotes.ensure(base, folder)
+    assert (directory / "NOTES.md").is_file() and directory == worknotes.legacy_folder_dir(base, folder)
+    assert worknotes.allowed_paths(base, folder) == [directory]
