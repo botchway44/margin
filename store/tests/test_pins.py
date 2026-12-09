@@ -19,7 +19,7 @@ from chatstore.chatdirs import BadChatId, ChatDirs
 from chatstore.db import Store
 from chatstore.folderguard import GuardRoots, check
 from chatstore.jobguard import make_refuse
-from chatstore.limits import PIN_AUTO_MAX, PIN_AUTO_TOTAL_CHARS, PIN_MAX, PIN_TEXT_CHARS, PIN_TOTAL_CHARS
+from chatstore.limits import PIN_AUTO_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TOTAL_CHARS, PIN_MAX, PIN_TEXT_CHARS, PIN_TOTAL_CHARS
 from chatstore.pins import PinStore
 from chatstore.server import make_server
 from chatstore.tree_facts import norm
@@ -302,7 +302,7 @@ def test_the_counts_the_ui_will_show_come_from_the_store(dirs: ChatDirs):
     store = make(dirs)
     store.add(CONV, hand("abcde"))
     store.add(CONV, auto("fghij"))
-    assert store.read(CONV)["counts"] == {"active": 2, "max": PIN_MAX, "auto": 1, "autoMax": PIN_AUTO_MAX, "chars": 10, "charsMax": PIN_TOTAL_CHARS, "autoCharsMax": PIN_AUTO_TOTAL_CHARS, "older": 0}
+    assert store.read(CONV)["counts"] == {"active": 2, "max": PIN_MAX, "auto": 1, "autoMax": PIN_AUTO_MAX, "chars": 10, "charsMax": PIN_TOTAL_CHARS, "autoCharsMax": PIN_AUTO_TOTAL_CHARS, "autoPerReply": PIN_AUTO_PER_REPLY, "older": 0}
 
 
 # ---------------------------------------------------------------- hostile and damaged files

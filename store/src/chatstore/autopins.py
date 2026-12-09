@@ -1,0 +1,238 @@
+"""Automatic pins from CODE RULES (docs/plans/pins.md sections 6 and 7, slice P4): after a reply, the app sends the turn (the person's message, the tool
+calls and results, the reply) to `POST /api/pins/observe`; this module decides what, if anything, is worth keeping and makes the pins THROUGH PinStore.add
+(the store is the only writer; the add route stays hand-only).
+
+  who is read     the person's own sentences (autopin_rules.py), and the TOKENS the actions ledger extracts from tool results (a code, a path, an address,
+                  a version, a count) plus the path of a successful write call. Tool text is never read for sentences, never copied (a tool pin's quote is the token
+                  alone, so no free tool text is stored either), never relabelled.
+  what is pinned  a user sentence word for word (it passes pins.verify_auto: its quote is really in the person's message, its numbers and its negations match),
+                  a correction that matches an active pin's topic (the old pin is replaced and kept as history; a hand pin is never replaced, the line says
+                  "differs from your pin"), an error code of a failed call and a saved file (always), any other ledger token only when the reply repeats it.
+  how many        at most PIN_AUTO_PER_REPLY per reply; the caps and the move of the oldest unedited auto pin to Older pins are PinStore's (15 of 30 places,
+                  3,000 of 6,000 characters); a pin the person undid, or one that was moved to Older pins, is not offered again.
+  never           a private tool's output (privacy.py: the ledger gives it no tokens), a private chat (`Margin.notebookPrivateChats`), a chat whose switch
+                  is off (`Margin.pinAutoOffChats`), a web page (hand pins only).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from . import sourcelog
+from .autopin_rules import is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
+from .chatdirs import check_id
+from .ledger import build_ledger
+from .limits import PIN_AUTO_MAX_MESSAGES, PIN_AUTO_OFF_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_ID_CHARS, PIN_QUOTE_CHARS
+from .notebook import PRIVATE_PREF
+from .pins import BadPin, PinsFull, PinStore, fold_words, verify_auto
+from .pins_file import clean_ref
+from .privacy import is_private
+from .tree_facts import norm
+
+OFF_PREF = "Margin.pinAutoOffChats"  # prefs key: a JSON list of chat ids whose "pin as we go" switch is off (on is the default)
+WRITE_TOOLS = frozenset({"write_file", "edit_file"})
+PROGRAM_TOOLS = frozenset({"exec_shell_command", "background_task", "run_javascript"})  # what a program printed: a FILE PATH in it may be pinned when the reply repeats it. Any other tool (a page, a file, a search) brings words from outside: a path from it is pinned only if the person said it too. An address is pinned only if the person named it, from any tool
+
+
+class PrefsLike(Protocol):
+    def all(self) -> dict[str, str]: ...
+    def set(self, key: str, value: str | None) -> None: ...
+
+
+@dataclass
+class Candidate:
+    text: str
+    quote: str
+    source: str  # the pin's `from`: you | tool
+    ref: dict | None
+    key: str | None
+    tool: str | None = None
+    correction: bool = False
+    differs: list[str] = field(default_factory=list)
+
+
+def _text_of(content: object) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(str(part.get("text", "")) for part in content if isinstance(part, dict) and part.get("type") == "text")
+    return ""
+
+
+def _ref(msg: object) -> dict | None:
+    if not isinstance(msg, str) or not msg or len(msg) > PIN_ID_CHARS:
+        return None
+    return clean_ref({"msg": msg})
+
+
+def _turn(messages: list[dict]) -> list[dict]:
+    """The latest turn: the person's last real message and everything after it. A turn longer than PIN_AUTO_MAX_MESSAGES keeps the person's message and the
+    NEWEST messages (the reply is at the end, and a token is only pinned when the reply repeats it)."""
+    last = max((i for i, m in enumerate(messages) if m.get("role") == "user" and not m.get("synthetic")), default=-1)
+    turn = messages[last:] if last >= 0 else []
+    return turn if len(turn) <= PIN_AUTO_MAX_MESSAGES else [turn[0], *turn[-(PIN_AUTO_MAX_MESSAGES - 1):]]
+
+
+class AutoPins:
+    def __init__(self, pins: PinStore, prefs: PrefsLike | None = None, private: Callable[[str], bool] = is_private) -> None:
+        self.pins = pins
+        self.prefs = prefs
+        self.private = private
+        self._lock = threading.Lock()  # the switch and the small tables below
+        self._observing = threading.Lock()  # ONE reply is read at a time: the "seen" check, the budget and the adds are one step
+        self._off: set[str] = set()  # used when there is no prefs file
+        self._good: dict[str, set[str]] = {}  # the last good value of each list in the prefs: a damaged value never turns a private chat public
+        self._seen: dict[str, tuple[str, str]] = {}  # a chat -> (the person's message id, the last message id) last observed: the same reply is read once
+        self._made: dict[tuple[str, str], int] = {}  # (chat, the person's message id) -> pins made for it, undone ones included: a regenerated reply adds no more
+
+    # ---- the switch and the private list
+
+    def _listed(self, key: str) -> set[str]:
+        if self.prefs is None:
+            return set(self._off) if key == OFF_PREF else set()
+        try:
+            listed = json.loads(self.prefs.all().get(key, "[]"))
+        except ValueError:
+            return set(self._good.get(key, set()))
+        if not isinstance(listed, list):
+            return set(self._good.get(key, set()))
+        self._good[key] = {c for c in listed if isinstance(c, str)}
+        return set(self._good[key])
+
+    def is_on(self, conv: object) -> bool:
+        return check_id(conv) not in self._listed(OFF_PREF)
+
+    def set_on(self, conv: object, on: bool) -> bool:
+        conv = check_id(conv)
+        with self._lock:
+            off = self._listed(OFF_PREF)
+            if not on and conv not in off and len(off) >= PIN_AUTO_OFF_MAX:
+                raise BadPin(f"Pinning is already turned off in {PIN_AUTO_OFF_MAX} chats. Turn it back on in one of them first.")  # never forget a chat: that would turn pinning ON again unasked
+            off = off - {conv} if on else off | {conv}
+            if self.prefs is None:
+                self._off = off
+            else:
+                self.prefs.set(OFF_PREF, json.dumps(sorted(off)))
+        return on
+
+    # ---- the rules
+
+    def _user_candidates(self, turn: list[dict], active: list[dict]) -> list[Candidate]:
+        message = next((m for m in turn if m.get("role") == "user"), None)
+        if message is None:
+            return []
+        body = _text_of(message.get("content"))
+        parts, whole = [("user", body)], norm(body)
+        found: list[Candidate] = []
+        for sentence in sentences_of(body):
+            rule, fix = states_a_rule(sentence), is_correction(sentence)
+            if not (rule or fix) or sensitive(sentence):
+                continue
+            key = key_of(sentence)
+            old = next((p for p in active if key and (p["key"] or key_of(p["text"])) == key), None)  # replaced only on the SAME topic word for word; a looser match is only a note
+            if fix and not rule and old is None:
+                continue  # a correction of something nothing was pinned about
+            quote = sentence if len(sentence) >= 20 else whole  # a very short sentence is quoted inside its whole (short) message
+            checked = verify_auto({"text": sentence, "quote": quote[:PIN_QUOTE_CHARS], "key": key}, parts, whole, ("user",))
+            if checked is None or checked["text"] != sentence or len(sentence) > PIN_AUTO_TEXT_CHARS:
+                continue
+            if old is not None and old["kind"] == "auto" and old["key"]:
+                key = old["key"]  # the same key, so the store replaces the old pin
+            differs = [p["text"] for p in active if p["kind"] == "hand" and key and same_topic(key, p["key"] or key_of(p["text"]))]
+            found.append(Candidate(sentence, checked["quote"], "you", _ref(message.get("id")), key, correction=fix and not rule, differs=differs))
+        return found
+
+    def _tool_candidates(self, turn: list[dict]) -> list[Candidate]:
+        by_id = {m.get("id"): m for m in turn if isinstance(m.get("id"), str)}
+        final = norm(" ".join(_text_of(m.get("content")) for m in turn if m.get("role") == "assistant" and not m.get("toolCalls")))
+        said = norm(_text_of(next((m for m in turn if m.get("role") == "user"), {}).get("content")))
+        found: dict[str, list[Candidate]] = {"error": [], "saved": [], "value": []}
+        for entry in build_ledger(turn, self.private, 1, lambda _: None):
+            if entry["private"]:
+                continue
+            tool, ref = entry["tool"], _ref(entry["msg"])
+            answer = _text_of(by_id.get(entry["msg"], {}).get("content"))
+            if tool in WRITE_TOOLS:
+                path = entry["args"]
+                if entry["ok"] and entry["msg"] and path_ok(path):
+                    found["saved"].append(Candidate(f"Saved {path}", path, "tool", ref, f"file:{path}".casefold(), tool))
+                continue
+            errors = 0
+            addresses = [t for t in entry["facts"] if t.startswith(("http://", "https://"))]
+            for token in entry["facts"]:
+                if not token_ok(token) or token not in answer:
+                    continue
+                if not token.startswith(("http://", "https://")) and any(token in url for url in addresses):
+                    continue  # a path cut out of an address in the same result is part of that address
+                if is_address(token) and token not in said:
+                    continue  # an address is pinned only when the person named it, whichever tool printed it (a page can print any address)
+                if is_location(token) and not is_address(token) and (tool not in PROGRAM_TOOLS and token not in said or tool in PROGRAM_TOOLS and prose_like(token, True)):
+                    continue  # a path a page, a file or a search brought: only when the person named it too; a program's own path must not read like a sentence
+                if is_hex_id(token) and not re.search(rf"commit\s+(?:[0-9a-f]+\s+)?{re.escape(token)}", answer, re.I):
+                    continue  # a short hex string is a commit id only beside the word commit
+                code = not entry["ok"] and is_error_code(token) and errors < 1
+                if not code and token not in final:
+                    continue  # any other value is pinned only when the reply repeats it to the person
+                errors += code
+                key = f"{'error' if code else 'value'}:{token}".casefold()
+                found["error" if code else "value"].append(Candidate(tool_text(token, tool, code), token, "tool", ref, key if len(key) <= 80 else None, tool))
+        return [*found["error"], *found["saved"], *found["value"]]
+
+    # ---- one reply
+
+    def observe(self, conv: object, raw: object) -> dict:
+        """Read the latest turn of `raw` (the chat's messages) and pin what the rules find. Never raises for ordinary text; BadPin for a request that is not
+        a list of messages, BadChatId for a bad chat id, PinsUnreadable when the pins file cannot be used safely (the route says so)."""
+        conv = check_id(conv)
+        if not isinstance(raw, list):
+            raise BadPin("Send the chat's messages as a list.")
+        none = {"made": [], "movedToOlder": 0, "full": [], "skipped": None}
+        if not self.is_on(conv):
+            return {**none, "skipped": "off", "pins": self.pins.read(conv)}
+        if conv in self._listed(PRIVATE_PREF):
+            return {**none, "skipped": "private", "pins": self.pins.read(conv)}
+        turn = _turn([m for m in raw if isinstance(m, dict)])
+        if not any(m.get("role") == "assistant" for m in turn):
+            return {**none, "skipped": "no-reply", "pins": self.pins.read(conv)}
+        mark = (str(turn[0].get("id")), str(turn[-1].get("id")))
+        user_id = str(turn[0].get("id"))
+        with self._observing:  # one reply at a time, from the "seen" check to the last add: five parallel calls on one turn make at most two pins
+            with self._lock:
+                if self._seen.get(conv) == mark:
+                    return {**none, "skipped": "seen", "pins": self.pins.read(conv)}
+            view = self.pins.read(conv)
+            active, older = view["pins"], [fold_words(p["text"]) for p in view["older"]]
+            from_this = sum(1 for p in [*active, *view["older"]] if p["kind"] == "auto" and (p["ref"] or {}).get("msg") == user_id)
+            with self._lock:
+                spent = max(self._made.get((conv, user_id), 0), from_this)  # a regenerated reply to the same message adds nothing past the budget, even after an Undo
+            out = {**none, "made": [], "full": []}
+            for cand in [*self._user_candidates(turn, active), *self._tool_candidates(turn)]:
+                if spent + len(out["made"]) >= PIN_AUTO_PER_REPLY:
+                    break
+                if fold_words(cand.text) in older:
+                    continue  # it was pinned, then made room for a newer pin: not offered again
+                spec = {"text": cand.text, "kind": "auto", "origin": "auto-rule", "from": cand.source, "tool": cand.tool, "quote": cand.quote, "ref": cand.ref, "key": cand.key}
+                try:
+                    result = self.pins.add(conv, spec)
+                except PinsFull:
+                    out["full"].append(cand.text)
+                    continue
+                except BadPin:
+                    continue  # a sentence the store will not keep (an invisible character, too long): nothing is pinned
+                if result["outcome"] != "added":
+                    continue  # the same words are already pinned, or the person undid this one before
+                old = {p["id"]: p["text"] for p in active}
+                out["made"].append({"pin": result["pin"], "replaces": [old[i] for i in result["supersededIds"] if i in old], "differsFrom": cand.differs})
+                out["movedToOlder"] += len(result["movedToOlder"])
+            with self._lock:
+                self._seen[conv] = mark  # recorded once the reply was read, so a failed read is tried again
+                self._made[(conv, user_id)] = spent + len(out["made"])
+                while len(self._made) > 500:
+                    del self._made[next(iter(self._made))]
+        sourcelog.write("pins", "auto.observe", conv=conv, made=len(out["made"]), full=len(out["full"]), moved=out["movedToOlder"])
+        return {**out, "pins": self.pins.read(conv)}

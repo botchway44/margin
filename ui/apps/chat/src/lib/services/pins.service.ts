@@ -12,6 +12,7 @@
 import { STORE_URL } from './remote-db';
 import { describeError, storeFailure, storeFetch } from './store-error';
 import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
+import { type AutoOutcome, parseObserve, type TurnMessage } from '#lib/utils/pin-auto.ts';
 import { type BlockPin, diffPins, pinDeltaNote, pinsBlock } from '#lib/utils/pins-block.ts';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 import { toast } from 'svelte-sonner';
@@ -107,7 +108,7 @@ export async function readPins(conv: string): Promise<PinsView> {
 
 /** One write to the store: the answer's record (outcome, pin, pins) and the list after it. An edit is the one change that is not a POST: `PATCH /api/pins {conv, id, text}`. */
 async function send(
-	action: 'add' | 'remove' | 'undo' | 'copy' | 'edit',
+	action: 'add' | 'auto' | 'copy' | 'edit' | 'observe' | 'remove' | 'undo',
 	body: object,
 	retried = false
 ): Promise<{ record: Record<string, unknown>; view: PinsView }> {
@@ -132,7 +133,7 @@ async function send(
 	const target = body as { conv?: string; to?: string };
 	const key = target.conv ?? target.to;
 
-	if (key) latest.set(key, view.pins);
+	if (key && record.pins !== undefined) latest.set(key, view.pins);
 
 	return { record, view };
 }
@@ -200,6 +201,40 @@ export function editPin(conv: string, id: string, text: string): Promise<PinsVie
 
 export function undoPin(conv: string, id: string): Promise<PinsView> {
 	return write('undo', { conv, id });
+}
+
+/**
+ * After a reply: the store's code rules read the latest turn and pin what is worth keeping (docs/plans/pins.md section 6; store autopins.py). The answer says
+ * what was pinned; it never throws for "nothing" (skipped says why: the chat's switch is off, a private chat, the same reply twice).
+ */
+export async function observeReply(conv: string, messages: TurnMessage[]): Promise<AutoOutcome> {
+	const { record } = await send('observe', { conv, messages });
+
+	return parseObserve(record);
+}
+
+/** Is "pin as we go" on for this chat (on unless the person turned it off)? */
+export async function readAutoOn(conv: string): Promise<boolean> {
+	const response = await storeFetch(query(conv));
+
+	if (!response.ok) throw await storeFailure(response);
+
+	const body: unknown = await response.json();
+	const auto =
+		typeof body === 'object' && body !== null ? (body as Record<string, unknown>).auto : null;
+
+	return !(
+		typeof auto === 'object' &&
+		auto !== null &&
+		(auto as Record<string, unknown>).on === false
+	);
+}
+
+/** Turn "pin as we go" on or off for one chat; returns the new state. */
+export async function setAutoOn(conv: string, on: boolean): Promise<boolean> {
+	const { record } = await send('auto', { conv, on });
+
+	return record.on === true;
 }
 
 // ---- the held block and the delta
