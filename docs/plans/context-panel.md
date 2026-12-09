@@ -1,4 +1,4 @@
-# Plan: a Context tab that shows what is in the prompt (C-xxx, board id to assign)
+# Plan: a Context tab that shows what is in the prompt (C-175)
 
 Status: plan only, no app code. Written 2026-12-09.
 
@@ -163,6 +163,9 @@ Order: C1 and C2 can run in parallel (one builder each). C3 waits for #109 and s
 ## 9. Stale copies to update (each slice, same PR)
 
 `SidePanel.svelte` and `side-panel.svelte.ts` header comments (tab list), `use-context-gauge.svelte.ts` header, `docs/UI-CHANGES.md` (gauge section), `AGENTS.md` if it lists the side-panel tabs, `memory-v2.md` §10 and `workspaces.md` §7 (link to the tab), README feature list. Grep for "Files, Browser, Tasks", "ContextGaugePanel", "fill-warning".
+
+
+**Owner answers (2026-12-09).** Q1: clicking the gauge opens the Context tab and the popover goes. Q2: a PICKER (60/70/80%, Off) in the panel, not a plain line; it must write the same setting the existing compaction setting uses (one source of truth, no second copy). Q3: show the branch (recommendation accepted). Q4: tool list exact when the server supports it, "about" otherwise. Q5: names and sizes only (recommendation accepted). Q6: ship the panel now with one "Memory" total row; per-file memory rows after slice 5.
 
 ## 10. Open questions for the owner
 
