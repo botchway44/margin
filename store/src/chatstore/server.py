@@ -4,6 +4,7 @@
     POST /api/browser/run {action, ...}   the headless browser (browser.py)
     GET  /api/search/config | POST /api/search/config {ownUrl?, braveKey?, clearBrave?}   which search engine is used; the POST needs x-margin-ui, the Brave key goes to the Keychain and is never returned
     POST /api/web/fetch {url, maxChars} | /api/web/search {query, count}   read a page / search the web as text (webtools.py)
+    POST /api/outputs/read {id, offset, length}   a piece of a long tool result that was saved whole (digest.py), page token needed
     GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
@@ -58,6 +59,7 @@ from .model_activity import ModelActivity
 from .model_gate import ModelGate
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError
 from . import webtools
+from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read
 from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
@@ -394,6 +396,8 @@ def make_server(
                 return self._search_config_post()
             if parts == ["api", "web", "fetch"] or parts == ["api", "web", "search"]:
                 return self._web_post(parts[2])
+            if parts == ["api", "outputs", "read"]:
+                return self._outputs_read()
             if parts == ["api", "notebook", "summarize"]:
                 return self._notebook_summarize()
             if parts == ["api", "prefs"] or parts == ["api", "prefs", "import"]:
@@ -581,9 +585,23 @@ def make_server(
                 if not isinstance(body, dict):
                     raise ValueError("send an object")
                 if action == "fetch":
-                    return self._send(200, {"content": webtools.fetch(str(body.get("url", "")), int(body.get("maxChars") or 12000))})
+                    return self._send(200, {"content": webtools.fetch(str(body.get("url", "")), int(body.get("maxChars") or CHAT_CLIP))})
                 engine_url = prefs.all().get(webtools.SEARCH_URL_PREF, "") if prefs else ""
                 return self._send(200, {"content": webtools.search(str(body.get("query", "")), int(body.get("count") or 8), engine_url, brave_key=self._brave_key() or "")})
+            except (ValueError, TypeError) as error:
+                return self._send(400, {"error": f"bad request: {error}"})
+
+        def _outputs_read(self) -> None:
+            """output_read for the chat: a piece of a long tool result that was saved whole (digest.py). It can be private mail text, so it needs the page token."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("send an object")
+                return self._send(200, {"content": output_read(body.get("id"), body.get("offset", 0), body.get("length", READ_DEFAULT))})
             except (ValueError, TypeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
 
@@ -1217,6 +1235,7 @@ def main() -> None:
 
         threading.Thread(target=stop_when_idle, daemon=True).start()
     traces.configure(args.traces_url)
+    configure_outputs(OutputStore(Path(args.db).parent / "outputs"))  # saved whole results of long tool calls live next to chats.db (digest.py)
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
     scheduler = None
     bridge = SignedInBrowser()

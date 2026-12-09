@@ -22,7 +22,8 @@ from chatstore.principles import JOB_PRINCIPLES  # noqa: E402
 
 ROUNDS = 3
 OUT = os.environ.get("BENCH_OUT", ".")
-job_body = {"model": "local", "temperature": 0.3, "max_tokens": 2048, "ignore_eos": True, "cache_prompt": True, "tools": JOB_TOOLS,
+# no `tools` here: a tool grammar and ignore_eos cannot be combined on newer models (the server answers 400). The step's length is what the person waits behind.
+job_body = {"model": "local", "temperature": 0.3, "max_tokens": 2048, "ignore_eos": True, "cache_prompt": True,
             "chat_template_kwargs": {"enable_thinking": False},
             "messages": [{"role": "system", "content": JOB_SYSTEM.format(name="Weekly review", now=datetime.now().strftime("%A %Y-%m-%d %H:%M"), access="", principles=JOB_PRINCIPLES)},
                          {"role": "user", "content": "Write a long, detailed report (at least 900 words) on how tea trading grew along the Silk Road. Do not use any tools."}]}
