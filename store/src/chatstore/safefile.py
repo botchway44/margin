@@ -8,6 +8,7 @@ link made in between is refused, and finish with a rename (which replaces a link
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 
 
@@ -20,15 +21,24 @@ def _temp(path: Path) -> Path:
     return temp
 
 
-def write_private(path: Path, data: bytes) -> None:
-    """Atomic, owner-only (0600 from the first byte), and never through a link."""
-    temp = _temp(path)
+def write_private(path: Path, data: bytes, unique: bool = False) -> None:
+    """Atomic, owner-only (0600 from the first byte), and never through a link. `unique`: a temp name no other writer shares (two store objects
+    writing one file at once must not meet on one `.tmp`); a failed write removes its own temp."""
+    temp = path.with_name(f"{path.name}.{secrets.token_hex(6)}.tmp") if unique else _temp(path)
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temp, path)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, path)
+    except BaseException:
+        if unique:
+            try:
+                os.unlink(temp)
+            except OSError:
+                pass
+        raise
 
 
 def copy_private(source: Path, target: Path) -> None:

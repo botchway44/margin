@@ -34,6 +34,7 @@
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
+    GET  /api/pins?conv= | POST /api/pins/add {conv, pin} | remove {conv, id} | undo {conv, id} (the writes need x-margin-ui)   a chat's pins (pins.py); the first GET moves the old pinnedFacts field in
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
@@ -89,12 +90,13 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, memory_page_routes, tree_routes
+from . import catchup_routes, memory_page_routes, pins_routes, tree_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
 from .jobguard import make_refuse
+from .pins import PinStore
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
 from .jobparent import check_parent, parent_title
@@ -170,6 +172,13 @@ def make_server(
     def chat_names(ids: list[str]) -> dict[str, str]:
         """The names of these chats from the chat database (a chat deleted from the list has none): the Memory page's rows."""
         return {d["id"]: str(d.get("name") or "") for d in store.get_many("conversations", ids) if d}
+
+    def old_pins(conv: str) -> object:
+        """A chat's old `pinnedFacts` field (pins.py moves it into pins.jsonl once); None when the chat has no record yet."""
+        found = store.get_many("conversations", [conv])
+        return None if not found or found[0] is None else found[0].get("pinnedFacts", [])
+
+    pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
 
     class Handler(BaseHTTPRequestHandler):
         def _cors(self) -> None:
@@ -260,6 +269,8 @@ def make_server(
                 return self._send(*tree_routes.tree_get(chat_dirs, url.query, upgrader))
             if parts == ["api", "memory", "node"]:
                 return self._send(*tree_routes.node_get(chat_dirs, url.query))
+            if parts == ["api", "pins"]:
+                return self._send(*pins_routes.get(pin_store, url.query))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
             if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words"):
                 return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
             if parts == ["api", "workspace"]:
@@ -500,6 +511,8 @@ def make_server(
                 return self._memory_backfill()
             if parts == ["api", "memory", "me-note"]:
                 return self._memory_me_note()
+            if len(parts) == 3 and parts[:2] == ["api", "pins"] and parts[2] in pins_routes.ACTIONS:
+                return self._pins_post(parts[2])
             if parts == ["api", "memory", "migrate"]:
                 return self._memory_migrate()
             if parts in (["api", "watcher", "install"], ["api", "watcher", "remove"]):
@@ -1151,6 +1164,20 @@ def make_server(
             if length < 0 or length > memory_page_routes.MAX_BODY:
                 return self._refuse_unread(413, {"error": "That note is too big."}, length)
             self._send(*memory_page_routes.save_me_note(chat_dirs, self.rfile.read(length)))
+
+        def _pins_post(self, action: str) -> None:
+            """POST /api/pins/{add,remove,undo}: the only way pins change (pins.py). Needs the page token."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > pins_routes.MAX_BODY:
+                return self._refuse_unread(413, {"error": "That pin is too big."}, length)
+            self._send(*pins_routes.post(pin_store, action, self.rfile.read(length)))
 
         def _memory_backfill(self) -> None:
             """A node for every compaction that has none (no model), then the model pass in the background. Safe to repeat."""

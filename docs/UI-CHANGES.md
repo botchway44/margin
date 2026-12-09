@@ -190,7 +190,7 @@ Code: `stampEstimatedSize` in `stores/chat`.
 
 ### Pinned facts
 
-Code: `utils/pinned-facts.ts`. Commands: `/pin`, `/pins`, `/unpin <number|all>`. The facts are stored on the conversation as `pinnedFacts`.
+Code: `utils/pinned-facts.ts`. Commands: `/pin`, `/pins`, `/unpin <number|all>`. The facts are stored on the conversation as `pinnedFacts`. The store now also keeps every chat's pins in `chats/<chat>/pins.jsonl` (`GET /api/pins?conv=` moves the old field in once); the UI reads them from there in a later slice of [pins](plans/pins.md).
 
 - A fact you pin goes into the **system message of every request** of that chat. So no compaction can summarize it away (the system message is not part of what is compacted).
 - You can pin up to 30 facts of 500 characters each, 6,000 characters in all. `/pins` and the "Pinned" message show how full they are ("21 of 30, 4.1k of 6k characters"). Limits: `constants/memory-limits.constants.ts`.
@@ -541,7 +541,7 @@ Why these keys: the places in the sidebar are Cmd plus a digit (free in Electron
 
 - **A chat's page** shows "Remembered in this chat" (its rules, progress, notes and notebook, each a row that opens plain text) and "Stored parts (oldest first)" (each a row that opens the part). A part page shows the same text the model reads, with one key: "Open the exact words", which opens the transcript a page at a time.
 - **Your rules and progress open the one editor:** a text box, Save (off until something changes), a count against the 20,000-character limit, a copy of the old text in `me/history/`, and a plain refusal when the file changed while you were editing (the model may edit it in a chat; your own words are kept beside the new text, not thrown away). A note that is too long to edit here or not plain text is shown read-only with the reason. The save needs the page token. Leaving with unsaved words asks once, in the page.
-- **Not there yet (no stubs):** Edit, Delete and "Keep for all chats" on a note belong to live notes (slice 6); Projects arrive with workspaces W4.
+- **Not there yet (no stubs):** Edit, Delete and "Keep for all chats" on a note belong to automatic pins ([pins](plans/pins.md), slices P4 to P8; they replace live notes); Projects arrive with workspaces W4.
 - Code: `ui/apps/chat/src/lib/components/app/memory/`, `routes/memory/`, `services/memory-page.service.ts`, `utils/memory-page.ts`; store `memory_page.py`. Tests: `store/tests/test_memory_page.py`, `tests/unit/memory-page.test.ts`, `desktop/test/memory-page.mjs`.
 
 ## Browser sign-ins

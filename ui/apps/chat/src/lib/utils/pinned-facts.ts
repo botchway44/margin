@@ -3,7 +3,8 @@
  *
  *   /pin the secret word is BANANA-7731     keeps it          /pins   lists them          /unpin 2   drops the second
  *
- * They are stored on the conversation and put into the system message of every request, so a compaction can
+ * They are stored on the conversation (`pinnedFacts`; the store also copies them once into the chat's `pins.jsonl`, docs/plans/pins.md, and the UI will read them
+ * from there in a later slice) and put into the system message of every request, so a compaction can
  * never summarize one away: the system message is not part of what is compacted. (A summary written by a
  * small model lost a planted fact by the third compaction; a pin cannot be lost that way.)
  */
