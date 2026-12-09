@@ -25,6 +25,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 - [UI-CHANGES](UI-CHANGES.md): what we changed in the llama.cpp chat UI.
 - [PERFORMANCE](PERFORMANCE.md): swap and slow replies, measured.
 - [plans/memory-v2](plans/memory-v2.md): plan for the summary tree, the actions ledger and live learning notes.
+- [plans/workspaces](plans/workspaces.md): plan for workspaces and projects, the duplicate audit of the data folder and its one structure.
 - [RELEASE](RELEASE.md): how to build a release, with a pipeline diagram.
 - [NOTIFICATIONS](NOTIFICATIONS.md): what notifies you, open or closed, and what a click opens, with a diagram.
 - [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md) (in the repo root): licenses of the open-source parts we use.
