@@ -171,6 +171,9 @@ def prose_like(token: str, strict: bool = False) -> bool:
     return strict and len(re.findall(r"[A-Za-z][-_][A-Za-z]", token)) >= 2
 
 
+_SECRET_PATH = re.compile(r"(?:^|[/~])\.?(?:ssh|aws|gnupg|gpg|kube|docker|netrc|npmrc|pypirc|env|secrets?|credentials?|private|keychains?|id_[a-z0-9]+)(?:$|[/.])|\.(?:pem|key|p12|pfx|keystore|env|kdbx)$|passw|token", re.I)
+
+
 def random_looking(token: str) -> bool:
     """A part that is a long run of letters and digits (a capability link, a key in a path): never pinned."""
     for part in re.split(r"[/:?&=#.]", token.split("://", 1)[-1]):
@@ -195,7 +198,7 @@ def token_ok(token: str) -> bool:
     is a short commit id: a 32 to 40 character hex string is a key far more often than a commit (the caller also wants the word "commit" beside it)."""
     if not token or len(token) > TOKEN_MAX or not token.isascii() or "\n" in token or any(ord(c) < 32 for c in token) or redact(token) != token:
         return False
-    if is_location(token) and (prose_like(token) or random_looking(token)):
+    if is_location(token) and (prose_like(token) or random_looking(token) or _SECRET_PATH.search(token)):
         return False
     if re.fullmatch(r"[0-9a-f]{7,40}", token) and len(token) > 12:
         return False
@@ -209,7 +212,7 @@ def is_hex_id(token: str) -> bool:
 
 
 def path_ok(path: str) -> bool:
-    return 0 < len(path) <= TOKEN_MAX and path.isascii() and bool(_PATH.fullmatch(path)) and not prose_like(path) and redact(path) == path
+    return 0 < len(path) <= TOKEN_MAX and path.isascii() and bool(_PATH.fullmatch(path)) and not prose_like(path) and not _SECRET_PATH.search(path) and redact(path) == path
 
 
 def tool_text(token: str, tool: str, failed: bool) -> str:

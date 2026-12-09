@@ -572,6 +572,14 @@ def test_undoing_a_pin_does_not_block_the_same_words_in_another_order(auto: Auto
     assert made(auto.observe(CONV, [user(second, "u2"), reply("Ok.", "a2")])) == [second]
 
 
+@pytest.mark.parametrize("path", ["/home/kofi/.ssh/id_rsa", "~/secrets/prod.env", "/srv/app/.env", "/etc/ssl/private/site.pem", "/home/kofi/.aws/credentials"])
+def test_a_path_to_a_key_or_secret_file_is_never_pinned(auto: AutoPins, path: str):
+    turn = [user("Where is it?"), call("exec_shell_command", {"command": "ls"}), result(f"found {path}"), reply(f"It is at {path}.")]
+    assert auto.observe(CONV, turn)["made"] == []
+    save = [user("Save it.", "u2"), call("write_file", {"path": path, "content": "x"}, "c2", "a2"), result("wrote 1 byte", "c2", "t2"), reply("Done.", "r2")]
+    assert auto.observe(CONV, save)["made"] == []
+
+
 # ---------------------------------------------------------------- the routes
 
 
