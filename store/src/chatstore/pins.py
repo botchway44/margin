@@ -14,7 +14,7 @@ The migration (lazy, once per chat, on first open): the conversation's `pinnedFa
 that records "moved" (so a crash leaves no file, and the next open does it again). The old field is only read, never changed. A pin text already present is
 not added twice, so a lost marker never doubles a pin.
 
-The prompt block and the `pinDelta` note are built in the app (ui/.../utils/pins-block.ts, services/pins.service.ts): the app reads `GET /api/pins` and holds the block. Not here yet (later slices): the selection bar and the reply line (P3), the automatic rules (P4), editing (P5), promote (P8).
+The prompt block and the `pinDelta` note are built in the app (ui/.../utils/pins-block.ts, services/pins.service.ts): the app reads `GET /api/pins` and holds the block. The automatic rules are autopins.py (P4: they call `add` with kind auto; this module is still the only writer). Not here yet (later slices): the model observer (P7), editing (P5), promote (P8).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from contextlib import contextmanager
 
 from . import sourcelog
 from .chatdirs import ChatDirs, check_id
-from .limits import (PIN_AUTO_MAX, PIN_AUTO_TEXT_CHARS, PIN_AUTO_TOTAL_CHARS, PIN_HISTORY_KEEP, PIN_KEY_CHARS, PIN_MAX, PIN_OLDER_MAX, PIN_QUOTE_CHARS,
+from .limits import (PIN_AUTO_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_AUTO_TOTAL_CHARS, PIN_HISTORY_KEEP, PIN_KEY_CHARS, PIN_MAX, PIN_OLDER_MAX, PIN_QUOTE_CHARS,
                      PIN_RECORD_TEXT_CHARS, PIN_TEXT_CHARS, PIN_TOOL_CHARS, PIN_TOTAL_CHARS)
 from .pins_file import (FROMS, KINDS, ORIGINS, PIN_ID, Loaded, PinsUnreadable, clean_ref, has_control, optional_text, public, read_file, set_aside, write_file)
 from .tree_facts import Fact, norm, verify
@@ -249,7 +249,7 @@ class PinStore:
         active, older = sorted(state.active(), key=_order), sorted(state.older, key=_order)
         auto = [p for p in active if p["kind"] == "auto"]
         counts = {"active": len(active), "max": PIN_MAX, "auto": len(auto), "autoMax": PIN_AUTO_MAX, "chars": sum(len(p["text"]) for p in active), "charsMax": PIN_TOTAL_CHARS,
-                  "autoCharsMax": PIN_AUTO_TOTAL_CHARS, "older": len(older)}
+                  "autoCharsMax": PIN_AUTO_TOTAL_CHARS, "autoPerReply": PIN_AUTO_PER_REPLY, "older": len(older)}
         migrated = {"from": "pinnedFacts", "count": state.meta["count"], "skipped": state.meta["skipped"]} if state.meta and state.meta["migrated"] else None
         return {"pins": [public(p) for p in active], "older": [public(p) for p in older], "counts": counts, "migrated": migrated}
 

@@ -261,12 +261,13 @@ def test_at_the_cap_the_oldest_unedited_auto_pin_moves_to_older_pins_and_nothing
     assert view["counts"]["auto"] == PIN_AUTO_MAX
 
 
-def test_a_pin_moved_to_older_pins_is_not_offered_again_over_the_one_that_replaced_it(auto: AutoPins, pin_store: PinStore):
+def test_a_pin_moved_to_older_pins_is_not_offered_again(auto: AutoPins, pin_store: PinStore):
+    auto.observe(CONV, [user(PIN_LINES[0], "u1"), reply("Ok.", "a1")])
     for n in range(PIN_AUTO_MAX):
         pin_store.add(CONV, {"text": f"Automatic pin number {n}", "kind": "auto", "origin": "auto-rule", "from": "you"})
-    auto.observe(CONV, [user(PIN_LINES[0], "u1"), reply("Ok.", "a1")])
-    again = auto.observe(CONV, [user("Please remember: Automatic pin number 0", "u2"), reply("Ok.", "a2")])
-    assert again["made"] == []
+    assert [p["text"] for p in pin_store.read(CONV)["older"]] == [PIN_LINES[0]]
+    again = auto.observe(CONV, [user(PIN_LINES[0], "u2"), reply("Ok.", "a2")])
+    assert again["made"] == [] and PIN_LINES[0] not in texts(pin_store)
 
 
 def test_when_every_place_is_a_hand_pin_nothing_is_added_and_it_says_so(auto: AutoPins, pin_store: PinStore):
