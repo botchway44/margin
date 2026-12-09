@@ -286,6 +286,16 @@ def test_put_refuses_unknown_tools_bad_settings_and_a_huge_body(served):
     assert not served.perms.get(SRC).tools  # nothing above saved anything
 
 
+@pytest.mark.parametrize("size", [70_000, 1_000_000, 4_000_000])
+def test_a_refused_huge_body_is_answered_not_reset(served, size):
+    """The refusal is read-and-discard first: a client still sending a body the OS cannot buffer (1 MB and up)
+    used to get 'Connection reset by peer' instead of the 413 (the one-off CI failure of 2026-12-09)."""
+    for _ in range(5):
+        status, body = served.send("PUT", PATH, raw=b'{"tools": {"' + b"x" * size + b'": "blocked"}}')
+        assert status == 413 and "too big" in body["error"]
+    assert not served.perms.get(SRC).tools
+
+
 def test_a_server_that_cannot_be_listed_cannot_have_new_tools_changed(tmp_path, fake):
     s = Served(tmp_path, fake)
     try:
