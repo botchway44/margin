@@ -534,7 +534,7 @@ def make_server(
                 self._send(400, {"error": str(error)})
 
         def _chat_folder(self) -> None:
-            """A folder of its own for one chat, to work in when nothing else was chosen for it."""
+            """A folder of its own for one chat, to work in when nothing else was chosen for it: chats/<chat>/work/ (an older chat keeps its folder)."""
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if chat_dirs is None:
@@ -542,10 +542,9 @@ def make_server(
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
                 conv_id = str(body["convId"])
-                if not SAFE_ID.match(conv_id):
+                if not SAFE_ID.fullmatch(conv_id):
                     raise ValueError("bad conversation id")
-                folder = chat_dirs.chat(conv_id)
-                folder.mkdir(parents=True, exist_ok=True)
+                folder = chat_dirs.work(conv_id)  # work/ for a new chat: its files never mix with the chat's record
             except (ValueError, KeyError, OSError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
             self._send(200, {"path": str(folder.resolve())})
@@ -1078,7 +1077,8 @@ def make_server(
             self._send(200, providers.describe())
 
         def _memory_get(self, query_string: str) -> None:
-            """The notes for one chat (`?conv=`): me/ plus that chat's folder, nothing of any other chat. Without `conv`, me/ only."""
+            """The notes for one chat (`?conv=`): me/ plus that chat's folder, nothing of any other chat. Without `conv`, me/ only.
+            A GET that WRITES: it moves that chat's old folders (first open), copies the old notes into me/ and refreshes ME.md/CHAT.md."""
             if chat_dirs is None:
                 return self._send(200, {"text": "", "files": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None})
             conv = parse_qs(query_string).get("conv", [None])[0]
@@ -1112,13 +1112,13 @@ def make_server(
                 expect = int(query.get("expect", ["0"])[0])
             except ValueError:
                 expect = 0
-            if chat_dirs is None or not SAFE_ID.match(conv_id):
+            if chat_dirs is None or not SAFE_ID.fullmatch(conv_id):
                 return self._send(200, {"usable": False})
             self._send(200, notes_for(chat_dirs.episodes(conv_id), expect))
 
         def _merge_status(self, query_string: str) -> None:
             conv_id = parse_qs(query_string).get("convId", [""])[0]
-            if consolidator is None or not SAFE_ID.match(conv_id):
+            if consolidator is None or not SAFE_ID.fullmatch(conv_id):
                 return self._send(200, {"available": False, "running": False, "error": None})
             self._send(
                 200,
@@ -1137,7 +1137,7 @@ def make_server(
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
                 conv_id = str(body["convId"])
-                if not SAFE_ID.match(conv_id):
+                if not SAFE_ID.fullmatch(conv_id):
                     raise ValueError("bad conversation id")
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
@@ -1215,13 +1215,13 @@ def make_server(
                     return self._send(400, {"error": str(error)})
                 return self._send(200, {"ok": True})
             conv_id, tool, args = body.get("convId"), body.get("tool"), body.get("args")
-            if not isinstance(conv_id, str) or not SAFE_ID.match(conv_id) or not isinstance(tool, str) or not isinstance(args, dict):
+            if not isinstance(conv_id, str) or not SAFE_ID.fullmatch(conv_id) or not isinstance(tool, str) or not isinstance(args, dict):
                 return self._send(400, {"error": "send convId, tool and args"})
             # the model's file tools reach exactly two places in the app's folder: me/ and THIS chat's folder (memory v2)
             allowed = (chat_dirs or ChatDirs.at(data_root)).allowed_for(conv_id)
             if notes_dir is not None:
                 allowed += [folder_dir(notes_dir, Path(p)) for p in {folder, workspace.current() if workspace else None} if p]
-            roots = GuardRoots(data_dir=data_root, allowed_private=allowed)
+            roots = GuardRoots(data_dir=data_root, allowed_private=allowed, legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
             granted = folder_access.granted(Path(folder)) if folder_access else []
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal

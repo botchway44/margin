@@ -25,7 +25,7 @@ def test_each_chat_gets_its_own_folder_and_the_same_chat_the_same_one(tmp_path: 
         b = call(server, {"convId": "chat-b"})[1]["path"]
         assert a != b and Path(a).is_dir() and Path(b).is_dir()
         assert call(server, {"convId": "chat-a"})[1]["path"] == a
-        assert Path(a).parent == (tmp_path / "chats").resolve()
+        assert Path(a) == (tmp_path / "chats" / "chat-a" / "work").resolve()  # work/ inside the chat's own folder
         (Path(a) / "mine.txt").write_text("x")
         assert call(server, {"convId": "chat-a"})[1]["path"] == a and (Path(a) / "mine.txt").exists()  # nothing is wiped
         for bad in ("../x", "a/b", "", "x" * 200):

@@ -13,13 +13,17 @@ Both are safe to run again.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")  # always used with fullmatch: "$" would accept a trailing newline
+log = logging.getLogger("chatstore.chatdirs")
+# what the app itself keeps in a chat folder; anything else in there is a file the model worked on
+OWN_NAMES = frozenset({"rules.md", "progress.md", "notes.md", "notes.jsonl", "notes.history.jsonl", "CHAT.md", "notebook", "episodes", "work", "jobs", "runs"})
 ME_FILES = ("rules.md", "progress.md")
 MOVED_NOTE = "MOVED.txt"
 
@@ -29,7 +33,7 @@ class BadChatId(ValueError):
 
 
 def check_id(conv: object) -> str:
-    if not isinstance(conv, str) or not SAFE_ID.match(conv):
+    if not isinstance(conv, str) or not SAFE_ID.fullmatch(conv):
         raise BadChatId("bad conversation id")
     return conv
 
@@ -57,28 +61,48 @@ class ChatDirs:
     def chat(self, conv: object) -> Path:
         return self.chats / check_id(conv)
 
-    def notebook(self, conv: object) -> Path:
-        """The chat's notebook folder. The first time a chat is asked for, its old folders are moved here."""
+    def work(self, conv: object) -> Path:
+        """The folder the model works in when none was chosen. New chats: `chats/<chat>/work/`, made on first ask, so files the
+        model makes never mix with the chat's record. A chat that already worked in its own folder keeps that folder (its files
+        stay where they are; nothing is moved under a chat in use)."""
+        folder = self.chat(conv)
+        work = folder / "work"
+        if not work.is_dir() and folder.is_dir() and any(p.name not in OWN_NAMES for p in folder.iterdir()):
+            return folder
+        work.mkdir(parents=True, exist_ok=True)
+        return work
+
+    def _place(self, conv: object, legacy: Path | None, name: str) -> Path:
+        """Where a chat's notebook or episodes folder is NOW: moved into the chat folder when that is possible, else the old
+        folder where it still is (never both, never lost)."""
         self.migrate_chat(conv)
-        return self.chat(conv) / "notebook"
+        old = legacy / check_id(conv) if legacy is not None else None
+        if old is not None and old.is_dir() and not old.is_symlink():
+            return old  # the move did not happen (target in the way, or the disk refused): keep using it
+        return self.chat(conv) / name
+
+    def notebook(self, conv: object) -> Path:
+        """The chat's notebook folder. The first time a chat is asked for, its old folder is moved here."""
+        return self._place(conv, self.legacy_notebooks, "notebook")
 
     def episodes(self, conv: object) -> Path:
-        self.migrate_chat(conv)
-        return self.chat(conv) / "episodes"
+        return self._place(conv, self.legacy_episodes, "episodes")
 
     def episodes_where_it_is(self, conv: object) -> Path:
         """The chat's episodes folder wherever it is now, WITHOUT moving anything (a search across every chat must not
         migrate every chat)."""
-        new = self.chat(conv) / "episodes"
         old = self.legacy_episodes / check_id(conv) if self.legacy_episodes else None
-        return old if not new.exists() and old is not None and old.is_dir() else new
+        return old if old is not None and old.is_dir() and not old.is_symlink() else self.chat(conv) / "episodes"
+
+    def legacy_roots(self) -> list[Path]:
+        return [p for p in (self.legacy_notebooks, self.legacy_episodes, self.legacy_memory) if p is not None]
 
     def chat_ids_with_episodes(self) -> list[str]:
         ids: set[str] = set()
         if self.chats.is_dir():
-            ids |= {p.name for p in self.chats.iterdir() if SAFE_ID.match(p.name) and (p / "episodes").is_dir()}
+            ids |= {p.name for p in self.chats.iterdir() if SAFE_ID.fullmatch(p.name) and (p / "episodes").is_dir()}
         if self.legacy_episodes is not None and self.legacy_episodes.is_dir():
-            ids |= {p.name for p in self.legacy_episodes.iterdir() if SAFE_ID.match(p.name) and p.is_dir()}
+            ids |= {p.name for p in self.legacy_episodes.iterdir() if SAFE_ID.fullmatch(p.name) and p.is_dir()}
         return sorted(ids)
 
     def output_globs(self) -> list[tuple[Path, str]]:
@@ -104,20 +128,31 @@ class ChatDirs:
             if conv in self._moved:
                 return []
             done: list[str] = []
+            complete = True
             for legacy, name in ((self.legacy_notebooks, "notebook"), (self.legacy_episodes, "episodes")):
                 if legacy is None:
                     continue
                 old, new = legacy / conv, self.chat(conv) / name
-                if old.is_symlink() or not old.is_dir() or new.exists():
+                if old.is_symlink() or not old.is_dir():
                     continue
-                new.parent.mkdir(parents=True, exist_ok=True)
-                os.rename(old, new)  # one disk: atomic, nothing is copied
+                if new.exists():
+                    complete = False
+                    log.warning("not moving %s into %s: that folder already exists; the old one stays in use", old, new)
+                    continue
                 try:
-                    os.symlink(os.path.relpath(new, old.parent), old)  # relative, so the link survives the data folder being moved; older code and remembered paths still find it
+                    new.parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(old, new)  # one disk: atomic, nothing is copied
+                except OSError as error:
+                    complete = False
+                    log.warning("could not move %s into %s (%s); the old folder stays in use", old, new, error)
+                    continue
+                try:
+                    os.symlink(os.path.relpath(new, old.parent), old)  # relative, so the link survives the data folder being moved
                 except OSError:
                     pass
                 done.append(f"{legacy.name}/{conv} -> chats/{conv}/{name}")
-            self._moved.add(conv)
+            if complete:
+                self._moved.add(conv)  # a skipped move is tried again at the next open
             return done
 
     def ensure_me(self) -> list[str]:
@@ -131,7 +166,9 @@ class ChatDirs:
             source, target = old / name, self.me / name
             if source.is_file() and not target.exists():
                 self.me.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(source.read_bytes())
+                temp = target.with_name(target.name + ".tmp")
+                temp.write_bytes(source.read_bytes())
+                os.replace(temp, target)  # a crash leaves no half file that would look final
                 copied.append(name)
         if copied:
             note = old / MOVED_NOTE

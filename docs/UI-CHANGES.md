@@ -478,7 +478,7 @@ Real-app check (`desktop/test/move.mjs`, with the page's store calls redirected 
 Code: `/api/chatfolder`, `services/chat-folder.ts`, and `cwdFor` in `stores/agentic`.
 
 - The old problem: a chat with no folder chosen ran its file tools in the folder llama-server was started from (`llama-ui-lab`, the program's own source). So even the lecture chat kept exploring it.
-- Now a new chat gets `~/.margin/chats/<chat id>` recorded as its working folder, so the first message tells the model. A chat that already exists uses it at tool time.
+- Now a new chat gets `~/.margin/chats/<chat id>/work` recorded as its working folder (inside the chat's own folder, but apart from its notebook, episodes and notes, so files the model makes are never read as notes), so the first message tells the model. A chat that already exists uses it at tool time. A chat that already worked directly in `~/.margin/chats/<chat id>` (before memory v2) keeps that folder; its files are not moved.
 - A folder chosen on purpose (picker, `/cwd`, Open Folder) wins.
 - The desktop app now starts with no folder open unless you pass one. A folder remembered from last time was silently becoming every chat's folder.
 

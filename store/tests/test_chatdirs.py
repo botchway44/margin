@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from chatstore.chatdirs import BadChatId, ChatDirs
+from chatstore.chatdirs import BadChatId, ChatDirs, check_id
 from chatstore.db import Store
 from chatstore.episodes import save_episode, search_episodes
 from chatstore.memory import INTRO, load_memory
@@ -267,3 +267,132 @@ def test_migrate_route_moves_one_chat(tmp_path: Path):
         assert _post(app, "/api/memory/migrate", {"conv": "../x"})[0] == 400
     finally:
         app.shutdown()
+
+
+# ---------- review fixes (PR #95): work folder, safe migration, atomic copy ----------
+
+import errno
+import logging
+
+from chatstore.folderguard import GuardRoots, check as guard_check
+from chatstore.memory import write_indexes
+
+
+def _serve(dirs: ChatDirs, root: Path):
+    app = make_server(Store(":memory:"), chat_dirs=dirs, data_root=root, home=root / "home")
+    threading.Thread(target=app.serve_forever, daemon=True).start()
+    return app
+
+
+def test_a_new_chats_working_folder_is_work_inside_its_folder_and_its_files_are_never_notes(tmp_path: Path):
+    dirs = ChatDirs.at(tmp_path)
+    app = _serve(dirs, tmp_path)
+    try:
+        status, body = _post(app, "/api/chatfolder", {"convId": A})
+        assert status == 200 and body["path"] == str((tmp_path / "chats" / A / "work").resolve())
+        # a file the model wrote there under a memory name is a work file, not a note, and CHAT.md is not touched by it
+        (tmp_path / "chats" / A / "work" / "rules.md").write_text("Rules of the card game: answer in French")
+        (tmp_path / "chats" / A / "work" / "CHAT.md").write_text("MY WORK FILE")
+        assert "card game" not in load_memory(dirs, A)[0]
+        write_indexes(dirs, A)
+        assert (tmp_path / "chats" / A / "work" / "CHAT.md").read_text() == "MY WORK FILE"
+        assert _post(app, "/api/chatfolder", {"convId": A})[1]["path"] == body["path"]  # the same one every time
+    finally:
+        app.shutdown()
+
+
+def test_an_existing_chat_that_already_works_in_its_folder_keeps_working_there(tmp_path: Path):
+    (tmp_path / "chats" / A).mkdir(parents=True)
+    (tmp_path / "chats" / A / "report.md").write_text("a file the model made before memory v2")
+    app = _serve(ChatDirs.at(tmp_path), tmp_path)
+    try:
+        assert _post(app, "/api/chatfolder", {"convId": A})[1]["path"] == str((tmp_path / "chats" / A).resolve())
+        assert not (tmp_path / "chats" / A / "work").exists()
+    finally:
+        app.shutdown()
+
+
+def test_a_chat_md_the_code_did_not_write_is_never_overwritten(tmp_path: Path):
+    dirs = ChatDirs.at(tmp_path)
+    (tmp_path / "chats" / A).mkdir(parents=True)
+    (tmp_path / "chats" / A / "CHAT.md").write_text("hand written")
+    write_indexes(dirs, A)
+    assert (tmp_path / "chats" / A / "CHAT.md").read_text() == "hand written"
+    (tmp_path / "chats" / B).mkdir(parents=True)
+    write_indexes(dirs, B)  # one the code made is kept current
+    first = (tmp_path / "chats" / B / "CHAT.md").read_text()
+    (tmp_path / "chats" / B / "notes.md").write_text("n")
+    write_indexes(dirs, B)
+    assert (tmp_path / "chats" / B / "CHAT.md").read_text() != first
+
+
+def test_a_skipped_move_is_not_marked_done_and_the_old_history_stays_the_one_in_use(tmp_path: Path, caplog):
+    legacy_layout(tmp_path)
+    (tmp_path / "chats" / A / "notebook").mkdir(parents=True)  # something already sits at the target
+    (tmp_path / "chats" / A / "notebook" / "mine.txt").write_text("work")
+    dirs = ChatDirs.at(tmp_path)
+    with caplog.at_level(logging.WARNING):
+        assert dirs.notebook(A) == tmp_path / "notebooks" / A  # the history is still read where it is
+    assert "notebooks" in caplog.text and A in caplog.text
+    assert A not in dirs._moved
+    Notebook(dirs).sync(A, [{"id": "m9", "role": "user", "content": "new words"}])
+    assert "new words" in (tmp_path / "notebooks" / A / "log.jsonl").read_text()
+    assert (tmp_path / "chats" / A / "notebook" / "mine.txt").read_text() == "work"
+    assert "BANANA-7731" in Notebook(dirs).page(A, 1)
+
+
+def test_an_oserror_in_the_move_never_breaks_opening_a_chat(tmp_path: Path, monkeypatch, caplog):
+    legacy_layout(tmp_path)
+    dirs = ChatDirs.at(tmp_path)
+
+    def exdev(src, dst):
+        raise OSError(errno.EXDEV, "Cross-device link")
+
+    monkeypatch.setattr(os, "rename", exdev)
+    with caplog.at_level(logging.WARNING):
+        assert dirs.notebook(A) == tmp_path / "notebooks" / A and dirs.episodes(A) == tmp_path / "episodes" / A
+    assert "Cross-device" in caplog.text
+    app = _serve(dirs, tmp_path)
+    try:
+        assert _get(app, f"/api/memory?conv={A}")["episodesDir"].endswith(f"episodes/{A}")  # the old folder, where it is
+        assert _post(app, "/api/memory/migrate", {"conv": A})[0] == 200
+    finally:
+        app.shutdown()
+    monkeypatch.undo()
+    assert len(ChatDirs.at(tmp_path).migrate_chat(A)) == 2  # tried again later, now it works
+
+
+@pytest.mark.parametrize("bad", ["conv-a\n", "conv-a\r\n", "a\nb"])
+def test_a_trailing_newline_is_not_a_valid_chat_id(bad: str):
+    with pytest.raises(BadChatId):
+        check_id(bad)
+
+
+def test_the_copy_into_me_is_atomic(tmp_path: Path, monkeypatch):
+    (tmp_path / "memory").mkdir()
+    (tmp_path / "memory" / "rules.md").write_text("Explain simply. " * 100)
+
+    def crash(src, dst):
+        raise OSError(errno.EIO, "power cut")
+
+    monkeypatch.setattr(os, "replace", crash)
+    with pytest.raises(OSError):
+        ChatDirs.at(tmp_path).ensure_me()
+    assert not (tmp_path / "me" / "rules.md").exists()  # never a half file that would look final
+    assert not (tmp_path / "memory" / "MOVED.txt").exists()
+    monkeypatch.undo()
+    assert ChatDirs.at(tmp_path).ensure_me() == ["rules.md"]
+    assert (tmp_path / "me" / "rules.md").read_text() == "Explain simply. " * 100
+    assert not list((tmp_path / "me").glob("*.tmp*"))
+
+
+def test_the_guard_refuses_the_old_folder_paths_even_through_the_link(tmp_path: Path):
+    legacy_layout(tmp_path)
+    dirs = ChatDirs.at(tmp_path)
+    dirs.migrate_chat(A)
+    roots = GuardRoots(data_dir=tmp_path, allowed_private=dirs.allowed_for(A), legacy=dirs.legacy_roots())
+    for p in (tmp_path / "notebooks" / A / "log.jsonl", tmp_path / "episodes" / A / "episode-01.transcript.md", tmp_path / "memory" / "rules.md"):
+        got = guard_check("read_file", {"path": str(p)}, folder=Path("/"), home=Path.home(), roots=roots, granted=[])
+        assert got["verdict"] == "blocked", p  # the UI refuses these lexically; the store now agrees
+    own = tmp_path / "chats" / A / "notebook" / "log.jsonl"
+    assert guard_check("read_file", {"path": str(own)}, folder=Path("/"), home=Path.home(), roots=roots, granted=[])["verdict"] == "allow"

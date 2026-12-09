@@ -69,10 +69,13 @@ def load_memory(dirs: ChatDirs, conv: str | None = None) -> tuple[str, list[str]
     return INTRO + "\n\n" + files_note(dirs.me, chat_dir, used) + "\n\n" + body, used
 
 
+MADE_BY_CODE = "<!-- Margin writes this index and keeps it current. Edits are overwritten. -->"
+
+
 def folder_index(title: str, folder: Path, parts: dict[str, str]) -> str:
     """CHAT.md / ME.md: a short index built by code that says what is in a folder and how to open it. Never loaded into a
     prompt by itself; it is the entry when the model or the person looks at the folder."""
-    lines = [f"# {title}", "", f"This folder: {folder}", "", "What is here (open a file with your file tools; the big parts are never loaded until asked):", ""]
+    lines = [MADE_BY_CODE, f"# {title}", "", f"This folder: {folder}", "", "What is here (open a file with your file tools; the big parts are never loaded until asked):", ""]
     for name, what in parts.items():
         if (folder / name).exists():
             lines.append(f"- {name}: {what}")
@@ -105,5 +108,8 @@ def write_indexes(dirs: ChatDirs, conv: str | None) -> None:
             continue
         text = folder_index(title, folder, parts)
         path = folder / name
-        if not path.exists() or path.read_text(encoding="utf-8") != text:
-            path.write_text(text, encoding="utf-8")
+        if path.exists():
+            current = path.read_text(encoding="utf-8")
+            if current == text or not current.startswith(MADE_BY_CODE):
+                continue  # up to date, or a file the code did not write: never overwritten
+        path.write_text(text, encoding="utf-8")
