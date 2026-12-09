@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1700" height="1112" viewBox="0 0 1700 1112">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1700" height="1290" viewBox="0 0 1700 1290">
   <defs>
     <clipPath id="clip0">
       <path d="M12 0L508 0A12 12 0 0 1 520 12L520 218A12 12 0 0 1 508 230L12 230A12 12 0 0 1 0 218L0 12A12 12 0 0 1 12 0Z"/>
@@ -58,17 +58,20 @@
     <clipPath id="clip18">
       <path d="M10 0L510 0A10 10 0 0 1 520 10L520 46A10 10 0 0 1 510 56L10 56A10 10 0 0 1 0 46L0 10A10 10 0 0 1 10 0Z"/>
     </clipPath>
+    <clipPath id="clip19">
+      <path d="M12 0L1608 0A12 12 0 0 1 1620 12L1620 124A12 12 0 0 1 1608 136L12 136A12 12 0 0 1 0 124L0 12A12 12 0 0 1 12 0Z"/>
+    </clipPath>
   </defs>
   <g>
-    <rect width="1700" height="1112" fill="#FAFAF8"/>
+    <rect width="1700" height="1290" fill="#FAFAF8"/>
     <g transform="translate(40, 132)">
       <rect width="520" height="230" rx="12" ry="12" fill="#EAF6EE"/>
       <path d="M12 0L508 0A12 12 0 0 1 520 12L520 218A12 12 0 0 1 508 230L12 230A12 12 0 0 1 0 218L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#2F8F5B" stroke-width="4" clip-path="url(#clip0)"/>
       <g transform="translate(18, 8.31)">
-        <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.24">me/   GLOBAL: what the model knows about YOU</tspan></text>
+        <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">me/   GLOBAL: what the model knows about YOU</tspan></text>
       </g>
       <g transform="translate(18, 41.1)">
-        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="16.85">ME.md        short index (made by code)</tspan><tspan x="0" y="40.85">rules.md     how to work with you</tspan><tspan x="0" y="64.85">progress.md  your level and history</tspan><tspan x="0" y="88.85">notes.md     notes you approved</tspan><tspan x="0" y="112.85">history/     Undo copies</tspan><tspan x="0" y="136.85">notebook/ episodes/ runs/   app-wide record</tspan></text>
+        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="16.85">ME.md        short index (made by code)</tspan><tspan x="0" y="40.85">rules.md     how to work with you (Memory page)</tspan><tspan x="0" y="64.85">progress.md  your level and history (Memory page)</tspan><tspan x="0" y="88.85">notes.md     notes you approved (planned)</tspan><tspan x="0" y="112.85">history/     Undo copies (the 20 newest)</tspan><tspan x="0" y="136.85">notebook/ episodes/ runs/   app-wide record</tspan></text>
       </g>
       <g transform="translate(18, 194.53)">
         <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">Loaded into every new chat (if &quot;use what you know about me&quot; is on)</tspan></text>
@@ -118,7 +121,7 @@
         </g>
       </g>
       <g transform="translate(16, 114.5)">
-        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="14.51">Old messages are never kept in full. When the model needs detail it opens ONE node with read_file (no new tool text).</tspan><tspan x="0" y="36.51">A node points only to raw text, never to another node. Depth is at most 2. Budget: 2 node opens and 1 exact-words lookup per question.</tspan><tspan x="0" y="58.51">New notes ride on the next message so the cached start of the prompt is never changed.</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="14.51">Old messages are never kept in full. When the model needs detail it opens ONE node with read_file (no new tool text).</tspan><tspan x="0" y="36.51">A node points only to raw text, never to another node. Depth is at most 2. Budget: 2 node opens and 1 exact-words lookup per question.</tspan><tspan x="0" y="58.51">Planned (pins P2, in review): pin changes ride on the next message so the cached start of the prompt is never changed.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 380)">
@@ -128,20 +131,20 @@
         <rect width="484" height="136" rx="12" ry="12" fill="#FBF3E6"/>
         <path d="M12 0L472 0A12 12 0 0 1 484 12L484 124A12 12 0 0 1 472 136L12 136A12 12 0 0 1 0 124L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#C48A2A" stroke-width="4" clip-path="url(#clip7)"/>
         <g transform="translate(14, 7.42)">
-          <text font-family="Helvetica" font-size="16" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="15.36">jobs/&lt;job&gt;/   SEVERAL JOBS PER CHAT</tspan></text>
+          <text font-family="Helvetica" font-size="16" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="15.32">jobs/&lt;job&gt;/   SEVERAL JOBS PER CHAT</tspan></text>
         </g>
         <g transform="translate(14, 32.1)">
-          <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="15.85">JOB.md  job.json  rules.md  progress.md</tspan><tspan x="0" y="37.85">notes.md notebook/ episodes/ work/</tspan><tspan x="0" y="59.85">runs/&lt;run&gt;/  each run chat lives here</tspan></text>
+          <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="15.85">job.json  rules.md  progress.md</tspan><tspan x="0" y="37.85">notebook/runs.jsonl  runs/&lt;time&gt;.json</tspan><tspan x="0" y="59.85">runs/&lt;time&gt;/  each run chat lives here</tspan></text>
         </g>
         <g transform="translate(14, 104.53)">
-          <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">job.json = the job&apos;s own copy (parent chat, approval): recovery</tspan></text>
+          <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">job.json = own copy (recovery); planned: JOB.md notes.md work/</tspan></text>
         </g>
       </g>
       <g transform="translate(18, 8.31)">
-        <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.24">chats/&lt;chat&gt;/   ONE FOLDER PER CHAT</tspan></text>
+        <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">chats/&lt;chat&gt;/   ONE FOLDER PER CHAT</tspan></text>
       </g>
       <g transform="translate(18, 39.1)">
-        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="16.85">CHAT.md      index: what is here, how to open it</tspan><tspan x="0" y="40.85">rules.md     level, tone, format for THIS chat</tspan><tspan x="0" y="64.85">progress.md  where THIS chat is (maths, lesson 4)</tspan><tspan x="0" y="88.85">notes.md     what was learned about you here</tspan><tspan x="0" y="112.85">notebook/    log, pages, index</tspan><tspan x="0" y="136.85">episodes/    transcript-NN  ledger-NN  node-NN</tspan><tspan x="0" y="160.85">             group-NN  tree.json  outputs/</tspan><tspan x="0" y="184.85">runs/        events and tool-run records</tspan><tspan x="0" y="208.85">work/        generated files, every save = new version</tspan></text>
+        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="16.85">CHAT.md      index: what is here, how to open it</tspan><tspan x="0" y="40.85">rules.md     level, tone, format for THIS chat</tspan><tspan x="0" y="64.85">progress.md  where THIS chat is (maths, lesson 4)</tspan><tspan x="0" y="88.85">notes.md     what was learned about you here</tspan><tspan x="0" y="112.85">notebook/    log, pages, index</tspan><tspan x="0" y="136.85">episodes/    transcript-NN  ledger-NN  node-NN</tspan><tspan x="0" y="160.85">             group-NN  tree.json  outputs/</tspan><tspan x="0" y="184.85">pins.jsonl   this chat&apos;s pins (built, P1)</tspan><tspan x="0" y="208.85">runs/ work/  planned: run records, file versions</tspan></text>
       </g>
       <g transform="translate(18, 411.5)">
         <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="13.51">Prompt = me/ + this folder + only the jobs this chat is working with.</tspan><tspan x="0" y="33.51">A job run loads me/ + its job + the parent&apos;s rules and progress.</tspan></text>
@@ -178,8 +181,8 @@
       </g>
     </g>
     <g transform="translate(620, 584)">
-      <rect width="300" height="104" rx="10" ry="10" fill="#F6EEFA"/>
-      <path d="M10 0L290 0A10 10 0 0 1 300 10L300 94A10 10 0 0 1 290 104L10 104A10 10 0 0 1 0 94L0 10A10 10 0 0 1 10 0Z" fill="none" stroke="#8A4FB3" stroke-width="3" clip-path="url(#clip11)"/>
+      <rect width="300" height="104" rx="10" ry="10" fill="#F2F2F2"/>
+      <path d="M10 0L290 0A10 10 0 0 1 300 10L300 94A10 10 0 0 1 290 104L10 104A10 10 0 0 1 0 94L0 10A10 10 0 0 1 10 0Z" fill="none" stroke="#999999" stroke-width="3" stroke-dasharray="6 5" clip-path="url(#clip11)"/>
       <g transform="translate(14, 10.45)">
         <text font-family="Helvetica" font-size="15" font-weight="700" fill="#222222" xml:space="preserve"><tspan x="0" y="14.4">Note observer</tspan></text>
       </g>
@@ -188,8 +191,8 @@
       </g>
     </g>
     <g transform="translate(960, 584)">
-      <rect width="300" height="104" rx="12" ry="12" fill="#EEF3FB"/>
-      <path d="M12 0L288 0A12 12 0 0 1 300 12L300 92A12 12 0 0 1 288 104L12 104A12 12 0 0 1 0 92L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#3A6BC4" stroke-width="4" clip-path="url(#clip12)"/>
+      <rect width="300" height="104" rx="12" ry="12" fill="#F2F2F2"/>
+      <path d="M12 0L288 0A12 12 0 0 1 300 12L300 92A12 12 0 0 1 288 104L12 104A12 12 0 0 1 0 92L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#999999" stroke-width="4" stroke-dasharray="6 5" clip-path="url(#clip12)"/>
       <g transform="translate(14, 10.45)">
         <text font-family="Helvetica" font-size="15" font-weight="700" fill="#222222" xml:space="preserve"><tspan x="0" y="14.4">chats/&lt;chat&gt;/notes.md</tspan></text>
       </g>
@@ -198,8 +201,8 @@
       </g>
     </g>
     <g transform="translate(1300, 584)">
-      <rect width="346" height="104" rx="12" ry="12" fill="#EAF6EE"/>
-      <path d="M12 0L334 0A12 12 0 0 1 346 12L346 92A12 12 0 0 1 334 104L12 104A12 12 0 0 1 0 92L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#2F8F5B" stroke-width="4" clip-path="url(#clip13)"/>
+      <rect width="346" height="104" rx="12" ry="12" fill="#F2F2F2"/>
+      <path d="M12 0L334 0A12 12 0 0 1 346 12L346 92A12 12 0 0 1 334 104L12 104A12 12 0 0 1 0 92L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#999999" stroke-width="4" stroke-dasharray="6 5" clip-path="url(#clip13)"/>
       <g transform="translate(14, 10.45)">
         <text font-family="Helvetica" font-size="15" font-weight="700" fill="#222222" xml:space="preserve"><tspan x="0" y="14.4">me/  (global)</tspan></text>
       </g>
@@ -218,8 +221,8 @@
       </g>
     </g>
     <g transform="translate(960, 712)">
-      <rect width="686" height="92" rx="12" ry="12" fill="#FBF3E6"/>
-      <path d="M12 0L674 0A12 12 0 0 1 686 12L686 80A12 12 0 0 1 674 92L12 92A12 12 0 0 1 0 80L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#C48A2A" stroke-width="4" clip-path="url(#clip15)"/>
+      <rect width="686" height="92" rx="12" ry="12" fill="#F2F2F2"/>
+      <path d="M12 0L674 0A12 12 0 0 1 686 12L686 80A12 12 0 0 1 674 92L12 92A12 12 0 0 1 0 80L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#999999" stroke-width="4" stroke-dasharray="6 5" clip-path="url(#clip15)"/>
       <g transform="translate(14, 10.45)">
         <text font-family="Helvetica" font-size="15" font-weight="700" fill="#222222" xml:space="preserve"><tspan x="0" y="14.4">Scheduled consolidation job (runs on its own)</tspan></text>
       </g>
@@ -231,7 +234,7 @@
       <rect width="1026" height="116" rx="10" ry="10" fill="#FFFFFF"/>
       <path d="M10 0L1016 0A10 10 0 0 1 1026 10L1026 106A10 10 0 0 1 1016 116L10 116A10 10 0 0 1 0 106L0 10A10 10 0 0 1 10 0Z" fill="none" stroke="#444444" stroke-width="3" clip-path="url(#clip16)"/>
       <g transform="translate(16, 8.31)">
-        <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.24">Learning-harness eval (real models, scored by code)</tspan></text>
+        <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">Learning-harness eval (real models, scored by code)</tspan></text>
       </g>
       <g transform="translate(16, 39.5)">
         <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="13.51">Synthetic student: chat M (maths, grade 6), chat S (science, university) and a global profile.</tspan><tspan x="0" y="33.51">Checks: reading level stays within 1.5 grades of the chat&apos;s level; no leakage between chats; zero bytes of other chats in the prompt;</tspan><tspan x="0" y="53.51">the global profile is obeyed; progress is kept. Arms: P0 (today), P1 (folders), P2 (+ live notes).</tspan></text>
@@ -241,7 +244,7 @@
       <rect width="520" height="52" rx="12" ry="12" fill="#FBF3E6"/>
       <path d="M12 0L508 0A12 12 0 0 1 520 12L520 40A12 12 0 0 1 508 52L12 52A12 12 0 0 1 0 40L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#C48A2A" stroke-width="4" clip-path="url(#clip17)"/>
       <g transform="translate(18, 7.44)">
-        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="14.51">me/jobs/&lt;job&gt;/   jobs with no chat</tspan></text>
+        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="14.35">me/jobs/&lt;job&gt;/   jobs with no chat</tspan></text>
       </g>
       <g transform="translate(18, 28.53)">
         <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">built-in and task jobs, or a job whose chat was deleted</tspan></text>
@@ -258,32 +261,32 @@
       </g>
     </g>
     <g transform="translate(40, 18.98)">
-      <text font-family="Helvetica" font-size="28" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="26.88">Margin memory v2: one folder per chat, one global folder (target, not built yet)</tspan></text>
+      <text font-family="Helvetica" font-size="28" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="26.88">Margin memory v2: one folder per chat, one global folder (built: slices 0 to 5 and pins P1; dashed grey = planned)</tspan></text>
     </g>
     <g transform="translate(40, 62.53)">
-      <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">Green = global (about the person). Blue = one chat. Orange = one scheduled job. Grey = code, no model. Purple = a model runs. Plan: docs/plans/memory-v2.md</tspan></text>
+      <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">Green = global (about the person). Blue = one chat. Orange = one job. Grey = code, no model. Purple = a model runs. Dashed grey = planned. Plan: docs/plans/memory-v2.md, pins.md</tspan></text>
     </g>
     <g transform="translate(40, 98.31)">
-      <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.24">Where things are stored (~/.margin/)</tspan></text>
+      <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">Where things are stored (~/.margin/)</tspan></text>
     </g>
     <g transform="translate(620, 98.31)">
-      <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.24">What the model reads on each message</tspan></text>
+      <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">What the model reads on each message</tspan></text>
     </g>
     <g transform="translate(620, 346.31)">
-      <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.24">When the chat gets long: compaction (every compaction = one node in a tree)</tspan></text>
+      <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">When the chat gets long: compaction (every compaction = one node in a tree)</tspan></text>
     </g>
     <g transform="translate(620, 506.53)">
       <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">Claude and Codex are optional writers (opt-in, same inputs and features). The local small model is the default and nothing leaves the Mac.</tspan></text>
     </g>
     <g transform="translate(620, 548.31)">
-      <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.24">How the model learns about you (live notes)</tspan></text>
+      <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">How the model learns about you (planned: pins replace live notes)</tspan></text>
     </g>
     <g transform="translate(40, 984.5)">
-      <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="14.51">Limits proposed in the plan: notes 12% of the window, pins 30 facts, resume lastAnswer 1,500, message cut 100,000 chars, outputs kept 30 days. Each is marked measured or chosen in section 7.1.</tspan><tspan x="0" y="36.51">Generated files: never overwritten, each save is a numbered version in work/.versions/ (50 per file, older folded into an archive file).</tspan><tspan x="0" y="58.51">Jobs: today a job has no chat link (a bug). Slice 0 ships first: schedule_create saves the parent chat id on the job; run chats link back; a chat lists its jobs.</tspan><tspan x="0" y="80.51">Recovery: the live list stays ~/.margin/schedule/jobs.json. If it is lost, a rebuild scans chats/*/jobs/*/job.json and me/jobs/*/job.json and restores it, keeping stored approvals (signed, so edited files stay unapproved).</tspan><tspan x="0" y="102.51">A deleted chat never deletes its jobs: deleting asks first and offers to move them to me/jobs/.</tspan></text>
+      <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="14.51">Limits (built, STORE/limits.py): notes 12% of the window, pins 30 facts, resume lastAnswer 1,500, message cut 100,000 chars, outputs kept 30 days.</tspan><tspan x="0" y="36.51">Generated files (planned, slice 7d): never overwritten, each save a numbered version in work/.versions/ (50 per file, older folded into an archive file).</tspan><tspan x="0" y="58.51">Jobs (built, slices 0 and 3c): a job saves its parent chat id; run chats link back; a chat lists its jobs; each job has a folder with job.json.</tspan><tspan x="0" y="80.51">Recovery (built): the live list stays ~/.margin/schedule/jobs.json. If it is lost, a rebuild scans chats/*/jobs/*/job.json and me/jobs/*/job.json, keeping stored approvals (signed, so edited files stay unapproved).</tspan><tspan x="0" y="102.51">A deleted chat never deletes its jobs: deleting asks first and offers to move them to me/jobs/.</tspan></text>
     </g>
     <g transform="translate(870, 437)">
       <g>
-        <path d="M0 0L28 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L19.9 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M28 0L19 -5.2L19 5.2Z" fill="#555555"/>
       </g>
       <g transform="translate(-36, -50)">
@@ -292,7 +295,7 @@
     </g>
     <g transform="translate(1160, 437)">
       <g>
-        <path d="M0 0L28 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L19.9 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M28 0L19 -5.2L19 5.2Z" fill="#555555"/>
       </g>
       <g transform="translate(-36, -50)">
@@ -301,7 +304,7 @@
     </g>
     <g transform="translate(920, 636)">
       <g>
-        <path d="M0 0L38 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L29.9 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M38 0L29 -5.2L29 5.2Z" fill="#555555"/>
       </g>
       <g transform="translate(-31, -50)">
@@ -310,7 +313,7 @@
     </g>
     <g transform="translate(1260, 636)">
       <g>
-        <path d="M0 0L38 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L29.9 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M38 0L29 -5.2L29 5.2Z" fill="#555555"/>
       </g>
       <g transform="translate(-31, -50)">
@@ -319,11 +322,21 @@
     </g>
     <g transform="translate(1473, 690)">
       <g>
-        <path d="M0 22L0 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 22L0 8.1" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M0 0L-5.2 9L5.2 9Z" fill="#555555"/>
       </g>
       <g transform="translate(-50, -39)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(40, 1124)">
+      <rect width="1620" height="136" rx="12" ry="12" fill="#FFFFFF"/>
+      <path d="M12 0L1608 0A12 12 0 0 1 1620 12L1620 124A12 12 0 0 1 1608 136L12 136A12 12 0 0 1 0 124L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#222222" stroke-width="4" clip-path="url(#clip19)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Helvetica" font-size="18" font-weight="700" fill="#222222" xml:space="preserve"><tspan x="0" y="16.86">What you can see and call (built)</tspan></text>
+      </g>
+      <g transform="translate(16, 42)">
+        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="13.51">Memory page (slice 5): /memory, /memory/about/[key], /memory/chat/[id], and the pages of one note, one stored part and its exact words.</tspan><tspan x="0" y="33.51">Routes: GET /api/memory/about, chats, chat, text, part, words; POST /api/memory/me-note; GET /api/memory/tree, node; POST /api/memory/backfill, migrate.</tspan><tspan x="0" y="53.51">Pins (P1): GET /api/pins?conv=, POST /api/pins/add, remove, undo. Context tab: reads the same parts as the request and counts them with /tokenize.</tspan><tspan x="0" y="73.51">Planned: pins in the prompt block (P2, in review), PATCH pins, live notes, the consolidation job (7c), versioned work files (7d), persisted mid-run state (8).</tspan></text>
       </g>
     </g>
   </g>

@@ -38,7 +38,7 @@
       <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">How the model looks back</tspan></text>
     </g>
     <g transform="translate(40, 79.42)">
-      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">When something is no longer in the window, the model searches the files that were saved. Each tool reads one place. A folder of</tspan><tspan x="0" y="37.44">another chat is never reached by the file tools.</tspan></text>
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The summary carries a manifest of stored notes. The model opens the one line that matches, then the exact words</tspan><tspan x="0" y="37.44">only if it must: 2 notes and 1 exact-words lookup per question. Another chat&apos;s folder is never reached.</tspan></text>
     </g>
     <g transform="translate(330, 150)">
       <rect width="540" height="96.39" rx="14" ry="14" fill="#1F1E1D"/>
@@ -47,17 +47,17 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="128.62" y="18.5">The model needs an old detail</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="27.93" y="13.44">It is told where the originals are, and ledger lines carry an output_read id.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="7.3" y="13.28">The manifest names each stored note, and ledger lines carry an output_read id.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 316.39)">
       <rect width="262" height="189.92" rx="14" ry="14" fill="#C6613F"/>
       <path d="M14 0L248 0A14 14 0 0 1 262 14L262 175.92A14 14 0 0 1 248 189.92L14 189.92A14 14 0 0 1 0 175.92L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip1)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="16" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="15.58">notebook_search, </tspan><tspan x="0" y="35.58">notebook_read</tspan></text>
+        <text font-family="Georgia" font-size="16" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="15.58">read_file on a manifest line</tspan></text>
       </g>
-      <g transform="translate(16, 57)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Best 8 pages of this chat, ranked. </tspan><tspan x="-0.38" y="32.76">Also returns matching episode </tspan><tspan x="0" y="52.08">transcripts. notebook_index lists </tspan><tspan x="0" y="71.4">every page; notebook_resume tells </tspan><tspan x="0" y="90.72">where we were.</tspan></text>
+      <g transform="translate(16, 37)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Open node-NN.md (or group-</tspan><tspan x="0" y="32.76">NN.md): complete by itself. For the </tspan><tspan x="0" y="52.08">exact words, episode-</tspan><tspan x="0" y="71.4">NN.transcript.md or ledger-NN.md. </tspan><tspan x="0" y="90.72">Budget: 2 notes, 1 exact-words </tspan><tspan x="0" y="110.04">lookup per question.</tspan></text>
       </g>
     </g>
     <g transform="translate(322, 316.39)">
@@ -74,10 +74,10 @@
       <rect width="262" height="189.92" rx="14" ry="14" fill="#FFFFFF"/>
       <path d="M14 0L248 0A14 14 0 0 1 262 14L262 175.92A14 14 0 0 1 248 189.92L14 189.92A14 14 0 0 1 0 175.92L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip3)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">read_file, grep_search</tspan></text>
+        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">notebook_search, </tspan><tspan x="0" y="35.58">notebook_read</tspan></text>
       </g>
-      <g transform="translate(16, 37)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Open the episode transcripts, </tspan><tspan x="0" y="32.76">summaries and ledger-NN.md for </tspan><tspan x="0" y="52.08">exact text.</tspan></text>
+      <g transform="translate(16, 57)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Best 8 pages of this chat, ranked, </tspan><tspan x="0" y="32.76">plus matching episode transcripts. </tspan><tspan x="0" y="52.08">notebook_index lists every page; </tspan><tspan x="0" y="71.4">notebook_resume tells where we </tspan><tspan x="0" y="90.72">were.</tspan></text>
       </g>
     </g>
     <g transform="translate(886, 316.39)">
@@ -94,10 +94,10 @@
       <rect width="262" height="150.6" rx="14" ry="14" fill="#FFFFFF"/>
       <path d="M14 0L248 0A14 14 0 0 1 262 14L262 136.6A14 14 0 0 1 248 150.6L14 150.6A14 14 0 0 1 0 136.6L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">chats/&lt;chat&gt;/notebook/</tspan></text>
+        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">chats/&lt;chat&gt;/episodes/</tspan></text>
       </g>
       <g transform="translate(16, 37)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">log.jsonl, pages, index.md. The word </tspan><tspan x="0" y="32.76">search is index/notebook.sqlite, </tspan><tspan x="0" y="52.08">rebuilt from the log if it falls behind.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">node-NN.md, group-NN.md, </tspan><tspan x="0" y="32.76">transcripts, ledger. File tools open </tspan><tspan x="0" y="52.08">only this chat&apos;s folder and me/; none </tspan><tspan x="0" y="71.4">writes here.</tspan></text>
       </g>
     </g>
     <g transform="translate(322, 576.31)">
@@ -114,10 +114,10 @@
       <rect width="262" height="150.6" rx="14" ry="14" fill="#FFFFFF"/>
       <path d="M14 0L248 0A14 14 0 0 1 262 14L262 136.6A14 14 0 0 1 248 150.6L14 150.6A14 14 0 0 1 0 136.6L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">chats/&lt;chat&gt;/episodes/ and </tspan><tspan x="0" y="35.58">me/</tspan></text>
+        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">chats/&lt;chat&gt;/notebook/</tspan></text>
       </g>
-      <g transform="translate(16, 57)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The only parts of ~/.margin the file </tspan><tspan x="0" y="32.76">tools may open: this chat&apos;s folder </tspan><tspan x="0" y="52.08">and me/.</tspan></text>
+      <g transform="translate(16, 37)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">log.jsonl, pages, index.md. The word </tspan><tspan x="0" y="32.76">search is index/notebook.sqlite, </tspan><tspan x="0" y="52.08">rebuilt from the log if it falls behind.</tspan></text>
       </g>
     </g>
     <g transform="translate(886, 576.31)">
@@ -166,7 +166,7 @@
     </g>
     <g transform="translate(171, 250.89)">
       <g>
-        <path d="M429 0L429 15.25C429 23.67 422.17 30.5 413.75 30.5L15.95 30.5C7.14 30.5 0 37.64 0 46.45L0 62.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M429 0L429 15.25C429 23.67 422.17 30.5 413.75 30.5L9.65 30.5C4.32 30.5 0 34.82 0 40.15L0 49.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 62.4L8.08 48.4L-8.08 48.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(164.5, -19.5)">
@@ -175,7 +175,7 @@
     </g>
     <g transform="translate(453, 250.89)">
       <g>
-        <path d="M147 0L147 15.25C147 23.67 140.17 30.5 131.75 30.5L15.95 30.5C7.14 30.5 0 37.64 0 46.45L0 62.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M147 0L147 15.25C147 23.67 140.17 30.5 131.75 30.5L9.65 30.5C4.32 30.5 0 34.82 0 40.15L0 49.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 62.4L8.08 48.4L-8.08 48.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(23.5, -19.5)">
@@ -184,7 +184,7 @@
     </g>
     <g transform="translate(600, 250.89)">
       <g>
-        <path d="M0 0L0 15.25C0 23.67 6.83 30.5 15.25 30.5L119.05 30.5C127.86 30.5 135 37.64 135 46.45L135 62.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 15.25C0 23.67 6.83 30.5 15.25 30.5L125.35 30.5C130.68 30.5 135 34.82 135 40.15L135 49.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M135 62.4L143.08 48.4L126.92 48.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(17.5, -19.5)">
@@ -193,7 +193,7 @@
     </g>
     <g transform="translate(600, 250.89)">
       <g>
-        <path d="M0 0L0 15.25C0 23.67 6.83 30.5 15.25 30.5L401.05 30.5C409.86 30.5 417 37.64 417 46.45L417 62.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 15.25C0 23.67 6.83 30.5 15.25 30.5L407.35 30.5C412.68 30.5 417 34.82 417 40.15L417 49.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M417 62.4L425.08 48.4L408.92 48.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(158.5, -19.5)">
@@ -202,7 +202,7 @@
     </g>
     <g transform="translate(171, 511.06)">
       <g>
-        <path d="M0 0L0 62.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 48.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 62.11L8.66 47.11L-8.66 47.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -18.95)">
@@ -211,7 +211,7 @@
     </g>
     <g transform="translate(453, 511.06)">
       <g>
-        <path d="M0 0L0 62.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 48.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 62.11L8.66 47.11L-8.66 47.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -18.95)">
@@ -220,7 +220,7 @@
     </g>
     <g transform="translate(735, 511.06)">
       <g>
-        <path d="M0 0L0 62.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 48.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 62.11L8.66 47.11L-8.66 47.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -18.95)">
@@ -229,7 +229,7 @@
     </g>
     <g transform="translate(1017, 511.06)">
       <g>
-        <path d="M0 0L0 62.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 48.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 62.11L8.66 47.11L-8.66 47.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -18.95)">
@@ -238,7 +238,7 @@
     </g>
     <g transform="translate(282.56, 903.3)">
       <g>
-        <path d="M0 0L34 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L21.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M34 0L20 -8.08L20 8.08Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-33, -50)">
@@ -247,7 +247,7 @@
     </g>
     <g transform="translate(471.48, 903.3)">
       <g>
-        <path d="M0 0L34 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L20.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M34 0L19 -8.66L19 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-33, -50)">

@@ -38,7 +38,7 @@
       <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">The background watcher: how the store comes back</tspan></text>
     </g>
     <g transform="translate(40, 79.42)">
-      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">macOS launchd does the watching. Margin runs no second watcher of its own. The loop on the right is what happens each time the store</tspan><tspan x="0" y="37.44">stops.</tspan></text>
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">launchd (optional) restarts the store even when the app is closed. While the app is open it also starts a dead store or model</tspan><tspan x="0" y="37.44">again: 3 failed checks in a row, at most 3 times in 10 minutes. The loop on the right is what happens each time the store stops.</tspan></text>
     </g>
     <g transform="translate(40, 150)">
       <rect width="520" height="96.39" rx="14" ry="14" fill="#C6613F"/>
@@ -47,7 +47,7 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">You turn it on</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Systems page, Background watcher, Turn on (it asks first). Off until you do.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.28">Systems page, Background watcher, Turn on (it asks first). Off until you do.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 292.39)">
@@ -67,7 +67,7 @@
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Is another store already running?</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">The store takes a lock on ~/.margin/store.lock.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.28">The store takes a lock on ~/.margin/store.lock.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 464.1)">
@@ -87,7 +87,7 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">The store runs</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Looks for due jobs every 15 seconds.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.28">Looks for due jobs every 15 seconds.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 615.24)">
@@ -107,7 +107,7 @@
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The store stops</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">A crash, kill -9, a Stop from Systems, or the Mac restarting.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.28">A crash, kill -9, a Stop from Systems, or the Mac restarting.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 934.83)">
@@ -143,82 +143,58 @@
     <g transform="translate(775.16, 1005.01)">
       <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">then</tspan></text>
     </g>
-    <g transform="translate(560, 350.25)">
+    <g transform="translate(560, 350.24)">
       <path d="M600 521.33L608 521.33C613.33 521.33 616 518.66 616 513.33L616 12C616 4 612 0 604 0L0 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-dasharray="8 7"/>
     </g>
-    <g transform="translate(560, 344.25)">
+    <g transform="translate(560, 344.24)">
       <path d="M0 6L13 0L13 12L0 6Z" fill="#C6613F"/>
     </g>
     <g transform="translate(300, 251.14)">
       <g>
-        <path d="M0 0L0 38.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 24.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 38.11L8.66 23.11L-8.66 23.11Z" fill="#C6613F"/>
-      </g>
-      <g transform="translate(-50, -30.95)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(300, 412.85)">
       <g>
-        <path d="M0 0L0 48.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 34.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 48.11L8.66 33.11L-8.66 33.11Z" fill="#C6613F"/>
-      </g>
-      <g transform="translate(-50, -25.95)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(564.5, 511.67)">
       <g>
-        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L59.8 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
-      </g>
-      <g transform="translate(-13.8, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(300, 563.99)">
       <g>
-        <path d="M0 0L0 48.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 34.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 48.11L8.66 33.11L-8.66 33.11Z" fill="#C6613F"/>
-      </g>
-      <g transform="translate(-50, -25.95)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(564.75, 653.78)">
       <g>
-        <path d="M0 0L17.63 0C27.36 0 35.25 7.89 35.25 17.63L35.25 29.25C35.25 39.42 43.5 47.68 53.68 47.68L72.11 47.68" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M72.11 47.68L57.11 39.01L57.11 56.34Z" fill="#C6613F"/>
-      </g>
-      <g transform="translate(-14.75, -26.16)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+        <path d="M0 0L17.63 0C27.36 0 35.25 7.89 35.25 17.63L35.25 36C35.25 42.45 40.48 47.67 46.93 47.67L58.61 47.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M72.11 47.67L57.11 39.01L57.11 56.34Z" fill="#C6613F"/>
       </g>
     </g>
     <g transform="translate(900, 791.41)">
       <g>
-        <path d="M0 0L0 39.26" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 29.36" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
         <path d="M0 39.26L6.35 28.26L-6.35 28.26Z" fill="#8B887E"/>
-      </g>
-      <g transform="translate(-50, -30.37)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(628.12, 1013.48)">
       <g>
-        <path d="M0 0L34 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L20.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M34 0L19 -8.66L19 8.66Z" fill="#C6613F"/>
-      </g>
-      <g transform="translate(-33, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(729.16, 1013.48)">
       <g>
-        <path d="M0 0L34 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L24.1 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
         <path d="M34 0L23 -6.35L23 6.35Z" fill="#8B887E"/>
-      </g>
-      <g transform="translate(-33, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(580.08, 480.17)">

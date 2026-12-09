@@ -38,7 +38,7 @@
       <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Processes and restarts</tspan></text>
     </g>
     <g transform="translate(40, 79.42)">
-      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The chat store is its own program. It can outlive the window, and that is on purpose. This picture shows what Cmd+Q stops, how Margin</tspan><tspan x="0" y="37.44">knows the model is really working, and how the store comes back.</tspan></text>
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The chat store is its own program. It can outlive the window, and that is on purpose. This picture shows what Cmd+Q stops,</tspan><tspan x="0" y="37.44">how Margin knows the model is really working, and how the store and the model come back.</tspan></text>
     </g>
     <g transform="translate(40, 150)">
       <rect width="520" height="78.32" rx="14" ry="14" fill="#1F1E1D"/>
@@ -47,7 +47,7 @@
         <text font-family="Georgia" font-size="20" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="19.48">You press Cmd+Q</tspan></text>
       </g>
       <g transform="translate(16, 42)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Did this app start run.sh itself?</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.28">Did this app start run.sh itself?</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 298.32)">
@@ -84,10 +84,10 @@
       <ellipse cx="8" cy="8" rx="8" ry="8" fill="#3E7B57"/>
     </g>
     <g transform="translate(100, 535.05)">
-      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">ok</tspan></text>
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.43">ok</tspan></text>
     </g>
     <g transform="translate(210, 537.2)">
-      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">It answers.</tspan></text>
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">It answers.</tspan></text>
     </g>
     <g transform="translate(40, 582.71)">
       <rect width="1120" height="52" rx="12" ry="12" fill="#FFFFFF"/>
@@ -102,10 +102,10 @@
       </g>
     </g>
     <g transform="translate(100, 597.05)">
-      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">loading</tspan></text>
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.43">loading</tspan></text>
     </g>
     <g transform="translate(210, 599.2)">
-      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The process is up and still loading the model (shown as a pulsing grey dot in the app).</tspan></text>
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">The process is up and still loading the model (shown as a pulsing grey dot in the app).</tspan></text>
     </g>
     <g transform="translate(40, 644.71)">
       <rect width="1120" height="52" rx="12" ry="12" fill="#FFFFFF"/>
@@ -115,10 +115,10 @@
       <ellipse cx="8" cy="8" rx="8" ry="8" fill="#B3261E"/>
     </g>
     <g transform="translate(100, 659.05)">
-      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">failing</tspan></text>
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.43">failing</tspan></text>
     </g>
     <g transform="translate(210, 661.2)">
-      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Alive, but a real request fails. Shown as Running but failing, with a Restart button.</tspan></text>
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">Alive, but a real request fails. Shown as Running but failing, with a Restart button.</tspan></text>
     </g>
     <g transform="translate(40, 706.71)">
       <rect width="1120" height="52" rx="12" ry="12" fill="#FFFFFF"/>
@@ -128,10 +128,10 @@
       <ellipse cx="8" cy="8" rx="8" ry="8" fill="#B3261E"/>
     </g>
     <g transform="translate(100, 721.05)">
-      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">down</tspan></text>
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.43">down</tspan></text>
     </g>
     <g transform="translate(210, 723.2)">
-      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Nothing answers on the port.</tspan></text>
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">Nothing answers on the port.</tspan></text>
     </g>
     <g transform="translate(40, 785.33)">
       <text font-family="Georgia" font-size="24" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="23.37">How the store comes back</tspan></text>
@@ -153,7 +153,7 @@
         <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">After a crash</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">If the optional watcher is on, macOS launchd starts </tspan><tspan x="0" y="32.76">the store again within about 10 seconds. A lock </tspan><tspan x="0" y="52.08">allows only one store.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The app checks both every 3 s and starts a part that </tspan><tspan x="0" y="32.76">was dead for 3 checks again (3 times in 10 minutes </tspan><tspan x="0" y="52.08">at most). The optional watcher also restarts the store </tspan><tspan x="0" y="71.4">within 10 s.</tspan></text>
       </g>
     </g>
     <g transform="translate(800, 832.71)">
@@ -163,7 +163,7 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">On every start</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Runs that were mid-way are marked interrupted, </tspan><tspan x="0" y="32.76">then missed runs are caught up, and you get an </tspan><tspan x="0" y="52.08">Update.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">At open the app starts what is missing and leaves </tspan><tspan x="0" y="32.76">anything that answers alone. Runs mid-way are </tspan><tspan x="0" y="52.08">marked interrupted, missed runs are caught up.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 981.09)">
@@ -171,7 +171,7 @@
     </g>
     <g transform="translate(170, 228.32)">
       <g>
-        <path d="M0 0L0 70" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 56.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 70L8.66 55L-8.66 55Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -15)">
@@ -180,7 +180,7 @@
     </g>
     <g transform="translate(564.5, 189.16)">
       <g>
-        <path d="M0 0L311.5 0C324.75 0 335.5 10.75 335.5 24L335.5 106.06" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L311.5 0C324.75 0 335.5 10.75 335.5 24L335.5 93.46" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M335.5 106.06L343.58 92.06L327.42 92.06Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(117.75, -50)">
