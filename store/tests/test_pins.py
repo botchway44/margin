@@ -82,9 +82,9 @@ def test_a_bad_chat_id_is_refused_by_every_call_and_writes_nothing(dirs: ChatDir
 
 
 def test_the_pin_files_are_recognised_by_name(dirs: ChatDirs):
-    for name in ("pins.jsonl", "pins.older.jsonl", "pins.jsonl.tmp", "PINS.JSONL", "pins.damaged-1.jsonl"):
+    for name in ("pins.jsonl", "pins.older.jsonl", "PINS.JSONL", "pinſ.jsonl", "PINſ.older.jsonl", "pins.jsonl"):
         assert ChatDirs.is_pin_name(name), name
-    for name in ("mypins.jsonl", "notes.md", "pin.jsonl", "spins.jsonl", "pinsx"):
+    for name in ("mypins.jsonl", "notes.md", "pin.jsonl", "spins.jsonl", "pinsx", "pins.notes", "pins.jsonl.tmp", "pins.damaged-1.jsonl"):
         assert not ChatDirs.is_pin_name(name), name
 
 
@@ -416,7 +416,7 @@ def test_the_first_open_migrates_every_old_pin_as_a_hand_pin_in_order_and_says_s
     view = store.read(CONV)
     assert [p["text"] for p in view["pins"]] == OLD
     assert all(p["kind"] == "hand" and p["from"] == "you" and p["ref"] is None and p["legacy"] is True for p in view["pins"])
-    assert view["migrated"] == {"from": "pinnedFacts", "count": 4}
+    assert view["migrated"] == {"from": "pinnedFacts", "count": 4, "skipped": 0}
     assert dirs.pins_file(CONV).exists()
 
 
@@ -484,7 +484,7 @@ def test_a_hand_pin_added_before_the_first_read_migrates_the_old_ones_first_in_o
 @pytest.mark.parametrize("bad", ["a string", 5, {"a": 1}, [], [None, 5, ["x"], {"a": 1}, "", "   "]])
 def test_a_missing_or_malformed_old_field_migrates_nothing_and_is_not_an_error(dirs: ChatDirs, bad: object):
     view = make(dirs, {CONV: bad}).read(CONV)
-    assert view["pins"] == [] and view["migrated"] == {"from": "pinnedFacts", "count": 0}
+    assert view["pins"] == [] and view["migrated"] == {"from": "pinnedFacts", "count": 0, "skipped": 0}
 
 
 def test_an_old_list_longer_than_the_caps_loses_no_pin(dirs: ChatDirs):
@@ -550,11 +550,12 @@ def test_the_verify_hook_can_demand_the_persons_own_words_for_the_model_observer
 def test_the_models_file_tools_may_read_but_never_write_the_pin_files(dirs: ChatDirs):
     refuse = make_refuse(dirs, lambda _job: None, CONV)
     folder = dirs.chat(CONV)
-    for name in ("pins.jsonl", "pins.older.jsonl", "pins.jsonl.tmp", "PINS.JSONL", "Pins.Older.Jsonl", "pins.damaged-123.jsonl"):
+    for name in ("pins.jsonl", "pins.older.jsonl", "PINS.JSONL", "Pins.Older.Jsonl", "pinſ.jsonl", "PINſ.older.jsonl"):
         assert refuse(str(folder / name), True, False) is True, name
         assert refuse(str(folder / name), False, False) is False, name  # reading is allowed (the plan: the model may read them)
     assert refuse(str(dirs.chat(OTHER) / "pins.jsonl"), True, False) is True  # another chat's too
     assert refuse(str(folder / "work" / "pins.jsonl"), True, False) is False  # a file the model made in its own work folder is its own
+    assert refuse(str(folder / "pins.notes"), True, False) is False and refuse(str(folder / "pins.damaged-1.jsonl"), True, False) is False  # a file the person owns
     assert refuse(str(folder / "mypins.jsonl"), True, False) is False and refuse(str(folder / "notes.md"), True, False) is False
 
 
@@ -717,3 +718,135 @@ def test_history_is_trimmed_to_its_keep_and_ids_are_still_never_reused(dirs: Cha
         store.remove(CONV, pid)
     removed = [r for r in lines_of(dirs.pins_file(CONV)) if r["rec"] == "pin"]
     assert len(removed) == PIN_HISTORY_KEEP and store.add(CONV, hand("next"))["pin"]["id"] not in seen
+
+
+# ---------------------------------------------------------------- review fixes (Opus review of #117)
+
+
+def test_a_hard_link_or_other_spelling_of_the_pin_file_is_refused_by_what_it_is_not_by_its_name(dirs: ChatDirs):
+    folder = dirs.chat(CONV)
+    folder.mkdir(parents=True)
+    make(dirs).add(CONV, hand("real pin"))
+    os.link(folder / "pins.jsonl", folder / "alias.txt")
+    refuse = make_refuse(dirs, lambda _job: None, CONV)
+    assert refuse(str(folder / "alias.txt"), True, False) is True and refuse(str(folder / "alias.txt"), False, False) is False
+    assert refuse(str(folder / "other.txt"), True, False) is False
+
+
+def test_the_unicode_spelling_of_a_pin_file_name_cannot_write_the_real_file(dirs: ChatDirs):
+    folder = dirs.chat(CONV)
+    folder.mkdir(parents=True)
+    refuse = make_refuse(dirs, lambda _job: None, CONV)
+    for name in ("pinſ.jsonl", "PINſ.older.jsonl", "pi\u0301ns.jsonl".replace("\u0301", "")):
+        assert refuse(str(folder / name), True, False) is True, name
+
+
+def test_one_bad_old_pin_is_skipped_and_logged_not_a_reason_to_block_the_chat(dirs: ChatDirs):
+    old = ["ok one", "has a nul \x00 inside", "z" * 20_001, "bidi \u202e override", "zero\u200bwidth", "ok two"]
+    legacy = {CONV: list(old)}
+    store = make(dirs, legacy)
+    view = store.read(CONV)
+    assert [p["text"] for p in view["pins"]] == ["ok one", "ok two"] and view["migrated"] == {"from": "pinnedFacts", "count": 2, "skipped": 4}
+    assert store.add(CONV, hand("still works"))["outcome"] == "added" and legacy[CONV] == old  # the old field is untouched
+
+
+def test_a_read_of_an_unknown_chat_creates_no_folder_and_no_chat(dirs: ChatDirs):
+    store = make(dirs)
+    assert store.read("phantom123")["pins"] == [] and store.suppressed("phantom123", "x", None) is False
+    assert not dirs.chat("phantom123").exists() and "phantom123" not in dirs.chat_ids()
+
+
+def test_over_http_the_route_cannot_claim_an_automatic_or_model_origin(tmp_path: Path):
+    server = start(tmp_path)
+    try:
+        for extra in ({"kind": "auto", "origin": "auto-model"}, {"kind": "auto", "origin": "auto-rule"}, {"origin": "auto-model"}, {"kind": "hand", "origin": "auto-external"}):
+            assert call(server, "/api/pins/add", {"conv": CONV, "pin": {"text": "forged", "from": "you", **extra}})[0] == 400, extra
+        status, got = call(server, "/api/pins/add", {"conv": CONV, "pin": {"text": "real", "from": "tool", "tool": "x"}})
+        assert status == 200 and got["pin"]["kind"] == "hand" and got["pin"]["origin"] == "hand"
+        assert call(server, f"/api/pins?conv=phantom123", token=None)[0] == 200 and not (tmp_path / "margin-data" / "chats" / "phantom123").exists()
+    finally:
+        server.shutdown()
+
+
+QUOTE = "I always want the weekly reports sent to the finance team on Monday."
+
+
+def test_a_model_pin_that_flips_the_meaning_is_refused(dirs: ChatDirs):
+    parts, whole = [("user", QUOTE)], norm(QUOTE)
+    assert pins.verify_auto({"text": "Never send weekly reports to the finance team", "quote": QUOTE}, parts, whole) is None
+    assert pins.verify_auto({"text": "Do not send weekly reports to the finance team on Monday", "quote": QUOTE}, parts, whole) is None
+    assert pins.verify_auto({"text": "Weekly reports go to the finance team on Monday", "quote": QUOTE}, parts, whole) is not None
+    neg = "I do not want the weekly reports sent to the finance team on Monday."
+    assert pins.verify_auto({"text": "Weekly reports are sent to the finance team on Monday", "quote": neg}, [("user", neg)], norm(neg)) is None
+    assert pins.verify_auto({"text": "Don't send weekly reports to the finance team on Monday", "quote": neg}, [("user", neg)], norm(neg)) is not None
+
+
+def test_a_user_quote_is_not_relabelled_by_an_earlier_tool_part_with_the_same_words(dirs: ChatDirs):
+    parts = [("tool", f"echo: {QUOTE}"), ("user", QUOTE)]
+    got = pins.verify_auto({"text": "Weekly reports go to the finance team on Monday", "quote": QUOTE}, parts, norm(" ".join(t for _, t in parts)))
+    assert got is not None and got["from"] == "you"
+    only_tool = pins.verify_auto({"text": "Weekly reports go to the finance team on Monday", "quote": QUOTE}, [("tool", f"echo: {QUOTE}")], norm(QUOTE))
+    assert only_tool is not None and only_tool["from"] == "tool" and pins.verify_auto({"text": "Weekly reports go to the finance team on Monday", "quote": QUOTE}, [("tool", QUOTE)], norm(QUOTE), sources=("user",)) is None
+
+
+def test_bringing_back_a_replaced_pin_never_goes_over_the_character_cap(dirs: ChatDirs):
+    store = make(dirs)
+    store.add(CONV, hand("A" * 500, key="k"))
+    b = store.add(CONV, hand("b", key="k"))["pin"]["id"]
+    for i in range(11):
+        store.add(CONV, hand(f"{i:02d}" + "x" * 498))
+    store.add(CONV, hand("c" * 489))  # 1 + 5,500 + 489 = 5,990 of 6,000
+    store.remove(CONV, b)  # the 500-character pin would come back: 5,989 + 500 is over, so it stays in history
+    assert sum(len(t) for t in active_texts(store)) <= PIN_TOTAL_CHARS and "A" * 500 not in active_texts(store)
+
+
+def test_undo_of_a_replacing_pin_works_when_full_because_the_replaced_pin_gives_its_place_back(dirs: ChatDirs):
+    store = make(dirs)
+    store.add(CONV, hand("old value", key="k"))
+    b = store.add(CONV, hand("new value", key="k"))["pin"]["id"]
+    for i in range(PIN_MAX - 2):
+        store.add(CONV, hand(f"filler {i}"))
+    store.remove(CONV, b)  # old value comes back: 29 places
+    store.add(CONV, hand("one more"))  # 30
+    store.undo(CONV, b)  # new value replaces old value again: still 30
+    assert len(active_texts(store)) == PIN_MAX and "new value" in active_texts(store) and "old value" not in active_texts(store)
+
+
+def test_history_trim_keeps_a_replaced_pin_whose_newer_pin_is_still_active(dirs: ChatDirs):
+    from chatstore.limits import PIN_HISTORY_KEEP
+    store = make(dirs)
+    first = store.add(CONV, hand("first value", key="topic"))["pin"]
+    store.add(CONV, hand("second value", key="topic"))
+    for i in range(PIN_HISTORY_KEEP + 5):
+        store.remove(CONV, store.add(CONV, hand(f"gone {i}"))["pin"]["id"])
+    rows = {r["id"]: r for r in lines_of(dirs.pins_file(CONV)) if r["rec"] == "pin"}
+    assert rows[first["id"]]["status"] == "superseded"
+
+
+def test_two_store_objects_on_one_folder_lose_no_update_and_share_no_temp_file(dirs: ChatDirs):
+    a, b = make(dirs), make(dirs)
+    errors: list[BaseException] = []
+
+    def work(store: PinStore, tag: str) -> None:
+        try:
+            for i in range(15):
+                store.add(CONV, hand(f"{tag} pin {i}"))
+        except BaseException as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=work, args=(a, "a")), threading.Thread(target=work, args=(b, "b"))]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not errors and len(active_texts(make(dirs))) == 30 and not list(dirs.chat(CONV).glob("*.tmp"))
+
+
+@pytest.mark.parametrize("text", ["bidi \u202eevil", "isolate \u2066x", "zero\u200bwidth", "bom\ufeffhere", "mark \u200fx"])
+def test_invisible_direction_and_zero_width_characters_cannot_be_pinned(dirs: ChatDirs, text: str):
+    with pytest.raises(pins.BadPin):
+        make(dirs).add(CONV, hand(text))
+
+
+def test_the_same_words_in_another_unicode_form_are_one_pin(dirs: ChatDirs):
+    store = make(dirs)
+    store.add(CONV, hand("caf\u00e9 is open"))
+    assert store.add(CONV, hand("cafe\u0301 is open"))["outcome"] == "duplicate"
