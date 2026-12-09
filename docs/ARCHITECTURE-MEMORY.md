@@ -8,7 +8,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 
 ## Pictures
 
-Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned and are not built: live notes are replaced by automatic pins ([pins](plans/pins.md)); the pins store (`chats/<chat>/pins.jsonl`, slice P1) is built, the automatic rules are not. The pins block from the store and the pin change on the next message (P2) are built. The tree of summaries (slice 4), job folders (3c) and the Memory page (slice 5) are built and drawn as built. Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)); the Context tab picture is in `docs/diagrams/runtime.fig`.
+Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned and are not built: live notes are replaced by automatic pins ([pins](plans/pins.md)); the pins store (`chats/<chat>/pins.jsonl`, slice P1) is built, and so are the automatic code rules (P4: `autopins.py`, after each reply; the small-model observer, P7, is not). The pins block from the store and the pin change on the next message (P2) are built. The tree of summaries (slice 4), job folders (3c) and the Memory page (slice 5) are built and drawn as built. Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)); the Context tab picture is in `docs/diagrams/runtime.fig`.
 
 ### A. What Margin remembers
 
@@ -192,7 +192,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
     CHAT.md                   short index, made by code: what is here, how to open it
     rules.md                  how THIS chat behaves (level, tone, format)
     progress.md               where THIS chat is (maths grade 6, lesson 4)
-    pins.jsonl  pins.older.jsonl   the chat's pins (hand and, later, automatic); replaces the planned live notes (plans/pins.md)
+    pins.jsonl  pins.older.jsonl   the chat's pins (hand, and automatic ones made by code rules after each reply, P4); replaces the planned live notes (plans/pins.md)
     notebook/                 log.jsonl, pages/, index.md        (was notebooks/<chat>)
     episodes/                 transcripts, summaries, ledger-NN, node-NN, group-NN,
                               tree.json, outputs/                (was episodes/<chat>)
