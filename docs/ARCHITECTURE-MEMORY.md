@@ -6,7 +6,7 @@ Back to the [docs index](README.md) or [ARCHITECTURE](ARCHITECTURE.md). The prop
 
 Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The store is Python (standard library only) and the UI is Svelte, in the browser or the Electron window.
 
-## 1. The picture
+## 1. The picture (current: as built today)
 
 ```
                               THE PERSON TYPES A MESSAGE
@@ -111,7 +111,49 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 3. **Two memories live only in the browser tab.** The mid-run summary and the set of stubbed tool results are in JavaScript variables. A reload forgets them (see [memory-v2](plans/memory-v2.md), section 8).
 4. **A compaction rewrites the middle of the prompt, not the start.** System message and tools are the start and stay cached; the summary, the kept steps and the new message are re-read. The pre-encode that would do this early is skipped when the model is busy.
 
-## 4. Where to start when you change something
+## 4. Target architecture (planned: [memory-v2](plans/memory-v2.md), not built yet)
+
+The unit is the **folder**. One folder per chat, one per scheduled job, and one global folder for what the model learns about the person. All have the same shape. A prompt gets the global folder plus the current chat's folder, never another chat's.
+
+```
+~/.margin/
+  me/                         GLOBAL: what the model knows about the PERSON
+    ME.md                     short index, made by code
+    rules.md                  how to work with this person (was memory/rules.md)
+    progress.md               the person's level and history (was memory/progress.md)
+    notes.md  notes.jsonl     notes the person approved with "Keep for all chats"
+    notebook/ episodes/ runs/ same sub-folders as a chat, for the app-wide record
+  chats/<chat>/               ONE FOLDER PER CHAT
+    CHAT.md                   short index, made by code: what is here, how to open it
+    rules.md                  how THIS chat behaves (level, tone, format)
+    progress.md               where THIS chat is (maths grade 6, lesson 4)
+    notes.md  notes.jsonl     live notes about the person, learned in this chat
+    notebook/                 log.jsonl, pages/, index.md        (was notebooks/<chat>)
+    episodes/                 transcripts, summaries, ledger-NN, node-NN, group-NN,
+                              tree.json, outputs/                (was episodes/<chat>)
+    runs/                     this chat's events and tool-run records
+    work/                     files the model generates (new chats)
+  jobs/<job>/                 ONE FOLDER PER SCHEDULED JOB, same shape
+    JOB.md rules.md progress.md notes.md notebook/ episodes/ runs/ work/
+  workspaces/<folder>-<hash>/ unchanged: NOTES.md for an opened project folder
+  index/                      derived search files, rebuilt from the folders
+
+ prompt for chat X  =  system (principles, me/ files, chats/X/ files, pins)
+                     + tools + [summary + MANIFEST + last ledger lines] + kept steps + message
+ on demand (file tools, only me/ and chats/X/):  notebook/, episodes/ nodes, transcripts, work/
+ never loaded: any other chat's folder
+```
+
+| Piece | Today | Target |
+|---|---|---|
+| rules, progress | one global pair, loaded once per page | per chat folder, plus the global `me/` pair; loaded when a chat opens |
+| notebook, episodes | `notebooks/<chat>`, `episodes/<chat>` | inside the chat folder |
+| scheduled job record | `schedule/runs/<job>/*.json` only | job folder with rules, progress, notebook of earlier runs |
+| tool-call memory | dropped by the summary writer | actions ledger built by code, in `episodes/` |
+| old summaries | one flat notes text plus a hint | tree of nodes plus a manifest |
+| limits | see the table in section 2 | proposed in memory-v2 section 7.1 |
+
+## 5. Where to start when you change something
 
 | You want to change | Start in |
 |---|---|

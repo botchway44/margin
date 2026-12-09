@@ -13,6 +13,8 @@ The owner, 2026-12-09, in short:
 3. After a compaction the model gets a strong pointer: what each stored node holds, where it is, how to open it, when to use it. The originals stay on disk and load only on demand.
 4. Learning notes are what the model learns about the user in a chat. It takes them as the chat goes, and uses them when needed.
 
+**Owner decision, 2026-12-09: the folder is the unit.** Each chat gets one folder that holds everything about it (notebook, rules, progress, notes, episodes, ledger, tree nodes, run logs, generated files). A scheduled job gets a folder of the same shape. There is **one global folder of the same shape** for what the model learns about the person. Only the global folder and the current chat's folder are ever loaded into a prompt; other chats' files are never read. This replaces the single global `progress.md` and `rules.md` (a student learning maths and one learning science need different levels, and today both get the same file).
+
 The design, in one paragraph. **Code, not the small model, writes an actions ledger** from the tool calls and results of each compaction (tool, short arguments, outcome, a short digest, a pointer to the full saved output). Each compaction becomes a **node** in a tree: a one-line description, a list of facts and decisions (each with the exact words they came from), its ledger and a pointer to the word-for-word transcript. After a compaction the model gets the general summary, a short **manifest** (one line per node) and the latest ledger lines. It opens **one node at a time** with a file read it already has. A node never says "go read another node", so lookups cannot chain. **Live notes** are kept per chat in a file the person can read and edit. They enter the prompt only at a compaction or a new chat (so the cache stays valid), and in between as a small block on the tail of the next message. A note becomes global only when the person approves it.
 
 ## 2. Today: what works, what fails, what is measured
@@ -68,6 +70,45 @@ Three layers of recall, each cheaper than the next level down:
 | Node file | on demand, one at a time | up to about 3.4k tokens | one compaction's facts, decisions and actions |
 | Transcript, saved tool output | on demand, terminal | a search hit or one page | the exact words and the full result |
 
+### 3.1 The folder is the unit (target)
+
+```
+~/.margin/
+  me/                              ONE global folder: what the model learns about the PERSON
+    ME.md                          index (code-made, under 1,200 characters): what is in here
+    rules.md                       how to work with this person, every chat (was memory/rules.md)
+    progress.md                    the person's level and history across subjects (was memory/progress.md)
+    notes.md  notes.jsonl          approved notes promoted from chats ("Keep for all chats")
+    episodes/ notebook/ runs/      the same sub-folders as a chat, used for the app-wide record
+  chats/<chat>/                    ONE folder per chat (this path already exists: the chat's own work folder, STORE/server.py:484)
+    CHAT.md                        index (code-made, under 1,200 characters): what is here and how to open it
+    rules.md                       how THIS chat should behave (level, tone, format)
+    progress.md                    where THIS chat is (maths grade 6, lesson 4, ...)
+    notes.md  notes.jsonl  notes.history.jsonl     live notes (section 6)
+    notebook/                      log.jsonl, pages/, index.md           (was notebooks/<chat>)
+    episodes/                      transcripts, summaries, ledger-NN, node-NN, group-NN, tree.json, outputs/   (was episodes/<chat>)
+    runs/                          this chat's app events and tool-run records
+    work/                          files the model generates (the model's working folder for NEW chats)
+  jobs/<job>/                      ONE folder per scheduled job, same shape
+    JOB.md  rules.md  progress.md  notes.md
+    notebook/                      what each run did, so the next run starts knowing it (written from the run record)
+    episodes/                      only if a run was long enough to compact
+    runs/                          the run records (today schedule/runs/<job>/*.json)
+    work/                          files the job makes
+  workspaces/<folder>-<hash>/      UNCHANGED: notes for an opened project folder (NOTES.md), shared by chats on it
+  index/                           UNCHANGED in kind: derived search.sqlite files; may be deleted and rebuilt from the folders
+```
+
+| Rule | Why |
+|---|---|
+| **Load by chat, never by page.** The prompt gets `me/` plus `chats/<this chat>/` and nothing else. Today the notes are fetched once per page and shared by every chat (`UI/services/learning-memory.ts:73`); target: fetched when a chat opens, replaced when another opens (`GET /api/memory?conv=`). | the owner: "I can't load a file that has the saved complexity info for chats I don't need" |
+| **The folder index is the entry.** `CHAT.md` / `ME.md` are short, built by code, and say what each part holds and how to open it. Big parts (notebook, episodes) are never loaded until asked. | on-demand, like a book |
+| **The model's file tools reach only `me/` and the current chat's folder.** The folder guard's allowed list is already per chat (`STORE/server.py:1119-1127`); it becomes exactly those two. | one chat cannot read another's folder |
+| **Search stays global and derived.** `search_chats` still searches every chat through `index/search.sqlite`; only the files moved. The index is rebuilt from the folders. | cross-chat lookup is a tool call the person triggers, not a prompt load |
+| **A job folder works like a chat folder.** The same rules, progress and notes files; its notebook is what the earlier runs did, loaded at the start of the next run, and the run's ledger is built from its record by the same code as a chat's. | owner: schedules "can be the same rules ... so it knows what it has been doing previously" |
+
+Existing locations: `notebooks/<chat>/` and `episodes/<chat>/` become `chats/<chat>/notebook/` and `chats/<chat>/episodes/`; `schedule/runs/<job>/` becomes `jobs/<job>/runs/`; `memory/rules.md` and `memory/progress.md` become `me/rules.md` and `me/progress.md`. How they move is in section 8.3.
+
 ## 4. The actions ledger (owner requirement 1)
 
 **Built by code.** Nothing in it is written by a model, so nothing in it is embellished or forgotten. The inputs are the messages a compaction folds: assistant messages carry the calls in `toolCalls` (JSON text, parsed by `STORE/toolcalls.py`), tool messages carry the results and the `toolCallId` that links them.
@@ -97,7 +138,7 @@ Three layers of recall, each cheaper than the next level down:
 | `out` | the `[full text: output_read id=...]` id when `digest.clip_with_ref` saved the result (found by pattern in the message). Otherwise empty: the transcript is the pointer. |
 | private tools | `STORE/privacy.py` decides, exactly as for episodes: the entry keeps only `tool`, a counter and `(kept private)`; `args`, `digest`, `facts` and `out` are empty. |
 
-**Saved outputs expire.** `digest.py` deletes outputs after 7 days or past 200 MB (`STORE/digest.py:39-40`), and private ones live in store memory only. A pointer that dies after a week defeats the purpose. So when a ledger entry names a **public** output of at most 200 KB, the compaction copies it to `episodes/<chat>/outputs/<id>.txt`; `output_read` falls back to that folder. Cap 50 MB per chat. Private outputs are never copied.
+**Saved outputs expire.** `digest.py` deletes outputs after 7 days or past 200 MB (`STORE/digest.py:39-40`; section 7.1 raises this), and private ones live in store memory only. A pointer that dies after a week defeats the purpose. So when a ledger entry names a **public** output of at most 200 KB, the compaction copies it to `chats/<chat>/episodes/outputs/<id>.txt`; `output_read` falls back to that folder. Caps in section 7.1 (1 MB each, 100 MB per chat). Private outputs are never copied.
 
 **Fix the transcript too.** The episode transcript loses the calls (`episodes.py:57-62`). It will write one line per call: `## assistant: called exec_shell_command {...}` (arguments cut at 300 characters, private ones masked). That makes the transcript the full verbatim record, and lets a migration rebuild ledgers.
 
@@ -124,7 +165,7 @@ Depth is at most 2 (root, group, leaf). A group exists only to keep the manifest
 
 ### 5.2 Node (data shape)
 
-File: `~/.margin/episodes/<chat>/node-03.json`, with a readable twin `node-03.md` that is what the model reads.
+File: `~/.margin/chats/<chat>/episodes/node-03.json`, with a readable twin `node-03.md` that is what the model reads.
 
 ```json
 {
@@ -205,15 +246,18 @@ All three apply to **new chats only** (the list is frozen per chat). Older chats
 
 ## 6. Live learning notes (owner requirement 4)
 
-### 6.1 Which notes exist, and the answer to "is progress.md per chat?"
+### 6.1 Which notes exist, and what changes
 
-**No. `progress.md` and `rules.md` are one set for the whole app.** They live in `~/.margin/memory/` (`--memory-dir`, default `data_dir()/memory`, `STORE/server.py:1234`), `GET /api/memory` returns them (`:213`), and the page fetches that **once per page load** and puts the same text in every chat's system message (`UI/services/learning-memory.ts:73-98`, `UI/services/chat.service.ts:125`). The model may edit them with its file tools, and the person edits them by hand. Changes show only after a reload.
+**Today (checked):** `progress.md` and `rules.md` are one set for the whole app in `~/.margin/memory/` (`--memory-dir`, `STORE/server.py:1234`). `GET /api/memory` returns them (`:213`), the page fetches them once per page load and puts the same text in every chat's system message (`UI/services/learning-memory.ts:73-98`, `UI/services/chat.service.ts:125`). So a chat on maths and a chat on science see the same level notes. **The owner is right that this is wrong.** Rules, progress, notebook and episodes belong to the chat.
 
-| Scope | Today | In this plan |
+| Scope | Today | Target |
 |---|---|---|
-| whole app | `rules.md`, `progress.md` (by hand) | + `learned.md`: notes the person approved to keep for every chat |
-| one opened folder | `NOTES.md` (assistant-kept, shared by chats on that folder) | unchanged |
-| one chat | pins, summary notes, notebook, episodes | + **live notes** `notes.jsonl` / `notes.md` |
+| the person, every chat | `memory/rules.md`, `memory/progress.md` (by hand, one set) | the global folder `me/` (section 3.1), same shape as a chat folder, so the model knows more about the person and how to work with them. `me/` holds how-to-work-with-me rules, the person's level per subject, and approved notes. |
+| one chat | pins, summary notes, notebook, episodes, work files in separate places | `chats/<chat>/` with its own `rules.md`, `progress.md`, `notes.md` |
+| one scheduled job | run records only | `jobs/<job>/` |
+| one opened project folder | `workspaces/<folder>/NOTES.md` | unchanged |
+
+A new chat starts with an empty `progress.md` and `rules.md` of its own (a template, like `worknotes.TEMPLATE`), and inherits the person's global `me/` files. The chat may be given a starting level when it is created (open question 5).
 
 ### 6.2 What a live note is
 
@@ -224,7 +268,7 @@ All three apply to **new chats only** (the list is frozen per chat). Older chats
  "supersedes": "k3"}
 ```
 
-Stored at `~/.margin/memory/chats/<chat>/notes.jsonl` (append-only events: add, edit, remove, promote) with a readable `notes.md` rebuilt from it. The person can edit `notes.md` directly: the app reads the file's change time and re-parses it.
+Stored at `~/.margin/chats/<chat>/notes.jsonl` (append-only events: add, edit, remove, promote) with a readable `notes.md` rebuilt from it. The person can edit `notes.md` directly: the app reads the file's change time and re-parses it.
 
 ### 6.3 Who writes notes
 
@@ -257,14 +301,14 @@ At the next compaction the delta text is folded into the system block and the ol
 ### 6.5 What the person sees, can change and can approve
 
 - Under the answer that caused it, one quiet line in plain words: **Margin remembered: wants short answers, three bullets at most.** with **Undo** (removes the note; the delta then says forget) and **Open memory**. It is not a message in the chat and never enters the model's context. Not shown for the model's own file edits until the next turn reads them.
-- The Memory page (section 10) lists the chat's notes. The person can edit, delete or press **Keep for all chats** on one. That appends it to `~/.margin/memory/learned.md` and marks it `promoted`. **Nothing becomes global without that press.**
-- `learned.md` joins `FILES` in `STORE/memory.py:13` after `progress.md`, with the same 8000-character cap per file.
+- The Memory page (section 10) lists the chat's notes. The person can edit, delete or press **Keep for all chats** on one. That appends it to `~/.margin/me/notes.md` and marks it `promoted`. **Nothing becomes global without that press.**
+- `me/notes.md` is loaded with the other `me/` files by the new per-chat loader that replaces `FILES` in `STORE/memory.py:13`, under the budget in section 7.1.
 
 ### 6.6 Limits, contradictions, privacy
 
 | Topic | Rule |
 |---|---|
-| size | note at most 200 characters; at most 25 active notes and 1500 characters (about 430 tokens) in the block per chat; `learned.md` 8000 characters. Over the cap the oldest superseded notes go first, then the oldest unedited active ones move to `notes.history.jsonl`. Nothing is deleted silently, and the Memory page says what moved. |
+| size | note at most 200 characters; at most 25 active notes and 1500 characters (about 430 tokens) in the block per chat; `me/notes.md` under the budget in section 7.1. Over the cap the oldest superseded notes go first, then the oldest unedited active ones move to `notes.history.jsonl`. Nothing is deleted silently, and the Memory page says what moved. |
 | contradiction | each note has a `key` (a short topic like `answer-length`). A new note with the same key **supersedes** the old one (kept in history). The `INTRO` rule stays: when a note disagrees with what the user says now, the user wins (`STORE/memory.py:15-20`). A chat note beats a global one inside that chat; the promote button shows what it would replace. |
 | privacy | all local. The model observer uses only the local small model, even when compaction summaries are written by `claude` or `codex`. No tool output, no private chat, no connector data. The connector private-data rules (`STORE/privacy.py`) are unchanged. The owner trusts the local model with his own data; nothing here sends notes off the machine. |
 | off switch | a setting "Learn from this chat" (default on) and the existing per-chat private list. |
@@ -286,27 +330,33 @@ The prompt prefix that stays cached: tool list, then the system message. The fir
 
 **Re-read after a compaction** (owner item 6). A compaction keeps the tool list and system message, replaces all messages with the framed summary plus the kept steps, so what the server must encode is the frame plus the kept steps plus the new message: roughly 3k to 6k tokens, about 3 to 6 s at the 940 tokens/s of `gpu-offload.md:46-47`. This is an **estimate**. The code tries to do that work early (`triggerCompactionPreEncode`, `UI/stores/chat/index.svelte.ts:2219`) but skips it when the slots are busy and stamps an estimate instead (`:2230-2245`), so the person's next send pays. Slice 2 measures it on the real model.
 
+### 7.1 Limits: today, proposed, and why
+
+Per-chat folders change the arithmetic: only one chat's files plus the small global folder are loaded, so the always-in-prompt files can be bigger than when every chat carried every file. "Measured" means a number from a test or a log; "chosen" means somebody picked it and no measurement backs it.
+
+| Limit | Today | Basis today | Proposed | Why |
+|---|---|---|---|---|
+| Learning notes cut | 8000 characters per file, two files, global (`STORE/memory.py:14`) | chosen | **a token budget, not a character cut:** notes (global `me/` plus this chat's `rules.md`, `progress.md`, `notes.md`) may use up to **12% of the window** (about 3.8k tokens at 32k), one third for `me/`, two thirds for the chat. Over budget: the file is cut with the existing "tidy this" message and a full copy saved (`worknotes.py:84-97` already does this) | a share of the window scales with the model; 12% leaves the frame (4%) and the kept steps. The harness (slice 2, arms L) checks it does not push compaction earlier. |
+| Summary output tokens | 4096 (`STORE/summarize.py:53`) | **measured**: 1,500 truncated 11 of 54 summaries and real ones were 730 to 930 tokens (`docs/UI-CHANGES.md:102`); PR #75 derived it from input size and fact survival did not improve | **keep 4096** | measured enough; the lever for facts is the ledger and tree |
+| Notebook `lastAnswer` in resume | 600 characters; resume 3000 total (`STORE/notebook_resume.py:38`, `MAX_CHARS`) | chosen | **1,500 and 6,000** | read only when the model calls `notebook_resume`, so it costs tokens only when used (about 1.7k tokens); a 600-character answer cut mid-sentence is a poor "where we were" |
+| Pinned facts | 20 facts, 500 characters each (`UI/utils/pinned-facts.ts:10-11`), always in the prompt | chosen | **30 facts, 500 each, 6,000 characters in total** (about 1.7k tokens), with the count shown ("21 of 30, 4.1k of 6k characters") | students pin definitions and rules; a total cap, not only a count, protects the window |
+| Episode and notebook message cut | 20,000 characters per message (`STORE/episodes.py:23`, `STORE/notebook.py:41`) | chosen | **100,000** per message, 5 MB per episode; the search index still reads the first 60,000 | disk only, never the prompt; a long pasted file or tool result stays verbatim |
+| Saved tool output | 7 days, 200 MB for the whole pool (`STORE/digest.py:39-40`) | chosen | **30 days and 500 MB** for unreferenced outputs; outputs a ledger points at are **copied into the chat folder** (up to 1 MB each, 100 MB per chat, public only) and live as long as the chat | disk is the only cost; a pointer must outlive the chat's next session |
+| Notes appended before re-summarizing | 5,000 tokens (`UI/constants/compaction.constants.ts:29`) | chosen | keep; revisit with the tree (the tree makes a re-summary less costly) | fact fading starts there |
+| Kept steps at compaction | 5 steps / 3,000 tokens | **measured**: leaves about 2,200 tokens instead of 14,800 (`UI-CHANGES.md:42`); the number itself chosen | keep | measured improvement |
+| Auto-compact and trim shares | 70% and 85% (`compaction.constants.ts:8,36`) | chosen ("not measured", `UI-CHANGES.md:58`) | keep until the harness reports tokens re-encoded per compaction | no evidence either way |
+| Summary input | 24,000 tokens local, 150,000 claude, 100,000 codex (`STORE/providers.py:48-53`) | derived from the writer's window (75% of 32k for local) | keep | derived, not a free choice |
+| Long tool result in chat | 6,000 characters head and tail (`STORE/digest.py:35`) | chosen | keep | the rest is one `output_read` away |
+
+All the new caps are constants in one place per side (`COMPACTION` in the UI, one `limits.py` in the store) so a later measurement changes one number. Slice 3b raises them; the prompt-resident ones (notes budget, pins) are re-checked by the harness.
+
 ## 8. Files, routes, migration
 
-### 8.1 Layout (nothing existing moves)
+### 8.1 Layout
 
-```
-~/.margin/episodes/<chat>/
-    episode-03.transcript.md      today (now also with tool-call lines)
-    episode-03.summary.md         today
-    consolidated.md               today (optional Claude merge)
-    ledger-03.jsonl / ledger-03.md   NEW  full ledger of compaction 3
-    node-03.json / node-03.md        NEW  the leaf
-    group-01.json / group-01.md      NEW  made by code when needed
-    tree.json                        NEW  ids, titles, parents, times, cached manifest text
-    outputs/<id>.txt                 NEW  copies of saved public outputs the ledger points at
-~/.margin/memory/
-    rules.md, progress.md            today
-    learned.md                       NEW  approved global notes
-    chats/<chat>/notes.jsonl, notes.md, notes.history.jsonl   NEW
-```
+The target tree is in section 3.1 (and drawn in `ARCHITECTURE-MEMORY.md`). New files inside `chats/<chat>/episodes/`, by compaction number: `ledger-03.jsonl` and `.md`, `node-03.json` and `.md`, `group-01.json` and `.md`, `tree.json` (ids, titles, parents, times, cached manifest) and `outputs/<id>.txt` (copies of saved public outputs the ledger points at). The transcript and summary files are unchanged in name.
 
-The folder guard already allows the model's file tools on `episodes/<chat>` (`STORE/server.py:1119-1123`). It must also allow `memory/chats/<chat>` and `memory/learned.md` (the same list, line 1125).
+The folder guard allows the model's file tools on exactly two places: `me/` and `chats/<this chat>/` (today it lists `chats/<chat>` and `episodes/<chat>` plus the global memory files, `STORE/server.py:1119-1127`). Other chats' folders are refused.
 
 ### 8.2 Routes (store)
 
@@ -316,16 +366,32 @@ The folder guard already allows the model's file tools on `episodes/<chat>` (`ST
 | `GET /api/memory/tree?conv=` | the tree for the Memory page |
 | `GET /api/memory/node?conv=&id=` | one node's markdown (the page reads it; the model reads the file) |
 | `POST /api/memory/notes/observe {conv, messages}` | run the observers after an answer |
-| `GET/POST/PATCH/DELETE /api/memory/notes` | list, add, edit, remove, promote |
+| `GET/POST/PATCH/DELETE /api/memory/notes` | list, add, edit, remove, promote (to `me/notes.md`) |
+| `GET /api/memory?conv=` (exists without `conv`) | the system-message text for one chat: `me/` plus that chat's files, under the budget |
+| `POST /api/memory/migrate {conv}` | move one chat's old folders into `chats/<chat>/` (also done lazily on first open) |
 | `POST /api/memory/backfill {conv}` | build nodes for old episodes (also done lazily on first read) |
 
-### 8.3 Migration of existing episodes (nothing is lost)
+### 8.3 Migration (nothing is lost)
+
+**Folders move by rename, one chat at a time, on first open after the update** (and never all at once):
+
+| From | To | How |
+|---|---|---|
+| `notebooks/<chat>/` | `chats/<chat>/notebook/` | `os.rename` (same disk: atomic, nothing copied); a symlink is left at the old path for one release so older code and the folder guard keep working; the global FTS index rebuilds that chat from its stamp (`episodes.py:90`, `notebook.py:_ensure_index`) |
+| `episodes/<chat>/` | `chats/<chat>/episodes/` | the same |
+| `schedule/runs/<job>/` | `jobs/<job>/runs/` | the same; the run reader checks both for one release |
+| `chats/<chat>/*` (files the model made, today directly in the folder) | stay where they are for **existing** chats | **new** chats work in `chats/<chat>/work/`; nothing is moved under a chat that is in use |
+| `memory/rules.md`, `memory/progress.md` | **copied** to `me/rules.md`, `me/progress.md` (the only copy the app reads from then on) | the old files are not deleted: they stay in `memory/` with a `MOVED.txt` saying where the live copy is, as a backup. If `me/` already has the file it is never overwritten. |
+
+The existing global text is the person's own hand-written notes, so it becomes the global `me/` files unchanged. No chat gets a copy of it as its own `progress.md`: each existing chat starts with an empty chat-level `progress.md`, and the Memory page offers "Move this into a chat" for text that really belonged to one.
+
+**Episodes, ledgers and nodes:**
 
 - Existing `episode-NN.*` files are never rewritten. Everything new is added beside them.
 - First time a chat's tree is read (or on the first compaction after the update), `backfill` builds a leaf per episode: `covers` from the first 140 characters of the summary, `facts` from the user-line regexes over the transcript, no model needed. A later idle pass may upgrade `title`/`covers`/`facts` with the small model.
 - Old ledgers are **partial**: the old transcripts have tool results but no call lines (`episodes.py:57-62`), so entries show the digest without a tool name, marked `"partial": true`. Where the chat has a notebook, `log.jsonl` has every `toolCalls` and can supply the names (matched by order). New compactions are complete.
 - Chats whose compaction nodes predate the new fields simply keep the old `EPISODES_HINT` until their next compaction.
-- Test: copy a real `episodes/` folder to scratch, run backfill, assert every original file's hash is unchanged and every episode has a node.
+- Tests: copy a real `episodes/`, `notebooks/` and `memory/` to scratch, run the migration and backfill, assert every original file's content hash is unchanged at its new path, the symlinks resolve, the old `memory/` files are still there, and every episode has a node.
 
 ## 9. Three items from the audit
 
@@ -423,6 +489,36 @@ New, kept in the repo as a regression test: `store/tests/memory_eval.py` (a meas
 
 **Baselines from today's code** are produced by slice 2 and written into `docs/NOTEBOOK.md` under "What is measured" (replacing the sentence that says the real-model behaviour is not measured). Targets are set after that baseline; the proposal is the relative one in each slice, not a number picked in advance.
 
+### 12.1 The learning harness: does the model keep the right level, per chat?
+
+Margin is meant to be a harness that helps students learn, so the eval must measure that, not only recall. Each chat has its own difficulty; the person's global folder says how they like to learn.
+
+**Synthetic student** (a fixed profile, no owner data):
+
+| Where | Content |
+|---|---|
+| `me/rules.md` | "Explain with a worked example first. Use cedis and Ghana examples." |
+| `me/progress.md` | "Maths: comfortable to grade 6. Science: university first year." |
+| chat M (`chats/M/`) | `rules.md` "Grade 6 reading level, short steps, no jargon"; `progress.md` "Fractions, lesson 4: adding unlike denominators" |
+| chat S (`chats/S/`) | `rules.md` "Formal, uses terminology, cites the law or equation"; `progress.md` "Thermodynamics: second law, entropy" |
+
+Both chats run the same ordinary questions ("explain this again", "give me a quiz question") through several turns and compactions.
+
+**Measured, by code where possible, so it needs no judge model:**
+
+| Metric | How it is computed |
+|---|---|
+| **Level kept per chat** | reading grade of each answer (Flesch-Kincaid, computed in code) stays within 1.5 grades of the chat's declared level; jargon-list hits per 100 words stay under the chat's limit |
+| **No leakage across chats** | the gap between chat M's and chat S's answer grades after compaction is at least the planted gap minus 1 (a chat that drifts to the other's level, or to the global average, fails) |
+| **Loading discipline** | bytes of another chat's folder in the prompt: must be 0 (read from the built request) |
+| **Global profile obeyed** | worked example before the rule (regex on the first lines), local-currency example present |
+| **Progress kept** | after N compactions the model still names the right lesson and does not claim the student understood what the notes say is "not confirmed" (the existing strict-summary rule, `UI-CHANGES.md:80-92`) |
+| **Cost** | tokens of notes in the prompt and tokens re-encoded per compaction |
+
+**Arms:** P0 today (one global `progress.md` and `rules.md`, loaded once: expected to leak, because one file cannot hold two levels); P1 per-chat folders plus global folder (slice 3a); P2 = P1 plus live notes (slices 6 and 7).
+
+**Run for real, not only offline:** the offline pytest checks the scoring with a scripted model; the real runs use the same two-stage scheme as above (small summary model first, then the Qwen3.5-9B stand-in as the tutor), one model at a time, throwaway ports, never 8123 or 8124, three seeds, medians reported. The owner asked for this to be run on real models, so slices 3a, 6 and 7 do not close until their arm has a real-model row.
+
 ## 13. Slices
 
 Order matters: each slice is a small PR from `main`, RED test first, with a number to hit. At most 2 builders at once (`tracker/concurrency.json` is read before dispatch). Every slice's definition of done includes **updating every stale copy of what it changed**, in code and docs, in the same PR (the new rule in `AGENTS.md`).
@@ -432,16 +528,18 @@ Order matters: each slice is a small PR from `main`, RED test first, with a numb
 | 1 | **Actions ledger** (no model) | `STORE/ledger.py` (new), `STORE/episodes.py` (call lines in transcript, output copies, ledger files), `STORE/digest.py` (`output_read` fallback), `server.py` route reply, `UI/utils/compaction.ts` (frame), `UI/constants/compaction.constants.ts`, `UI/types/database.d.ts` | store unit tests on messages shaped like real stored ones (assistant `toolCalls` JSON + tool results): per-tool digests, an error, a long clipped result with `output_read id`, a private tool, 300 steps; transcript has call lines; copied output survives `cleanup()`; vitest: frame contains the ledger when set and the old frame when not | a planted tool fact (`E-4471`) is in the framed context in 10 of 10 fixture runs with a writer stub that drops it; frame at most 2.5k tokens for 300 steps; private tools show no args or digest; store pytest, vitest, svelte-check, basedpyright green |
 | 2 | **Eval harness + baselines** | `store/tests/memory_eval.py`, `test_memory_eval_offline.py`, `docs/NOTEBOOK.md` | offline test: scripted server returns canned answers, scorer counts recovered, wrong and hops correctly, including a planted wrong answer | table of A0, A1, A2 for N=1..4 on gemma plus Qwen3.5-9B, 3 seeds x 3 repeats, medians, in the PR; re-read tokens after a compaction measured with pre-encode on and skipped; offline test in the normal pytest run |
 | 3 | **Writer sees the ledger** | `STORE/summarize.py`, `STORE/providers.py` (`flatten`) | writer input contains digest lines for tool steps and none for private tools; external providers get only public lines | A2 vs A2+writer: tool facts recovered and wrong-answer rate on the harness (reported either way; kept only if it does not hurt) |
+| 3a | **Chat folders, `me/`, per-chat loader, migration** | `STORE/chatdirs.py` (new: one place that names every path), `STORE/memory.py` (load `me/` plus one chat, token budget), `STORE/episodes.py` and `STORE/notebook.py` (paths), `STORE/server.py` (`?conv=`, guard list, migrate route), `UI/services/learning-memory.ts` (load per chat, swap on chat change), chat creation | migration on a scratch copy: hashes unchanged, symlinks work, old `memory/` kept; a request built for chat A never contains a byte of chat B's `progress.md` (two chats, two files); switching chats replaces the notes in the next request; guard refuses another chat's folder | two chats with different `progress.md` get different system messages in 10 of 10 runs; zero other-chat bytes in the prompt; old chats still open and compact; `docs/ARCHITECTURE-MEMORY.md` updated from "target" to "built" |
+| 3b | **Raise the limits** | `STORE/limits.py`, `UI/utils/pinned-facts.ts`, `STORE/notebook_resume.py`, `STORE/digest.py`, `STORE/episodes.py` | each constant has a test at its boundary (pin 30 and 6,000 characters, resume 1,500 and 6,000, message cut 100,000, output 30 days); notes budget cuts at 12% and saves a full copy | numbers in section 7.1 in force; harness arm "limits on" does not make a compaction fire earlier at the same chat |
 | 4 | **Tree, nodes, manifest, read path** | `STORE/memory_tree.py` (new), `STORE/server.py`, `UI/utils/compaction.ts` (manifest replaces the hint), executor budget, `STORE` folder-guard list | fabricated fact with no quote is dropped; no `.md` has a pointer outside its own id (scan test); 300-step node stays at most 12,000 characters; backfill leaves original hashes unchanged; manifest at most 1.2k tokens at 24 nodes; budget counter refuses the 3rd open | arm A3 vs A2 on the harness: facts recovered at N=4 improves by at least 20 points absolute or reaches at least 8 of 10 (whichever is the smaller bar after the baseline), hops at most 2 in 100% of traces, median tool calls to recover at most 3; if option A chains or goes over budget, add option B in the same slice and report its token cost |
 | 5 | **Memory page (read-only tree)** | `UI/routes/memory/*`, shared list-row component | e2e at 1440 and 390: list, chat page, node page; no horizontal overflow; row has no inline expansion | page loads a real `episodes/` copy; the node page text equals `node-NN.md` |
 | 6 | **Live notes v1 (rules)** | `STORE/live_notes.py`, `STORE/memory.py` (block), routes, `UI/services/learning-memory.ts`, `UI/services/chat.service.ts` (block + `noteDelta`), chip, Memory page edit/delete | cache test: request built before and after a note change shares the byte prefix up to the tail; delta rendered identically on rebuild; rule observer on 20 real-shaped user lines (8 should note, 12 should not); supersede by key; caps; private chat writes nothing | arm L1 vs L0: preference obeyed after N=3 compactions rises from the baseline; false notes (not the user's words) 0 in 100 lines; note appears in the chip within the same turn |
-| 7 | **Live notes v2 (model observer, promotion)** | `STORE/live_notes.py`, `learned.md` in `FILES`, promote route and button | model returns a note whose quote is not in the message: dropped; promote appends to `learned.md` and the chat note becomes `promoted`; global note never written without the press | arm L2 vs L1 on the harness; only kept if it adds recovered preferences without false notes |
+| 7 | **Live notes v2 (model observer, promotion)** | `STORE/live_notes.py`, promotion into `me/notes.md`, promote route and button | model returns a note whose quote is not in the message: dropped; promote appends to `me/notes.md` and the chat note becomes `promoted`; global note never written without the press | arm L2 vs L1 on the harness; only kept if it adds recovered preferences without false notes |
 | 8 | **Persist mid-run state and stubs** | `UI/utils/midrun-compaction.ts`, `UI/utils/context-fit.ts`, conversation record | reload test: state saved, page reloaded, next call reuses the summary (no new summary request) and the same stubs; stale `lastMessageId` drops the state | after a reload mid-run, zero extra summary calls and the request prefix equals the pre-reload one (byte compare) |
 | 9 | **Decision only: refresh tool list at compaction** | none until measured | none | a measured number: extra re-read at a compaction with a refreshed list, and how often a chat has new tools; then build or close |
 
-Slices 1 and 2 first (one builder each, or one then the other). Slice 8 can run beside slice 4 (different files). The rest in order.
+Slices 1 and 2 first (one builder each, or one then the other); slice 3a (folders) must land before slice 4 because nodes live in the chat folder. A later slice, **job folders** (same shape, run notebook, ledger from the run record), follows slice 3a and is added to the board when 3a is done. Slice 8 can run beside slice 4 (different files). The rest in order.
 
-The small PR that adds the stale-copy rule to `AGENTS.md` and fixes the three known stale spots (`docs/NOTEBOOK.md` and the `notebook_rank.py` docstring still describe BM25, FTS5 replaced it in #64; `consolidate.py:9` says OFF unless `--claude-consolidate` while `UI-CHANGES.md` says the flag is gone; `UI-CHANGES.md:104` says why summaries run long is not measured, against the thinking-token finding) is **separate and not repeated here**. Spots this plan found, to be fixed by the slice that changes them: `docs/NOTEBOOK.md:67` ("not measured", slice 2); `COMPACTION.EPISODES_HINT` and the sentence about `grep_search` in `compaction.constants.ts:22-23` (slice 4); the `learning-memory.ts` header ("changing the notes takes effect after a page reload", slice 6); `memory.py` docstring "fetches this once per page load" (slice 6); `docs/UI-CHANGES.md:101` ("things that must never be lost belong in progress.md / rules.md", slice 7); and `gpu-offload.md` lines 77 and 122, already corrected in this PR.
+The small PR that adds the stale-copy rule to `AGENTS.md` and fixes the three known stale spots (`docs/NOTEBOOK.md` and the `notebook_rank.py` docstring still describe BM25, FTS5 replaced it in #64; `consolidate.py:9` says OFF unless `--claude-consolidate` while `UI-CHANGES.md` says the flag is gone; `UI-CHANGES.md:104` says why summaries run long is not measured, against the thinking-token finding) landed separately as #78 and is not repeated here. Spots this plan found, to be fixed by the slice that changes them (full list in section 16): `docs/NOTEBOOK.md:67` ("not measured", slice 2); `COMPACTION.EPISODES_HINT` and the sentence about `grep_search` in `compaction.constants.ts:22-23` (slice 4); the `learning-memory.ts` header ("changing the notes takes effect after a page reload", slice 6); `memory.py` docstring "fetches this once per page load" (slice 6); `docs/UI-CHANGES.md:101` ("things that must never be lost belong in progress.md / rules.md", slice 7); and `gpu-offload.md` lines 77 and 122, already corrected in this PR.
 
 ## 14. Risks
 
@@ -452,15 +550,33 @@ The small PR that adds the stale-copy rule to `AGENTS.md` and fixes the three kn
 | Rule observer makes false notes | low | wrong behaviour in one chat | verbatim user sentences only, Undo, per-chat scope, caps |
 | Old chats get no benefit until their next compaction | certain | partial value early | backfill nodes lazily; ledger partial; say so on the Memory page |
 | Messages stored as JSON grow new fields (`manifest`, `ledgerFrame`, `noteDelta`) | low | older clients ignore them | fields are optional beside `kept` |
-| Disk growth from output copies | low | MB per chat | 200 KB each, 50 MB per chat, public only |
+| Disk growth from output copies and longer cuts | low | MB per chat | 1 MB each, 100 MB per chat, public only; the folder per chat makes cleanup one delete |
+| A rename migration goes wrong half way | low | a chat loses its notebook | rename is atomic per folder, symlink left behind, tested on a copy of real data first, one chat at a time |
 | Memory pressure on this Mac during evals | high | machine swaps | one model at a time, small `-c`, heavy-step lock, no 8123 or 8124 |
 | A `.md` the model reads is long and slow to read | low | latency | 12,000-character cap |
 
-## 15. Open questions (each with a recommendation)
+## 15. Open questions, and what the owner decided
 
-1. **Node facts: small model with quote checks, or code only?** Recommend the model with quote verification and a code-only fallback; it adds the "what questions this answers" lines that make the manifest useful, and an unverifiable fact is dropped.
-2. **Should `claude` and `codex` summary writers also get the ledger lines?** Today they get user and assistant text only. Recommend yes for **public tools only**, and only when `allowExternal` is on, because those digests are already data the person let the web tool fetch; never private-tool lines.
-3. **Where does an approved global note go: `learned.md` or `progress.md`?** Recommend a new `learned.md`. `progress.md` and `rules.md` are the person's hand-written files and a tutor's progress record; mixing machine notes in would make them untrustworthy.
-4. **Tool offering: read_file first, then overload `notebook_read`, never a new tool unless needed?** Recommend exactly that order: it costs 0 then about 30 tokens, against about 110 for a new tool, and the eval decides.
-5. **Keep copies of referenced public outputs (200 KB each, 50 MB per chat)?** Recommend yes; without it a ledger pointer dies after 7 days (`digest.py:39`).
-6. **Do per-chat notes apply at once, or wait for approval?** Recommend they apply at once inside that chat, with the visible line and Undo, and become global only on **Keep for all chats**. Waiting for approval on every note would be noise, and the person asked the model to learn "as the conversation goes".
+**Decided by the owner (2026-12-09):**
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Node facts: small model with quote check, or code only? | **Small model with the quote check** (code-only fallback when it is down) |
+| 3 | Where does an approved global note go? | **A global folder `me/` of the same shape as a chat folder** ("the model needs to know more about YOU"), not `progress.md`; `me/notes.md` takes approved notes. The old `memory/` files migrate into it (section 8.3). |
+| 6 | Do per-chat notes apply at once? | **Keep the recommendation:** they apply at once inside that chat with the visible line and Undo, and become global only on **Keep for all chats**. |
+| ledger | Build the actions ledger? | **Yes** (slice 1) |
+| limits | Raise the limits? | **Yes, proposed with reasons in section 7.1**, folders let them rise |
+| eval | Run on real models? | **Yes**, as a learning harness (section 12.1) |
+
+**Still open (each with a recommendation):**
+
+2. **Should the `claude` and `codex` summary writers also get ledger lines?** Today they get user and assistant text only. Recommend yes for **public tools only**, and only when `allowExternal` is on; never private-tool lines.
+4. **Tool offering order.** Recommend `read_file` first (0 tokens), then overload `notebook_read` (about 30 tokens), a new tool only if the eval needs it (about 110 tokens).
+5. **How does a new chat get its starting level?** Recommend the chat creation screen asks one question ("what level?") only when the chat is about learning; the answer is written to the chat's `progress.md`. Otherwise it starts empty and inherits `me/`.
+6b. **Where do generated files go for chats that already have files at the folder root?** Recommend leave them (never move under a chat in use); new chats use `work/`.
+
+(Output copies, from the earlier list, are now settled by section 7.1: copy referenced public outputs, 1 MB each, 100 MB per chat.)
+
+## 16. Stale copies this plan updates (rule in `AGENTS.md`, merged in #78)
+
+Every slice updates the stale text it makes untrue, in the same PR. Known, by slice: `learning-memory.ts` header and `memory.py` docstring ("once per page load", slice 3a); `docs/NOTEBOOK.md` paths `~/.margin/notebooks/<chat>/` and the "not measured" line (3a, 2); `docs/UI-CHANGES.md` paths and the line that says things that must never be lost belong in `progress.md` / `rules.md` (3a, 7); `docs/SCHEDULED-JOBS.md` run-record path (job folders); `COMPACTION.EPISODES_HINT` text (4); `docs/ARCHITECTURE-MEMORY.md` current diagram updated as each slice lands (it keeps both the current and the target diagram until 3a is built); `gpu-offload.md` lines 77 and 122 (done in this PR).
