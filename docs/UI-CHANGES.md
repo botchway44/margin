@@ -259,13 +259,13 @@ Other notes:
 
 Code: `utils/folder-scope.ts`, `executeTool` in `stores/agentic`, and the permission card. Setting: "Ask before tools leave the opened folder" (on by default).
 
-- When a chat has a folder and a server tool call reaches a path outside it, the card says "<tool> wants to reach outside the opened folder". It lists the folder and the paths, and offers only **Allow once** or **Deny**.
+- When a chat has a folder and a server tool call reaches a path outside it, the card says "<tool> wants to reach outside the opened folder". It lists the folder and the paths, and offers only **Allow once** or **Reject**.
 - It asks every time, even for a tool you set to always allow. Nothing is remembered.
 - File tools (`read_file`, `write_file`, `edit_file`, `file_glob_search`, `grep_search`) are checked exactly. Relative paths resolve against the folder. `~` and `$HOME` resolve against the home folder. `..` is followed.
 - The assistant's own notes folder and this chat's saved episodes count as inside.
 - Real-model check (`desktop/test/confine.mjs`, 12 checks):
   - Reading and writing outside each showed the card.
-  - Deny kept the secret and the file away from the model.
+  - Reject kept the secret and the file away from the model.
   - A second request asked again.
   - Allow once worked.
   - A read inside the folder showed the normal prompt.
@@ -570,7 +570,7 @@ Plan: `docs/plans/connectors.md` section 5. Tests: `store/tests/test_connector_p
 - Three settings, always a picture and words: Blocked (ban sign), Needs approval (raised hand), Always allow (tick).
 - Defaults: reads of a server you added are Always allow; anything that can change things, or has no hints, is Needs approval; Google's tools only read, so they are Always allow. `defaults: "strict"` (for catalog or imported servers, later slices) makes everything Needs approval.
 - **Blocked** takes the tool out of the list a NEW chat sends and out of Settings > Tools (zero tokens, no extra text). A chat that already froze its list keeps it, but the call is refused with a plain sentence. The refusal reads the setting fresh from the store at call time.
-- **Needs approval** in a chat uses the card that MCP tools already had (Allow once, Deny). For these tools there is no "always" menu: "always" is the setting, changed in Connectors. **Always allow** shows no card. A connector's setting replaces the global "Ask before tools" level for its tools.
+- **Needs approval** in a chat uses the card that MCP tools already had (Allow once, Reject). For these tools there is no "always" menu: "always" is the setting, changed in Connectors. **Always allow** shows no card. A connector's setting replaces the global "Ask before tools" level for its tools.
 - Scheduled jobs: a setting is a ceiling, never a grant. Blocked removes the tool from every run (the run notes "'x' is blocked in Connectors" and goes on, like a tool the server dropped) and a blocked tool cannot be added to a task. Always allow never gives a task a tool its signed approval does not hold. Settings are in no fingerprint, so they never void an approval.
 - Where the store itself refuses: `POST /api/google/tool` (403) and every job run. Chat calls to an MCP server are made by the page, not the store, so for those the page reads the store's setting right before the call. A page that cannot reach the store asks first.
 - A damaged settings file blocks every tool until you save settings again (the damaged file is copied aside and left in place, so a restart is just as strict).
@@ -598,3 +598,14 @@ Tests: `desktop/test/limits.mjs` with the real model. The store checks run again
 ### Connectors list shows services (2026-12-09)
 
 - `/connectors` lists SERVICES: one "Google" row ("Gmail, Calendar · 2 accounts", status = worst of its accounts, "Not connected" + Connect with none, never absent) and one row per MCP server. `/connectors/google` has a "Connected accounts" block (a row per account with its own status, Reconnect when expired, a "..." menu with Disconnect + confirm, "Add another account"), an About box (Developer, Category), and the Safety box ("Can send data to"). Old `google:<email>` addresses open the Google page. Permissions stay per service, shared by all accounts. No "Try it" prompts: they would need a real chat start, so none are shown.
+
+### Signed-in browser: the same three answers as every tool (C-137, 2026-12-09)
+
+- When the model opens a page in YOUR signed-in browser (`browser_open` with `where="app"`) or works on an `app-N` tab, a chat shows one card with one short line ("Read <site>, where you are signed in, as you." or "Click and type on <site> as you, where you are signed in.") and three answers: **Allow once**, **Always allow (all sites)** and **Reject**. Reading is only snapshot and screenshot; everything else counts as acting.
+- It is one setting for the whole signed-in browser, never per site: **Blocked / Needs approval / Always allow**, default Needs approval, kept by the store in `connector-permissions.json` under `signed_in_browser`, shown and changed at the top of Browser sign-ins ("Assistant access"). "Always allow (all sites)" on the card saves exactly that setting and touches no other connector.
+- **Reject** tells the model it was refused, and nothing of the browser is read; the same run is not asked again. Blocked refuses with no card. `browser_tabs` lists your own pages only under Always allow; otherwise the desktop is not even asked.
+- The result starts with a line saying what was approved ("allowed once", "always allowed", or "in your settings"), so the chat shows it.
+- Jobs: unchanged. A job still needs the signed-in browser in its own Access tab; the setting is a ceiling (Blocked is refused in jobs, the store enforces it) and never a grant.
+- The shared card's third button is now **Reject** everywhere (it was Deny).
+- Tests: `store/tests/test_signed_in_permission.py`, `ui/apps/chat/tests/unit/{signed-in-access,browser-signed-in-tabs}.test.ts`, `desktop/test/signedin-approval.mjs` (48 checks, 1440/1024/768/390, throwaway store).
+- Per-site "Always allow" is not built: the store's setting has no site scope. Logged on the board.

@@ -11,6 +11,7 @@ import { ToolPermissionDecision } from '#lib/enums/index.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { permissionsStore } from '#lib/stores/permissions.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
+import type { SignedInUse } from '#lib/utils/signed-in-access.ts';
 import type {
 	DatabaseMessageExtra,
 	OutsideRequest,
@@ -136,7 +137,8 @@ export class AgenticGates {
 		toolCallId: string,
 		signal?: AbortSignal,
 		outside?: OutsideRequest,
-		managed = false
+		managed = false,
+		signedIn?: SignedInUse
 	): Promise<ToolPermissionDecision> {
 		const permissionKey = toolsStore.getPermissionKey(toolName);
 
@@ -147,7 +149,7 @@ export class AgenticGates {
 			return ToolPermissionDecision.ONCE;
 		}
 
-		this.pendingPermissions.set(conversationId, { managed: managed && !outside ? true : undefined, outside, serverLabel, toolCallId, toolName });
+		this.pendingPermissions.set(conversationId, { managed: managed && !outside ? true : undefined, outside, serverLabel, signedIn, toolCallId, toolName });
 
 		return new Promise<ToolPermissionDecision>((resolve) => {
 			if (signal?.aborted) {
@@ -167,6 +169,13 @@ export class AgenticGates {
 							? decision
 							: ToolPermissionDecision.ONCE
 					);
+
+					return;
+				}
+
+				if (signedIn) {
+					// once, always or reject. "Always" is NOT saved here: the caller saves it in the store (the setting of the signed-in browser), never in this app's own tool list.
+					resolve(decision === ToolPermissionDecision.DENY || decision === ToolPermissionDecision.ALWAYS ? decision : ToolPermissionDecision.ONCE);
 
 					return;
 				}

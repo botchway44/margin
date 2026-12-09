@@ -39,7 +39,7 @@ import {
 	MimeTypePrefix,
 	ToolCallType
 } from '#lib/enums/index.ts';
-import { executeBrowserTool } from '#lib/services/browser.service.ts';
+import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { folderState } from '#lib/stores/folder-state.svelte.ts';
 import { allowFolder, checkToolCall, folderProblemText, type FolderStatus } from '#lib/services/folder-guard.ts';
@@ -119,7 +119,10 @@ import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
 import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
-import { decideCall } from '#lib/utils/connector-permissions.ts';
+import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
+import { putPermissions } from '#lib/services/connector-permissions.service.ts';
+import { describeError } from '#lib/services/store-error.ts';
+import { approvedNote, decideSignedIn, SIGNED_IN_REJECTED, SIGNED_IN_SOURCE, type SignedInDecision, signedInUse } from '#lib/utils/signed-in-access.ts';
 import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -207,6 +210,8 @@ class AgenticStore {
 	/** The repeat guard of the run in each conversation, and the runs it stopped. */
 	private loopGuards = new Map<string, LoopGuard>();
 	private loopStopped = new Set<string>();
+	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
+	private signedInRejected = new Set<string>();
 	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
 	private midRun = new MidRunCompactor({
 		enabled: () => settingsStore.config.compactionAuto !== false,
@@ -738,6 +743,7 @@ class AgenticStore {
 		this.loopGuards.set(conversationId, new LoopGuard());
 		this.midRun.reset(conversationId);
 		this.loopStopped.delete(conversationId);
+		this.signedInRejected.delete(conversationId);
 		const events = harness.run(toAgenticMessages(messages) as Message[], harnessTools, signal, {
 			interrupted: () =>
 				this.gates.hasPendingSteeringMessage(conversationId) || this.loopStopped.has(conversationId),
@@ -976,12 +982,21 @@ class AgenticStore {
 		// A connector's tool (an MCP server's, or a Google one) follows its own setting in Connectors, read fresh from the store now: Blocked is
 		// refused (even when this chat froze its list before the block), Needs approval asks every time, Always allow does not ask.
 		const connectorTarget = toolsStore.permissionTarget(toolName);
-		const connectorCall = connectorTarget
-			? decideCall(await connectorPermissions.check(connectorTarget.source, connectorTarget.tool, connectorTarget.unknown, context.signal), toolName)
+		// The signed-in browser (a page opened with where="app", or an app-N tab) has the same three settings, under its own source; a rejection
+		// ends its use for the rest of this run.
+		const signedInArgs = !connectorTarget && (BROWSER_TOOLS as readonly string[]).includes(toolName) ? this.parseToolArguments(toolCall.function.arguments) : null;
+		const signedIn = signedInArgs ? signedInUse(toolName, signedInArgs, await appTabUrl(signedInArgs.tab, context.signal)) : null;
+		const signedInCall: SignedInDecision | null = signedIn
+			? this.signedInRejected.has(conversationId)
+				? { action: 'refuse', message: SIGNED_IN_REJECTED }
+				: decideSignedIn(await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, 'changes', context.signal))
 			: null;
+		const connectorCall: CallDecision | null = connectorTarget
+			? decideCall(await connectorPermissions.check(connectorTarget.source, connectorTarget.tool, connectorTarget.unknown, context.signal), toolName)
+			: signedInCall;
 
 		if (connectorCall?.action === 'refuse') {
-			logEvent('tool.connector_blocked', conversationId, { tool: toolName });
+			logEvent(signedIn ? 'tool.signed_in_refused' : 'tool.connector_blocked', conversationId, { tool: toolName });
 
 			return { content: connectorCall.message, details: [], durationMs: 0, isError: true, parts: [] };
 		}
@@ -1000,6 +1015,7 @@ class AgenticStore {
 				: 'normal';
 
 		let permission: ToolPermissionDecision;
+		let signedInHow: 'once' | 'always' | 'setting' | null = signedIn && connectorCall?.action === 'run' ? 'setting' : null;
 
 		if (plan === 'auto') {
 			permission = ToolPermissionDecision.ONCE;
@@ -1014,8 +1030,39 @@ class AgenticStore {
 				toolCall.id,
 				context.signal,
 				plan === 'outside-card' ? (outside ?? undefined) : undefined,
-				connectorCall?.action === 'ask'
+				connectorCall?.action === 'ask',
+				signedIn && connectorCall?.action === 'ask' ? signedIn : undefined
 			);
+
+			if (signedIn && connectorCall?.action === 'ask') {
+				logEvent(
+					permission === ToolPermissionDecision.DENY ? 'tool.signed_in_rejected' : permission === ToolPermissionDecision.ALWAYS ? 'tool.signed_in_always' : 'tool.signed_in_once',
+					conversationId,
+					{ act: signedIn.act, host: signedIn.host, tool: toolName }
+				);
+
+				if (permission === ToolPermissionDecision.DENY) {
+					this.signedInRejected.add(conversationId); // nothing of it is used again in this run, and the model is told so
+
+					return { content: SIGNED_IN_REJECTED, details: [], durationMs: 0, isError: true, parts: [] };
+				}
+
+				if (permission === ToolPermissionDecision.ALWAYS) {
+					permission = ToolPermissionDecision.ONCE;
+					signedInHow = 'always';
+
+					// the store keeps the setting; if it refuses, this call still runs because the person said yes to it
+					try {
+						await putPermissions(SIGNED_IN_SOURCE, { groups: { changes: 'allow' } }, context.signal);
+						void connectorPermissions.refresh();
+					} catch (error) {
+						toast.warning(`Allowed this time only. ${describeError(error)}`);
+						signedInHow = 'once';
+					}
+				} else {
+					signedInHow = 'once';
+				}
+			}
 
 			if (plan === 'outside-card' && outside) {
 				logEvent(
@@ -1078,7 +1125,9 @@ class AgenticStore {
 		}
 
 		const durationMs = performance.now() - toolStartTime;
-		const { attachments, cleanedResult } = this.extractBase64Attachments(execution.content);
+		// the chat shows what was approved: one line first, which the model reads too
+		const approved = signedIn && signedInHow ? `${approvedNote(signedInHow, signedIn)}\n` : '';
+		const { attachments, cleanedResult } = this.extractBase64Attachments(`${approved}${execution.content}`);
 
 		this.loopGuards.get(conversationId)?.record(toolName, toolCall.function.arguments, cleanedResult);
 

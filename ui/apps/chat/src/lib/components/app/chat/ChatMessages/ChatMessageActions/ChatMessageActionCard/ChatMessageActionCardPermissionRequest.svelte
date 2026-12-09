@@ -9,6 +9,7 @@
 	import { ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
 	import type { OutsideRequest } from '#lib/types/agentic.js';
+	import { signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
 		toolName: string;
@@ -22,16 +23,21 @@
 		outside?: OutsideRequest;
 		/** The tool's setting in Connectors is "Needs approval": only Allow once and Deny; "always" is that setting. */
 		managed?: boolean;
+		/** The call uses the person's signed-in browser: one line saying what it can do, then Allow once, Always allow (every site) or Reject. */
+		signedIn?: SignedInUse;
 		onDecision: (decision: ToolPermissionDecision) => void;
 	}
 
-	let { command, managed = false, onDecision, outside, serverLabel, toolName }: Props = $props();
+	let { command, managed = false, onDecision, outside, serverLabel, signedIn, toolName }: Props = $props();
 </script>
 
 <ChatMessageActionCard icon={ShieldQuestion}>
 	{#snippet message()}
 		{#if outside}
 			<span class="font-semibold">{toolName}</span> wants to use a place outside the opened folder.
+		{:else if signedIn}
+			<span class="font-semibold" data-testid="signedin-card">Your signed-in browser.</span>
+			<span data-testid="signedin-line">{signedInLine(signedIn)}</span>
 		{:else}
 			Allow use of <span class="font-semibold">{toolName}</span>{#if serverLabel}
 				&nbsp;from <span class="font-semibold">{serverLabel}</span>{/if}?
@@ -49,7 +55,7 @@
 			</div>
 		{/if}
 
-		{#if managed}
+		{#if managed && !signedIn}
 			<p class="mb-3 text-caption text-muted-foreground" data-testid="managed-note">Set to "Needs approval" in Connectors. Change it there to stop being asked.</p>
 		{/if}
 
@@ -82,6 +88,26 @@
 					Always allow this folder
 				</Button>
 			{/if}
+		{:else if signedIn}
+			<Button
+				class="max-md:min-h-11"
+				data-testid="permission-allow-once"
+				onclick={() => onDecision(ToolPermissionDecision.ONCE)}
+				size="sm"
+				variant="outline"
+			>
+				Allow once
+			</Button>
+
+			<Button
+				class="max-md:min-h-11"
+				data-testid="signedin-always"
+				onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}
+				size="sm"
+				variant="outline"
+			>
+				Always allow (all sites)
+			</Button>
 		{:else if managed}
 			<Button
 				class="max-md:min-h-11"
@@ -149,7 +175,7 @@
 				if (outside) node.focus({ preventScroll: true });
 			}}
 		>
-			Deny
+			Reject
 		</Button>
 	{/snippet}
 </ChatMessageActionCard>

@@ -17,9 +17,11 @@
 		/** the trigger fills its row (a phone) */
 		full?: boolean;
 		testid: string;
+		/** a different short line for a setting where the generic one is not true (the signed-in browser is refused, not left out of a list) */
+		lines?: Partial<Record<PermissionSetting, string>>;
 	}
 
-	let { disabled = false, full = false, onchange, testid, value, what }: Props = $props();
+	let { disabled = false, full = false, lines = {}, onchange, testid, value, what }: Props = $props();
 
 	const Icon = $derived(SETTING_ICONS[value ?? 'mixed']);
 	const label = $derived(value === null ? 'Mixed' : SETTING_WORDS[value].label);
@@ -48,7 +50,7 @@
 				<DropdownMenu.RadioItem class="min-h-11 lg:min-h-9" data-testid="{testid}-{setting}" value={setting}>
 					<Option size={16} weight="bold" />
 
-					<span class="flex flex-col"><span>{SETTING_WORDS[setting].label}</span><span class="text-caption text-muted-foreground">{SETTING_WORDS[setting].line}</span></span>
+					<span class="flex flex-col"><span>{SETTING_WORDS[setting].label}</span><span class="text-caption text-muted-foreground">{lines[setting] ?? SETTING_WORDS[setting].line}</span></span>
 				</DropdownMenu.RadioItem>
 			{/each}
 		</DropdownMenu.RadioGroup>
