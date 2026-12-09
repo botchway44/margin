@@ -11,6 +11,7 @@ import { scheduleAccessGuard } from '#lib/utils/connectors.ts';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import {
 	formatScheduleReply,
+	scheduleErrorText,
 	toScheduleRequest,
 	type JobRow,
 	type RunRow,
@@ -58,7 +59,7 @@ export async function executeScheduleTool(
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
-		return { content: `Schedule error: ${describeError(error)}`, isError: true };
+		return { content: scheduleErrorText(toolName, `Schedule error: ${describeError(error)}`), isError: true };
 	}
 }
 

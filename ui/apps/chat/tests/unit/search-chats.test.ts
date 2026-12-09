@@ -2,10 +2,11 @@ import {
 	SEARCH_CHATS_OUTPUT_MAX_CHARS,
 	SEARCH_CHATS_PATTERN_MAX_CHARS
 } from '#lib/constants/index.ts';
+import { buildSearchChatsToolDefinition, SEARCH_CHATS_HELP } from '#lib/constants/search-chats.ts';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { DatabaseConversation, DatabaseMessage } from '#lib/types/database.js';
 import { formatLocalIso } from '#lib/utils/formatters.ts';
-import { parseSearchChatsParams, searchChats, SearchChatsError } from '#lib/utils/search-chats.ts';
+import { parseSearchChatsParams, searchChatErrorText, searchChats, SearchChatsError } from '#lib/utils/search-chats.ts';
 import { describe, expect, it } from 'vitest';
 
 type Turn = [role: 'user' | 'assistant' | 'tool', content: string];
@@ -382,5 +383,29 @@ describe('search_chats: parameters', () => {
 
 	it('accepts numbers sent as strings', () => {
 		expect(parseSearchChatsParams({ limit_chats: '3' }).limitChats).toBe(3);
+	});
+});
+
+describe('search_chats text diet (C-113 PR 7)', () => {
+	it('the definition costs under 1,700 characters in every request (it was 2,940)', () => {
+		expect(JSON.stringify(buildSearchChatsToolDefinition()).length).toBeLessThan(1700);
+	});
+
+	it('the short text still names the filters', () => {
+		const text = JSON.stringify(buildSearchChatsToolDefinition());
+
+		for (const must of ['by_matches', 'by_conv_ids', 'from_timestamp', 'limit_messages=0', 'read-only']) expect(text).toContain(must);
+	});
+
+	it('the long how-to and the examples live in the help that every error carries', () => {
+		for (const must of ['%paris%', 'message_selection', 'AND within a message', '2026-11-10T14:30', 'what did we talk about yesterday'])
+			expect(SEARCH_CHATS_HELP).toContain(must);
+
+		expect(JSON.stringify(buildSearchChatsToolDefinition())).not.toContain('%paris%');
+
+		const reply = searchChatErrorText('limit_chats must be an integer from 1 to 1000');
+
+		expect(reply.startsWith('Error: limit_chats must be an integer from 1 to 1000')).toBe(true);
+		expect(reply).toContain(SEARCH_CHATS_HELP);
 	});
 });
