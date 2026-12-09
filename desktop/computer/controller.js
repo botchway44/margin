@@ -39,7 +39,7 @@ function readAllowed() {
 	}
 }
 
-function createComputerController({ parent = () => null, onLog = () => {}, helper = createHelper({ onLog, deny: DENIED_BUNDLES, denyPrefixes: DENIED_PREFIXES }) } = {}) {
+function createComputerController({ parent = () => null, onLog = () => {}, onStateChange = () => {}, helper = createHelper({ onLog, deny: DENIED_BUNDLES, denyPrefixes: DENIED_PREFIXES }) } = {}) {
 	const state = { allowed: new Set(readAllowed()) };
 	const limiter = new RateLimiter();
 	let stopped = false;
@@ -98,17 +98,24 @@ function createComputerController({ parent = () => null, onLog = () => {}, helpe
 
 	// ---- the kill switch -----------------------------------------------------------------------------
 	function stop(reason = 'stopped by you') {
+		const wasStopped = stopped;
 		stopped = true;
 		hideOverlay();
 		helper.kill().catch(() => {}); // an action already under way (long typing) ends with the helper itself
 		limiter.reset();
 		onLog(`computer control ${reason}`);
 		notifier.notify({ title: 'Computer control stopped', body: 'The model can no longer control your Mac until you allow it again (Computer menu).' });
+		if (!wasStopped) onStateChange(true); // the menu shows "Allow Computer Control" from now on
 	}
 
 	function allowAgain() {
+		const wasStopped = stopped;
 		stopped = false;
 		state.allowed = new Set(readAllowed()); // what was allowed "for now" is forgotten; the saved list stays
+		if (!wasStopped) return;
+		onLog('computer control allowed again');
+		notifier.notify({ title: 'Computer control allowed', body: 'The model can use your Mac again, and will ask before it uses an app.' });
+		onStateChange(false);
 	}
 
 	function registerShortcut() {
@@ -366,7 +373,7 @@ function createComputerController({ parent = () => null, onLog = () => {}, helpe
 	registerShortcut();
 
 	return {
-		run, menu, stop, allowAgain,
+		run, menu, stop, allowAgain, isStopped: () => stopped,
 		setConfirm: (fn) => (confirmFn = fn), // for the end-to-end test only (reached through global.__desktop)
 		dispose: async () => {
 			hideOverlay();

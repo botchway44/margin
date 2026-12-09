@@ -146,8 +146,10 @@ function buildMenu() {
 					submenu: [
 						{ label: 'Set Up Permissions…', click: () => computerControl?.menu.setUpPermissions().catch((e) => dialog.showErrorBox('Computer control', String(e.message || e))) },
 						{ type: 'separator' },
-						{ label: 'Stop Computer Control', accelerator: 'CmdOrCtrl+Shift+Escape', click: () => computerControl?.stop() },
-						{ label: 'Allow Computer Control Again', click: () => computerControl?.allowAgain() }
+						// One item for the one thing that can happen next: stop it while it is allowed, allow it once it was stopped.
+						computerControl?.isStopped()
+							? { label: 'Allow Computer Control', click: () => computerControl?.allowAgain() }
+							: { label: 'Stop Computer Control', accelerator: 'CmdOrCtrl+Shift+Escape', click: () => computerControl?.stop() }
 					]
 				},
 				{
@@ -490,7 +492,7 @@ if (!single) {
 	});
 
 	app.whenReady().then(async () => {
-		computerControl = createComputerController({ parent: () => win, onLog: (line) => log(line) });
+		computerControl = createComputerController({ parent: () => win, onLog: (line) => log(line), onStateChange: () => buildMenu() });
 		scheduleJobs = createScheduleController({ keyDir: app.getPath('userData'), storeUrl: STORE_URL, parent: () => win, onLog: (line) => log(line) });
 		scheduleJobs.start();
 		signedInBridge = createSignedInBridge({ storeUrl: STORE_URL, browser: agentBrowser, onLog: (line) => log(line) });
