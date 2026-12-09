@@ -129,7 +129,16 @@ def test_default_folder_follows_the_configured_data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("MARGIN_DATA_DIR", str(tmp_path / "data"))
     digest.configure(None)
     ident = ref_id(clip_with_ref(LONG, 6000))
-    assert (tmp_path / "data" / "outputs" / f"{ident}.txt").exists()
+    assert (tmp_path / "data" / "cache" / "outputs" / f"{ident}.txt").exists()  # the pool is a cache (workspaces plan 4.1, ChatDirs.outputs)
+    digest.configure(None)
+
+
+def test_an_old_pool_in_the_data_dir_is_still_the_pool_until_the_cleanup_moves_it(tmp_path, monkeypatch):
+    (tmp_path / "data" / "outputs").mkdir(parents=True)
+    monkeypatch.setenv("MARGIN_DATA_DIR", str(tmp_path / "data"))
+    digest.configure(None)
+    ident = ref_id(clip_with_ref(LONG, 6000))
+    assert (tmp_path / "data" / "outputs" / f"{ident}.txt").exists() and not (tmp_path / "data" / "cache").exists()
     digest.configure(None)
 
 
