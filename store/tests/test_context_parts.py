@@ -69,7 +69,8 @@ def test_another_chats_notes_never_appear(tmp_path: Path):
     write(tmp_path / "chats" / "c2", "rules.md", "only two")
     text, parts = load_memory_parts(ChatDirs.at(tmp_path), "c2")
     assert "SECRET-OF-ONE" not in text
-    assert all("c1" not in str(p["path"]) for p in parts)
+    # compare path segments below the data folder: the random tmp dir name may itself contain "c1"
+    assert all("c1" not in Path(p["path"]).relative_to(tmp_path).parts for p in parts if p["path"])
 
 
 def test_a_run_chat_lists_its_job_and_parent_parts(tmp_path: Path):
