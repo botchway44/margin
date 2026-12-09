@@ -4,6 +4,7 @@
 	import { SettingsChat } from '#lib/components/app/settings/index.ts';
 	import { DIALOG_CLOSE_CLASS } from '@ggml-org/llama-ui';
 	import { deviceStore } from '#lib/stores/index.ts';
+	import { afterNavigate } from '$app/navigation';
 
 	interface Props {
 		open?: boolean;
@@ -12,6 +13,9 @@
 	}
 
 	let { initialSection, onOpenChange, open = $bindable(false) }: Props = $props();
+
+	// a row in here can open a page of its own (Browser sign-ins): the dialog must not stay over it
+	afterNavigate(() => handleOpenChange(false));
 
 	function handleOpenChange(value: boolean) {
 		open = value;
