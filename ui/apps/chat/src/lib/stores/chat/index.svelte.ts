@@ -32,6 +32,7 @@ import { findFolders, transferFiles } from '#lib/services/folder-transfer.ts';
 import {
 	ensureLearningMemory,
 	learningMemoryText,
+	refreshChatMemory,
 	refreshWorkspace,
 	workspaceText
 } from '#lib/services/learning-memory.ts';
@@ -1105,7 +1106,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				await modelsStore.props.fetchModelProps(effectiveModel);
 		}
 
-		await ensureLearningMemory();
+		await ensureLearningMemory(assistantMessage.convId);
 
 		// Every request path funnels through here, so the compaction boundary
 		// applied once covers the plain send, the agentic flow, and the
@@ -1648,7 +1649,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	 */
 	private estimateBranchTokens(extraChars = 0): number {
 		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
-		const notes = learningMemoryText().length + workspaceText().length;
+		const notes =
+			learningMemoryText(conversationsStore.activeConversation?.id).length + workspaceText().length;
 
 		return (
 			view.reduce((sum, m) => sum + estimateMessageTokens(m), 0) +
@@ -1857,7 +1859,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		if (!contextSize) return false;
 
-		await ensureLearningMemory();
+		await ensureLearningMemory(conversationsStore.activeConversation?.id);
 
 		// canCompact trims the chat to the last summary itself: give it the whole branch, never an
 		// already trimmed one (trimming twice breaks it from the second compaction on).
@@ -2158,6 +2160,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				}
 
 				await refreshWorkspace();
+				// the chat's own notes may have changed too: a compaction rewrites the prompt after the system message anyway
+				await refreshChatMemory(convId);
 
 				// One episode has nothing to merge with.
 				if (episodeNumber >= 2 && settingsStore.config.compactionMergeWithClaude === true) {

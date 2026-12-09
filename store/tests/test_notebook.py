@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.notebook import PRIVATE_PREF, Notebook, NotebookError
 from chatstore.privacy import PRIVATE_MARK
@@ -27,11 +28,11 @@ def msgs():
 
 
 def test_turns_become_pages_and_the_log_only_grows(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     assert nb.sync("c-1", msgs()[:2]) == {"added": 2, "pages": 1}
     assert nb.sync("c-1", msgs()) == {"added": 4, "pages": 2}  # the first two are not written twice
     assert nb.sync("c-1", msgs()) == {"added": 0, "pages": 2}
-    log = (tmp_path / "c-1" / "log.jsonl").read_text().splitlines()
+    log = (tmp_path / "chats" / "c-1" / "notebook" / "log.jsonl").read_text().splitlines()
     assert [json.loads(l)["id"] for l in log] == ["m1", "m2", "m3", "m4", "m5", "m6"]
     page1 = nb.page("c-1", 1)
     assert "capital of Ghana" in page1 and "## Thinking" in page1 and "Accra" in page1
@@ -42,7 +43,7 @@ def test_turns_become_pages_and_the_log_only_grows(tmp_path: Path) -> None:
 
 
 def test_search_finds_pages_with_every_word(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", msgs())
     assert [f["page"] for f in nb.search("c-1", "ACCRA")] == [1]
     assert [f["page"] for f in nb.search("c-1", "report nums")] == [2]
@@ -52,11 +53,11 @@ def test_search_finds_pages_with_every_word(tmp_path: Path) -> None:
 @pytest.mark.parametrize("conv", ["../x", "", "a/b", None])
 def test_refuses_bad_chat_ids(tmp_path: Path, conv: object) -> None:
     with pytest.raises(NotebookError):
-        Notebook(tmp_path).index(conv)
+        Notebook(ChatDirs.at(tmp_path)).index(conv)
 
 
 def test_a_missing_page_and_a_long_message(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", [{"id": "x", "role": "user", "content": "y" * 30_000}])
     assert "more characters not kept" in nb.page("c-1", 1)
     with pytest.raises(NotebookError):
@@ -64,7 +65,7 @@ def test_a_missing_page_and_a_long_message(tmp_path: Path) -> None:
 
 
 def test_over_http(tmp_path: Path) -> None:
-    server = make_server(Store(str(tmp_path / "c.db")), 0, notebook=Notebook(tmp_path / "nb"))
+    server = make_server(Store(str(tmp_path / "c.db")), 0, notebook=Notebook(ChatDirs.at(tmp_path / "nb")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
     try:
@@ -90,10 +91,10 @@ def google_msgs():
 
 
 def test_google_text_is_replaced_by_default_in_the_log_and_the_pages(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", google_msgs()[:2])
     nb.sync("c-1", google_msgs())  # the result arrives in a later sync: the call was found in the log
-    everything = (tmp_path / "c-1" / "log.jsonl").read_text() + nb.page("c-1", 1) + nb.index("c-1")
+    everything = (tmp_path / "chats" / "c-1" / "notebook" / "log.jsonl").read_text() + nb.page("c-1", 1) + nb.index("c-1")
     assert "SECRET-MAIL-BODY" not in everything and "m9" not in everything
     assert PRIVATE_MARK in nb.page("c-1", 1)
     assert "nums.txt" in nb.page("c-1", 1)  # other tools are kept as before
@@ -101,7 +102,7 @@ def test_google_text_is_replaced_by_default_in_the_log_and_the_pages(tmp_path: P
 
 
 def test_google_text_is_kept_when_the_setting_is_off(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path, keep_private=lambda: False)
+    nb = Notebook(ChatDirs.at(tmp_path), keep_private=lambda: False)
     nb.sync("c-1", google_msgs())
     assert "SECRET-MAIL-BODY" in nb.page("c-1", 1) and "m9" in nb.page("c-1", 1)
 
@@ -113,7 +114,7 @@ def test_the_store_reads_the_setting_from_the_prefs_file_key(tmp_path: Path) -> 
     assert KEEP_MAIL_PREF == "Margin.keepMailOutOfNotebook"
     prefs = Prefs(tmp_path / "prefs.json")
     on = lambda: prefs.all().get(KEEP_MAIL_PREF) != "0"
-    nb = Notebook(tmp_path / "nb", keep_private=on)
+    nb = Notebook(ChatDirs.at(tmp_path / "nb"), keep_private=on)
     assert on() is True
     prefs.set(KEEP_MAIL_PREF, "0")
     nb.sync("c-1", google_msgs())
@@ -131,7 +132,7 @@ def _turns(*pairs: tuple[str, str]) -> list[dict]:
 
 
 def test_ranked_search_orders_by_relevance_and_handles_plurals(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", _turns(
         ("tell me about apples and oranges and pears", "Fruit is healthy."),
         ("the garden has many apples", "Apples grow on trees. Apples are red."),
@@ -154,14 +155,14 @@ def test_ranked_search_orders_by_relevance_and_handles_plurals(tmp_path: Path) -
 
 
 def test_search_falls_back_to_every_word_as_typed(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", msgs())
     assert [f["page"] for f in nb.search("c-1", "ums.tx")] == [2]  # a part of a file name: ranking has no word, the fallback has
     assert nb.search("c-1", "nowhere") == []
 
 
 def test_summaries_sit_beside_pages_and_show_in_the_index(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", _turns(("one", "a"), ("two", "b"), ("three", "c"), ("four", "d")))
     seen: list[str] = []
 
@@ -170,7 +171,7 @@ def test_summaries_sit_beside_pages_and_show_in_the_index(tmp_path: Path) -> Non
         return "word " * 100
 
     assert nb.summarize_pending("c-1", fake, 2) == {"summarized": 2, "pending": 1, "failed": False}  # pages 1,2; 3 pending; 4 is the latest
-    assert (tmp_path / "c-1" / "pages" / "0001.summary.txt").read_text().split() == ["word"] * 60
+    assert (tmp_path / "chats" / "c-1" / "notebook" / "pages" / "0001.summary.txt").read_text().split() == ["word"] * 60
     assert "# Page 1" in nb.page("c-1", 1) and "word word" not in nb.page("c-1", 1)
     index = nb.index("c-1").splitlines()
     assert index[4].startswith("→ word") and not index[7].startswith("→") and len(seen) == 2
@@ -180,7 +181,7 @@ def test_summaries_sit_beside_pages_and_show_in_the_index(tmp_path: Path) -> Non
 
 
 def test_summarizer_input_is_capped_and_one_failure_stops_the_run(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", [{"id": "u1", "role": "user", "content": "z" * 15_000}, {"id": "u2", "role": "user", "content": "b"}, {"id": "u3", "role": "user", "content": "c"}])
     lengths: list[int] = []
 
@@ -190,12 +191,12 @@ def test_summarizer_input_is_capped_and_one_failure_stops_the_run(tmp_path: Path
 
     assert nb.summarize_pending("c-1", boom, 3) == {"summarized": 0, "pending": 2, "failed": True}
     assert lengths == [6000]  # capped, and it did not go on to page 2
-    assert not list((tmp_path / "c-1" / "pages").glob("*.summary.txt"))
+    assert not list((tmp_path / "chats" / "c-1" / "notebook" / "pages").glob("*.summary.txt"))
     assert nb.summarize_pending("c-1", lambda t: "  ", 3)["failed"] is True  # an empty summary is a failure too
 
 
 def test_resume_is_built_from_the_log_without_a_model(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     assert "empty" in nb.resume("c-1")
     nb.sync("c-1", _turns(*[(f"request number {i} " + "long " * 100, f"answer {i}") for i in range(10)]) + msgs()[3:])
     text = nb.resume("c-1", [{"status": "todo", "title": "Write the report", "note": ""}, {"status": "done", "title": "OLDTASK"}, {"status": "input", "title": "Which year?", "note": "need it"}])
@@ -210,11 +211,11 @@ def test_resume_is_built_from_the_log_without_a_model(tmp_path: Path) -> None:
 
 def test_private_chats_keep_the_order_but_not_the_words(tmp_path: Path) -> None:
     prefs = Prefs(tmp_path / "prefs.json")
-    nb = Notebook(tmp_path / "nb", prefs)
+    nb = Notebook(ChatDirs.at(tmp_path / "nb"), prefs)
     prefs.set(PRIVATE_PREF, json.dumps(["c-secret"]))
     nb.sync("c-secret", msgs())
     nb.sync("c-open", msgs())
-    log = (tmp_path / "nb" / "c-secret" / "log.jsonl").read_text()
+    log = (tmp_path / "nb" / "chats" / "c-secret" / "notebook" / "log.jsonl").read_text()
     assert "Accra" not in log and "nums.txt" not in log and log.count("\n") == 6
     assert "Accra" not in nb.page("c-secret", 1) and "(kept private)" in nb.index("c-secret")
     assert nb.search("c-secret", "Accra") == [] and "Accra" in nb.page("c-open", 1)
@@ -225,7 +226,7 @@ def test_private_chats_keep_the_order_but_not_the_words(tmp_path: Path) -> None:
 
 def test_resume_and_summarize_over_http(tmp_path: Path) -> None:
     busy = {"v": False}
-    server = make_server(Store(str(tmp_path / "c.db")), 0, notebook=Notebook(tmp_path / "nb"), notebook_summarizer=lambda t: "short summary", model_idle=lambda: not busy["v"])
+    server = make_server(Store(str(tmp_path / "c.db")), 0, notebook=Notebook(ChatDirs.at(tmp_path / "nb")), notebook_summarizer=lambda t: "short summary", model_idle=lambda: not busy["v"])
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
 

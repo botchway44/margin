@@ -56,7 +56,7 @@ class OutputStore:
 
     def __init__(self, root: Path, max_bytes: int = MAX_BYTES, max_age: float = MAX_AGE_SECONDS) -> None:
         self.root = Path(root)
-        self.archive_root: Path | None = None  # the episodes folder: <chat>/outputs/<id>.txt copies made for the ledger (ledger.py)
+        self.archive_globs: list[tuple[Path, str]] = []  # (folder, glob) of the <id>.txt copies made for the ledger (ledger.py): ChatDirs.output_globs()
         self.max_bytes = max_bytes
         self.max_age = max_age
         self._private: OrderedDict[str, str] = OrderedDict()
@@ -92,8 +92,8 @@ class OutputStore:
             return (self.root / f"{ident}.txt").read_text(encoding="utf-8")
         except OSError:
             pass
-        if self.archive_root is not None:  # the pool copy is gone (cleanup); a ledger line's copy lives as long as the chat
-            for copy in self.archive_root.glob(f"*/outputs/{ident}.txt"):  # ident passed valid_id: no path characters
+        for folder, pattern in self.archive_globs:  # the pool copy is gone (cleanup); a ledger line's copy lives as long as the chat
+            for copy in folder.glob(f"{pattern}/{ident}.txt"):  # ident passed valid_id: no path characters
                 try:
                     return copy.read_text(encoding="utf-8")
                 except OSError:

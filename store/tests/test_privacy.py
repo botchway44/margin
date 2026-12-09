@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from chatstore import traces
+from chatstore.chatdirs import ChatDirs
 from chatstore.connectors import Connector, default_registry, tool_definition
 from chatstore.episodes import save_episode
 from chatstore.notebook import Notebook
@@ -51,9 +52,9 @@ def messages():
 
 
 def test_a_private_tool_that_is_not_google_is_masked_in_the_notebook_and_a_public_one_is_kept(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path, private_tool=privacy().is_private)
+    nb = Notebook(ChatDirs.at(tmp_path), private_tool=privacy().is_private)
     nb.sync("c-1", messages())
-    log = (tmp_path / "c-1" / "log.jsonl").read_text()
+    log = (tmp_path / "chats" / "c-1" / "notebook" / "log.jsonl").read_text()
     page = nb.page("c-1", 1)
     for secret in ("SECRET-CHANNEL-TEXT", "HR-LAYOFFS"):
         assert secret not in log and secret not in page
@@ -63,9 +64,9 @@ def test_a_private_tool_that_is_not_google_is_masked_in_the_notebook_and_a_publi
 
 
 def test_a_tool_nobody_declared_is_private(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path, private_tool=privacy().is_private)
+    nb = Notebook(ChatDirs.at(tmp_path), private_tool=privacy().is_private)
     nb.sync("c-1", messages())
-    everything = (tmp_path / "c-1" / "log.jsonl").read_text() + nb.page("c-1", 1)
+    everything = (tmp_path / "chats" / "c-1" / "notebook" / "log.jsonl").read_text() + nb.page("c-1", 1)
     assert "UNDECLARED-OUTPUT" not in everything and "UNDECLARED-ARG" not in everything
     assert ChatApp.private_data is True and Connector.private_data is True  # forgetting to say fails safe
     assert privacy().is_private("never_heard_of_it") and privacy().is_private("")
@@ -86,7 +87,7 @@ def test_the_google_tools_stay_private_because_their_connector_says_so(tmp_path:
     assert google is not None and google.private_data and "gmail_read" in google.tool_names()
     for name in google.tool_names():
         assert privacy().is_private(name), name
-    nb = Notebook(tmp_path)  # the default privacy, as the store runs it
+    nb = Notebook(ChatDirs.at(tmp_path))  # the default privacy, as the store runs it
     calls = json.dumps([{"id": "g1", "function": {"name": "gmail_read", "arguments": "{\"id\": \"m9\"}"}}])
     nb.sync("c-1", [{"id": "a1", "role": "assistant", "content": "", "toolCalls": calls}, {"id": "t1", "role": "tool", "content": "MAIL-BODY", "toolCallId": "g1"}])
     assert "MAIL-BODY" not in nb.page("c-1", 1) and "m9" not in nb.page("c-1", 1)
@@ -94,9 +95,9 @@ def test_the_google_tools_stay_private_because_their_connector_says_so(tmp_path:
 
 def test_a_call_cut_in_the_middle_by_the_size_limit_is_still_masked(tmp_path: Path) -> None:
     calls = json.dumps([{"id": "c1", "type": "function", "function": {"name": "channel_history", "arguments": "x" * 9000 + "LATE-SECRET"}}])
-    nb = Notebook(tmp_path, private_tool=privacy().is_private)
+    nb = Notebook(ChatDirs.at(tmp_path), private_tool=privacy().is_private)
     nb.sync("c-1", [{"id": "a1", "role": "assistant", "content": "", "toolCalls": calls}])
-    assert "LATE-SECRET" not in (tmp_path / "c-1" / "log.jsonl").read_text()
+    assert "LATE-SECRET" not in (tmp_path / "chats" / "c-1" / "notebook" / "log.jsonl").read_text()
 
 
 def test_redaction_returns_a_new_record_and_leaves_the_input_alone() -> None:
@@ -109,7 +110,7 @@ def test_redaction_returns_a_new_record_and_leaves_the_input_alone() -> None:
 
 
 def test_saved_episodes_keep_the_words_but_not_a_private_tools_output(tmp_path: Path) -> None:
-    paths = save_episode(tmp_path, "conv-1", 1, [
+    paths = save_episode(ChatDirs.at(tmp_path), "conv-1", 1, [
         {"role": "assistant", "content": "looking", "toolCalls": messages()[1]["toolCalls"]},
         {"role": "tool", "content": "SECRET-CHANNEL-TEXT", "toolCallId": "c1"},
         {"role": "tool", "content": "SUNNY-31C", "toolCallId": "c2"},
@@ -117,7 +118,7 @@ def test_saved_episodes_keep_the_words_but_not_a_private_tools_output(tmp_path: 
     ], "s", private_tool=privacy().is_private)
     text = Path(paths["transcript"]).read_text()
     assert "SECRET-CHANNEL-TEXT" not in text and PRIVATE_MARK in text and "SUNNY-31C" in text and "BANANA" in text
-    off = save_episode(tmp_path, "conv-2", 1, [{"role": "assistant", "content": "", "toolCalls": messages()[1]["toolCalls"]},
+    off = save_episode(ChatDirs.at(tmp_path), "conv-2", 1, [{"role": "assistant", "content": "", "toolCalls": messages()[1]["toolCalls"]},
                                                 {"role": "tool", "content": "SECRET-CHANNEL-TEXT", "toolCallId": "c1"}], "s",
                        keep_private=False, private_tool=privacy().is_private)
     assert "SECRET-CHANNEL-TEXT" in Path(off["transcript"]).read_text()  # the person turned the rule off

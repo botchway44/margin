@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.server import make_server
 
@@ -17,7 +18,7 @@ def call(server, body, content_type="application/json"):
 
 
 def test_each_chat_gets_its_own_folder_and_the_same_chat_the_same_one(tmp_path: Path):
-    server = make_server(Store(":memory:"), chats_dir=tmp_path / "chats")
+    server = make_server(Store(":memory:"), chat_dirs=ChatDirs.at(tmp_path))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         a = call(server, {"convId": "chat-a"})[1]["path"]

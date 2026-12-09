@@ -123,15 +123,15 @@ describe('saved files are mentioned to the model', () => {
 		const branch = [msg(MessageRole.SYSTEM, 0, { type: MessageType.ROOT }), ...pairs(2, 100), node, ...pairs(2, 100)];
 		const framed = () => sliceAtLastCompaction(branch).find((m) => m.type === MessageType.COMPACTION)!.content;
 
-		setEpisodesDir(null);
+		setEpisodesDir('conv-1', null);
 		expect(framed()).not.toContain('saved word for word');
 
-		setEpisodesDir('/home/me/.llama-ui-lab/episodes');
-		expect(framed()).toContain('/home/me/.llama-ui-lab/episodes/conv-1/');
+		setEpisodesDir('conv-1', '/home/me/.margin/chats/conv-1/episodes');
+		expect(framed()).toContain('/home/me/.margin/chats/conv-1/episodes/');
 		expect(framed()).toContain('grep_search');
 		// cutting an already cut list again does not add it twice
 		expect(sliceAtLastCompaction(sliceAtLastCompaction(branch)).find((m) => m.type === MessageType.COMPACTION)!.content).toBe(framed());
 
-		setEpisodesDir(null);
+		setEpisodesDir('conv-1', null);
 	});
 });

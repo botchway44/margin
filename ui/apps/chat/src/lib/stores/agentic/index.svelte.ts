@@ -47,6 +47,7 @@ import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
 import {
+	learningChatDir,
 	learningMemoryDir,
 	learningMemoryText,
 	workspaceNotesDir,
@@ -101,7 +102,7 @@ import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
 import { createAsyncQueue } from '#lib/utils/async-queue.ts';
 import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts';
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
-import { episodesDir } from '#lib/utils/episodes-dir.ts';
+import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
 import { fitForSummary, tokenScale } from '#lib/utils/index.ts';
@@ -215,8 +216,9 @@ class AgenticStore {
 	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
 	private midRun = new MidRunCompactor({
 		enabled: () => settingsStore.config.compactionAuto !== false,
-		extraTokens: () =>
-			Math.ceil(((learningMemoryText().length + workspaceText().length) / 3.5) * tokenScale()) + 1500,
+		extraTokens: (convId) =>
+			Math.ceil(((learningMemoryText(convId).length + workspaceText().length) / 3.5) * tokenScale()) +
+			1500,
 		onEvent: (kind, data, convId) => {
 			logEvent(kind, convId, data);
 
@@ -500,31 +502,30 @@ class AgenticStore {
 	}
 
 	/**
-	 * The private files of the chat store this server tool call would reach (empty: none). The chat's own
-	 * saved episodes, its folder's working notes and the two notes files are allowed.
+	 * The private files of the chat store this server tool call would reach (empty: none). Exactly two places
+	 * are allowed: the person's own folder (me/) and THIS chat's folder (notebook, episodes, notes, work files),
+	 * plus the opened folder's working notes. Another chat's folder is refused.
 	 */
 	private async blockedPrivate(conversationId: string, toolCall: ToolCall): Promise<string[]> {
 		if (toolsStore.getToolSource(toolCall.function.name) !== ToolSource.SERVER) return [];
 
-		const episodes = episodesDir();
+		const root = dataDir();
 
-		if (!episodes) return [];
+		if (!root) return [];
 
-		const dataDir = episodes.replace(/\/[^/]+\/?$/, '');
-		const aliases = ['.margin', '.llama-ui-lab'].map((name) => dataDir.replace(/[^/]+$/, name)).filter((alias) => alias !== dataDir);
-		const memory = learningMemoryDir();
+		const aliases = ['.margin', '.llama-ui-lab'].map((name) => root.replace(/[^/]+$/, name)).filter((alias) => alias !== root);
+		const memory = learningMemoryDir(conversationId);
 		const notes = workspaceNotesDir();
 		const folder = await this.cwdFor(conversationId);
 
 		return blockedPrivatePaths(toolCall.function.name, toolCall.function.arguments, {
 			allowed: [
-				`${episodes}/${conversationId}`,
-				`${dataDir}/chats/${conversationId}`, // this chat's own folder
+				`${root}/chats/${conversationId}`, // this chat's own folder
 				...(notes ? [notes] : []),
-				...(memory ? [`${memory}/rules.md`, `${memory}/progress.md`] : [])
+				...(memory ? [memory] : []) // me/
 			],
 			aliases,
-			dataDir,
+			dataDir: root,
 			folder: folder ?? null,
 			home: await toolsStore.resolveServerHome(),
 			storeAddress: new URL(STORE_URL).host
@@ -1345,10 +1346,11 @@ class AgenticStore {
 
 		if (settingsStore.config.confineToFolder === false) return clear;
 
-		const episodes = episodesDir();
+		const chatFolder = learningChatDir(conversationId);
 		const notes = workspaceNotesDir();
 		const paths = outsidePaths(name, toolCall.function.arguments, {
-			extraRoots: [...(notes ? [notes] : []), ...(episodes ? [`${episodes}/${conversationId}`] : [])],
+			// this chat's own folder (its notebook, episodes and notes) and the opened folder's working notes
+			extraRoots: [...(notes ? [notes] : []), ...(chatFolder ? [chatFolder] : [])],
 			folder,
 			home: await toolsStore.resolveServerHome()
 		});

@@ -32,7 +32,8 @@
     POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
-    GET  /api/memory                                the tutor notes (rules + progress) for the system message
+    GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only)
+    POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
     POST /api/<table>/put     {"docs": [...]}                    insert or replace
@@ -72,10 +73,11 @@ from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
 from .fts import MARKS
-from .memory import load_memory
+from .memory import load_memory, write_indexes
 from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
-from .episodes import SAFE_ID, save_episode, search_episodes
+from .chatdirs import SAFE_ID, BadChatId, ChatDirs
+from .episodes import save_episode, search_episodes
 from . import runlog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
@@ -116,17 +118,15 @@ def make_server(
     store: Store,
     port: int = 0,
     allowed_origins: set[str] | None = None,
-    memory_dir: Path | None = None,
+    chat_dirs: ChatDirs | None = None,
     summary_url: str | None = None,
     summary_server: OnDemandServer | None = None,
     workspace_file: Path | None = None,
-    episodes_dir: Path | None = None,
     consolidator: Consolidator | None = None,
     providers: Providers | None = None,
     notes_dir: Path | None = None,
     log_dir: Path | None = None,
     sandbox: Sandbox | None = None,
-    chats_dir: Path | None = None,
     headless: HeadlessBrowser | None = None,
     scheduler: Scheduler | None = None,
     prefs: Prefs | None = None,
@@ -239,12 +239,7 @@ def make_server(
             if parts == ["api", "defaults"]:
                 return self._send(200, {"principles": CHAT_PRINCIPLES})
             if parts == ["api", "memory"]:
-                text, used = load_memory(memory_dir) if memory_dir else ("", [])
-                return self._send(
-                    200,
-                    {"text": text, "files": used, "episodesDir": str(episodes_dir) if episodes_dir else None,
-                     "memoryDir": str(memory_dir) if memory_dir else None},
-                )
+                return self._memory_get(url.query)
             if parts == ["api", "workspace"]:
                 folder = workspace.current() if workspace else None
                 return self._send(
@@ -473,6 +468,8 @@ def make_server(
                 return self._tools_suggest()
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts == ["api", "memory", "migrate"]:
+                return self._memory_migrate()
             if parts in (["api", "watcher", "install"], ["api", "watcher", "remove"]):
                 return self._watcher_post(parts[2])
             if parts == ["api", "search", "config"]:
@@ -540,14 +537,14 @@ def make_server(
             """A folder of its own for one chat, to work in when nothing else was chosen for it."""
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            if chats_dir is None:
+            if chat_dirs is None:
                 return self._send(404, {"error": "not enabled"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
                 conv_id = str(body["convId"])
                 if not SAFE_ID.match(conv_id):
                     raise ValueError("bad conversation id")
-                folder = chats_dir / conv_id
+                folder = chat_dirs.chat(conv_id)
                 folder.mkdir(parents=True, exist_ok=True)
             except (ValueError, KeyError, OSError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
@@ -647,7 +644,7 @@ def make_server(
                     words = q.get("q", [""])[0]
                     found = notebook.search(conv, words)
                     # the compaction transcripts of this chat, in the same answer, so one call covers both
-                    return self._send(200, {"found": found, "episodes": search_episodes(episodes_dir, conv, words) if episodes_dir is not None else []})
+                    return self._send(200, {"found": found, "episodes": search_episodes(chat_dirs, conv, words) if chat_dirs is not None else []})
                 if what == "resume":
                     open_tasks = scheduler.tasks.list() if scheduler is not None and scheduler.tasks is not None else []
                     return self._send(200, {"resume": notebook.resume(conv, open_tasks)})
@@ -1080,6 +1077,34 @@ def make_server(
                 return self._send(400, {"error": f"bad request: {error}"})
             self._send(200, providers.describe())
 
+        def _memory_get(self, query_string: str) -> None:
+            """The notes for one chat (`?conv=`): me/ plus that chat's folder, nothing of any other chat. Without `conv`, me/ only."""
+            if chat_dirs is None:
+                return self._send(200, {"text": "", "files": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None})
+            conv = parse_qs(query_string).get("conv", [None])[0]
+            try:
+                text, used = load_memory(chat_dirs, conv)
+                write_indexes(chat_dirs, conv)
+                chat_folder = chat_dirs.chat(conv) if conv is not None else None
+                episodes = str(chat_dirs.episodes(conv)) if conv is not None else None  # the first time a chat is opened, its old folders move
+            except BadChatId:
+                return self._send(400, {"error": "bad conversation id"})
+            self._send(200, {"text": text, "files": used, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
+                             "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root)})
+
+        def _memory_migrate(self) -> None:
+            """Move one chat's old folders into its chat folder (also done by the first open). Safe to repeat."""
+            body = self._json_body()
+            if body is None:
+                return
+            if chat_dirs is None:
+                return self._send(404, {"error": "not enabled"})
+            try:
+                moved = chat_dirs.migrate_chat(body.get("conv"))
+            except BadChatId:
+                return self._send(400, {"error": "bad conversation id"})
+            self._send(200, {"moved": moved})
+
         def _episode_notes(self, query_string: str) -> None:
             query = parse_qs(query_string)
             conv_id = query.get("convId", [""])[0]
@@ -1087,9 +1112,9 @@ def make_server(
                 expect = int(query.get("expect", ["0"])[0])
             except ValueError:
                 expect = 0
-            if episodes_dir is None or not SAFE_ID.match(conv_id):
+            if chat_dirs is None or not SAFE_ID.match(conv_id):
                 return self._send(200, {"usable": False})
-            self._send(200, notes_for(episodes_dir / conv_id, expect))
+            self._send(200, notes_for(chat_dirs.episodes(conv_id), expect))
 
         def _merge_status(self, query_string: str) -> None:
             conv_id = parse_qs(query_string).get("convId", [""])[0]
@@ -1107,7 +1132,7 @@ def make_server(
         def _consolidate(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            if consolidator is None or episodes_dir is None:
+            if consolidator is None or chat_dirs is None:
                 return self._send(404, {"error": "consolidation is not enabled"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
@@ -1126,7 +1151,7 @@ def make_server(
         def _save_episode(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            if episodes_dir is None:
+            if chat_dirs is None:
                 return self._send(404, {"error": "episodes are not enabled"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
@@ -1134,7 +1159,7 @@ def make_server(
                 if not isinstance(messages, list):
                     raise ValueError("messages must be a list")
                 paths = save_episode(
-                    episodes_dir, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", "")),
+                    chat_dirs, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", "")),
                     keep_private=(prefs.all().get(KEEP_MAIL_PREF) != "0") if prefs else True,
                 )
             except (ValueError, KeyError, json.JSONDecodeError) as error:
@@ -1192,13 +1217,8 @@ def make_server(
             conv_id, tool, args = body.get("convId"), body.get("tool"), body.get("args")
             if not isinstance(conv_id, str) or not SAFE_ID.match(conv_id) or not isinstance(tool, str) or not isinstance(args, dict):
                 return self._send(400, {"error": "send convId, tool and args"})
-            allowed = [data_root / "chats" / conv_id, data_root / "episodes" / conv_id]
-            if chats_dir is not None:
-                allowed.append(chats_dir / conv_id)
-            if episodes_dir is not None:
-                allowed.append(episodes_dir / conv_id)
-            if memory_dir is not None:
-                allowed += [memory_dir / "rules.md", memory_dir / "progress.md"]
+            # the model's file tools reach exactly two places in the app's folder: me/ and THIS chat's folder (memory v2)
+            allowed = (chat_dirs or ChatDirs.at(data_root)).allowed_for(conv_id)
             if notes_dir is not None:
                 allowed += [folder_dir(notes_dir, Path(p)) for p in {folder, workspace.current() if workspace else None} if p]
             roots = GuardRoots(data_dir=data_root, allowed_private=allowed)
@@ -1293,21 +1313,22 @@ def main() -> None:
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
-    parser.add_argument("--chats-dir", default=str(data_dir() / "chats"))
+    parser.add_argument("--chats-dir", default=str(data_dir() / "chats"), help="one folder per chat: its notebook, episodes, notes and work files (memory v2)")
+    parser.add_argument("--me-dir", default=None, help="what the model knows about the person (default: me/ beside the chats folder)")
     parser.add_argument("--build-id", default=None, help="report this build id instead of the source hash (tests)")
     parser.add_argument("--no-sandbox", action="store_true", help="do not offer the sandbox machine")
     parser.add_argument("--agent-url", default="http://127.0.0.1:8123", help="the chat model's llama-server, used by scheduled jobs")
     parser.add_argument("--no-schedule", action="store_true", help="do not offer scheduled jobs")
     parser.add_argument("--schedule-dir", default=str(data_dir() / "schedule"))
-    parser.add_argument("--notebook-dir", default=str(data_dir() / "notebooks"), help="every chat written down, page by page")
+    parser.add_argument("--notebook-dir", default=str(data_dir() / "notebooks"), help="where notebooks were before memory v2; a chat's folder is moved into chats/<chat>/notebook the first time it is opened")
     parser.add_argument("--prefs-file", default=str(data_dir() / "prefs.json"), help="the app's settings")
     parser.add_argument("--traces-url", default="http://127.0.0.1:6026", help="Phoenix, the trace viewer: spans are sent while it answers here; empty turns tracing off")
     parser.add_argument("--log-dir", default=str(data_dir() / "logs"))
     parser.add_argument("--notes-dir", default=str(data_dir() / "workspaces"))
-    parser.add_argument("--episodes-dir", default=str(data_dir() / "episodes"))
+    parser.add_argument("--episodes-dir", default=str(data_dir() / "episodes"), help="where episodes were before memory v2 (moved into chats/<chat>/episodes the first time a chat is opened)")
     parser.add_argument("--summarizer-file", default=str(data_dir() / "summarizer.json"))
     parser.add_argument("--workspace-file", default=str(data_dir() / "workspace.json"))
-    parser.add_argument("--memory-dir", default=str(data_dir() / "memory"))
+    parser.add_argument("--memory-dir", default=str(data_dir() / "memory"), help="where rules.md and progress.md were before memory v2 (copied into me/ once; kept as a backup)")
     parser.add_argument(
         "--allow-origin",
         action="append",
@@ -1355,8 +1376,12 @@ def main() -> None:
 
         threading.Thread(target=stop_when_idle, daemon=True).start()
     traces.configure(args.traces_url)
+    chats_root = Path(args.chats_dir)
+    dirs = ChatDirs(chats_root, Path(args.me_dir) if args.me_dir else chats_root.parent / "me", chats_root.parent / "index",
+                    Path(args.notebook_dir), Path(args.episodes_dir), Path(args.memory_dir))  # the last three are where things were before memory v2 (chatdirs.py moves them)
+    dirs.ensure_me()
     pool = OutputStore(Path(args.db).parent / "outputs")  # saved whole results of long tool calls live next to chats.db (digest.py)
-    pool.archive_root = Path(args.episodes_dir)  # the copies a ledger line points at (ledger.py) outlive the pool's cleanup
+    pool.archive_globs = dirs.output_globs()  # the copies a ledger line points at (ledger.py) outlive the pool's cleanup
     configure_outputs(pool)
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
     scheduler = None
@@ -1397,19 +1422,17 @@ def main() -> None:
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")
     activity.start()
     server = make_server(
-        Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
+        Store(args.db), args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,
         Path(args.workspace_file),
-        Path(args.episodes_dir),
-        Consolidator(Path(args.episodes_dir)),
-        Providers(Path(args.summarizer_file), Path(args.episodes_dir).parent / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
+        Consolidator(dirs),
+        Providers(Path(args.summarizer_file), dirs.root / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
         Path(args.notes_dir),
         Path(args.log_dir),
         sandbox,
-        Path(args.chats_dir),
         headless,
         scheduler,
         prefs_book,
-        Notebook(Path(args.notebook_dir), prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0"),
+        Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0"),
         activity,
         bridge,
         google,

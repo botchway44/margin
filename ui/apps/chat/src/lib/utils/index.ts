@@ -408,7 +408,7 @@ export {
 	fitToContext
 } from './context-fit';
 
-export { episodesDir, setEpisodesDir } from './episodes-dir';
+export { dataDir, episodesDir, setDataDir, setEpisodesDir } from './episodes-dir';
 export { observeRealTokens, resetTokenScale, tokenScale } from './token-scale';
 
 export {

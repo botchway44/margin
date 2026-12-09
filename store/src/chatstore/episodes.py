@@ -3,10 +3,12 @@
 A compaction replaces a stretch of the chat with a summary, and a small model can leave a fact out
 of it. So each compaction also saves what it summarized as plain files:
 
-    <episodes dir>/<conversation id>/episode-01.transcript.md   the messages, word for word
-    <episodes dir>/<conversation id>/episode-01.summary.md      what the summary said about them
-    <episodes dir>/<conversation id>/ledger-01.jsonl / .md      one entry per tool call, built by code (ledger.py)
-    <episodes dir>/<conversation id>/outputs/<id>.txt           copies of the public saved results a ledger line points at
+    chats/<conversation id>/episodes/episode-01.transcript.md   the messages, word for word
+    chats/<conversation id>/episodes/episode-01.summary.md      what the summary said about them
+    chats/<conversation id>/episodes/ledger-01.jsonl / .md      one entry per tool call, built by code (ledger.py)
+    chats/<conversation id>/episodes/outputs/<id>.txt           copies of the public saved results a ledger line points at
+
+(the folder was `episodes/<conversation id>` before memory v2; chatdirs.py names every path and moves an old chat's folder here)
 
 The transcript has the tool calls (one line each) as well as their results. The summary stays in the chat (semantic memory). The files are only opened when the model needs an
 exact detail: it can search them with its file tools. Plain text, easy to read, grep and keep in git.
@@ -18,12 +20,12 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+from .chatdirs import ChatDirs, check_id
 from .fts_files import FileIndex
 from .ledger import build_ledger, copy_outputs, previous_entries, tail_text, write_ledger
 from .privacy import ToolTraffic, is_private, redact_private_tool_output
 from .toolcalls import parse_tool_calls
 
-SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_MESSAGE_CHARS = 20_000  # one huge tool result must not make a huge file
 CALL_ARGS_CHARS = 300  # the arguments of one call, in the transcript
 ROLES = {"user", "assistant", "tool", "system"}
@@ -42,18 +44,17 @@ def _text(content: object) -> str:
 
 
 def save_episode(
-    base: Path, conv_id: str, index: int, messages: list[dict], summary: str, title: str = "",
+    dirs: ChatDirs, conv_id: str, index: int, messages: list[dict], summary: str, title: str = "",
     keep_private: bool = True, private_tool: Callable[[str], bool] = is_private,
 ) -> dict[str, str]:
     """Write one episode. Returns the folder and the two file paths. The output of a private tool is replaced by the same
     mark the notebook uses (privacy.py), unless `keep_private` is False (the person turned that rule off). The tool calls are written
     too (one line each), and when the messages hold any, the actions ledger (ledger.py) is saved beside the episode: the reply's
     `ledger` is its tail, with the earlier compactions' lines before it, for the frame the model reads."""
-    if not SAFE_ID.match(conv_id):
-        raise ValueError("bad conversation id")
+    check_id(conv_id)
     if not isinstance(index, int) or not 1 <= index <= 9999:
         raise ValueError("bad episode number")
-    folder = base / conv_id
+    folder = dirs.episodes(conv_id)
     folder.mkdir(parents=True, exist_ok=True)
     name = f"episode-{index:02d}"
     lines = [f"# {title or conv_id}: episode {index}", "", f"Conversation {conv_id}. The messages below were summarized by compaction {index}, word for word.", ""]
@@ -86,7 +87,7 @@ def save_episode(
     if entries:
         write_ledger(folder, index, entries)
         copy_outputs(entries, folder)
-    _ensure(base, conv_id)  # the new files are added to the search index (the whole chat is checked, so older ones are not missed)
+    _ensure(dirs, conv_id)  # the new files are added to the search index (the whole chat is checked, so older ones are not missed)
     return {"dir": str(folder), "transcript": str(transcript), "summary": str(summary_file), "ledger": tail_text([*previous, *entries])}
 
 
@@ -95,10 +96,10 @@ EPISODE_FILE = re.compile(r"^episode-(\d{2,4})\.transcript\.md$")
 _indexes: dict[Path, FileIndex] = {}
 
 
-def _index_for(base: Path) -> FileIndex:
-    if base not in _indexes:
-        _indexes[base] = FileIndex(base / "search.sqlite")
-    return _indexes[base]
+def _index_for(dirs: ChatDirs) -> FileIndex:
+    if dirs.index not in _indexes:
+        _indexes[dirs.index] = FileIndex(dirs.index / "episodes.sqlite")
+    return _indexes[dirs.index]
 
 
 def _stamp(folder: Path) -> str:
@@ -106,11 +107,11 @@ def _stamp(folder: Path) -> str:
     return ",".join(f"{p.name}:{p.stat().st_size}" for p in sorted(folder.glob("episode-*.*.md")))
 
 
-def _ensure(base: Path, conv_id: str) -> None:
+def _ensure(dirs: ChatDirs, conv_id: str) -> None:
     """Index the episodes of a chat that were saved before the index existed (or after its file was deleted). The files hold
     the text already redacted, so reading them back cannot bring a private tool's output into the index."""
-    folder = base / conv_id
-    index = _index_for(base)
+    folder = dirs.episodes_where_it_is(conv_id)  # an unmoved chat is read where it is: a search must not move it
+    index = _index_for(dirs)
     stamp = _stamp(folder) if folder.is_dir() else ""
     if index.stamp(conv_id) == stamp:
         return
@@ -123,14 +124,13 @@ def _ensure(base: Path, conv_id: str) -> None:
     index.rebuild(conv_id, rows, stamp)
 
 
-def search_episodes(base: Path, conv_id: str | None, query: str, limit: int = 8) -> list[dict]:
+def search_episodes(dirs: ChatDirs, conv_id: str | None, query: str, limit: int = 8) -> list[dict]:
     """The saved episodes that best match some words, best first: {conv, episode, score, snippet}. One chat, or every chat
     when conv_id is None."""
-    if conv_id is not None and not SAFE_ID.match(conv_id):
-        raise ValueError("bad conversation id")
     if conv_id is not None:
-        _ensure(base, conv_id)
-    elif base.is_dir():
-        for folder in sorted(p for p in base.iterdir() if p.is_dir() and SAFE_ID.match(p.name)):
-            _ensure(base, folder.name)
-    return [{"conv": r["conv"], "episode": int(r["key"]), "score": r["score"], "snippet": r["snippet"]} for r in _index_for(base).search(query, conv_id, limit)]
+        check_id(conv_id)
+        _ensure(dirs, conv_id)
+    else:
+        for name in dirs.chat_ids_with_episodes():
+            _ensure(dirs, name)
+    return [{"conv": r["conv"], "episode": int(r["key"]), "score": r["score"], "snippet": r["snippet"]} for r in _index_for(dirs).search(query, conv_id, limit)]

@@ -110,7 +110,7 @@ export interface MidRunDeps {
 	/** The model's window in tokens (null: unknown, so nothing is done). */
 	windowTokens: () => number | null;
 	/** What a request adds to the messages: the notes, the tool definitions. */
-	extraTokens: () => number;
+	extraTokens: (convId: string) => number;
 	/** Writes the summary of these messages (throws when it cannot). */
 	summarize: (messages: ApiChatMessageData[]) => Promise<string>;
 	onEvent?: (kind: string, data: object, convId: string) => void;
@@ -137,7 +137,7 @@ export class MidRunCompactor {
 			if (!this.deps.enabled() || !window) return current;
 
 			const limit = Math.floor(window * COMPACTION.AUTO_THRESHOLD);
-			const size = () => estimateRequestTokens(current) + this.deps.extraTokens();
+			const size = () => estimateRequestTokens(current) + this.deps.extraTokens(convId);
 
 			if (size() <= limit) return current;
 

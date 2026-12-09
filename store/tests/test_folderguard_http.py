@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.prefs import Prefs
 from chatstore.server import make_server
@@ -30,7 +31,7 @@ def app(tmp_path: Path):
     (other / "s.txt").write_text("s")
     (data / "chats.db").write_text("x")
     server = make_server(
-        Store(":memory:"), memory_dir=data / "memory", episodes_dir=data / "episodes", chats_dir=data / "chats", notes_dir=data / "workspaces",
+        Store(":memory:"), chat_dirs=ChatDirs.at(data), notes_dir=data / "workspaces",
         prefs=Prefs(data / "prefs.json"), workspace_file=data / "workspace.json", data_root=data, home=home,
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -58,9 +59,9 @@ def test_check_also_says_when_the_chats_folder_is_gone(app):
 
 def test_this_chats_own_folder_and_notes_are_not_blocked_but_another_chats_is(app):
     assert guard(app, "read_file", {"path": str(app["data"] / "chats" / "c1" / "a")})["verdict"] == "allow"
-    assert guard(app, "read_file", {"path": str(app["data"] / "episodes" / "c1" / "ep-01.md")})["verdict"] == "allow"
+    assert guard(app, "read_file", {"path": str(app["data"] / "chats" / "c1" / "episodes" / "ep-01.md")})["verdict"] == "allow"
     assert guard(app, "read_file", {"path": str(app["data"] / "chats" / "c2" / "a")})["verdict"] == "blocked"
-    assert guard(app, "read_file", {"path": str(app["data"] / "memory" / "rules.md")})["verdict"] == "allow"
+    assert guard(app, "read_file", {"path": str(app["data"] / "me" / "rules.md")})["verdict"] == "allow"
 
 
 def test_always_allow_is_remembered_for_that_folder_only(app):

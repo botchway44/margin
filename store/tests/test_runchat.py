@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.notebook import PRIVATE, Notebook
 from chatstore.schedule import JobBook, Scheduler
@@ -30,7 +31,7 @@ def setup(tmp_path: Path, record: dict | None = None):
     book.add_run(JOB, record or rec)
     store = Store(str(tmp_path / "c.db"))
     sched = Scheduler(book, lambda job, stop: None, Updates(tmp_path / "u.json"))
-    nb = Notebook(tmp_path / "nb")
+    nb = Notebook(ChatDirs.at(tmp_path / "nb"))
     server = make_server(store, 0, scheduler=sched, notebook=nb)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, store, nb, f"http://127.0.0.1:{server.server_port}"
@@ -129,11 +130,11 @@ def test_creating_the_chat_does_not_feed_the_notebook(tmp_path: Path) -> None:
     server, store, nb, base = setup(tmp_path)
     try:
         conv_id = post(base, {"job": JOB, "run": "1796000000000"})[1]["conversationId"]
-        assert not (nb.root / conv_id).exists()  # nothing written to the notebook by opening the run
+        assert not (nb.dirs.chat(conv_id) / "notebook").exists()  # nothing written to the notebook by opening the run
         # and when the UI later syncs this chat, mail text is hidden exactly as for any chat
         ordered = sorted(store.query("messages", "convId", "eq", conv_id), key=lambda m: m["timestamp"])
         nb.sync(conv_id, [m for m in ordered if m["role"] != "system"])
-        log = (nb.root / conv_id / "log.jsonl").read_text()
+        log = (nb.dirs.chat(conv_id) / "notebook" / "log.jsonl").read_text()
         assert MAIL not in log and PRIVATE in log
     finally:
         server.shutdown()
