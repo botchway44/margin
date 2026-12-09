@@ -5,6 +5,7 @@
 	 * expands inside the list. A row of the control panel (Systems) has no `onopen` and keeps its buttons on the right.
 	 */
 	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
+	import StatusDot, { type DotState } from '#lib/components/app/misc/StatusDot.svelte';
 	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS, ROW_AFFORDANCE_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { statusHint } from '#lib/utils/home-summary.ts';
@@ -17,7 +18,8 @@
 		subtitle?: string;
 		/** the line is a reason the person must read in full (a failing part): it wraps instead of ending in ... */
 		wrap?: boolean;
-		status?: { text: string; tone?: 'attention' | 'quiet' | 'good' | 'bad'; starting?: boolean; hint?: string };
+		/** `icon` or `dot` add a SHAPE before the words (a row that asks for it, like Connectors: colour is never the only cue) */
+		status?: { text: string; tone?: 'attention' | 'quiet' | 'good' | 'bad'; starting?: boolean; hint?: string; icon?: Component<{ size?: number | string }>; dot?: DotState };
 		/** a small dot before the title, e.g. an unread update */
 		dot?: boolean;
 		/** the row is a button that navigates */
@@ -59,7 +61,9 @@
 
 {#snippet chip()}
 	{#if status}
-		<Hint class="shrink-0 rounded-full px-2 py-0.5 text-caption {tones[status.tone ?? 'quiet']}" testid="row-status" text={status.hint ?? statusHint(status.text)}>{status.text}</Hint>
+		{@const Shape = status.icon}
+
+		<Hint class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-caption {tones[status.tone ?? 'quiet']}" testid="row-status" text={status.hint ?? statusHint(status.text)}>{#if Shape}<Shape size={12} />{:else if status.dot}<StatusDot state={status.dot} />{/if}{status.text}</Hint>
 	{/if}
 {/snippet}
 

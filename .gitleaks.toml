@@ -8,3 +8,11 @@ useDefault = true
 description = "fake token used by the MCP no-leak tests"
 paths = ['''store/tests/test_mcp\.py''']
 rules = ["generic-api-key"]
+
+# store/tests/test_connector_health.py holds a made-up header value ("tok-very-secret-123") used to prove a real
+# header value never appears in a health reply. It is not a credential. (History keeps its first version, which
+# the scanner flags by the variable name, so the file is listed here as well as renamed.)
+[[allowlists]]
+description = "fake header value used by the connector health no-leak test"
+paths = ['''store/tests/test_connector_health\.py''']
+rules = ["generic-api-key"]
