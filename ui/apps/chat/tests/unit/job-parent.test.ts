@@ -40,6 +40,8 @@ describe('a job knows the chat that made it', () => {
 		expect(jobsKeptText(0, 1)).toBe('');
 		expect(jobsKeptText(1, 1)).toContain('1 scheduled job made in this chat will be kept');
 		expect(jobsKeptText(3, 2)).toContain('3 scheduled jobs made in these chats will be kept');
+		expect(jobsKeptText(1, 1)).toContain('stay in Scheduled tasks, no longer linked to this chat');
+		expect(jobsKeptText(1, 1)).not.toContain('chat deleted');
 	});
 });
 

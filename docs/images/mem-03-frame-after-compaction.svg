@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="972" viewBox="0 0 1200 972">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 100.46A14 14 0 0 1 546 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 61.82A14 14 0 0 1 546 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 81.14A14 14 0 0 1 546 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 81.14A14 14 0 0 1 546 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 61.82A14 14 0 0 1 546 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 61.82A14 14 0 0 1 546 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 82.39A14 14 0 0 1 1106 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip13">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip14">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip15">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip16">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="972" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">What the model reads after a compaction</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The request in order, top to bottom. The start is the same text as before, so the model server&apos;s cache is kept. Everything from the</tspan><tspan x="0" y="37.44">summary down is read again.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="560" height="114.46" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 100.46A14 14 0 0 1 546 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">System message and tool list</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Principles, learning notes, folder notes, connectors, pinned facts, then the frozen tool </tspan><tspan x="0" y="32.76">list. The notes are read again at a compaction; unchanged notes give identical text.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 150)">
+      <rect width="520" height="114.46" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 16)">
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">Notes up to 12% of the window. Pins up to 6000 characters. Folder notes up to 6000 </tspan><tspan x="0" y="30.42">characters.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 278.46)">
+      <rect width="560" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 61.82A14 14 0 0 1 546 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The summary</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The node&apos;s text, under the line: This conversation was compacted.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 278.46)">
+      <rect width="520" height="75.82" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 16)">
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">Earlier notes kept word for word up to 5000 tokens.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 368.28)">
+      <rect width="560" height="95.14" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 81.14A14 14 0 0 1 546 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The ledger lines</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">What the tools did, newest last. A line ending in output_read id=... has its whole </tspan><tspan x="0" y="32.76">result saved.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 368.28)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 16)">
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">At most 20 lines, about 800 tokens. The frame caps them at 2500 tokens, oldest </tspan><tspan x="0" y="30.42">dropped first. A private tool leaves only its name.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 477.42)">
+      <rect width="560" height="95.14" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 81.14A14 14 0 0 1 546 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Where the originals are</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">A hint: the folded words are in the episodes folder. Search them before saying you do </tspan><tspan x="0" y="32.76">not know.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 477.42)">
+      <rect width="520" height="95.14" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 16)">
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">One short paragraph.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 586.56)">
+      <rect width="560" height="75.82" rx="14" ry="14" fill="#F7E4DA"/>
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 61.82A14 14 0 0 1 546 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The kept steps</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">The last steps before the cut, exactly as written.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 586.56)">
+      <rect width="520" height="75.82" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 16)">
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">At most 5 steps, 3000 tokens.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 676.38)">
+      <rect width="560" height="75.82" rx="14" ry="14" fill="#F7E4DA"/>
+      <path d="M14 0L546 0A14 14 0 0 1 560 14L560 61.82A14 14 0 0 1 546 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The new messages</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Everything after the compaction, and your new message.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 676.38)">
+      <rect width="520" height="75.82" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip11)"/>
+      <g transform="translate(16, 16)">
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">Grows until the next compaction.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(648, 124.53)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Size limits</tspan></text>
+    </g>
+    <g transform="translate(30, 271.46)">
+      <path d="M0 0L1140 0" fill="none" stroke="#1F1E1D" stroke-width="3" stroke-dasharray="10 7"/>
+    </g>
+    <g transform="translate(40, 790.2)">
+      <rect width="1120" height="96.39" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L1106 0A14 14 0 0 1 1120 14L1120 82.39A14 14 0 0 1 1106 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip12)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">Why a compaction is not free</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">The cache holds the start of the request. A compaction changes the middle, so the server re-reads the summary, the kept steps and your new message. The page tries to read </tspan><tspan x="0" y="32.76">them early; when the model is busy it skips that.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 914.12)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(77.84, 914.59)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#FFFFFF"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip13)"/>
+    </g>
+    <g transform="translate(113.84, 914.12)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">the unchanged start</tspan></text>
+    </g>
+    <g transform="translate(270.28, 914.59)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip14)"/>
+    </g>
+    <g transform="translate(306.28, 914.12)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">added by the compaction</tspan></text>
+    </g>
+    <g transform="translate(489.76, 914.59)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#F7E4DA"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip15)"/>
+    </g>
+    <g transform="translate(525.76, 914.12)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">your own messages</tspan></text>
+    </g>
+    <g transform="translate(668.68, 914.59)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip16)"/>
+    </g>
+    <g transform="translate(704.68, 914.12)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">size limit</tspan></text>
+    </g>
+    <g transform="translate(478.16, 259.96)">
+      <rect width="243.68" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="21.77" y="12.48">cache kept above, re-read below</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -8,7 +8,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Ask the model to schedule something. For example: "every weekday at 9, summarise the Hacker News front page", or "in 20 minutes check whether the build page says passed". The model creates a **job**, which is a prompt plus a schedule.
 
-The chat store (`store/src/chatstore/schedule.py`) keeps the jobs in `~/.margin/schedule/jobs.json`. It runs them when the time comes, with or without the app open, as long as the store is running.
+The chat store (`store/src/chatstore/schedule.py`) keeps the live list of jobs in `~/.margin/schedule/jobs.json`. It runs them when the time comes, with or without the app open, as long as the store is running. Every job also has its own folder that describes itself (see "A job's folder" below).
 
 ### Which chat made a job
 
@@ -17,9 +17,35 @@ A job made by the model in a chat remembers that chat (`parent` in its record). 
 - The job page says "Scheduled from <chat>" and links to it; the Scheduled list shows "From <chat>" on each row.
 - The chat shows one line, "Scheduled from this chat (N)", that opens the job (or the list of those jobs).
 - A run opened as a chat links back the same way, and the model is told which job the run belongs to (its instructions, schedule, last status) and which chat made it, so you can ask about the run.
-- Deleting the chat never deletes its jobs. The confirmation says so, and the link then reads "a chat that was deleted".
+- Deleting the chat never deletes its jobs. The confirmation says so: the jobs keep running, move to `~/.margin/me/jobs/`, and lose only the link to the chat.
 - Jobs made from a task, the built-in job, and jobs made before this existed have no parent. `python -m chatstore.jobparent --db <chats.db> --schedule-dir <dir>` lists the old jobs whose chat it can find (the `schedule_create` result holding the job id; it never guesses); add `--apply` to fill them in.
 - It is not part of what you approve: changing it needs no new approval.
+
+### A job's folder
+
+Each job keeps a folder named by its id, inside the chat that made it (`~/.margin/chats/<chat>/jobs/<job>/`) or, for a job with no chat (the built-in task, a task job, a job whose chat was deleted), in `~/.margin/me/jobs/<job>/`:
+
+| File | What it is |
+|---|---|
+| `job.json` | the job's own record: the same fields as its entry in `jobs.json`, including the approval it was given. Written (mode 0600) by the same code that saves `jobs.json`, so it is current after every change |
+| `rules.md`, `progress.md` | how this job should behave and where it is. A run reads them, after the same two files of the chat that made it (the job's win where they differ). A run never reads that chat's notes, notebook or other jobs |
+| `notebook/runs.jsonl` | one line per finished run (when, how it ended, the tools it used, what it reported). The next run is told the last five, marked as data, so it knows what the earlier runs did |
+| `runs/<time>.json` | the run records (the last 30), as they were in `schedule/runs/<job>/` before |
+
+- **Lost `jobs.json`?** If the list is empty but folders exist, the Scheduled page offers "Restore". It (and `POST /api/schedule/rebuild`) puts the jobs back from the folders. It never overwrites a job that is listed, and it skips, and names, a `job.json` that is damaged or not a usable record.
+- **Approval is kept, and still has to be true.** The store also keeps, in the schedule folder, protected from the model's file tools (the shell is not fenced, see [SECURITY](SECURITY.md)), the id of every job you deleted (`schedule/deleted.json`, never restored) and your latest approval of each job (`schedule/approvals.json`). A restored job comes back approved only if its `job.json` carries exactly that latest approval AND the signature still verifies for exactly its text. So an edited `job.json`, an older approval put back, or a deleted job's copy never counts; with `approvals.json` lost, the jobs come back and wait for you to approve them again. The signed text is restored, plus `enabled` and `report` from `job.json` (unsigned, each checked); the next run time, the task link, the last answer and similar are reset. A delete writes the deleted-job record and forgets the approval first, so a failed write stops the delete with nothing changed.
+- **The model cannot change these files.** Its file tools can edit only `rules.md` and `progress.md` of jobs made in that chat; never `job.json`, run records or notebooks, and nothing under `me/jobs/`. Notes reach a run in a fenced block that says they are data and never widen what the job may do.
+- The folder, not the `parent` written inside `job.json`, says which chat a job belongs to.
+- Deleting a job deletes its folder, so a restore cannot bring it back.
+- Moving old jobs into folders happens once, when the store starts (`python -m chatstore.jobfolders --db <chats.db> --schedule-dir <dir> --data-dir <dir>` shows what it would do; add `--apply` to do it). It copies each run file, checks its SHA-256, and only then removes the old file; it never overwrites a different file already there. Run files of a job that no longer exists are left where they are.
+
+## The picture
+
+[![Scheduled jobs: from idea to run](images/arch-05-scheduled-jobs.png)](images/arch-05-scheduled-jobs.svg)
+
+The same picture is diagram 5 in [ARCHITECTURE](ARCHITECTURE.md#5-scheduled-jobs). Look for the dark question: a job never runs until you approve its exact text.
+
+Where in the code: `store/src/chatstore/schedule.py`, `approval.py`, `agent_run.py`, `desktop/schedule/bridge.js`.
 
 ## Schedule text
 
@@ -161,7 +187,9 @@ If the desktop app is closed, the store sends a plain macOS notification instead
 ## What is tested
 
 - `store/tests/test_schedule.py`: cron text, the scheduler's rules, signatures, the inbox, and the agent loop with a fake model.
+- `store/tests/test_jobfolders.py`: job folders, the rebuild (same ids, parents and approval; an edited or forged `job.json` never counts; an existing entry is never overwritten; a damaged one is skipped and named), what a run reads (the job's and its chat's rules and progress, none of the chat's notes or notebook), the notebook of earlier runs, keeping the jobs of a deleted chat, and the move of the old layout with hashes checked.
 - `store/tests/test_connectors.py`: the connector list, the approval signature staying the same for older tasks, a made-up second connector, memory between runs (a task that runs twice and is shown its last report and notes).
+- `desktop/test/job-chat-link.mjs`: real Electron, throwaway store: the job's link to its chat, the job's folder in the chat, the folder moving to `me/jobs` when the chat is deleted, and the Restore offer after `jobs.json` is deleted, at 1440, 1024, 768 and 390.
 - `desktop/test/connectors-access.mjs`: real Electron, a throwaway store with a made-up connector: the Access tab, the approval dialog and signature, at 1440 and 390 wide.
 - `store/tests/test_browser_real.py`: private contexts and a restarted daemon, in a real container.
 - `desktop/test/schedule.mjs`: real Electron. It covers the key, the native dialog, forged and raced approvals being refused, a real native notification and the Dock badge, against a fake model.

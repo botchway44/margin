@@ -1,7 +1,7 @@
 """A scheduled run opened as a chat, so the person can read what it did and reply to continue it.
 
 POST /api/schedule/run-chat {job, run} -> {conversationId, created}. The conversation is built once from the run's record
-(schedule.py keeps them as <runs>/<job>/<file>.json) and is the same one every time after:
+(schedule.py keeps them as <job folder>/runs/<file>.json, jobfolders.py) and is the same one every time after:
 
     conversation id   sched-<job>-<run>        run = the record's own "id" if it has one, else the file's name without .json
     conversation      {id, name "<job name> - <time>", lastModified, currNode = the final answer,
@@ -55,7 +55,7 @@ def find_run(book: JobBook, job_id: str, run_id: object) -> dict:
     book.get(job_id)  # raises JobError for an unknown job: turned into NotFound below
     if not isinstance(run_id, str) or not RUN_ID.match(run_id):
         raise NotFound("no such run")
-    folder = book.runs_dir / job_id
+    folder = book.runs_path(job_id)
     for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
         try:
             record = json.loads(path.read_text(encoding="utf-8"))

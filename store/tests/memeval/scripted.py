@@ -70,8 +70,8 @@ class ScriptedServer:
         message: dict = {"role": "assistant", "content": ""}
         last = messages[-1]
         finish = "stop"
-        if last["role"] == "user" and str(last["content"]).startswith("Summarize this conversation"):
-            asked = sum(1 for r in self.script.requests if str(r["messages"][-1]["content"]).startswith("Summarize this conversation"))
+        if last["role"] == "user" and str(last["content"]).startswith(("Summarize this conversation", "You write a short note about one part")):  # a summary, or a summary-tree node
+            asked = sum(1 for r in self.script.requests if str(r["messages"][-1]["content"]).startswith(("Summarize this conversation", "You write a short note about one part")))
             message["content"] = self.script.summary
             finish = "length" if asked <= self.script.truncate_first else "stop"
         elif body.get("max_tokens") == 1:

@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="994" viewBox="0 0 1200 994">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.71A14 14 0 0 1 336 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.71A14 14 0 0 1 336 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.71A14 14 0 0 1 336 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M0 6.75A6.75 6.75 0 1 1 13.5 6.75A6.75 6.75 0 1 1 0 6.75Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M0 7.75A7.75 7.75 0 1 1 15.5 7.75A7.75 7.75 0 1 1 0 7.75Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.71A14 14 0 0 1 336 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 82.39A14 14 0 0 1 466 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 82.39A14 14 0 0 1 466 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 82.39A14 14 0 0 1 526 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="994" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Connectors and permissions</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">A connector is something the model calls as tools: a Google service or an MCP server. Each tool has one setting, and a setting can</tspan><tspan x="0" y="37.44">only take a tool away or ask first. It never gives a tool the job was not approved for.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="350" height="115.71" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.71A14 14 0 0 1 336 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">Services (the Connectors page)</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">One row per service: Google (with its accounts on </tspan><tspan x="0" y="32.76">its own page) and each MCP server you added.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 285.71)">
+      <rect width="350" height="115.71" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.71A14 14 0 0 1 336 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Not connectors</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Sites you signed in to in the Browser tab are </tspan><tspan x="0" y="32.76">cookies, not tools. They have their own page.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(425, 150)">
+      <rect width="350" height="115.71" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.71A14 14 0 0 1 336 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">One health check, six words</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Asked when the page opens and every 5 minutes </tspan><tspan x="0" y="32.76">while it is open. Words and shapes always </tspan><tspan x="0" y="52.08">together.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(437, 287.71)">
+      <ellipse cx="8" cy="8" rx="8" ry="8" fill="#3E7B57"/>
+    </g>
+    <g transform="translate(470, 285.16)">
+      <text font-family="Helvetica" font-size="15" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="14.4">Connected</tspan></text>
+    </g>
+    <g transform="translate(438, 322.71)">
+      <rect width="14" height="14" rx="2" ry="2" fill="#B3261E"/>
+    </g>
+    <g transform="translate(470, 319.16)">
+      <text font-family="Helvetica" font-size="15" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="14.4">Failed</tspan></text>
+    </g>
+    <g transform="translate(434, 353.71)">
+      <polygon points="11,0 20.53,15 1.47,15" fill="#B3261E"/>
+      <g transform="translate(0, 4.84)">
+        <text font-family="Helvetica" font-size="12" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="9" y="10.24">!</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(470, 353.16)">
+      <text font-family="Helvetica" font-size="15" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="14.4">Sign-in expired</tspan></text>
+    </g>
+    <g transform="translate(434, 387.71)">
+      <polygon points="11,0 20.53,15 1.47,15" fill="#B3261E"/>
+      <g transform="translate(0, 4.84)">
+        <text font-family="Helvetica" font-size="12" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="9" y="10.24">!</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(470, 387.16)">
+      <text font-family="Helvetica" font-size="15" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="14.4">Server not responding</tspan></text>
+    </g>
+    <g transform="translate(437, 423.71)">
+      <g transform="translate(1.25, 1.25)">
+        <path d="M0 6.75A6.75 6.75 0 1 1 13.5 6.75A6.75 6.75 0 1 1 0 6.75Z" fill="none" stroke="#8B887E" stroke-width="5" clip-path="url(#clip3)"/>
+      </g>
+    </g>
+    <g transform="translate(470, 421.16)">
+      <text font-family="Helvetica" font-size="15" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="14.4">Stopped on purpose</tspan></text>
+    </g>
+    <g transform="translate(435, 455.71)">
+      <g transform="translate(2.25, 2.25)">
+        <path d="M0 7.75A7.75 7.75 0 1 1 15.5 7.75A7.75 7.75 0 1 1 0 7.75Z" fill="none" stroke="#8B887E" stroke-width="5" clip-path="url(#clip4)"/>
+      </g>
+      <g transform="translate(7, 7)">
+        <ellipse cx="3" cy="3" rx="3" ry="3" fill="#8B887E"/>
+      </g>
+    </g>
+    <g transform="translate(470, 455.16)">
+      <text font-family="Helvetica" font-size="15" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="14.4">Needs setup</tspan></text>
+    </g>
+    <g transform="translate(810, 150)">
+      <rect width="350" height="115.71" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 101.71A14 14 0 0 1 336 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Per-tool setting</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Kept by the store in connector-permissions.json. A </tspan><tspan x="0" y="32.76">damaged file blocks every tool until you start again.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(810, 281.71)">
+      <rect width="350" height="93.89" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">Blocked</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Removed from every tool list, and refused at the </tspan><tspan x="0" y="32.76">call.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1125, 296.71)">
+      <rect width="18" height="18" rx="3" ry="3" fill="#1F1E1D"/>
+      <g transform="translate(5, 5)">
+        <path d="M0 0L8 8M8 0L0 8" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(810, 387.6)">
+      <rect width="350" height="93.89" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">Needs approval</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">A card each time. Reads can default to allowed.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1124, 401.6)">
+      <ellipse cx="10" cy="10" rx="10" ry="10" fill="#C6613F"/>
+      <g transform="translate(0, 0.65)">
+        <text font-family="Helvetica" font-size="14" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="5.72" y="13.28">?</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(810, 493.49)">
+      <rect width="350" height="93.89" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 79.89A14 14 0 0 1 336 93.89L14 93.89A14 14 0 0 1 0 79.89L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="16.56">Always allow</tspan></text>
+      </g>
+      <g transform="translate(16, 39)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Runs without a card, unless the job lacks it.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(1124, 507.49)">
+      <ellipse cx="10" cy="10" rx="10" ry="10" fill="#3E7B57"/>
+      <g transform="translate(5, 6)">
+        <path d="M0 4L4 8L11 0" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(40, 659.38)">
+      <rect width="480" height="96.39" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 82.39A14 14 0 0 1 466 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">The job&apos;s signed Access list</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">What this job MAY use. You approved it in the native dialog. Nothing </tspan><tspan x="0" y="32.76">else is available to it.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(680, 659.38)">
+      <rect width="480" height="96.39" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 82.39A14 14 0 0 1 466 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">The per-tool setting</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Not Blocked. It is a ceiling that is read again at every call, never part of </tspan><tspan x="0" y="32.76">what you signed.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(330, 825.77)">
+      <rect width="540" height="96.39" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 82.39A14 14 0 0 1 526 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip11)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="98.65" y="18.5">A tool is usable only when both agree</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="3.41" y="13.44">Always allow never adds a tool to a job. Blocked takes it away even when the job </tspan><tspan x="229.88" y="32.76">holds it.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 937.51)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Tokens are never in these files: Google sign-in tokens stay in the macOS Keychain.</tspan></text>
+    </g>
+    <g transform="translate(394.75, 207.86)">
+      <g>
+        <path d="M0 0L27.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M27.11 0L12.11 -8.66L12.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-36.45, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(779.75, 207.86)">
+      <g>
+        <path d="M0 0L27.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M27.11 0L12.11 -8.66L12.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-36.45, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(280, 760.27)">
+      <g>
+        <path d="M0 0L0 15.25C0 23.67 6.83 30.5 15.25 30.5L304.05 30.5C312.86 30.5 320 37.64 320 46.45L320 62.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M320 62.4L328.08 48.4L311.92 48.4Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(110, -19.5)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(600, 760.27)">
+      <path d="M320 0L320 15.25C320 23.67 313.17 30.5 304.75 30.5L15.25 30.5C6.83 30.5 0 37.33 0 45.75L0 61" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(110, -19.5)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(576.44, 786.27)">
+      <rect width="47.12" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="9.48" y="12.48">both</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -2,9 +2,63 @@
 
 A map for people and for AI agents. It shows what Margin remembers, when each piece runs, which model runs it, where it is stored and what limits it. Every row has a `file:line` so you can jump to the code. Lines move: if one is off, search for the function name next to it.
 
-Back to the [docs index](README.md) or [ARCHITECTURE](ARCHITECTURE.md). The proposed next version is in [plans/memory-v2.md](plans/memory-v2.md). Verified on `origin/main` at 9415a53 (2026-12-09).
+Back to the [docs index](README.md) or [ARCHITECTURE](ARCHITECTURE.md). The proposed next version is in [plans/memory-v2.md](plans/memory-v2.md). The table was verified on `origin/main` at 9415a53 and the pictures below on c53d879 (2026-12-09).
 
 Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The store is Python (standard library only) and the UI is Svelte, in the browser or the Electron window.
+
+## Pictures
+
+Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned (memory v2) and are not built: the Memory page and live notes are not started. The tree of summaries (slice 4) and job folders are built, but the pictures were drawn before them and still show them as planned (the pull request for slice 4 lists the pages to change). Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)).
+
+### A. What Margin remembers
+
+[![What Margin remembers and who writes each piece](images/mem-01-layers.png)](images/mem-01-layers.svg)
+
+Look at who writes each column. Only the middle column can be wrong, because a model wrote it. The dashed boxes vanish when the page reloads.
+
+Where in the code: `UI/utils/compaction.ts`, `STORE/{notebook,episodes,ledger,digest,summarize,worknotes,memory,consolidate}.py`, `UI/utils/pinned-facts.ts` (`/pin`), `UI/utils/midrun-compaction.ts`, `UI/utils/context-fit.ts`, `UI/utils/frozen-tools.ts`.
+
+### B. One compaction, step by step
+
+[![One compaction, step by step](images/mem-02-compaction-steps.png)](images/mem-02-compaction-steps.svg)
+
+Follow the terracotta path. The two dark questions are the only decisions. The summary writer never sees tool results, and only the red boxes can send text off this Mac.
+
+Where in the code: `UI/stores/chat/index.svelte.ts` (`shouldAutoCompact`, `compactConversation`, `summarizeIntoNode`), `UI/utils/compaction.ts` (`preserveWithinBudget`), `UI/constants/compaction.constants.ts`, `STORE/summarize.py`, `STORE/providers.py`, `STORE/episodes.py`, `STORE/ledger.py`, `STORE/consolidate.py`.
+
+### C. What the model reads after a compaction
+
+[![What the model reads after a compaction](images/mem-03-frame-after-compaction.png)](images/mem-03-frame-after-compaction.svg)
+
+Read it top to bottom as the request. The dashed line is where the model server's cache stops helping. The right column is the size limit of each block.
+
+Where in the code: `sliceAtLastCompaction` and `ledgerSection` in `UI/utils/compaction.ts`, `COMPACTION` in `UI/constants/compaction.constants.ts`, `tail_text` in `STORE/ledger.py`, `withLearningNotes` in `UI/services/chat.service.ts`.
+
+### D. Where everything is kept
+
+[![Where everything is kept in ~/.margin](images/mem-04-folders.png)](images/mem-04-folders.svg)
+
+Solid rows exist today. Dashed rows are planned. A prompt reads `me/` and one chat's folder, never another chat's.
+
+Where in the code: `STORE/chatdirs.py` (`ChatDirs`, `migrate_chat`, `ensure_me`, `allowed_for`), `STORE/memory.py` (`write_indexes`), `STORE/notebook.py`, `STORE/episodes.py`, `STORE/fts_files.py`, `STORE/worknotes.py`, `STORE/digest.py`. The planned rows are in [memory-v2](plans/memory-v2.md).
+
+### E. How your notes reach the prompt
+
+[![How your notes reach the prompt](images/mem-05-notes-budget.png)](images/mem-05-notes-budget.svg)
+
+The notes are plain files that share 12% of the window, one third for `me/` and two thirds for the chat. They are read when a chat opens and again at a compaction.
+
+Where in the code: `load_memory`, `budget_chars` in `STORE/memory.py`, `STORE/limits.py` (`NOTES_SHARE`, `NOTES_ME_SHARE`), `GET /api/memory?conv=` in `STORE/server.py`, `ensureLearningMemory` and `refreshChatMemory` in `UI/services/learning-memory.ts`, `STORE/worknotes.py`, `UI/utils/pinned-facts.ts`.
+
+### F. How the model looks back
+
+[![How the model looks back](images/mem-06-recall-path.png)](images/mem-06-recall-path.svg)
+
+Each tool reads one place. Note that `notebook_search` returns this chat's episodes, and `search_chats` is for the other chats.
+
+Where in the code: `UI/utils/notebook-tool.ts`, `STORE/notebook.py`, `STORE/notebook_resume.py`, `search_episodes` in `STORE/episodes.py`, `UI/services/search-chats.service.ts`, `STORE/fts_chats.py`, `UI/utils/output-tool.ts`, `STORE/digest.py`, `STORE/privacy.py`.
+
+Below is the original text map with a `file:line` for each row.
 
 ## 1. The picture (current: as built today)
 
@@ -63,16 +117,18 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
       +---------------------------------------------------------------+
       | model reads:  system (notes, pins) + tools                     |
       |   + [ "This conversation was compacted. Summary: ..." +        |
-      |        hint: "originals are in <dir>/episode-NN..." ]  (:54-86)|
+      |        ledger lines + MANIFEST (one line per stored note,     |
+      |        "open <dir>/node-NN.md") ]  (utils/compaction.ts)      |
       |   + the kept steps + new messages                              |
-      | It can look back with: notebook_* tools, search_chats          |
+      | It can look back with: notebook_* tools (they also find |
+      |   this chat's episodes), search_chats (OTHER chats)   |
       |   (also searches episodes), read_file/grep_search on the       |
       |   episodes folder, output_read for long tool results           |
       +---------------------------------------------------------------+
 
    Outside the chat loop:
      person + chat  ~/.margin/me/ and ~/.margin/chats/<chat>/ {rules,progress,notes}.md  GET /api/memory?conv=, loaded when a chat opens
-     folder notes   ~/.margin/workspaces/<folder>-<hash>/NOTES.md (the assistant edits them)
+     folder notes   ~/.margin/workspaces/<folder>-<hash>/NOTES.md (the assistant edits them; app-wide today, per workspace in plans/workspaces.md)
      tool outputs   ~/.margin/outputs/<id>.txt (30 days, 500 MB)   private ones: store memory only
                     (a public output a ledger line points at is also copied into the chat's episodes folder: chats/<chat>/episodes/outputs/)
      run log        ~/.margin/logs/app-DATE.jsonl (metadata only, 14 days)
@@ -89,16 +145,17 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 | **Summary writer** | at compaction | `local-small`: a small Gemma, loaded on demand (`-c 32768`, one slot, idle unload 120 s); `chat-model`; `claude` or `codex` through their CLIs (text leaves the Mac) | none | input 24,000 tokens (local), 150,000 (claude), 100,000 (codex); output `max_tokens` fixed 4096 | `STORE/server.py:1150`, `STORE/summarize.py:52-83`, `STORE/providers.py:45-55,134`, `STORE/ondemand.py:79-88` |
 | **What the writer sees** | at compaction | same | none | only roles system, user, assistant, with text. **Tool messages and assistant messages that only call tools are dropped.** Old tool results are first stubbed by `fitForSummary`. | `STORE/summarize.py:57-61`, `STORE/providers.py:58-68`, `UI/utils/context-fit.ts:169` |
 | **Actions ledger** | at compaction, in the same store call as the episode | none (code only) | `chats/<chat>/episodes/ledger-NN.jsonl` and `.md`; public outputs a line points at are copied to `chats/<chat>/episodes/outputs/<id>.txt`; the newest lines are kept on the compaction node (`ledger`) | one entry per tool call; the frame shows the newest 20 lines within about 800 tokens (hard ceiling 2.5k tokens, oldest dropped first); a private tool leaves its name only; copies up to 1 MB each, 100 MB per chat | `STORE/ledger.py`, `STORE/ledger_digest.py`, `STORE/episodes.py`, `STORE/digest.py` (`output_read` falls back to the copy), `UI/services/episodes.ts` |
-| **Frame shown to the model** | each request after a compaction | none | built in memory from the node | the node's text, then the ledger lines (when the node has them), then the "episodes" hint | `UI/utils/compaction.ts:54-98`, `:8-14`, `UI/constants/compaction.constants.ts:11,22-23` |
+| **Frame shown to the model** | each request after a compaction | none | built in memory from the node | the node's text, then the ledger lines (when the node has them), then the manifest of the stored notes (one line per node or group, at most 24 lines and about 1.2k tokens; a compaction saved before the tree existed keeps the old "episodes" hint) | `UI/utils/compaction.ts:54-98`, `:8-14`, `UI/constants/compaction.constants.ts:11,22-23` |
+| **Summary tree (nodes, groups, manifest)** | at compaction (by code, at once); the writer improves the node later, in the background, only while the chat model is idle | the node's facts and title: the small local model (`claude` or `codex` only if the person chose them); everything else is code | `chats/<chat>/episodes/node-NN.json` (data) and `.md` (the page the model reads), `group-NN.json/.md`, `tree.json` (derived, can be rebuilt); the manifest is kept on the compaction node (`manifest`) | a node page at most 12,000 characters; at most 12 facts, each with a quote found in the transcript (a fact without one is dropped); depth 2 (groups of 8 once there are more than 24 notes); the manifest at most 24 lines and about 1.2k tokens; the model may open 2 notes and make 1 exact-words lookup per question | `STORE/memory_tree.py`, `STORE/tree_{nodes,facts,render,routes,upgrade}.py`, `STORE/node_writer.py`, `UI/utils/compaction.ts` (`manifestSection`), `UI/utils/memory-budget.ts` |
 | **Episodes (periodic memory)** | at compaction, not waited for | none | `~/.margin/chats/<chat>/episodes/episode-NN.transcript.md` (word for word) and `.summary.md` | one message is cut at 100,000 characters, one transcript file at 5 MB, the search reads the first 60,000 characters; the transcript has one line per tool call (`## assistant: called <tool> <arguments>`, arguments cut at 300 characters, a private tool's arguments masked) as well as the results; private tool output is replaced by a mark | `UI/services/episodes.ts:26`, `STORE/episodes.py:39-71`, route `STORE/server.py:233,1053` |
-| **Episode search** | when the model asks | none | `~/.margin/index/episodes.sqlite` (FTS5, derived: rebuilt from the folders) | top 8 | `STORE/episodes.py:107`, `STORE/fts_files.py`, `STORE/server.py:576` (the `search_chats` tool also returns episode hits) |
+| **Episode search** | when the model asks | none | `~/.margin/index/episodes.sqlite` (FTS5, derived: rebuilt from the folders) | top 8 | `STORE/episodes.py:107`, `STORE/fts_files.py`, `STORE/server.py:652` (the notebook search route returns this chat's episode hits next to the pages; `search_chats` does not: it searches the other chats in `chats.db`) |
 | **Claude merge of episodes** | after compaction 2+, only if the setting is on | Claude through `claude -p` (text leaves the Mac) | `chats/<chat>/episodes/consolidated.md` | reads up to 300,000 characters | `STORE/consolidate.py`, `UI/services/episode-merge.ts`, `index.svelte.ts:1918,2157` |
 | **Mid-run compaction** | before each model call inside one long run, at 70% | summary writer | **page memory only** (a `Map` per chat, reset when a run starts) | keeps the newest 20% of the window, max 8000 tokens; replaces the older part in that request only | `UI/utils/midrun-compaction.ts:119-183`, hooked at `UI/stores/agentic/index.svelte.ts:209,737,1146` |
 | **Request trimming** | every request | none | **page memory only** (`stubbedBefore` set, max 2000 keys) | whole request kept under 85% of the window by replacing old tool results with a stub (newest 2 kept) | `UI/utils/context-fit.ts:25-155`, call `UI/services/chat.service.ts:1011` |
 | **Post-compaction pre-encode** | right after a compaction | chat model (prefill only) | the server's KV cache | skipped when the model's slots are busy; then the next send pays the re-read | `UI/stores/chat/index.svelte.ts:2219-2245` |
 | **Pinned facts** | each request | none | on the conversation record (`pinnedFacts`) | 30 facts, 500 characters each, 6,000 in all | `UI/utils/pinned-facts.ts`, injected at `UI/services/chat.service.ts:1004` |
 | **Learning notes: `me/` plus one chat** | when a chat opens (held for that chat), read again at a new chat and at each compaction | none (the person edits the files; the model may edit them with file tools) | `~/.margin/me/{rules,progress,notes}.md` (the person, every chat) and `~/.margin/chats/<chat>/{rules,progress,notes}.md` (that chat only). The old `memory/` pair was copied into `me/` once and kept as a backup. | together at most 12% of the model's window (one third `me/`, two thirds the chat; a file over its share is cut with "Tidy it now" and a full copy is saved in `history/`); `STORE/limits.py` | `STORE/chatdirs.py`, `STORE/memory.py`, route `GET /api/memory?conv=` in `STORE/server.py`, `UI/services/learning-memory.ts`, `UI/services/chat.service.ts` (`withLearningNotes`) |
-| **Folder working notes** | loaded at chat start and refreshed at each compaction | none (the assistant edits `NOTES.md`) | `~/.margin/workspaces/<folder>-<hash>/NOTES.md` plus `notes/history/` (shared by chats on that folder) | 6000 characters in the prompt | `STORE/worknotes.py:25,84`, `UI/services/learning-memory.ts:47`, `index.svelte.ts:2154` |
+| **Folder working notes** | loaded at chat start and refreshed at each compaction | none (the assistant edits `NOTES.md`) | `~/.margin/workspaces/<folder>-<hash>/NOTES.md` plus `notes/history/` (shared by chats on that folder; one opened folder for the whole app, `workspace.json`) | 6000 characters in the prompt, outside the 12% notes budget. Planned: the workspace's own notes, inside the budget ([plans/workspaces](plans/workspaces.md)) | `STORE/worknotes.py:25,84`, `UI/services/learning-memory.ts:47`, `index.svelte.ts:2154` |
 | **Notebook (every message)** | after each answer | none for the log; page summaries by the small model while the chat model is idle | `~/.margin/chats/<chat>/notebook/log.jsonl`, `pages/NNNN.md`, `index.md`; search in `~/.margin/index/notebook.sqlite` | one message 100,000 characters, one page read 60,000, sync 200 messages | `STORE/notebook.py:1-30,120-190`, `UI/services/notebook.service.ts:6`, `UI/stores/chat/index.svelte.ts:1336`, summaries `STORE/server.py:584` |
 | **Notebook tools** | when the model asks | none | reads the notebook | `notebook_index`, `notebook_search` (FTS5 rank, top 8), `notebook_read` (a page), `notebook_resume` (max 6,000 characters) | `UI/utils/notebook-tool.ts`, `STORE/notebook.py:237`, `STORE/notebook_resume.py` |
 | **Long tool results** | when a tool returns > 6000 characters | none | `~/.margin/outputs/<id>.txt` (public) or store memory (private, 64 entries) | the model gets head and tail plus `[full text: output_read id=...]`; files are deleted after 30 days or past 500 MB | `STORE/digest.py:35-161`, `UI/utils/output-tool.ts` |
@@ -113,11 +170,11 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 3. **Two memories live only in the browser tab.** The mid-run summary and the set of stubbed tool results are in JavaScript variables. A reload forgets them (see [memory-v2](plans/memory-v2.md), section 8).
 4. **A compaction rewrites the middle of the prompt, not the start.** System message and tools are the start and stay cached; the summary, the kept steps and the new message are re-read. The pre-encode that would do this early is skipped when the model is busy.
 
-## 4. Folder layout and the rest of the target (planned: [memory-v2](plans/memory-v2.md)). Built so far: `me/`, `chats/<chat>/`, `notebook/`, `episodes/`, the per-chat loader and the migration (slice 3a). Not built: `jobs/`, `runs/`, `work/` versions, nodes and the tree, live notes.
+## 4. Folder layout and the rest of the target (planned: [memory-v2](plans/memory-v2.md); the folder tree below is replaced by [workspaces](plans/workspaces.md) section 4, where chats live inside a workspace). Built so far: `me/`, `chats/<chat>/`, `notebook/`, `episodes/`, the per-chat loader and the migration (slice 3a). The summary tree (`node-NN`, `group-NN`, `tree.json`, the manifest) is built (slice 4), and so are the job folders (3c). Not built: `work/` versions, live notes.
 
 ![Memory v2 target architecture: folders, prompt, compaction tree, live notes](images/memory-v2-architecture.png)
 
-Source: `images/memory-v2-architecture.svg` (edit it, then `rsvg-convert -w 1700 images/memory-v2-architecture.svg -o images/memory-v2-architecture.png`).
+Source: `diagrams/memory-v2.fig` in OpenPencil (edit it, then export the PNG and SVG with the same name to `images/`; see [Diagram sources](diagrams/README.md)).
 
 The unit is the **folder**. One folder per chat, one per scheduled job, and one global folder for what the model learns about the person. All have the same shape. A prompt gets the global folder plus the current chat's folder, never another chat's.
 
@@ -130,7 +187,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
     notes.md  notes.jsonl     notes the person approved ("Keep for all chats", the "Add to what I know" chip,
                               or the scheduled consolidation job, which keeps Undo copies in me/history/)
     notebook/ episodes/ runs/ same sub-folders as a chat, for the app-wide record
-    jobs/<job>/               jobs that belong to no chat (built-in, from a task, chat deleted)
+    jobs/<job>/               jobs that belong to no chat (built-in, from a task, chat deleted); built (3c)
   chats/<chat>/               ONE FOLDER PER CHAT
     CHAT.md                   short index, made by code: what is here, how to open it
     rules.md                  how THIS chat behaves (level, tone, format)
@@ -141,9 +198,12 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
                               tree.json, outputs/                (was episodes/<chat>)
     runs/                     this chat's events and tool-run records
     work/                     files the model generates; every save is a new version (.versions/)
-    jobs/<job>/               SEVERAL SCHEDULED JOBS PER CHAT, same shape as a chat
-      JOB.md rules.md progress.md notes.md notebook/ episodes/ work/
-      runs/<run>/             one folder per run: the record and the run chat's own folder
+    jobs/<job>/               SEVERAL SCHEDULED JOBS PER CHAT (built, 3c)
+      job.json                the job's own record, with its approval; the folder name is the job id
+      rules.md progress.md    how this job behaves; where it is (a run reads these and the chat's two)
+      notebook/runs.jsonl     what each run did, told to the next run
+      runs/<time>.json        the run records; runs/<time>/ is the folder of a run opened as a chat
+      (JOB.md, notes.md, episodes/, work/ are not built yet)
   workspaces/<folder>-<hash>/ unchanged: NOTES.md for an opened project folder
   index/                      derived search files, rebuilt from the folders
 
@@ -157,9 +217,9 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
 |---|---|---|
 | rules, progress | **built (3a):** per chat folder plus the global `me/` pair, loaded when a chat opens | same |
 | notebook, episodes | **built (3a):** inside the chat folder (`notebook/`, `episodes/`); an old chat's folders move by rename the first time it opens, with a link left at the old path | same |
-| scheduled job record | `schedule/runs/<job>/*.json` only; the job record has no chat link today (`schedule.py:316-338`): a bug fixed first by memory-v2 slice 0 | a job folder inside its chat (`chats/<chat>/jobs/<job>/`), with rules, progress, notebook of earlier runs; a `parent` field on the job record |
+| scheduled job record | **built (0, 3c):** `parent` on the job record; a job folder inside its chat (`chats/<chat>/jobs/<job>/`) or `me/jobs/<job>/`, with `job.json`, rules, progress, the notebook of earlier runs and the run records; `jobs.json` is the live list and can be rebuilt from the folders; deleting a chat moves its jobs to `me/jobs/` | same |
 | tool-call memory | dropped by the summary writer | actions ledger built by code, in `episodes/` (built in slice 1) |
-| old summaries | one flat notes text plus a hint | tree of nodes plus a manifest |
+| old summaries | **built (4):** a tree of notes (`node-NN.md`, `group-NN.md`, `tree.json` in `episodes/`) and a manifest in the frame; the notes text is still appended as before | same |
 | limits | see the table in section 2 | built in slice 3b (memory-v2 section 7.1; `STORE/limits.py`) |
 
 ## 5. Where to start when you change something

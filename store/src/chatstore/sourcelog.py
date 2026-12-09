@@ -45,6 +45,7 @@ SOURCES: tuple[Source, ...] = (
     Source("browser", "Browser", "browser.log", True, "store"),
     Source("tools", "Tools", "tools.log", True, "store"),
     Source("summaries", "Summaries", "summaries.log", True, "store"),
+    Source("memory-tree", "Memory tree", "memory-tree.log", True, "store"),
     Source("updates", "Updates", "updates.log", True, "store"),
     Source("model-health", "Model health", "model-health.log", True, "store"),
     Source("store", "Chat store", "store.log", False, "run.sh / the control panel (the store's own output)"),

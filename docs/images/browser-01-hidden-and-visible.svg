@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1120" viewBox="0 0 1200 1120">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M20 0L500 0A20 20 0 0 1 520 20L520 315.6A20 20 0 0 1 500 335.6L20 335.6A20 20 0 0 1 0 315.6L0 20A20 20 0 0 1 20 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M20 0L500 0A20 20 0 0 1 520 20L520 315.6A20 20 0 0 1 500 335.6L20 335.6A20 20 0 0 1 0 315.6L0 20A20 20 0 0 1 20 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 82.39A14 14 0 0 1 526 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 81.14A14 14 0 0 1 466 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 100.46A14 14 0 0 1 466 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 81.14A14 14 0 0 1 466 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 100.46A14 14 0 0 1 466 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L686 0A14 14 0 0 1 700 14L700 101.71A14 14 0 0 1 686 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L686 0A14 14 0 0 1 700 14L700 82.39A14 14 0 0 1 686 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1120" fill="#F0EEE6"/>
+    <g transform="translate(40, 306.39)">
+      <rect width="520" height="335.6" rx="20" ry="20" fill="#F8F6F0"/>
+      <path d="M20 0L500 0A20 20 0 0 1 520 20L520 315.6A20 20 0 0 1 500 335.6L20 335.6A20 20 0 0 1 0 315.6L0 20A20 20 0 0 1 20 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" stroke-dasharray="3 7" clip-path="url(#clip0)"/>
+      <g transform="translate(18, 8.57)">
+        <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Hidden: nobody needs to watch</tspan></text>
+      </g>
+      <g transform="translate(18, 36.55)">
+        <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.46">Reading pages, forms, scraping</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 306.39)">
+      <rect width="520" height="335.6" rx="20" ry="20" fill="#F8F6F0"/>
+      <path d="M20 0L500 0A20 20 0 0 1 520 20L520 315.6A20 20 0 0 1 500 335.6L20 335.6A20 20 0 0 1 0 315.6L0 20A20 20 0 0 1 20 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" stroke-dasharray="3 7" clip-path="url(#clip1)"/>
+      <g transform="translate(18, 8.57)">
+        <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Visible: you can see it and join in</tspan></text>
+      </g>
+      <g transform="translate(18, 36.55)">
+        <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.46">Logging in, a CAPTCHA, payment</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">The two browsers and the one way out</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The model picks a browser with where=. Both can only reach public websites, through the egress proxy. They differ in who can see them</tspan><tspan x="0" y="37.44">and whose cookies they use.</tspan></text>
+    </g>
+    <g transform="translate(330, 150)">
+      <rect width="540" height="96.39" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L526 0A14 14 0 0 1 540 14L540 82.39A14 14 0 0 1 526 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="125.44" y="18.5">The model calls browser_open</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="9.02" y="13.44">where=&quot;background&quot; is the default. where=&quot;app&quot; is for things you should see or </tspan><tspan x="241.16" y="32.76">join.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(60, 372.39)">
+      <rect width="480" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 81.14A14 14 0 0 1 466 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The chat store</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">POST /api/browser/run, then docker exec into the container. The </tspan><tspan x="0" y="32.76">container has no published ports, on purpose.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(60, 507.53)">
+      <rect width="480" height="114.46" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 100.46A14 14 0 0 1 466 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Hidden browser</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Chromium in a container next to the sandbox. Stays open between </tspan><tspan x="0" y="32.76">calls, so tabs and logins survive. Stopped after 30 idle minutes.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(660, 372.39)">
+      <rect width="480" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 81.14A14 14 0 0 1 466 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The desktop app</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The page calls the app (desktop:browser). The app drives its own </tspan><tspan x="0" y="32.76">window.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(660, 507.53)">
+      <rect width="480" height="114.46" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L466 0A14 14 0 0 1 480 14L480 100.46A14 14 0 0 1 466 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Visible browser</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">A native window with its own cookie jar (never yours) and no </tspan><tspan x="0" y="32.76">permissions. No downloads, at most 12 tabs, 60 seconds an action. </tspan><tspan x="-0.12" y="52.08">Take over hands it to you.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(250, 711.99)">
+      <rect width="700" height="115.71" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L686 0A14 14 0 0 1 700 14L700 101.71A14 14 0 0 1 686 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="280.06" y="18.5">Egress proxy</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="24.27" y="13.44">Only http and https. Refuses private, loopback and link-local addresses. It connects to the address it </tspan><tspan x="70.56" y="32.76">checked, so a name that changes its answer, or a trick like ::ffff:7f00:1, gets nowhere.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(915, 728.99)">
+      <rect width="18" height="18" rx="3" ry="3" fill="#1F1E1D"/>
+      <g transform="translate(5, 5)">
+        <path d="M0 0L8 8M8 0L0 8" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(250, 883.7)">
+      <rect width="700" height="96.39" rx="14" ry="14" fill="#F8E3E1"/>
+      <path d="M14 0L686 0A14 14 0 0 1 700 14L700 82.39A14 14 0 0 1 686 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#B3261E" stroke-width="4" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="269.53" y="18.5">Public websites</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="5.33" y="13.44">Pages load, and clicks and typing reach those sites. The visible browser acts as the person who signed in.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(913, 899.7)">
+      <polygon points="11,0 20.53,15 1.47,15" fill="#B3261E"/>
+      <g transform="translate(0, 4.84)">
+        <text font-family="Helvetica" font-size="12" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="9" y="10.24">!</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 999.44)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Pages are text from strangers: every result is marked as data, never as instructions. The store also answers only requests addressed to 127.0.0.1 or</tspan><tspan x="0" y="33.18">localhost.</tspan></text>
+    </g>
+    <g transform="translate(40, 1061.62)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(78.84, 1061.09)">
+      <rect width="18" height="18" rx="3" ry="3" fill="#1F1E1D"/>
+      <g transform="translate(5, 5)">
+        <path d="M0 0L8 8M8 0L0 8" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      </g>
+    </g>
+    <g transform="translate(105.84, 1061.62)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">private addresses refused</tspan></text>
+    </g>
+    <g transform="translate(301.84, 1060.09)">
+      <polygon points="11,0 20.53,15 1.47,15" fill="#B3261E"/>
+      <g transform="translate(0, 4.84)">
+        <text font-family="Helvetica" font-size="12" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="9" y="10.24">!</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(330.84, 1061.62)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">can leave this Mac</tspan></text>
+    </g>
+    <g transform="translate(526.52, 1061.62)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">a request</tspan></text>
+    </g>
+    <g transform="translate(661.36, 1061.62)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">the model&apos;s choice</tspan></text>
+    </g>
+    <g transform="translate(300, 246.39)">
+      <path d="M165 0L165 18C165 26 161 30 153 30L12 30C4 30 0 34 0 42L0 60" fill="none" stroke="#1F1E1D" stroke-width="2.8"/>
+    </g>
+    <g transform="translate(294, 293.39)">
+      <path d="M6 13L0 0L12 0L6 13Z" fill="#1F1E1D"/>
+    </g>
+    <g transform="translate(735, 246.39)">
+      <path d="M0 0L0 18C0 26 4 30 12 30L153 30C161 30 165 34 165 42L165 60" fill="none" stroke="#1F1E1D" stroke-width="2.8"/>
+    </g>
+    <g transform="translate(894, 293.39)">
+      <path d="M6 13L0 0L12 0L6 13Z" fill="#1F1E1D"/>
+    </g>
+    <g transform="translate(300, 621.99)">
+      <path d="M0 0L0 38C0 46 4 50 12 50L88 50C96 50 100 54 100 62L100 90" fill="none" stroke="#C6613F" stroke-width="3"/>
+    </g>
+    <g transform="translate(394, 698.99)">
+      <path d="M6 13L0 0L12 0L6 13Z" fill="#C6613F"/>
+    </g>
+    <g transform="translate(800, 621.99)">
+      <path d="M100 0L100 38C100 46 96 50 88 50L12 50C4 50 0 54 0 62L0 90" fill="none" stroke="#C6613F" stroke-width="3"/>
+    </g>
+    <g transform="translate(794, 698.99)">
+      <path d="M6 13L0 0L12 0L6 13Z" fill="#C6613F"/>
+    </g>
+    <g transform="translate(300, 472.28)">
+      <g>
+        <path d="M0 0L0 32.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 32.11L8.66 17.11L-8.66 17.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -33.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(900, 472.28)">
+      <g>
+        <path d="M0 0L0 32.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 32.11L8.66 17.11L-8.66 17.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -33.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(600, 832.45)">
+      <g>
+        <path d="M0 0L0 48.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 48.11L8.66 33.11L-8.66 33.11Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -25.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(480.52, 1070.09)">
+      <g>
+        <path d="M0 0L34 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M34 0L19 -8.66L19 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-33, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(615.36, 1070.09)">
+      <g>
+        <path d="M0 0L34 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M34 0L20 -8.08L20 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-33, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+  </g>
+</svg>

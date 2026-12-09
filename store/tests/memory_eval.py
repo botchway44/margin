@@ -37,8 +37,12 @@ def stage_one(args: argparse.Namespace) -> None:
     with Server(Path(args.summary_model), args.window or 8192, log=work / "summary-server.log") as server:  # a stretch of the long chat is up to 70% of the window
         for seed in SEEDS[: args.seeds]:
             for repeat in range(args.repeats):
-                runner.stage1(make_world(seed, args.window, args.fill, SEGMENTS), server.url, work / "summaries" / f"seed{seed}-rep{repeat}.json")
+                world = make_world(seed, args.window, args.fill, SEGMENTS)
+                summaries = runner.stage1(world, server.url, work / "summaries" / f"seed{seed}-rep{repeat}.json")
                 print(f"summaries seed {seed} repeat {repeat} done", flush=True)
+                if "A3" in args.arms.split(","):  # the small model also writes the nodes of the summary tree (arm A3)
+                    runner.stage1_nodes(world, summaries, server.url, work / "nodes" / f"seed{seed}-rep{repeat}.json")
+                    print(f"nodes seed {seed} repeat {repeat} done", flush=True)
 
 
 def stage_two(args: argparse.Namespace) -> None:
@@ -61,7 +65,8 @@ def stage_two(args: argparse.Namespace) -> None:
                     for n in ns:
                         if (args.model_label, seed, repeat, arm.name, n) in report.done_keys(report.load_all(work)):
                             continue
-                        traces, frame_tokens, over = runner.run_arm(server.url, world, arm, n, summaries, seed + repeat, args.thinking)
+                        replies = runner.stage1_nodes(world, summaries, "", work / "nodes" / f"seed{seed}-rep{repeat}.json") if arm.tree and (work / "nodes" / f"seed{seed}-rep{repeat}.json").exists() else None
+                        traces, frame_tokens, over = runner.run_arm(server.url, world, arm, n, summaries, seed + repeat, args.thinking, replies)
                         report.append(results, {"type": "arm", "model": args.model_label, "seed": seed, "repeat": repeat, "arm": arm.name, "n": n, "segments": SEGMENTS, "window": args.window, "fill": args.fill,
                                                 "frame_tokens": frame_tokens, "notes_over_limit": over, "traces": [report.trace_record(t) for t in traces]})
                         print(f"{args.model_label} seed {seed} rep {repeat} {arm.name} N={n}: {sum(1 for t in traces if t.outcome == 'recovered')}/{len(traces)}", flush=True)
@@ -85,7 +90,7 @@ def main() -> None:
     p.add_argument("--seeds", type=int, default=3)
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--ns", default="1,2,3,4", help="numbers of compactions")
-    p.add_argument("--arms", default="A0,A1,A2")
+    p.add_argument("--arms", default="A0,A1,A2", help="A0,A1,A2,A3 (A3 = the summary tree; stage 1 then also writes the nodes)")
     p.add_argument("--reread-repeats", type=int, default=3, help="with --reread: measure the re-read for the first this-many repeats of each seed (each takes about 6 minutes)")
     p.add_argument("--reread", action="store_true", help="also measure tokens re-encoded after a compaction (pre-encode done and skipped)")
     p.add_argument("--thinking", action="store_true", help="let the chat model think before answering (default: off, to keep a run short)")

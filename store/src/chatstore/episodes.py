@@ -7,6 +7,7 @@ of it. So each compaction also saves what it summarized as plain files:
     chats/<conversation id>/episodes/episode-01.summary.md      what the summary said about them
     chats/<conversation id>/episodes/ledger-01.jsonl / .md      one entry per tool call, built by code (ledger.py)
     chats/<conversation id>/episodes/outputs/<id>.txt           copies of the public saved results a ledger line points at
+    chats/<conversation id>/episodes/node-01.json / .md, group-NN, tree.json   the summary tree (memory_tree.py: made right after this, by the route; not by this function)
 
 (the folder was `episodes/<conversation id>` before memory v2; chatdirs.py names every path and moves an old chat's folder here)
 

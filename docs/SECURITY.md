@@ -6,12 +6,20 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 This page is a map. The full rules are with each feature, linked below.
 
+## The picture: who decides
+
+[![Trust boundaries: who decides and who is only believed](images/security-01-trust-boundaries.png)](images/security-01-trust-boundaries.svg)
+
+The model only proposes. Four fixed checks sit between a proposal and a tool running, and you feed them with your answers. Text from strangers goes to the model as data and nowhere else. The grey boxes at the bottom are the limits this page states.
+
+Where in the code: `store/src/chatstore/folderguard.py`, `approval.py`, `connectors/permissions.py`, `privacy.py`, `egress_proxy.py`, and the `GET /api/ui-token` and `x-margin-ui` checks in `store/src/chatstore/server.py`.
+
 ## What is stored where
 
 - Everything below lives in `~/.margin` (it was `~/.llama-ui-lab`; Margin moves it once and leaves a link at the old name, see [Install](INSTALL.md)). Tools that guard private files treat both names as the same folder.
 - Chats, notes and tasks: a SQLite database at `~/.margin/chats.db`, owned by the store (see [Architecture](ARCHITECTURE.md)).
 - Settings: `~/.margin/prefs.json` (mode 0600), shared by the desktop app and the browser ([UI changes](UI-CHANGES.md)).
-- Scheduled jobs: `~/.margin/schedule/jobs.json`. The approval public key is in `~/.margin/schedule/approver.json` ([Scheduled jobs](SCHEDULED-JOBS.md)).
+- Scheduled jobs: the live list is `~/.margin/schedule/jobs.json`; each job also has a folder with its own `job.json` (mode 0600) in its chat's folder (`chats/<chat>/jobs/<job>/`) or in `me/jobs/<job>/`. A restore from those folders trusts only the signed text; the deleted-job list (`schedule/deleted.json`) and the latest approval of each job (`schedule/approvals.json`) are kept in the schedule folder, which the model's file tools cannot touch (the shell is not fenced, see the shell note in this section), so a planted or edited `job.json` can neither bring back a deleted job nor an older approval. The folder guard keeps the model's file tools off `job.json`, run records and notebooks. The approval public key is in `~/.margin/schedule/approver.json` ([Scheduled jobs](SCHEDULED-JOBS.md)).
 - One folder per chat, `~/.margin/chats/<chat id>/`: its notebook, episodes and notes ([Notebook](NOTEBOOK.md)), and `work/` for the files the model makes. The old folder names (`notebooks/`, `episodes/`, `memory/`) are refused by name for the model's file tools, even through the link left there. `~/.margin/me/` holds what the model knows about you. The model's file tools reach only `me/` and the folder of the chat it is working in.
 - Working notes for each folder: `~/.margin/workspaces/<name>-<hash>/` ([UI changes](UI-CHANGES.md)).
 - Google sign-in tokens and the client secret: the macOS Keychain (service `margin-google`), never a file ([Google connector](google-connector.md)).

@@ -237,3 +237,64 @@ def test_never_the_live_model_or_store_ports():
             check_url(url)
     assert all(free_port() not in (8123, 8124) for _ in range(50))
     assert tools.NAMES == tuple(d["function"]["name"] for d in tools.DEFINITIONS)
+
+
+# ---------------------------------------------------------------- arm A3: the summary tree (slice 4)
+
+
+def test_arm_a3_frame_has_the_manifest_with_the_real_folder_and_not_the_old_hint():
+    world = build(SEED)
+    with tempfile.TemporaryDirectory() as base:
+        setup = runner.make_setup(Path(base), world, 3, SUMMARIES, tree=True)
+        a2 = compaction.build_context(world, 3, SUMMARIES, ARMS["A2"], setup.episodes, setup.ledger, setup.manifest)
+        a3 = compaction.build_context(world, 3, SUMMARIES, ARMS["A3"], setup.episodes, setup.ledger, setup.manifest)
+    text = a3.messages[1]["content"]
+    assert unavailable(ARMS["A3"]) is None
+    assert "Earlier parts of this chat are stored as notes" in text and f"{setup.episodes}/node-NN.md" in text and "{dir}" not in text
+    assert [m for m in text.split("\n") if m.startswith("  n")][:3] and compaction.EPISODES_HINT[:60] not in text
+    assert "Earlier parts of this chat" not in a2.messages[1]["content"] and compaction.EPISODES_HINT[:60] in a2.messages[1]["content"]
+    assert a3.frame_tokens <= compaction.MEMORY_FRAME_MAX_TOKENS + 400
+
+
+def test_a3_node_pages_hold_the_tool_fact_and_the_budget_refuses_the_third_note_and_the_second_lookup():
+    world = build(SEED)
+    err = item_of(world, "t-error")
+    with tempfile.TemporaryDirectory() as base:
+        setup = runner.make_setup(Path(base), world, 2, SUMMARIES, tree=True)
+        box = setup.toolbox
+        page = box.run("read_file", json.dumps({"path": "node-01.md"}))
+        assert re.search(err.expect, page), "the node of compaction 1 carries the planted tool fact"
+        assert not re.search(r"\bnode-0[2-9]|\bn[2-9]\b", page)  # a page names no other page
+        assert box.run("read_file", json.dumps({"path": str(setup.episodes / "node-02.md")})) != tools.BUDGET_REFUSED
+        assert box.run("read_file", json.dumps({"path": "node-01.md"})) == tools.BUDGET_REFUSED  # the third note
+        assert "episode-01" in box.run("grep_search", json.dumps({"pattern": "budget", "path": "episode-01.transcript.md"}))
+        assert box.run("grep_search", json.dumps({"pattern": "budget", "path": str(setup.episodes)})) == tools.BUDGET_REFUSED  # the second lookup
+        assert box.refused == 2
+        box.begin_question()
+        assert box.run("read_file", json.dumps({"path": "node-01.md"})) != tools.BUDGET_REFUSED  # a new question starts again
+
+
+def test_a3_scripted_run_opens_one_note_and_answers_in_at_most_two_hops():
+    world = build(SEED)
+    q = item_of(world, "t-error")
+    script = Script()
+    script.questions = {q.question: [("tool", "read_file", json.dumps({"path": "node-01.md"})), ("say", q.pin)]}
+    with ScriptedServer(script) as server:
+        traces, _, _ = runner.run_arm(server.url, world, ARMS["A3"], 1, SUMMARIES[:1])
+    trace = next(t for t in traces if t.item.id == "t-error")
+    assert trace.outcome == "recovered" and trace.tool_names == ("read_file",) and trace.rounds == 1
+    assert max(t.rounds for t in traces) <= 2
+
+
+def test_a3_stage_one_nodes_are_written_once_and_reused():
+    world = build(SEED)
+    reply = json.dumps({"title": "T", "covers": "C", "answers": [], "facts": []})
+    script = Script(summary=reply)
+    with tempfile.TemporaryDirectory() as work, ScriptedServer(script) as server:
+        path = Path(work) / "nodes" / "s.json"
+        first = runner.stage1_nodes(world, SUMMARIES, server.url, path)
+        again = runner.stage1_nodes(world, SUMMARIES, "", path)
+        with tempfile.TemporaryDirectory() as base:
+            setup = runner.make_setup(Path(base), world, 2, SUMMARIES, tree=True, node_replies=first)
+    assert first == again and sorted(first) == ["1", "2", "3", "4"]
+    assert re.search(r"  n1 .*  T\b", setup.manifest) and "  n2" in setup.manifest

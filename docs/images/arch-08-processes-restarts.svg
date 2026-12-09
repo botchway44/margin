@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1037" viewBox="0 0 1200 1037">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 64.32A14 14 0 0 1 506 78.32L14 78.32A14 14 0 0 1 0 64.32L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M12 0L1108 0A12 12 0 0 1 1120 12L1120 40A12 12 0 0 1 1108 52L12 52A12 12 0 0 1 0 40L0 12A12 12 0 0 1 12 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M12 0L1108 0A12 12 0 0 1 1120 12L1120 40A12 12 0 0 1 1108 52L12 52A12 12 0 0 1 0 40L0 12A12 12 0 0 1 12 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M12 0L1108 0A12 12 0 0 1 1120 12L1120 40A12 12 0 0 1 1108 52L12 52A12 12 0 0 1 0 40L0 12A12 12 0 0 1 12 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M12 0L1108 0A12 12 0 0 1 1120 12L1120 40A12 12 0 0 1 1108 52L12 52A12 12 0 0 1 0 40L0 12A12 12 0 0 1 12 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 121.03A14 14 0 0 1 346 135.03L14 135.03A14 14 0 0 1 0 121.03L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 121.03A14 14 0 0 1 346 135.03L14 135.03A14 14 0 0 1 0 121.03L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 121.03A14 14 0 0 1 346 135.03L14 135.03A14 14 0 0 1 0 121.03L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1037" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Processes and restarts</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The chat store is its own program. It can outlive the window, and that is on purpose. This picture shows what Cmd+Q stops, how Margin</tspan><tspan x="0" y="37.44">knows the model is really working, and how the store comes back.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="520" height="78.32" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 64.32A14 14 0 0 1 506 78.32L14 78.32A14 14 0 0 1 0 64.32L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="20" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="19.48">You press Cmd+Q</tspan></text>
+      </g>
+      <g transform="translate(16, 42)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Did this app start run.sh itself?</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 298.32)">
+      <rect width="520" height="96.39" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">Yes: the whole group stops</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">run.sh, the model server and the store are stopped together. Parts you started </tspan><tspan x="0" y="32.76">from the Systems page go too.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(640, 298.32)">
+      <rect width="520" height="96.39" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L506 0A14 14 0 0 1 520 14L520 82.39A14 14 0 0 1 506 96.39L14 96.39A14 14 0 0 1 0 82.39L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">No: nothing is stopped</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">You started run.sh, or the watcher started the store. The app only disconnects </tspan><tspan x="0" y="32.76">and they keep running.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 441.33)">
+      <text font-family="Georgia" font-size="24" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="23.37">How Margin knows the model works</tspan></text>
+    </g>
+    <g transform="translate(40, 474.06)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Systems asks the store (/api/model/health). An open port is not enough: a model can be alive and fail every request.</tspan></text>
+    </g>
+    <g transform="translate(40, 520.71)">
+      <rect width="1120" height="52" rx="12" ry="12" fill="#FFFFFF"/>
+      <path d="M12 0L1108 0A12 12 0 0 1 1120 12L1120 40A12 12 0 0 1 1108 52L12 52A12 12 0 0 1 0 40L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip3)"/>
+    </g>
+    <g transform="translate(62, 538.71)">
+      <ellipse cx="8" cy="8" rx="8" ry="8" fill="#3E7B57"/>
+    </g>
+    <g transform="translate(100, 535.05)">
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">ok</tspan></text>
+    </g>
+    <g transform="translate(210, 537.2)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">It answers.</tspan></text>
+    </g>
+    <g transform="translate(40, 582.71)">
+      <rect width="1120" height="52" rx="12" ry="12" fill="#FFFFFF"/>
+      <path d="M12 0L1108 0A12 12 0 0 1 1120 12L1120 40A12 12 0 0 1 1108 52L12 52A12 12 0 0 1 0 40L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip4)"/>
+    </g>
+    <g transform="translate(60, 598.71)">
+      <g opacity="0.3">
+        <ellipse cx="10" cy="10" rx="10" ry="10" fill="#8B887E"/>
+      </g>
+      <g transform="translate(4.5, 4.5)">
+        <ellipse cx="5.5" cy="5.5" rx="5.5" ry="5.5" fill="#8B887E"/>
+      </g>
+    </g>
+    <g transform="translate(100, 597.05)">
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">loading</tspan></text>
+    </g>
+    <g transform="translate(210, 599.2)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The process is up and still loading the model (shown as a pulsing grey dot in the app).</tspan></text>
+    </g>
+    <g transform="translate(40, 644.71)">
+      <rect width="1120" height="52" rx="12" ry="12" fill="#FFFFFF"/>
+      <path d="M12 0L1108 0A12 12 0 0 1 1120 12L1120 40A12 12 0 0 1 1108 52L12 52A12 12 0 0 1 0 40L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
+    </g>
+    <g transform="translate(62, 662.71)">
+      <ellipse cx="8" cy="8" rx="8" ry="8" fill="#B3261E"/>
+    </g>
+    <g transform="translate(100, 659.05)">
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">failing</tspan></text>
+    </g>
+    <g transform="translate(210, 661.2)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Alive, but a real request fails. Shown as Running but failing, with a Restart button.</tspan></text>
+    </g>
+    <g transform="translate(40, 706.71)">
+      <rect width="1120" height="52" rx="12" ry="12" fill="#FFFFFF"/>
+      <path d="M12 0L1108 0A12 12 0 0 1 1120 12L1120 40A12 12 0 0 1 1108 52L12 52A12 12 0 0 1 0 40L0 12A12 12 0 0 1 12 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip6)"/>
+    </g>
+    <g transform="translate(62, 724.71)">
+      <ellipse cx="8" cy="8" rx="8" ry="8" fill="#B3261E"/>
+    </g>
+    <g transform="translate(100, 721.05)">
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">down</tspan></text>
+    </g>
+    <g transform="translate(210, 723.2)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Nothing answers on the port.</tspan></text>
+    </g>
+    <g transform="translate(40, 785.33)">
+      <text font-family="Georgia" font-size="24" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="23.37">How the store comes back</tspan></text>
+    </g>
+    <g transform="translate(40, 832.71)">
+      <rect width="360" height="135.03" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 121.03A14 14 0 0 1 346 135.03L14 135.03A14 14 0 0 1 0 121.03L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">After an update</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The store reports a build id. The app compares it </tspan><tspan x="0" y="32.76">with the source it ships and asks once: Restart it? </tspan><tspan x="0" y="52.08">Only your click restarts it.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(420, 832.71)">
+      <rect width="360" height="135.03" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 121.03A14 14 0 0 1 346 135.03L14 135.03A14 14 0 0 1 0 121.03L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">After a crash</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">If the optional watcher is on, macOS launchd starts </tspan><tspan x="0" y="32.76">the store again within about 10 seconds. A lock </tspan><tspan x="0" y="52.08">allows only one store.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(800, 832.71)">
+      <rect width="360" height="135.03" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 121.03A14 14 0 0 1 346 135.03L14 135.03A14 14 0 0 1 0 121.03L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">On every start</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Runs that were mid-way are marked interrupted, </tspan><tspan x="0" y="32.76">then missed runs are caught up, and you get an </tspan><tspan x="0" y="52.08">Update.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 981.09)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Restarting from Systems first checks that the program on :8124 really is the chat store, so it never stops something else.</tspan></text>
+    </g>
+    <g transform="translate(170, 228.32)">
+      <g>
+        <path d="M0 0L0 70" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 70L8.66 55L-8.66 55Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -15)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(564.5, 189.16)">
+      <g>
+        <path d="M0 0L311.5 0C324.75 0 335.5 10.75 335.5 24L335.5 106.06" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M335.5 106.06L343.58 92.06L327.42 92.06Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(117.75, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(150.08, 251.82)">
+      <rect width="39.84" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="8.71" y="12.48">Yes</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(583.72, 157.66)">
+      <rect width="32.56" height="23" rx="11.5" ry="11.5" fill="#1F1E1D"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#FFFFFF" xml:space="preserve"><tspan x="7.62" y="12.48">No</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>

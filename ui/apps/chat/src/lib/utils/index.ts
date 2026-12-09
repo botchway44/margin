@@ -391,6 +391,7 @@ export { getChatCommands } from './chat-commands';
 export {
 	appendNotes,
 	episodesHint,
+	manifestSection,
 	canAppendNotes,
 	canCompactMessages,
 	compactionCut,

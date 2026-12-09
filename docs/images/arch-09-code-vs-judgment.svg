@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1041" viewBox="0 0 1200 1041">
+  <defs>
+    <linearGradient id="grad0" x1="0" y1="0.5" x2="1" y2="0.5" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#1F1E1D"/>
+      <stop offset="100%" stop-color="#C6613F"/>
+    </linearGradient>
+    <clipPath id="clip1">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip13">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip14">
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip15">
+      <path d="M14 0L386 0A14 14 0 0 1 400 14L400 63.07A14 14 0 0 1 386 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip16">
+      <path d="M14 0L386 0A14 14 0 0 1 400 14L400 63.07A14 14 0 0 1 386 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="1041" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Fixed code and the model&apos;s judgment</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The model proposes. Fixed code decides what is allowed, what is recorded and when things happen. Left: same answer every time. Right:</tspan><tspan x="0" y="37.44">the model chooses.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="1120" height="14" rx="7" ry="7" fill="url(#grad0)"/>
+    </g>
+    <g transform="translate(40, 168.57)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Deterministic</tspan></text>
+    </g>
+    <g transform="translate(951.28, 168.57)">
+      <text font-family="Georgia" font-size="22" fill="#A94E2F" xml:space="preserve"><tspan x="61.51" y="21.43">High judgment</tspan></text>
+    </g>
+    <g transform="translate(40, 226)">
+      <rect width="530" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Folder guard</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Where a path really leads, and whether it leaves the folder. folderguard.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 333.14)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Approval signature</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">A job runs only if its exact text matches the signature. approval.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 420.96)">
+      <rect width="530" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Connector permissions</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Blocked, Needs approval, Always allow, read at each call. permissions.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 528.1)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip4)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Actions ledger</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">One entry per tool call, built from the messages. ledger.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 615.92)">
+      <rect width="530" height="95.14" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 81.14A14 14 0 0 1 516 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Schedule and limits</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Cron times, the 15 second tick, 25 steps, 20 minutes. schedule.py, agent_run.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 723.06)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">When to compact</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">An estimate against 70% of the window. compaction.ts</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 810.88)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Privacy marks</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Private tool output never reaches notebooks or episodes. privacy.py</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 226)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">What to answer</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The words of the reply.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 313.82)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Which tool, with which arguments</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The model asks. Code checks the call first.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 401.64)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">What goes in a summary</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The summary writer decides what matters.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 489.46)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip11)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">When to tell you</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">notify_me and hand_over in a scheduled run.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 577.28)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip12)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">What Catch me up adds</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Topics and to-dos on Home.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 665.1)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip13)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Learning notes</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">What to write down about how you work.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(630, 752.92)">
+      <rect width="530" height="75.82" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L516 0A14 14 0 0 1 530 14L530 61.82A14 14 0 0 1 516 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip14)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">How to read a page or a mail</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Text from strangers is data. The model decides what it means.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 928.7)">
+      <rect width="400" height="77.07" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L386 0A14 14 0 0 1 400 14L400 63.07A14 14 0 0 1 386 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip15)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="99.37" y="18.5">The model proposes</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="70.91" y="13.44">A tool call, a summary, a notification.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(760, 928.7)">
+      <rect width="400" height="77.07" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L386 0A14 14 0 0 1 400 14L400 63.07A14 14 0 0 1 386 77.07L14 77.07A14 14 0 0 1 0 63.07L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip16)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="129.14" y="18.5">Code decides</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="79.33" y="13.44">Allowed or not, recorded, on time.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(444.5, 967.24)">
+      <g>
+        <path d="M0 0L312.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M312.4 0L298.4 -8.08L298.4 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(106.2, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(554.6, 935.74)">
+      <rect width="90.8" height="23" rx="11.5" ry="11.5" fill="#F0EEE6"/>
+      <g transform="translate(0, 2.71)">
+        <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="9.99" y="12.48">checked by</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>

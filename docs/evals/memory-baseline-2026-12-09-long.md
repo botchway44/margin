@@ -19,7 +19,7 @@ Harness v2 (PR "Memory eval harness v2", `store/tests/memeval/world_long.py`, `f
 | Chat | 836 to 898 messages per seed, 147 to 166 tool results (`sandbox_run`, `read_file`, `exec_shell_command`, `write_file`), four compactions fired by the real 70% rule; the question after compaction N is asked with the live messages after it, so the request is 79% to 92% of the 16,384-token window by the server's own count (the "window used" column) |
 | Questions | 16, 21, 26 and 30 at N = 1, 2, 3, 4 (an item is asked once its final value was said in a folded stretch): 11 user facts, 9 tool facts (all three public tools), 4 corrected facts, 2 preferences, 4 actions; distractors of the same shape in the filler |
 | Seeds, repeats | seeds 20261209, 20261210, 20261211; 3 repeats each (own summaries and own sampling seed); 9 runs per row, medians |
-| Arms | A0 today; A1 = A0 + every said fact pinned in the system message (the preference in the person's own words); A2 = A0 + the ledger lines and the ledger-aware hint. A3 is not built |
+| Arms | A0 today; A1 = A0 + every said fact pinned in the system message (the preference in the person's own words); A2 = A0 + the ledger lines and the ledger-aware hint. A3 (the summary tree, slice 4) is in the harness (`--arms A3`, stage 1 then also writes the nodes) but was not run on this chat |
 | Machine | the owner's chat model (Qwen4, port 8123) and store (8124) stayed up and untouched; the answers ran in two parallel chat-server processes on free ports (the numbers do not depend on speed); the re-read pass ran alone afterwards, so its milliseconds are not inflated; run under `~/.margin-tools/heavy.sh` |
 
 ## Recall, medians of 9 runs
@@ -132,7 +132,7 @@ Skipping the pre-encode makes the person's next send re-encode 960 to 1,590 toke
 
 ## What was not run, and the exact command
 
-Not run: the 32k window (the real model's), a thinking-on row, A3, and a second chat model. The 32k run was not timed; it has a longer chat and a longer prompt per question, so expect several times the 16k run's three hours. Start it with the owner's chat model stopped, or on a second machine:
+Not run: the 32k window (the real model's), a thinking-on row, A3 on this chat (it needs the nodes written by stage 1, then `--arms A0,A1,A2,A3`), and a second chat model. The 32k run was not timed; it has a longer chat and a longer prompt per question, so expect several times the 16k run's three hours. Start it with the owner's chat model stopped, or on a second machine:
 
 ```
 cd store
@@ -155,4 +155,4 @@ The 16k run above was: the summary command with `--window 16384` (about 36 minut
 1. A **varied filler** (a bank of sentence templates and a mix of reply lengths), then a rerun, to see how much of the "wrong" is the copying.
 2. **Notes past 5,000 tokens** (N up to 8 at 16k, or the 32k window) so the lossy re-summary of the notes is exercised.
 3. **Public benchmark datasets** (plan section 12.2, board C-163): LongMemEval, LoCoMo, RULER-style needle tests, tool-use sets, so a number does not rest on our own generator alone.
-4. A3, the real model's 32k window, and a thinking-on row.
+4. A3 on this chat (the tree should help once notes pass 5,000 tokens), the real model's 32k window, and a thinking-on row.

@@ -11,6 +11,8 @@ from pathlib import Path
 from chatstore import digest
 from chatstore.chatdirs import ChatDirs
 from chatstore.episodes import save_episode
+from chatstore.memory_tree import record_episode, upgrade
+from chatstore.node_writer import NODE_MAX_TOKENS, NodeWriter
 from chatstore.notebook import Notebook
 from chatstore.summarize import SummaryTruncated, summarize
 
@@ -57,32 +59,68 @@ def stage1(world: World, summary_url: str, path: Path) -> list[str]:
     return summaries
 
 
+def stage1_nodes(world: World, summaries: list[str], summary_url: str, path: Path) -> dict[str, str]:
+    """The small model's reply for the node of each compaction (4 of them), saved at `path` and reused if present: stage 2 needs no summary model.
+    The node of compaction k is made exactly as the store makes it (code first, then the writer reads the transcript and the ledger lines)."""
+    if path.exists():
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(saved, dict) and len(saved.get("replies", {})) >= len(world.segments) - 1:
+            return {str(k): str(v) for k, v in saved["replies"].items()}
+    replies: dict[str, str] = {}
+    for k in range(1, len(world.segments)):
+        with tempfile.TemporaryDirectory(prefix="memeval-nodes-") as base:
+            dirs = ChatDirs.at(Path(base))
+            digest.configure(digest.OutputStore(Path(base) / "outputs"))
+            start, end = world.segments[k - 1]
+            save_episode(dirs, CONV, k, world.messages[start:end], summaries[k - 1], title="eval chat")
+            record_episode(dirs, CONV, k, world.messages[start:end], summaries[k - 1])
+
+            def write(messages: list[dict], instruction: str, k: int = k) -> str:
+                replies[str(k)] = summarize(summary_url, messages, instruction, max_tokens=NODE_MAX_TOKENS).text
+                return replies[str(k)]
+
+            upgrade(dirs, CONV, k, NodeWriter(write, "gemma", 60_000))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"replies": replies}, indent=1), encoding="utf-8")
+    return replies
+
+
 @dataclass(frozen=True)
 class Setup:
     """One chat after n compactions, on disk like the app keeps it: notebook pages and episode files, in a throwaway folder."""
     toolbox: tools.ToolBox
     episodes: Path
     ledger: str  # the ledger tail `save_episode` returned for the last compaction (earlier compactions' lines before it)
+    manifest: str = ""  # the summary tree's manifest after the last compaction (only when the setup was made with `tree`)
 
 
-def make_setup(base: Path, world: World, n: int, summaries: list[str]) -> Setup:
+def make_setup(base: Path, world: World, n: int, summaries: list[str], tree: bool = False, node_replies: dict[str, str] | None = None) -> Setup:
     region = world.messages[: world.live_end(n)]  # the notebook holds the live messages too (the app writes it as the chat goes)
     dirs = ChatDirs.at(base)  # the folder layout of memory v2 slice 3a: chats/<chat>/{notebook,episodes}
     notebook = Notebook(dirs)
     for i in range(0, len(region), 100):  # a sync takes at most 200 messages
         notebook.sync(CONV, region[i:i + 100])
     digest.configure(digest.OutputStore(base / "outputs"))  # saved tool output goes into the throwaway folder, never ~/.margin
-    ledger = ""
+    ledger = manifest = ""
     for k in range(1, n + 1):
         start, end = world.segments[k - 1]
         ledger = save_episode(dirs, CONV, k, world.messages[start:end], summaries[k - 1], title="eval chat").get("ledger", "")
+        if tree:  # the node of this compaction, the way the store makes it; the writer's reply is the one stage 1 saved (none: the code-made node)
+            manifest = record_episode(dirs, CONV, k, world.messages[start:end], summaries[k - 1])["manifest"]
+            if node_replies and str(k) in node_replies:
+                upgrade(dirs, CONV, k, NodeWriter(lambda _m, _i, k=k: node_replies[str(k)], "gemma", 60_000))
+    if tree and node_replies:
+        from chatstore.memory_tree import ensure
+
+        manifest = ensure(dirs, CONV)["manifest"]  # the titles the writer made are in the manifest
     limit = world.window // 6 if world.window else tools.OUTPUT_MAX  # characters of one tool result: about 1.2k tokens at 16k, so a tool round fits the window
-    return Setup(tools.ToolBox(notebook, CONV, dirs.episodes(CONV), {"other-1": "an unrelated chat about gardening and tomatoes"}, limit), dirs.episodes(CONV), ledger)
+    return Setup(tools.ToolBox(notebook, CONV, dirs.episodes(CONV), {"other-1": "an unrelated chat about gardening and tomatoes"}, budget=tree, max_output=limit), dirs.episodes(CONV), ledger, manifest)
 
 
 def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed: int | None = None, thinking: bool = False) -> Trace:
     """One question, asked on its own against the stored context; the tool loop runs until an answer (the last round has no tools)."""
     messages = [*context, {"role": "user", "content": item.question}]
+    toolbox.begin_question()
     names: list[str] = []
     prompt = completion = rounds = first = 0
     answer = ""
@@ -104,11 +142,12 @@ def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed:
     return Trace(item, answer, tuple(names), rounds, prompt, completion, first)
 
 
-def run_arm(url: str, world: World, arm: Arm, n: int, summaries: list[str], seed: int | None = None, thinking: bool = False) -> tuple[list[Trace], int, bool]:
+def run_arm(url: str, world: World, arm: Arm, n: int, summaries: list[str], seed: int | None = None, thinking: bool = False,
+            node_replies: dict[str, str] | None = None) -> tuple[list[Trace], int, bool]:
     """All ten questions after n compactions. Returns the traces, the frame size in tokens and whether the notes passed the limit."""
     with tempfile.TemporaryDirectory(prefix="memeval-") as base:
-        setup = make_setup(Path(base), world, n, summaries)
-        ctx = build_context(world, n, summaries, arm, setup.episodes, setup.ledger)
+        setup = make_setup(Path(base), world, n, summaries, arm.tree, node_replies)
+        ctx = build_context(world, n, summaries, arm, setup.episodes, setup.ledger, setup.manifest)
         return [ask(url, ctx.messages, setup.toolbox, item, seed, thinking) for item in world.asked(n)], ctx.frame_tokens, ctx.notes_over_limit
 
 

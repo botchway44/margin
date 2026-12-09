@@ -3,6 +3,9 @@
     <data>/me/                       what the model learns about the PERSON (rules.md, progress.md, notes.md, ME.md)
     <data>/chats/<chat>/             one folder per chat: CHAT.md, rules.md, progress.md, notebook/, episodes/, and the
                                      files the model works on (they stay where they are for existing chats)
+    <data>/chats/<chat>/jobs/<job>/  a scheduled job made in that chat (job.json, rules.md, progress.md, notebook/, runs/);
+                                     a job with no chat lives in <data>/me/jobs/<job>/ (jobfolders.py keeps them)
+    .../jobs/<job>/runs/<run>/       the folder of a run opened as a chat (`sched-<job>-<run>`), beside <run>.json
     <data>/index/                    derived search files; may be deleted and rebuilt from the folders
 
 A prompt loads `me/` and the ONE chat's folder, never another chat's. The folders used to be spread out
@@ -17,6 +20,7 @@ import logging
 import os
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,6 +30,8 @@ log = logging.getLogger("chatstore.chatdirs")
 OWN_NAMES = frozenset({"rules.md", "progress.md", "notes.md", "notes.jsonl", "notes.history.jsonl", "CHAT.md", "notebook", "episodes", "work", "jobs", "runs", "history"})
 ME_FILES = ("rules.md", "progress.md")
 MOVED_NOTE = "MOVED.txt"
+JOB_ID = re.compile(r"j-[0-9a-f]{8}")
+RUN_CHAT = re.compile(r"sched-(j-[0-9a-f]{8})-([A-Za-z0-9_-]{1,80})")  # the id runchat.py gives a run opened as a chat
 
 
 class BadChatId(ValueError):
@@ -47,6 +53,7 @@ class ChatDirs:
     legacy_episodes: Path | None = None
     legacy_memory: Path | None = None
     _moved: set[str] = field(default_factory=set, compare=False, repr=False)
+    _jobs: dict[str, Callable[[str], str | None]] = field(default_factory=dict, compare=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, compare=False, repr=False)
 
     @classmethod
@@ -58,8 +65,47 @@ class ChatDirs:
     def root(self) -> Path:
         return self.chats.parent
 
+    def bind_jobs(self, parent_of: Callable[[str], str | None]) -> None:
+        """Tell the resolver how to find a job's parent chat (the job book knows it), so a run chat's folder can be named."""
+        self._jobs["parent"] = parent_of
+
+    def job(self, job_id: object, parent: object = None) -> Path:
+        """The folder of a job: inside its chat's folder, or `me/jobs/` for a job with no chat. A parent that is not a plain id
+        (never a path) counts as no parent."""
+        if not isinstance(job_id, str) or not JOB_ID.fullmatch(job_id):
+            raise BadChatId("bad job id")
+        if isinstance(parent, str) and SAFE_ID.fullmatch(parent):
+            return self.chats / parent / "jobs" / job_id
+        return self.me / "jobs" / job_id
+
+    def job_roots(self) -> list[Path]:
+        """Every `jobs/` folder that can hold job folders: one per chat, and `me/jobs/`."""
+        roots = [self.me / "jobs"]
+        if self.chats.is_dir():
+            roots += [p / "jobs" for p in sorted(self.chats.iterdir()) if SAFE_ID.fullmatch(p.name) and p.is_dir() and not p.is_symlink() and (p / "jobs").is_dir()]
+        return roots
+
+    @staticmethod
+    def run_chat_parts(conv: object) -> tuple[str, str] | None:
+        """(job id, run id) for a run opened as a chat (`sched-<job>-<run>`), else None."""
+        found = RUN_CHAT.fullmatch(conv) if isinstance(conv, str) else None
+        return (found.group(1), found.group(2)) if found else None
+
     def chat(self, conv: object) -> Path:
-        return self.chats / check_id(conv)
+        """A chat's folder. A run opened as a chat has its folder inside its job (`jobs/<job>/runs/<run>/`), unless the old place
+        already holds one (then that stays: nothing is moved under a chat in use) or the job is not known."""
+        conv = check_id(conv)
+        plain = self.chats / conv
+        parts = self.run_chat_parts(conv)
+        lookup = self._jobs.get("parent")
+        if parts is None or lookup is None or plain.exists() or (self.legacy_notebooks is not None and (self.legacy_notebooks / conv).exists()) \
+                or (self.legacy_episodes is not None and (self.legacy_episodes / conv).exists()):
+            return plain
+        try:
+            parent = lookup(parts[0])
+        except (LookupError, ValueError):  # an unknown job means the plain path
+            return plain
+        return self.job(parts[0], parent) / "runs" / parts[1]
 
     def work(self, conv: object) -> Path:
         """The folder the model works in when none was chosen. New chats: `chats/<chat>/work/`, made on first ask, so files the
@@ -93,6 +139,25 @@ class ChatDirs:
         migrate every chat)."""
         old = self.legacy_episodes / check_id(conv) if self.legacy_episodes else None
         return old if old is not None and old.is_dir() and not old.is_symlink() else self.chat(conv) / "episodes"
+
+    @staticmethod
+    def node_name(index: int, ext: str = "md") -> str:
+        """`node-03.md` / `node-03.json`: the note of compaction 3 (the summary tree, memory_tree.py)."""
+        return f"node-{index:02d}.{ext}"
+
+    @staticmethod
+    def group_name(number: int, ext: str = "md") -> str:
+        return f"group-{number:02d}.{ext}"
+
+    def node_file(self, conv: object, index: int, ext: str = "md") -> Path:
+        return self.episodes(conv) / self.node_name(index, ext)
+
+    def group_file(self, conv: object, number: int, ext: str = "md") -> Path:
+        return self.episodes(conv) / self.group_name(number, ext)
+
+    def tree_file(self, conv: object) -> Path:
+        """tree.json: the ids, titles, parents, times and the manifest of one chat. Derived: memory_tree.rebuild makes it again from the node files."""
+        return self.episodes(conv) / "tree.json"
 
     def legacy_roots(self) -> list[Path]:
         return [p for p in (self.legacy_notebooks, self.legacy_episodes, self.legacy_memory) if p is not None]
