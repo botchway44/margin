@@ -5,8 +5,10 @@ of it. So each compaction also saves what it summarized as plain files:
 
     <episodes dir>/<conversation id>/episode-01.transcript.md   the messages, word for word
     <episodes dir>/<conversation id>/episode-01.summary.md      what the summary said about them
+    <episodes dir>/<conversation id>/ledger-01.jsonl / .md      one entry per tool call, built by code (ledger.py)
+    <episodes dir>/<conversation id>/outputs/<id>.txt           copies of the public saved results a ledger line points at
 
-The summary stays in the chat (semantic memory). The files are only opened when the model needs an
+The transcript has the tool calls (one line each) as well as their results. The summary stays in the chat (semantic memory). The files are only opened when the model needs an
 exact detail: it can search them with its file tools. Plain text, easy to read, grep and keep in git.
 """
 
@@ -17,10 +19,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .fts_files import FileIndex
+from .ledger import build_ledger, copy_outputs, previous_entries, tail_text, write_ledger
 from .privacy import ToolTraffic, is_private, redact_private_tool_output
+from .toolcalls import parse_tool_calls
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_MESSAGE_CHARS = 20_000  # one huge tool result must not make a huge file
+CALL_ARGS_CHARS = 300  # the arguments of one call, in the transcript
 ROLES = {"user", "assistant", "tool", "system"}
 
 
@@ -41,7 +46,9 @@ def save_episode(
     keep_private: bool = True, private_tool: Callable[[str], bool] = is_private,
 ) -> dict[str, str]:
     """Write one episode. Returns the folder and the two file paths. The output of a private tool is replaced by the same
-    mark the notebook uses (privacy.py), unless `keep_private` is False (the person turned that rule off)."""
+    mark the notebook uses (privacy.py), unless `keep_private` is False (the person turned that rule off). The tool calls are written
+    too (one line each), and when the messages hold any, the actions ledger (ledger.py) is saved beside the episode: the reply's
+    `ledger` is its tail, with the earlier compactions' lines before it, for the frame the model reads."""
     if not SAFE_ID.match(conv_id):
         raise ValueError("bad conversation id")
     if not isinstance(index, int) or not 1 <= index <= 9999:
@@ -55,20 +62,32 @@ def save_episode(
         said = message.get("role")
         role = said if isinstance(said, str) and said in ROLES else "unknown"
         text = _text(message.get("content")).strip()
+        calls_text = message.get("toolCalls")
+        calls_text = calls_text if isinstance(calls_text, str) else ""
         if keep_private:
-            calls, call_id = message.get("toolCalls"), message.get("toolCallId")
-            text = redact_private_tool_output(ToolTraffic(role, text, calls if isinstance(calls, str) else "", call_id if isinstance(call_id, str) else ""), names, private_tool).text
-        if not text:
-            continue
+            call_id = message.get("toolCallId")
+            traffic = redact_private_tool_output(ToolTraffic(role, text, calls_text, call_id if isinstance(call_id, str) else ""), names, private_tool)
+            text, calls_text = traffic.text, traffic.tool_calls
         if len(text) > MAX_MESSAGE_CHARS:
             text = text[:MAX_MESSAGE_CHARS] + f"\n[cut: {len(text) - MAX_MESSAGE_CHARS} more characters]"
-        lines += [f"## {role}", "", text, ""]
+        if text:
+            lines += [f"## {role}", "", text, ""]
+        if role == "assistant":
+            for call in parse_tool_calls(calls_text):
+                arguments = call["function"]["arguments"]
+                arguments = arguments if len(arguments) <= CALL_ARGS_CHARS else arguments[:CALL_ARGS_CHARS] + "…"
+                lines += [f"## assistant: called {call['function']['name']} {arguments}", ""]
     transcript = folder / f"{name}.transcript.md"
     summary_file = folder / f"{name}.summary.md"
     transcript.write_text("\n".join(lines), encoding="utf-8")
     summary_file.write_text(f"# Summary of episode {index}\n\n{summary.strip()}\n", encoding="utf-8")
+    previous = previous_entries(folder, index)
+    entries = build_ledger(messages, private_tool if keep_private else (lambda _name: False), start=previous[-1]["n"] + 1 if previous else 1)
+    if entries:
+        write_ledger(folder, index, entries)
+        copy_outputs(entries, folder)
     _ensure(base, conv_id)  # the new files are added to the search index (the whole chat is checked, so older ones are not missed)
-    return {"dir": str(folder), "transcript": str(transcript), "summary": str(summary_file)}
+    return {"dir": str(folder), "transcript": str(transcript), "summary": str(summary_file), "ledger": tail_text([*previous, *entries])}
 
 
 SNIPPET = 200

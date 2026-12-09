@@ -285,3 +285,70 @@ describe('compactionTokensBefore', () => {
 		expect(compactionTokensBefore([earlier, node], node)).toBe(2800);
 	});
 });
+
+describe('the actions ledger in the frame', () => {
+	const ledgerLines = (count: number): string =>
+		Array.from(
+			{ length: count },
+			(_, i) =>
+				`${i + 1}. exec_shell_command make step${i} -> ok: make step${i}; exit 0 [facts: E-44${i}]`
+		).join('\n');
+	const framed = (node: DatabaseMessage): string => {
+		const sliced = sliceAtLastCompaction([
+			makeMessage('u1', MessageRole.USER, 'old question'),
+			node,
+			makeMessage('u2', MessageRole.USER, 'new question')
+		]);
+
+		return sliced.find((m) => m.id === node.id)?.content ?? '';
+	};
+
+	it('puts the ledger lines after the summary when the node has them', () => {
+		const node = { ...makeCompactionNode('c1', 'The user ran some builds.'), ledger: ledgerLines(3) };
+		const content = framed(node);
+
+		expect(content).toContain('The user ran some builds.');
+		expect(content).toContain(COMPACTION.LEDGER_INTRO);
+		expect(content).toContain('3. exec_shell_command make step2');
+		expect(content.indexOf('The user ran')).toBeLessThan(content.indexOf(COMPACTION.LEDGER_INTRO));
+	});
+
+	it('keeps a planted tool fact the summary writer dropped, in 10 of 10 runs', () => {
+		let found = 0;
+
+		for (let run = 0; run < 10; run++) {
+			const ledger = `${ledgerLines(5 + run)}\n99. web_fetch https://example.com/a -> FAILED: E-4471 refund window closed [facts: E-4471]`;
+			const node = { ...makeCompactionNode('c1', 'A summary that left it out.'), ledger };
+
+			if (framed(node).includes('E-4471')) found += 1;
+		}
+
+		expect(found).toBe(10);
+	});
+
+	it('is the old frame, byte for byte, when the node has no ledger', () => {
+		const node = makeCompactionNode('c1', 'summary');
+
+		expect(framed(node)).not.toContain(COMPACTION.LEDGER_INTRO);
+		expect(framed(node)).toBe(
+			COMPACTION.CONTEXT_TEMPLATE.replace(COMPACTION.SUMMARY_PLACEHOLDER, () => 'summary')
+		);
+	});
+
+	it('adds at most the frame budget for 300 steps, dropping the oldest lines first', () => {
+		const node = { ...makeCompactionNode('c1', 's'), ledger: ledgerLines(300) };
+		const added = framed(node).length - framed(makeCompactionNode('c1', 's')).length;
+
+		expect(added / COMPACTION.CHARS_PER_TOKEN).toBeLessThanOrEqual(COMPACTION.MEMORY_FRAME_MAX_TOKENS);
+		expect(framed(node)).toContain('300. exec_shell_command');
+		expect(framed(node)).not.toContain('\n1. exec_shell_command');
+	});
+
+	it('is not added twice when the list was already cut and framed', () => {
+		const node = { ...makeCompactionNode('c1', 's'), ledger: ledgerLines(2) };
+		const once = sliceAtLastCompaction([node, makeMessage('u2', MessageRole.USER, 'q')]);
+		const twice = sliceAtLastCompaction(once);
+
+		expect(twice[0].content).toBe(once[0].content);
+	});
+});
