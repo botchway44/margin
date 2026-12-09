@@ -1,12 +1,11 @@
 /**
- * Pinned facts: things the user wants the model to keep word for word, whatever happens to the chat.
+ * `/pin`, `/pins`, `/unpin`: what the person types, checked before it is sent to the store.
  *
  *   /pin the secret word is BANANA-7731     keeps it          /pins   lists them          /unpin 2   drops the second
  *
- * They are stored on the conversation (`pinnedFacts`; the store also copies them once into the chat's `pins.jsonl`, docs/plans/pins.md, and the UI will read them
- * from there in a later slice) and put into the system message of every request, so a compaction can
- * never summarize one away: the system message is not part of what is compacted. (A summary written by a
- * small model lost a planted fact by the third compaction; a pin cannot be lost that way.)
+ * The pins live in the chat store (`chats/<chat>/pins.jsonl`, docs/plans/pins.md): services/pins.service.ts reads and changes them, and
+ * utils/pins-block.ts turns them into the text the model reads. Nothing is kept here except the facts pinned in a new chat BEFORE its first message
+ * (`pending`), which are given to the chat when it is created. The old conversation field `pinnedFacts` is not written any more (the store moved it in).
  */
 import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
 
@@ -14,7 +13,6 @@ export const MAX_PINNED_FACTS = MEMORY_LIMITS.PINNED_MAX_FACTS;
 export const MAX_PINNED_FACT_CHARS = MEMORY_LIMITS.PINNED_MAX_FACT_CHARS;
 export const MAX_PINNED_TOTAL_CHARS = MEMORY_LIMITS.PINNED_MAX_TOTAL_CHARS;
 
-const byConversation = new Map<string, string[]>();
 // pinned in a new chat before its first message: given to the conversation when it is created
 let pending: string[] = [];
 
@@ -56,11 +54,13 @@ export function pinsUsage(facts: string[]): string {
 	return `${facts.length} of ${MAX_PINNED_FACTS}, ${k(pinnedChars(facts))} of ${k(MAX_PINNED_TOTAL_CHARS)} characters`;
 }
 
-/** `argument` is the number shown by /pins (1 is the first) or `all`. */
-export function removeFact(current: string[], argument: string): PinResult {
+export type UnpinResult = { ok: true; ids: string[] } | { ok: false; reason: string };
+
+/** Which pins `/unpin <argument>` means: `argument` is the number shown by /pins (1 is the first) or `all`. */
+export function unpinTargets(current: { id: string }[], argument: string): UnpinResult {
 	const text = argument.trim().toLowerCase();
 
-	if (text === 'all') return { ok: true, facts: [] };
+	if (text === 'all') return { ok: true, ids: current.map((p) => p.id) };
 
 	const n = Number(text);
 
@@ -68,29 +68,11 @@ export function removeFact(current: string[], argument: string): PinResult {
 		return { ok: false, reason: current.length ? `Say which one: /unpin 1 to ${current.length}, or /unpin all.` : 'Nothing is pinned.' };
 	}
 
-	return { ok: true, facts: current.filter((_, i) => i !== n - 1) };
+	return { ok: true, ids: [current[n - 1].id] };
 }
 
 export function listFacts(facts: string[]): string {
 	return facts.length ? `${facts.map((f, i) => `${i + 1}. ${f}`).join('\n')}\n(${pinsUsage(facts)})` : 'Nothing is pinned. Use /pin <fact>.';
-}
-
-export function setPinnedFacts(convId: string, facts: string[] | undefined): void {
-	if (facts?.length) byConversation.set(convId, facts);
-	else byConversation.delete(convId);
-}
-
-export function getPinnedFacts(convId: string | undefined | null): string[] {
-	return (convId && byConversation.get(convId)) || [];
-}
-
-/** The text that goes into the system message, or '' when nothing is pinned. */
-export function pinnedFactsBlock(convId: string | undefined | null): string {
-	const facts = getPinnedFacts(convId);
-
-	if (!facts.length) return '';
-
-	return `The user pinned these facts. They are exact: keep them in mind, quote them word for word when they matter, and never change them:\n${facts.map((f) => `- ${f}`).join('\n')}`;
 }
 
 export function pendingFacts(): string[] {

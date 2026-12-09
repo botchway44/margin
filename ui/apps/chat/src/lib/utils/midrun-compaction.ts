@@ -10,7 +10,7 @@
  * Rules that keep the request valid:
  *   - the cut falls between steps, never inside one: the kept part never starts with a tool result, so a tool
  *     call is never separated from its result (every tool message keeps the assistant call before it);
- *   - the leading system messages stay as they are (notes, pinned facts, instructions);
+ *   - the leading system messages stay as they are (notes, the pins block, instructions); a pin note (`pinDelta`) in the replaced part moves into the summary message;
  *   - the newest steps stay word for word (a token budget);
  *   - once a summary exists it is reapplied to every later call of the run, so the start of the request stays
  *     the same and the server's cache keeps working; when the run grows again the summary and the next old
@@ -78,8 +78,21 @@ export interface RunState {
 	summary: string;
 }
 
-export function summaryMessage(summary: string): ApiChatMessageData {
-	return { content: `${SUMMARY_NOTE}\n\n${summary}`, role: MessageRole.USER } as ApiChatMessageData;
+export function summaryMessage(summary: string, pinNotes = ''): ApiChatMessageData {
+	return { content: `${SUMMARY_NOTE}\n\n${summary}${pinNotes}`, role: MessageRole.USER } as ApiChatMessageData;
+}
+
+// a pin note (utils/pins-block.ts) is fenced with its own 24-character token
+const PIN_NOTE = /<pin-update-([0-9a-f]{24})>[\s\S]*?<\/pin-update-\1>/g;
+
+/**
+ * The pin notes inside the messages a mid-run summary replaces. A mid-run compaction does not rebuild the pins block (only the ordinary one does), so a
+ * pin change told in a replaced message would be lost: its note goes after the summary instead, in the same order, so the bytes stay the same on every call.
+ */
+function pinNotesOf(replaced: ApiChatMessageData[]): string {
+	const notes = replaced.filter((m) => m.role === MessageRole.USER && typeof m.content === 'string').flatMap((m) => String(m.content).match(PIN_NOTE) ?? []);
+
+	return notes.length ? `\n\n${notes.join('\n\n')}` : '';
 }
 
 /** The run's messages with the earlier part replaced by its summary. */
@@ -88,7 +101,7 @@ export function applyState(messages: ApiChatMessageData[], state: RunState | und
 
 	const systemEnd = leadingSystemCount(messages);
 
-	return [...messages.slice(0, systemEnd), summaryMessage(state.summary), ...messages.slice(state.replacedUpTo)];
+	return [...messages.slice(0, systemEnd), summaryMessage(state.summary, pinNotesOf(messages.slice(systemEnd, state.replacedUpTo))), ...messages.slice(state.replacedUpTo)];
 }
 
 /** Every tool message has the assistant message that called it before it (the shape a server requires). */

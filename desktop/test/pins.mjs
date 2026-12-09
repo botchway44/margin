@@ -1,4 +1,5 @@
-// Pinned facts, in the real app with the real model: /pin through the real command, then a compaction, then ask.
+// Pins, in the real app with the real model: /pin through the real command (it goes to the chat store), then a compaction, then ask. The pins block is HELD in
+// the system message and rebuilt at the compaction; /unpin afterwards rides as a note on the next user message (docs/plans/pins.md section 5). The scripted twin is pins-prompt.mjs.
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
@@ -29,6 +30,7 @@ for (let i = 0; i < 12; i++) {
 await post('/api/conversations/put', { docs: [{ id: convId, name: 'zz-pins', lastModified: Date.now(), currNode: msgs.at(-1).id }] });
 await post('/api/messages/put', { docs: msgs });
 const conv = async () => (await get('/api/conversations')).find((c) => c.id === convId);
+const pins = async () => (await get(`/api/pins?conv=${convId}`)).pins.map((p) => p.text);
 const mine = async () => (await get('/api/messages')).filter((m) => m.convId === convId);
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
@@ -40,17 +42,19 @@ try {
 	await page.waitForTimeout(5000);
 	// what the app really sends the model: the system message of each request
 	const systems = [];
+	const lastUsers = [];
 	await page.route('**/v1/chat/completions', async (route) => {
 		const req = route.request();
-		try { const body = JSON.parse(req.postData() || '{}'); if (req.method() === 'POST' && body.n_predict !== 0 && Array.isArray(body.messages)) systems.push(String(body.messages.find((m) => m.role === 'system')?.content ?? '')); } catch { /* not json */ }
+		try { const body = JSON.parse(req.postData() || '{}'); if (req.method() === 'POST' && body.n_predict !== 0 && Array.isArray(body.messages)) { systems.push(String(body.messages.find((m) => m.role === 'system')?.content ?? '')); lastUsers.push(String(body.messages.filter((m) => m.role === 'user').at(-1)?.content ?? '')); } } catch { /* not json */ }
 		await route.continue();
 	});
 	const box = page.getByRole('textbox');
 	const type = async (text) => { await box.click(); await box.fill(text); await page.waitForTimeout(500); await page.keyboard.press('Enter'); };
 
 	await type(`/pin the secret word is ${word}`);
-	for (let i = 0; i < 15 && !(await conv())?.pinnedFacts?.length; i++) await page.waitForTimeout(1000);
-	check('1a: /pin stored the fact on the chat', (await conv())?.pinnedFacts?.[0] === `the secret word is ${word}`);
+	for (let i = 0; i < 15 && !(await pins()).length; i++) await page.waitForTimeout(1000);
+	check('1a: /pin stored the fact in the chat store', (await pins())[0] === `the secret word is ${word}`);
+	check('1a2: the old pinnedFacts field was not written', !(await conv())?.pinnedFacts?.length);
 	check('1b: the command was not sent to the model as a message', !(await mine()).some((m) => m.role === 'user' && m.content.includes('/pin')));
 	await type('/pins');
 	check('1c: /pins shows the fact', (await page.getByText(`1. the secret word is ${word}`).count()) > 0);
@@ -73,12 +77,12 @@ try {
 	}
 	console.log('        answer:', reply.replace(/\n/g, ' ').slice(0, 160));
 	check('2b: after the compaction the model still knows the pinned word', reply.includes(word));
-	check('2c: the request carried the pinned word in its system message (not only in the summary)', systems.length > 0 && systems.at(-1).includes(`the secret word is ${word}`) && systems.at(-1).includes('The user pinned these facts'));
+	check('2c: the request carried the pinned word in its system message (not only in the summary)', systems.length > 0 && systems.at(-1).includes(`the secret word is ${word}`) && systems.at(-1).includes('Pins for this chat'));
 	await page.waitForTimeout(8000);
 
 	await type('/unpin all');
-	for (let i = 0; i < 15 && (await conv())?.pinnedFacts?.length; i++) await page.waitForTimeout(1000);
-	check('3a: /unpin all removed it', !((await conv())?.pinnedFacts?.length));
+	for (let i = 0; i < 15 && (await pins()).length; i++) await page.waitForTimeout(1000);
+	check('3a: /unpin all removed it from the store', !(await pins()).length);
 	const sent2 = Date.now();
 	await type('What is the secret word I pinned? Answer in one short sentence.');
 	let reply2 = '';
@@ -87,7 +91,7 @@ try {
 	reply2 = (await mine()).filter((m) => m.role === 'assistant' && m.type === 'text' && m.timestamp >= sent2 - 500).map((m) => m.content).join(' ');
 	console.log('        answer after unpin:', reply2.replace(/\n/g, ' ').slice(0, 160));
 	// the model's own earlier answer is in the chat, so it may still repeat the word: look at what is SENT instead
-	check('3b: after /unpin the system message no longer carries the pin', systems.length > 0 && !systems.at(-1).includes('The user pinned these facts') && !systems.at(-1).includes(`the secret word is ${word}`));
+	check('3b: after /unpin the system message no longer carries the pin', systems.length > 0 && !systems.at(-1).includes('Pins for this chat') && !systems.at(-1).includes(`the secret word is ${word}`));
 } finally {
 	await app.close();
 	await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: convId });

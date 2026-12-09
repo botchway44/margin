@@ -14,7 +14,7 @@ The migration (lazy, once per chat, on first open): the conversation's `pinnedFa
 that records "moved" (so a crash leaves no file, and the next open does it again). The old field is only read, never changed. A pin text already present is
 not added twice, so a lost marker never doubles a pin.
 
-Not here yet (later slices): the prompt block and delta (P2), the selection bar and the reply line (P3), the automatic rules (P4), editing (P5), promote (P8).
+The prompt block and the `pinDelta` note are built in the app (ui/.../utils/pins-block.ts, services/pins.service.ts): the app reads `GET /api/pins` and holds the block. Not here yet (later slices): the selection bar and the reply line (P3), the automatic rules (P4), editing (P5), promote (P8).
 """
 
 from __future__ import annotations

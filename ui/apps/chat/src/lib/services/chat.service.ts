@@ -64,7 +64,7 @@ import {
 	imageContentPart,
 	toolResultMediaParts
 } from '#lib/utils/media-content-parts.ts';
-import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
+import { heldPinsBlock } from './pins.service';
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { RUN_JOB_BLOCK_START, scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
@@ -243,6 +243,12 @@ export class ChatService {
 		message: DatabaseMessage & { extra?: DatabaseMessageExtra[] },
 		options: ApiMessageConversionOptions = {}
 	): Promise<ApiChatMessageData> {
+		// A pin change since the held pins block rides on the tail of the user message it was made before (saved with it, so every later request
+		// renders the same bytes). Only a user message carries one; the shown text (`content`) is never changed.
+		if (message.role === MessageRole.USER && message.pinDelta) {
+			return ChatService.convertDbMessageToApiChatMessageData({ ...message, content: `${message.content}\n\n${message.pinDelta}`, pinDelta: undefined }, options);
+		}
+
 		// Handle tool result messages (role: 'tool')
 		if (message.role === MessageRole.TOOL && message.toolCallId) {
 			// the media goes along as in the run that called the tool, the model reads it the same way
@@ -1001,10 +1007,10 @@ export class ChatService {
 		// a tool call cut off by Stop can still sit on the message: the server
 		// would reject the whole request on its arguments
 		// the server refuses a request that ends in two assistant messages: repair it in the request only
-		// the facts the user pinned in THIS chat (from the stored messages' chat id) ride in the system message
+		// the pins of THIS chat (from the stored messages' chat id): the block held for it rides in the system message; changes since ride on a user message (`pinDelta`)
 		const first = messages[0] as { convId?: string } | undefined;
 		const request = repairTrailingAssistants(
-			withLearningNotes(dropIncompleteToolCalls(converted), pinnedFactsBlock(first?.convId), ...connectorNotesFor(first?.convId), first?.convId)
+			withLearningNotes(dropIncompleteToolCalls(converted), heldPinsBlock(first?.convId), ...connectorNotesFor(first?.convId), first?.convId)
 		);
 		const contextSize = serverStore.contextSize;
 

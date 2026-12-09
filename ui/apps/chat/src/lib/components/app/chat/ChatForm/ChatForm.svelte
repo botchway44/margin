@@ -219,7 +219,7 @@
 		},
 		onCompact: () => chatStore.compactConversation(),
 		onPin: (text: string) => void chatStore.pinFact(text),
-		onShowPins: () => chatStore.showPinnedFacts(),
+		onShowPins: () => void chatStore.showPinnedFacts(),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
 		onTransfer: (mode: 'move' | 'copy', argument: string) => void chatStore.transferFolder(mode, argument),
 		onUnpin: (argument: string) => void chatStore.unpinFact(argument),

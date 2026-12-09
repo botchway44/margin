@@ -384,6 +384,7 @@ export class ChatMessageFlows {
 				const updates: Partial<DatabaseMessage> = {
 					content: newContent,
 					extra: extrasToUse,
+						pinDelta: msg.pinDelta, // an edited message keeps the pin note it carried, so the model still hears of those pin changes
 					timestamp: Date.now()
 				};
 

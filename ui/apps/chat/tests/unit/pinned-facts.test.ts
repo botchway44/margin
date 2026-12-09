@@ -5,11 +5,9 @@ import {
 	addFact,
 	listFacts,
 	pinsUsage,
-	pinnedFactsBlock,
-	removeFact,
 	setPendingFacts,
-	setPinnedFacts,
-	takePendingFacts
+	takePendingFacts,
+	unpinTargets
 } from '#lib/utils/pinned-facts.ts';
 import { describe, expect, it } from 'vitest';
 import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
@@ -31,38 +29,25 @@ describe('addFact', () => {
 	});
 });
 
-describe('removeFact', () => {
-	it('removes by the number /pins shows, or all', () => {
-		expect(removeFact(['a', 'b', 'c'], '2')).toEqual({ facts: ['a', 'c'], ok: true });
-		expect(removeFact(['a', 'b'], 'ALL')).toEqual({ facts: [], ok: true });
+describe('unpinTargets', () => {
+	const three = [{ id: 'p1' }, { id: 'p5' }, { id: 'p9' }];
+
+	it('finds the pin by the number /pins shows (1 is the first), or all of them', () => {
+		expect(unpinTargets(three, '2')).toEqual({ ids: ['p5'], ok: true });
+		expect(unpinTargets(three, 'ALL')).toEqual({ ids: ['p1', 'p5', 'p9'], ok: true });
 	});
 
-	it('explains a bad number', () => {
-		for (const bad of ['0', '4', 'x', '', '1.5', '-1']) expect(removeFact(['a', 'b', 'c'], bad)).toMatchObject({ ok: false });
+	it('refuses a number that is not on the list, in plain words', () => {
+		for (const bad of ['0', '4', 'x', '', '1.5', '-1']) expect(unpinTargets(three, bad)).toMatchObject({ ok: false });
 
-		expect(removeFact([], '1')).toEqual({ ok: false, reason: 'Nothing is pinned.' });
+		expect(unpinTargets([], '1')).toEqual({ ok: false, reason: 'Nothing is pinned.' });
 	});
 });
 
-describe('what the model sees', () => {
+describe('what the person sees and the new chat', () => {
 	it('lists numbered facts for the user', () => {
 		expect(listFacts(['a', 'b'])).toBe('1. a\n2. b\n(2 of 30, 2 of 6k characters)');
 		expect(listFacts([])).toContain('Nothing is pinned');
-	});
-
-	it('puts every pinned fact of THAT chat into the block, and nothing for another chat', () => {
-		setPinnedFacts('chat-a', ['the secret word is BANANA-7731', 'call me Kofi']);
-		setPinnedFacts('chat-b', ['only for b']);
-
-		const a = pinnedFactsBlock('chat-a');
-
-		expect(a).toContain('- the secret word is BANANA-7731');
-		expect(a).toContain('- call me Kofi');
-		expect(a).not.toContain('only for b');
-		expect(pinnedFactsBlock('chat-c')).toBe('');
-		expect(pinnedFactsBlock(undefined)).toBe('');
-		setPinnedFacts('chat-a', []);
-		expect(pinnedFactsBlock('chat-a')).toBe('');
 	});
 
 	it('hands over facts pinned before the chat existed exactly once', () => {

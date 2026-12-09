@@ -137,7 +137,8 @@ export function sliceAtLastCompaction(messages: DatabaseMessage[]): DatabaseMess
 	return [
 		...before.filter(isPrefix),
 		framedNode,
-		...steps.slice(from),
+		// the pin notes of the kept steps are in the block the compaction rebuilds (services/pins.service.ts): told once, not twice
+		...steps.slice(from).map((m) => (m.pinDelta ? { ...m, pinDelta: undefined } : m)),
 		...messages.slice(boundary + 1)
 	];
 }

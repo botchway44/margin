@@ -34,7 +34,7 @@ export interface DatabaseConversation {
 	pinned?: boolean;
 	/** When it was pinned (ms): the Pinned section lists the newest pin first. A chat pinned before pins were timed has none. */
 	pinnedAt?: number;
-	/** Facts the user pinned with /pin: put into every request's system message, never compacted away. */
+	/** The OLD place of /pin facts. Never written any more: the chat store holds the pins (`pins.jsonl`) and moves this list in once, on its first read. */
 	pinnedFacts?: string[];
 	/** Set on the chat a scheduled run was saved as: it shows the Runs rail and stays out of Recents. */
 	scheduledRun?: ScheduledRunRef;
@@ -167,6 +167,8 @@ export interface DatabaseMessage {
 	toolCwd?: string;
 	/** Internal flag marking a UI-generated message (e.g. a cwd change). The row is sent to the model as a "user" turn so chat templates accept it; the flag is only read by the renderer. */
 	isSynthetic?: boolean;
+	/** On a user message: a short fenced note of the pins added or removed since the held pins block (utils/pins-block.ts), sent after the text on every request. */
+	pinDelta?: string;
 	/** Steps a compaction node keeps as written before it, read by the model after its summary */
 	kept?: number;
 	/** On a compaction node: the newest lines of the actions ledger the store built from the tool calls it folded (store ledger.py), shown to the model after the summary */
