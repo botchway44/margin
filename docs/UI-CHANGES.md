@@ -101,7 +101,7 @@ Test: `desktop/test/cycles.mjs`, real model.
 - So the prompt does not stop the fading with the small summary model. Things that must never be lost belong in `progress.md` / `rules.md`, which every chat loads again.
 - The small summary model's replies often hit its 1,500-token limit. 11 of 54 logged generations stopped at exactly 1,500, and many more stopped at 1,420-1,499. Real summaries were 730-930.
 - So the app used to switch to the chat model, which blocks the chat for minutes. Now the limit is 4,096. When a summary model is set up, a failure shows an error instead of switching to the chat model (`SummaryError.fallback` in `services/summary.ts`). The store sends `fallback: true` only when no summary model exists. This needs a store restart to take effect.
-- Why it writes so long is not measured. The log has no text, so I do not know if it is long structured output or repetition.
+- Why it writes so long was not measured then. Later finding (2026-12-07, branch `fix/summary-token-limit`): the small model thinks first, and its thinking tokens count against `max_tokens`, so a long chat can use up the limit before the summary is written. Turning thinking off made it answer "no conversation provided" on a 24k-token chat, so it stays on. The limit is a fixed 4096 in `summarize.py`; deriving it from the input size did not improve fact survival (PR #75, measured, noisy).
 
 ### Notes are added to, not rewritten
 
