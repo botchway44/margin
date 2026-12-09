@@ -141,6 +141,14 @@ def test_a_second_lock_is_refused_with_a_clear_message(tmp_path: Path) -> None:
     acquire_lock(tmp_path).release()  # free again once the first store is gone
 
 
+def test_a_lock_file_left_by_a_dead_store_does_not_block_a_new_one(tmp_path: Path) -> None:
+    # C-187 (2026-12-09): store.lock still named a dead pid. The flock died with that process, so the file alone must never block.
+    (tmp_path / "store.lock").write_text("99999999")
+    lock = acquire_lock(tmp_path)
+    assert (tmp_path / "store.lock").read_text() == str(os.getpid())
+    lock.release()
+
+
 def test_two_concurrent_store_starts_exactly_one_wins(tmp_path: Path) -> None:
     code = (
         "import sys, time\n"

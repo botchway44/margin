@@ -2,8 +2,9 @@
 // (read_file, grep_search, edit_file, exec_shell_command, ...) work on a project.
 //
 // It does not run a model itself. It uses what ../run.sh starts (llama-server on :8123 and the
-// chat store on :8124). If they are not running it starts run.sh, and stops it again on quit.
-// If they were already running (you started run.sh in Terminal) it only attaches and leaves them.
+// chat store on :8124). What is not running it starts (both: run.sh, stopped again on quit; one: ONLY=store / ONLY=model run.sh,
+// the control panel's own start), and a watchdog starts it again if it dies while the app runs (store-keeper.js, C-187).
+// If something already answers on a port (you started run.sh in Terminal; a model still loading) it only attaches and leaves it.
 // tests only: keep every window off screen and non-activating (desktop/test-mode.js; the shared launcher sets this)
 if (process.env.MARGIN_TEST_OFFSCREEN) require('./test-mode').install();
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
@@ -19,6 +20,7 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController } = require('./services/controller');
+const { createServiceKeeper } = require('./store-keeper');
 const { dataDir } = require('./datadir');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
@@ -43,6 +45,8 @@ let expectedBuild; // the build id of the store source this app ships (computed 
 
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
 const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel') });
+let storeKeeper = null; // start the chat store / the chat model when nothing answers on its port, at open and while the app runs (store-keeper.js, C-187)
+let modelKeeper = null;
 let services = null; // the control panel behind Home > Systems (desktop/services/controller.js)
 let googleConnect = null; // the Connect Google flow (desktop/google/controller.js)
 let signedInBridge = null; // lets scheduled jobs marked signed-in use the agent browser, while this app is open (desktop/schedule/bridge.js)
@@ -61,6 +65,17 @@ async function ok(url, timeout = 2000) {
 		return r.ok;
 	} catch {
 		return false;
+	}
+}
+
+/** 'up' (answers ok), 'alive' (answers but not ok, e.g. a model that is loading, or too slow to answer in time) or 'down' (nothing listens). Only 'down' means not running. */
+async function probe(url) {
+	try {
+		const r = await fetch(url, { signal: AbortSignal.timeout(2000) });
+
+		return r.ok ? 'up' : 'alive';
+	} catch (error) {
+		return error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'alive' : 'down';
 	}
 }
 
@@ -223,6 +238,8 @@ function showStatus(title, detail) {
 async function waitUntilReady() {
 	const started = Date.now();
 	let firstCheck = true;
+	let modelTries = 0;
+	let storeTries = 0; // a store that will not start is tried 3 times, not forever
 
 	while (!quitting && Date.now() - started < READY_TIMEOUT_MS) {
 		const model = await ok(`${UI_URL}/health`);
@@ -230,7 +247,19 @@ async function waitUntilReady() {
 
 		if (model && store) return true;
 
-		if (firstCheck && !model && !child) {
+		// The model is up but the store is not (it is its own process: it can die while the app is closed): start the STORE only.
+		if (model && !store && !child && storeTries < 3 && !storeKeeper.starting()) {
+			storeTries++;
+			showStatus('Starting the chat store', 'The chat store was not running. Starting it now.');
+			void storeKeeper.ensure();
+		}
+		// The store is up but the model is not: start the model only (the store is not touched).
+		if (store && !model && !child && modelTries < 3 && !modelKeeper.starting()) {
+			modelTries++;
+			showStatus('Starting the model', 'The chat model was not running. Starting it now. Loading takes a few minutes.');
+			void modelKeeper.ensure();
+		}
+		if (firstCheck && !model && !store && !child) {
 			firstCheck = false;
 			showStatus('Starting the model', 'Starting run.sh. Loading the model takes a few minutes the first time.');
 			try {
@@ -243,7 +272,12 @@ async function waitUntilReady() {
 		}
 		const seconds = Math.round((Date.now() - started) / 1000);
 
-		showStatus(model ? 'Waiting for the chat store' : 'Loading the model', `${seconds}s so far. This window opens the chat by itself.`);
+		const slowStore = model && seconds >= 15;
+
+		showStatus(
+			model ? (storeKeeper.starting() ? 'Starting the chat store' : 'Waiting for the chat store') : 'Loading the model',
+			slowStore ? `${seconds}s so far. The chat store is taking longer than usual to start. Margin keeps trying; what it is doing is written in ${LOG} and ${path.join(DATA, 'logs', 'desktop-services.log')}.` : `${seconds}s so far. This window opens the chat by itself.`
+		);
 		await new Promise((resolve) => setTimeout(resolve, 2000));
 	}
 
@@ -367,6 +401,8 @@ async function startUp() {
 	if (await waitUntilReady()) {
 		await readState();
 		refresh();
+		storeKeeper.watch();
+		modelKeeper.watch();
 		if (win) await win.loadURL(takePendingHash(UI_URL));
 		applyPendingLink();
 		void checkStoreBuild();
@@ -511,6 +547,21 @@ if (!single) {
 			onModelBack: () => void waitForModel(),
 			expectedBuild: () => (expectedBuild === undefined ? (expectedBuild = expectedBuildId(ROOT)) : expectedBuild)
 		});
+		const keep = (name, label, url, graceMs, gaveUpDetail) =>
+			createServiceKeeper({
+				label,
+				probe: () => probe(`${url}/health`),
+				start: async () => {
+					await services.startPart(name); // the control panel's own start: ONLY=<name> run.sh
+				},
+				wanted: () => !quitting && services.partWanted(name),
+				graceMs,
+				log,
+				onGiveUp: () => showStatus(`The ${label} keeps stopping`, gaveUpDetail)
+			});
+
+		storeKeeper = keep('store', 'chat store', STORE_URL, 0, `Margin restarted it 3 times in 10 minutes and will not try again for now. See ${path.join(DATA, 'logs', 'store.log')} and ${LOG}.`);
+		modelKeeper = keep('model', 'chat model', UI_URL, READY_TIMEOUT_MS, `Margin restarted it 3 times in 10 minutes and will not try again for now. See ${path.join(DATA, 'logs', 'llama-server.log')} and ${LOG}.`);
 		buildMenu();
 		await readState();
 		const requested = folderFromArgv(process.argv);
@@ -531,6 +582,8 @@ if (!single) {
 
 	app.on('before-quit', () => {
 		quitting = true;
+		storeKeeper?.stop();
+		modelKeeper?.stop();
 		agentBrowser.dispose();
 		computerControl?.dispose();
 		scheduleJobs?.dispose();

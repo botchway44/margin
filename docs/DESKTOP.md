@@ -11,8 +11,11 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 The app is a window around the same chat app. It does not run a model itself.
 
-- If the model is not running, the app starts `run.sh`. It stops it when you quit.
+- The app starts what is missing when it opens: both parts missing, it starts `run.sh` (and stops it when you quit); only the chat store missing, it starts just the store (`ONLY=store ./run.sh`); only the model missing, just the model (`ONLY=model ./run.sh`). The window says "Starting the chat store" and, after 15 seconds of waiting, where the logs are.
+- The rule is simple: if something answers on a part's port (any HTTP answer, even a 503 "loading", or a slow one) it is running, so the app never restarts it and never starts a second copy. If nothing answers, the app starts it.
+- While the app runs it keeps watching both. A part that stays dead for 3 checks in a row (3 seconds apart) is started again, once per failure, at most 3 times in 10 minutes. After that it says "keeps stopping" with the log path and stops trying. A part you stopped from Home > Systems stays stopped, and nothing is restarted while the control panel is acting or the app is quitting.
 - If you already started `run.sh`, the app just connects to it.
+- Code: `desktop/store-keeper.js` (the rule), `desktop/main.js` (`waitUntilReady`), `desktop/services/controller.js` (`startPart`, `partWanted`). Test: `node test/app-starts-services.mjs`.
 - While the model loads, you see a loading page.
 
 ## Open a folder
