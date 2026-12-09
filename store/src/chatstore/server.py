@@ -118,6 +118,7 @@ from .ondemand import OnDemandServer, exit_on_signals
 from .transfer import TransferError, find_folders, transfer
 from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
+from .workspaces_migrate import migration_half_done
 from .launchagent import Launchd, WatcherError
 from .summarize import SummaryTruncated, SummaryUnavailable, note_fallback, summarize
 
@@ -1469,12 +1470,15 @@ def main() -> None:
     if not args.allow_origin:
         args.allow_origin = ["http://127.0.0.1:8123", "http://localhost:8123"]
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.log_dir).mkdir(parents=True, exist_ok=True)  # the summary model's log is written there from its first start
     try:
         lock = acquire_lock(Path(args.db).parent)  # one store per data folder, whoever started it (instance.py)
     except AlreadyRunning as error:
         print(f"chatstore: {error}", file=sys.stderr)
         sys.exit(0)
+    if migration_half_done(Path(args.db).parent):  # exit 0: the watcher must not restart it in a loop
+        print("chatstore: a workspaces migration was started and not finished: run `python -m chatstore.workspaces_migrate --data-dir <folder> --apply` to finish it, or --rollback to undo it. Nothing was changed.", file=sys.stderr)
+        sys.exit(0)
+    Path(args.log_dir).mkdir(parents=True, exist_ok=True)  # the summary model's log is written there from its first start
     build = args.build_id or source_build_id(Path(__file__).parent)
     instance = Instance(Path(args.db).parent, build, boot_time=boot_time())
     started = instance.record_start()

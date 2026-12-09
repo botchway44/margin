@@ -9,7 +9,7 @@ There is no default folder: it can never be pointed at ~/.margin by accident, an
 `--apply` needs the plan id of a dry run on the SAME data (any change since then gives another id and a refusal), and refuses while a store runs
 (the store's lock is held for the whole move). Only folders are renamed, nothing is copied, overwritten or deleted. Every step is written to
 `migrations/workspaces-v1/journal.jsonl` BEFORE it is done and again AFTER, so a crash is finished by running `--apply` again, and `--rollback`
-can undo each step from what the journal recorded. chats.db is copied first (SQLite's backup API) to `chats.db.before`; rollback never restores
+can undo each step from what the journal recorded. chats.db is copied first (SQLite's backup API) to `chats.db.before-<plan id>`; rollback never restores
 it wholesale, it puts back only the fields it changed, so chats made since are kept.
 """
 
@@ -18,18 +18,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sqlite3
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .chatdirs import ChatDirs
+from .chatdirs import ChatDirs, real_dir
 from .instance import AlreadyRunning, acquire_lock
 from .workspaces import ME, write_whole
 from .workspaces_plan import LINK, Op, Plan, build_plan, hash_tree, plan_from_json, present
 
 JOURNAL = "journal.jsonl"
+ARCHIVED = re.compile(r"journal\.(\d+)\.jsonl")
 MISSING = "<missing>"  # in the journal: the field was not there
 
 
@@ -56,6 +58,35 @@ class ApplyResult:
 class RollbackResult:
     ok: bool = True
     problems: list[str] = field(default_factory=list)
+
+
+def plan_file(plan_id: str) -> str:
+    return f"plan.{plan_id}.json"
+
+
+def archived_numbers(record: Path) -> list[int]:
+    """The numbers of the finished applies whose journals were set aside (journal.1.jsonl, ...), lowest first."""
+    return sorted(int(found.group(1)) for name in os.listdir(record) if (found := ARCHIVED.fullmatch(name))) if record.is_dir() else []
+
+
+def applied_plan(record: Path, lines: list[dict[str, object]]) -> Plan:
+    """The plan this journal's apply began with: the file saved under the id on its begin line, and only if it still hashes to that id."""
+    begun = next((r.get("plan") for r in lines if r.get("t") == "begin"), None)
+    if not isinstance(begun, str):
+        raise Refused("the journal has no begin line: nothing was changed")
+    try:
+        plan = plan_from_json(json.loads((record / plan_file(begun)).read_text(encoding="utf-8")))
+    except (OSError, ValueError) as error:
+        raise Refused(f"the plan this apply began with ({begun}) cannot be read ({type(error).__name__}): nothing was changed. Put {plan_file(begun)} back") from None
+    if plan.plan_id != begun:
+        raise Refused(f"{plan_file(begun)} is not the plan that was applied (it hashes to {plan.plan_id}): nothing was changed")
+    return plan
+
+
+def migration_half_done(root: Path) -> bool:
+    """An apply was begun and neither finished nor rolled back: the store must not start on this folder."""
+    lines = read_journal(record_dir(root) / JOURNAL)
+    return any(r.get("t") == "begin" for r in lines) and not any(r.get("t") in ("finish", "rolledback") for r in lines)
 
 
 def record_dir(root: Path) -> Path:
@@ -207,8 +238,8 @@ def database_edits(op: Op, old: dict[str, dict[str, object]]) -> dict[str, dict[
     return {c: e for c, e in edits.items() if c in old}
 
 
-def backup_database(root: Path) -> None:
-    source, target = root / "chats.db", record_dir(root) / "chats.db.before"
+def backup_database(root: Path, plan_id: str) -> None:
+    source, target = root / "chats.db", record_dir(root) / f"chats.db.before-{plan_id}"
     if not source.is_file() or target.exists():
         return
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -304,10 +335,7 @@ def _apply_locked(root: Path, confirm: str | None, extra: Sequence[Path], crash_
     finished = any(r.get("t") == "finish" for r in lines)
     result = ApplyResult()
     if started and not finished:
-        try:  # finish exactly what was begun
-            plan = plan_from_json(json.loads((record / "plan.json").read_text(encoding="utf-8")))
-        except (OSError, ValueError) as error:
-            raise Refused(f"an apply was started but its plan cannot be read ({type(error).__name__}): nothing was changed. Put plan.json back, or use --rollback") from None
+        plan = applied_plan(record, lines)  # finish exactly what was begun
         result.resumed = True
     else:
         plan = build_plan(root, extra)
@@ -321,9 +349,10 @@ def _apply_locked(root: Path, confirm: str | None, extra: Sequence[Path], crash_
                 result.conflicts = list(plan.conflicts)
                 result.ok = not plan.conflicts
                 return result  # nothing left to do
-            path.rename(record / f"journal.{len(list(record.glob('journal.*.jsonl'))) + 1}.jsonl")  # an earlier, finished run: keep its record
+            numbers = archived_numbers(record)
+            path.rename(record / f"journal.{numbers[-1] + 1 if numbers else 1}.jsonl")  # an earlier, finished run: keep its record
             lines = []
-        write_whole(record / "plan.json", plan.to_text() + "\n")
+        write_whole(record / plan_file(plan.plan_id), plan.to_text() + "\n")  # saved under its id: a later dry run cannot replace it
     journal = Journal(path, crash_line)
     journal.lines = len(lines) if result.resumed else 0
     state = {str(r["op"]): str(r["t"]) for r in lines if "op" in r and isinstance(r.get("t"), str)}
@@ -331,9 +360,9 @@ def _apply_locked(root: Path, confirm: str | None, extra: Sequence[Path], crash_
     if not result.resumed:
         journal.write({"t": "begin", "plan": plan.plan_id, "ops": len(plan.ops)})
     actions = 0
-    if "backup" not in state:
+    if state.get("backup") != "done":  # an intent without its done line (a crash in between) makes the backup again
         journal.write({"t": "intent", "op": "backup"})
-        backup_database(root)
+        backup_database(root, plan.plan_id)
         journal.write({"t": "done", "op": "backup"})
     for op in plan.ops:
         if state.get(op.id) == "done":
@@ -399,6 +428,62 @@ def undo_step(root: Path, op: Op, old: dict[str, dict[str, object]], problems: l
             pass
 
 
+def chat_ids_in(folder: Path) -> list[str]:
+    try:
+        return sorted(name for name in os.listdir(folder) if real_dir(folder / name))
+    except OSError:
+        return []
+
+
+def lost_its_workspace(root: Path, conv: str) -> bool:
+    """Is there a conversation with this id that has no workspaceId now (the rollback took it away)?"""
+    if not (root / "chats.db").is_file():
+        return False
+    db = sqlite3.connect(f"file:{root / 'chats.db'}?mode=ro", uri=True)
+    try:
+        docs = conversation_docs(db, [conv])
+    finally:
+        db.close()
+    return conv in docs and not docs[conv].get("workspaceId")
+
+
+def bring_back_late_chats(root: Path, plan: Plan, problems: list[str]) -> None:
+    """A chat folder that came into a workspace after the apply (a chat made or used since) goes to `chats/<chat>` when the rollback has taken
+    its workspace away, so the workspace folder can go and nothing is stranded."""
+    dirs = ChatDirs.at(root)
+    for project in plan.workspaces:
+        chats = dirs.workspace_chats(project.id)
+        for conv in chat_ids_in(chats):
+            if not lost_its_workspace(root, conv):
+                continue  # it still belongs there, or it is not a chat of Margin's: left for remove_made_folders to report
+            target = dirs.chats / conv
+            if present(target):
+                problems.append(f"{rel_to(root, chats / conv)}: not moved back, {rel_to(root, target)} exists")
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(chats / conv, target)
+
+
+def rel_to(root: Path, path: Path) -> str:
+    return str(path.relative_to(root))
+
+
+def remove_made_folders(root: Path, plan: Plan, problems: list[str]) -> None:
+    """The folders the apply made go when they are empty. A folder that is not empty (something was put there since) is reported, never deleted."""
+    made = {parent for op in plan.ops for parent in op.parents}
+    for project in plan.workspaces:
+        dirs = ChatDirs.at(root)
+        made.update({rel_to(root, dirs.workspace(project.id)), rel_to(root, dirs.workspace_chats(project.id))})
+    for parent in sorted(made, key=lambda name: (-name.count("/"), name)):
+        folder = root / parent
+        if not folder.is_dir() or folder.is_symlink():
+            continue
+        try:
+            folder.rmdir()
+        except OSError:
+            problems.append(f"{parent}: left in place, it is not empty (something was put there after the apply)")
+
+
 def rollback(root: Path) -> RollbackResult:
     refuse_real_folder(root)
     try:
@@ -410,14 +495,22 @@ def rollback(root: Path) -> RollbackResult:
         lines = read_journal(record / JOURNAL)
         result = RollbackResult()
         if not any(r.get("t") == "begin" for r in lines) or any(r.get("t") == "rolledback" for r in lines):
-            raise Refused("there is nothing to roll back")
-        plan = plan_from_json(json.loads((record / "plan.json").read_text(encoding="utf-8")))
+            numbers = archived_numbers(record)  # the last apply was rolled back: the one before it is next
+            if not numbers or (record / JOURNAL).exists() and not any(r.get("t") == "rolledback" for r in lines):
+                raise Refused("there is nothing to roll back")
+            if (record / JOURNAL).exists():
+                (record / JOURNAL).rename(record / f"journal.rolledback-{len(list(record.glob('journal.rolledback-*'))) + 1}.jsonl")
+            (record / f"journal.{numbers[-1]}.jsonl").rename(record / JOURNAL)
+            lines = read_journal(record / JOURNAL)
+        plan = applied_plan(record, lines)
         tried = {str(r["op"]) for r in lines if r.get("t") == "intent" and "op" in r}
         old_of = {str(r["op"]): r.get("old") for r in lines if r.get("t") == "intent" and r.get("old") is not None}
         for op in reversed(plan.ops):
             if op.id in tried:
                 recorded = old_of.get(op.id)
                 undo_step(root, op, recorded if isinstance(recorded, dict) else {}, result.problems)
+        bring_back_late_chats(root, plan, result.problems)
+        remove_made_folders(root, plan, result.problems)
         Journal(record / JOURNAL).write({"t": "rolledback", "problems": len(result.problems)})
         (record / JOURNAL).rename(record / f"journal.rolledback-{len(list(record.glob('journal.rolledback-*'))) + 1}.jsonl")
         write_whole(record / "report.md", f"# Workspaces migration: rolled back\n\nPlan id: `{plan.plan_id}`. Problems: {len(result.problems)}\n" + "".join(f"- {p}\n" for p in result.problems))

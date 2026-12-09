@@ -57,7 +57,7 @@ def test_dry_run_changes_nothing(fx: Fixture):
     record = fx.root / "migrations" / "workspaces-v1"
     assert (record / "plan.json").is_file() and (record / "report.md").is_file()
     assert "dry run" in (record / "report.md").read_text().lower()
-    assert not (record / "journal.jsonl").exists() and not (record / "chats.db.before").exists()
+    assert not (record / "journal.jsonl").exists() and not list(record.glob("chats.db.before*"))
 
 
 def test_dry_run_leaves_a_wal_database_alone(fx: Fixture):
@@ -312,7 +312,7 @@ def test_rollback_restores_the_tree_and_the_conversations(fx: Fixture):
     assert result.ok and result.problems == []
     assert tree_hash(fx.root) == before
     assert conversations(fx.root) == convs  # workspaceId gone, the data-folder cwd values back
-    assert (fx.root / "migrations" / "workspaces-v1" / "chats.db.before").is_file()  # the backup is kept, never used wholesale
+    assert next((fx.root / "migrations" / "workspaces-v1").glob("chats.db.before-*")).is_file()  # the backup is kept, never used wholesale
 
 
 def test_rollback_keeps_a_chat_made_after_the_apply(fx: Fixture):
@@ -384,7 +384,7 @@ def test_a_half_done_apply_blocks_a_new_dry_run_and_a_missing_plan_is_refused(fx
         apply(fx.root, confirm=plan.plan_id, crash_after_line=3)
     with pytest.raises(Refused, match="not finished"):
         dry_run(fx.root)  # it would replace the plan the half-done apply is following
-    (fx.root / "migrations" / "workspaces-v1" / "plan.json").unlink()
+    (fx.root / "migrations" / "workspaces-v1" / f"plan.{plan.plan_id}.json").unlink()
     with pytest.raises(Refused, match="plan"):
         apply(fx.root)
 
