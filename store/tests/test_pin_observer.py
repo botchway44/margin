@@ -180,7 +180,7 @@ def test_code_rules_that_found_something_leave_the_observer_out(rig: Rig):
     assert out["made"] and all(m["pin"]["origin"] == "auto-rule" for m in out["made"]) and rig.small.requests == []
 
 
-@pytest.mark.parametrize("line,calls", [("We plan the move to Accra in early spring.", 0), ("We plan the Accra office move in early spring.", 1)])
+@pytest.mark.parametrize("line,calls", [("We plan the move to Accra today.", 0), ("We plan the move to Accra next week.", 1)])
 def test_the_person_must_have_written_at_least_eight_words(rig: Rig, line: str, calls: int):
     assert len(line.split()) == (7 if calls == 0 else 8)
     rig.small.content = "{}"
@@ -411,3 +411,34 @@ def test_no_small_model_set_up_is_silent(tmp_path: Path):
         assert watch(rig)["made"] == []
     finally:
         rig.close()
+
+
+# ---------------------------------------------------------------- the wiring: the real server, the real route
+
+
+def test_the_observe_route_uses_the_observer_when_the_server_has_a_small_model_and_an_idle_gate(rig: Rig, tmp_path: Path):
+    from test_autopins import hit  # the same server helpers the P4 route tests use
+    from chatstore.db import Store
+    from chatstore.server import make_server
+
+    server = make_server(Store(":memory:"), chat_dirs=ChatDirs.at(tmp_path / "srv-data"), prefs=Prefs(tmp_path / "srv-prefs.json"), tree_background=False,
+                         allowed_origins={"http://app.local"}, summary_url=rig.small.url, model_idle=lambda: True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        status, body = hit(server, "/api/pins/observe", {"conv": CONV, "messages": [user(LINE), reply("Noted, that gives us a clear timeline.")]})
+        assert status == 200 and [m["pin"]["origin"] for m in body["made"]] == ["auto-model"] and body["external"] is None
+        status, body = hit(server, "/api/pins/observe", {"conv": CONV.replace("aaaa", "bbbb"), "messages": [user(LINE), reply("Noted.")]})
+        assert status == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+    busy = make_server(Store(":memory:"), chat_dirs=ChatDirs.at(tmp_path / "srv2-data"), prefs=Prefs(tmp_path / "srv2-prefs.json"), tree_background=False,
+                       allowed_origins={"http://app.local"}, summary_url=rig.small.url, model_idle=lambda: False)
+    threading.Thread(target=busy.serve_forever, daemon=True).start()
+    try:
+        calls = len(rig.small.requests)
+        status, body = hit(busy, "/api/pins/observe", {"conv": CONV, "messages": [user(LINE), reply("Noted, that gives us a clear timeline.")]})
+        assert status == 200 and body["made"] == [] and len(rig.small.requests) == calls
+    finally:
+        busy.shutdown()
+        busy.server_close()

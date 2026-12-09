@@ -134,6 +134,16 @@ def _askable(sentence: str) -> bool:
     return "?" in sentence or bool(_QUESTION_START.match(sentence))
 
 
+def asks(sentence: str) -> bool:
+    """A question or a hypothetical: never a pin (used by the model observer as well)."""
+    return _askable(sentence)
+
+
+def asks_about_text(sentence: str) -> bool:
+    """A request to do something with a text ("summarize this", "translate ..."): the message is a task, and what follows is the text, not the person's facts."""
+    return bool(_ASK_ABOUT_TEXT.match(sentence))
+
+
 def states_a_rule(sentence: str) -> bool:
     """Does this one sentence state a lasting fact, preference, rule, name or decision (and is it not a question)?"""
     if _askable(sentence) or _NOT_A_RULE.search(sentence) or len(sentence) > PIN_AUTO_TEXT_CHARS:

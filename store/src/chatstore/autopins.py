@@ -24,14 +24,16 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import sourcelog
-from .autopin_rules import is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
+from .autopin_rules import asks, asks_about_text, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
 from .chatdirs import check_id
 from .ledger import build_ledger
-from .limits import PIN_AUTO_MAX_MESSAGES, PIN_AUTO_OFF_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_ID_CHARS, PIN_QUOTE_CHARS
+from .limits import PIN_AUTO_MAX_MESSAGES, PIN_AUTO_OFF_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_ID_CHARS, PIN_OBSERVER_ASSISTANT_CHARS, PIN_OBSERVER_MIN_WORDS, PIN_QUOTE_CHARS
 from .notebook import PRIVATE_PREF
+from .pin_observer import PinObserver, Proposal
 from .pins import BadPin, PinsFull, PinStore, fold_words, verify_auto
 from .pins_file import clean_ref
 from .privacy import is_private
+from .sourcelog import redact
 from .tree_facts import norm
 
 OFF_PREF = "Margin.pinAutoOffChats"  # prefs key: a JSON list of chat ids whose "pin as we go" switch is off (on is the default)
@@ -54,6 +56,7 @@ class Candidate:
     tool: str | None = None
     correction: bool = False
     differs: list[str] = field(default_factory=list)
+    origin: str = "auto-rule"  # auto-rule | auto-model | auto-external
 
 
 def _text_of(content: object) -> str:
@@ -79,8 +82,9 @@ def _turn(messages: list[dict]) -> list[dict]:
 
 
 class AutoPins:
-    def __init__(self, pins: PinStore, prefs: PrefsLike | None = None, private: Callable[[str], bool] = is_private) -> None:
+    def __init__(self, pins: PinStore, prefs: PrefsLike | None = None, private: Callable[[str], bool] = is_private, observer: PinObserver | None = None) -> None:
         self.pins = pins
+        self.observer = observer  # the small-model observer (pin_observer.py): asked only when the rules found nothing
         self.prefs = prefs
         self.private = private
         self._lock = threading.Lock()  # the switch and the small tables below
@@ -88,6 +92,7 @@ class AutoPins:
         self._off: set[str] = set()  # used when there is no prefs file
         self._good: dict[str, set[str]] = {}  # the last good value of each list in the prefs: a damaged value never turns a private chat public
         self._seen: dict[str, tuple[str, str]] = {}  # a chat -> (the person's message id, the last message id) last observed: the same reply is read once
+        self._asked: dict[tuple[str, str], bool] = {}  # (chat, the person's message id) the model observer was asked about: ONE call per message, a regenerated reply asks no more
         self._made: dict[tuple[str, str], int] = {}  # (chat, the person's message id) -> pins made for it, undone ones included: a regenerated reply adds no more
 
     # ---- the switch and the private list
@@ -206,33 +211,108 @@ class AutoPins:
                 if self._seen.get(conv) == mark:
                     return {**none, "skipped": "seen", "pins": self.pins.read(conv)}
             view = self.pins.read(conv)
-            active, older = view["pins"], [fold_words(p["text"]) for p in view["older"]]
-            from_this = sum(1 for p in [*active, *view["older"]] if p["kind"] == "auto" and (p["ref"] or {}).get("msg") == user_id)
-            with self._lock:
-                spent = max(self._made.get((conv, user_id), 0), from_this)  # a regenerated reply to the same message adds nothing past the budget, even after an Undo
-            out = {**none, "made": [], "full": []}
-            for cand in [*self._user_candidates(turn, active), *self._tool_candidates(turn)]:
-                if spent + len(out["made"]) >= PIN_AUTO_PER_REPLY:
-                    break
-                if fold_words(cand.text) in older:
-                    continue  # it was pinned, then made room for a newer pin: not offered again
-                spec = {"text": cand.text, "kind": "auto", "origin": "auto-rule", "from": cand.source, "tool": cand.tool, "quote": cand.quote, "ref": cand.ref, "key": cand.key}
-                try:
-                    result = self.pins.add(conv, spec)
-                except PinsFull:
-                    out["full"].append(cand.text)
-                    continue
-                except BadPin:
-                    continue  # a sentence the store will not keep (an invisible character, too long): nothing is pinned
-                if result["outcome"] != "added":
-                    continue  # the same words are already pinned, or the person undid this one before
-                old = {p["id"]: p["text"] for p in active}
-                out["made"].append({"pin": result["pin"], "replaces": [old[i] for i in result["supersededIds"] if i in old], "differsFrom": cand.differs})
-                out["movedToOlder"] += len(result["movedToOlder"])
-            with self._lock:
-                self._seen[conv] = mark  # recorded once the reply was read, so a failed read is tried again
-                self._made[(conv, user_id)] = spent + len(out["made"])
-                while len(self._made) > 500:
-                    del self._made[next(iter(self._made))]
-        sourcelog.write("pins", "auto.observe", conv=conv, made=len(out["made"]), full=len(out["full"]), moved=out["movedToOlder"])
+            active = view["pins"]
+            spent = self._spent(conv, user_id, view)
+            cands = [*self._user_candidates(turn, active), *self._tool_candidates(turn)]
+            out = self._add_all(conv, cands, view, spent, user_id)
+            ask = self._question(conv, user_id, turn) if not cands and spent < PIN_AUTO_PER_REPLY else None
+            if ask is None:
+                return self._finish(conv, mark, user_id, spent, out)
+        # the model observer runs OUTSIDE the lock (it may wait for a quiet moment): the rules found nothing for this reply, and this is the one call it gets
+        proposal = ask.observer.propose(*ask.question)
+        with self._observing:
+            view = self.pins.read(conv)
+            spent = self._spent(conv, user_id, view)
+            cands = self._model_candidates(proposal, ask, view["pins"]) if proposal is not None and spent < PIN_AUTO_PER_REPLY else []
+            out = self._add_all(conv, cands, view, spent, user_id)
+            if proposal is not None and cands:
+                out["external"] = proposal.writer if proposal.external else None
+            return self._finish(conv, mark, user_id, spent, out)
+
+    def _spent(self, conv: str, user_id: str, view: dict) -> int:
+        from_this = sum(1 for p in [*view["pins"], *view["older"]] if p["kind"] == "auto" and (p["ref"] or {}).get("msg") == user_id)
+        with self._lock:
+            return max(self._made.get((conv, user_id), 0), from_this)  # a regenerated reply to the same message adds nothing past the budget, even after an Undo
+
+    def _add_all(self, conv: str, cands: list[Candidate], view: dict, spent: int, user_id: str) -> dict:
+        active, older = view["pins"], [fold_words(p["text"]) for p in view["older"]]
+        out: dict = {"made": [], "movedToOlder": 0, "full": [], "skipped": None, "external": None}
+        for cand in cands:
+            if spent + len(out["made"]) >= PIN_AUTO_PER_REPLY:
+                break
+            if fold_words(cand.text) in older:
+                continue  # it was pinned, then made room for a newer pin: not offered again
+            spec = {"text": cand.text, "kind": "auto", "origin": cand.origin, "from": cand.source, "tool": cand.tool, "quote": cand.quote, "ref": cand.ref, "key": cand.key}
+            try:
+                result = self.pins.add(conv, spec)
+            except PinsFull:
+                out["full"].append(cand.text)
+                continue
+            except BadPin:
+                continue  # a sentence the store will not keep (an invisible character, too long): nothing is pinned
+            if result["outcome"] != "added":
+                continue  # the same words are already pinned, or the person undid this one before
+            old = {p["id"]: p["text"] for p in active}
+            out["made"].append({"pin": result["pin"], "replaces": [old[i] for i in result["supersededIds"] if i in old], "differsFrom": cand.differs})
+            out["movedToOlder"] += len(result["movedToOlder"])
+        return out
+
+    def _finish(self, conv: str, mark: tuple[str, str], user_id: str, spent: int, out: dict) -> dict:
+        with self._lock:
+            self._seen[conv] = mark  # recorded once the reply was read, so a failed read is tried again
+            self._made[(conv, user_id)] = spent + len(out["made"])
+            while len(self._made) > 500:
+                del self._made[next(iter(self._made))]
+        sourcelog.write("pins", "auto.observe", conv=conv, made=len(out["made"]), full=len(out["full"]), moved=out["movedToOlder"], model=bool(out["made"] and out["made"][0]["pin"]["origin"] != "auto-rule"))
         return {**out, "pins": self.pins.read(conv)}
+
+    # ---- the model observer (slice P7): the same gates as the rules, and then its own
+
+    def _question(self, conv: str, user_id: str, turn: list[dict]) -> "Ask | None":
+        """What the observer may be shown for this reply, or None when it must not be asked: no observer, asked about this message already, the person's message is
+        pasted text or too short, or there is no reply. Sentences that look like a secret are left out before anything is sent (to a local or an external model)."""
+        if self.observer is None:
+            return None
+        body = _text_of(next((m for m in turn if m.get("role") == "user"), {}).get("content"))
+        said = sentences_of(body)
+        sentences = [] if any(asks_about_text(s) for s in said) else [s for s in said if not sensitive(s) and not asks(s)]  # a task about a text, a question and a secret are never shown
+        reply = _text_of_final(turn)
+        if len(" ".join(sentences).split()) < PIN_OBSERVER_MIN_WORDS or not reply:
+            return None
+        shown = "\n".join(line for line in redact(reply).split("\n") if not sensitive(line))[:PIN_OBSERVER_ASSISTANT_CHARS]
+        with self._lock:
+            if self._asked.get((conv, user_id)):
+                return None
+            self._asked[(conv, user_id)] = True
+            while len(self._asked) > 500:
+                del self._asked[next(iter(self._asked))]
+        return Ask(self.observer, (sentences, shown), sentences, shown, str(turn[0].get("id")))
+
+    def _model_candidates(self, proposal: Proposal, ask: "Ask", active: list[dict]) -> list[Candidate]:
+        """The model's answer is DATA: it becomes a pin only if it passes the check every automatic pin passes (pins.verify_auto: the quote is really in ONE of the
+        person's sentences and nowhere but the person's words, numbers and negations match) and the same filters as the rules' sentences."""
+        parts = [("user", s) for s in ask.sentences] + [("assistant", ask.reply)]
+        whole = norm(" ".join(text for _, text in parts))
+        checked = verify_auto(proposal.raw, parts, whole, ("user",))
+        if checked is None or sensitive(checked["text"]) or sensitive(checked["quote"]) or asks(checked["text"]) or asks(checked["quote"]):
+            return []
+        key = checked["key"] or key_of(checked["text"])
+        old = next((p for p in active if key and (p["key"] or key_of(p["text"])) == key), None)
+        if old is not None and old["kind"] == "auto" and old["key"]:
+            key = old["key"]
+        differs = [p["text"] for p in active if p["kind"] == "hand" and key and same_topic(key, p["key"] or key_of(p["text"]))]
+        return [Candidate(checked["text"], checked["quote"], "you", _ref(ask.user_id), key, differs=differs, origin=proposal.origin)]
+
+
+@dataclass
+class Ask:
+    observer: PinObserver
+    question: tuple[list[str], str]  # (the person's clean sentences, the assistant's redacted reply): what propose() is shown
+    sentences: list[str]
+    reply: str
+    user_id: str
+
+
+def _text_of_final(turn: list[dict]) -> str:
+    """The assistant's own reply: the messages that carry no tool call (the narration between tool calls and every tool result are left out)."""
+    return "\n".join(_text_of(m.get("content")) for m in turn if m.get("role") == "assistant" and not m.get("toolCalls")).strip()

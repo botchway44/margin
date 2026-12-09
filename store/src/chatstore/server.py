@@ -97,6 +97,7 @@ from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
 from .jobguard import make_refuse
 from .autopins import AutoPins
+from .pin_observer import PinObserver
 from .pins import PinStore
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
@@ -183,7 +184,9 @@ def make_server(
         return None if not found or found[0] is None else found[0].get("pinnedFacts", [])
 
     pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
-    auto_pins = AutoPins(pin_store, prefs) if pin_store is not None else None  # automatic pins from code rules (autopins.py)
+    # the model observer for automatic pins (pin_observer.py, P7): the summary-writer choice, only while the chat model is idle; without an idle check it never runs
+    observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), providers) if model_idle is not None else None
+    auto_pins = AutoPins(pin_store, prefs, observer=observer) if pin_store is not None else None  # automatic pins: code rules, then the model observer (autopins.py)
 
     class Handler(BaseHTTPRequestHandler):
         def _cors(self) -> None:
