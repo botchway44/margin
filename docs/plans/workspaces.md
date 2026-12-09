@@ -43,7 +43,7 @@ What this plan does, in one paragraph. It audits every place the store keeps the
   sandbox/  config.json, work/ (one disk for EVERY chat: home-demo/, nums.txt, .runs/ 57 files)
   logs/  app-*.jsonl, store.log (46 KB), llama-server.log, model-activity.log, sandbox.log, desktop-services.log
   store.log (91 B), desktop.log, desktop-launch.log, summary-model.log      more logs at the top level
-  phoenix/  watcher/  LlamaComputer.app/     the trace viewer, the store watcher, the computer-control helper (not memory)
+  phoenix/  watcher/  MarginComputer.app/     the trace viewer, the store watcher, the computer-control helper (not memory)
                                              no index/ folder yet (it appears when 3a code first runs a search)
 ```
 
@@ -86,7 +86,7 @@ Every candidate from the brief was checked against the code and the real listing
 | D27 | logs at the top and in `logs/` | `store.log` exists in BOTH places (91 B at the top, 46 KB in `logs/`); `desktop.log` (`desktop/main.js:33`), `summary-model.log` (`STORE/server.py:1376`) at the top | `logs/` | — | top-level log files | the path module gives one `logs()`; desktop and `run.sh` follow (W1) |
 | D28 | `sandbox/work/` | not a duplicate, but ONE disk shared by every chat that uses the sandbox, so every workspace | — | — | — | open question Q4 (a leak path between workspaces) |
 
-Not memory, left alone: `phoenix/`, `watcher/`, `LlamaComputer.app/` (C-155 renames it), `connector-permissions.json`, `chats.db-wal/-shm`.
+Not memory, left alone: `phoenix/`, `watcher/`, `MarginComputer.app/` (renamed from the old helper app by C-155; the old app is left in place), `connector-permissions.json`, `chats.db-wal/-shm`.
 
 ## 4. The proper structure
 
@@ -126,7 +126,7 @@ Not memory, left alone: `phoenix/`, `watcher/`, `LlamaComputer.app/` (C-155 rena
   trash/<yyyy-mm-dd>/<what>/     deleted chats and workspaces, kept 30 days, then removed
   migrations/workspaces-v1/      plan.json (the last dry run), plan.<id>.json (each applied plan), journal.jsonl, report.md, chats.db.before-<id> (the migration's own record)
   logs/                          every log file
-  sandbox/  phoenix/  watcher/  LlamaComputer.app/     services' own state (not memory)
+  sandbox/  phoenix/  watcher/  MarginComputer.app/     services' own state (not memory)
 ```
 
 An implicit workspace holds only `workspace.json`, `WORKSPACE.md` and `chats/<chat>/`. It has no notes files and no attached folders, so the chat in it loads exactly what a chat loads today.

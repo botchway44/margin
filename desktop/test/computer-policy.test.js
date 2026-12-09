@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { RateLimiter, appDenied, approvalReason, dangerousKeys, parseKeys, riskyElement, showText, toScreenPoint } = require('../computer/policy');
 
 test('apps the model may never operate are refused, including password managers', () => {
-	for (const id of ['com.apple.Terminal', 'com.apple.systempreferences', 'com.github.Electron', 'com.llamaui.computer', 'com.1password.1password', 'com.agilebits.onepassword7', 'com.apple.keychainaccess', '']) assert.equal(appDenied(id), true, id);
+	for (const id of ['com.apple.Terminal', 'com.apple.systempreferences', 'com.github.Electron', 'app.margin.computer', 'com.1password.1password', 'com.agilebits.onepassword7', 'com.apple.keychainaccess', '']) assert.equal(appDenied(id), true, id);
 	for (const id of ['com.microsoft.Word', 'com.apple.TextEdit', 'com.apple.finder']) assert.equal(appDenied(id), false, id);
 });
 

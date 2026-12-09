@@ -1,6 +1,6 @@
 # Plan: annotate pages and documents and send them to the model (C-128)
 
-Status: slices 1 (images) and 2 (Browser) built; 3 to 5 not yet. Written 2026-12-08.
+Status: slices 1 (images), 2 (Browser), 3 (PDF) and 4 (text files) built; 5 not yet. Written 2026-12-08.
 
 Owner request (2026-12-08): "i want the ability to annotate browser pages and send it directly to the model from the browser added, same for documents and anything, if that makes sense."
 
@@ -16,7 +16,7 @@ One shared **Mark up** layer sits on top of any picture-like surface. The person
 | Browser bridge | `window.desktop.browser.run(action, args)` -> `desktop/browser/controller.js:590` `screenshot` does `wc.capturePage()` and returns `{png: base64}`; `snapshot` returns text + numbered clickables; `page_script.js` runs inside the page | The screenshot already exists for the visible (signed-in, `where="app"`) browser. We reuse it, add nothing for the picture. |
 | Hidden browser | `browser/headless_daemon.py`, `store/src/chatstore/browser.py`, `POST /api/browser/run` | Not shown to the person, so there is nothing to mark. Out of scope. |
 | Model's screenshot tool | `utils/browser-tool.ts:73,145`: `browser_screenshot`, the reply is a data URI "on a line of its own" that the chat turns into an image | The chat already turns a data-URI line into an image. Proves the path works. We do not add a tool. |
-| Files tab | `side-panel/FileViewer.svelte` (87 lines): image as itself, text as text, `.pdf` and files over 1 MB are not rendered, only "open" | PDF has no in-app viewer today. We need one for marking (slice 4). |
+| Files tab | `side-panel/FileViewer.svelte`: image as itself, text as text, a `.pdf` in `side-panel/PdfViewer.svelte` (built in slice 3), files over 1 MB not rendered, only "open" | PDF viewer built in slice 3 (C-199). |
 | pdf.js | `utils/pdf-processing.ts` (`loadPdfjs()` lazy, `getFileAsBuffer`), `utils/pdf-dpi.ts` (default 108 dpi), setting `pdfAsImage` | pdf.js and its worker are already bundled and lazy. We reuse `loadPdfjs()`; we add a render-one-page + text-layer function in its own file. |
 | Chat attachments | `ChatUploadedFile` (`lib/types/chat.d.ts:36`: `file: File`, `preview`, `type`), `utils/process-uploaded-files.ts`, `ChatAttachments/*` | An annotated PNG is just a `File` of type `image/png`. No new attachment type. |
 | Image size cap | `utils/cap-img-size.ts` `capImageDataURLSize(url, maxMegapixels)`; setting `maxImageMPixels`, **default 0 (no cap)** | We will call it ourselves with a cap for annotated pictures (4.3). |
@@ -33,7 +33,7 @@ One component, `MarkUp.svelte`, used by every surface. A surface gives it a **pi
 
 ### 3.1 Files (all small, split at 300 lines)
 
-**Built by pins P3:** the selection helper (`utils/selection/text-range.ts`) and the selection bar (`components/app/selection/SelectionBar.svelte`) already exist and hold one action, Pin. Slice 4 ADDS "Add note" (`Cmd+Shift+M`) to that bar and reads the same `{part, start, end, quoted}`; it does not build a second helper.
+**Built by pins P3:** the selection helper (`utils/selection/text-range.ts`) and the selection bar (`components/app/selection/SelectionBar.svelte`) already exist and hold one action, Pin. Slice 4 ADDS "Add note" (`Cmd+Shift+N`; `Cmd+Shift+M` is taken by Models) to that bar (`<SelectionBar mode="note">`, mounted by the file viewer) and reads the same `{part, start, end, quoted}`; it does not build a second helper.
 
 | File | Job |
 |---|---|
@@ -191,6 +191,8 @@ The live page is a native view above the HTML, so marking works by **freezing**:
 
 ### 5.2 PDF (slice 3)
 
+**Built (slice 3, C-199).** `side-panel/PdfViewer.svelte` (one page on a canvas, pdf.js text layer, Previous/Next, zoom, the marks already made shown read-only), `utils/annotate/pdf-page.ts` (pure text-under-mark), `pdf-pages.ts` (which pages go), `pdf-surface.ts` (pdf.js document, one page rendered at a time), `pdf-send.ts` (one picture per chosen page). The layer gained a page bar and zoom (`MarkUpPages.svelte`) and the "Which pages go?" step (`MarkUpPagePicker.svelte`, shown only when more than one page has marks). Numbers in the sent message count over the sent pages only, so the words and the pictures agree. The 4-page default tick and the "about N tokens" line are in the picker. Page rotation is not applied to the text lookup (a rotated page may read the wrong words).
+
 - New `side-panel/PdfViewer.svelte` plus `utils/annotate/pdf-page.ts`: uses `loadPdfjs()` from `pdf-processing.ts`, renders page N to a canvas at the current zoom, builds the pdf.js **text layer** for selection. The Files tab opens a `.pdf` in this viewer instead of just "open". A PDF attached to a chat opens in the same viewer from the attachment preview (`ChatAttachmentsPreviewCurrentItemPdf.svelte` already shows it; it gains a Mark up button).
 - **Per page.** Each page has its own overlay. Marks carry `page`. Marks are fractions of the page box, so zoom and resize never move them. Page navigation is previous/next plus "Page 4 of 12"; a mark count badge shows "Page 4 (2 marks)".
 - **Send selected pages only.** Step 3 of 4.2: the pages with marks, all ticked. For each sent page, render at 108 dpi (the existing `pdfDpi` default), draw the marks, cap (4.3). One picture per page, attached in page order.
@@ -204,13 +206,16 @@ The live page is a native view above the HTML, so marking works by **freezing**:
 - Cross-origin: artifact URLs come from the store at 127.0.0.1:8124 (`artifactUrl`); to read pixels the canvas needs CORS-clean data. The builder fetches the blob (`fetch` then `createImageBitmap`), never a tainted canvas. If the fetch fails: `LoadError` with Retry.
 - **Slice 1 smallest end-to-end:** in a chat, open an image attachment -> Mark up -> pin and box with a note -> Send to the model -> the same chat's box holds the marked picture and notes -> Send -> the model describes the marked area.
 
-### 5.4 Text, markdown, code files (slice 4)
+### 5.4 Text, markdown, code files (slice 4, BUILT)
 
-Text is not a picture. Do not draw on it. Instead render the file with a **selectable text view** and let the person **mark text**: select words, press **Add note** (or `Cmd+Shift+M`), type the note. Each mark stores `{ file, lineStart, lineEnd, quoted }` (a `TextRangeMark` kind in the same list, 3.2 extends `MarkKind` with `'range'`). The message gets "Mark 1 (file.md lines 12-14): note" and the quoted lines as data. The attached picture is **optional and off by default** (a screenshot of text is a worse way to send text); the person can tick "Also attach a picture of this view". Reason: the model reads text better as text and it costs fewer tokens than a picture. This also is the accessible path (8.1).
+Built as `annotate/TextMark.svelte` + `TextMarkTray.svelte`, `utils/annotate/text-notes.ts`, `composeTextMessage`. Differences from the first draft: the note kind is not added to `MarkKind` (a range note is its own `TextNote` list, kept per file in `stores/text-notes.svelte.ts`); the optional "also attach a picture of this view" tick is NOT built (no stub: text goes as text only); a phone has no side panel, so text-file notes are desktop and tablet.
+
+
+Text is not a picture. Do not draw on it. Instead render the file with a **selectable text view** and let the person **mark text**: select words, press **Add note** (or `Cmd+Shift+N`), type the note. Each mark stores `{ file, lineStart, lineEnd, quoted }` (a `TextRangeMark` kind in the same list, 3.2 extends `MarkKind` with `'range'`). The message gets "Mark 1 (file.md lines 12-14): note" and the quoted lines as data. The attached picture is **optional and off by default** (a screenshot of text is a worse way to send text); the person can tick "Also attach a picture of this view". Reason: the model reads text better as text and it costs fewer tokens than a picture. This also is the accessible path (8.1).
 
 ### 5.5 "Anything": window-region capture (slice 5)
 
-- **Margin's own window only.** Electron `BrowserWindow.webContents.capturePage(rect)` of the Margin main window (and, if it is open, the visible browser window), main process, new IPC `desktop.capture.window({rect?})`. It needs **no** screen-recording permission (it reads the app's own rendering, unlike `computer_screenshot` which uses the LlamaComputer helper's Screen Recording permission).
+- **Margin's own window only.** Electron `BrowserWindow.webContents.capturePage(rect)` of the Margin main window (and, if it is open, the visible browser window), main process, new IPC `desktop.capture.window({rect?})`. It needs **no** screen-recording permission (it reads the app's own rendering, unlike `computer_screenshot` which uses the Margin Computer helper's Screen Recording permission).
 - **Never the desktop.** No `desktopCapturer`, no `screencapture`, no call into `desktop/computer/`. A test asserts the module does not import `desktopCapturer` and that the IPC handler refuses any window id except Margin's own. (This is the one place a drift to "whole screen" could happen quietly, so it is tested.)
 - UX: a menu item and a button **Mark up this window** (the builder checks `desktop/main.js` for a free shortcut first). It takes the picture and shows the same Mark up view. Whole window by default; an optional **Crop** (drag a frame first) sends only that region.
 - This is the fallback for any surface not covered (a chat message, a chart, the Home page).
@@ -238,7 +243,7 @@ Text is not a picture. Do not draw on it. Instead render the file with a **selec
 
 ### 8.1 Accessibility (keyboard-only way to add a note anchored to selected text)
 
-- On any text-bearing surface (browser page text, PDF text layer, text file): select text with the keyboard (shift+arrows), press `Cmd+Shift+M` (**Add note on selection**). This creates a `range`-anchored mark (a highlight over the selection's rects, or for text files a line range), moves focus to its note box in the notes list, and `Esc` returns to the surface. No pointer needed.
+- On any text-bearing surface (browser page text, PDF text layer, text file): select text with the keyboard (shift+arrows), press `Cmd+Shift+N` (**Add note on selection**; in a text file the arrow keys move a line cursor and Shift+arrows select whole lines, because a read-only text has no caret). This creates a `range`-anchored mark (a highlight over the selection's rects, or for text files a line range), moves focus to its note box in the notes list, and `Esc` returns to the surface. No pointer needed.
 - The Browser's page text is inside the native view, which has its own focus. Keyboard path there: the Mark up button first freezes the picture, and the frozen picture has no text. Fix: the notes list has an **Add a note without a picture mark** button (labelled "Note" for the whole page) and the selected text captured at freeze time (5.1) is offered as the first quoted line. So a keyboard-only person can still: select text in the page, press Mark up, type a note, send.
 - Pins and shapes can be placed with keyboard: arrow keys move the crosshair (shown as a visible focus ring) by 10 px (shift 50), `Enter` drops the current tool's mark/starts and ends a drag. Every mark is a focusable list item in the notes list; Delete works there.
 - Toolbar is a `role="toolbar"` with roving tabindex, each button has `aria-label` and `aria-pressed`. The overlay has `role="img"` with a live-updated `aria-label` "3 marks", and the notes list is the accessible text equivalent. Marks have more than colour (shape + number).
@@ -348,7 +353,7 @@ Respect `tracker/concurrency.json`-style limits: **one builder at a time for the
 |---|---|---|---|---|---|
 | 1 | **Layer + images + send + measure** (the owner can try it end to end) | `annotate/*`, `utils/annotate/{model,flatten,compose,send}.ts`, `constants/annotate.constants.ts`, `stores/annotate.svelte.ts`; edit `ChatAttachmentsPreview*` and `FileViewer.svelte` (a Mark up button); `docs/PERFORMANCE.md` (measured image cost) | vitest: model (add/move/delete/renumber/undo), compose (quoting, hostile text, clipping, 30-mark cap), flatten (size cap, mark pixels at known fractions via a canvas test); Electron `desktop/test/annotate-image.mjs`: attach image in a chat -> mark -> Send -> box holds the picture and the text, chat's model NOT yet called, then send with a stub model and assert a message with an `image_url` part; four widths | medium (~900 lines incl. tests) | alone first |
 | 2 | **Browser** | `LiveBrowser.svelte` (Mark up button, freeze/restore), `desktop/browser/controller.js` (`marksContext`, `fullPage`), `browser/page_script.js` (context function), `annotate/browser-surface.ts` | node test for `marksContext` on a fixture page; Electron `annotate-browser.mjs` on a local fixture page (never a real site): freeze, mark, Send, live view restored and not reloaded; text under mark equals the fixture's text; password-page notice | medium | after 1 |
-| 3 | **PDF** | `side-panel/PdfViewer.svelte`, `utils/annotate/pdf-page.ts`; edit `FileViewer.svelte`, `ChatAttachmentsPreviewCurrentItemPdf.svelte` | vitest on text-under-mark with the fixture `tests/stories/fixtures/assets/example.pdf`; Electron `annotate-pdf.mjs`: marks on pages 1 and 2, zoom change keeps fractions, send page 2 only | medium | with 2 if memory allows (different files), recommended serial |
+| 3 | **PDF** (built, C-199) | `side-panel/PdfViewer.svelte`, `utils/annotate/pdf-page.ts`; edit `FileViewer.svelte`, `ChatAttachmentsPreviewCurrentItemPdf.svelte` | vitest on text-under-mark with the fixture `tests/stories/fixtures/assets/example.pdf`; Electron `annotate-pdf.mjs`: marks on pages 1 and 2, zoom change keeps fractions, send page 2 only | medium | with 2 if memory allows (different files), recommended serial |
 | 4 | **Text/markdown/code files (range notes)** | `annotate/TextMark.svelte`, `compose` additions | vitest compose for ranges; Electron: keyboard-only note on a selection (8.1) | small | with 3 |
 | 5 | **Window region ("anything")** | `desktop/main.js` + new `desktop/capture.js`, `desktop/preload.js` (IPC), a menu item | `node --test`: handler rejects other windows and imports no `desktopCapturer`; Electron: capture, mark, send | small | after 1 |
 | 6 (later, only if needed) | `see_annotations` tool | tool def + store | A/B on long chats | small | n/a |

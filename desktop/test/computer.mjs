@@ -12,7 +12,7 @@ const results = [];
 const check = (n, ok, extra = '') => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n, ok ? '' : extra));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const allowHome = fs.mkdtempSync(path.join(os.tmpdir(), 'computer-allow-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`], env: { ...process.env, LLAMA_COMPUTER_DIR: allowHome } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`], env: { ...process.env, MARGIN_COMPUTER_DIR: allowHome } });
 const run = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__desktop.computerControl.run(a, g), [action, args]);
 // the approval dialog is replaced by a script that records what it was asked and answers as told
 const answer = (allow, always = false) => app.evaluate((_e, [al, aw]) => { global.__asked = []; global.__desktop.computerControl.setConfirm(async (r) => (global.__asked.push(r), { allow: al, always: aw, bundleId: r.bundleId })); }, [allow, always]);
