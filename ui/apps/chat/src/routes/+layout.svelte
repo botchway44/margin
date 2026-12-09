@@ -463,8 +463,10 @@
 	<!-- clip, not hide: the page slid aside for the phone sidebar must not widen the document,
 		 or iOS pans it sideways and leaves it stuck there -->
 	<!-- desktop: the shell is exactly one viewport tall and never scrolls; the page column below is the
-		 one scroller (a phone keeps the document scroll, its bars are fixed to the screen) -->
-	<div class="flex flex-col overflow-x-clip md:h-(--app-h) md:flex-row md:overflow-hidden">
+		 one scroller (a phone keeps the document scroll, its bars are fixed to the screen)
+		 md:relative on the shell and the page column: an absolutely placed child (the Home cards' previews) with no
+		 positioned ancestor escapes both overflow clips and made the DOCUMENT 74px taller than the window -->
+	<div class="flex flex-col overflow-x-clip md:relative md:h-(--app-h) md:flex-row md:overflow-hidden">
 		<SidebarNavigation />
 
 		<UpdatesPill />
@@ -478,7 +480,7 @@
 			data-app-scroll
 			data-testid="app-main"
 			class={[
-				'min-w-0 flex-1 md:h-(--app-h) md:overflow-y-auto md:overscroll-contain',
+				'min-w-0 flex-1 md:relative md:h-(--app-h) md:overflow-y-auto md:overscroll-contain',
 				deviceStore.isMobile && 'relative z-10 bg-background',
 				// the installed iOS app sizes the locked, slid page to the screen less its status bar,
 				// so it reaches down by that much more; locked, it cannot scroll by it
