@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
-	 * Connectors: what the assistant can call as tools. One row per Google account and per MCP server, "Needs attention" first (only when something does).
-	 * Every row opens the connector's own page; the status says how it is and the one button it asks for sits under the row. Browser sign-ins are not
+	 * Connectors: what the assistant can call as tools, listed as SERVICES: one row for Google (its accounts are on its own page) and one per MCP
+	 * server, "Needs attention" first (only when something does). Every row opens the service's own page; the status says how it is and the one
+	 * button it asks for sits under the row. Browser sign-ins are not
 	 * connectors and are not here. Mirrors the Scheduled page: a full-screen route, rows with dividers, nothing opens inside the list.
 	 */
 	import { afterMenu, openConnector, performAction } from './connector-action.ts';
@@ -20,7 +21,6 @@
 	import { SAVED_LINE } from '#lib/utils/connector-text.ts';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import GoogleLogoIcon from 'phosphor-svelte/lib/GoogleLogoIcon';
-	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
 	import PlugIcon from 'phosphor-svelte/lib/PlugIcon';
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
@@ -40,12 +40,12 @@
 	const filters = $derived<{ id: KindFilter; label: string }[]>(hasGoogle && hasMcp ? [{ id: 'all', label: 'All' }, { id: 'google', label: 'Google' }, { id: 'mcp', label: 'MCP servers' }] : []);
 	const shown = $derived(filterEntries(entries, query, filters.length ? kind : 'all'));
 	const groups = $derived(groupEntries(shown, store.health));
-	const iconOf = (entry: ConnectorEntry) => (entry.kind === 'mcp' ? PlugIcon : entry.kind === 'google' ? GoogleLogoIcon : KeyIcon);
-	const viewOf = (entry: ConnectorEntry) => statusView(store.healthOf(entry.id), { failed: store.healthState === 'failed', loaded: store.healthState === 'ready' });
+	const iconOf = (entry: ConnectorEntry) => (entry.kind === 'mcp' ? PlugIcon : GoogleLogoIcon);
+	const viewOf = (entry: ConnectorEntry) => statusView(store.healthOfEntry(entry), { failed: store.healthState === 'failed', loaded: store.healthState === 'ready' });
 </script>
 
 {#snippet row(entry: ConnectorEntry)}
-	{@const health = store.healthOf(entry.id)}
+	{@const health = store.healthOfEntry(entry)}
 	{@const action = actionFor(entry.kind, health?.status)}
 
 	<HomeRow data={{ 'data-connector': entry.id, 'data-status': health?.status ?? 'unknown' }} icon={iconOf(entry)} onopen={() => openConnector(entry)} status={rowStatus(viewOf(entry))} subtitle={entry.line} testid="connector-row" title={entry.title}>
@@ -59,11 +59,8 @@
 					<DropdownMenu.Item data-testid="menu-open" onclick={() => openConnector(entry)}>Open</DropdownMenu.Item>
 
 					{#if entry.kind === 'google'}
-						{@const account = store.accounts.find((a) => a.email === entry.email)}
+						{#if desktop && store.configured}<DropdownMenu.Item data-testid="menu-add-account" onclick={() => afterMenu(() => store.startConnect())}>{entry.accounts.length ? 'Add another account' : 'Connect an account'}</DropdownMenu.Item>{/if}
 
-						{#if desktop && account}<DropdownMenu.Item data-testid="menu-reconnect" onclick={() => afterMenu(() => store.startConnect(account))}>Reconnect</DropdownMenu.Item>{/if}
-
-						<DropdownMenu.Item class="text-destructive" data-testid="menu-disconnect" onclick={() => afterMenu(() => (store.confirm = { id: entry.email ?? '', kind: 'disconnect' }))}>Disconnect</DropdownMenu.Item>
 					{:else if entry.kind === 'mcp' && entry.serverId}
 						{@const serverId = entry.serverId}
 
@@ -110,7 +107,7 @@
 		{/if}
 	</div>
 
-	<p class="-mt-3 text-body-sm text-muted-foreground">Tools the assistant can use: your Google account and tool servers you add.</p>
+	<p class="-mt-3 text-body-sm text-muted-foreground">Services the assistant can use as tools: Google and the tool servers you add. Open one to see its accounts and what it can do.</p>
 
 	<Loadable back={false} onretry={() => store.refresh(true)} state={{ count: entries.length, failed: store.loadError !== '', loaded: store.loaded }} testid="connectors" what="the connectors">
 		{#snippet skeleton()}<SkeletonRows count={3} gapClass="gap-0" rowClass="h-[4.6rem] rounded-none border-b border-border" />{/snippet}
@@ -131,7 +128,7 @@
 			</label>
 
 			{#if filters.length}
-				<div class="flex flex-wrap gap-2" data-testid="connectors-filter" role="group" aria-label="Show">
+				<div aria-label="Show" class="flex flex-wrap gap-2" data-testid="connectors-filter" role="group">
 					{#each filters as f (f.id)}
 						<Button aria-pressed={kind === f.id} class="max-lg:min-h-11" data-testid="filter-{f.id}" onclick={() => (kind = f.id)} size="sm" variant={kind === f.id ? 'default' : 'outline'}>{f.label}</Button>
 					{/each}
@@ -161,10 +158,6 @@
 
 				<div class="flex w-full flex-col" data-testid="connectors-list">{#each groups.rest as entry (entry.id)}{@render row(entry)}{/each}</div>
 			</section>
-		{/if}
-
-		{#if store.configured && store.accounts.length === 0 && query === ''}
-			<p class="text-body-sm text-muted-foreground" data-testid="no-google-account">No Google account connected yet.</p>
 		{/if}
 
 		<p class="text-caption text-muted-foreground">{SAVED_LINE}</p>

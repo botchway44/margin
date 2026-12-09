@@ -394,6 +394,7 @@
 	{#if visiblePermission}
 		<ChatMessageActionCardPermissionRequest
 			command={pendingCommand}
+			managed={visiblePermission.managed}
 			onDecision={handlePermission}
 			outside={visiblePermission.outside}
 			serverLabel={visiblePermission.serverLabel}

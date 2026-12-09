@@ -8,6 +8,8 @@
     GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
     GET  /api/connectors/health[?fresh=1]   the status of each Google account and MCP server (connectors/health.py): connected, sign_in_expired, not_responding, needs_setup, stopped, failed
+    GET  /api/connectors/permissions | /api/connectors/<id>/permissions | /api/connectors/<id>/tools/<name>   what the assistant may do with each connector's tools (connectors/permissions.py)
+    PUT  /api/connectors/<id>/permissions {groups?, tools?}   Blocked, Needs approval or Always allow; needs x-margin-ui
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
@@ -76,7 +78,9 @@ from . import runlog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
+from .connectors import permissions_routes
 from .connectors.health import HealthChecker
+from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
 from . import catchup_routes
@@ -99,6 +103,9 @@ from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
 from .launchagent import Launchd, WatcherError
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
+
+
+GOOGLE_SOURCE = "google"  # the tool source the Google chat tools belong to (connectors/google_access.py)
 
 
 def make_server(
@@ -133,6 +140,7 @@ def make_server(
     instance: Instance | None = None,
     gate: ModelGate | None = None,
     health: HealthChecker | None = None,
+    permissions: ConnectorPermissions | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -149,7 +157,7 @@ def make_server(
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
             data = json.dumps(body).encode()
@@ -334,6 +342,8 @@ def make_server(
                 if health is None:
                     return self._send(404, {"error": "connector health is not enabled"})
                 return self._send(200, {"health": health.check_all(fresh=parse_qs(url.query).get("fresh") == ["1"])})
+            if (reply := permissions_routes.route_get(permissions, scheduler.catalog if scheduler else None, parts)) is not None:
+                return self._send(*reply)
             if parts == ["api", "connectors"]:
                 if scheduler is None:
                     return self._send(404, {"error": "scheduled jobs are not enabled"})
@@ -359,6 +369,29 @@ def make_server(
                 except ValueError as error:
                     return self._send(400, {"error": str(error)})
             self._send(404, {"error": "not found"})
+
+        def do_PUT(self) -> None:
+            """PUT /api/connectors/<id>/permissions: what the assistant may do with a connector's tools. Needs the page token."""
+            if not self._own_name():
+                return
+            parts = urlparse(self.path).path.strip("/").split("/")
+            if not permissions_routes.is_put(parts):
+                return self._send(404, {"error": "not found"})
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > permissions_MAX_BODY:
+                return self._send(413, {"error": "That request is too big."})
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                return self._send(400, {"error": "send a JSON object"})
+            return self._send(*permissions_routes.route_put(permissions, scheduler.catalog if scheduler else None, parts, body))
 
         def do_POST(self) -> None:
             if not self._own_name():
@@ -937,6 +970,8 @@ def make_server(
                 if action == "disconnect":
                     return self._send(200, {"disconnected": google.disconnect(body.get("email"))})
                 args = body.get("args")
+                if permissions is not None and action == "tool" and permissions.setting(GOOGLE_SOURCE, str(body.get("tool", "")), "yes") == BLOCKED:
+                    return self._send(403, {"error": f"'{str(body.get('tool', ''))[:60]}' is blocked in Connectors, so the assistant cannot use it. Unblock it there to use it again."})
                 text = google.run_tool(str(body.get("tool", "")), args if isinstance(args, dict) else {})
                 return self._send(200, {"text": text})
             except BridgeError as error:
@@ -1285,6 +1320,7 @@ def main() -> None:
     bridge = SignedInBrowser()
     prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
+    permissions = ConnectorPermissions(Path(args.prefs_file).parent / "connector-permissions.json")
     own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
     if not args.no_schedule:
         from .agent_run import AgentRunner
@@ -1303,7 +1339,7 @@ def main() -> None:
         from .toolsources.mcp import McpSources
 
         configure(ToolPrivacy.from_registry(connectors))  # what counts as private data comes from this registry, for the notebook, episodes and traces
-        catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)])
+        catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)], permissions=permissions)
         from .catchup import CATCHUP_KIND, CatchupTools
 
         catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
@@ -1341,6 +1377,7 @@ def main() -> None:
         instance=instance,
         gate=gate,
         health=HealthChecker(google, prefs_book.all, own_ports),
+        permissions=permissions,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

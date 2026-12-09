@@ -1,14 +1,14 @@
 // A model told to repeat a search that can never succeed, with the real model and UI.
 // Expected: the third identical call is blocked ("Blocked: you already called ..."), and after three blocked
 // calls in a row the run stops. The user sees a warning.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -29,7 +29,7 @@ const mine = async () => {
 };
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	await page.waitForTimeout(5000);
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });

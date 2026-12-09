@@ -5,7 +5,8 @@
 // Checks (at 1440 and 390): the card starts Off; Turn on asks first (one line, Cancel installs nothing); confirming installs through `bootstrap`
 // (never load); the pill says On; a restart after a crash shows "Restarted 2 min ago" and the Recent restarts dialog lists it in plain words;
 // Turn off removes it through `bootout`; the pill sits at the top right with the buttons under it, buttons are 44px on a phone, no overflow.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -14,7 +15,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8221');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'watcher-card-'));
 const PORT = 8221;
 const STORE = `http://127.0.0.1:${PORT}`;
@@ -62,7 +63,7 @@ const store = spawn('uv', ['run', '-q', 'chatstore', '--port', String(PORT), '--
 await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => false));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_TEST_OFFSCREEN: '1' } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
 	const size = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(500); };

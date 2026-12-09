@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
+    "test:app": "node test/helpers/run-all.mjs",
     "e2e": "node test/e2e.mjs",
     "stage": "bash scripts/stage-release.sh",
     "dist": "bash scripts/stage-release.sh && electron-builder --mac zip dmg --arm64 --publish never",

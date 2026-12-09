@@ -1,0 +1,15 @@
+{
+  "note": "How a tool's annotations decide its group. The store (toolsources/mcp.py read_hint) and the page (utils/connector-permissions.ts) must both give these answers.",
+  "vectors": [
+    {"why": "no annotations at all: unknown means can change things", "annotations": null, "group": "changes"},
+    {"why": "empty annotations", "annotations": {}, "group": "changes"},
+    {"why": "says it only reads", "annotations": {"readOnlyHint": true}, "group": "reads"},
+    {"why": "says it only reads and is not destructive", "annotations": {"readOnlyHint": true, "destructiveHint": false}, "group": "reads"},
+    {"why": "contradiction: reads and destructive", "annotations": {"readOnlyHint": true, "destructiveHint": true}, "group": "changes"},
+    {"why": "says it does not only read", "annotations": {"readOnlyHint": false}, "group": "changes"},
+    {"why": "only a destructive hint", "annotations": {"destructiveHint": true}, "group": "changes"},
+    {"why": "a text 'true' is not true", "annotations": {"readOnlyHint": "true"}, "group": "changes"},
+    {"why": "a number 1 is not true", "annotations": {"readOnlyHint": 1}, "group": "changes"},
+    {"why": "title only", "annotations": {"title": "Look up"}, "group": "changes"}
+  ]
+}

@@ -2,13 +2,13 @@
 // of filler, sends one message through the UI (which compacts first), and checks: a new compaction
 // with a summary exists, the model answered, no error dialog. At the end it asks about a fact planted
 // in the very first message, to see whether it survives summaries of summaries.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const STORE = 'http://127.0.0.1:8124';
 const CYCLES = Number(process.argv[2] || 4);
 const dir = path.resolve(import.meta.dirname, '..');
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -38,7 +38,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 const messagesNow = async () => (await get('/api/messages')).filter((m) => m.convId === convId);
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	page.on('console', (m) => { const t = m.text(); if (!t.includes('Electron Security') && /compact|summar|Failed|Error|error|autocompact/i.test(t)) console.log('[page]', t.slice(0, 260).replace(/\n/g, ' ')); });
 	for (let cycle = 1; cycle <= CYCLES; cycle++) {
 		const last = cycle === CYCLES;

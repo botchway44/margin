@@ -2,7 +2,8 @@
 //  A. tools are NOT confined to the opened folder (read and write outside it, behind the UI's prompt)
 //  B. a real compaction (Claude as the summary writer, on made-up text) saves a snapshot of the working notes
 //     and the episode files, and the compaction node records who wrote it
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +11,6 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -56,7 +56,7 @@ const newestReply = async (sent, exclude = new Set()) => {
 };
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	await page.waitForTimeout(5000);
 	const notesDir = path.join(wsBase, fs.readdirSync(wsBase).find((n) => !wsBefore.has(n)));

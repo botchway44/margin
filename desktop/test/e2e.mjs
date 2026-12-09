@@ -2,13 +2,14 @@
 //   node test/e2e.mjs
 // It opens a throw-away project, asks the model to read a file in it, approves the tool, and checks
 // the answer holds a code word that exists only in that file. It deletes its own conversation.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { mainWindow } from './helpers/window.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-e2e-'));
 const word = `PELICAN-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -24,14 +25,14 @@ const check = (name, ok) => (results.push([name, ok]), console.log(ok ? 'ok  ' :
 
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 
 	const folder = await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	check('the app opens the folder', fs.realpathSync(folder) === fs.realpathSync(proj));
 
 	const stored = await (await fetch(`${STORE}/api/workspace`)).json();
 	check('the store describes it (map + AGENTS.md)', stored.text.includes('answer.txt') && stored.text.includes('Zebra'));
-	check('the window title names the folder', (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle())).includes(path.basename(proj)));
+	check('the window title names the folder', (await mainWindow(app)('return w.getTitle();')).includes(path.basename(proj)));
 
 	await page.waitForLoadState('load');
 	const box = page.getByRole('textbox');

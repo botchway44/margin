@@ -9,7 +9,8 @@
 //   3. after saving the person's own system message, a NEW chat's request carries ONLY theirs (the default is not added)
 //   4. "Use the default" clears the field again (button gone) and the next new chat sends the default once more
 // No horizontal overflow; the reset button is at least 44px tall on the phone.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -18,7 +19,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8241');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-e2e-'));
 const STORE = 'http://127.0.0.1:8241';
 const UI = 'http://127.0.0.1:8242';
@@ -61,7 +62,7 @@ await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => fa
 const DEFAULT = (await (await fetch(STORE + '/api/defaults')).json()).principles;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_TEST_OFFSCREEN: '1' } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
 	const size = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(500); };

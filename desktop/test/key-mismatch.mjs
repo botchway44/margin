@@ -6,7 +6,7 @@
 //   2. Cancel in the app's dialog: nothing changes, the old approval still counts, the message is plain, osascript was never asked
 //   3. Replace + the store's yes: the store holds the app's key, the OLD approval no longer counts, a new task is approved by the new key
 //   4. the store refuses a replacement that skips the app (no nonce / from a web page)
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';

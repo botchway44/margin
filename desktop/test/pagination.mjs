@@ -7,7 +7,9 @@
 // scrolling to the end loads the next page by itself, without moving the rows above; the keyboard "Load more" works; the search dialog
 // (1440) and the search page (390) page their results; the Updates page shows 20 of 45, skeleton rows while the next page comes, a keyboard
 // Load more, and Back from an update's chat lands where it was left; no horizontal overflow at 1440 and 390.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,7 +18,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8271');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pagination-'));
 const STORE = 'http://127.0.0.1:8271';
 const UIPORT = 8272;
@@ -61,14 +63,11 @@ const hex = (n) => n.toString(16).padStart(8, '0');
 fs.writeFileSync(path.join(tmp, 'schedule', 'updates.json'), JSON.stringify(Array.from({ length: 45 }, (_, i) => ({ id: `u-${hex(i + 1)}`, time: now - (45 - i) * 60, job: job.id, jobName: 'Morning inbox', run: String((now - 7200) * 1000), kind: 'report', urgent: false, title: `Update ${String(i + 1).padStart(2, '0')}`, body: 'A short body.', read: false, notified: true }))));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_TEST_OFFSCREEN: '1' } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
 	const size = async (width, height) => {
-		const win = await app.browserWindow(page);
-
-		await win.evaluate((w, [x, y]) => { w.setMinimumSize(300, 300); w.setContentSize(x, y); }, [width, height]);
-		await page.waitForTimeout(500);
+		await setViewport(app, page, width, height);
 	};
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const reload = async (hash) => { await page.evaluate((h) => { location.hash = h; location.reload(); }, hash); };

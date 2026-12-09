@@ -1,12 +1,12 @@
 // "Ask before leaving the folder", with the real model and the real UI.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -29,7 +29,7 @@ const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 let outsideCards = 0;
-const OUTSIDE = 'wants to reach outside the opened folder';
+const OUTSIDE = 'wants to use a place outside the opened folder';
 const lastReply = async (since) => {
 	const convs = (await get('/api/conversations')).filter((c) => !existing.has(c.id));
 	const all = await get('/api/messages');
@@ -37,7 +37,7 @@ const lastReply = async (since) => {
 };
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	await page.waitForTimeout(5000);
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });

@@ -6,8 +6,9 @@ command-line tool (`claude -p`, the user's own Claude login), to merge them into
 The chat then starts its next compaction from that, so the local model is never asked to re-summarize
 old summaries and is never blocked while the merge runs.
 
-OFF unless the store is started with --claude-consolidate, because the summary text leaves this
-machine. The original files are never changed or deleted: if the merge is bad, nothing is lost.
+Off unless the person turns it on in Settings: the summary text leaves this machine, so every request must carry
+`allowExternal: true` and the store answers 403 without it (the old --claude-consolidate start flag is gone). The
+original files are never changed or deleted: if the merge is bad, nothing is lost.
 
 consolidated.md starts with a line `<!-- covers: N -->` meaning it merged episodes 1..N.
 """

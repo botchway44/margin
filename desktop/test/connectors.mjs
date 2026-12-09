@@ -1,6 +1,6 @@
 // The Connectors pages (/connectors and /connectors/<id>) in the REAL Electron app, off-screen, against a THROWAWAY chat store (:8161) with a fake
 // Google (in-memory Keychain, fake token endpoint) and fake MCP servers on 127.0.0.1, and this worktree's UI build made with the throwaway store baked in:
-//   (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8161 npm run build)
+//   (the built page is copied with the store address rewritten: helpers/page.mjs)
 // The live store (:8124), llama-server (:8123), ~/.margin and ~/Library/Application Support/Margin* are never touched: temp profile, temp store
 // folder, a page server on :8162 that answers /health and serves dist. shell.openExternal is hooked, so no browser opens.
 //
@@ -15,7 +15,9 @@
 // At 1440, 1024, 768 and 390: no horizontal overflow, the right nav (sidebar from 1024, the menu key below), touch targets of 44px at 768 and 390,
 // (this app's nav: the sidebar from 1024; below it a key at the top left opens it; there is no bottom tab bar)
 // every state read from data-testid / data-status, never from page text alone.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -24,7 +26,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8161');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'connectors-'));
 const SHOTS = process.env.SHOTS || path.join(os.tmpdir(), 'margin-connectors-shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -98,22 +100,21 @@ await post('/api/prefs', { key: 'Margin.config', value: JSON.stringify({ mcpServ
 const savedServers = async () => { const items = (await (await fetch(`${STORE}/api/prefs`)).json()).items; try { return JSON.parse(JSON.parse(items['Margin.config']).mcpServers); } catch { return []; } };
 const healthNow = async () => Object.fromEntries((await (await fetch(`${STORE}/api/connectors/health?fresh=1`)).json()).health.map((h) => [h.id, h.status]));
 
-const WANT = { 'google:ana@example.com': 'connected', 'google:old@example.com': 'sign_in_expired', 'mcp:ok1': 'connected', 'mcp:auth1': 'sign_in_expired', 'mcp:bad1': 'failed', 'mcp:down1': 'not_responding', 'mcp:off1': 'stopped', 'mcp:setup1': 'needs_setup' };
+const WANT_STORE = { 'google:ana@example.com': 'connected', 'google:old@example.com': 'sign_in_expired', 'mcp:ok1': 'connected', 'mcp:auth1': 'sign_in_expired', 'mcp:bad1': 'failed', 'mcp:down1': 'not_responding', 'mcp:off1': 'stopped', 'mcp:setup1': 'needs_setup' };
+// the rows are SERVICES: one Google row (the worst of its two accounts) and one row per MCP server
+const WANT = { google: 'sign_in_expired', 'mcp:ok1': 'connected', 'mcp:auth1': 'sign_in_expired', 'mcp:bad1': 'failed', 'mcp:down1': 'not_responding', 'mcp:off1': 'stopped', 'mcp:setup1': 'needs_setup' };
 const apiHealth = await healthNow();
-check('store: the shared health check answers every one of the six statuses for the seeded connectors', Object.entries(WANT).every(([k, v]) => apiHealth[k] === v));
+check('store: the shared health check answers every one of the six statuses for the seeded connectors', Object.entries(WANT_STORE).every(([k, v]) => apiHealth[k] === v));
 check('store: no secret value is in the health reply', !JSON.stringify(apiHealth).includes(SECRET) && !JSON.stringify(await (await fetch(`${STORE}/api/connectors/health`)).json()).includes(SECRET));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 let page;
 try {
 	page = await app.firstWindow();
 	await app.evaluate(({ shell }) => { global.__opened = []; shell.openExternal = async (u) => { global.__opened.push(u); }; });
-	// the window lookup that works off-screen (getAllWindows().find returns nothing there)
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow, webContents }, [src, a]) => { const w = BrowserWindow.fromWebContents(webContents.getAllWebContents().find((x) => x.getType() === 'window' && x.getURL().startsWith('http://127.0.0.1'))); return new Function('w', 'a', src)(w, a); }, [fn, args]);
 	const size = async (width, height) => {
-		await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height);
-		await page.waitForTimeout(500);
+		await setViewport(app, page, width, height, 500);
 		const inner = await page.evaluate(() => window.innerWidth);
 		if (Math.abs(inner - width) > 2) throw new Error(`the window did not become ${width}px wide (innerWidth ${inner})`);
 	};
@@ -157,7 +158,7 @@ try {
 		check(`list@${width}: the right nav is there (sidebar ${nav.sidebar}, menu key ${nav.menu})`, navOk(nav, width));
 		const seen = Object.fromEntries(await Promise.all(Object.keys(WANT).map(async (id) => [id, await statusOf(id)])));
 		check(`list@${width}: every seeded connector is a row with the right status (read from data-status)`, Object.entries(WANT).every(([id, st]) => seen[id] === st) && (await rows().count()) === Object.keys(WANT).length);
-		check(`list@${width}: the five that need a look are under Needs attention (count badge 5), the rest under Your connectors (3)`, (await page.getByTestId('count-attention').innerText()) === '5' && (await page.getByTestId('count-active').innerText()) === '3' && (await page.getByTestId('section-attention').locator('[data-testid=connector-row]').count()) === 5);
+		check(`list@${width}: the five that need a look are under Needs attention (count badge 5), the rest under Your connectors (2)`, (await page.getByTestId('count-attention').innerText()) === '5' && (await page.getByTestId('count-active').innerText()) === '2' && (await page.getByTestId('section-attention').locator('[data-testid=connector-row]').count()) === 5);
 		check(`list@${width}: every row says its state in words AND with a shape (an icon or a dot)`, await rows().evaluateAll((els) => els.every((e) => { const chip = e.querySelector('[data-testid=row-status]'); return chip && chip.textContent.trim().length > 3 && (chip.querySelector('svg') || chip.querySelector('[data-testid=status-dot]')); })));
 		check(`list@${width}: the Add button, search, filter and every row are there`, (await page.getByTestId('connectors-add').count()) === 1 && (await page.getByTestId('connectors-search').count()) === 1 && (await page.getByTestId('connectors-filter').count()) === 1);
 		const text = await page.getByTestId('connectors-page').innerText();
@@ -182,7 +183,7 @@ try {
 	check('2.1 a search with no match says so and shows no rows', (await rows().count()) === 0 && (await page.getByTestId('connectors-nomatch').count()) === 1);
 	await page.getByTestId('connectors-search').fill('');
 	await page.getByTestId('filter-google').click();
-	check('filter: Google shows only the two accounts', (await rows().count()) === 2 && (await rowOf('google:ana@example.com').count()) === 1);
+	check('filter: Google shows the one Google service, not one row per account', (await rows().count()) === 1 && (await rowOf('google').count()) === 1 && (await rowOf('google:ana@example.com').count()) === 0);
 	await page.getByTestId('filter-mcp').click();
 	check('filter: MCP servers shows only the six servers', (await rows().count()) === 6);
 	await page.getByTestId('filter-all').click();
@@ -204,9 +205,9 @@ try {
 	await page.waitForTimeout(500);
 
 	// ---- row actions ----------------------------------------------------------------------------------------------------------------
-	await rowOf('google:old@example.com').getByTestId('connector-action').click();
+	await rowOf('google').getByTestId('connector-action').click();
 	await page.getByTestId('google-connect-dialog').waitFor({ timeout: 5000 });
-	check('2.1 Needs reconnect = Sign-in expired, and its Reconnect button opens the sign-in for that account', (await rowOf('google:old@example.com').getAttribute('data-status')) === 'sign_in_expired' && (await page.getByTestId('google-connect-dialog').isVisible()));
+	check('2.1 Needs reconnect = Sign-in expired, and its Reconnect button opens the sign-in for that account', (await rowOf('google').getAttribute('data-status')) === 'sign_in_expired' && (await page.getByTestId('google-connect-dialog').isVisible()));
 	await page.keyboard.press('Escape');
 	await page.getByTestId('google-connect-dialog').waitFor({ state: 'hidden', timeout: 5000 });
 	await page.waitForTimeout(400);
@@ -231,25 +232,25 @@ try {
 	// ---- a Google account's page ------------------------------------------------------------------------------------------------
 	for (const width of [1440, 1024, 768, 390]) {
 		await size(width, width === 390 ? 800 : 900);
-		await goDetail('google:ana@example.com');
+		await goDetail('google');
 		const o = await overflow();
 		check(`google detail@${width}: no horizontal overflow (${o.scroll}/${o.client})`, o.scroll <= o.client);
 		const nav = await navKind();
 		check(`google detail@${width}: the right nav is there`, navOk(nav, width));
-		const cols = await page.evaluate(() => { const a = document.querySelector('[data-testid=what-it-does]').getBoundingClientRect(); const b = document.querySelector('[data-testid=safety-box]').getBoundingClientRect(); return { sideBySide: Math.abs(a.top - b.top) < 40, aw: a.width, bw: b.width }; });
-		check(`google detail@${width}: two columns from 1024 wide, one below (side by side: ${cols.sideBySide}, safety box ${Math.round(cols.bw)}px)`, width >= 1024 ? cols.sideBySide && cols.bw >= 280 : !cols.sideBySide);
+		const cols = await page.evaluate(() => { const a = document.querySelector('[data-testid=what-it-does]').getBoundingClientRect(); const b = document.querySelector('[data-testid=info-box]').getBoundingClientRect(); return { sideBySide: Math.abs(a.top - b.top) < 40, aw: a.width, bw: b.width }; });
+		check(`google detail@${width}: two columns from 1024 wide, one below (side by side: ${cols.sideBySide}, info box ${Math.round(cols.bw)}px)`, width >= 1024 ? cols.sideBySide && cols.bw >= 280 : !cols.sideBySide);
 		if (width <= 768) {
-			const t = [...(await heights(page.getByTestId('connector-action'))), ...(await heights(page.getByTestId('account-reconnect'))), ...(await heights(page.getByTestId('account-disconnect'))), ...(await heights(page.getByTestId('account-add'))), ...(await heights(page.getByTestId('client-replace'))), ...(await heights(page.getByTestId('client-remove')))];
+			const t = [...(await heights(page.getByTestId('connector-action'))), ...(await heights(page.getByTestId('account-reconnect'))), ...(await heights(page.getByTestId('account-menu'))), ...(await heights(page.getByTestId('account-add'))), ...(await heights(page.getByTestId('client-replace'))), ...(await heights(page.getByTestId('client-remove')))];
 			check(`google detail@${width}: tap targets are at least 44px (${t.length} measured, smallest ${Math.min(...t.map((x) => x[1]))}px)`, t.length >= 5 && t.every((x) => x[1] >= 44));
 		}
 		if (width === 1440 || width === 390) await page.screenshot({ path: path.join(SHOTS, `google-detail-${width}.png`) });
 	}
 	await size(1440, 900);
-	await goDetail('google:ana@example.com');
-	check('google detail: the title, the status Connected, the account line with its permissions and the client file block', (await page.getByTestId('connector-title').innerText()) === 'ana@example.com' && (await page.locator('[data-testid=row-status]').first().innerText()).includes('Connected') && (await page.getByTestId('account-email').innerText()) === 'ana@example.com' && (await page.getByTestId('client-file-name').innerText()).includes('fake-project'));
+	await goDetail('google');
+	check('google detail: the title is the service, its two accounts are listed with their own status (read from data-status), and the client file block with its permissions and the client file block', (await page.getByTestId('connector-title').innerText()) === 'Google' && (await page.getByTestId('account-row').count()) === 2 && (await page.locator('[data-testid=account-row][data-account="ana@example.com"]').getAttribute('data-status')) === 'connected' && (await page.locator('[data-testid=account-row][data-account="old@example.com"]').getAttribute('data-status')) === 'sign_in_expired' && (await page.getByTestId('accounts-count').innerText()) === '2' && (await page.getByTestId('client-file-name').innerText()).includes('fake-project'));
 	check('google detail: the safety box says where it sends data, that it is private, and the sign-in kind', (await page.getByTestId('safety-line').count()) === 3 && (await page.getByTestId('safety-box').innerText()).includes('googleapis.com') && /not kept in your notebook/.test(await page.getByTestId('safety-box').innerText()));
 	check('google detail: the tools list has counts, all read-only (nothing can change things)', /only read, 0 can change things/.test(await page.getByTestId('tools-summary').innerText()));
-	check('google detail: a Disconnect is asked first, and Cancel keeps the account', await (async () => { await page.getByTestId('account-disconnect').click(); await page.getByRole('alertdialog').waitFor({ timeout: 5000 }); const asked = (await page.getByRole('alertdialog').innerText()).includes('Disconnect ana@example.com?'); await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForTimeout(400); return asked && (await (await fetch(`${STORE}/api/google/accounts`)).json()).accounts.length === 2; })());
+	check('google detail: a Disconnect (from the account\'s ... menu) is asked first, and Cancel keeps the account', await (async () => { await page.locator('[data-testid=account-row][data-account="ana@example.com"]').getByTestId('account-menu').click(); await page.getByTestId('menu-disconnect').click(); await page.getByRole('alertdialog').waitFor({ timeout: 5000 }); const asked = (await page.getByRole('alertdialog').innerText()).includes('Disconnect ana@example.com?'); await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForTimeout(400); return asked && (await (await fetch(`${STORE}/api/google/accounts`)).json()).accounts.length === 2; })());
 	// client file: replace (same client id, another project), how to get it, remove, upload again
 	const clientJson = (project) => JSON.stringify({ installed: { client_id: 'fake-123.apps.googleusercontent.com', project_id: project, client_secret: 'fake-secret-1', auth_uri: 'https://accounts.google.com/o/oauth2/auth', token_uri: 'https://oauth2.googleapis.com/token', redirect_uris: ['http://localhost'] } });
 	await page.getByTestId('google-client-file').setInputFiles({ name: 'client.json', mimeType: 'application/json', buffer: Buffer.from(clientJson('fake-project-2')) });
@@ -288,10 +289,12 @@ try {
 	check('mcp detail: the tools: 9 in all, 6 only read and 3 can change things, with counts per group', (await page.getByTestId('tools-summary').innerText()).includes('9 tools: 6 only read, 3 can change things') && (await page.getByTestId('tools-reads-count').innerText()) === '6' && (await page.getByTestId('tools-changes-count').innerText()) === '3');
 	check('mcp detail: five names per group until Show all (the read-only group shows 5 of 6)', (await page.getByTestId('tools-reads').getByTestId('tool-row').count()) === 5 && (await page.getByTestId('tools-reads-all').count()) === 1 && (await page.getByTestId('tools-changes-all').count()) === 0);
 	await page.getByTestId('tools-reads-all').click();
-	check('mcp detail: Show all 6 opens the sixth tool', !!(await wait(async () => (await page.getByTestId('tools-reads').getByTestId('tool-row').count()) === 6, 3000)));
+	await page.getByTestId('permissions-tab').waitFor({ timeout: 25000 });
+	check('mcp detail: Show all 6 goes to the Permissions tab, which lists all nine tools (nothing opens inside the list)', /\/permissions$/.test(await hash()) && !!(await wait(async () => (await page.getByTestId('perm-tool').count()) === 9, 15000)));
+	await goDetail('mcp:ok1');
 	const safe = await page.getByTestId('safety-box').innerText();
 	check('mcp detail: the safety box names the host, says private data stays out of notes, and that there is no sign-in', safe.includes(`127.0.0.1:${PORTS.ok}`) && /not kept in your notebook or saved chats/.test(safe) && /No sign-in/.test(safe));
-	check('mcp detail: the status is Connected with no button, and there are no Try it chips and no Activity tab yet', (await page.getByTestId('connector-action').count()) === 0 && (await page.getByRole('tab').count()) === 0 && !/Try it|Activity/.test(await page.getByTestId('connector-detail').innerText()));
+	check('mcp detail: the status is Connected with no button, and there are no Try it chips and no Activity tab yet (two tabs: Overview, Permissions)', (await page.getByTestId('connector-action').count()) === 0 && (await page.getByRole('tab').count()) === 2 && !/Try it|Activity/.test(await page.getByTestId('connector-detail').innerText()));
 	await goDetail('mcp:auth1');
 	const authText = await page.getByTestId('connector-detail').innerText();
 	check('mcp detail: a server with a key says "A key or token" and never shows the key; its status is Sign-in expired with Reconnect', /A key or token/.test(authText) && !authText.includes(SECRET) && (await page.getByTestId('connector-action').innerText()).includes('Reconnect'));
@@ -316,12 +319,46 @@ try {
 	check('2.1 remove: confirming deletes it from the saved list and goes back to the list, where its row is gone', !(await savedServers()).some((s) => s.id === 'bad1') && (await hash()) === '#/connectors' && (await rowOf('mcp:bad1').count()) === 0 && (await savedServers()).length === MCP.length - 1);
 
 	// ---- disconnect an account (with confirm) ---------------------------------------------------------------------------------------
-	await goList();
-	await rowOf('google:old@example.com').getByTestId('connector-menu').click();
+	await goDetail('google');
+	await page.locator('[data-testid=account-row][data-account="old@example.com"]').getByTestId('account-menu').click();
 	await page.getByTestId('menu-disconnect').click();
 	await page.getByRole('alertdialog').waitFor({ timeout: 5000 });
 	await page.getByRole('button', { name: 'Disconnect' }).last().click();
-	check('2.1 account menu: Disconnect is confirmed, then the account row is gone and the store has one account', !!(await wait(async () => (await rowOf('google:old@example.com').count()) === 0, 10000)) && (await (await fetch(`${STORE}/api/google/accounts`)).json()).accounts.length === 1);
+	check('2.1 account menu: Disconnect is confirmed, then the account row is gone and the store has one account', !!(await wait(async () => (await page.locator('[data-testid=account-row][data-account="old@example.com"]').count()) === 0, 10000)) && (await (await fetch(`${STORE}/api/google/accounts`)).json()).accounts.length === 1);
+
+	// ---- list of services -> the service's page -> accounts -> not connected -----------------------------------------------------------
+	for (const width of [1440, 1024, 768, 390]) {
+		await size(width, width === 390 ? 800 : 900);
+		await goList();
+		await rowOf('google').getByTestId('row-open').click();
+		await page.getByTestId('accounts-block').waitFor({ timeout: 25000 });
+		const accounts = await page.locator('[data-testid=account-row]').count();
+		const box = await page.evaluate(() => { const b = document.querySelector('[data-testid=accounts-block]').getBoundingClientRect(); const rows = [...document.querySelectorAll('[data-testid=account-row]')].map((r) => r.getBoundingClientRect()); return { right: b.right, vw: document.documentElement.clientWidth, stacked: rows.every((r, i) => i === 0 || r.top >= rows[i - 1].bottom - 1) }; });
+		check(`flow@${width}: a click on the Google service row opens its page (#/connectors/google), which lists the account(s) (${accounts}) stacked inside the screen`, (await hash()) === '#/connectors/google' && accounts === 1 && box.stacked && box.right <= box.vw + 1);
+		if (width <= 768) check(`flow@${width}: the account's ... key and the Add another account button are at least 44px tall`, [...(await heights(page.getByTestId('account-menu'))), ...(await heights(page.getByTestId('account-add')))].every((t) => t[1] >= 44));
+		if (width === 1440 || width === 390) await page.screenshot({ path: path.join(SHOTS, `service-${width}.png`) });
+	}
+	await size(1440, 900);
+	await goDetail('google');
+	await page.getByTestId('account-add').click();
+	await page.getByTestId('google-connect-dialog').waitFor({ timeout: 5000 });
+	check('flow: Add another account opens the sign-in dialog from the service page', await page.getByTestId('google-connect-dialog').isVisible());
+	await page.keyboard.press('Escape');
+	await page.getByTestId('google-connect-dialog').waitFor({ state: 'hidden', timeout: 5000 });
+	await page.waitForTimeout(400);
+	await page.getByTestId('tab-permissions').click();
+	await page.getByTestId('permissions-tab').waitFor({ timeout: 25000 });
+	check('flow: Permissions is per SERVICE (one list of the 8 Google tools for the account(s) together, at #/connectors/google/permissions)', (await hash()) === '#/connectors/google/permissions' && !!(await wait(async () => (await page.getByTestId('perm-tool').count()) === 8, 15000)));
+	await goDetail('google');
+	await page.locator('[data-testid=account-row]').first().getByTestId('account-menu').click();
+	await page.getByTestId('menu-disconnect').click();
+	await page.getByRole('alertdialog').waitFor({ timeout: 5000 });
+	await page.getByRole('button', { name: 'Disconnect' }).last().click();
+	await wait(async () => (await page.getByTestId('account-row').count()) === 0, 10000);
+	check('flow: with its last account gone the Google service stays and says Not connected, with no account rows and a Connect button', (await (await fetch(`${STORE}/api/google/accounts`)).json()).accounts.length === 0 && (await page.getByTestId('accounts-empty').count()) === 1 && (await page.getByTestId('account-add').count()) === 1);
+	await goList();
+	check('flow: back on the list the Google row is still there, status not_connected, and its button says Connect (the page is never empty)', (await statusOf('google')) === 'not_connected' && (await rowOf('google').getByTestId('connector-action').innerText()).includes('Connect') && (await page.getByTestId('section-attention').locator('[data-connector=google]').count()) === 0);
+	await page.screenshot({ path: path.join(SHOTS, 'list-not-connected.png') });
 
 	// ---- a connector that is gone -------------------------------------------------------------------------------------------------
 	await goDetail('mcp:nope').catch(() => {});

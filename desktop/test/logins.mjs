@@ -1,6 +1,7 @@
 // The sign-in list and sign-out of the live browser's session, in the real app with a TEMP profile (never the owner's).
 // Cookies are set on two fake sites through the same partition the controller uses; no network.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +14,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 const later = Math.floor(Date.now() / 1000) + 86400;
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate(async ({ session }, expires) => {
 		const s = session.fromPartition('persist:agent-browser');
 		await s.cookies.set({ url: 'https://www.alpha-test.example/', name: 'SECRETNAME', value: 'SECRETVALUE', expirationDate: expires });
