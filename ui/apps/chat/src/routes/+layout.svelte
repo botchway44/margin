@@ -32,6 +32,7 @@
 	import { useDropImport } from '#lib/hooks/use-drop-import.svelte.ts';
 	import { usePwa } from '#lib/hooks/use-pwa.svelte.ts';
 	import { useSidebarReveal } from '#lib/hooks/use-sidebar-reveal.svelte.ts';
+	import { pinWebPayload } from '#lib/services/pin-hand.service.ts';
 	import { checkStoreBuild } from '#lib/services/store-stale.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { handleShortcutKeydown, onShortcut } from '#lib/shortcuts.ts';
@@ -311,6 +312,8 @@
 
 		// the model opened a page in the app browser: show it in the side panel (never in a separate window)
 		window.desktop?.onShowBrowserPanel?.(() => sidePanel.show('browser'));
+		// the person chose "Pin Selected Words" in the browser's right-click menu (desktop/browser/pin-words.js)
+		window.desktop?.onPinWords?.((words) => void pinWebPayload(words));
 
 		startHuggingFace();
 		void checkStoreBuild(); // so a 400 from a store older than this app can be explained

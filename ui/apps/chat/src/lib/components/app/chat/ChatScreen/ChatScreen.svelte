@@ -44,6 +44,7 @@
 	} from '#lib/stores/index.ts';
 	import ChatMessagesSkeleton from '#lib/components/app/chat/ChatMessages/ChatMessagesSkeleton.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import SelectionBar from '#lib/components/app/selection/SelectionBar.svelte';
 	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import { openingChat } from '#lib/stores/opening-chat.svelte.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
@@ -447,6 +448,8 @@
 		</div>
 	</div>
 {/if}
+
+<SelectionBar />
 
 <ChatScreenDialogsAndAlerts
 	{activeErrorDialog}

@@ -308,7 +308,12 @@
 
 {#snippet renderSection(section: AgenticSection, index: number, inOpenGroup = false)}
 	{#if section.type === AgenticSectionType.TEXT}
-		<div class="agent-trace-text">
+		<div
+			class="agent-trace-text"
+			data-pin-from="assistant"
+			data-pin-msg={message.id}
+			data-pin-part="text-{index}"
+		>
 			<MarkdownContent attachments={message?.extra} content={section.content} />
 		</div>
 	{:else if section.type === AgenticSectionType.REASONING || section.type === AgenticSectionType.REASONING_PENDING}
@@ -321,15 +326,24 @@
 			{section}
 		/>
 	{:else if section.type === AgenticSectionType.TOOL_CALL || section.type === AgenticSectionType.TOOL_CALL_PENDING || section.type === AgenticSectionType.TOOL_CALL_STREAMING}
-		<ChatMessageToolCallBlock
-			attachments={section.toolResultExtras}
-			{conversationCwd}
-			isExecuting={isExecutingCall(section)}
-			{isStreaming}
-			onToggle={() => toggleExpanded(index, section, inOpenGroup)}
-			open={isExpanded(index, section, inOpenGroup)}
-			{section}
-		/>
+		<!-- a finished call is one part that can be pinned from (utils/selection/text-range.ts); the wrapper takes no room -->
+		<div
+			class="contents"
+			data-pin-from={section.type === AgenticSectionType.TOOL_CALL && section.toolCallId ? 'tool' : undefined}
+			data-pin-msg={message.id}
+			data-pin-part={section.type === AgenticSectionType.TOOL_CALL ? section.toolCallId : undefined}
+			data-pin-tool={section.toolName}
+		>
+			<ChatMessageToolCallBlock
+				attachments={section.toolResultExtras}
+				{conversationCwd}
+				isExecuting={isExecutingCall(section)}
+				{isStreaming}
+				onToggle={() => toggleExpanded(index, section, inOpenGroup)}
+				open={isExpanded(index, section, inOpenGroup)}
+				{section}
+			/>
+		</div>
 	{/if}
 {/snippet}
 

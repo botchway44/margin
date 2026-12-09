@@ -78,6 +78,7 @@
 
 <div
 	bind:this={wrapperEl}
+	data-message-id={message.id}
 	class={[
 		'chat-message',
 		eager && 'chat-message--eager',
@@ -126,5 +127,23 @@
 	 */
 	.chat-message--eager {
 		content-visibility: visible;
+	}
+
+	/*
+	 * "Go to message" from a pin: the message it came from is outlined for a moment (an outline, so it holds on a phone
+	 * and in both colour modes; it needs no colour to be seen).
+	 */
+	.chat-message:global([data-landed]) {
+		content-visibility: visible;
+		outline: 2px solid var(--color-ring);
+		outline-offset: 4px;
+		border-radius: 0.75rem;
+		transition: outline-color 0.4s;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.chat-message:global([data-landed]) {
+			transition: none;
+		}
 	}
 </style>

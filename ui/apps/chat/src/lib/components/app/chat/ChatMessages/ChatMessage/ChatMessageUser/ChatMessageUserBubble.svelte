@@ -11,6 +11,8 @@
 		textColorClass?: string;
 		cardBgClass?: string;
 		maxHeightStyle?: string;
+		/** The message's id: marks the words as a part that can be pinned (utils/selection/text-range.ts). */
+		pinMsg?: string;
 	}
 
 	let {
@@ -18,6 +20,7 @@
 		cardBgClass = 'dark:bg-primary/15',
 		content,
 		maxHeightStyle = '',
+		pinMsg,
 		renderMarkdown = false,
 		textColorClass = 'text-foreground'
 	}: Props = $props();
@@ -68,6 +71,9 @@
 	<Card
 		class="chat-message-user-bubble max-w-4/5 overflow-y-auto rounded-2xl matte-sheen border-none bg-(--user-bubble-background) px-3.75 py-1.5 {textColorClass} backdrop-blur-md data-multiline:py-2.5 {cardBgClass}"
 		data-multiline={isMultiline ? '' : undefined}
+		data-pin-from={pinMsg ? 'you' : undefined}
+		data-pin-msg={pinMsg}
+		data-pin-part={pinMsg ? 'body' : undefined}
 		style="{maxHeightStyle} overflow-wrap: anywhere; word-break: break-word;"
 	>
 		{#if renderMarkdown && currentConfig.renderUserContentAsMarkdown}

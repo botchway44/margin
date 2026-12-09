@@ -110,6 +110,7 @@
 			<ChatMessageUserBubble
 				attachments={message.extra}
 				content={message.content}
+				pinMsg={message.id}
 				renderMarkdown={true}
 			/>
 		</ChatMessageContextMenu>

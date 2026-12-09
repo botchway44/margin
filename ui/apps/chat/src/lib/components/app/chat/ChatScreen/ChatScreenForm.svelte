@@ -2,6 +2,7 @@
 	import { ChatForm } from '#lib/components/app/index.ts';
 	import ChatJobsLine from '#lib/components/app/scheduled/ChatJobsLine.svelte';
 	import LiveRunRefresh from '#lib/components/app/chat/LiveRunRefresh.svelte';
+	import PinLine from '#lib/components/app/selection/PinLine.svelte';
 	import TaskRunCard from '#lib/components/app/tasks/TaskRunCard.svelte';
 	import { SETTINGS_KEYS, SYSTEM_MESSAGE_PLACEHOLDER } from '#lib/constants/index.ts';
 	import { MessageRole } from '#lib/enums/index.ts';
@@ -50,7 +51,12 @@
 		const updateHeight = () => {
 			// the task card of a run chat (if shown) sits right above the form and takes room too
 			const card = formWrapperEl?.querySelector('[data-testid="task-card"]');
-			const height = Math.round(formEl.getBoundingClientRect().height + (card ? card.getBoundingClientRect().height + 8 : 0));
+			const pinLine = formWrapperEl?.querySelector('[data-testid="pin-line"]');
+			const height = Math.round(
+				formEl.getBoundingClientRect().height +
+					(card ? card.getBoundingClientRect().height + 8 : 0) +
+					(pinLine ? pinLine.getBoundingClientRect().height + 8 : 0)
+			);
 
 			document.documentElement.style.setProperty('--chat-form-height', `${height}px`);
 		};
@@ -219,7 +225,7 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <div bind:this={formWrapperEl} class="chat-screen-form-wrapper">
-	{#if page.params.id}<LiveRunRefresh /><TaskRunCard /><ChatJobsLine />{/if}
+	{#if page.params.id}<LiveRunRefresh /><TaskRunCard /><PinLine /><ChatJobsLine />{/if}
 
 	<ChatForm
 		bind:this={chatFormRef}

@@ -330,6 +330,8 @@ export interface ChatMessageActionsContext {
 	forkConversation?: (options: { name: string; includeAttachments: boolean }) => void;
 	/** Shares the conversation up to this message; absent in a build without sharing. */
 	share?: () => void;
+	/** Pins this message's words (docs/plans/pins.md section 4); absent where the message has no words of its own. */
+	pin?: () => void;
 }
 
 export interface ChatMessageEditState {

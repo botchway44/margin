@@ -97,7 +97,9 @@ import {
 } from '#lib/utils/pinned-facts.ts';
 import { addPin, readPins, removePin, takePinDelta, type PinNote } from '#lib/services/pins.service.ts';
 import { reportModelFailure } from '#lib/services/systems.service.ts';
+import { memoryLinks } from '#lib/utils/memory-page.ts';
 import { isModelFailure } from '#lib/utils/model-health.ts';
+import { goto } from '#lib/utils/navigation.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 
@@ -1066,12 +1068,14 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		this.errorDialogState = state;
 	}
 
-	/** /pins */
+	/** /pins: opens this chat's Memory page (the Pins section is slice P5; until it lands the list is also shown here, so nothing is lost). */
 	async showPinnedFacts(): Promise<void> {
 		const conv = conversationsStore.activeConversation;
 
 		try {
 			const texts = conv ? (await readPins(conv.id)).pins.map((p) => p.text) : pendingFacts();
+
+			if (conv) void goto(memoryLinks.chat(conv.id));
 
 			toast.info(listFacts(texts), { duration: 12000 });
 		} catch (error) {
