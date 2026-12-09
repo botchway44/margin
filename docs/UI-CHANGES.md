@@ -223,7 +223,7 @@ Code: `store/src/chatstore/worknotes.py`.
 
 Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
-- Every compaction also saves what it summarized as plain files in `~/.margin/episodes/<conversation id>/`:
+- Every compaction also saves what it summarized as plain files in `~/.margin/chats/<conversation id>/episodes/` (it was `~/.margin/episodes/<conversation id>/`; moved by rename the first time the chat is opened):
   - `episode-NN.transcript.md`: the messages word for word, with attachments' text included, and one line for every tool call the model made (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's arguments hidden). Each message is capped at 20,000 characters.
   - `episode-NN.summary.md`.
   - `ledger-NN.jsonl` and `ledger-NN.md`: the actions ledger, one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes, paths and addresses, and the `output_read` id when the whole result was saved). Built by code from the real calls and results, never by a model. A private tool shows its name only. The built-in file and shell tools (`read_file`, `exec_shell_command` and the rest of `chat_tools.py`) are public: their lines show arguments and a digest.
@@ -239,10 +239,11 @@ Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
 Code: `services/learning-memory.ts`, and `withLearningNotes` in `services/chat.service.ts`.
 
-- The store serves `~/.margin/memory/rules.md` and `progress.md` at `/api/memory`.
-- They go at the start of the system message, once, with identical text on every request. So the server cache stays valid.
+- The store serves two folders at `/api/memory?conv=<chat id>`: `~/.margin/me/` (what the model knows about you: `rules.md`, `progress.md`, `notes.md`, for every chat) and `~/.margin/chats/<chat id>/` (the same file names, true of this chat only: a maths chat and a science chat keep their own level). Another chat's folder is never read. Without a chat id only `me/` is served.
+- The old `~/.margin/memory/rules.md` and `progress.md` were copied into `me/` once. The old files stay in `memory/` as a backup, with a `MOVED.txt` that says where the live copy is.
+- They go at the start of the system message, with identical text on every request of that chat (the page fetches them when the chat opens and holds them), so the server cache stays valid. Opening another chat uses that chat's own text. A new chat and a compaction read the files again.
 - The toggle is "Load my learning notes".
-- To change them, edit the files (they are links to the files in `~/Documents/Github/my-project/notes/`, outside any project), then reload the page.
+- To change them, edit the files in `me/` or in the chat's folder; a new chat or the next compaction reads the change.
 
 ## Tools, approval and safety
 
@@ -302,7 +303,7 @@ Code: `blockedPrivatePaths` in `utils/folder-scope.ts`, and `blockedPrivate` in 
 - This applies with no folder open too.
 - A search that starts above the store folder (the home folder, `/`) is blocked, because it would walk into it.
 - The shell is scanned for obvious paths to the store folder, and for the store's local web address (`127.0.0.1:8124`), so it cannot simply `curl` every chat. A command that builds its path at run time is not seen.
-- The model is also told where `rules.md` and `progress.md` are (`/api/memory`). This was added after a chat with the program's folder open searched the repo for them and found nothing.
+- The model is also told where the notes files are (`/api/memory`: the `me/` folder and the chat's own folder). This was added after a chat with the program's folder open searched the repo for them and found nothing.
 - Unit-tested (17 cases).
 - Real-model check (`desktop/test/privacy.mjs`, 6 checks):
   - With no folder open, reading another chat's saved file was blocked with no card, and the secret never reached the model.
@@ -477,7 +478,7 @@ Real-app check (`desktop/test/move.mjs`, with the page's store calls redirected 
 Code: `/api/chatfolder`, `services/chat-folder.ts`, and `cwdFor` in `stores/agentic`.
 
 - The old problem: a chat with no folder chosen ran its file tools in the folder llama-server was started from (`llama-ui-lab`, the program's own source). So even the lecture chat kept exploring it.
-- Now a new chat gets `~/.margin/chats/<chat id>` recorded as its working folder, so the first message tells the model. A chat that already exists uses it at tool time.
+- Now a new chat gets `~/.margin/chats/<chat id>/work` recorded as its working folder (inside the chat's own folder, but apart from its notebook, episodes and notes, so files the model makes are never read as notes), so the first message tells the model. A chat that already exists uses it at tool time. A chat that already worked directly in `~/.margin/chats/<chat id>` (before memory v2) keeps that folder; its files are not moved.
 - A folder chosen on purpose (picker, `/cwd`, Open Folder) wins.
 - The desktop app now starts with no folder open unless you pass one. A folder remembered from last time was silently becoming every chat's folder.
 

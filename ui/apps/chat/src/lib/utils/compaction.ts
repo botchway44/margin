@@ -6,11 +6,11 @@ import { tokenScale } from './token-scale';
 
 /** What the model is told about the saved files, appended to the summary it reads. */
 export function episodesHint(convId: string): string {
-	const dir = episodesDir();
+	const dir = episodesDir(convId);
 
 	if (!dir) return '';
 
-	return COMPACTION.EPISODES_HINT.replace('{dir}', `${dir}/${convId}`);
+	return COMPACTION.EPISODES_HINT.replace('{dir}', dir);
 }
 
 /**

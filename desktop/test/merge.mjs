@@ -87,7 +87,7 @@ try {
 	check('1: the third compaction ran and stored its notes', Boolean(node));
 	const content = node?.content ?? '';
 	console.log('        notes start:', content.slice(0, 120).replace(/\n/g, ' '));
-	const folder = path.join(base, convId);
+	const folder = path.join(base, 'chats', convId, 'episodes');
 	check('2: episode 3 was saved as files', fs.existsSync(path.join(folder, 'episode-03.summary.md')));
 	if (mode === 'on') {
 		check('3: the notes start from Claude\'s merge', content.startsWith('MERGED-NOTES-XYZ'));
@@ -113,7 +113,7 @@ try {
 	child.kill('SIGTERM');
 	await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: convId });
 	await post('/api/conversations/delete', { ids: [convId] });
-	fs.rmSync(path.dirname(base), { recursive: true, force: true });
+	fs.rmSync(base, { recursive: true, force: true });
 	fs.rmSync(path.join(dataDir(), 'chats', convId), { recursive: true, force: true });
 	fs.rmSync(profile, { recursive: true, force: true });
 }

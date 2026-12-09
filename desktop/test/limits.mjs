@@ -30,7 +30,7 @@ const previousWorkspace = (await get('/api/workspace')).path;
 const summarizerFile = path.join(home, 'summarizer.json');
 const summarizerBefore = fs.existsSync(summarizerFile) ? fs.readFileSync(summarizerFile, 'utf8') : null;
 const convId = crypto.randomUUID();
-const episodesDir = (await get('/api/memory')).episodesDir;
+const episodesDir = (await get(`/api/memory?conv=${convId}`)).episodesDir; // chats/<chat>/episodes
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
@@ -108,7 +108,7 @@ try {
 	if (node) console.log('        summary by', node.model, '->', node.content.slice(0, 120).replace(/\n/g, ' '));
 	const copies = fs.existsSync(path.join(notesDir, 'notes', 'history')) ? fs.readdirSync(path.join(notesDir, 'notes', 'history')).filter((n) => n.includes('episode-01')) : [];
 	check('B2: the working notes were copied into notes/history at the compaction', copies.length === 1 && fs.readFileSync(path.join(notesDir, 'notes', 'history', copies[0]), 'utf8').includes(marker));
-	check('B3: the episode files were saved', fs.existsSync(path.join(episodesDir, convId, 'episode-01.transcript.md')) && fs.existsSync(path.join(episodesDir, convId, 'episode-01.summary.md')));
+	check('B3: the episode files were saved', fs.existsSync(path.join(episodesDir, 'episode-01.transcript.md')) && fs.existsSync(path.join(episodesDir, 'episode-01.summary.md')));
 } finally {
 	await app.close();
 	for (const c of await get('/api/conversations')) {
@@ -121,7 +121,7 @@ try {
 	if (summarizerBefore === null) fs.rmSync(summarizerFile, { force: true });
 	else fs.writeFileSync(summarizerFile, summarizerBefore);
 	for (const n of fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []) if (!wsBefore.has(n)) fs.rmSync(path.join(wsBase, n), { recursive: true, force: true });
-	fs.rmSync(path.join(episodesDir, convId), { recursive: true, force: true });
+	fs.rmSync(path.dirname(episodesDir), { recursive: true, force: true });
 	for (const d of [proj, outside, profile]) fs.rmSync(d, { recursive: true, force: true });
 }
 console.log('restored: workspace =', (await get('/api/workspace')).path, '| summarizer =', (await get('/api/summarizer')).provider, '|', (await get('/api/conversations')).length, 'conversations');

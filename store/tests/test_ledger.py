@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from chatstore import digest
+from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.digest import OutputStore, clip_with_ref, output_read
 from chatstore.episodes import save_episode
@@ -154,7 +155,7 @@ def test_the_transcript_now_has_the_calls_with_arguments_cut_and_private_ones_ma
         assistant(call("c1", "exec_shell_command", command="echo " + "q" * 600)), result("c1", "ok"),
         assistant(call("c2", "gmail_read", id="secret-thread-77")), result("c2", "Dear Ama"),
     ]
-    paths = save_episode(tmp_path, CONV, 1, messages, "s", private_tool=private_tool)
+    paths = save_episode(ChatDirs.at(tmp_path), CONV, 1, messages, "s", private_tool=private_tool)
     text = Path(paths["transcript"]).read_text()
     assert "## assistant: called exec_shell_command" in text and "echo qqq" in text and "q" * 400 not in text
     assert "## assistant: called gmail_read" in text and "secret-thread-77" not in text and PRIVATE_MARK in text
@@ -162,9 +163,9 @@ def test_the_transcript_now_has_the_calls_with_arguments_cut_and_private_ones_ma
 
 
 def test_the_ledger_is_saved_beside_the_episode_and_numbering_goes_on(tmp_path: Path, outputs):
-    first = save_episode(tmp_path, CONV, 1, many(3, set()), "s", private_tool=private_tool)
-    second = save_episode(tmp_path, CONV, 2, many(2, {1}), "s", private_tool=private_tool)
-    folder = tmp_path / CONV
+    first = save_episode(ChatDirs.at(tmp_path), CONV, 1, many(3, set()), "s", private_tool=private_tool)
+    second = save_episode(ChatDirs.at(tmp_path), CONV, 2, many(2, {1}), "s", private_tool=private_tool)
+    folder = tmp_path / "chats" / CONV / "episodes"
     rows = [json.loads(line) for line in (folder / "ledger-02.jsonl").read_text().splitlines()]
     assert [r["n"] for r in rows] == [4, 5] and (folder / "ledger-01.md").is_file() and (folder / "ledger-02.md").is_file()
     assert "E-4471" in second["ledger"] and "1." in first["ledger"]
@@ -175,30 +176,30 @@ def test_a_public_output_a_ledger_line_points_at_is_copied_and_survives_cleanup(
     body = "\n".join(f"line {i}" for i in range(2000)) + "\nE-4471 deep\n"
     clipped = clip_with_ref(body, 6000)
     ident = re.search(r"output_read id=(\S+?)\]", clipped).group(1)
-    save_episode(tmp_path, CONV, 1, [assistant(call("c1", "web_fetch", url="https://example.com/a")), result("c1", clipped)], "s", private_tool=private_tool)
-    assert (tmp_path / CONV / "outputs" / f"{ident}.txt").read_text() == body
+    save_episode(ChatDirs.at(tmp_path), CONV, 1, [assistant(call("c1", "web_fetch", url="https://example.com/a")), result("c1", clipped)], "s", private_tool=private_tool)
+    assert (tmp_path / "chats" / CONV / "episodes" / "outputs" / f"{ident}.txt").read_text() == body
     for path in outputs.root.glob("*.txt"):
         path.unlink()  # the 7-day cleanup took the pool copy
-    outputs.archive_root = tmp_path
+    outputs.archive_globs = ChatDirs.at(tmp_path).output_globs()
     assert "E-4471 deep" in output_read(ident, len(body) - 40, 100)
 
 
 def test_a_private_output_is_never_copied(tmp_path: Path, outputs):
     clipped = clip_with_ref("secret " * 5000, 6000, private=True)
-    save_episode(tmp_path, CONV, 1, [assistant(call("c1", "gmail_read", id="x")), result("c1", clipped)], "s", private_tool=private_tool)
-    assert not (tmp_path / CONV / "outputs").exists() or not any((tmp_path / CONV / "outputs").iterdir())
-    assert not any("secret secret" in p.read_text(errors="ignore") for p in (tmp_path / CONV).rglob("*") if p.is_file())
+    save_episode(ChatDirs.at(tmp_path), CONV, 1, [assistant(call("c1", "gmail_read", id="x")), result("c1", clipped)], "s", private_tool=private_tool)
+    assert not (tmp_path / "chats" / CONV / "episodes" / "outputs").exists() or not any((tmp_path / "chats" / CONV / "episodes" / "outputs").iterdir())
+    assert not any("secret secret" in p.read_text(errors="ignore") for p in (tmp_path / "chats" / CONV / "episodes").rglob("*") if p.is_file())
 
 
 def test_an_output_over_200_kb_is_not_copied(tmp_path: Path, outputs):
     clipped = clip_with_ref("w" * 300_000, 6000)
-    save_episode(tmp_path, CONV, 1, [assistant(call("c1", "web_fetch", url="https://example.com/b")), result("c1", clipped)], "s", private_tool=private_tool)
-    assert not (tmp_path / CONV / "outputs").exists() or not any((tmp_path / CONV / "outputs").iterdir())
+    save_episode(ChatDirs.at(tmp_path), CONV, 1, [assistant(call("c1", "web_fetch", url="https://example.com/b")), result("c1", clipped)], "s", private_tool=private_tool)
+    assert not (tmp_path / "chats" / CONV / "episodes" / "outputs").exists() or not any((tmp_path / "chats" / CONV / "episodes" / "outputs").iterdir())
 
 
 def test_the_episode_route_answers_with_the_ledger(tmp_path: Path):
     digest.configure(OutputStore(tmp_path / "outputs"))
-    server = make_server(Store(":memory:"), episodes_dir=tmp_path / "episodes")
+    server = make_server(Store(":memory:"), chat_dirs=ChatDirs.at(tmp_path))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         messages = [assistant(call("c1", "web_fetch", url="https://example.com/a")), result("c1", "Order page\nE-4471 refund window closed")]

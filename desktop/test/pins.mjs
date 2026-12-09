@@ -93,7 +93,6 @@ try {
 	await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: convId });
 	await post('/api/conversations/delete', { ids: [convId] });
 	fs.rmSync(path.join(home, 'chats', convId), { recursive: true, force: true });
-	fs.rmSync(path.join(home, 'episodes', convId), { recursive: true, force: true });
 	fs.rmSync(profile, { recursive: true, force: true });
 }
 console.log('restored:', (await get('/api/conversations')).length, 'conversations');

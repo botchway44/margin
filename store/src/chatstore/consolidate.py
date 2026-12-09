@@ -22,6 +22,8 @@ import threading
 import time
 from pathlib import Path
 
+from .chatdirs import ChatDirs
+
 COVERS = re.compile(r"^<!-- covers: (\d+) -->")
 EPISODE_FILE = re.compile(r"^episode-(\d{2,4})\.summary\.md$")
 # How much original text one merge reads (characters, about 4 per token). Older episodes beyond it
@@ -112,8 +114,9 @@ def notes_for(folder: Path, expect: int) -> dict:
     }
 
 
-def consolidate(folder: Path, command: list[str] | None = None, timeout: float = 300) -> int:
-    """Merge all saved summaries. Returns how many episodes the new consolidated.md covers."""
+def consolidate(folder: Path, run_dir: Path, command: list[str] | None = None, timeout: float = 300) -> int:
+    """Merge all saved summaries (the chat's episodes folder). `run_dir` is a clean folder to run the command in. Returns how many
+    episodes the new consolidated.md covers."""
     numbers = episode_numbers(folder)
     if not numbers or not contiguous(numbers, len(numbers)):
         raise ValueError("the episodes are not 1..N, nothing to merge")
@@ -124,7 +127,7 @@ def consolidate(folder: Path, command: list[str] | None = None, timeout: float =
         capture_output=True,
         text=True,
         timeout=timeout,
-        cwd=str(folder.parent.parent / "claude-run"),  # a clean folder: no project instructions get loaded
+        cwd=str(run_dir),  # a clean folder: no project instructions get loaded
         check=False,
     )
     if done.returncode != 0:
@@ -146,8 +149,8 @@ def consolidate(folder: Path, command: list[str] | None = None, timeout: float =
 class Consolidator:
     """Runs merges on a background thread, one per conversation at a time."""
 
-    def __init__(self, base: Path, command: list[str] | None = None) -> None:
-        self.base = base
+    def __init__(self, dirs: ChatDirs, command: list[str] | None = None) -> None:
+        self.dirs = dirs
         self.command = command
         self._running: set[str] = set()
         self._lock = threading.Lock()
@@ -159,13 +162,13 @@ class Consolidator:
             if conv_id in self._running:
                 return False
             self._running.add(conv_id)
-        (self.base.parent / "claude-run").mkdir(parents=True, exist_ok=True)
+        (self.dirs.root / "claude-run").mkdir(parents=True, exist_ok=True)
         threading.Thread(target=self._run, args=(conv_id,), daemon=True).start()
         return True
 
     def _run(self, conv_id: str) -> None:
         try:
-            consolidate(self.base / conv_id, self.command)
+            consolidate(self.dirs.episodes(conv_id), self.dirs.root / "claude-run", self.command)
             self.last_error.pop(conv_id, None)
         except Exception as error:  # noqa: BLE001  a failed merge must never hurt the chat
             self.last_error[conv_id] = str(error)

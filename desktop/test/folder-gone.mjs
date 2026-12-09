@@ -126,7 +126,7 @@ try {
 	const after = await conv();
 	check('Open without a folder: the chat leaves the missing folder', after.cwd !== proj2);
 	check('the notice is gone and the chat is kept', await page.getByTestId('folder-gone-banner').waitFor({ state: 'detached', timeout: 10000 }).then(() => true, () => false) && (await messages()).length >= kept);
-	check('the chat has a folder of its own to work in', fs.existsSync(path.join(rig.tmp, 'chats', chat.id)));
+	check('the chat has a folder of its own to work in', fs.existsSync(path.join(rig.tmp, 'chats', chat.id, 'work')));
 
 	// app start with the opened folder still gone: the dialog comes back by itself; choose another
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); }).catch(() => {});
