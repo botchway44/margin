@@ -5,7 +5,7 @@
 
 Section 12 of docs/plans/memory-v2.md. Stage 1 starts the small summary model on a free port, writes the summaries of every
 seed and repeat to <work>/summaries/, and stops it. Stage 2 starts the chat model on another free port (one model at a time),
-answers the ten questions per arm and N, and appends one line per run to <work>/results.jsonl (a rerun skips what is done).
+answers the ten questions per arm and N, and appends one line per run to <work>/results.jsonl (a rerun skips what is done; with --shard i/k each process writes results-shard<i>.jsonl and --report reads them all).
 Wrap the whole command in `~/.margin-tools/heavy.sh`. Never uses ports 8123 or 8124. Plant, scoring and arms: tests/memeval/.
 
 The harder chat (harness v2, plan section 12.0): add `--window 16384` (`--window 32768` for the real model's window) and the chat is grown
@@ -43,21 +43,23 @@ def stage_one(args: argparse.Namespace) -> None:
 
 def stage_two(args: argparse.Namespace) -> None:
     work = Path(args.work)
-    results = work / "results.jsonl"
+    shard, shards = (int(x) for x in args.shard.split("/"))  # two processes may each take every other (repeat, seed) pair
+    results = work / ("results.jsonl" if shards == 1 else f"results-shard{shard}.jsonl")  # one file each: two writers never share a file
     ns = [int(n) for n in args.ns.split(",")]
-    arms = [ARMS[a] for a in args.arms.split(",")]
+    arms = [ARMS[a] for a in args.arms.split(",") if a]  # --arms "" with --reread: the re-read pass alone
     for arm in arms:
         if (why := unavailable(arm)):
             print(f"skipping {arm.name}: {why}", flush=True)
     arms = [a for a in arms if unavailable(a) is None]
-    with Server(Path(args.chat_model), args.window or CHAT_CONTEXT, log=work / f"chat-server-{args.model_label}.log") as server:
+    with Server(Path(args.chat_model), args.window or CHAT_CONTEXT, log=work / f"chat-server-{args.model_label}-{shard}.log") as server:
         worlds = {seed: make_world(seed, args.window, args.fill, SEGMENTS) for seed in SEEDS[: args.seeds]}
-        for repeat in range(args.repeats):  # repeat first, so a run cut short still holds every seed once
-            for seed, world in worlds.items():
+        for index, (repeat, seed) in enumerate((r, s) for r in range(args.repeats) for s in worlds):  # repeat first, so a run cut short still holds every seed once
+            if index % shards == shard:
+                world = worlds[seed]
                 summaries = runner.stage1(world, "", work / "summaries" / f"seed{seed}-rep{repeat}.json")  # present from stage 1: no server needed
                 for arm in arms:
                     for n in ns:
-                        if (args.model_label, seed, repeat, arm.name, n) in report.done_keys(report.load(results)):
+                        if (args.model_label, seed, repeat, arm.name, n) in report.done_keys(report.load_all(work)):
                             continue
                         traces, frame_tokens, over = runner.run_arm(server.url, world, arm, n, summaries, seed + repeat, args.thinking)
                         report.append(results, {"type": "arm", "model": args.model_label, "seed": seed, "repeat": repeat, "arm": arm.name, "n": n, "segments": SEGMENTS, "window": args.window, "fill": args.fill,
@@ -65,7 +67,7 @@ def stage_two(args: argparse.Namespace) -> None:
                         print(f"{args.model_label} seed {seed} rep {repeat} {arm.name} N={n}: {sum(1 for t in traces if t.outcome == 'recovered')}/{len(traces)}", flush=True)
                 if args.reread and repeat < args.reread_repeats:
                     for n in ns:
-                        if any(r.get("type") == "reread" and (r["model"], r["seed"], r["repeat"], r["n"]) == (args.model_label, seed, repeat, n) for r in report.load(results)):
+                        if any(r.get("type") == "reread" and (r["model"], r["seed"], r["repeat"], r["n"]) == (args.model_label, seed, repeat, n) for r in report.load_all(work)):
                             continue
                         report.append(results, {"type": "reread", "model": args.model_label, "seed": seed, "repeat": repeat, "window": args.window, **runner.measure_reread(server.url, world, n, summaries, args.thinking)})
                         print(f"reread seed {seed} rep {repeat} N={n} done", flush=True)
@@ -79,6 +81,7 @@ def main() -> None:
     p.add_argument("--model-label", default="chat", help="name stored with each result and used in the report")
     p.add_argument("--window", type=int, default=0, help="the long chat for this context window in tokens (16384, 32768); 0: the small first chat")
     p.add_argument("--fill", type=float, default=0.84, help="with --window: the share of the window the live context holds when the question comes")
+    p.add_argument("--shard", default="0/1", help="i/k: this process takes every k-th (repeat, seed) pair, starting at i; each writes its own results file")
     p.add_argument("--seeds", type=int, default=3)
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--ns", default="1,2,3,4", help="numbers of compactions")
@@ -90,7 +93,7 @@ def main() -> None:
     p.add_argument("--questions", action="store_true", help="with --report: the per-question outcome counts instead of the per-arm tables")
     args = p.parse_args()
     if args.report:
-        rows = report.load(Path(args.work) / "results.jsonl", args.model_label if args.model_label != "chat" else None)
+        rows = report.load_all(Path(args.work), args.model_label if args.model_label != "chat" else None)
         print(report.questions(rows) if args.questions else report.tables(rows))
         return
     if args.summary_model:

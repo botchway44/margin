@@ -140,3 +140,24 @@ uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.
 ```
 
 Not measured here: a model that thinks (`--thinking`), real 27k-token chats, other summary writers, and A3.
+
+### Harness v2: the chat fills the window (2026-12-09)
+
+The baseline above is at its ceiling because its chat is small. Harness v2 grows one chat to a share of the chat model's context window and asks the arms questions on it: `memory_eval.py --window 16384` (the Qwen3.5-9B stand-in run with `-c 16384`) or `--window 32768` (the real model's window). Details are in `docs/plans/memory-v2.md` section 12.0; results and what they can and cannot rank are in [`docs/evals/memory-baseline-2026-12-09-long.md`](evals/memory-baseline-2026-12-09-long.md).
+
+- **Size and compactions.** About 800 messages for a 16k window, about half of the turns tool steps (`sandbox_run`, `read_file`, `exec_shell_command`, `write_file`). Four compactions fire by the real 70% rule; the question after compaction N is asked with the live messages after it filling the window to `--fill` (0.84). The size is counted with per-kind token constants measured on the model (`memeval/tokens.py`), because the app's 3.5 characters per token was wrong by 20% to 30% for this mix: filler prose is 6.6 characters per token, tool output 2.1. The results table has a "window used" column, the server's own count.
+- **16 to 30 questions per arm and N** in five kinds: user facts, tool facts, corrected facts (one corrected in a later stretch), two preferences, and one "action" per stretch (which file did you save the X notes to: only the ledger or the notebook has it). Distractors with the same shape sit in the filler (other error codes, build ids, `retry_limit` lines, prices, contacts, file names).
+- **The preference check was fixed**: the name may be anywhere in the answer, and the pin holds the person's own words.
+- **Reports**: `--report` (per arm and N, with the window used), `--report --questions` (per question and arm: recovered / wrong / unknown, summed over runs and N).
+- **Run** (a throwaway folder outside the repo; about 3.5 hours for 3 seeds x 3 repeats on an M-series Mac with 48 GB):
+
+```
+cd store
+~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --window 16384 \
+  --summary-model ~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf
+~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --window 16384 \
+  --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf \
+  --model-label qwen3.5-9b --arms A0,A1,A2 --reread --reread-repeats 1
+uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
+```
+

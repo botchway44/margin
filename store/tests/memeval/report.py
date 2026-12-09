@@ -30,6 +30,11 @@ def load(path: Path, model: str | None = None) -> list[dict]:
     return [r for r in rows if model is None or r.get("model") == model]
 
 
+def load_all(work: Path, model: str | None = None) -> list[dict]:
+    """results.jsonl and every results-shard*.jsonl of a work folder (the shards are what two parallel processes wrote)."""
+    return [row for path in sorted(work.glob("results*.jsonl")) for row in load(path, model)]
+
+
 def done_keys(rows: list[dict]) -> set[tuple[str, int, int, str, int]]:
     return {(r["model"], r["seed"], r["repeat"], r["arm"], r["n"]) for r in rows if r.get("type") == "arm"}
 
