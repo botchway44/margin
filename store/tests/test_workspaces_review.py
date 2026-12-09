@@ -16,6 +16,7 @@ from chatstore.db import Store
 from chatstore.importer import import_file
 from chatstore.workspaces import ConversationRules, Workspaces
 from chatstore.workspaces_migrate import Refused, apply, build_plan, dry_run, rollback
+from chatstore.workspaces_plan import Op
 
 REC = Path("migrations") / "workspaces-v1"
 
@@ -255,3 +256,110 @@ def test_a_dropped_cwd_leaves_a_line_in_the_log(tmp_path: Path):
         assert "cwd_dropped" in text and "9ad6d2a6-0000" in text and str(tmp_path / "chats") not in text  # the chat id, never the path
     finally:
         sourcelog.configure(None)
+
+
+# ---- second review ------------------------------------------------------------------------------------------------------------------
+
+def test_a_rollback_that_crashes_midway_keeps_the_store_from_starting(fx: Fixture, monkeypatch: pytest.MonkeyPatch):
+    from chatstore import workspaces_migrate as wm
+    from chatstore.workspaces_migrate import SimulatedCrash, migration_half_done
+
+    go(fx)
+    real = wm.undo_step
+    calls = {"n": 0}
+
+    def boom(root: Path, op: Op, old: dict, problems: list[str]) -> None:
+        real(root, op, old, problems)
+        calls["n"] += 1
+        if calls["n"] == 1:  # the database step is undone first
+            raise SimulatedCrash("mid rollback")
+
+    monkeypatch.setattr(wm, "undo_step", boom)
+    with pytest.raises(SimulatedCrash):
+        rollback(fx.root)
+    assert all("workspaceId" not in d for d in conversations(fx.root).values()) and (fx.root / "workspaces" / "cs329z" / "chats" / CS_ONE).is_dir()
+    assert migration_half_done(fx.root)
+    with pytest.raises(Refused, match="not finished"):
+        dry_run(fx.root)
+    monkeypatch.setattr(wm, "undo_step", real)
+    assert rollback(fx.root).ok and not migration_half_done(fx.root)
+
+
+def test_a_lost_plan_file_can_be_abandoned_and_nothing_is_moved(fx: Fixture):
+    from chatstore.workspaces_migrate import SimulatedCrash, abandon, migration_half_done
+
+    plan = dry_run(fx.root)
+    with pytest.raises(SimulatedCrash):
+        apply(fx.root, confirm=plan.plan_id, crash_after_line=6)
+    (fx.root / REC / f"plan.{plan.plan_id}.json").unlink()
+    with pytest.raises(Refused, match="--abandon"):
+        rollback(fx.root)
+    tree = tree_hash(fx.root)
+    said = abandon(fx.root)
+    assert "abandoned" in said and "chats.db.before-" in said
+    assert tree_hash(fx.root) == tree and not migration_half_done(fx.root)
+    assert list((fx.root / REC).glob("journal.abandoned-*")) and list((fx.root / REC).glob("chats.db.before-*"))
+    assert dry_run(fx.root)  # the person is not locked out any more
+    with pytest.raises(Refused):
+        abandon(fx.root)
+
+
+def test_the_cli_abandon_and_the_refusals_name_it(fx: Fixture):
+    from chatstore.workspaces_migrate import SimulatedCrash, main
+
+    plan = dry_run(fx.root)
+    with pytest.raises(SimulatedCrash):
+        apply(fx.root, confirm=plan.plan_id, crash_after_line=4)
+    assert main(["--data-dir", str(fx.root), "--abandon"]) == 0
+    server = (Path(__file__).parent.parent / "src" / "chatstore" / "server.py").read_text()
+    assert "--abandon" in server
+
+
+def test_a_file_that_differs_only_in_case_is_never_written_over(fx: Fixture):
+    from chatstore.worknotes import legacy_folder_dir
+
+    notes = legacy_folder_dir(fx.root / "workspaces", fx.notes_folder)
+    (notes / "workspace.md").write_text("MY OWN FILE\n")
+    result = go(fx)
+    assert not result.ok and any("WORKSPACE.md" in c for c in result.conflicts)
+    assert (fx.root / "workspaces" / "llama-ui-lab" / "workspace.md").read_text() == "MY OWN FILE\n"
+    assert rollback(fx.root).ok
+    assert (notes / "workspace.md").read_text() == "MY OWN FILE\n"
+
+
+def test_do_write_itself_refuses_a_case_variant(tmp_path: Path):
+    from chatstore.workspaces_migrate import Conflict, do_write
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "workspace.md").write_text("mine")
+    with pytest.raises(Conflict):
+        do_write(tmp_path, Op("o1", "write", dst="a/WORKSPACE.md", text="x"))
+    assert (tmp_path / "a" / "workspace.md").read_text() == "mine"
+
+
+def test_failing_writes_leave_no_orphan_workspace_even_with_a_deleter_running(tmp_path: Path):
+    store, spaces = rig(tmp_path)
+    stop = threading.Event()
+
+    def deleter() -> None:
+        while not stop.is_set():
+            store.delete("conversations", ["nothing"])
+
+    thread = threading.Thread(target=deleter, daemon=True)
+    thread.start()
+    for i in range(200):
+        with pytest.raises(TypeError):
+            store.put("conversations", [{"id": f"abcdef{i:02x}-{i}", "lastModified": 1, "bad": {1}}])
+    stop.set()
+    thread.join()
+    assert spaces.ids() == []
+
+
+def test_a_stored_reserved_workspace_id_is_just_unplaced(fx: Fixture):
+    db = sqlite3.connect(fx.root / "chats.db")
+    db.execute("UPDATE docs SET data=json_set(data,'$.workspaceId','index') WHERE id=?", (PLAIN,))
+    db.commit()
+    db.close()
+    plan = build_plan(fx.root)
+    assert plan.assign[PLAIN] != "index"
+    result = apply(fx.root, confirm=plan.plan_id)
+    assert result.ok and not result.problems

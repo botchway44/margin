@@ -1476,7 +1476,7 @@ def main() -> None:
         print(f"chatstore: {error}", file=sys.stderr)
         sys.exit(0)
     if migration_half_done(Path(args.db).parent):  # exit 0: the watcher must not restart it in a loop
-        print("chatstore: a workspaces migration was started and not finished: run `python -m chatstore.workspaces_migrate --data-dir <folder> --apply` to finish it, or --rollback to undo it. Nothing was changed.", file=sys.stderr)
+        print("chatstore: a workspaces migration was started and not finished: run `python -m chatstore.workspaces_migrate --data-dir <folder> --apply` to finish it, --rollback to undo it, or --abandon if its plan.<id>.json is lost (sets the journal aside, moves nothing). Nothing was changed.", file=sys.stderr)
         sys.exit(0)
     Path(args.log_dir).mkdir(parents=True, exist_ok=True)  # the summary model's log is written there from its first start
     build = args.build_id or source_build_id(Path(__file__).parent)

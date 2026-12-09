@@ -281,7 +281,7 @@ class Builder:
         if name_taken(self.root / path) or path in self.made:  # a name that differs only in case is taken too
             return True
         for src, dst in self.moves:
-            if self.under(path, dst) and present(self.root / src / path[len(dst) + 1:]):
+            if self.under(path, dst) and name_taken(self.root / src / path[len(dst) + 1:]):
                 return True
         return False
 
@@ -310,6 +310,9 @@ class Builder:
         return True
 
     def write(self, dst: str, text: str, why: str) -> None:
+        if self.occupied(dst):  # a file of the person's that differs only in case is theirs: never written over
+            self.plan.conflicts.append(f"{dst}: something is already there (a name that differs only in case counts), so it was not written")
+            return
         parents = self.missing_parents(dst)
         self.made.update(parents)
         self.plan.ops.append(Op(f"o{len(self.plan.ops) + 1:04d}", "write", dst=dst, text=text, why=why, parents=parents))
@@ -328,7 +331,7 @@ class Builder:
         return None if not isinstance(run, dict) else (str(run.get("job")), "") if isinstance(run.get("job"), str) else None
 
     def existing_workspace(self, ws: str) -> bool:
-        return ws == ME or (WORKSPACE_ID.fullmatch(ws) is not None and parse_record(self._text(self.dirs.workspace(ws) / "workspace.json")) is not None)
+        return ws == ME or (WORKSPACE_ID.fullmatch(ws) is not None and ws not in RESERVED_WORKSPACES and parse_record(self._text(self.dirs.workspace(ws) / "workspace.json")) is not None)
 
     @staticmethod
     def _text(path: Path) -> str:

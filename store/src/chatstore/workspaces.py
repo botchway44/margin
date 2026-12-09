@@ -293,7 +293,19 @@ class ConversationRules:
         self.store, self.spaces, self.parent_of = store, spaces, parent_of
         self._known: dict[str, str] = {}
         self._lock = threading.Lock()
-        self.created: list[str] = []  # implicit workspaces the last `prepare` made (the store holds its writer lock from prepare to the write)
+        self._mine = threading.local()  # per thread: the implicit workspaces THIS thread's `prepare` made, so another thread's write or delete cannot reset them
+
+    @property
+    def created(self) -> list[str]:
+        """The implicit workspaces this thread's last `prepare` made (taken back by `discard` if its write fails)."""
+        made: list[str] | None = getattr(self._mine, "made", None)
+        if made is None:
+            made = self._mine.made = []
+        return made
+
+    @created.setter
+    def created(self, value: list[str]) -> None:
+        self._mine.made = value
 
     def workspace_of(self, conv: str) -> str | None:
         """The lookup `ChatDirs.bind_workspaces` wants: a chat's `workspaceId`, read from its conversation and remembered until the store

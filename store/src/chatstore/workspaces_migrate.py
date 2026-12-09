@@ -4,6 +4,7 @@
     python -m chatstore.workspaces_migrate --data-dir DIR --apply --confirm ID    the move, with the id the dry run printed
     python -m chatstore.workspaces_migrate --data-dir DIR --apply             finishes an apply that was interrupted
     python -m chatstore.workspaces_migrate --data-dir DIR --rollback          puts every moved thing back
+    python -m chatstore.workspaces_migrate --data-dir DIR --abandon           gives up a half-done migration whose plan file is lost (moves nothing, keeps the backup)
 
 There is no default folder: it can never be pointed at ~/.margin by accident, and it refuses ~/.margin when a test is running.
 `--apply` needs the plan id of a dry run on the SAME data (any change since then gives another id and a refusal), and refuses while a store runs
@@ -25,9 +26,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .chatdirs import ChatDirs, real_dir
+from .chatdirs import RESERVED_WORKSPACES, WORKSPACE_ID, ChatDirs, real_dir
 from .instance import AlreadyRunning, acquire_lock
-from .workspaces import ME, write_whole
+from .workspaces import ME, name_taken, write_whole
 from .workspaces_plan import LINK, Op, Plan, build_plan, hash_tree, plan_from_json, present
 
 JOURNAL = "journal.jsonl"
@@ -73,11 +74,11 @@ def applied_plan(record: Path, lines: list[dict[str, object]]) -> Plan:
     """The plan this journal's apply began with: the file saved under the id on its begin line, and only if it still hashes to that id."""
     begun = next((r.get("plan") for r in lines if r.get("t") == "begin"), None)
     if not isinstance(begun, str):
-        raise Refused("the journal has no begin line: nothing was changed")
+        raise Refused("the journal has no begin line: nothing was changed (--abandon sets the journal aside)")
     try:
         plan = plan_from_json(json.loads((record / plan_file(begun)).read_text(encoding="utf-8")))
     except (OSError, ValueError) as error:
-        raise Refused(f"the plan this apply began with ({begun}) cannot be read ({type(error).__name__}): nothing was changed. Put {plan_file(begun)} back") from None
+        raise Refused(f"the plan this apply began with ({begun}) cannot be read ({type(error).__name__}): nothing was changed. Put {plan_file(begun)} back, or give the half-done migration up with --abandon") from None
     if plan.plan_id != begun:
         raise Refused(f"{plan_file(begun)} is not the plan that was applied (it hashes to {plan.plan_id}): nothing was changed")
     return plan
@@ -86,6 +87,8 @@ def applied_plan(record: Path, lines: list[dict[str, object]]) -> Plan:
 def migration_half_done(root: Path) -> bool:
     """An apply was begun and neither finished nor rolled back: the store must not start on this folder."""
     lines = read_journal(record_dir(root) / JOURNAL)
+    if any(r.get("t") == "rollback-begin" for r in lines) and not any(r.get("t") == "rolledback" for r in lines):
+        return True  # a rollback was started and not finished: folders and database fields may disagree
     return any(r.get("t") == "begin" for r in lines) and not any(r.get("t") in ("finish", "rolledback") for r in lines)
 
 
@@ -169,6 +172,8 @@ def do_write(root: Path, op: Op) -> str:
         if path.read_text(encoding="utf-8") == op.text:
             return "already"
         raise Conflict(f"{op.dst}: a different file is already there, so nothing was written")
+    if name_taken(path):
+        raise Conflict(f"{op.dst}: a file whose name differs only in case is already there, so nothing was written")
     make_parents(root, op.parents)
     write_whole(path, op.text)
     return "done"
@@ -273,7 +278,8 @@ def verify(root: Path, plan: Plan, result: ApplyResult) -> None:
             for conv, text in db.execute("SELECT id, data FROM docs WHERE tbl='conversations'"):
                 doc = json.loads(text)
                 ws = doc.get("workspaceId") if isinstance(doc, dict) else None
-                if not isinstance(ws, str) or not (ws == ME or (ChatDirs.at(root).workspace(ws) / "workspace.json").is_file()):
+                good = isinstance(ws, str) and (ws == ME or (ws not in RESERVED_WORKSPACES and WORKSPACE_ID.fullmatch(ws) is not None and (ChatDirs.at(root).workspace(ws) / "workspace.json").is_file()))
+                if not good:
                     result.problems.append(f"{conv}: no workspace with a record")
         finally:
             db.close()
@@ -306,9 +312,8 @@ def dry_run(root: Path, extra_folders: Sequence[Path] = ()) -> Plan:
     """Make the plan and write it with a report. Changes nothing else (the plan and report are the migration's own record)."""
     refuse_real_folder(root)
     record = record_dir(root)
-    journal = read_journal(record / JOURNAL)
-    if journal and not any(r.get("t") in ("finish", "rolledback") for r in journal):
-        raise Refused("an apply was started and not finished: run --apply to finish it, or --rollback to undo it")
+    if migration_half_done(root):
+        raise Refused("an apply was started and not finished: run --apply to finish it, --rollback to undo it, or --abandon if its plan file is lost")
     plan = build_plan(root, extra_folders)
     write_whole(record / "plan.json", plan.to_text() + "\n")
     write_whole(record / "report.md", report_text(plan, "dry run (nothing was changed)", plan.plan_id))
@@ -503,6 +508,8 @@ def rollback(root: Path) -> RollbackResult:
             (record / f"journal.{numbers[-1]}.jsonl").rename(record / JOURNAL)
             lines = read_journal(record / JOURNAL)
         plan = applied_plan(record, lines)
+        if not any(r.get("t") == "rollback-begin" for r in lines):
+            Journal(record / JOURNAL).write({"t": "rollback-begin", "plan": plan.plan_id})  # before the first undo: a crash now leaves a journal the store will not start on
         tried = {str(r["op"]) for r in lines if r.get("t") == "intent" and "op" in r}
         old_of = {str(r["op"]): r.get("old") for r in lines if r.get("t") == "intent" and r.get("old") is not None}
         for op in reversed(plan.ops):
@@ -520,17 +527,42 @@ def rollback(root: Path) -> RollbackResult:
         lock.release()
 
 
+def abandon(root: Path) -> str:
+    """Give up a half-done apply or rollback whose plan cannot be read: the journal is set aside (never deleted), the backup `chats.db.before-<id>`
+    and every file stay where they are, and the store can start again. What is moved is NOT put back: that is what `--rollback` does while the plan is there."""
+    refuse_real_folder(root)
+    try:
+        lock = acquire_lock(root)
+    except AlreadyRunning as error:
+        raise Refused(f"a Margin store is running with this data folder: stop it first. ({error})") from None
+    try:
+        record = record_dir(root)
+        if not migration_half_done(root):
+            raise Refused("there is no half-done migration to abandon")
+        taken = len(list(record.glob("journal.abandoned-*"))) + 1
+        target = record / f"journal.abandoned-{taken}.jsonl"
+        (record / JOURNAL).rename(target)
+        backups = sorted(p.name for p in record.glob("chats.db.before-*"))
+        return f"abandoned: the journal is now {rel_to(root, target)}; the backup{'s' if len(backups) != 1 else ''} {', '.join(backups) or '(none)'} and every moved folder stay as they are (nothing was moved back)"
+    finally:
+        lock.release()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="chatstore.workspaces_migrate", description="Move the data folder into workspaces (dry run unless told).")
     parser.add_argument("--data-dir", required=True, help="the data folder (there is no default: say it)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true", help="do the move (needs --confirm, or finishes an interrupted one)")
     mode.add_argument("--rollback", action="store_true", help="put everything back")
+    mode.add_argument("--abandon", action="store_true", help="give up a half-done apply/rollback whose plan file is lost: sets the journal aside, moves nothing")
     parser.add_argument("--confirm", default=None, help="the plan id the dry run printed")
     parser.add_argument("--folder", action="append", default=[], help="a folder the old folder notes may belong to (repeatable)")
     args = parser.parse_args(argv)
     root, extra = Path(args.data_dir).expanduser(), [Path(f).expanduser() for f in args.folder]
     try:
+        if args.abandon:
+            print(abandon(root))
+            return 0
         if args.rollback:
             undone = rollback(root)
             print("rolled back" + ("" if undone.ok else f", with {len(undone.problems)} problem(s): " + "; ".join(undone.problems)))
