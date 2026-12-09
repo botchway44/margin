@@ -29,9 +29,10 @@
 	/* user message bubble */
 	--user-bubble-background: color-mix(in oklch, var(--action-primary) 5%, transparent);
 
-	/* floating panels: menus, popovers, select lists, hover cards, drawers, dialogs */
-	--float-panel-background: color-mix(in oklch, var(--surface-raised) 86%, transparent);
-	/* in light mode a translucent modal greys over the dimmed page, so it stays solid white */
+	/* floating panels: menus, popovers, select lists, hover cards, drawers, dialogs. Always solid: text under a translucent
+	   panel bleeds through and cannot be read (floating-surface-guard.test.ts) */
+	--float-panel-background: var(--surface-raised);
+	/* a dialog is solid white in light mode (a translucent one greys over the dimmed page) */
 	--float-panel-background-modal: var(--surface-raised);
 
 	/* buttons: primary and danger take the action tokens as they are */
@@ -92,7 +93,7 @@
 	--toggle-group-key-background-idle-hover: var(--action-ghost-hover);
 	/* on the near-white track the thumb stays dark and opaque */
 	--switch-thumb-on: var(--surface-raised);
-	--float-panel-background-modal: color-mix(in oklch, var(--surface-page) 86%, transparent);
+	--float-panel-background-modal: var(--surface-page);
 	/* the matte finish again, from the dark fills. The danger key is matte glass: a frosted, translucent red over the
 	   page (--action-danger), its edge a soft tint of the red rather than a lighter rim, and no sheen (a lit rim and sheen on red read
 	   as metal) */

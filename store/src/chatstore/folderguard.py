@@ -46,6 +46,7 @@ class GuardRoots:
     data_dir: Path  # the store's private folder (~/.margin)
     allowed_private: list[Path] = field(default_factory=list)  # the bits of it THIS chat may use
     inside: list[Path] = field(default_factory=list)  # other places that count as inside the folder (the assistant's notes)
+    legacy: list[Path] = field(default_factory=list)  # where the notes, notebooks and episodes were before chats/<chat>/ and me/: refused by name, even through the link left there
 
 
 def _real(path: str | Path) -> str:
@@ -151,6 +152,9 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
             remember = False
             continue
         if HARMLESS.match(real):
+            continue
+        if roots.legacy and os.path.isabs(raw) and any((lex := os.path.abspath(raw)) == str(r) or lex.startswith(str(r).rstrip("/") + "/") for r in roots.legacy):
+            blocked.append(real)  # the old name of a private folder (the UI refuses it by its text; the link would let it through)
             continue
         in_private = contained(real, roots.data_dir)
         if (in_private and not any(contained(real, a) for a in roots.allowed_private)) or (search and contained(roots.data_dir, real)):

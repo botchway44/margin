@@ -3,6 +3,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
+from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.server import make_server
 from chatstore.workspace import describe
@@ -83,7 +84,7 @@ def _http(server, path, body=None):
 
 def test_over_http_the_workspace_text_carries_the_notes_and_a_compaction_snapshots_them(tmp_path: Path):
     root = project(tmp_path)
-    server = make_server(Store(":memory:"), workspace_file=tmp_path / "w.json", episodes_dir=tmp_path / "eps", notes_dir=tmp_path / "ws")
+    server = make_server(Store(":memory:"), workspace_file=tmp_path / "w.json", chat_dirs=ChatDirs.at(tmp_path / "eps"), notes_dir=tmp_path / "ws")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         _http(server, "/api/workspace", {"path": str(root)})

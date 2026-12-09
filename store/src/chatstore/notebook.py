@@ -1,6 +1,6 @@
 """The notebook: everything a chat said and thought, written down as it happens, so nothing depends on the context window.
 
-    ~/.margin/notebooks/<chat id>/
+    ~/.margin/chats/<chat id>/notebook/     (it was ~/.margin/notebooks/<chat id>/ before memory v2; chatdirs.py moves it)
         log.jsonl        append-only: every message once, in order (the person's words, the model's reasoning,
                          its answers, each tool call and each tool result). Never rewritten.
         pages/0001.md    one page per turn (a turn starts at a message from the person), in plain text
@@ -11,14 +11,13 @@ The idea (the person's, 2026-12-06): like a notebook in class or a shopping list
 chat can be freed and carry on, because the notes are on disk; to look back, the model reads the index and opens
 only the pages it needs, then lets them go. Summaries and the other stored notes stay as they are.
 
-Retrieval: an index line per page, and a ranked word search over an FTS5 index in search.sqlite (fts_files.py).
+Retrieval: an index line per page, and a ranked word search over an FTS5 index in index/notebook.sqlite (fts_files.py).
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 import threading
 import time
 from collections.abc import Callable
@@ -26,11 +25,11 @@ from dataclasses import replace
 from pathlib import Path
 
 from . import notebook_rank
+from .chatdirs import BadChatId, ChatDirs
 from .fts_files import FileIndex
 from .privacy import PRIVATE_MARK, ToolTraffic, is_private, redact_private_tool_output
 from .toolcalls import call_names, tool_names
 
-SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_TEXT = 20_000  # one message's text in the log and on a page
 MAX_MESSAGES = 200  # one sync
 PAGE_CHARS = 60_000  # a page read returns at most this much
@@ -57,13 +56,13 @@ def _one_line(text: str, limit: int = 100) -> str:
 
 
 class Notebook:
-    def __init__(self, root: Path, prefs: object = None, keep_private: Callable[[], bool] = lambda: True, private_tool: Callable[[str], bool] = is_private) -> None:
-        self.root = root
+    def __init__(self, dirs: ChatDirs, prefs: object = None, keep_private: Callable[[], bool] = lambda: True, private_tool: Callable[[str], bool] = is_private) -> None:
+        self.dirs = dirs
         self.keep_private = keep_private  # asked at every sync, so a changed setting applies at once
         self.private_tool = private_tool  # is a tool's output and input private? (privacy.py: the connectors say)
         self.lock = threading.Lock()
         self.private: set[str] = set()  # chats whose words are not written down (see refresh_private)
-        self.index_file = FileIndex(root / "search.sqlite")  # word search over the pages (fts_files.py); derived, rebuilt from the log
+        self.index_file = FileIndex(dirs.index / "notebook.sqlite")  # word search over the pages (fts_files.py); derived, rebuilt from the log
         self.prefs = prefs  # a Prefs (anything with .all() -> dict[str, str]); read again at every sync
 
     def refresh_private(self) -> None:
@@ -78,9 +77,10 @@ class Notebook:
             self.private = {c for c in listed if isinstance(c, str)}
 
     def _dir(self, conv: object) -> Path:
-        if not isinstance(conv, str) or not SAFE_ID.match(conv):
-            raise NotebookError("give the chat's id")
-        return self.root / conv
+        try:
+            return self.dirs.notebook(conv)  # the first time a chat is opened, its old folder is moved here
+        except BadChatId as error:
+            raise NotebookError("give the chat's id") from error
 
     def _entries(self, folder: Path) -> list[dict]:
         log = folder / "log.jsonl"

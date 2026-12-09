@@ -17,7 +17,6 @@ const previous = (await get('/api/workspace')).path;
 await post('/api/workspace', { path: null });
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const failedBefore = (await get('/api/log?tail=500&kind=request_failed')).length;
-const episodes = (await get('/api/memory')).episodesDir;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 let synthetic = null;
@@ -94,7 +93,7 @@ try {
 		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
 		await post('/api/conversations/delete', { ids: [c.id] });
 	}
-	if (synthetic) fs.rmSync(path.join(episodes, synthetic), { recursive: true, force: true });
+	if (synthetic) fs.rmSync((await get(`/api/memory?conv=${synthetic}`)).chatDir, { recursive: true, force: true });
 	await post('/api/workspace', { path: previous || null });
 	fs.rmSync(profile, { recursive: true, force: true });
 }

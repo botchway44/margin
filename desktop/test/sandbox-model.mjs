@@ -99,7 +99,6 @@ try {
 		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
 		await post('/api/conversations/delete', { ids: [c.id] });
 		fs.rmSync(path.join(home, 'chats', c.id), { recursive: true, force: true });
-		fs.rmSync(path.join(home, 'episodes', c.id), { recursive: true, force: true });
 	}
 	for (const n of fs.existsSync(runsDir) ? fs.readdirSync(runsDir) : []) if (!runsBefore.has(n)) fs.rmSync(path.join(runsDir, n), { force: true });
 	fs.rmSync(profile, { recursive: true, force: true });

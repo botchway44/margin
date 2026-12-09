@@ -80,7 +80,7 @@
 		class={cn(
 			'absolute z-10 flex size-6 items-center justify-center rounded-full shadow-(--elevation-surface) transition-opacity',
 			isCenter
-				? 'top-1/2 left-4 -translate-y-1/2 bg-background/25 backdrop-blur-xs hover:bg-background/45 disabled:pointer-events-none disabled:opacity-0'
+				? 'top-1/2 left-4 -translate-y-1/2 bg-muted hover:bg-accent disabled:pointer-events-none disabled:opacity-0'
 				: 'left-2 bg-muted backdrop-blur-sm hover:bg-accent',
 			!isCenter &&
 				(carousel.canScrollLeft
@@ -113,7 +113,7 @@
 		class={cn(
 			'absolute z-10 flex size-6 items-center justify-center rounded-full shadow-(--elevation-surface) transition-opacity',
 			isCenter
-				? 'top-1/2 right-4 -translate-y-1/2 bg-background/25 backdrop-blur-xs hover:bg-background/45 disabled:pointer-events-none disabled:opacity-0'
+				? 'top-1/2 right-4 -translate-y-1/2 bg-muted hover:bg-accent disabled:pointer-events-none disabled:opacity-0'
 				: 'right-2 bg-muted backdrop-blur-sm hover:bg-accent',
 			!isCenter &&
 				(carousel.canScrollRight

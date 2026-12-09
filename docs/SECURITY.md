@@ -12,7 +12,7 @@ This page is a map. The full rules are with each feature, linked below.
 - Chats, notes and tasks: a SQLite database at `~/.margin/chats.db`, owned by the store (see [Architecture](ARCHITECTURE.md)).
 - Settings: `~/.margin/prefs.json` (mode 0600), shared by the desktop app and the browser ([UI changes](UI-CHANGES.md)).
 - Scheduled jobs: `~/.margin/schedule/jobs.json`. The approval public key is in `~/.margin/schedule/approver.json` ([Scheduled jobs](SCHEDULED-JOBS.md)).
-- Notebooks of your chats: `~/.margin/notebooks/<chat id>/` ([Notebook](NOTEBOOK.md)).
+- One folder per chat, `~/.margin/chats/<chat id>/`: its notebook, episodes and notes ([Notebook](NOTEBOOK.md)), and `work/` for the files the model makes. The old folder names (`notebooks/`, `episodes/`, `memory/`) are refused by name for the model's file tools, even through the link left there. `~/.margin/me/` holds what the model knows about you. The model's file tools reach only `me/` and the folder of the chat it is working in.
 - Working notes for each folder: `~/.margin/workspaces/<name>-<hash>/` ([UI changes](UI-CHANGES.md)).
 - Google sign-in tokens and the client secret: the macOS Keychain (service `margin-google`), never a file ([Google connector](google-connector.md)).
 - The scheduled-job approval key: an Ed25519 key inside the desktop app, encrypted with the macOS Keychain ([Scheduled jobs](SCHEDULED-JOBS.md)).

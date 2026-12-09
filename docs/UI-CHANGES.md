@@ -223,10 +223,10 @@ Code: `store/src/chatstore/worknotes.py`.
 
 Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
-- Every compaction also saves what it summarized as plain files in `~/.margin/episodes/<conversation id>/`:
+- Every compaction also saves what it summarized as plain files in `~/.margin/chats/<conversation id>/episodes/` (it was `~/.margin/episodes/<conversation id>/`; moved by rename the first time the chat is opened):
   - `episode-NN.transcript.md`: the messages word for word, with attachments' text included, and one line for every tool call the model made (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's arguments hidden). Each message is capped at 20,000 characters.
   - `episode-NN.summary.md`.
-  - `ledger-NN.jsonl` and `ledger-NN.md`: the actions ledger, one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes, paths and addresses, and the `output_read` id when the whole result was saved). Built by code from the real calls and results, never by a model. A private tool shows its name only.
+  - `ledger-NN.jsonl` and `ledger-NN.md`: the actions ledger, one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes, paths and addresses, and the `output_read` id when the whole result was saved). Built by code from the real calls and results, never by a model. A private tool shows its name only. The built-in file and shell tools (`read_file`, `exec_shell_command` and the rest of `chat_tools.py`) are public: their lines show arguments and a digest.
   - `outputs/<id>.txt`: a copy of each public saved result a ledger line points at (up to 200 KB), so the pointer still works after the 7-day cleanup of `~/.margin/outputs/`. `output_read` falls back to it.
 - After the summary the model reads the newest ledger lines (at most 20 lines and about 800 tokens, newest last; they are stored on the compaction node as `ledger`), so a tool fact the small summary writer left out is still in front of it. A chat with no tool calls gets the same frame as before.
 - The summary the model reads ends with a note. It says where those files are, and tells the model to search them with `grep_search` / `read_file` before saying it does not know.
@@ -239,10 +239,11 @@ Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
 Code: `services/learning-memory.ts`, and `withLearningNotes` in `services/chat.service.ts`.
 
-- The store serves `~/.margin/memory/rules.md` and `progress.md` at `/api/memory`.
-- They go at the start of the system message, once, with identical text on every request. So the server cache stays valid.
+- The store serves two folders at `/api/memory?conv=<chat id>`: `~/.margin/me/` (what the model knows about you: `rules.md`, `progress.md`, `notes.md`, for every chat) and `~/.margin/chats/<chat id>/` (the same file names, true of this chat only: a maths chat and a science chat keep their own level). Another chat's folder is never read. Without a chat id only `me/` is served.
+- The old `~/.margin/memory/rules.md` and `progress.md` were copied into `me/` once. The old files stay in `memory/` as a backup, with a `MOVED.txt` that says where the live copy is.
+- They go at the start of the system message, with identical text on every request of that chat (the page fetches them when the chat opens and holds them), so the server cache stays valid. Opening another chat uses that chat's own text. A new chat and a compaction read the files again.
 - The toggle is "Load my learning notes".
-- To change them, edit the files (they are links to the files in `~/Documents/Github/my-project/notes/`, outside any project), then reload the page.
+- To change them, edit the files in `me/` or in the chat's folder; a new chat or the next compaction reads the change.
 
 ## Tools, approval and safety
 
@@ -302,7 +303,7 @@ Code: `blockedPrivatePaths` in `utils/folder-scope.ts`, and `blockedPrivate` in 
 - This applies with no folder open too.
 - A search that starts above the store folder (the home folder, `/`) is blocked, because it would walk into it.
 - The shell is scanned for obvious paths to the store folder, and for the store's local web address (`127.0.0.1:8124`), so it cannot simply `curl` every chat. A command that builds its path at run time is not seen.
-- The model is also told where `rules.md` and `progress.md` are (`/api/memory`). This was added after a chat with the program's folder open searched the repo for them and found nothing.
+- The model is also told where the notes files are (`/api/memory`: the `me/` folder and the chat's own folder). This was added after a chat with the program's folder open searched the repo for them and found nothing.
 - Unit-tested (17 cases).
 - Real-model check (`desktop/test/privacy.mjs`, 6 checks):
   - With no folder open, reading another chat's saved file was blocked with no card, and the secret never reached the model.
@@ -477,7 +478,7 @@ Real-app check (`desktop/test/move.mjs`, with the page's store calls redirected 
 Code: `/api/chatfolder`, `services/chat-folder.ts`, and `cwdFor` in `stores/agentic`.
 
 - The old problem: a chat with no folder chosen ran its file tools in the folder llama-server was started from (`llama-ui-lab`, the program's own source). So even the lecture chat kept exploring it.
-- Now a new chat gets `~/.margin/chats/<chat id>` recorded as its working folder, so the first message tells the model. A chat that already exists uses it at tool time.
+- Now a new chat gets `~/.margin/chats/<chat id>/work` recorded as its working folder (inside the chat's own folder, but apart from its notebook, episodes and notes, so files the model makes are never read as notes), so the first message tells the model. A chat that already exists uses it at tool time. A chat that already worked directly in `~/.margin/chats/<chat id>` (before memory v2) keeps that folder; its files are not moved.
 - A folder chosen on purpose (picker, `/cwd`, Open Folder) wins.
 - The desktop app now starts with no folder open unless you pass one. A folder remembered from last time was silently becoming every chat's folder.
 
@@ -655,3 +656,12 @@ Tests: `desktop/test/limits.mjs` with the real model. The store checks run again
 - The shared card's third button is now **Reject** everywhere (it was Deny).
 - Tests: `store/tests/test_signed_in_permission.py`, `ui/apps/chat/tests/unit/{signed-in-access,signed-in-flow,browser-signed-in-tabs}.test.ts`, `desktop/test/host-guard.test.js`, `desktop/test/signedin-approval.mjs` (1440/1024/768/390, throwaway store).
 - Not built: per-site Always allow (the store's setting has no site scope).
+
+## Solid floating surfaces and a wider shortcuts dialog
+
+Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" and "widen this, the content can even be 2 columns".
+
+- **Why text bled through:** the shared floating panel (`matte-float`: menus, popovers, select lists, hover cards, drawers, dialogs in dark) filled at 86% with a blur, and the task card used `bg-muted/60`. Now `--float-panel-background` and `--float-panel-background-modal` are opaque (`surface-raised` and `surface-page`), `matte-float` has no backdrop blur, the task card uses `matte-float`, and the composer and `card-surface` fill with the new `--surface-glass-solid`.
+- **Same pattern elsewhere, fixed:** the sheet header fade, the models table sticky headers, the attachment preview file-info bar, its previous/next buttons and thumbnail strip, the carousel arrows and the sidebar bulk-action bar. Scrims (dialog and drop overlays) stay translucent on purpose.
+- **Keyboard shortcuts dialog:** up to 48rem wide (never wider than the window); from lg the groups sit in two columns of about equal height (a group never splits), below that one column.
+- Tests: `ui/apps/chat/tests/unit/floating-surface-guard.test.ts`, `desktop/test/floating-surfaces.mjs` (1440 and 390, light and dark).
