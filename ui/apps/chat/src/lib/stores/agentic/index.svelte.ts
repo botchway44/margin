@@ -525,8 +525,8 @@ class AgenticStore {
 		const folder = await this.cwdFor(conversationId);
 
 		return blockedPrivatePaths(toolCall.function.name, toolCall.function.arguments, {
-			allowed,
 			aliases,
+			allowed,
 			dataDir: root,
 			folder: folder ?? null,
 			home: await toolsStore.resolveServerHome(),

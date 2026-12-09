@@ -1326,7 +1326,7 @@ def make_server(
             self._send(200, {"statuses": {p: folder_status(p) for p in paths}})
 
         def _folder_guard(self, action: str) -> None:
-            """check: may this tool call run in this chat's folder? allow: remember a folder the person said "always allow" for."""
+            """check: may this tool call run? allow: attach a folder the person said "always allow" for to the chat's workspace (folders.json)."""
             body = self._json_body()
             if body is None:
                 return

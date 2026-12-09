@@ -7,14 +7,21 @@ case on a case-insensitive disk (macOS) is still the same folder. A file that do
 would be made in.
 
 Three answers:
-  blocked   the chat store's private files (every chat, the database). Nothing allows this: not a grant, not the setting.
+  blocked   the chat store's private files: every chat but this one, every workspace's notes but this chat's, the database, schedule/, trash/ ...
+            Nothing allows this: not a grant, not the setting. What a chat MAY reach in there is guardscope.py's list; what it may not write
+            inside that list is jobguard.py.
   ask       it leaves the opened folder and no saved decision covers it: the person is asked (allow once, always allow this
-            folder, deny; deny is the default).
-  allow     inside the folder, inside the assistant's own notes, or inside a folder the person said "always allow" for.
+            project, deny; deny is the default).
+  allow     inside the opened folder, inside the part of the store's folder that is this chat's, or inside a folder the person said "always
+            allow" for (an attached folder at level `always` in the chat's workspace: folders.json).
 
 The shell tool carries free text, so it is only scanned for obvious paths (`/abs`, `~`, `$HOME`, `..`). For the shell this is a
-warning and not a fence, and a saved "always allow" never covers it. Saved decisions live in the settings (prefs.py), one list
-of allowed folders per opened folder, under the key Margin.folderAccess.
+warning and not a fence (board C-166, not closed), and a saved "always allow" never covers it. Saved decisions live in the chat's workspace
+(`folders.json`, workspaces.py `attach`); a chat with no workspace yet uses the older list in the settings (prefs.py, Margin.folderAccess,
+`FolderAccess` below), which the migration turns into attached folders.
+
+The old folder names (notebooks/, episodes/, memory/) are refused by their text, read before any link is followed, in any upper/lower-case or
+Unicode spelling and through any name of the data folder (`through_legacy`).
 """
 
 from __future__ import annotations
@@ -48,7 +55,7 @@ class GuardRoots:
 
     data_dir: Path  # the store's private folder (~/.margin)
     allowed_private: list[Path] = field(default_factory=list)  # the bits of it THIS chat may use
-    inside: list[Path] = field(default_factory=list)  # other places that count as inside the folder (the assistant's notes)
+    inside: list[Path] = field(default_factory=list)  # other places that count as inside the opened folder
     refuse: Callable[[str, bool, bool], bool] | None = None  # (real path, is a write, is a search) -> True: refused even inside an allowed folder (jobguard.py: job folders)
     legacy: list[Path] = field(default_factory=list)  # where the notes, notebooks and episodes were before the chat folders and me/ (chats/<chat>/ at the top, workspaces/<ws>/chats/<chat>/ now): refused by name, even through the link left there
 
@@ -218,7 +225,8 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
 
 
 class FolderAccess:
-    """The folders the person said "always allow" for, one list per opened folder, kept in the settings."""
+    """The older list of folders the person said "always allow" for, one per opened folder, kept in the settings. Used only for a chat that has no
+    workspace yet; a chat in a workspace keeps its grants in that workspace's folders.json (workspaces.py)."""
 
     def __init__(self, prefs: Prefs, data_dir: Path) -> None:
         self.prefs = prefs
