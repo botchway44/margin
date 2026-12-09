@@ -122,7 +122,10 @@ def do_rename(root: Path, op: Op) -> str:
         return "already"  # a crash after the rename and before its done line
     if have_src and not have_dst:
         make_parents(root, op.parents)
-        os.rename(src, dst)  # one disk: atomic, nothing is copied
+        try:
+            os.rename(src, dst)  # one disk: atomic, nothing is copied
+        except OSError as error:
+            raise Conflict(f"{op.src}: the disk refused the move to {op.dst} ({type(error).__name__}), so nothing was moved") from None
         return "done"
     if have_src and have_dst:
         raise Conflict(f"{op.src}: {op.dst} already exists, so nothing was moved")

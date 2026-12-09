@@ -36,6 +36,7 @@ from .workspaces import (
     folders_text,
     implicit_slug,
     inside,
+    name_taken,
     parse_folders,
     parse_record,
     record_text,
@@ -277,7 +278,7 @@ class Builder:
 
     def occupied(self, path: str) -> bool:
         """Is something at `path` now, or will a planned step put it there (or will one of its parents' contents arrive there)?"""
-        if present(self.root / path) or path in self.made:
+        if name_taken(self.root / path) or path in self.made:  # a name that differs only in case is taken too
             return True
         for src, dst in self.moves:
             if self.under(path, dst) and present(self.root / src / path[len(dst) + 1:]):
@@ -348,7 +349,7 @@ class Builder:
 
     def slug(self, base: str) -> str:
         slug, number = base, 1
-        while slug in self.taken or present(self.dirs.workspaces / slug):
+        while slug.casefold() in {t.casefold() for t in self.taken} or name_taken(self.dirs.workspaces / slug):
             number += 1
             slug = f"{base[: 40 - len(str(number)) - 1]}-{number}"
         self.taken.add(slug)
