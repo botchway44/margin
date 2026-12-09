@@ -41,10 +41,23 @@ export { default as SettingsGroup } from './SettingsGroup.svelte';
 export { default as SettingsHuggingFaceAccount } from './SettingsHuggingFaceAccount.svelte';
 
 /**
- * Sticky footer with the save button for settings panel, shown only when
- * there are unsaved changes. Save commits form state to config store.
+ * A row that opens the Browser sign-ins page (desktop app only).
  */
-export { default as SettingsFooter } from './SettingsFooter.svelte';
+export { default as SettingsSignInsLink } from './SettingsSignInsLink.svelte';
+
+/**
+ * The explicit-Save bar: sticky at the bottom of the settings pane, shown only while a setting that keeps a Save
+ * (API key, system message, custom JSON, custom CSS) has an unsaved edit. Save and Discard.
+ */
+export { default as SettingsUnsavedBar } from './SettingsUnsavedBar.svelte';
+
+/**
+ * The one "Saved" / "Could not save, Retry" indicator every autosaving settings screen shows.
+ */
+export { default as SettingsSaveStatus } from './SettingsSaveStatus.svelte';
+
+/** The "Edited" marker on a setting whose edit is not saved yet. */
+export { default as SettingsEditedMark } from './SettingsEditedMark.svelte';
 
 /**
  * "Reset to default" button with confirmation dialog, shown only when the
@@ -58,7 +71,6 @@ export { default as SettingsResetButton } from './SettingsResetButton.svelte';
  */
 export { default as SettingsChatImportExportTab } from './SettingsChat/SettingsChatImportExportTab.svelte';
 export { default as SettingsChatSandboxTab } from './SettingsChat/SettingsChatSandboxTab.svelte';
-export { default as SettingsChatConnectorsTab } from './SettingsChat/SettingsChatConnectorsTab.svelte';
 export { default as SettingsChatSummariesTab } from './SettingsChat/SettingsChatSummariesTab.svelte';
 
 /**

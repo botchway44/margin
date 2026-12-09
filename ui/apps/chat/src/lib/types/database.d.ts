@@ -32,6 +32,8 @@ export interface DatabaseConversation {
 	/** Sidebar group the conversation is sorted into. */
 	groupId?: string;
 	pinned?: boolean;
+	/** When it was pinned (ms): the Pinned section lists the newest pin first. A chat pinned before pins were timed has none. */
+	pinnedAt?: number;
 	/** Facts the user pinned with /pin: put into every request's system message, never compacted away. */
 	pinnedFacts?: string[];
 	/** Set on the chat a scheduled run was saved as: it shows the Runs rail and stays out of Recents. */
@@ -47,6 +49,10 @@ export interface ScheduledRunRef {
 	at: number;
 	manual: boolean;
 	status: string;
+	/** The chat that made the job; null for a task, a built-in job or a job from before the link. */
+	parentConvId?: string | null;
+	/** That chat's name when the run chat was built; the link shows the live name from the chats list. */
+	parentTitle?: string | null;
 }
 
 export interface DatabaseMessageExtraAudioFile {

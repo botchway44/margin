@@ -8,7 +8,9 @@
 //   - Home -> Scheduled -> a job -> a run's chat -> Updates, then Back x4 lands on each page in turn, Forward once, Cmd+[ and Cmd+] work
 //   - Back is disabled at the start and Forward after the newest page; states are read from the buttons, not from text
 //   - dead ends: a job and a chat that do not exist show a visible way out (a link or key that leads somewhere), not a forever skeleton
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -17,7 +19,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8195');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'titlebar-nav-'));
 const STORE = 'http://127.0.0.1:8195';
 const UIPORT = 8196;
@@ -55,8 +57,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow, webContents }, [src, a]) => { const w = BrowserWindow.fromWebContents(webContents.getAllWebContents().find((x) => x.getType() === 'window' && x.getURL().startsWith('http://127.0.0.1'))); return new Function('w', 'a', src)(w, a); }, [fn, args]);
-	const size = async (width, height) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
+	const size = async (width, height) => { await setViewport(app, page, width, height, 500); };
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	const hash = () => page.evaluate(() => location.hash.split('?')[0]);
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);

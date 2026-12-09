@@ -1,25 +1,28 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import {
 		Archive,
 		ArrowDown,
 		ArrowUp,
 		CornerDownLeft,
-		Loader2,
 		MessageSquare,
 		Pin,
 		X
 	} from '@lucide/svelte';
-	import { ActionIcon, KeyboardShortcutInfo, ModelOrgAvatar } from '#lib/components/app/index.ts';
+	import {
+		ActionIcon,
+		KeyboardShortcutInfo,
+		ModelOrgAvatar,
+		SearchArchivedToggle,
+		SearchPinToggle,
+		SearchSectionHeader,
+		SearchSnippet
+	} from '#lib/components/app/index.ts';
 	import { LIST_ROW_COMPACT_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import { ModelsDiscoverDetailsContainer } from '#lib/components/app/models/discover/index.ts';
 	import {
-		CONVERSATION_SEARCH_CONTENT_DEBOUNCE_MS,
-		CONVERSATION_SEARCH_CONTENT_LIMIT,
 		CONVERSATION_SEARCH_HUB_DEBOUNCE_MS,
-		CONVERSATION_SEARCH_TITLE_DEBOUNCE_MS,
 		CONVERSATION_SEARCH_HUB_LIMIT,
 		CONVERSATION_SEARCH_MATCH_LIMIT,
 		CONVERSATION_SEARCH_RECENT_LIMIT,
@@ -32,13 +35,8 @@
 	} from '#lib/constants/index.ts';
 	import { KeyboardKey, SidebarAction } from '#lib/enums/index.ts';
 	import { useDebouncedSearch } from '#lib/hooks/use-debounced-search.svelte.ts';
-	import {
-		type ConversationContentMatch,
-		ConversationContentScan,
-		HuggingFaceService
-	} from '#lib/services/index.ts';
-	import { DatabaseService } from '#lib/services/database.service.ts';
-	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
+	import { ConversationSearch, type PagedResults } from '#lib/hooks/conversation-search.svelte.ts';
+	import { HuggingFaceService } from '#lib/services/index.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import {
 		conversationsStore,
@@ -52,7 +50,6 @@
 	import { formatRelativeTime, isIMEComposing, orgOf } from '#lib/utils/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { type Component, untrack } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
 
 	interface Props {
 		open: boolean;
@@ -71,6 +68,8 @@
 		/** Org whose avatar stands in for the icon, e.g. a Hub model's base org. */
 		org?: string;
 		pinned?: boolean;
+		/** Pins or unpins the chat right here, so a found chat is kept without opening it first. */
+		togglePin?: () => Promise<void>;
 		/** Where the query matched, shown under the label */
 		snippet?: ConversationSearchSnippet;
 		run: () => void;
@@ -87,18 +86,7 @@
 		title: string;
 	}
 
-	/** What the end of a section needs to load its next page (see InfiniteSentinel). */
-	interface PagedResults {
-		error: string | null;
-		hasMore: boolean;
-		items: unknown[];
-		loadMore: () => Promise<void>;
-		loadingMore: boolean;
-	}
-
 	let query = $state('');
-	/** Whether the chats filed away in the archive join the results. */
-	let showArchived = $state(false);
 	let highlighted = $state(0);
 	let inputRef = $state<HTMLInputElement | null>(null);
 	/** The Hub repo picked from the results, shown in place of them. */
@@ -122,9 +110,10 @@
 			id: `chat-${conversation.id}`,
 			label: conversation.name,
 			meta: formatRelativeTime(conversation.lastModified),
-			pinned: conversation.pinned,
+			pinned: chatSearch.isPinned(conversation),
 			run: () => close(() => goto(RouterService.chat(conversation.id))),
-			snippet
+			snippet,
+			togglePin: () => chatSearch.togglePin(conversation.id)
 		};
 	}
 
@@ -132,158 +121,32 @@
 		[...conversationsStore.conversations].sort((a, b) => b.lastModified - a.lastModified)
 	);
 
-	// Titles are searched in the chat store a page at a time, so a thousand chats never load to answer a query
-	let titleTerm = '';
-	const titleList = new InfiniteList<DatabaseConversation>(
-		(cursor) =>
-			DatabaseService.getConversationsPage({
-				cursor,
-				limit: CONVERSATION_SEARCH_MATCH_LIMIT,
-				q: titleTerm,
-				runs: false
-			}),
-		(conversation) => conversation.id,
-		(conversation) => conversation.lastModified
-	);
-	const titleSearch = useDebouncedSearch({
+	// The one chat search (hooks/conversation-search.svelte.ts), shared with the phone's Search page: Chats by name,
+	// In messages from the ranked word index, a page of each at a time
+	const chatSearch = new ConversationSearch({
 		canRun: () => open,
-		debounceMs: CONVERSATION_SEARCH_TITLE_DEBOUNCE_MS,
 		getQuery: () => query.trim(),
-		run: async (term, _signal, isCurrent) => {
-			titleTerm = term;
-			await titleList.loadFirst();
-
-			if (!isCurrent()) return;
-		}
+		togglePin: (id) => conversationsStore.toggleConversationPin(id)
 	});
 
 	// before typing, the newest chats already loaded; with a query, the store's answer
-	const titleMatches = $derived(
-		needle
-			? titleList.items.filter((conversation) => matches(conversation.name))
-			: recentConversations
-	);
+	const titleMatches = $derived(needle ? chatSearch.titleMatches : recentConversations);
 
-	// a filed-away chat counts toward the toggle whether the query met its title or its
-	// messages, so a chat matched only by what was said in it is still uncoverable
-	const archivedMatchConversations = $derived.by((): DatabaseConversation[] => {
-		if (!needle) return [];
-
-		const byId = new SvelteMap<string, DatabaseConversation>();
-
-		for (const conversation of titleMatches) {
-			if (conversation.archived) byId.set(conversation.id, conversation);
-		}
-
-		for (const { conversation } of contentMatches) {
-			if (conversation.archived && !byId.has(conversation.id)) {
-				byId.set(conversation.id, conversation);
-			}
-		}
-
-		return [...byId.values()];
-	});
-
-	const hasArchivedMatches = $derived(archivedMatchConversations.length > 0);
-
-	// the archive folds itself away once its chats stop matching, and with the query
-	$effect(() => {
-		if (!hasArchivedMatches) showArchived = false;
-	});
+	const hasArchivedMatches = $derived(chatSearch.archived.length > 0);
 
 	const chatEntries = $derived(
-		titleMatches
-			.filter((conversation) => !conversation.archived)
-			.slice(0, needle ? undefined : limit)
-			.map((conversation) => chatEntry(conversation))
+		(needle ? chatSearch.chats : titleMatches.filter((conversation) => !conversation.archived).slice(0, limit)).map((conversation) =>
+			chatEntry(conversation)
+		)
 	);
 
-	const archivedEntries = $derived(
-		showArchived
-			? archivedMatchConversations.map((conversation) => chatEntry(conversation))
-			: []
-	);
-
-	// chats found by what was said in them, not by their title; scanned once typing settles, a few at a time
-	let contentMatches = $state.raw<ConversationContentMatch[]>([]);
-	let contentScan: ConversationContentScan | null = null;
-	let contentDone = $state(true);
-	let contentLoadingMore = $state(false);
-	let contentError = $state<string | null>(null);
-
-	const contentMore: PagedResults = {
-		get error() {
-			return contentError;
-		},
-		get hasMore() {
-			return !contentDone;
-		},
-		get items() {
-			return contentMatches;
-		},
-		async loadMore() {
-			const scan = contentScan;
-
-			if (!scan || contentLoadingMore || scan.done) return;
-
-			contentLoadingMore = true;
-			contentError = null;
-
-			try {
-				const more = await scan.more(CONVERSATION_SEARCH_CONTENT_LIMIT);
-
-				if (scan === contentScan) {
-					contentMatches = [...contentMatches, ...more];
-					contentDone = scan.done;
-				}
-			} catch (error) {
-				contentError = describeError(error);
-			} finally {
-				contentLoadingMore = false;
-			}
-		},
-		get loadingMore() {
-			return contentLoadingMore;
-		}
-	};
-
-	const contentSearch = useDebouncedSearch({
-		canRun: () => open,
-		debounceMs: CONVERSATION_SEARCH_CONTENT_DEBOUNCE_MS,
-		getQuery: () => query.trim(),
-		run: async (term, _signal, isCurrent) => {
-			const scan = new ConversationContentScan(term.toLowerCase());
-
-			try {
-				const found = await scan.more(CONVERSATION_SEARCH_CONTENT_LIMIT, isCurrent);
-
-				if (!isCurrent()) return;
-
-				contentScan = scan;
-				contentMatches = found;
-				contentDone = scan.done;
-				contentError = null;
-			} catch {
-				if (isCurrent()) {
-					contentScan = null;
-					contentMatches = [];
-					contentDone = true;
-				}
-			}
-		}
-	});
+	const archivedEntries = $derived(chatSearch.archivedShown ? chatSearch.archived.map((conversation) => chatEntry(conversation)) : []);
 
 	const contentEntries = $derived(
-		needle
-			? contentMatches
-					// a filed-away chat does not slip in through its messages: it shows in Archived;
-					// a chat already listed by its title is not listed twice
-					.filter(({ conversation }) => !conversation.archived && !titleList.items.some((c) => c.id === conversation.id))
-					.map(({ conversation, snippet }) => ({
-						...chatEntry(conversation, snippet),
-						id: `message-${conversation.id}`
-					}))
-			: []
+		chatSearch.messages.map(({ conversation, snippet }) => ({
+			...chatEntry(conversation, snippet),
+			id: `message-${conversation.id}`
+		}))
 	);
 
 	// Discover data: the catalog suggestions, and Hugging Face matches once typing settles
@@ -356,21 +219,14 @@
 
 		untrack(() => {
 			if (!isOpen || !term) {
-				titleSearch.cancel();
-				contentSearch.cancel();
+				chatSearch.clear();
 				hubSearch.cancel();
-				contentMatches = [];
-				contentScan = null;
-				contentDone = true;
 				hubResults = [];
 
 				return;
 			}
 
-			titleSearch.setLoading(true);
-			titleSearch.run(term);
-			contentSearch.setLoading(true);
-			contentSearch.run(term);
+			chatSearch.track(term);
 
 			if (!withHub) {
 				hubSearch.cancel();
@@ -422,15 +278,15 @@
 			{
 				archivedToggle: hasArchivedMatches,
 				entries: chatEntries,
-				loading: titleSearch.isSearching && !!needle,
-				more: needle ? titleList : undefined,
+				loading: chatSearch.chatsLoading && !!needle,
+				more: needle ? chatSearch.chatsMore : undefined,
 				title: needle ? 'Chats' : 'Recents'
 			},
 			...(archivedEntries.length > 0 ? [{ entries: archivedEntries, title: 'Archived' }] : []),
 			{
 				entries: contentEntries,
-				loading: contentSearch.isSearching && !!needle,
-				more: needle ? contentMore : undefined,
+				loading: chatSearch.messagesLoading && !!needle,
+				more: needle ? chatSearch.messagesMore : undefined,
 				title: 'In messages'
 			},
 			{ entries: suggestedEntries, title: 'Suggested models' },
@@ -486,7 +342,7 @@
 			query = '';
 			highlighted = 0;
 			selectedModel = null;
-			showArchived = false;
+			chatSearch.showArchived = false;
 		}
 
 		open = nextOpen;
@@ -519,6 +375,8 @@
 		class="flex w-full cursor-pointer items-center gap-2.5 px-2.5 py-2 text-left text-body-sm max-md:py-3 max-md:text-body {LIST_ROW_COMPACT_CLASS} {isActive
 			? 'bg-accent text-accent-foreground'
 			: ''}"
+		data-entry-id={entry.id}
+		data-testid="search-row"
 		id={index === null ? undefined : `search-result-${index}`}
 		onclick={entry.run}
 		onmousemove={() => {
@@ -535,20 +393,21 @@
 		{/if}
 
 		{#if entry.snippet}
-			<span class="flex min-w-0 flex-1 flex-col">
-				<span class="truncate">{entry.label}</span>
-
-				<span class="truncate text-caption text-muted-foreground">
-					{entry.snippet.before}<mark class="bg-transparent font-medium text-foreground"
-						>{entry.snippet.match}</mark
-					>{entry.snippet.after}
-				</span>
-			</span>
+			<SearchSnippet label={entry.label} snippet={entry.snippet} />
 		{:else}
 			<span class="min-w-0 flex-1 truncate">{entry.label}</span>
 		{/if}
 
-		{#if entry.pinned}
+		{#if entry.togglePin}
+			<!-- a pinned chat shows its pin always; any other shows it while the row is under the pointer or chosen -->
+			<SearchPinToggle
+				class={entry.pinned || isActive
+					? 'opacity-100'
+					: 'opacity-0 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100'}
+				onToggle={entry.togglePin}
+				pinned={Boolean(entry.pinned)}
+			/>
+		{:else if entry.pinned}
 			<Pin aria-label="Pinned" class="{ICON_CLASS_SM} shrink-0 text-muted-foreground" />
 		{/if}
 
@@ -623,15 +482,7 @@
 					.reduce((total, previous) => total + previous.entries.length, 0)}
 
 				<div class="flex flex-col gap-0.5 {sectionIndex > 0 ? 'mt-3' : ''}" role="group">
-					<p
-						class="flex items-center gap-1.5 px-2.5 pt-1 pb-1.5 text-label-sm text-muted-foreground"
-					>
-						{section.title}
-
-						{#if section.loading}
-							<Loader2 aria-label="Searching" class="{ICON_CLASS_XS} animate-spin" />
-						{/if}
-					</p>
+					<SearchSectionHeader loading={section.loading} title={section.title} />
 
 					{#each section.entries as entry, entryIndex (entry.id)}
 						{@const index = offset + entryIndex}
@@ -646,25 +497,14 @@
 					{/if}
 
 					{#if section.archivedToggle}
-						<!-- the filed-away chats a query matched, one click away -->
-						<button
-							class="text-muted-foreground hover:text-foreground flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-body-sm transition-colors max-md:rounded-xl max-md:py-3"
-							onclick={() => {
-								showArchived = !showArchived;
+						<SearchArchivedToggle
+							count={chatSearch.archived.length}
+							onToggle={() => {
+								chatSearch.showArchived = !chatSearch.showArchived;
 								highlighted = 0;
 							}}
-							type="button"
-						>
-							<Archive class="{ICON_CLASS_DEFAULT} shrink-0" />
-
-							<span class="min-w-0 flex-1 truncate">
-								{#if showArchived}
-									Hide archived
-								{:else}
-									Show {archivedMatchConversations.length} archived
-								{/if}
-							</span>
-						</button>
+							shown={chatSearch.archivedShown}
+						/>
 					{/if}
 				</div>
 			{:else}

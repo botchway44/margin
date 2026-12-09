@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RunParentLink from '#lib/components/app/scheduled/RunParentLink.svelte';
 	import {
 		ChatMessageActionIcons,
 		ChatMessageContextMenu,
@@ -101,6 +102,8 @@
 					<a class="inline-flex min-h-11 items-center underline underline-offset-2" data-testid="runs-link" href="{resolve(ROUTES.SCHEDULED)}/{jobId}" onclick={(event) => { event.preventDefault(); goto(`${resolve(ROUTES.SCHEDULED)}/${jobId}`); }}>See all runs</a>
 				{/if}
 			</span>
+
+			{#if conversationsStore.activeConversation?.scheduledRun}<RunParentLink job={conversationsStore.activeConversation.scheduledRun.job} />{/if}
 		{/if}
 
 		<ChatMessageContextMenu disabled={!message.timestamp} role={MessageRole.USER}>

@@ -5,7 +5,9 @@
 // Checks: /updates lists the seeded updates newest first with the unread badge in the sidebar; a click on a row marks it read and opens the
 // chat of the run that made it (the Runs rail is there); an update whose run is gone opens the job's page with a note; an old update without
 // a run id opens the job's latest run; Settings no longer has Updates or Scheduled tasks; no horizontal overflow at 1440 and 390.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -14,7 +16,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8161');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'updates-page-'));
 const STORE = 'http://127.0.0.1:8161';
 const UIPORT = 8162;
@@ -59,10 +61,8 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
 	const size = async (width, height) => {
-		await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height);
-		await page.waitForTimeout(500);
+		await setViewport(app, page, width, height, 500);
 	};
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const updates = async () => (await (await fetch(STORE + '/api/updates')).json());
@@ -90,6 +90,12 @@ try {
 		check(`1d@${width}: the preview is clamped to two lines`, await rows.nth(2).locator('.line-clamp-2').evaluate((e) => e.clientHeight < e.scrollHeight));
 		check(`1e@${width}: no horizontal overflow`, await noOverflow());
 		check(`1f@${width}: tap targets on the row and its menu are at least 44px`, await rows.first().evaluate((e) => [...e.querySelectorAll('[data-testid=update-open],[data-testid=update-menu]')].every((b) => b.getBoundingClientRect().height >= 44 && (b.getBoundingClientRect().width >= 44 || b.dataset.testid === 'update-open'))));
+		if (width >= 768) {
+			// the hover fill covers the whole row, its menu key included (it used to stop short of the key)
+			const fill = async (testid) => { await rows.first().getByTestId(testid).hover(); await page.waitForTimeout(250); return rows.first().getByTestId('update-fill').evaluate((f) => { const m = f.querySelector('[data-testid=update-menu]').getBoundingClientRect(); const r = f.getBoundingClientRect(); const bg = getComputedStyle(f).backgroundColor; return { visible: bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent', covers: r.right >= m.right && r.left <= f.querySelector('[data-testid=update-open]').getBoundingClientRect().left }; }); };
+			for (const key of ['update-open', 'update-menu']) { const f = await fill(key); check(`1g@${width}: hovering ${key} fills the whole row including the menu key (${JSON.stringify(f)})`, f.visible && f.covers); }
+			await page.mouse.move(2, 2);
+		}
 	}
 
 	await size(1440, 900);

@@ -60,7 +60,15 @@
 
 				<Tooltip.Content class="z-9999"><span>Opens Catch me up so you can read what it will do, then approve it</span></Tooltip.Content>
 			</Tooltip.Root>
-		{:else if notice.kind === 'failed' && notice.runId}
+		{:else if notice.kind === 'failed' && notice.retry}
+			<Tooltip.Root>
+				<Tooltip.Trigger class="min-h-11 rounded-full bg-primary px-4 text-caption text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:bg-primary/85 focus-visible:outline-none lg:min-h-9" data-testid="catchup-retry" onclick={onrefresh} type="button">Try again</Tooltip.Trigger>
+
+				<Tooltip.Content class="z-9999"><span>The chat model answers again. This runs Catch me up, which you already approved.</span></Tooltip.Content>
+			</Tooltip.Root>
+		{/if}
+
+		{#if notice.kind === 'failed' && notice.runId}
 			<Tooltip.Root>
 				<Tooltip.Trigger class="min-h-11 rounded-md px-2 underline underline-offset-4 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:outline-none lg:min-h-9" data-testid="catchup-open-run" onclick={() => onopenrun(notice.runId ?? '')} type="button">See what happened</Tooltip.Trigger>
 

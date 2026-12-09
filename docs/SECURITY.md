@@ -26,7 +26,7 @@ This page is a map. The full rules are with each feature, linked below.
 
 ## Folders and files outside the opened folder
 
-- A chat works in one folder: the one you opened, or a folder of its own. When the model asks a file tool (read, write, edit, search) to use a place outside it, the chat stops and shows one short card. It names the tool and the path, and gives three answers: **Allow once**, **Always allow this folder** and **Deny**. Deny is the one that has the focus.
+- A chat works in one folder: the one you opened, or a folder of its own. When the model asks a file tool (read, write, edit, search) to use a place outside it, the chat stops and shows one short card. It names the tool and the path, and gives three answers: **Allow once**, **Always allow this folder** and **Reject**. Reject is the one that has the focus.
 - The path is checked where it really leads, not as it is written. `..`, `~`, `$HOME`, links (a link inside your folder that points elsewhere counts as elsewhere) and capital or small letters on a Mac are all followed. A file that does not exist yet is judged by the folder it would be made in.
 - "Always allow this folder" is saved for the folder you opened, in your settings (`Margin.folderAccess`, in `~/.margin/prefs.json`), and covers that folder and what is under it. It is not offered for the whole disk. Other opened folders do not share it. Only a click on the card can add to it.
 - The chat store (`~/.margin`, also reachable as `~/.llama-ui-lab`) is never allowed: not once, not always, not by a link that points into it. The decision is made by the store, not only by the screen, and the app runs a file tool only after the store has said yes or you have.

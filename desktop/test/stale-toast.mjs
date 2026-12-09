@@ -4,7 +4,9 @@
 // The store's /api/updates answer is replaced by a 404 "unknown action", which is exactly what an older store says for a new route.
 // Per width: the toast is inside the window, no horizontal overflow, its buttons are at least 44px on touch widths, it does not cover
 // the composer or the Back button. Screenshots of the Margin window go to assets/screenshots/ (read them).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -13,8 +15,8 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const root = path.resolve(dir, '..');
-const dist = path.join(root, 'ui', 'apps', 'chat', 'dist');
-const shots = path.join(root, 'assets', 'screenshots');
+const dist = pageFor('http://127.0.0.1:18124');
+const shots = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'stale-shots-')); // set SHOTS=assets/screenshots to refresh the committed pictures
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-stale-toast-'));
 const UI = 'http://127.0.0.1:18123';
 const results = [];
@@ -57,7 +59,7 @@ try {
 	const page = await app.firstWindow();
 	await page.waitForURL(/127\.0\.0\.1:18123/, { timeout: 90000 });
 	const size = async (w, h) => {
-		await app.evaluate(({ BrowserWindow }, [a, b]) => { const win = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); win.setMinimumSize(300, 300); win.setContentSize(a, b); }, [w, h]);
+		await setViewport(app, page, w, h, 0);
 		await sleep(600);
 	};
 	await page.route('**/api/updates*', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"unknown action: updates"}' }));

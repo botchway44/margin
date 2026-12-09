@@ -11,8 +11,9 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
+from ..connectors.permissions import ConnectorPermissions
 from ..notebook_rank import rank
-from .base import Catalog, ToolSource
+from .base import Catalog, ToolInfo, ToolSource
 
 Provider = Callable[[], list[ToolSource]]
 LIST_SECONDS = 10.0
@@ -25,8 +26,10 @@ def tool_id(source_id: str, name: str) -> str:
 
 
 class ToolCatalog:
-    def __init__(self, providers: list[Provider], clock: Callable[[], float] = time.monotonic, cache_seconds: float = CACHE_SECONDS) -> None:
+    def __init__(self, providers: list[Provider], clock: Callable[[], float] = time.monotonic, cache_seconds: float = CACHE_SECONDS,
+                 permissions: ConnectorPermissions | None = None) -> None:
         self.providers = providers
+        self.permissions = permissions  # what the person allowed each tool (connectors/permissions.py): a ceiling, never a grant
         self.clock = clock
         self.cache_seconds = cache_seconds
         self._cache: dict[tuple[str, str], tuple[float, Catalog]] = {}
@@ -60,6 +63,8 @@ class ToolCatalog:
         listing = self._list(source)
         with self._lock:
             self._cache[(source.id, source.identity())] = (self.clock(), listing)
+        if listing.ok and self.permissions is not None:
+            self.permissions.remember(source.id, {t.name: t.read_only for t in listing.tools})  # chats look a tool's class up here
         return listing
 
     def listing(self, source_id: str) -> Catalog:
@@ -74,6 +79,10 @@ class ToolCatalog:
             return cached[1]
         return self.fresh(source_id)
 
+    def blocked(self, source_id: str, tool: ToolInfo) -> bool:
+        """Is this tool Blocked in Connectors? Without a settings file nothing is."""
+        return self.permissions is not None and self.permissions.is_blocked(source_id, tool.name, tool.read_only)
+
     def count(self, source: ToolSource) -> int | None:
         with self._lock:
             cached = self._cache.get((source.id, source.identity()))
@@ -83,7 +92,7 @@ class ToolCatalog:
         """The sources, without their tools and without connecting to anything."""
         return [{"id": s.id, "label": s.label, "origin": s.origin, "kind": s.kind, "description": s.description,
                  "hasInstances": s.has_instances, "instances": [a.to_json() for a in s.instances()] if s.has_instances else [],
-                 "unattended": s.unattended, "setupNeeded": s.setup_needed(), "toolCount": self.count(s), "hasSecret": s.has_secret}
+                 "unattended": s.unattended, "setupNeeded": s.setup_needed(), "toolCount": self.count(s), "hasSecret": s.has_secret, "privateData": s.private_data}
                 for s in self.sources()]
 
     def tools_payload(self, source_id: str) -> dict | None:
@@ -92,7 +101,8 @@ class ToolCatalog:
             return None
         listing = self.listing(source_id)
         return {"ok": listing.ok, "reason": listing.reason, "skipped": listing.skipped,
-                "tools": [{"id": tool_id(source.id, t.name), "name": t.name, "title": t.title, "description": t.description, "readOnly": t.read_only} for t in listing.tools]}
+                "tools": [{"id": tool_id(source.id, t.name), "name": t.name, "title": t.title, "description": t.description, "readOnly": t.read_only,
+                           "blocked": self.blocked(source.id, t)} for t in listing.tools]}
 
     def suggest(self, text: object, limit: object = SUGGEST_LIMIT) -> dict:
         """The tools whose words best match `text` (BM25 over name, title, description and the source's name), at most `limit`
@@ -108,6 +118,8 @@ class ToolCatalog:
             if not listing.ok:
                 unreachable.append({"sourceId": source.id, "reason": listing.reason})
             for tool in listing.tools:
+                if self.blocked(source.id, tool):  # a Blocked tool is never suggested: it cannot be given to a task
+                    continue
                 n = len(pages)
                 pages[n] = [(tool.name.replace("_", " "), 3.0), (tool.title, 2.0), (tool.description, 1.0), (source.label, 1.0)]
                 where[n] = (source, tool)

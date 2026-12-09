@@ -9,8 +9,14 @@ describe('the Systems page keeps the whole old panel', () => {
 		expect(panel).toContain(`title="${title}"`);
 	});
 
-	it.each(['Configure', 'open-docker', 'Open Docker', 'Restart', 'Reset', 'Start', 'Stop', 'Not reachable', 'Needs the desktop app', 'Not set up', 'Answering', 'Running', 'Stopped', 'controls-missing', 'activity-expand', 'glance-live', 'ModelActivityChart', 'ModelConfigDialog', 'ModelActivityDialog'])('keeps %s', (piece) => {
+	it.each(['Configure', 'open-docker', 'Open Docker', 'Restart', 'Reset', 'Start', 'Stop', 'Not reachable', 'Needs the desktop app', 'Not set up', 'Running', 'Stopped', 'controls-missing', 'activity-expand', 'glance-live', 'ModelActivityChart', 'ModelConfigDialog', 'ModelActivityDialog'])('keeps %s', (piece) => {
 		expect(panel).toContain(piece);
+	});
+
+	it('keeps the words for the model\'s states, now in the one shared helper', () => {
+		const helper = readFileSync(new URL('../../src/lib/utils/model-health.ts', import.meta.url), 'utf8');
+
+		for (const words of ['Answering', 'Running', 'Stopped', 'Running but failing', 'Loading']) expect(helper).toContain(`'${words}'`);
 	});
 
 	it('keeps the model line with its context size, cache type and port', () => {

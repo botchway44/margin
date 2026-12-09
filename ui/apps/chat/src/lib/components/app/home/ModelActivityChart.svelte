@@ -5,7 +5,10 @@
 	 * go back past this page's life. `big` is the expanded view.
 	 */
 	import LiveLine from './LiveLine.svelte';
+	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
+	import { getModelHealth } from '#lib/services/systems.service.ts';
+	import { FAILING_WORDS, type ModelHealth, modelDot } from '#lib/utils/model-health.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
 
 	interface Props {
@@ -37,6 +40,8 @@
 	let points = $state<Point[]>([]);
 	let gaps = $state<Gap[]>([]);
 	let reachable = $state(true);
+	/** the store's real answer: a model can be reachable and still fail every request */
+	let health = $state<ModelHealth | null>(null);
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	async function load() {
@@ -47,6 +52,7 @@
 			points = data.points ?? [];
 			gaps = data.gaps ?? [];
 			reachable = data.reachable !== false;
+			health = (await getModelHealth())?.state ?? null;
 		} catch {
 			reachable = false;
 		}
@@ -68,6 +74,7 @@
 					.join(', ')}${gaps.length > 3 ? ` (and ${gaps.length - 3} earlier)` : ''}`
 			: ''
 	);
+	const failing = $derived(reachable && health === 'failing');
 	const latest = $derived(points.at(-1));
 	const wrote = $derived(points.map((p) => ({ time: p.t, value: p.wrote })));
 	const read = $derived(points.map((p) => ({ time: p.t, value: p.read })));
@@ -80,12 +87,16 @@
 <div class="flex flex-col gap-2" data-testid="model-activity">
 	<div class="flex flex-wrap items-center justify-between gap-2 text-muted-foreground {big ? 'text-body' : 'text-caption'}">
 		<span class="flex items-center gap-1.5">
-			<span class="relative flex {big ? 'size-2.5' : 'size-2'}">
-				{#if busy}<span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60"></span>{/if}
+			{#if failing}
+				<StatusDot state={modelDot('failing')} />{FAILING_WORDS}
+			{:else}
+				<span class="relative flex {big ? 'size-2.5' : 'size-2'}">
+					{#if busy}<span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60"></span>{/if}
 
-				<span class="relative inline-flex size-2 rounded-full {reachable ? (busy ? 'bg-primary' : 'bg-muted-foreground/50') : 'bg-destructive'}"></span>
-			</span>
-			{reachable ? (busy ? 'The model is working' : 'The model is idle') : 'The model is offline'}
+					<span class="relative inline-flex size-2 rounded-full {reachable ? (busy ? 'bg-primary' : 'bg-muted-foreground/50') : 'bg-destructive'}"></span>
+				</span>
+				{reachable ? (busy ? 'The model is working' : 'The model is idle') : 'The model is offline'}
+			{/if}
 		</span>
 
 		<span class="tabular-nums">

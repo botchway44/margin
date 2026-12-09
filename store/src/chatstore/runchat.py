@@ -5,10 +5,13 @@ POST /api/schedule/run-chat {job, run} -> {conversationId, created}. The convers
 
     conversation id   sched-<job>-<run>        run = the record's own "id" if it has one, else the file's name without .json
     conversation      {id, name "<job name> - <time>", lastModified, currNode = the final answer,
-                       scheduledRun {job, run, at (ms), manual, status}, hiddenFromRecents: true}
-    messages          root (system) > user (the job's instructions) > per step: assistant (toolCalls: one call, as text)
+                       scheduledRun {job, run, at (ms), manual, status, steps, parentConvId, parentTitle}, hiddenFromRecents: true}
+    messages          root > system (the job block, jobparent.job_block) > user (the job's instructions) > per step: assistant (toolCalls: one call, as text)
                       > tool (toolCallId, the step's result) ... > assistant (the answer, or the error for a run that failed)
 
+`parentConvId` is the chat that made the job (None for a task, a built-in or an old job), `parentTitle` its name (None once it is deleted);
+the page shows "Scheduled from <chat>" from them. The system message holds a short note: the job id, name, schedule, last status, its
+instructions and the parent chat, so the model can answer questions about the run (the UI keeps the default principles in front of it).
 `scheduledRun` is the marker the UI reads to label the first message "Ran on schedule". `hiddenFromRecents` is the field the
 sidebar's Recents list filters on, so these chats show only from the job page (a reply keeps them out of Recents too).
 Nothing here touches the notebook: the UI syncs a chat to it as usual, and then mail and calendar results are hidden by the
@@ -23,6 +26,7 @@ import threading
 import time
 
 from .db import Store
+from .jobparent import job_block, parent_title
 from .schedule import JobBook, JobError
 
 RUN_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
@@ -66,7 +70,7 @@ def _ms(seconds: object) -> int:
     return int(float(seconds) * 1000) if isinstance(seconds, (int, float)) else int(time.time() * 1000)
 
 
-def _build(job: dict, record: dict) -> tuple[dict, list[dict]]:
+def _build(job: dict, record: dict, store: Store) -> tuple[dict, list[dict]]:
     run_id = record["id"]
     conv_id = conversation_id(job["id"], run_id)
     at = _ms(record.get("started"))
@@ -77,8 +81,10 @@ def _build(job: dict, record: dict) -> tuple[dict, list[dict]]:
                 "content": content, "timestamp": at + offset, "toolCalls": ""}
 
     root = message("root", "system", None, "", 0, "root")
+    # the system message (a child of the root, as the UI writes the person's own) tells the model which job this run belongs to and which chat made it
+    note = message("sys", "system", root["id"], job_block(store, job), 0, "system")
     prompt = record.get("prompt") if isinstance(record.get("prompt"), str) else job.get("prompt", "")
-    chain = [root, message("user", "user", root["id"], str(prompt), 1)]
+    chain = [root, note, message("user", "user", note["id"], str(prompt), 1)]
     offset = 2
     for i, step in enumerate(record.get("steps") or []):
         if not isinstance(step, dict):
@@ -105,7 +111,8 @@ def _build(job: dict, record: dict) -> tuple[dict, list[dict]]:
     conv = {"id": conv_id, "name": f"{job.get('name', 'Scheduled run')} - {when}"[:120], "lastModified": _ms(record.get("finished") or record.get("started")),
             "currNode": final["id"],
             "scheduledRun": {"job": job["id"], "run": run_id, "at": at, "manual": record.get("trigger") == "manual", "status": status,
-                            "steps": len([x for x in record.get("steps") or [] if isinstance(x, dict)])},
+                            "steps": len([x for x in record.get("steps") or [] if isinstance(x, dict)]),
+                            "parentConvId": job.get("parent"), "parentTitle": parent_title(store, job)},
             "hiddenFromRecents": True}
     return conv, chain
 
@@ -121,13 +128,14 @@ def open_run(store: Store, book: JobBook, job_id: object, run_id: object) -> dic
     conv_id = conversation_id(job_id, run_id)
     with _lock:
         existing = store.get_many("conversations", [conv_id])[0]
-        conv, messages = _build(job, record)
+        conv, messages = _build(job, record, store)
         if existing is None:
             store.put("messages", messages)
             store.put("conversations", [conv])  # last, so a half-written chat is never listed
             return {"conversationId": conv_id, "created": True}
-        shown = existing.get("scheduledRun") if isinstance(existing.get("scheduledRun"), dict) else {}
-        if all(shown.get(k) == conv["scheduledRun"][k] for k in ("status", "steps")):
+        raw = existing.get("scheduledRun")
+        shown = raw if isinstance(raw, dict) else {}
+        if all(k in shown and shown[k] == conv["scheduledRun"][k] for k in ("status", "steps", "parentConvId", "parentTitle")):
             return {"conversationId": conv_id, "created": False}
         # the run moved on (a step finished, or it ended): rebuild it. The ids are fixed, so the rebuilt rows REPLACE the old ones.
         # A chat the person already continued keeps its own messages and its place: only the run's own rows are refreshed, and the

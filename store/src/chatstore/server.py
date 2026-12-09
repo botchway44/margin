@@ -7,14 +7,18 @@
     POST /api/outputs/read {id, offset, length}   a piece of a long tool result that was saved whole (digest.py), page token needed
     GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
+    GET  /api/connectors/health[?fresh=1]   the status of each Google account and MCP server (connectors/health.py): connected, sign_in_expired, not_responding, needs_setup, stopped, failed
+    GET  /api/connectors/permissions | /api/connectors/<id>/permissions | /api/connectors/<id>/tools/<name>   what the assistant may do with each connector's tools (connectors/permissions.py)
+    PUT  /api/connectors/<id>/permissions {groups?, tools?}   Blocked, Needs approval or Always allow; needs x-margin-ui
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
-    GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
-                          create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
+    GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, and `parentTitle`, null once that chat is deleted;
+                          ?parent= keeps only that chat's jobs) and what their runs did; POST /api/schedule/
+                          create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
-    POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue (runchat.py; idempotent, 404 for an unknown job or run)
+    POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
-    GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=   ranked word search over every chat, a page of hits with snippets (fts.py)
+    GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
@@ -23,6 +27,8 @@
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
+    GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py)
+    POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
     POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
@@ -65,6 +71,7 @@ from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
+from .fts import MARKS
 from .memory import load_memory
 from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
@@ -73,11 +80,15 @@ from . import runlog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
+from .connectors import permissions_routes
+from .connectors.health import HealthChecker
+from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
 from . import catchup_routes
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
+from .jobparent import check_parent, parent_title
 from .runchat import NotFound, open_run
 from .taskchat import open_task_chat
 from .approval import ApprovalError
@@ -95,6 +106,10 @@ from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
 from .launchagent import Launchd, WatcherError
 from .summarize import SummaryTruncated, SummaryUnavailable, summarize
+
+
+GOOGLE_SOURCE = "google"  # the tool source the Google chat tools belong to (connectors/google_access.py)
+DRAIN_CAP = 8 * 1024 * 1024  # a refused request body is read and discarded up to this much, so the refusal reaches a client that is still sending (see _refuse_unread)
 
 
 def make_server(
@@ -128,6 +143,8 @@ def make_server(
     watcher: Launchd | None = None,
     instance: Instance | None = None,
     gate: ModelGate | None = None,
+    health: HealthChecker | None = None,
+    permissions: ConnectorPermissions | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -144,7 +161,7 @@ def make_server(
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
             data = json.dumps(body).encode()
@@ -159,6 +176,22 @@ def make_server(
                 # the page stopped waiting (a reload, or its own time limit) before the answer was ready: nothing
                 # is lost, so a short line instead of a traceback
                 sys.stderr.write(f"chatstore: the page left before the answer to {self.path.split('?')[0]} was sent\n")
+
+        def _refuse_unread(self, status: int, body: object, length: int) -> None:
+            """Answer a request whose body is being refused (too big) WITHOUT reading it as data. The unread bytes are
+            first read and thrown away, up to DRAIN_CAP: closing a socket that still holds unread bytes makes the OS
+            reset the connection, and a client still sending then gets "connection reset" instead of this answer.
+            A body past the cap is not drained (the reset is then the honest outcome for an abusive size)."""
+            left = min(max(length, 0), DRAIN_CAP)
+            try:
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 65536))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+            except OSError:
+                pass
+            self._send(status, body)
 
         def _artifact_file(self, query: str) -> None:
             """One artifact's bytes. Served under a CSP sandbox and nosniff, so even a file the model wrote to look
@@ -229,6 +262,10 @@ def make_server(
                 return self._episode_notes(url.query)
             if parts == ["api", "episodes", "consolidate"]:
                 return self._merge_status(url.query)
+            if parts == ["api", "model", "health"]:  # is the model really working, not just alive (model_health.py)
+                if gate is None:
+                    return self._send(404, {"error": "not tracked"})
+                return self._send(200, gate.health.check())
             if parts == ["api", "model", "activity"]:  # the chat model's speed and context use over time (model_activity.py)
                 if activity is None:
                     return self._send(404, {"error": "not recorded"})
@@ -321,6 +358,12 @@ def make_server(
                 return self._send(200, {"accounts": google.accounts()})
             if parts == ["api", "bridge", "next"]:
                 return self._bridge_next(parse_qs(url.query))
+            if parts == ["api", "connectors", "health"]:
+                if health is None:
+                    return self._send(404, {"error": "connector health is not enabled"})
+                return self._send(200, {"health": health.check_all(fresh=parse_qs(url.query).get("fresh") == ["1"])})
+            if (reply := permissions_routes.route_get(permissions, scheduler.catalog if scheduler else None, parts)) is not None:
+                return self._send(*reply)
             if parts == ["api", "connectors"]:
                 if scheduler is None:
                     return self._send(404, {"error": "scheduled jobs are not enabled"})
@@ -338,7 +381,8 @@ def make_server(
                         return self._send(200, store.page(parts[1], query.get("order", ["lastModified" if parts[1] == "conversations" else "id"])[0], query.get("desc", ["1"]) == ["1"],
                                                           query.get("limit", [None])[0], query.get("cursor", [None])[0], query.get("only", [None])[0],
                                                           None if "archived" not in query else query["archived"] == ["1"],
-                                                          None if "runs" not in query else query["runs"] == ["1"], query.get("q", [None])[0]))
+                                                          None if "runs" not in query else query["runs"] == ["1"], query.get("q", [None])[0],
+                                                          self._scope(query)))
                     return self._send(
                         200,
                         store.all(parts[1], query.get("order", [None])[0], query.get("desc") == ["1"]),
@@ -347,12 +391,48 @@ def make_server(
                     return self._send(400, {"error": str(error)})
             self._send(404, {"error": "not found"})
 
+        def do_PUT(self) -> None:
+            """PUT /api/connectors/<id>/permissions: what the assistant may do with a connector's tools. Needs the page token."""
+            if not self._own_name():
+                return
+            parts = urlparse(self.path).path.strip("/").split("/")
+            if not permissions_routes.is_put(parts):
+                return self._send(404, {"error": "not found"})
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > permissions_MAX_BODY:
+                return self._refuse_unread(413, {"error": "That request is too big."}, length)
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                return self._send(400, {"error": "send a JSON object"})
+            return self._send(*permissions_routes.route_put(permissions, scheduler.catalog if scheduler else None, parts, body))
+
         def do_POST(self) -> None:
             if not self._own_name():
                 return
             parts = urlparse(self.path).path.strip("/").split("/")
             if parts == ["api", "summarize"]:
                 return self._summarize()
+            if parts == ["api", "model", "health", "report"]:  # a real chat request failed with a server error, or worked again
+                if gate is None:
+                    return self._send(404, {"error": "not tracked"})
+                body = self._json_body()
+                if body is None:
+                    return
+                if body.get("ok") is True:
+                    gate.health.note_success()
+                elif body.get("ok") is False and isinstance(body.get("error"), str):
+                    gate.health.note_failure(body["error"])
+                else:
+                    return self._send(400, {"error": "say ok true, or ok false with the error text"})
+                return self._send(200, gate.health.check())
             if parts == ["api", "model", "interactive"]:  # the person is typing or sending: background model work steps aside (model_gate.py)
                 return self._send(200, {"ok": True, "cancelled": gate.interactive() if gate is not None else 0})
             if parts == ["api", "workspace"]:
@@ -504,9 +584,11 @@ def make_server(
             running = set(scheduler.running())
             if what == "":
                 jobs = [
-                    {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3)}
+                    {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3),
+                     "parent": j.get("parent"), "parentTitle": parent_title(store, j)}
                     for j in scheduler.book.list()
                     for ok in [scheduler.is_approved(j)]
+                    if not query.get("parent") or j.get("parent") == query["parent"][0]  # ?parent=<chat id>: only the jobs that chat made
                 ]
                 return self._send(200, {"jobs": jobs, "now": scheduler.clock()})
             if what == "runs":
@@ -521,14 +603,32 @@ def make_server(
                 return self._send(200, {"runs": scheduler.book.runs(job_id, limit, query.get("full") == ["1"])})
             self._send(404, {"error": "not found"})
 
+        @staticmethod
+        def _scope(query: dict[str, list[str]]) -> bool:
+            """scope=name: the chat list's q matches names alone (the default also matches words inside the chats)."""
+            scope = query.get("scope", ["all"])[0]
+            if scope not in ("all", "name"):
+                raise ValueError("scope is all or name")
+            return scope == "name"
+
         def _search_messages(self, query: dict[str, list[str]]) -> None:
-            """Ranked words search over every chat (fts.py): q, optional conv (repeat or comma list), from/to (ms), limit, cursor."""
+            """Ranked words search over every chat (fts.py): q, optional conv (repeat or comma list), from/to (ms), limit, cursor.
+            group=chat: one row per chat, its best hit (fts_chats.py, the search dialog); kind=message leaves chat names out. hl=1: mark the matches with \x02 and \x03
+            instead of [ and ], so text with brackets is not mistaken for a mark."""
             try:
                 def moment(name: str) -> float | None:
                     return float(query[name][0]) if query.get(name, [""])[0] != "" else None
 
                 convs = [c for raw in query.get("conv", []) for c in raw.split(",") if c]
-                page = store.search_messages(query.get("q", [""])[0], convs, moment("from"), moment("to"), query.get("limit", [None])[0], query.get("cursor", [None])[0])
+                group = query.get("group", ["message"])[0]
+                if group not in ("message", "chat"):
+                    raise ValueError("group is message or chat")
+                kind = query.get("kind", ["any"])[0]
+                if kind not in ("any", "message"):
+                    raise ValueError("kind is any or message")
+                marks = ("\x02", "\x03") if query.get("hl") == ["1"] else MARKS
+                args = (query.get("q", [""])[0], convs, moment("from"), moment("to"), query.get("limit", [None])[0], query.get("cursor", [None])[0], marks)
+                page = store.search_chats(*args, messages_only=kind == "message") if group == "chat" else store.search_messages(*args)
             except ValueError as error:  # a bad number, limit or cursor (BadCursor is a ValueError)
                 return self._send(400, {"error": str(error)})
             self._send(200, page)
@@ -837,7 +937,7 @@ def make_server(
                 if action == "create":
                     task_id = body.get("task")
                     if task_id is None:
-                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), access=body.get("access"), legacy=body, tools=body.get("tools"), instances=body.get("instances"))})
+                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), access=body.get("access"), legacy=body, tools=body.get("tools"), instances=body.get("instances"), parent=check_parent(store, body.get("parent")))})
                     # a task scheduled to be done later: one run (its report comes back as the task's review note)
                     if scheduler.tasks is None:
                         raise JobError("tasks are not enabled")
@@ -896,7 +996,7 @@ def make_server(
                 length = int(self.headers.get("content-length", 0))
                 if action == "client":  # the body IS the file Google gave; its checks are in google.set_client
                     if length > MAX_CLIENT_FILE:
-                        return self._send(400, {"error": "That file is too big to be a Google client file (over 20 KB)."})
+                        return self._refuse_unread(400, {"error": "That file is too big to be a Google client file (over 20 KB)."}, length)
                     return self._send(200, google.set_client(self.rfile.read(length).decode("utf-8", "replace")))
                 if action == "client-remove":
                     return self._send(200, {"removed": google.remove_client()})
@@ -911,6 +1011,8 @@ def make_server(
                 if action == "disconnect":
                     return self._send(200, {"disconnected": google.disconnect(body.get("email"))})
                 args = body.get("args")
+                if permissions is not None and action == "tool" and permissions.setting(GOOGLE_SOURCE, str(body.get("tool", "")), "yes") == BLOCKED:
+                    return self._send(403, {"error": f"'{str(body.get('tool', ''))[:60]}' is blocked in Connectors, so the assistant cannot use it. Unblock it there to use it again."})
                 text = google.run_tool(str(body.get("tool", "")), args if isinstance(args, dict) else {})
                 return self._send(200, {"text": text})
             except BridgeError as error:
@@ -1259,6 +1361,8 @@ def main() -> None:
     bridge = SignedInBrowser()
     prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
+    permissions = ConnectorPermissions(Path(args.prefs_file).parent / "connector-permissions.json")
+    own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
     if not args.no_schedule:
         from .agent_run import AgentRunner
         from .schedule import JobBook
@@ -1271,19 +1375,21 @@ def main() -> None:
         from .connectors import default_registry
 
         connectors = default_registry(sandbox=sandbox, headless=headless, signed_in=bridge, google=google)  # the one place that wires services to connectors
+        for connector in connectors.all():  # what a connector says about its own permissions (which tools only read, whether it starts strict)
+            permissions.declare(connector.id, connector.permission_reads, connector.strict_default)
         from .privacy import ToolPrivacy, configure
         from .toolsources import BuiltInSources, ToolCatalog
         from .toolsources.mcp import McpSources
 
         configure(ToolPrivacy.from_registry(connectors))  # what counts as private data comes from this registry, for the notebook, episodes and traces
-        own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
-        catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)])
+        catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)], permissions=permissions)
         from .catchup import CATCHUP_KIND, CatchupTools
 
         catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
         scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}),
                               Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
+        scheduler.model_state = lambda: gate.health.check()["state"]
         scheduler.start()
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")
@@ -1313,6 +1419,8 @@ def main() -> None:
         watcher=server_watcher,
         instance=instance,
         gate=gate,
+        health=HealthChecker(google, prefs_book.all, own_ports),
+        permissions=permissions,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

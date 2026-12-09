@@ -1,18 +1,17 @@
 /**
- * ConversationSearchService - the search dialog's message search
+ * ConversationContentSearch - the search dialog's message search
  *
- * Scans the messages of each conversation, newest conversation first, and stops at the first
- * matching message of a conversation and once enough conversations matched, so a common word
- * does not read the whole database. What a message offers to the search lives in utils/conversation-search.
+ * Asks the chat store, which keeps a ranked word index (SQLite FTS5, store/src/chatstore/fts_chats.py): the best chats
+ * first, one row per chat, with the matched words marked in a snippet. Nothing is read into the page and nothing is
+ * scanned here, so the answer takes the same time with five chats or five thousand. Scheduled-run chats are left out,
+ * as everywhere in the lists.
  */
 
 import { DatabaseService } from './database.service';
+import { STORE_URL } from './remote-db';
+import { storeOk } from './store-error';
 import type { DatabaseConversation } from '#lib/types/database.js';
-import {
-	type ConversationSearchSnippet,
-	findMessageMatch,
-	matchSnippet
-} from '#lib/utils/conversation-search.ts';
+import { type ConversationSearchSnippet, parseMarkedSnippet } from '#lib/utils/conversation-search.ts';
 
 export interface ConversationContentMatch {
 	conversation: DatabaseConversation;
@@ -20,96 +19,88 @@ export interface ConversationContentMatch {
 	snippet: ConversationSearchSnippet;
 }
 
-export interface ConversationContentSearchOptions {
-	/** Matches to find before the scan stops */
-	limit: number;
-	/** Checked between conversations; false stops the scan, its result is then dropped */
-	isCurrent?: () => boolean;
+interface Hit {
+	convId: string;
+	id: string;
+	snippet: string;
 }
 
-/** How many conversations one request reads while a content scan walks the history. */
-const SCAN_PAGE = 200;
+interface Reply {
+	hasMore: boolean;
+	hits: Hit[];
+	nextCursor: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null;
+}
+
+/** The store's reply; a row of any other shape is dropped, never guessed at */
+function toReply(body: unknown): Reply {
+	const items = isRecord(body) && Array.isArray(body.items) ? body.items : [];
+	const hits: Hit[] = [];
+
+	for (const item of items) {
+		if (!isRecord(item)) continue;
+
+		const { convId, id, snippet } = item;
+
+		if (typeof convId === 'string' && typeof id === 'string' && typeof snippet === 'string') {
+			hits.push({ convId, id, snippet });
+		}
+	}
+
+	return {
+		hasMore: isRecord(body) && body.hasMore === true,
+		hits,
+		nextCursor: isRecord(body) && typeof body.nextCursor === 'string' ? body.nextCursor : null
+	};
+}
+
+/** Pages read in one `more()` call at most, when most of what the store finds is a chat the list leaves out */
+const MAX_PAGES_PER_CALL = 5;
 
 /**
- * A message search that walks the conversations a page at a time, newest first, and can be asked for more: it stops once
- * `limit` chats matched, remembers where it was, and carries on from there on the next call. Nothing reads the whole history.
+ * The chats whose messages hold the words, best first. `more(limit)` returns the next `limit` or so and remembers its
+ * place, so the end of the section can ask for the next page.
  */
-export class ConversationContentScan {
-	/** every conversation has been looked at */
+export class ConversationContentSearch {
+	/** the store has no more to give */
 	done = false;
 	private cursor: string | null = null;
-	private buffer: DatabaseConversation[] = [];
-	private started = false;
+	private readonly seen = new Set<string>();
 
-	constructor(private readonly needle: string) {}
+	constructor(private readonly words: string) {}
 
 	async more(limit: number, isCurrent: () => boolean = () => true): Promise<ConversationContentMatch[]> {
 		const found: ConversationContentMatch[] = [];
 
-		while (found.length < limit && isCurrent()) {
-			if (this.buffer.length === 0) {
-				if (this.started && this.cursor === null) break;
+		for (let page = 0; page < MAX_PAGES_PER_CALL && found.length < limit && !this.done && isCurrent(); page++) {
+			const query = new URLSearchParams({ group: 'chat', hl: '1', kind: 'message', limit: String(limit), q: this.words });
 
-				const page = await DatabaseService.getConversationsPage({ cursor: this.cursor, limit: SCAN_PAGE, runs: false });
+			if (this.cursor) query.set('cursor', this.cursor);
 
-				this.started = true;
-				this.buffer = page.items;
-				this.cursor = page.nextCursor;
+			const reply = toReply(await (await storeOk(`${STORE_URL}/api/search/messages?${query}`)).json());
 
-				if (page.items.length === 0) break;
-			}
+			if (!isCurrent()) return [];
 
-			const conversation = this.buffer.shift();
+			this.cursor = reply.nextCursor;
+			this.done = !reply.hasMore || reply.nextCursor === null;
 
-			if (!conversation) continue;
+			const fresh = reply.hits.filter((hit) => !this.seen.has(hit.convId));
+			const rows = await DatabaseService.readOnly(({ conversations }) => conversations.bulkGet(fresh.map((hit) => hit.convId)));
 
-			found.push(...(await ConversationSearchService.searchContent([conversation], this.needle, { isCurrent, limit: 1 })));
+			fresh.forEach((hit, index) => {
+				const conversation = rows[index];
+
+				this.seen.add(hit.convId);
+
+				if (!conversation || conversation.scheduledRun) return;
+
+				found.push({ conversation, messageId: hit.id, snippet: parseMarkedSnippet(hit.snippet) });
+			});
 		}
 
-		this.done = this.buffer.length === 0 && this.started && this.cursor === null;
-
 		return found;
-	}
-}
-
-export class ConversationSearchService {
-	/**
-	 * Conversations whose messages contain `query`, case-insensitively, in the order given.
-	 * Pass `conversations` newest first: the scan stops after `limit` matches.
-	 */
-	static async searchContent(
-		conversations: DatabaseConversation[],
-		query: string,
-		{ isCurrent = () => true, limit }: ConversationContentSearchOptions
-	): Promise<ConversationContentMatch[]> {
-		const needle = query.trim().toLowerCase();
-
-		if (!needle || limit <= 0) return [];
-
-		return DatabaseService.readOnly(async ({ messages }) => {
-			const found: ConversationContentMatch[] = [];
-
-			for (const conversation of conversations) {
-				if (found.length >= limit || !isCurrent()) break;
-
-				const message = await messages
-					.where('convId')
-					.equals(conversation.id)
-					.filter((row) => findMessageMatch(row, needle) !== null)
-					.first();
-				// only the one message that matched is read twice
-				const match = message && findMessageMatch(message, needle);
-
-				if (!message || !match) continue;
-
-				found.push({
-					conversation,
-					messageId: message.id,
-					snippet: matchSnippet(match.text, match.at, needle.length)
-				});
-			}
-
-			return found;
-		});
 	}
 }

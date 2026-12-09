@@ -11,6 +11,7 @@
 	import { FolderPlus, MoreHorizontal, Pin } from '@lucide/svelte';
 	import { ContextMenuActions, DropdownMenuActions } from '#lib/components/app/index.ts';
 	import {
+		PINNED_SECTION_PREVIEW,
 		SIDEBAR_ROW_SLIDE_MS,
 		SIDEBAR_SECTION_IDS,
 		SIDEBAR_SECTION_PREVIEW_COUNT,
@@ -179,6 +180,9 @@
 		// a dragged chat leaves its section until it is dropped somewhere
 		const shown = items.filter(({ conversation }) => conversation.id !== sidebarDragStore.convId);
 
+		// Pinned lists every pinned chat: the ones the person chose to keep at hand are never behind "Show more"
+		if (sectionId === SIDEBAR_SECTION_IDS.PINNED) return shown.slice(0, PINNED_SECTION_PREVIEW);
+
 		return uiStore.isSidebarSectionExpanded(sectionId)
 			? shown
 			: shown.slice(0, SIDEBAR_SECTION_PREVIEW_COUNT);
@@ -281,6 +285,7 @@
 				{onSelectAllToggle}
 				{pinStateIsMixed}
 				selectedCount={selectedIds.size}
+				selectedIds={[...selectedIds]}
 				someSelectedPinned={allSelectedArePinned}
 				{someVisibleSelected}
 				{visibleCount}
@@ -357,7 +362,6 @@
 						</li>
 					{/each}
 
-					{@render showMore(SIDEBAR_SECTION_IDS.PINNED, pinnedConversations.length)}
 				</ul>
 			</Collapsible.Content></Collapsible.Root
 		>

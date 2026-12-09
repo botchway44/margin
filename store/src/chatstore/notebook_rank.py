@@ -1,6 +1,7 @@
-"""Ranked word search over notebook pages: BM25, plain-word stemming, the person's own words count more.
+"""Word helpers for notebook search: the stop words, a plain stemmer, and the original in-memory BM25 `rank`.
 
-No model, no index file: the pages are small, so scoring them on every search is fast enough.
+Notebook search itself now runs on SQLite FTS5 (fts_files.py, PR #64). This module still supplies the STOP words
+(fts.py) and the connector catalog's ranking (toolsources/catalog.py). No model runs here.
 """
 
 from __future__ import annotations

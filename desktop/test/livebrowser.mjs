@@ -1,6 +1,8 @@
 // The live browser in the side panel: a real Chromium page placed over the panel (not pictures), following the
 // panel's size, and taken off when the panel closes. Run against a throwaway store (--prefs-file <temp>).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { inApp, mainWindow } from './helpers/window.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,15 +13,11 @@ const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n)
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 // the chat window's own child views (the docked page shows up here) and whether the browser's window is on screen
-const views = () => app.evaluate(({ BrowserWindow }) => {
-	const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('127.0.0.1:8123'));
-	const other = BrowserWindow.getAllWindows().find((w) => w !== main);
-	return { docked: main.contentView.children.map((v) => ({ url: v.webContents.getURL(), bounds: v.getBounds() })), browserWindowVisible: Boolean(other && other.isVisible()) };
-});
+const views = () => inApp(app, 'const other = others[0]; return { docked: main.contentView.children.map((v) => ({ url: v.webContents.getURL(), bounds: v.getBounds() })), browserWindowVisible: Boolean(other && other.isVisible()) };');
 try {
 	const page = await app.firstWindow();
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
 	await page.waitForTimeout(4000);
 	if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
@@ -38,7 +36,7 @@ try {
 	check('3: placed exactly over the panel\'s browser area', Boolean(doc) && Math.abs(doc.bounds.x - area.x) <= 2 && Math.abs(doc.bounds.width - area.width) <= 2 && Math.abs(doc.bounds.y - area.y) <= 2);
 	check('4: and the separate browser window stays hidden', !v.browserWindowVisible);
 	const shot = process.env.SHOT;
-	if (shot) fs.writeFileSync(shot, await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('127.0.0.1:8123')).capturePage()).toPNG().toString('base64')), 'base64');
+	if (shot) fs.writeFileSync(shot, await mainWindow(app)('return (await w.capturePage()).toPNG().toString("base64");'), 'base64');
 	// the page beside the panel scrolls (or anything moves): the live page follows, never covering the panel's header
 	await page.evaluate(() => { document.querySelector('[data-testid=live-browser]').style.paddingTop = '120px'; });
 	await page.waitForTimeout(600);

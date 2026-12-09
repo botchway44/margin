@@ -1,6 +1,7 @@
 // The in-app browser, in the real desktop app: opens a real public form, fills it with real clicks and typing,
 // submits it, reads the answer; refuses localhost (a local server counts the hits); the person can take over.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -21,7 +22,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 const run = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__desktop.agentBrowser.run(a, g), [action, args]);
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.waitForTimeout(3000);
 
 	const labels = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((i) => i.label));

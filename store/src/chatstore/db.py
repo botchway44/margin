@@ -12,7 +12,7 @@ import sqlite3
 import threading
 from collections.abc import Iterable
 
-from . import fts
+from . import fts, fts_chats
 from .pager import MAX_PAGE, clamp_limit, decode_cursor, encode_cursor
 
 TABLES = {"conversations", "messages", "groups"}
@@ -87,11 +87,13 @@ class Store:
         archived: bool | None = None,
         runs: bool | None = None,
         name_contains: str | None = None,
+        name_only: bool = False,
     ) -> dict:
         """One page of a table, by keyset: rows after `cursor` in (order, id) order, at most `limit` (never over MAX_PAGE).
 
         only: "pinned" or "grouped" keeps just those chats. archived=False drops filed-away chats; runs=False drops the
-        chats a scheduled run made. name_contains matches the chat name, case-insensitively, as plain text, or words in the chat's messages (fts.py)."""
+        chats a scheduled run made. name_contains matches the chat name, case-insensitively, as plain text, or words in the chat's messages (fts.py);
+        with name_only it matches the name alone (the search dialog finds chats by what was said through search_chats)."""
         self._check(table, order)
         size = clamp_limit(limit)
         key = f"COALESCE(json_extract(data, '$.{order}'), 0)"
@@ -114,7 +116,7 @@ class Store:
         if name_contains:
             escaped = name_contains.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             name_like = "LOWER(COALESCE(json_extract(data, '$.name'), '')) LIKE ? ESCAPE '\\'"
-            in_chat = fts.chats_matching(name_contains) if table == "conversations" else None  # words inside the chat too
+            in_chat = fts.chats_matching(name_contains) if table == "conversations" and not name_only else None  # words inside the chat too
             where.append(f"({name_like} OR {in_chat[0]})" if in_chat else name_like)
             params += [f"%{escaped.lower()}%", *(in_chat[1] if in_chat else [])]
         direction = "DESC" if descending else "ASC"
@@ -131,10 +133,17 @@ class Store:
 
     def search_messages(
         self, text: str, convs: list[str] | None = None, since: float | None = None, until: float | None = None,
-        limit: object = None, cursor: str | None = None,
+        limit: object = None, cursor: str | None = None, marks: tuple[str, str] = fts.MARKS,
     ) -> dict:
         """Ranked words search over what the person could read in every chat (see fts.py): a page of hits with snippets."""
-        return fts.search(self._db, self._lock, text, convs, since, until, limit, cursor)
+        return fts.search(self._db, self._lock, text, convs, since, until, limit, cursor, marks)
+
+    def search_chats(
+        self, text: str, convs: list[str] | None = None, since: float | None = None, until: float | None = None,
+        limit: object = None, cursor: str | None = None, marks: tuple[str, str] = fts.MARKS, messages_only: bool = False,
+    ) -> dict:
+        """The same ranked words search, one row per chat (its best hit), a page of chats at a time (fts_chats.py)."""
+        return fts_chats.search_chats(self._db, self._lock, text, convs, since, until, limit, cursor, marks, messages_only)
 
     def get_many(self, table: str, ids: Iterable[str]) -> list[dict | None]:
         self._check(table)
@@ -150,6 +159,14 @@ class Store:
             for row in rows:
                 found[row[0]] = json.loads(row[1])
         return [found.get(i) for i in ids]
+
+    def messages_containing(self, role: str, text: str) -> list[dict]:
+        """Messages of one role whose JSON holds `text` (a plain substring, never a pattern). For one-time lookups such as the job-parent backfill."""
+        escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        with self._lock:
+            rows = self._db.execute("SELECT data FROM docs WHERE tbl = 'messages' AND json_extract(data, '$.role') = ? AND data LIKE ? ESCAPE '\\'",
+                                    (role, f"%{escaped}%")).fetchall()
+        return [json.loads(r[0]) for r in rows]
 
     def put(self, table: str, docs: list[dict]) -> None:
         self._check(table)

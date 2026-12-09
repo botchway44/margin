@@ -1,9 +1,11 @@
 // A scheduled run that is STILL GOING looks like it: the History row says Running (not Failed), the run chat shows the steps so far and the
 // same working indicator a normal chat has (no "did not finish"), and when the run ends the page changes by itself: the pill says Done and
 // the chat holds the real answer, once. REAL Electron app, THROWAWAY store (:8231), page server (:8232), temp profile.
-// Build first:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8231 npm run build)
+// The page is served from a copy of ui/apps/chat/dist with the store address rewritten (helpers/page.mjs).
 // At 1440, 1024, 768 and 390: no horizontal overflow, the pill and the indicator show. Screenshots of the CHAT AREA go to assets/screenshots/run-live-*.png.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -12,7 +14,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8231');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'run-live-'));
 const STORE = 'http://127.0.0.1:8231';
 const UIPORT = 8232;
@@ -55,13 +57,13 @@ write({});
 const ANSWER = 'Two emails need a reply: the landlord and the dentist.';
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_TEST_OFFSCREEN: '1' } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
 	const size = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const body = () => page.locator('body').innerText();
-	const shot = async (name) => { const dirOut = path.resolve(dir, '../assets/screenshots'); fs.mkdirSync(dirOut, { recursive: true }); await page.locator('main').first().screenshot({ path: path.join(dirOut, name) }).catch(() => page.screenshot({ path: path.join(dirOut, name) })); };
+	const shot = async (name) => { const dirOut = process.env.SHOTS || path.join(os.tmpdir(), 'run-live-shots'); fs.mkdirSync(dirOut, { recursive: true }); await page.locator('main').first().screenshot({ path: path.join(dirOut, name) }).catch(() => page.screenshot({ path: path.join(dirOut, name) })); };
 	const theme = (dark) => page.evaluate((d) => document.documentElement.classList.toggle('dark', d), dark);
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	await page.waitForTimeout(4000);

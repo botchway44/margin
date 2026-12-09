@@ -2,7 +2,9 @@
 // minimised or hidden, via the banner's Show button ('action'), via a margin:// link while running (open-url) and at a cold start (argv), and the closed-app notifier
 // (`Margin --notify-only`, run from the app made by scripts/make-app.sh) opens the link. THROWAWAY store (:8351), page server (:8352), temp profiles and data folder.
 // Build the UI first with the throwaway store:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8351 npm run build)
-import { _electron as electron } from 'playwright-core';
+import { electron, QUIET_ENV } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { mainWindow, setViewport } from './helpers/window.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -11,7 +13,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8351');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'notify-open-'));
 const STORE = 'http://127.0.0.1:8351';
 const UIPORT = 8352;
@@ -57,14 +59,14 @@ const closedTask = await sendForReview('Reply to the recruiter');
 const rec = await wait(async () => suppressed().find((e) => e.title.includes('Reply to the recruiter')));
 check('1: with the app closed, the store notification carries a margin:// link to the task, and under test it never reaches the OS (recorded only)', Boolean(rec) && rec.link === `margin://open?update=${(await get('/api/updates')).items.find((i) => i.title.includes('Reply to the recruiter')).id}&job=task&task=${closedTask.id}`);
 
-const launch = (extraArgs = [], extraEnv = {}) => electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'))}`, '--use-mock-keychain', ...extraArgs], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, ...extraEnv } });
+const launch = (extraArgs = [], extraEnv = {}) => electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'))}`, '--use-mock-keychain', ...extraArgs], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, ...extraEnv } });
 const profiles = [];
 let app = await launch();
 const kill = async (a) => { await a.close().catch(() => {}); };
 try {
 	let page = await app.firstWindow();
-	const mainWin = async (fn, ...args) => (await app.browserWindow(page)).evaluate((w, [src, a]) => new Function('w', 'a', src)(w, a), [fn, args]);
-	const size = async (width, height) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(400); };
+	const mainWin = mainWindow(app);
+	const size = async (width, height) => { await setViewport(app, page, width, height, 400); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const hash = () => page.evaluate(() => location.hash).catch(() => ''); // a page mid-navigation has no context for a moment
 	const home = async () => { await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(800); };
@@ -92,6 +94,7 @@ try {
 		await home();
 		await emitOn('Draft a polite decline', 'click');
 		await page.getByTestId('task-page').waitFor({ timeout: 15000 });
+		await page.getByTestId('task-title').waitFor({ timeout: 15000 }); // the page shows a skeleton until the task has loaded
 		check(`4${w}: clicking "Ready for your review" opens THAT task's page, not just Updates (${await hash()})`, (await hash()) === `#/tasks/${openTask.id}` && (await page.locator('body').innerText()).includes('Draft a polite decline for the vendor call'));
 		check(`5${w}: no horizontal overflow on the opened task`, await noOverflow());
 		// Back must work: the redirect page is not left in the history
@@ -142,6 +145,7 @@ try {
 	page = await app.firstWindow();
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	await page.getByTestId('task-page').waitFor({ timeout: 30000 });
+	await page.getByTestId('task-title').waitFor({ timeout: 30000 });
 	check(`14: launched by a margin:// link, the app opens straight on the item (${await hash()})`, (await hash()) === `#/tasks/${openTask.id}` && (await page.locator('body').innerText()).includes('Draft a polite decline'));
 	await kill(app);
 
@@ -153,7 +157,7 @@ try {
 	const log = path.join(tmp, 'helper.log');
 	const link = `margin://open?update=u-aabbccdd&job=task&task=${openTask.id}`;
 	const code = await new Promise((resolve) => {
-		const child = spawn(bin, ['--notify-only', '--title', 'Ready for your review: Draft a polite decline', '--body', 'Tasks: a short draft', '--link', link], { env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', MARGIN_TEST_AUTOCLICK: '1', MARGIN_TEST_LOG: log, MARGIN_NOTIFY_HELPER_LIFETIME_MS: '20000' }, stdio: 'ignore' });
+		const child = spawn(bin, ['--notify-only', '--title', 'Ready for your review: Draft a polite decline', '--body', 'Tasks: a short draft', '--link', link], { env: { ...process.env, ...QUIET_ENV, MARGIN_TEST_AUTOCLICK: '1', MARGIN_TEST_LOG: log, MARGIN_NOTIFY_HELPER_LIFETIME_MS: '20000' }, stdio: 'ignore' });
 		const timer = setTimeout(() => { child.kill(); resolve('timeout'); }, 30000);
 		child.on('exit', (c) => { clearTimeout(timer); resolve(c); });
 	});
