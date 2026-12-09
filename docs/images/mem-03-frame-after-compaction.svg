@@ -68,14 +68,14 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">System message and tool list</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Principles, learning notes, folder notes, connectors, pinned facts, then the frozen tool </tspan><tspan x="0" y="32.76">list. The notes are read again at a compaction; unchanged notes give identical text.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Principles, memory notes (me/ and this chat), folder description, connectors, pins, </tspan><tspan x="0" y="32.76">then the frozen tool list. Read again at a compaction; unchanged text gives identical </tspan><tspan x="0" y="52.08">bytes.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 150)">
       <rect width="520" height="114.46" rx="14" ry="14" fill="#E6E3D8"/>
       <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip1)"/>
       <g transform="translate(16, 16)">
-        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">Notes up to 12% of the window. Pins up to 6000 characters. Folder notes up to 6000 </tspan><tspan x="0" y="30.42">characters.</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">Notes up to 12% of the window. Pins up to 30 facts, 6000 characters, from the store. </tspan><tspan x="-0.36" y="30.42">A pin change rides on the next message between compactions.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 278.46)">
@@ -85,7 +85,7 @@
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The summary</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The node&apos;s text, under the line: This conversation was compacted.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.28">The compaction node&apos;s own text, under the line: This conversation was compacted.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 278.46)">
@@ -102,31 +102,31 @@
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The ledger lines</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">What the tools did, newest last. A line ending in output_read id=... has its whole </tspan><tspan x="0" y="32.76">result saved.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">What the tools did, newest last, built by code. A line ending in output_read id=... has </tspan><tspan x="0" y="32.76">its whole result saved.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 368.28)">
       <rect width="520" height="95.14" rx="14" ry="14" fill="#E6E3D8"/>
       <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip5)"/>
       <g transform="translate(16, 16)">
-        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">At most 20 lines, about 800 tokens. The frame caps them at 2500 tokens, oldest </tspan><tspan x="0" y="30.42">dropped first. A private tool leaves only its name.</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">At most 20 lines, about 800 tokens. The ledger and the manifest share a 2500-token </tspan><tspan x="0" y="30.42">frame; the ledger gets what is left. A private tool leaves only its name.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 477.42)">
       <rect width="560" height="95.14" rx="14" ry="14" fill="#C6613F"/>
       <path d="M14 0L546 0A14 14 0 0 1 560 14L560 81.14A14 14 0 0 1 546 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip6)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Where the originals are</tspan></text>
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The manifest of stored notes</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">A hint: the folded words are in the episodes folder. Search them before saying you do </tspan><tspan x="0" y="32.76">not know.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">One line per summary-tree node (groups of 8 once there are more than 24). Open </tspan><tspan x="0" y="32.76">one with read_file on node-NN.md; it never points to another note.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 477.42)">
       <rect width="520" height="95.14" rx="14" ry="14" fill="#E6E3D8"/>
       <path d="M14 0L506 0A14 14 0 0 1 520 14L520 81.14A14 14 0 0 1 506 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip7)"/>
       <g transform="translate(16, 16)">
-        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">One short paragraph.</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">At most 24 lines, 130 characters each, about 1.2k tokens. The model may open 2 </tspan><tspan x="0" y="30.42">notes and make 1 exact-words lookup per question. A chat compacted before the </tspan><tspan x="0" y="48.36">tree keeps one hint line.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 586.56)">
@@ -136,7 +136,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The kept steps</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">The last steps before the cut, exactly as written.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.28">The last steps before the cut, exactly as written.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 586.56)">
@@ -153,7 +153,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The new messages</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Everything after the compaction, and your new message.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.28">Everything after the compaction, and your new message.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 676.38)">

@@ -684,6 +684,8 @@ Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" an
 
 ### The Context tab (C-176)
 
+[![What feeds the Context tab rows, how they are counted and what the tab shows](images/context-01-tab.png)](images/context-01-tab.svg)
+
 - The side panel has a Context tab for every chat: a stacked bar ("11% used, 3.6K of 32.8K"), a status line (green dot "Room left", hollow ring "Will compact before your next message", red dot "Old tool results are being dropped"), and one row per part of the next prompt (system prompt, memory, folder description, connected accounts, pinned facts, tools, summary of earlier, messages, formatting, room for the answer, free space). The rows add up to the window.
 - Clicking the gauge by the message box opens this tab (the old popover is gone). On a phone it opens the same view in the gauge's drawer.
 - "Compact by itself at" is a picker: 60%, 70%, 80% or Off. It writes the same setting as Settings, Summaries (`compactionAuto` is the switch, `compactionAutoAt` the point). Nothing else holds a copy of the point.

@@ -1,6 +1,6 @@
 # Diagram sources
 
-The pictures in `docs/images/` (`arch-*`, `mem-*`, `browser-*`, `watcher-*`, `notifications-*`, `desktop-*`, `home-*`, `notebook-*`, `install-*`, `release-*`, `google-*`, `security-*`, `memory-v2-architecture`) are made in [OpenPencil](https://github.com/open-pencil/open-pencil). The `.fig` files here are the editable source. The PNG and SVG in `docs/images/` are exports of them. Every box is a rounded frame with one title and one body text, every arrow is a connector attached to its boxes (or, where an arrow bends around other boxes or is dashed, a plain line), and the colours are variables in each document (`Margin palette`, `Memory v2 palette`).
+The pictures in `docs/images/` (`arch-*`, `mem-*`, `browser-*`, `watcher-*`, `notifications-*`, `desktop-*`, `home-*`, `notebook-*`, `context-*`, `install-*`, `release-*`, `google-*`, `security-*`, `memory-v2-architecture`) are made in [OpenPencil](https://github.com/open-pencil/open-pencil). The `.fig` files here are the editable source. The PNG and SVG in `docs/images/` are exports of them. Every box is a rounded frame with one title and one body text, every arrow is a connector attached to its boxes (or, where an arrow bends around other boxes or is dashed, a plain line), and the colours are variables in each document (`Margin palette`, `Memory v2 palette`).
 
 ## How to edit a picture
 
@@ -16,7 +16,7 @@ The pictures in `docs/images/` (`arch-*`, `mem-*`, `browser-*`, `watcher-*`, `no
 |---|---|
 | `architecture.fig` | `arch-01-system-map`, `arch-02-message-journey`, `arch-03-tool-approval`, `arch-04-memory-compaction`, `arch-05-scheduled-jobs`, `arch-06-connectors-permissions`, `arch-07-stays-or-leaves`, `arch-08-processes-restarts`, `arch-09-code-vs-judgment` |
 | `memory.fig` | `mem-01-layers`, `mem-02-compaction-steps`, `mem-03-frame-after-compaction`, `mem-04-folders`, `mem-05-notes-budget`, `mem-06-recall-path` |
-| `runtime.fig` | `browser-01-hidden-and-visible`, `browser-02-computer-control`, `watcher-01-restart-loop`, `notifications-01-open-or-closed`, `desktop-01-open-a-folder`, `home-01-what-lands-on-home`, `notebook-01-write-and-read` |
+| `runtime.fig` | `browser-01-hidden-and-visible`, `browser-02-computer-control`, `watcher-01-restart-loop`, `notifications-01-open-or-closed`, `desktop-01-open-a-folder`, `home-01-what-lands-on-home`, `notebook-01-write-and-read`, `context-01-tab` |
 | `guides.fig` | `install-01-first-run`, `release-01-build-pipeline`, `google-01-connect-and-use`, `security-01-trust-boundaries` |
 | `memory-v2.fig` | `memory-v2-architecture` |
 

@@ -8,7 +8,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 
 ## Pictures
 
-Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned (memory v2) and are not built: live notes are replaced by automatic pins ([pins](plans/pins.md)); the pins store (`chats/<chat>/pins.jsonl`, slice P1) is built, the automatic rules are not. The tree of summaries (slice 4), job folders and the Memory page (slice 5) are built, but the pictures were drawn before them and still show them as planned (the pull requests for slices 4 and 5 list the pages to change). Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)).
+Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned and are not built: live notes are replaced by automatic pins ([pins](plans/pins.md)); the pins store (`chats/<chat>/pins.jsonl`, slice P1) is built, the automatic rules are not. The pins block from the store and the pin change on the next message (P2) are built. The tree of summaries (slice 4), job folders (3c) and the Memory page (slice 5) are built and drawn as built. Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)); the Context tab picture is in `docs/diagrams/runtime.fig`.
 
 ### A. What Margin remembers
 
@@ -30,7 +30,7 @@ Where in the code: `UI/stores/chat/index.svelte.ts` (`shouldAutoCompact`, `compa
 
 [![What the model reads after a compaction](images/mem-03-frame-after-compaction.png)](images/mem-03-frame-after-compaction.svg)
 
-Read it top to bottom as the request. The dashed line is where the model server's cache stops helping. The right column is the size limit of each block.
+Read it top to bottom as the request: system message, summary, ledger lines, the manifest of stored notes, kept steps, new messages. The dashed line is where the model server's cache stops helping. The right column is the size limit of each block.
 
 Where in the code: `sliceAtLastCompaction` and `ledgerSection` in `UI/utils/compaction.ts`, `COMPACTION` in `UI/constants/compaction.constants.ts`, `tail_text` in `STORE/ledger.py`, `withLearningNotes` in `UI/services/chat.service.ts`.
 
@@ -38,7 +38,7 @@ Where in the code: `sliceAtLastCompaction` and `ledgerSection` in `UI/utils/comp
 
 [![Where everything is kept in ~/.margin](images/mem-04-folders.png)](images/mem-04-folders.svg)
 
-Solid rows exist today. Dashed rows are planned. A prompt reads `me/` and one chat's folder, never another chat's.
+Solid rows exist today (including the summary tree, job folders and `pins.jsonl`). Dashed rows are planned. A prompt reads `me/` and one chat's folder, never another chat's.
 
 Where in the code: `STORE/chatdirs.py` (`ChatDirs`, `migrate_chat`, `ensure_me`, `allowed_for`), `STORE/memory.py` (`write_indexes`), `STORE/notebook.py`, `STORE/episodes.py`, `STORE/fts_files.py`, `STORE/worknotes.py`, `STORE/digest.py`. The planned rows are in [memory-v2](plans/memory-v2.md).
 
@@ -54,7 +54,7 @@ Where in the code: `load_memory`, `budget_chars` in `STORE/memory.py`, `STORE/li
 
 [![How the model looks back](images/mem-06-recall-path.png)](images/mem-06-recall-path.svg)
 
-Each tool reads one place. Note that `notebook_search` returns this chat's episodes, and `search_chats` is for the other chats.
+The model follows the manifest first (one line, one note, then the exact words, with a budget of 2 notes and 1 lookup per question). Each tool reads one place. Note that `notebook_search` returns this chat's episodes, and `search_chats` is for the other chats.
 
 Where in the code: `UI/utils/notebook-tool.ts`, `STORE/notebook.py`, `STORE/notebook_resume.py`, `search_episodes` in `STORE/episodes.py`, `UI/services/search-chats.service.ts`, `STORE/fts_chats.py`, `UI/utils/output-tool.ts`, `STORE/digest.py`, `STORE/privacy.py`.
 

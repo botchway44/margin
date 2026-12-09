@@ -100,6 +100,9 @@
     <clipPath id="clip32">
       <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
     </clipPath>
+    <clipPath id="clip33">
+      <path d="M9 0L499 0A9 9 0 0 1 508 9L508 25A9 9 0 0 1 499 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z"/>
+    </clipPath>
   </defs>
   <g>
     <rect width="1200" height="909" fill="#F0EEE6"/>
@@ -107,7 +110,7 @@
       <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Where everything is kept</tspan></text>
     </g>
     <g transform="translate(40, 79.42)">
-      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">One data folder, ~/.margin. A prompt reads me/ and the one chat&apos;s folder, never another chat&apos;s. Solid rows exist today. Dashed rows</tspan><tspan x="0" y="37.44">are planned (memory v2) and are not built.</tspan></text>
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">One data folder, ~/.margin. A prompt reads me/ and the one chat&apos;s folder, never another chat&apos;s. Solid rows are built. Dashed rows are planned and not built.</tspan></text>
     </g>
     <g transform="translate(40, 150)">
       <rect width="530" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -117,7 +120,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">~/.margin/</tspan></text>
     </g>
     <g transform="translate(151.8, 159.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">the data folder</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">the data folder</tspan></text>
     </g>
     <g transform="translate(62, 190)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -127,7 +130,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">chats.db</tspan></text>
     </g>
     <g transform="translate(156.64, 199.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">every chat, in SQLite</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">every chat, in SQLite</tspan></text>
     </g>
     <g transform="translate(62, 230)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -137,7 +140,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">prefs.json</tspan></text>
     </g>
     <g transform="translate(173.8, 239.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">settings</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">settings</tspan></text>
     </g>
     <g transform="translate(62, 270)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -147,7 +150,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">me/</tspan></text>
     </g>
     <g transform="translate(113.74, 279.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">what the model knows about you</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">what the model knows about you</tspan></text>
     </g>
     <g transform="translate(84, 310)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -157,7 +160,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">ME.md</tspan></text>
     </g>
     <g transform="translate(152.9, 319.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">index, made by code</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">index, made by code</tspan></text>
     </g>
     <g transform="translate(84, 350)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -167,7 +170,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">rules.md progress.md</tspan></text>
     </g>
     <g transform="translate(281.6, 359.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">how to work with you</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">how to work with you</tspan></text>
     </g>
     <g transform="translate(84, 390)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -177,7 +180,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">notes.md</tspan></text>
     </g>
     <g transform="translate(178.64, 399.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">read when it exists</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">read when it exists</tspan></text>
     </g>
     <g transform="translate(84, 430)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -187,7 +190,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">history/</tspan></text>
     </g>
     <g transform="translate(178.64, 439.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">full copy of a file before it is cut</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">full copy of a file before it is cut</tspan></text>
     </g>
     <g transform="translate(84, 470)">
       <rect width="486" height="34" rx="9" ry="9" fill="#E6E3D8"/>
@@ -197,23 +200,20 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">notes.jsonl</tspan></text>
     </g>
     <g transform="translate(204.38, 479.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12">notes you approved</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="11.88">notes you approved</tspan></text>
     </g>
     <g transform="translate(450.96, 479.56)">
       <text font-family="Helvetica" font-size="12" font-weight="700" fill="#5F5C54" xml:space="preserve"><tspan x="61.04" y="11.52">planned</tspan></text>
     </g>
     <g transform="translate(84, 510)">
-      <rect width="486" height="34" rx="9" ry="9" fill="#E6E3D8"/>
-      <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="6 5" clip-path="url(#clip9)"/>
+      <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
+      <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip9)"/>
     </g>
     <g transform="translate(96, 518.48)">
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">jobs/&lt;job&gt;/</tspan></text>
     </g>
     <g transform="translate(204.38, 519.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12">jobs that belong to no chat</tspan></text>
-    </g>
-    <g transform="translate(450.96, 519.56)">
-      <text font-family="Helvetica" font-size="12" font-weight="700" fill="#5F5C54" xml:space="preserve"><tspan x="61.04" y="11.52">planned</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="11.88">jobs that belong to no chat</tspan></text>
     </g>
     <g transform="translate(62, 550)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -223,7 +223,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">workspaces/&lt;folder&gt;-&lt;hash&gt;/</tspan></text>
     </g>
     <g transform="translate(319.66, 559.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">NOTES.md of a project</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">NOTES.md of a project</tspan></text>
     </g>
     <g transform="translate(62, 590)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -233,7 +233,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">outputs/&lt;id&gt;.txt</tspan></text>
     </g>
     <g transform="translate(225.28, 599.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">long tool results, 30 days</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">long tool results, 30 days</tspan></text>
     </g>
     <g transform="translate(62, 630)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -243,7 +243,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">index/</tspan></text>
     </g>
     <g transform="translate(139.48, 639.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">search files, can be rebuilt</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">search files, can be rebuilt</tspan></text>
     </g>
     <g transform="translate(84, 670)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -253,7 +253,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">notebook.sqlite</tspan></text>
     </g>
     <g transform="translate(238.7, 679.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">word search over pages</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">word search over pages</tspan></text>
     </g>
     <g transform="translate(84, 710)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -263,7 +263,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">episodes.sqlite</tspan></text>
     </g>
     <g transform="translate(238.7, 719.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">word search over transcripts</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">word search over transcripts</tspan></text>
     </g>
     <g transform="translate(62, 750)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -273,7 +273,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">schedule/  logs/</tspan></text>
     </g>
     <g transform="translate(225.28, 759.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">jobs and their runs; logs</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">jobs and their runs; logs</tspan></text>
     </g>
     <g transform="translate(600, 150)">
       <rect width="530" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -283,7 +283,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">chats/&lt;chat&gt;/</tspan></text>
     </g>
     <g transform="translate(737.54, 159.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">ONE FOLDER PER CHAT</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">ONE FOLDER PER CHAT</tspan></text>
     </g>
     <g transform="translate(622, 190)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -293,7 +293,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">CHAT.md</tspan></text>
     </g>
     <g transform="translate(708.06, 199.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">index, made by code</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">index, made by code</tspan></text>
     </g>
     <g transform="translate(622, 230)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -303,7 +303,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">rules.md progress.md</tspan></text>
     </g>
     <g transform="translate(819.6, 239.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">how THIS chat behaves</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">how THIS chat behaves</tspan></text>
     </g>
     <g transform="translate(622, 270)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -313,7 +313,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">notes.md</tspan></text>
     </g>
     <g transform="translate(716.64, 279.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">read when it exists</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">read when it exists</tspan></text>
     </g>
     <g transform="translate(622, 310)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -323,7 +323,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">notebook/</tspan></text>
     </g>
     <g transform="translate(725.22, 319.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">every message</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">every message</tspan></text>
     </g>
     <g transform="translate(644, 350)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -333,7 +333,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">log.jsonl pages/ index.md</tspan></text>
     </g>
     <g transform="translate(884.5, 359.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">the record</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">the record</tspan></text>
     </g>
     <g transform="translate(622, 390)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -343,7 +343,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">episodes/</tspan></text>
     </g>
     <g transform="translate(725.22, 399.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">what a compaction folded</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">what a compaction folded</tspan></text>
     </g>
     <g transform="translate(644, 430)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -353,7 +353,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">episode-NN.transcript.md</tspan></text>
     </g>
     <g transform="translate(875.92, 439.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">word for word</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">word for word</tspan></text>
     </g>
     <g transform="translate(644, 470)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -363,7 +363,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">episode-NN.summary.md</tspan></text>
     </g>
     <g transform="translate(850.18, 479.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">the summary</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">the summary</tspan></text>
     </g>
     <g transform="translate(644, 510)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -373,7 +373,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">ledger-NN.jsonl .md</tspan></text>
     </g>
     <g transform="translate(833.02, 519.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">tool calls</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">tool calls</tspan></text>
     </g>
     <g transform="translate(644, 550)">
       <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -383,7 +383,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">outputs/  consolidated.md</tspan></text>
     </g>
     <g transform="translate(884.5, 559.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">saved results; merge</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">saved results; merge</tspan></text>
     </g>
     <g transform="translate(622, 590)">
       <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
@@ -393,33 +393,27 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">work/</tspan></text>
     </g>
     <g transform="translate(690.9, 599.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="12">files the model makes</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">files the model makes</tspan></text>
     </g>
     <g transform="translate(622, 630)">
-      <rect width="508" height="34" rx="9" ry="9" fill="#E6E3D8"/>
-      <path d="M9 0L499 0A9 9 0 0 1 508 9L508 25A9 9 0 0 1 499 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="6 5" clip-path="url(#clip28)"/>
+      <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
+      <path d="M9 0L499 0A9 9 0 0 1 508 9L508 25A9 9 0 0 1 499 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip28)"/>
     </g>
     <g transform="translate(634, 638.48)">
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">node-NN.md  tree.json</tspan></text>
     </g>
     <g transform="translate(828.18, 639.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12">a tree of older summaries</tspan></text>
-    </g>
-    <g transform="translate(1010.96, 639.56)">
-      <text font-family="Helvetica" font-size="12" font-weight="700" fill="#5F5C54" xml:space="preserve"><tspan x="61.04" y="11.52">planned</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="11.88">summary notes the model opens</tspan></text>
     </g>
     <g transform="translate(622, 670)">
-      <rect width="508" height="34" rx="9" ry="9" fill="#E6E3D8"/>
-      <path d="M9 0L499 0A9 9 0 0 1 508 9L508 25A9 9 0 0 1 499 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="6 5" clip-path="url(#clip29)"/>
+      <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
+      <path d="M9 0L499 0A9 9 0 0 1 508 9L508 25A9 9 0 0 1 499 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip29)"/>
     </g>
     <g transform="translate(634, 678.48)">
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">jobs/&lt;job&gt;/</tspan></text>
     </g>
     <g transform="translate(742.38, 679.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12">scheduled jobs of this chat</tspan></text>
-    </g>
-    <g transform="translate(1010.96, 679.56)">
-      <text font-family="Helvetica" font-size="12" font-weight="700" fill="#5F5C54" xml:space="preserve"><tspan x="61.04" y="11.52">planned</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="11.88">scheduled jobs of this chat</tspan></text>
     </g>
     <g transform="translate(622, 710)">
       <rect width="508" height="34" rx="9" ry="9" fill="#E6E3D8"/>
@@ -429,7 +423,7 @@
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">runs/  work/.versions/</tspan></text>
     </g>
     <g transform="translate(836.76, 719.04)">
-      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12">run records; file versions</tspan></text>
+      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="11.88">run records; file versions</tspan></text>
     </g>
     <g transform="translate(1010.96, 719.56)">
       <text font-family="Helvetica" font-size="12" font-weight="700" fill="#5F5C54" xml:space="preserve"><tspan x="61.04" y="11.52">planned</tspan></text>
@@ -452,7 +446,17 @@
       <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">planned, not built (dashed)</tspan></text>
     </g>
     <g transform="translate(40, 833.35)">
-      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Planned work: job folders are an open pull request at the time of writing (#102); the tree of summaries, the Memory page and live notes are not started.</tspan><tspan x="0" y="33.18">See docs/plans/memory-v2.md.</tspan></text>
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Built: job folders, the summary tree (node-NN.md, group-NN.md, tree.json), pins.jsonl (pins P1) and the Memory page.</tspan><tspan x="0" y="33.18">Planned (dashed): notes.jsonl, runs/ and work/.versions/, live notes. See docs/plans/memory-v2.md and docs/plans/pins.md.</tspan></text>
+    </g>
+    <g transform="translate(622, 750)">
+      <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
+      <path d="M9 0L499 0A9 9 0 0 1 508 9L508 25A9 9 0 0 1 499 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip33)"/>
+    </g>
+    <g transform="translate(634, 758.48)">
+      <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">pins.jsonl</tspan></text>
+    </g>
+    <g transform="translate(740, 759.04)">
+      <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">the chat&apos;s pins</tspan></text>
     </g>
   </g>
 </svg>

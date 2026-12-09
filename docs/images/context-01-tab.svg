@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="960" viewBox="0 0 1200 960">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 60A14 14 0 0 1 326 74L14 74A14 14 0 0 1 0 60L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 98A14 14 0 0 1 326 112L14 112A14 14 0 0 1 0 98L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 118A14 14 0 0 1 326 132L14 132A14 14 0 0 1 0 118L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 118A14 14 0 0 1 326 132L14 132A14 14 0 0 1 0 118L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 98A14 14 0 0 1 326 112L14 112A14 14 0 0 1 0 98L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 60A14 14 0 0 1 326 74L14 74A14 14 0 0 1 0 60L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 118A14 14 0 0 1 326 132L14 132A14 14 0 0 1 0 118L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 98A14 14 0 0 1 326 112L14 112A14 14 0 0 1 0 98L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip13">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 137A14 14 0 0 1 326 151L14 151A14 14 0 0 1 0 137L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip14">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 98A14 14 0 0 1 326 112L14 112A14 14 0 0 1 0 98L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip15">
+      <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip16">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip17">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip18">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="960" fill="#F0EEE6"/>
+    <g transform="translate(40, 31)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">The Context tab: what is in the next prompt</tspan></text>
+    </g>
+    <g transform="translate(40, 79)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">Each row is a part of the next request, counted by the model server&apos;s own tokenizer. The rows add up to the window.</tspan><tspan x="0" y="37.44">The tab only reads: it freezes nothing and sends nothing to the model.</tspan></text>
+    </g>
+    <g transform="translate(40, 136)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.51">What feeds the rows</tspan></text>
+    </g>
+    <g transform="translate(430, 136)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.51">How each row is counted</tspan></text>
+    </g>
+    <g transform="translate(820, 136)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.51">What the tab shows</tspan></text>
+    </g>
+    <g transform="translate(40, 170)">
+      <g>
+        <rect width="340" height="74" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 60A14 14 0 0 1 326 74L14 74A14 14 0 0 1 0 60L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip0)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">System prompt</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.28">Your own instructions, or the built-in principles.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 88)">
+        <rect width="340" height="93" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip1)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Memory</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">me/ and this chat&apos;s rules, progress and notes </tspan><tspan x="0" y="32.76">(GET /api/memory), up to 12% of the window.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 195)">
+        <rect width="340" height="93" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip2)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Folder description</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Map and project notes of the opened folder </tspan><tspan x="0" y="32.76">(GET /api/workspace).</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 302)">
+        <rect width="340" height="112" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 98A14 14 0 0 1 326 112L14 112A14 14 0 0 1 0 98L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip3)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Pinned facts, accounts</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">This chat&apos;s pins, from the store (the Pins row </tspan><tspan x="0" y="32.76">opens /memory); the connected accounts and </tspan><tspan x="0" y="52.08">jobs.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 428)">
+        <rect width="340" height="93" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip4)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Tools</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">The chat&apos;s frozen tool list, sent with every </tspan><tspan x="0" y="32.76">message.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 535)">
+        <rect width="340" height="93" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Summary of earlier</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">The compaction node: its text, ledger lines and </tspan><tspan x="0" y="32.76">the manifest.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 642)">
+        <rect width="340" height="93" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip6)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Messages</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">What the request carries after the last </tspan><tspan x="0" y="32.76">compaction.</tspan></text>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(430, 170)">
+      <g>
+        <rect width="340" height="132" rx="14" ry="14" fill="#C6613F"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 118A14 14 0 0 1 326 132L14 132A14 14 0 0 1 0 118L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip7)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.28">Counted by the model server</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">/tokenize gives the exact tokens of each text. </tspan><tspan x="0" y="32.76">Each text is counted once (cached by content), </tspan><tspan x="0" y="52.08">so after a reply only the new messages are </tspan><tspan x="0" y="71.4">asked. It takes no generation slot.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 146)">
+        <rect width="340" height="132" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 118A14 14 0 0 1 326 132L14 132A14 14 0 0 1 0 118L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip8)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Tools and Formatting</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Tools: /apply-template with and without the tool </tspan><tspan x="0" y="32.76">list; the difference is the tools. Formatting: the </tspan><tspan x="0" y="52.08">chat template&apos;s own tokens around the whole </tspan><tspan x="0" y="71.4">request.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 292)">
+        <rect width="340" height="112" rx="14" ry="14" fill="#E6E3D8"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 98A14 14 0 0 1 326 112L14 112A14 14 0 0 1 0 98L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="6 5" clip-path="url(#clip9)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">When the server cannot answer</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Model not loaded, or no reply: an estimate of 3.5 </tspan><tspan x="0" y="32.76">characters per token (a picture counts 1000). </tspan><tspan x="0" y="52.08">Shown as &quot;about&quot; and never cached.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 418)">
+        <rect width="340" height="74" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 60A14 14 0 0 1 326 74L14 74A14 14 0 0 1 0 60L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip10)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Window size</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.28">n_ctx from /props. The rows add up to it.</tspan></text>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(820, 170)">
+      <g>
+        <rect width="340" height="132" rx="14" ry="14" fill="#C6613F"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 118A14 14 0 0 1 326 132L14 132A14 14 0 0 1 0 118L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip11)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.28">The bar and the rows</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Parts in prompt order, then Formatting, Room for </tspan><tspan x="0" y="32.76">the answer (above the 85% request limit) and </tspan><tspan x="0" y="52.08">Free space. Worked out when the tab opens and </tspan><tspan x="0" y="71.4">after each reply, never while one streams.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 146)">
+        <rect width="340" height="112" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 98A14 14 0 0 1 326 112L14 112A14 14 0 0 1 0 98L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip12)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Auto-compact picker</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">60%, 70%, 80% or Off. The same setting as </tspan><tspan x="0" y="32.76">Settings (compactionAuto, compactionAutoAt); </tspan><tspan x="0" y="52.08">the real compaction reads it.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 272)">
+        <rect width="340" height="151" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 137A14 14 0 0 1 326 151L14 151A14 14 0 0 1 0 137L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip13)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Memory screen</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">One tap from the Memory row: your notes, this </tspan><tspan x="0" y="32.76">chat&apos;s notes, summary-tree notes, the read </tspan><tspan x="0" y="52.08">budget (N of 2 notes, N of 1 exact-words lookup) </tspan><tspan x="0" y="71.4">and the parts opened. Rows open the Memory </tspan><tspan x="0" y="90.72">page.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 437)">
+        <rect width="340" height="112" rx="14" ry="14" fill="#FFFFFF"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 98A14 14 0 0 1 326 112L14 112A14 14 0 0 1 0 98L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip14)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Next to drop</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">What the next compaction would fold, using the </tspan><tspan x="0" y="32.76">cut the real one uses: names and sizes only. Also </tspan><tspan x="0" y="52.08">the last compaction, tokens before and after.</tspan></text>
+        </g>
+      </g>
+      <g transform="translate(0, 563)">
+        <rect width="340" height="93" rx="14" ry="14" fill="#E6E3D8"/>
+        <path d="M14 0L326 0A14 14 0 0 1 340 14L340 79A14 14 0 0 1 326 93L14 93A14 14 0 0 1 0 79L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="6 5" clip-path="url(#clip15)"/>
+        <g transform="translate(16, 14)">
+          <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Planned</tspan></text>
+        </g>
+        <g transform="translate(16, 40)">
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">A screen for each other row (Messages, Tools, </tspan><tspan x="0" y="32.76">System prompt, Folder description, Summary).</tspan></text>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(40, 912)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.51">Key</tspan></text>
+    </g>
+    <g transform="translate(78, 913)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#FFFFFF"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip16)"/>
+    </g>
+    <g transform="translate(114, 912)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.51">built, a source or a row</tspan></text>
+    </g>
+    <g transform="translate(290, 913)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip17)"/>
+    </g>
+    <g transform="translate(326, 912)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.51">the counting and the bar</tspan></text>
+    </g>
+    <g transform="translate(520, 913)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="6 5" clip-path="url(#clip18)"/>
+    </g>
+    <g transform="translate(556, 912)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.51">planned or fallback (dashed)</tspan></text>
+    </g>
+    <g transform="translate(386, 208)">
+      <g>
+        <path d="M0 0L24.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M38 0L23 -8.66L23 8.66Z" fill="#C6613F"/>
+      </g>
+    </g>
+    <g transform="translate(776, 208)">
+      <g>
+        <path d="M0 0L24.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M38 0L23 -8.66L23 8.66Z" fill="#C6613F"/>
+      </g>
+    </g>
+  </g>
+</svg>
