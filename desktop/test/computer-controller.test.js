@@ -227,3 +227,19 @@ test('Stop kills the helper at once, and a Stop between the person\'s yes and th
 	assert.equal(r.ok, false);
 	assert.equal(t.calls.filter((x) => x.cmd === 'type').length, 0, 'nothing was typed after Stop');
 });
+
+
+test('the Computer menu is told when computer control is stopped and when it is allowed again, once each', () => {
+	const changes = [];
+	const c = createComputerController({ helper: { request: async () => ({ ok: true }), start: async () => {}, stop: async () => {}, kill: async () => {} }, onStateChange: (isStopped) => changes.push(isStopped) });
+
+	c.allowAgain(); // already allowed: nothing to announce
+	c.stop('test');
+	c.stop('test'); // pressing Stop twice announces once
+	assert.equal(c.isStopped(), true);
+	c.allowAgain();
+	c.allowAgain();
+
+	assert.deepEqual(changes, [true, false]);
+	assert.equal(c.isStopped(), false);
+});
