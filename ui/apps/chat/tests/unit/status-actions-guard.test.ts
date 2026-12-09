@@ -28,8 +28,8 @@ describe('the shared status-and-actions card layout', () => {
 		expect(places).toEqual(['settings/SettingsChat/SettingsChatBrowserLogins.svelte', 'settings/SettingsChat/SettingsChatConnectorsTab.svelte', 'systems/SystemsPanel.svelte', 'systems/SystemsWatcherRow.svelte']);
 	});
 
-	it('has ONE status dot (StatusDot), drawn by the shared pill and Home\'s compact Systems row and nowhere else', () => {
-		expect(using('<StatusDot')).toEqual(['home/HomeSystemsRow.svelte', 'misc/StatusActions.svelte', 'scheduled/RunStatus.svelte']);
+	it('has ONE status dot (StatusDot), drawn by the shared pill, Home\'s compact Systems row, the model activity chart header and the run status, and nowhere else', () => {
+		expect(using('<StatusDot')).toEqual(['home/HomeSystemsRow.svelte', 'home/ModelActivityChart.svelte', 'misc/StatusActions.svelte', 'scheduled/RunStatus.svelte']);
 		expect(using('data-testid="status-dot"')).toEqual(['misc/StatusDot.svelte']);
 	});
 
