@@ -640,6 +640,7 @@ def test_the_client_routes_keep_the_secret_in_the_keychain_and_never_return_it(f
         assert status == 400 and "This is a Web client" in text
         assert send("POST", "/api/google/client", edit(token_uri="https://evil.example/t"))[0] == 400
         assert send("POST", "/api/google/client", " " * 25_000)[0] == 400  # oversize
+        assert send("POST", "/api/google/client", " " * 2_000_000)[0] == 400  # a big one is answered, not reset
         status, text = send("POST", "/api/google/client", client_file())
         replies.append((status, text))
         assert status == 200 and json.loads(text)["clientIdTail"] == CLIENT[-12:]

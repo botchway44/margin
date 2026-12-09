@@ -108,6 +108,7 @@ from .summarize import SummaryTruncated, SummaryUnavailable, summarize
 
 
 GOOGLE_SOURCE = "google"  # the tool source the Google chat tools belong to (connectors/google_access.py)
+DRAIN_CAP = 8 * 1024 * 1024  # a refused request body is read and discarded up to this much, so the refusal reaches a client that is still sending (see _refuse_unread)
 
 
 def make_server(
@@ -174,6 +175,22 @@ def make_server(
                 # the page stopped waiting (a reload, or its own time limit) before the answer was ready: nothing
                 # is lost, so a short line instead of a traceback
                 sys.stderr.write(f"chatstore: the page left before the answer to {self.path.split('?')[0]} was sent\n")
+
+        def _refuse_unread(self, status: int, body: object, length: int) -> None:
+            """Answer a request whose body is being refused (too big) WITHOUT reading it as data. The unread bytes are
+            first read and thrown away, up to DRAIN_CAP: closing a socket that still holds unread bytes makes the OS
+            reset the connection, and a client still sending then gets "connection reset" instead of this answer.
+            A body past the cap is not drained (the reset is then the honest outcome for an abusive size)."""
+            left = min(max(length, 0), DRAIN_CAP)
+            try:
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 65536))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+            except OSError:
+                pass
+            self._send(status, body)
 
         def _artifact_file(self, query: str) -> None:
             """One artifact's bytes. Served under a CSP sandbox and nosniff, so even a file the model wrote to look
@@ -388,7 +405,7 @@ def make_server(
             except ValueError:
                 length = -1
             if length < 0 or length > permissions_MAX_BODY:
-                return self._send(413, {"error": "That request is too big."})
+                return self._refuse_unread(413, {"error": "That request is too big."}, length)
             try:
                 body = json.loads(self.rfile.read(length) or b"{}")
             except ValueError:
@@ -959,7 +976,7 @@ def make_server(
                 length = int(self.headers.get("content-length", 0))
                 if action == "client":  # the body IS the file Google gave; its checks are in google.set_client
                     if length > MAX_CLIENT_FILE:
-                        return self._send(400, {"error": "That file is too big to be a Google client file (over 20 KB)."})
+                        return self._refuse_unread(400, {"error": "That file is too big to be a Google client file (over 20 KB)."}, length)
                     return self._send(200, google.set_client(self.rfile.read(length).decode("utf-8", "replace")))
                 if action == "client-remove":
                     return self._send(200, {"removed": google.remove_client()})
