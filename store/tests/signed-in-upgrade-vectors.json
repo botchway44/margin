@@ -1,0 +1,203 @@
+{
+ "acting Always allow": {
+  "before": {
+   "browser_back": "allow",
+   "browser_click": "allow",
+   "browser_close": "allow",
+   "browser_eval": "allow",
+   "browser_open": "allow",
+   "browser_press": "allow",
+   "browser_screenshot": "allow",
+   "browser_scroll": "allow",
+   "browser_select": "allow",
+   "browser_snapshot": "allow",
+   "browser_tabs": "allow",
+   "browser_type": "allow"
+  },
+  "overview": {
+   "connectors": {
+    "signed_in_browser": {
+     "defaults": "strict",
+     "groups": {
+      "changes": "allow",
+      "reads": "allow"
+     },
+     "known": {
+      "browser_back": "changes",
+      "browser_click": "changes",
+      "browser_close": "changes",
+      "browser_eval": "changes",
+      "browser_open": "changes",
+      "browser_press": "changes",
+      "browser_scroll": "changes",
+      "browser_select": "changes",
+      "browser_snapshot": "reads",
+      "browser_type": "changes"
+     },
+     "tools": {}
+    }
+   },
+   "damaged": false
+  }
+ },
+ "acting Blocked": {
+  "before": {
+   "browser_back": "blocked",
+   "browser_click": "blocked",
+   "browser_close": "blocked",
+   "browser_eval": "blocked",
+   "browser_open": "blocked",
+   "browser_press": "blocked",
+   "browser_screenshot": "blocked",
+   "browser_scroll": "blocked",
+   "browser_select": "blocked",
+   "browser_snapshot": "blocked",
+   "browser_tabs": "blocked",
+   "browser_type": "blocked"
+  },
+  "overview": {
+   "connectors": {
+    "signed_in_browser": {
+     "defaults": "strict",
+     "groups": {
+      "changes": "blocked",
+      "reads": "blocked"
+     },
+     "known": {
+      "browser_back": "changes",
+      "browser_click": "changes",
+      "browser_close": "changes",
+      "browser_eval": "changes",
+      "browser_open": "changes",
+      "browser_press": "changes",
+      "browser_scroll": "changes",
+      "browser_select": "changes",
+      "browser_snapshot": "reads",
+      "browser_type": "changes"
+     },
+     "tools": {}
+    }
+   },
+   "damaged": false
+  }
+ },
+ "acting Needs approval": {
+  "before": {
+   "browser_back": "ask",
+   "browser_click": "ask",
+   "browser_close": "ask",
+   "browser_eval": "ask",
+   "browser_open": "ask",
+   "browser_press": "ask",
+   "browser_screenshot": "ask",
+   "browser_scroll": "ask",
+   "browser_select": "ask",
+   "browser_snapshot": "ask",
+   "browser_tabs": "ask",
+   "browser_type": "ask"
+  },
+  "overview": {
+   "connectors": {
+    "signed_in_browser": {
+     "defaults": "strict",
+     "groups": {
+      "changes": "ask",
+      "reads": "ask"
+     },
+     "known": {
+      "browser_back": "changes",
+      "browser_click": "changes",
+      "browser_close": "changes",
+      "browser_eval": "changes",
+      "browser_open": "changes",
+      "browser_press": "changes",
+      "browser_scroll": "changes",
+      "browser_select": "changes",
+      "browser_snapshot": "reads",
+      "browser_type": "changes"
+     },
+     "tools": {}
+    }
+   },
+   "damaged": false
+  }
+ },
+ "one tool Blocked": {
+  "before": {
+   "browser_back": "ask",
+   "browser_click": "ask",
+   "browser_close": "ask",
+   "browser_eval": "blocked",
+   "browser_open": "ask",
+   "browser_press": "ask",
+   "browser_screenshot": "ask",
+   "browser_scroll": "ask",
+   "browser_select": "ask",
+   "browser_snapshot": "ask",
+   "browser_tabs": "ask",
+   "browser_type": "ask"
+  },
+  "overview": {
+   "connectors": {
+    "signed_in_browser": {
+     "defaults": "strict",
+     "groups": {},
+     "known": {
+      "browser_back": "changes",
+      "browser_click": "changes",
+      "browser_close": "changes",
+      "browser_eval": "changes",
+      "browser_open": "changes",
+      "browser_press": "changes",
+      "browser_scroll": "changes",
+      "browser_select": "changes",
+      "browser_snapshot": "reads",
+      "browser_type": "changes"
+     },
+     "tools": {
+      "browser_eval": "blocked"
+     }
+    }
+   },
+   "damaged": false
+  }
+ },
+ "remember only (no setting ever made)": {
+  "before": {
+   "browser_back": "ask",
+   "browser_click": "ask",
+   "browser_close": "ask",
+   "browser_eval": "ask",
+   "browser_open": "ask",
+   "browser_press": "ask",
+   "browser_screenshot": "ask",
+   "browser_scroll": "ask",
+   "browser_select": "ask",
+   "browser_snapshot": "ask",
+   "browser_tabs": "ask",
+   "browser_type": "ask"
+  },
+  "overview": {
+   "connectors": {
+    "signed_in_browser": {
+     "defaults": "strict",
+     "groups": {},
+     "known": {
+      "browser_back": "changes",
+      "browser_click": "changes",
+      "browser_close": "changes",
+      "browser_eval": "changes",
+      "browser_open": "changes",
+      "browser_press": "changes",
+      "browser_scroll": "changes",
+      "browser_select": "changes",
+      "browser_snapshot": "reads",
+      "browser_type": "changes"
+     },
+     "tools": {}
+    }
+   },
+   "damaged": false
+  }
+ }
+}

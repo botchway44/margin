@@ -3,6 +3,7 @@ file. A setting is a ceiling for a scheduled job, never a grant (C-137). Throwaw
 
 import json
 import threading
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -219,3 +220,79 @@ def test_reset_is_refused_when_the_file_is_fine(served):
     perms, _catalog, send = served
     perms.update("mcp-aaaaaa", {"do_thing": "no"}, tools={"do_thing": BLOCKED})
     assert send("PUT", PATH, {"reset": True})[0] == 400 and perms.get("mcp-aaaaaa").tools == {"do_thing": BLOCKED}
+
+
+# ---- the upgrade path: a file written by main (before reading was its own level) ----------------------------------------------
+
+RANK = {BLOCKED: 0, ASK: 1, ALLOW: 2}
+ALL_TOOLS = ["browser_open", "browser_snapshot", "browser_click", "browser_type", "browser_select", "browser_press", "browser_scroll", "browser_back",
+             "browser_eval", "browser_close", "browser_screenshot", "browser_tabs"]  # the last two are not in the store's list: a chat asks about them anyway
+MAIN_KNOWN = {n: "changes" for n in ["browser_open", "browser_snapshot", "browser_click", "browser_type", "browser_select", "browser_press", "browser_scroll", "browser_back", "browser_eval", "browser_close"]}
+VARIANTS = {
+    "remember only (no setting ever made)": ({}, {}),
+    "acting Blocked": ({"changes": BLOCKED}, {}),
+    "acting Needs approval": ({"changes": ASK}, {}),
+    "acting Always allow": ({"changes": ALLOW}, {}),
+    "one tool Blocked": ({}, {"browser_eval": BLOCKED}),
+}
+
+
+def main_era_file(path, groups, tools):
+    path.write_text(json.dumps({"v": 1, "connectors": {SRC: {"defaults": "added", "groups": groups, "tools": tools, "known": MAIN_KNOWN}}}))
+
+
+def before_setting(groups, tools, tool):
+    """What main did for any tool of this connector: every tool was `changes`, whose default is Needs approval."""
+    return tools.get(tool) or groups.get("changes") or ASK
+
+
+def chat_setting(entry, tool, unknown):
+    """What a chat does (ui/.../utils/connector-permissions.ts effectiveSetting) from the entry the store hands it."""
+    from chatstore.connectors.permissions import default_setting
+
+    group = entry.known.get(tool, unknown)
+    return entry.tools.get(tool) or entry.groups.get(group) or default_setting(group, entry.defaults)
+
+
+@pytest.mark.parametrize("name", list(VARIANTS))
+def test_upgrading_from_main_never_makes_any_tool_more_permissive_for_chats_or_jobs(tmp_path, name):
+    groups, tools = VARIANTS[name]
+    path = tmp_path / "connector-permissions.json"
+    main_era_file(path, groups, tools)
+    perms = ConnectorPermissions(path)
+    registry = default_registry(signed_in=SignedInBrowser())
+    declare(perms, registry)
+    runner = AgentRunner("http://127.0.0.1:1", FakeSandbox(), Headless(), signed_in=SignedInBrowser(), permissions=perms)
+    connector = next(c for c in registry.all() if c.id == SRC)
+    for stage in ("as upgraded", "after the store lists the connector again", "after an unrelated save"):
+        if stage == "after the store lists the connector again":
+            catalog = ToolCatalog([BuiltInSources(registry)], permissions=perms)
+            catalog.fresh(SRC)  # remember(): rewrites the entry's known classes
+        if stage == "after an unrelated save":
+            perms.update("mcp-aaaaaa", {"x": "no"}, tools={"x": BLOCKED})
+        entry = perms.get(SRC)
+        assert entry.defaults == "strict", stage  # never the stored "added": under it reads default to Always allow
+        for tool in ALL_TOOLS:
+            before = before_setting(groups, tools, tool)
+            assert RANK[perms.setting(SRC, tool, "no")] <= RANK[before], (name, stage, tool, "store/jobs")
+            assert RANK[chat_setting(entry, tool, "reads")] <= RANK[before], (name, stage, tool, "chat")
+            if tool in connector.tool_names():  # a job: Blocked removes a tool from its list, exactly as it did before
+                assert (not runner.blocked(connector, tool)) <= (before != BLOCKED), (name, stage, tool, "job")
+    if groups.get("changes") == BLOCKED:
+        offered = {t["function"]["name"] for t in runner.tools([{"connector": SRC}])}
+        assert not offered & {"browser_snapshot", "browser_open", "browser_click", "browser_eval"}  # nothing of it is offered to a job
+
+
+def test_the_upgrade_gives_the_page_and_chats_the_same_answer_the_vectors_record(tmp_path):
+    """store/tests/signed-in-upgrade-vectors.json is also read by the chat's own unit test (ui/apps/chat/tests/unit/signed-in-upgrade.test.ts)."""
+    out = {}
+    for name, (groups, tools) in VARIANTS.items():
+        path = tmp_path / f"{len(out)}.json"
+        main_era_file(path, groups, tools)
+        perms = ConnectorPermissions(path)
+        declare(perms, default_registry(signed_in=SignedInBrowser()))
+        entries, damaged = perms.all()
+        out[name] = {"overview": {"damaged": damaged, "connectors": {k: e.to_json() for k, e in entries.items() if k == SRC}},
+                     "before": {t: before_setting(groups, tools, t) for t in ALL_TOOLS}}
+    expected = json.loads((Path(__file__).parent / "signed-in-upgrade-vectors.json").read_text())
+    assert out == expected

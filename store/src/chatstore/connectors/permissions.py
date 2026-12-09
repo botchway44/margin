@@ -45,7 +45,7 @@ SOURCE_ID = re.compile(r"^[A-Za-z0-9_-]{1,70}$")
 READ_LABELS = ("yes", "claimed")  # toolsources/base.py: Margin's own reading code, or a server that says it only reads
 
 
-DAMAGED_REFUSAL = "The permissions file could not be read, so nothing was changed (a change would have erased every other connector's settings). A copy of it was kept. Choose Start again to clear it, then set each connector up again."
+DAMAGED_REFUSAL = "The permissions file could not be read, so nothing was changed (a change would have erased every other connector's settings). Choose Start again to clear it, then set each connector up again."
 
 
 class PermissionsError(ValueError):
@@ -115,6 +115,7 @@ class ConnectorPermissions:
         self.clock = clock
         self._lock = threading.Lock()
         self._damaged = False
+        self._copy_kept = False  # a copy of the damaged file exists beside it (so the message may say so)
         self._strict: set[str] = set()  # sources whose default is "everything asks", even with no entry yet (a connector declares it)
         self._reads: dict[str, frozenset[str]] = {}  # tools a connector declares as `reads` for PERMISSIONS ONLY (its tool labels, and so every signature, are untouched)
 
@@ -130,8 +131,22 @@ class ConnectorPermissions:
         return "yes" if tool in self._reads.get(source_id, frozenset()) else read_label
 
     def _entry(self, entries: dict[str, Entry], source_id: str) -> Entry:
+        """The entry in force for a source. A strict source ALWAYS uses the strict default, whatever an older file stored (main wrote
+        `defaults: "added"` for every source it listed, and under "added" reads default to Allow). A file from before reading was its own
+        level (a declared read still classed `changes`, or no class at all) held ONE setting for every tool, `groups.changes`: reading
+        inherits it, so Blocked stays Blocked and Needs approval stays Needs approval, and nothing becomes more permissive by upgrading."""
         found = entries.get(source_id)
-        return found if found is not None else Entry(STRICT if source_id in self._strict else ADDED)
+        if source_id not in self._strict:
+            return found if found is not None else Entry(ADDED)
+        if found is None:
+            return Entry(STRICT)
+        reads = self._reads.get(source_id, frozenset())
+        older = bool(reads) and not any(found.known.get(t) == READS for t in reads)
+        groups = dict(found.groups)
+        if older and READS not in groups and CHANGES in groups:
+            groups[READS] = groups[CHANGES]
+        known = {**found.known, **{t: READS for t in reads if t in found.known}} if older else found.known
+        return Entry(STRICT, groups, dict(found.tools), known)
 
     # ---- reading and writing the file ---------------------------------------------------------
 
@@ -144,19 +159,40 @@ class ConnectorPermissions:
             return {}
         except OSError:
             self._damaged = True
+            self._copy_kept = False  # it cannot even be read: there is nothing to copy
             return {}
         found = parse(text)
         if found is None:
             self._damaged = True
-            aside = self.path.with_name(f"connector-permissions.damaged-{int(self.clock())}.json")
-            try:  # keep a copy for the person or a developer; the damaged file itself STAYS, so every later read (and restart) still fails closed until a save replaces it
-                if not aside.exists():
-                    aside.write_text(text)
-            except OSError:
-                pass
+            self._copy_kept = self._keep_copy(text)
             return {}
         self._damaged = False
         return found
+
+    def _keep_copy(self, text: str) -> bool:
+        """Keep ONE copy of this damaged content beside the file for the person or a developer (the damaged file itself STAYS, so every later read and
+        restart still fails closed until the person starts again). A copy that is already there is not made again. True when a copy exists now."""
+        try:
+            for older in self.path.parent.glob("connector-permissions.damaged-*.json"):
+                if older.read_text() == text:
+                    return True
+            aside = self.path.with_name(f"connector-permissions.damaged-{int(self.clock())}.json")
+            if aside.exists():
+                return False  # the same second, other content: not overwritten
+            aside.write_text(text)
+            return True
+        except OSError:
+            return False
+
+    @property
+    def copy_kept(self) -> bool:
+        with self._lock:
+            self._read()
+            return self._copy_kept
+
+    def damaged_note(self) -> str:
+        """What to tell the person about a damaged file, true to what happened."""
+        return "The permissions file could not be read, so every tool is blocked." + (" A copy of it was kept." if self.copy_kept else " A copy of it could not be kept.") + " Choose Start again to clear it, then set each connector up again."
 
     def _write(self, entries: dict[str, Entry]) -> None:
         text = json.dumps({"v": VERSION, "connectors": {k: e.to_json() for k, e in sorted(entries.items())}}, indent=1, sort_keys=True)
@@ -187,7 +223,7 @@ class ConnectorPermissions:
         with self._lock:
             entries = self._read()
             damaged = self._damaged
-            return ({**{sid: Entry(STRICT) for sid in self._strict}, **entries} if not damaged else entries), damaged
+            return ({**entries, **{sid: self._entry(entries, sid) for sid in self._strict}} if not damaged else entries), damaged
 
     def setting(self, source_id: str, tool: str, read_label: str) -> str:
         """The setting in force for one tool. Never raises; a damaged file answers Blocked for everything."""
@@ -268,6 +304,8 @@ class ConnectorPermissions:
         """The person chose to start the settings again after the file was damaged: an empty file replaces it. The copy kept aside stays."""
         with self._lock:
             self._read()  # makes sure the damaged file has been copied aside first
+            if not self._damaged:  # checked here, inside the lock: a file that was repaired meanwhile is never wiped
+                raise PermissionsError("The permissions file is fine, so there is nothing to start again.")
             self._write({})
 
 

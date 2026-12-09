@@ -31,10 +31,10 @@ class ConnectorPermissionsStore {
 	}
 
 	/** The setting right now, from a fresh read. Unknown (the store cannot be asked and nothing was held) means ask first. */
-	async check(source: string, tool: string, unknown: PermissionGroup, signal?: AbortSignal): Promise<PermissionSetting> {
+	async check(source: string, tool: string, unknown: PermissionGroup, signal?: AbortSignal, strict = false): Promise<PermissionSetting> {
 		const latest = await this.refresh(signal);
 
-		return latest === null ? 'ask' : effectiveSetting(latest, source, tool, unknown);
+		return latest === null ? 'ask' : effectiveSetting(latest, source, tool, unknown, strict);
 	}
 }
 

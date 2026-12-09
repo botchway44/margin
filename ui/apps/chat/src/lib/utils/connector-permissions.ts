@@ -49,15 +49,17 @@ export function defaultSetting(group: PermissionGroup, defaults: StoredEntry['de
 }
 
 const NONE: StoredEntry = { defaults: 'added', groups: {}, known: {}, tools: {} };
+const STRICT_NONE: StoredEntry = { defaults: 'strict', groups: {}, known: {}, tools: {} };
 
 /**
  * The setting in force for one tool: its own entry, then its group's, then the default. The group is the class the store recorded for the tool;
  * `unknown` is used for a tool the store has not listed (a server's tool: `changes`, the safe class). A damaged file blocks everything.
  */
-export function effectiveSetting(stored: StoredPermissions, sourceId: string, tool: string, unknown: PermissionGroup): PermissionSetting {
+export function effectiveSetting(stored: StoredPermissions, sourceId: string, tool: string, unknown: PermissionGroup, strict = false): PermissionSetting {
 	if (stored.damaged) return 'blocked';
 
-	const entry = stored.connectors[sourceId] ?? NONE;
+	// `strict`: a connector that acts as the person. With no entry yet it is "everything asks", never the default of a server added by hand (reads allowed)
+	const entry = stored.connectors[sourceId] ?? (strict ? STRICT_NONE : NONE);
 	const group = entry.known[tool] ?? unknown;
 
 	return entry.tools[tool] ?? entry.groups[group] ?? defaultSetting(group, entry.defaults);

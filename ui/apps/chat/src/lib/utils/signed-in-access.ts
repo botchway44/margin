@@ -92,7 +92,7 @@ export function signedInLine(use: SignedInUse): string {
 
 /** What "Always allow" on this card says it covers, or null: running code is always asked (no button). */
 export function alwaysLabel(kind: SignedInKind): string | null {
-	return kind === 'read' ? 'Always allow reading' : kind === 'code' ? null : 'Always allow acting as you';
+	return kind === 'read' ? 'Always allow reading on all sites' : kind === 'code' ? null : 'Always allow acting as you on all sites';
 }
 
 /** What "Always allow" saves: reading only for a read card; opening and acting also allow reading (acting includes it). Never more. */

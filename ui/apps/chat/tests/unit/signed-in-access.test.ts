@@ -57,14 +57,14 @@ describe('the one short line says what it can do', () => {
 });
 
 describe('Always allow covers only what it says', () => {
-	it('a read card saves only the reading level, and says Always allow reading', () => {
-		expect(alwaysLabel('read')).toBe('Always allow reading');
+	it('a read card saves only the reading level, and says exactly that and every site', () => {
+		expect(alwaysLabel('read')).toBe('Always allow reading on all sites');
 		expect(alwaysChange('read')).toEqual({ reads: 'allow' });
 	});
 
 	it('opening and acting save acting (which includes reading) and say so', () => {
 		for (const kind of ['open', 'act'] as const) {
-			expect(alwaysLabel(kind)).toBe('Always allow acting as you');
+			expect(alwaysLabel(kind)).toBe('Always allow acting as you on all sites');
 			expect(alwaysChange(kind)).toEqual({ changes: 'allow', reads: 'allow' });
 		}
 	});

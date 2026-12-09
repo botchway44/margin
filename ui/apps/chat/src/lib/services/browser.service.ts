@@ -87,7 +87,7 @@ export async function executeBrowserTool(
 		// Listing tabs asks the background browser always, and the person's own pages (the signed-in browser) only under Always allow: a list is
 		// a way to read them, so it follows the same setting. Under Needs approval or Blocked the desktop is not even asked.
 		if (toolName === 'browser_tabs') {
-			const setting = await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, 'reads', signal);
+			const setting = await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, 'reads', signal, true);
 			const bg = await runBackground(built.request, signal).catch(() => ({ tabs: [] }) as Reply);
 			const app = setting === 'allow' ? await runApp(built.request, signal).catch(() => ({ tabs: [] }) as Reply) : ({ tabs: [] } as Reply);
 			const shown = visibleTabs(app.tabs ?? [], setting);

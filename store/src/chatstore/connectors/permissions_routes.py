@@ -20,7 +20,6 @@ from .permissions import BLOCKED, CHANGES, GROUPS, READS, ConnectorPermissions, 
 Reply = tuple[int, dict]
 OFF: Reply = (404, {"error": "connector permissions are not enabled"})
 NO_SUCH: Reply = (404, {"error": "There is no such connector, or it is turned off."})
-DAMAGED_TEXT = "The permissions file could not be read, so every tool is blocked. A copy of it was kept. Choose Start again to clear it, then set each connector up again."
 GROUP_TEXT = {READS: "Read-only tools", CHANGES: "Can change things"}
 CLIP = 300
 
@@ -64,7 +63,7 @@ def detail(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, conn
     rows = [_row(t, BLOCKED if damaged else effective(entry, t.name, perms.label(source.id, t.name, t.read_only)), t.name in entry.tools, perms.label(source.id, t.name, t.read_only)) for t in listing.tools]
     groups = {g: {"title": GROUP_TEXT[g], "count": sum(1 for r in rows if r["group"] == g), "setting": ("blocked" if damaged else group_setting(entry, labels, g))} for g in GROUPS}
     return 200, {"id": connector_id, "sourceId": source.id, "label": source.label, "ok": listing.ok, "reason": listing.reason, "damaged": damaged,
-                 "damagedText": DAMAGED_TEXT if damaged else "", "claimed": source.results_untrusted, "defaults": entry.defaults, "groups": groups, "tools": rows}
+                 "damagedText": perms.damaged_note() if damaged else "", "claimed": source.results_untrusted, "defaults": entry.defaults, "groups": groups, "tools": rows}
 
 
 def tool_detail(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, connector_id: str, name: str) -> Reply:
@@ -90,9 +89,12 @@ def put(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, connect
     if source is None:
         return NO_SUCH
     if body.get("reset") is True:  # start again after a damaged file: only when the person asked, and only with nothing else in the request
-        if set(body) != {"reset"} or not perms.damaged:
+        if set(body) != {"reset"}:
             return 400, {"error": "Reset is only for a damaged permissions file, and is sent alone."}
-        perms.reset()
+        try:
+            perms.reset()
+        except PermissionsError as error:
+            return 400, {"error": str(error)}
         return detail(perms, catalog, connector_id)
     listing = _listing(catalog, source)
     known = {t.name: perms.label(source.id, t.name, t.read_only) for t in listing.tools}

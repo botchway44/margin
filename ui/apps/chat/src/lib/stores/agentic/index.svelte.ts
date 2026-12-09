@@ -998,7 +998,7 @@ class AgenticStore {
 		const signedInCall: SignedInDecision | null = signedIn
 			? this.signedInRejected.has(conversationId)
 				? { action: 'refuse', message: SIGNED_IN_REJECTED }
-				: decideSignedIn(await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, groupOfKind(signedIn.kind), context.signal), signedIn.kind)
+				: decideSignedIn(await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, groupOfKind(signedIn.kind), context.signal, true), signedIn.kind)
 			: null;
 		const connectorCall: CallDecision | null = connectorTarget
 			? decideCall(await connectorPermissions.check(connectorTarget.source, connectorTarget.tool, connectorTarget.unknown, context.signal), toolName)
