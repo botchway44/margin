@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1112" viewBox="0 0 1700 1112" font-family="Helvetica, Arial, sans-serif">
+<defs>
+<marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+<style>
+.t{font-size:15px;fill:#222}.h{font-size:19px;font-weight:700;fill:#111}.s{font-size:13px;fill:#555}.m{font-size:14px;fill:#222;font-family:Menlo,monospace}
+.box{fill:#fff;stroke:#444;stroke-width:1.5;rx:10}.me{fill:#eaf6ee;stroke:#2f8f5b;stroke-width:2;rx:12}.chat{fill:#eef3fb;stroke:#3a6bc4;stroke-width:2;rx:12}.job{fill:#fbf3e6;stroke:#c48a2a;stroke-width:2;rx:12}.code{fill:#f3f3f3;stroke:#777;stroke-width:1.5;rx:10}.model{fill:#f6eefa;stroke:#8a4fb3;stroke-width:1.5;rx:10}.ln{stroke:#555;stroke-width:1.8;fill:none;marker-end:url(#a)}.dl{stroke:#555;stroke-width:1.5;fill:none;stroke-dasharray:6 5;marker-end:url(#a)}
+</style></defs>
+<rect width="1700" height="1112" fill="#fafaf8"/>
+<text x="40" y="48" class="h" style="font-size:28px">Margin memory v2: one folder per chat, one global folder (target, not built yet)</text>
+<text x="40" y="76" class="s">Green = global (about the person). Blue = one chat. Orange = one scheduled job. Grey = code, no model. Purple = a model runs. Plan: docs/plans/memory-v2.md</text>
+
+<!-- LEFT: folders -->
+<text x="40" y="118" class="h">Where things are stored (~/.margin/)</text>
+<rect x="40" y="132" width="520" height="230" class="me"/>
+<text x="58" y="160" class="h">me/   GLOBAL: what the model knows about YOU</text>
+<text x="58" y="190" class="m">ME.md        short index (made by code)</text>
+<text x="58" y="214" class="m">rules.md     how to work with you</text>
+<text x="58" y="238" class="m">progress.md  your level and history</text>
+<text x="58" y="262" class="m">notes.md     notes you approved</text>
+<text x="58" y="286" class="m">history/     Undo copies</text>
+<text x="58" y="310" class="m">notebook/ episodes/ runs/   app-wide record</text>
+<text x="58" y="340" class="s">Loaded into every new chat (if "use what you know about me" is on)</text>
+
+<rect x="40" y="380" width="520" height="462" class="chat"/>
+<text x="58" y="408" class="h">chats/&lt;chat&gt;/   ONE FOLDER PER CHAT</text>
+<text x="58" y="436" class="m">CHAT.md      index: what is here, how to open it</text>
+<text x="58" y="460" class="m">rules.md     level, tone, format for THIS chat</text>
+<text x="58" y="484" class="m">progress.md  where THIS chat is (maths, lesson 4)</text>
+<text x="58" y="508" class="m">notes.md     what was learned about you here</text>
+<text x="58" y="532" class="m">notebook/    log, pages, index</text>
+<text x="58" y="556" class="m">episodes/    transcript-NN  ledger-NN  node-NN</text>
+<text x="58" y="580" class="m">             group-NN  tree.json  outputs/</text>
+<text x="58" y="604" class="m">runs/        events and tool-run records</text>
+<text x="58" y="628" class="m">work/        generated files, every save = new version</text>
+<rect x="58" y="646" width="484" height="136" class="job"/>
+<text x="72" y="670" class="h" style="font-size:16px">jobs/&lt;job&gt;/   SEVERAL JOBS PER CHAT</text>
+<text x="72" y="694" class="m">JOB.md  job.json  rules.md  progress.md</text>
+<text x="72" y="716" class="m">notes.md notebook/ episodes/ work/</text>
+<text x="72" y="738" class="m">runs/&lt;run&gt;/  each run chat lives here</text>
+<text x="72" y="764" class="s">job.json = the job's own copy (parent chat, approval): recovery</text>
+<text x="58" y="806" class="s">Prompt = me/ + this folder + only the jobs this chat is working with.</text>
+<text x="58" y="826" class="s">A job run loads me/ + its job + the parent's rules and progress.</text>
+<rect x="40" y="858" width="520" height="52" class="job"/>
+<text x="58" y="880" class="m">me/jobs/&lt;job&gt;/   jobs with no chat</text>
+<text x="58" y="900" class="s">built-in and task jobs, or a job whose chat was deleted</text>
+
+<rect x="40" y="922" width="520" height="56" class="code"/>
+<text x="58" y="946" class="t">index/  search files (FTS5), rebuilt from the folders</text>
+<text x="58" y="966" class="s">derived data, safe to delete</text>
+
+<!-- RIGHT TOP: the prompt -->
+<text x="620" y="118" class="h">What the model reads on each message</text>
+<rect x="620" y="132" width="1040" height="190" class="box"/>
+<rect x="636" y="146" width="190" height="80" class="code"/><text x="650" y="172" class="t" style="font-weight:700">1. Tools</text><text x="650" y="194" class="s">frozen per chat,</text><text x="650" y="212" class="s">about 5.2k tokens</text>
+<rect x="840" y="146" width="360" height="80" class="me"/><text x="854" y="172" class="t" style="font-weight:700">2. System message</text><text x="854" y="194" class="s">principles + me/ (rules, progress)</text><text x="854" y="212" class="s">+ this chat's files + its active jobs</text>
+<rect x="1214" y="146" width="210" height="80" class="chat"/><text x="1228" y="172" class="t" style="font-weight:700">3. Summary root</text><text x="1228" y="194" class="s">+ manifest: one line</text><text x="1228" y="212" class="s">per old summary node</text>
+<rect x="1438" y="146" width="208" height="80" class="box"/><text x="1452" y="172" class="t" style="font-weight:700">4. Recent steps</text><text x="1452" y="194" class="s">+ new messages</text><text x="1452" y="212" class="s">+ last 20 ledger lines</text>
+<text x="636" y="262" class="s">Old messages are never kept in full. When the model needs detail it opens ONE node with read_file (no new tool text).</text>
+<text x="636" y="284" class="s">A node points only to raw text, never to another node. Depth is at most 2. Budget: 2 node opens and 1 exact-words lookup per question.</text>
+<text x="636" y="306" class="s">New notes ride on the next message so the cached start of the prompt is never changed.</text>
+
+<!-- RIGHT MID: compaction -->
+<text x="620" y="366" class="h">When the chat gets long: compaction (every compaction = one node in a tree)</text>
+<rect x="620" y="382" width="250" height="110" class="code"/><text x="634" y="408" class="t" style="font-weight:700">Actions ledger</text><text x="634" y="430" class="s">built by CODE from tool calls</text><text x="634" y="448" class="s">tool, args, outcome, digest,</text><text x="634" y="466" class="s">facts, pointer to the output</text>
+<rect x="900" y="382" width="260" height="110" class="model"/><text x="914" y="408" class="t" style="font-weight:700">Node writer (small model)</text><text x="914" y="430" class="s">title, covers, facts</text><text x="914" y="448" class="s">each fact carries a quote;</text><text x="914" y="466" class="s">no quote in transcript = dropped</text>
+<rect x="1190" y="382" width="456" height="110" class="chat"/><text x="1204" y="408" class="t" style="font-weight:700">episodes/ in the chat folder</text><text x="1204" y="430" class="s">transcript-NN (word for word, tool calls too)</text><text x="1204" y="448" class="s">ledger-NN, node-NN, group-NN (code groups nodes</text><text x="1204" y="466" class="s">when the manifest passes 24 lines), tree.json</text>
+<path class="ln" d="M870 437 L898 437"/><path class="ln" d="M1160 437 L1188 437"/>
+<text x="620" y="520" class="s">Claude and Codex are optional writers (opt-in, same inputs and features). The local small model is the default and nothing leaves the Mac.</text>
+
+<!-- RIGHT LOWER: learning notes -->
+<text x="620" y="568" class="h">How the model learns about you (live notes)</text>
+<rect x="620" y="584" width="300" height="104" class="model"/><text x="634" y="610" class="t" style="font-weight:700">Note observer</text><text x="634" y="632" class="s">rules first: your own sentences,</text><text x="634" y="650" class="s">word for word. Small model later,</text><text x="634" y="668" class="s">every note carries its quote.</text>
+<rect x="960" y="584" width="300" height="104" class="chat"/><text x="974" y="610" class="t" style="font-weight:700">chats/&lt;chat&gt;/notes.md</text><text x="974" y="632" class="s">shown to you: "Margin remembered:</text><text x="974" y="650" class="s">... [Undo]". Applies at once.</text><text x="974" y="668" class="s">Stays in this chat.</text>
+<rect x="1300" y="584" width="346" height="104" class="me"/><text x="1314" y="610" class="t" style="font-weight:700">me/  (global)</text><text x="1314" y="632" class="s">only after you press "Add to what I</text><text x="1314" y="650" class="s">know about you" or "Keep for all</text><text x="1314" y="668" class="s">chats". Undo copy in me/history/.</text>
+<path class="ln" d="M920 636 L958 636"/><path class="ln" d="M1260 636 L1298 636"/>
+<rect x="960" y="712" width="686" height="92" class="job"/><text x="974" y="738" class="t" style="font-weight:700">Scheduled consolidation job (runs on its own)</text><text x="974" y="760" class="s">reads only the active chats' notes and progress, writes general context into me/,</text><text x="974" y="778" class="s">shows what it changed, Undo. Example: "I love Spanish and want to speak it regularly".</text>
+<path class="ln" d="M1473 712 L1473 690"/>
+<rect x="620" y="712" width="300" height="92" class="box"/><text x="634" y="738" class="t" style="font-weight:700">New chat</text><text x="634" y="760" class="s">starts from me/ only; learns its own</text><text x="634" y="778" class="s">level from the chat. No question asked.</text>
+
+<!-- BOTTOM: eval -->
+<rect x="620" y="840" width="1026" height="116" class="box"/>
+<text x="636" y="868" class="h">Learning-harness eval (real models, scored by code)</text>
+<text x="636" y="894" class="s">Synthetic student: chat M (maths, grade 6), chat S (science, university) and a global profile.</text>
+<text x="636" y="914" class="s">Checks: reading level stays within 1.5 grades of the chat's level; no leakage between chats; zero bytes of other chats in the prompt;</text>
+<text x="636" y="934" class="s">the global profile is obeyed; progress is kept. Arms: P0 (today), P1 (folders), P2 (+ live notes).</text>
+<text x="40" y="1000" class="s">Limits proposed in the plan: notes 12% of the window, pins 30 facts, resume lastAnswer 1,500, message cut 100,000 chars, outputs kept 30 days. Each is marked measured or chosen in section 7.1.</text>
+<text x="40" y="1022" class="s">Generated files: never overwritten, each save is a numbered version in work/.versions/ (50 per file, older folded into an archive file).</text>
+<text x="40" y="1044" class="s">Jobs: today a job has no chat link (a bug). Slice 0 ships first: schedule_create saves the parent chat id on the job; run chats link back; a chat lists its jobs.</text>
+<text x="40" y="1066" class="s">Recovery: the live list stays ~/.margin/schedule/jobs.json. If it is lost, a rebuild scans chats/*/jobs/*/job.json and me/jobs/*/job.json and restores it, keeping stored approvals (signed, so edited files stay unapproved).</text>
+<text x="40" y="1088" class="s">A deleted chat never deletes its jobs: deleting asks first and offers to move them to me/jobs/.</text>
+</svg>

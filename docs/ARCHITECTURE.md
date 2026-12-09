@@ -27,6 +27,8 @@ We use it as a learning chat. Later it can be the front end for tools such as em
 
 ## More
 
+- [Memory and compaction map](ARCHITECTURE-MEMORY.md): what Margin remembers, when, with which model, where it is stored, with code references.
+
 - [What we changed in the UI](UI-CHANGES.md)
 - [Security and privacy](SECURITY.md)
 - [Development](DEVELOPMENT.md)
