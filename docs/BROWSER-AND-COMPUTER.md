@@ -69,10 +69,10 @@ Where in the code: `desktop/computer/controller.js` (the seven steps are listed 
 
 1. Turn on "Let the model control this Mac" in Settings.
 2. Choose **Computer > Set Up Permissions…**.
-3. In each of Accessibility and Screen Recording, press the plus button, press Cmd+Shift+G, type `~/.margin`, add `MarginComputer.app` and switch on `Margin Computer`.
+3. In each of Accessibility and Screen Recording, press the plus button, press Cmd+Shift+G, type `~/.margin`, add `Margin.app` (the small helper in that folder, not the Margin app you open) and switch on `Margin`.
 4. If the list still has an older entry from before the rename (the helper's first name, `Llama` + `Computer`), select it and press the minus button. The old `~/.margin` app is left in place; Margin never deletes it.
 
-The helper is built by `desktop/computer/helper/build.sh` (it needs Xcode's `swiftc`). It is built into `~/.margin/MarginComputer.app`. It is rebuilt only when its source changes, because a rebuild makes macOS ask for permission again.
+The helper is built by `desktop/computer/helper/build.sh` (it needs Xcode's `swiftc`). It is built into `~/.margin/Margin.app`. It is rebuilt only when its source changes, because a rebuild makes macOS ask for permission again.
 
 ## What is tested, and what is not
 
