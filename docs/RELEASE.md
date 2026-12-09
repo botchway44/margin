@@ -10,6 +10,14 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 The result is unsigned (ad-hoc signed only). See the release notes for how people open it.
 
+## The picture: the release pipeline
+
+[![Building a release](images/release-01-build-pipeline.png)](images/release-01-build-pipeline.svg)
+
+Three columns, nine steps, one direction. A dark box is a check that stops the build. The two boxes at the bottom say who may publish: nobody but the owner, by hand.
+
+Where in the code: `scripts/release.sh`, `scripts/release_scan.py`, `desktop/scripts/release-smoke.mjs`, `desktop/scripts/stage-release.sh`, `.github/workflows/release.yml`.
+
 ## Build (one command)
 
     export PATH=/opt/homebrew/opt/node@24/bin:$PATH

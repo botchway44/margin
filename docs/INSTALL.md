@@ -6,6 +6,14 @@ Margin is a chat app that runs an AI model on your own Mac. The app does not com
 
 You need a Mac with Apple Silicon (M1 or newer) and macOS 12 or later. Intel Macs and other systems are not supported yet.
 
+## The picture: install and first run
+
+[![Install and first run](images/install-01-first-run.png)](images/install-01-first-run.svg)
+
+The top row is what you install once. Then follow the terracotta boxes down. The two dark questions are the macOS warning (first open only) and the app's own check for the three programs.
+
+Where in the code: `desktop/lib.js` (`checkSetup`, `setupPage`, `findChatModel`), `desktop/main.js` (the setup screen and Try again), `run.sh`.
+
 ## 1. Install llama.cpp
 
 Margin uses llama.cpp's `llama-server` to run the model.

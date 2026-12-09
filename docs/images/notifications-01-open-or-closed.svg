@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1220" viewBox="0 0 1200 1220">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1220" fill="#F0EEE6"/>
+<rect x="40" y="462.21" width="520" height="532.74" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="58" y="492.21" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Margin is open</text>
+<text x="58" y="512.21" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">The app shows its own banner</text>
+<rect x="640" y="462.21" width="520" height="532.74" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="658" y="492.21" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Margin is closed</text>
+<text x="658" y="512.21" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">The store starts the app for a moment, with no window</text>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Notifications: open or closed, a click opens the item</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">Every notification is Margin's own and carries a link to the thing it is about. Which path it takes depends on whether the app is</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">open.</text>
+<rect x="330" y="150" width="540" height="96.39" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="600" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">The store has something to tell you</text>
+<text x="600" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="middle">A run finished, a job needs approval, an agent needs you. It becomes</text>
+<text x="600" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="middle">an Update with a link.</text>
+<rect x="330" y="296.39" width="540" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="600" y="327.69" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="middle">Has the app asked for updates in the last 90 seconds?</text>
+<text x="600" y="348.89" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">That is how the store knows a window is open.</text>
+<path d="M600,246.39 L600,296.39" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="60" y="528.21" width="480" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="559.51" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">The app makes the banner</text>
+<text x="76" y="580.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">All app notifications and Dock bounces go through</text>
+<text x="76" y="600.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">desktop/notify.js.</text>
+<rect x="60" y="657.35" width="480" height="95.14" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="76" y="688.65" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">You click it</text>
+<text x="76" y="709.85" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The window comes forward, also if it was minimised or hidden,</text>
+<text x="76" y="729.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">and opens the item.</text>
+<rect x="660" y="528.21" width="480" height="114.46" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="676" y="559.51" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Notify-only mode</text>
+<text x="676" y="580.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The store runs: Margin --notify-only. No window, no Dock</text>
+<text x="676" y="600.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">icon, no lock. macOS asks once to allow notifications from</text>
+<text x="676" y="619.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Margin.</text>
+<rect x="660" y="676.67" width="480" height="75.82" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="676" y="707.97" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">The banner waits for a click</text>
+<text x="676" y="729.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Up to 30 minutes.</text>
+<rect x="660" y="786.49" width="480" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="676" y="817.79" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">You click it</text>
+<text x="676" y="838.99" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">It runs open margin://..., which launches Margin on the item.</text>
+<rect x="660" y="882.31" width="480" height="92.64" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="676" y="911.91" font-family="Georgia, 'Times New Roman', serif" font-size="16" font-weight="400" fill="#1F1E1D" text-anchor="start">No Margin app found at all?</text>
+<text x="676" y="932.31" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The store falls back to osascript. That banner says Script</text>
+<text x="676" y="951.63" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Editor and cannot open anything.</text>
+<path d="M300,623.35 L300,657.35" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M900,642.67 L900,676.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M900,752.49 L900,786.49" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M465,372.21 L465,422.21 Q465,434.21 453,434.21 L312,434.21 Q300,434.21 300,446.21 L300,462.21" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<rect x="343.24" y="422.71" width="83.52" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="385" y="438.89" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Yes: open</text>
+<path d="M735,372.21 L735,422.21 Q735,434.21 747,434.21 L888,434.21 Q900,434.21 900,446.21 L900,462.21" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<rect x="769.6" y="422.71" width="90.8" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="815" y="438.89" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">No: closed</text>
+<rect x="40" y="1054.95" width="1120" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="1086.25" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">The link: margin://open?update=...&amp;job=...&amp;run=...&amp;task=...</text>
+<text x="56" y="1107.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Only plain ids get through. The app turns it into the page route #/open/&lt;update&gt;/&lt;job&gt;/&lt;run&gt;/&lt;task&gt;, which opens the run as a chat, the task's page</text>
+<text x="56" y="1126.77" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">or the job's page. It works while the app runs, at a cold start and before the window exists.</text>
+<path d="M300,994.95 L300,1054.95" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M900,994.95 L900,1054.95" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<text x="40" y="1178.09" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Tests never reach your screen: a test store writes notifications-suppressed.log instead (notify_guard.py).</text>
+</svg>

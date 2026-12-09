@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1012" viewBox="0 0 1200 1012">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1012" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">The notebook: written after each answer, read when needed</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">Every chat is written down as it happens, so nothing depends on the context window. Left: how it is written. Right: how the model</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">reads it later.</text>
+<rect x="40" y="150" width="520" height="96.39" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">After each answer</text>
+<text x="56" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The app sends the chat's messages (up to 200 at a time). The store</text>
+<text x="56" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">writes down only the new ones, so a repeat is safe.</text>
+<rect x="40" y="286.39" width="520" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="317.69" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">log.jsonl</text>
+<text x="56" y="338.89" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Only ever grows. Every message once: your words, the model's</text>
+<text x="56" y="358.21" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">thinking, its answers, tool calls and results.</text>
+<rect x="40" y="421.53" width="520" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="452.83" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">pages/0001.md, index.md</text>
+<text x="56" y="474.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">One page per turn. One index line per page: the time, what was</text>
+<text x="56" y="493.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">asked, the tools used.</text>
+<rect x="40" y="556.67" width="520" height="95.14" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="56" y="587.97" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">index/notebook.sqlite</text>
+<text x="56" y="609.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">A ranked word search over the pages. Derived: rebuilt from the log</text>
+<text x="56" y="628.49" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">if it falls behind.</text>
+<rect x="40" y="691.81" width="520" height="95.14" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="56" y="723.11" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Page summaries (optional)</text>
+<text x="56" y="744.31" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">A small model writes up to 3 a call, 60 words each, only while the</text>
+<text x="56" y="763.63" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">chat model is idle. Never the latest page, never a private chat.</text>
+<path d="M300,246.39 L300,286.39" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M300,381.53 L300,421.53" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M300,516.67 L300,556.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M300,651.81 L300,691.81" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-grey)"/>
+<rect x="640" y="150" width="520" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="656" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Something fell out of the window</text>
+<text x="656" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">After a compaction, or long ago. The summary does not hold the</text>
+<text x="656" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">detail.</text>
+<rect x="640" y="285.14" width="520" height="75.82" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="316.44" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">notebook_index</text>
+<text x="656" y="337.64" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The model reads the index first.</text>
+<rect x="640" y="400.96" width="520" height="114.46" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="432.26" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">notebook_search</text>
+<text x="656" y="453.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Best 8 pages, with a score and a snippet. A word you typed counts 3</text>
+<text x="656" y="472.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">times as much as a word in an answer. Matching episode transcripts</text>
+<text x="656" y="492.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">come back too.</text>
+<rect x="640" y="555.42" width="520" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="586.72" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">notebook_read, notebook_resume</text>
+<text x="656" y="607.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Opens only the page it needs. Resume gives where we were: the last</text>
+<text x="656" y="627.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">3 requests, tools used, the last answer, open tasks.</text>
+<path d="M900,245.14 L900,285.14" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M900,360.96 L900,400.96" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M900,515.42 L900,555.42" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<rect x="40" y="826.95" width="1120" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="858.25" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Private chats</text>
+<text x="56" y="879.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">List chat ids in the setting Margin.notebookPrivateChats. They keep their order in the log but none of their words: the index says (kept private).</text>
+<text x="56" y="898.77" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Private tool results are never written either. There is no screen for the setting yet.</text>
+<rect x="1125" y="843.95" width="18" height="18" rx="3" fill="#1F1E1D"/><path d="M1130,848.95 L1138,856.95 M1138,848.95 L1130,856.95" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<text x="40" y="967.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="77.84" y="954.09" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="113.84" y="967.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">main path</text>
+<rect x="202.68" y="954.09" width="26" height="16" rx="5" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="238.68" y="967.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">stored or used</text>
+<rect x="361.32" y="954.09" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="397.32" y="967.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">optional or derived</text>
+<rect x="554.76" y="953.09" width="18" height="18" rx="3" fill="#1F1E1D"/><path d="M559.76,958.09 L567.76,966.09 M567.76,958.09 L559.76,966.09" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<text x="581.76" y="967.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">words never kept</text>
+</svg>

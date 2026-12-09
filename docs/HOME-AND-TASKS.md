@@ -36,6 +36,14 @@ Home's to-dos and topics are made by a built-in scheduled task, **Catch me up**.
 - To keep it running while Margin is closed, turn on the [background watcher](WATCHER.md).
 - Store: `store/src/chatstore/catchup.py` (job, tools, `catchup.json`), `catchup_routes.py` (`GET /api/catchup`, `POST /api/catchup/run|seen`). Tests: `store/tests/test_catchup.py`, `ui/apps/chat/tests/unit/home-brief.test.ts`, and the real-app check `desktop/test/catchup.mjs`.
 
+## The picture: how things land on Home
+
+[![How Catch me up and the task list put items on Home](images/home-01-what-lands-on-home.png)](images/home-01-what-lands-on-home.svg)
+
+Two sources feed Home. The left one is a scheduled task that writes topics and to-dos. The right one is the list the assistant keeps. The pink states are the ones that wait for you.
+
+Where in the code: `store/src/chatstore/catchup.py`, `catchup_routes.py`, `tasks.py` (`STATUSES`), `ui/apps/chat/src/lib/components/app/home/` (`ForYouCard.svelte`, `HomeOverview.svelte`).
+
 ## Systems
 
 The full control panel: the model activity chart, Chat model, Chat store, Sandbox machine, Traces, Web search, Approvals and Logs. Open it from the sidebar or from the Systems row on Home (`#/systems`).

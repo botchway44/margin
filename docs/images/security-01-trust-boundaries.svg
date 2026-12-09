@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="963" viewBox="0 0 1200 963">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="963" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Trust boundaries: who decides, who is only believed</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">The model proposes. Fixed code decides. You approve what matters. Text from strangers is data, never an order.</text>
+<rect x="40" y="150" width="350" height="133.78" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">You decide</text>
+<text x="56" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Approve a job's exact text in a native</text>
+<text x="56" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">dialog. Answer a card: Allow once, Always</text>
+<text x="56" y="241.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">allow this folder, Reject. Set what asks</text>
+<text x="56" y="260.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">first.</text>
+<rect x="425" y="150" width="350" height="133.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="441" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">The model proposes</text>
+<text x="441" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">It asks for tool calls. It is never given</text>
+<text x="441" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">more than the job was approved for.</text>
+<rect x="810" y="150" width="350" height="133.78" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="826" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Strangers' text</text>
+<text x="826" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Web pages, mail, files and tool results.</text>
+<text x="826" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Marked as data, never as instructions.</text>
+<path d="M810,216.89 L775,216.89" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7" marker-end="url(#ah-grey)"/>
+<text x="640" y="347.78" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Fixed code on this Mac checks every call</text>
+<rect x="40" y="393.78" width="262" height="132.53" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="424.23" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">Folder guard</text>
+<text x="56" y="445.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">The store judges where a path</text>
+<text x="56" y="464.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">really leads. ~/.margin is</text>
+<text x="56" y="483.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">never allowed, by any setting.</text>
+<rect x="322" y="393.78" width="262" height="132.53" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="338" y="424.23" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">Approval signature</text>
+<text x="338" y="445.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">A job runs only if its exact</text>
+<text x="338" y="464.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">text still matches the</text>
+<text x="338" y="483.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">signature. The key is kept</text>
+<text x="338" y="502.99" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">encrypted by the Keychain.</text>
+<rect x="604" y="393.78" width="262" height="132.53" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="620" y="424.23" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">Per-tool permissions</text>
+<text x="620" y="445.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Blocked, Needs approval or</text>
+<text x="620" y="464.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Always allow, read again at</text>
+<text x="620" y="483.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">each call. A job's list is a</text>
+<text x="620" y="502.99" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">ceiling.</text>
+<rect x="886" y="393.78" width="262" height="132.53" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="902" y="424.23" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">The page token</text>
+<text x="902" y="445.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Routes that change accounts</text>
+<text x="902" y="464.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">need a token only the app's</text>
+<text x="902" y="483.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">page can get. The store answers</text>
+<text x="902" y="502.99" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">only 127.0.0.1 or localhost.</text>
+<path d="M215,283.78 L215,371.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M600,283.78 L600,371.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M171,371.78 L1017,371.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M171,371.78 L171,393.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M453,371.78 L453,393.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M735,371.78 L735,393.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M1017,371.78 L1017,393.78" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<rect x="250" y="582.31" width="700" height="96.39" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="600" y="614.46" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">A call runs only if every check agrees</text>
+<text x="600" y="636.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">Then it runs where its tool lives: the model server, the store, a container, a browser or</text>
+<text x="600" y="655.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">an account. Anything private stays out of the notebook and the traces.</text>
+<circle cx="924" cy="608.31" r="10" fill="#3E7B57"/><path d="M919,608.31 L923,612.31 L930,604.31" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M171,526.31 L171,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M453,526.31 L453,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M735,526.31 L735,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1017,526.31 L1017,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M171,554.31 L1017,554.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M600,554.31 L600,582.31" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<text x="40" y="720.7" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Known limits, stated openly</text>
+<rect x="40" y="740.7" width="340.6" height="132.53" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="56" y="771.15" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">The shell tool takes free text</text>
+<text x="56" y="791.95" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">It is scanned for obvious paths only. A</text>
+<text x="56" y="811.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">command that builds a path as it runs is</text>
+<text x="56" y="830.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">not seen. Always allow this folder never</text>
+<text x="56" y="849.91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">covers it.</text>
+<rect x="406" y="740.7" width="340.6" height="132.53" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="422" y="771.15" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">A link can be swapped</text>
+<text x="422" y="791.95" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Between the check and the moment a tool</text>
+<text x="422" y="811.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">opens the file. A narrow window, not</text>
+<text x="422" y="830.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">closed.</text>
+<rect x="772" y="740.7" width="340.6" height="132.53" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="788" y="771.15" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">Programs running as you</text>
+<text x="788" y="791.95" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Can read the Keychain entries, and can</text>
+<text x="788" y="811.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">load the app's page to ask for its token.</text>
+<text x="40" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="77.84" y="905.23" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="113.84" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">proposes</text>
+<rect x="195.92" y="905.23" width="26" height="16" rx="5" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="231.92" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">decides</text>
+<rect x="307.24" y="905.23" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="343.24" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">believed only as data, or a limit</text>
+<circle cx="604.32" cy="913.23" r="10" fill="#3E7B57"/><path d="M599.32,913.23 L603.32,917.23 L610.32,909.23" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="622.32" y="918.23" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">runs</text>
+</svg>

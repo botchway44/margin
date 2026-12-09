@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="954" viewBox="0 0 1200 954">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="954" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Google: from your client file to an answer</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">Read-only. You make your own Google client once, sign in once per account, and from then on the store does the work, even with the app</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">closed.</text>
+<text x="40" y="160" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Once, in your own Google project (about 10 minutes)</text>
+<rect x="40" y="176" width="350" height="133.78" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="207.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">1 Project and APIs</text>
+<text x="56" y="228.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Create a project at</text>
+<text x="56" y="247.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">console.cloud.google.com. Turn on the five</text>
+<text x="56" y="267.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">APIs: Gmail, Calendar, Drive, People and</text>
+<text x="56" y="286.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Tasks.</text>
+<rect x="425" y="176" width="350" height="133.78" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="441" y="207.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">2 Consent screen</text>
+<text x="441" y="228.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">External, with you as a test user. Add the</text>
+<text x="441" y="247.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">five read-only scopes under Data access.</text>
+<rect x="810" y="176" width="350" height="133.78" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="207.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">3 Desktop client</text>
+<text x="826" y="228.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Create an OAuth client of type Desktop app</text>
+<text x="826" y="247.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">and download its JSON file.</text>
+<path d="M390,242.89 L425,242.89" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M775,242.89 L810,242.89" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<text x="40" y="353.78" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">In Margin</text>
+<rect x="40" y="369.78" width="350" height="133.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="401.08" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">4 Upload the file</text>
+<text x="56" y="422.28" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Settings &gt; Connectors &gt; Google. A Web</text>
+<text x="56" y="441.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">client is refused. Its secret goes to the</text>
+<text x="56" y="460.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Keychain, not a file.</text>
+<rect x="425" y="369.78" width="350" height="133.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="441" y="401.08" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">5 Connect</text>
+<text x="441" y="422.28" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The app opens Google's own page in your</text>
+<text x="441" y="441.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">normal browser (Authorization Code with</text>
+<text x="441" y="460.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">PKCE). You sign in there. Margin never sees</text>
+<text x="441" y="480.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">your password.</text>
+<rect x="810" y="369.78" width="350" height="133.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="826" y="401.08" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">6 The token is kept</text>
+<text x="826" y="422.28" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The store gets a refresh token and keeps it</text>
+<text x="826" y="441.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">in the Keychain, service margin-google, one</text>
+<text x="826" y="460.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">item per account. Access tokens live in</text>
+<text x="826" y="480.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">memory only.</text>
+<path d="M390,436.67 L425,436.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M775,436.67 L810,436.67" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<text x="40" y="561.56" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Every time it is used</text>
+<rect x="40" y="577.56" width="262" height="132.53" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="608.01" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">A chat or a job asks</text>
+<text x="56" y="628.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">A job may use only the accounts</text>
+<text x="56" y="648.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">ticked in its Access list. You</text>
+<text x="56" y="667.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">approved that list.</text>
+<rect x="322" y="577.56" width="262" height="132.53" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="338" y="608.01" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">The per-tool setting</text>
+<text x="338" y="628.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Not Blocked. Read fresh at each</text>
+<text x="338" y="648.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">call.</text>
+<rect x="604" y="577.56" width="262" height="132.53" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="620" y="608.01" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">The store calls Google</text>
+<text x="620" y="628.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Only https to googleapis.com.</text>
+<text x="620" y="648.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">No redirects followed. No send,</text>
+<text x="620" y="667.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">change or delete scope exists.</text>
+<rect x="886" y="577.56" width="262" height="132.53" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="902" y="608.01" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">The answer comes back</text>
+<text x="902" y="628.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Starts with UNTRUSTED:</text>
+<text x="902" y="648.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">strangers wrote it. A long text</text>
+<text x="902" y="667.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">is cut to head and tail, with</text>
+<text x="902" y="686.77" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">an output_read id.</text>
+<path d="M844,593.56 L854,611.56 L834,611.56 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="843" y="599.56" width="2" height="6" fill="#FFFFFF"/><circle cx="844" cy="608.56" r="1.2" fill="#FFFFFF"/>
+<path d="M302,643.825 L322,643.825" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M584,643.825 L604,643.825" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M866,643.825 L886,643.825" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="40" y="750.09" width="550" height="114.46" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="56" y="781.39" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Where the words go</text>
+<text x="56" y="802.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">To your own disk, in the chat and in a job's run history. The notebook</text>
+<text x="56" y="821.91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">leaves Google text out by default (a setting). The Phoenix traces</text>
+<text x="56" y="841.23" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">always leave out Google tool inputs and results.</text>
+<rect x="610" y="750.09" width="550" height="114.46" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="626" y="781.39" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">When it stops working</text>
+<text x="626" y="802.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">While the consent screen is in Testing mode, each sign-in expires after</text>
+<text x="626" y="821.91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">about 7 days. The account shows needs reconnecting, and a job asks you</text>
+<text x="626" y="841.23" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">to sign in again.</text>
+<text x="40" y="909.55" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="77.84" y="896.55" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="113.84" y="909.55" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">set up once</text>
+<rect x="216.2" y="896.55" width="26" height="16" rx="5" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="252.2" y="909.55" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a gate</text>
+<path d="M330.76,894.55 L340.76,912.55 L320.76,912.55 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="329.76" y="900.55" width="2" height="6" fill="#FFFFFF"/><circle cx="330.76" cy="909.55" r="1.2" fill="#FFFFFF"/>
+<text x="348.76" y="909.55" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">can leave this Mac</text>
+<path d="M498.44,904.55 L532.44,904.55" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<text x="544.44" y="909.55" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">next</text>
+</svg>

@@ -21,6 +21,14 @@ A job made by the model in a chat remembers that chat (`parent` in its record). 
 - Jobs made from a task, the built-in job, and jobs made before this existed have no parent. `python -m chatstore.jobparent --db <chats.db> --schedule-dir <dir>` lists the old jobs whose chat it can find (the `schedule_create` result holding the job id; it never guesses); add `--apply` to fill them in.
 - It is not part of what you approve: changing it needs no new approval.
 
+## The picture
+
+[![Scheduled jobs: from idea to run](images/arch-05-scheduled-jobs.png)](images/arch-05-scheduled-jobs.svg)
+
+The same picture is diagram 5 in [ARCHITECTURE](ARCHITECTURE.md#5-scheduled-jobs). Look for the dark question: a job never runs until you approve its exact text.
+
+Where in the code: `store/src/chatstore/schedule.py`, `approval.py`, `agent_run.py`, `desktop/schedule/bridge.js`.
+
 ## Schedule text
 
 | Schedule text | Means |
