@@ -247,3 +247,30 @@ def test_the_guard_unit_with_the_workspaces_list_and_a_chat_folder_that_is_a_pre
     roots = GuardRoots(data_dir=world.data, allowed_private=allowed_private(world.dirs, "a1", world.data), refuse=make_refuse(world.dirs, lambda _job: None, "a1"))
     for path, want in ((world.paths["a1"] + "/x", "allow"), (world.paths["a10"] + "/x", "blocked"), (world.paths["a1"] + "0/x", "blocked"), (world.paths["a1"][:-1] + "/x", "blocked")):
         assert check("read_file", {"path": path}, folder=world.home / "proj", home=world.home, roots=roots, granted=[])["verdict"] == want, path
+
+
+# ---- review fixes -------------------------------------------------------------------------------------------------------------------
+
+def test_attaching_refuses_a_folder_that_contains_the_data_folder_and_the_home_folder(world: World):
+    for folder in (world.home, world.home.parent):
+        with pytest.raises(WorkspaceError):
+            world.spaces.attach("alpha", folder, "always")
+    with pytest.raises(urllib.error.HTTPError) as e:
+        post(world, "/api/folderguard/allow", {"convId": "a1", "folder": world.paths["proj"], "dir": str(world.home)})
+    assert e.value.code == 400
+    assert [f.label for f in world.spaces.folders("alpha")] == ["proj", "docs"]
+
+
+def test_a_tampered_folders_json_cannot_grant_a_folder_that_contains_the_data_folder(world: World):
+    path = world.data / "workspaces" / "alpha" / "folders.json"
+    path.write_text(json.dumps({"version": 1, "folders": [{"path": str(world.home), "label": "h", "added": 1, "access": "always"}]}))
+    assert attached_always(world.dirs, "a1", world.data) == []
+    got = post(world, "/api/folderguard/check", {"convId": "a1", "tool": "read_file", "args": {"path": str(world.home / "outside" / "s.txt")}, "folder": world.paths["a1"] + "/work"})
+    assert got["verdict"] == "ask"
+
+
+def test_a_me_run_chat_is_not_a_chat_with_no_workspace(world: World):
+    run = "sched-j-bbbbbbbb-r1"
+    assert world.dirs.workspace_of(run) is None and world.dirs.is_unplaced(run) is False
+    assert world.dirs.is_unplaced("x-nobody") is True
+    assert allowed_private(world.dirs, run, world.data, [world.data / "workspaces" / "beta" / "notes.md"]) == world.dirs.allowed_for(run)

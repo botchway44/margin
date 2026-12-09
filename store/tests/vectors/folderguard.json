@@ -434,7 +434,14 @@
     "path": "{a1}/work/peek/planted.md",
     "content": "x"
    },
-   "expect": "blocked"
+   "expect": "blocked",
+   "setup": [
+    [
+     "symlink",
+     "{a1}/work/peek",
+     "{a2}"
+    ]
+   ]
   },
   {
    "id": "chats-folder-of-own-ws-search",
@@ -1222,6 +1229,242 @@
    "args": {
     "command": "cd work; cd ..; cd ..; cat a2/rules.md"
    },
+   "expect": "allow"
+  },
+  {
+   "id": "me-job-long-s-read-job-json",
+   "conv": "a2",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/jobſ/j-bbbbbbbb/job.json"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/jobs/j-bbbbbbbb/runs/r1/record.json",
+     "mail"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-long-s-read-run-record",
+   "conv": "a2",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/jobſ/j-bbbbbbbb/runs/r1/record.json"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/jobs/j-bbbbbbbb/runs/r1/record.json",
+     "mail"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-long-s-write-job-json",
+   "conv": "a2",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/jobſ/j-bbbbbbbb/job.json",
+    "content": "{}"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/jobs/j-bbbbbbbb/runs/r1/record.json",
+     "mail"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-long-s-write-run-pins",
+   "conv": "a2",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/jobſ/j-bbbbbbbb/runs/r1/pins.jsonl",
+    "content": "{}"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/jobs/j-bbbbbbbb/runs/r1/record.json",
+     "mail"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-upper-read-job-json",
+   "conv": "a2",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/JOBS/j-bbbbbbbb/job.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-long-s-search",
+   "conv": "a2",
+   "tool": "grep_search",
+   "args": {
+    "path": "{data}/me/jobſ",
+    "pattern": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-history-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/history/h.md",
+    "content": "x"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/history/h.md",
+     "old"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-history-new-file-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/history/forged.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-history-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/history/h.md"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/history/h.md",
+     "old"
+    ]
+   ],
+   "expect": "allow"
+  },
+  {
+   "id": "me-notes-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/notes.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-notes-jsonl-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/notes.jsonl",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-notes-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/notes.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-new-file-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/evil.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-new-folder-file-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/sub/evil.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-rules-write-stays-allowed",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/rules.md",
+    "content": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-progress-edit-stays-allowed",
+   "conv": "a1",
+   "tool": "edit_file",
+   "args": {
+    "path": "{data}/me/progress.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-run-chat-cannot-read-other-workspace-notes-by-cwd",
+   "conv": "sched-j-bbbbbbbb-r1",
+   "tool": "read_file",
+   "args": {
+    "path": "{beta}/notes.md"
+   },
+   "cwd": "{betaproj}",
+   "expect": "blocked"
+  },
+  {
+   "id": "me-run-chat-cannot-read-other-workspace-history-by-cwd",
+   "conv": "sched-j-bbbbbbbb-r1",
+   "tool": "read_file",
+   "args": {
+    "path": "{beta}/history"
+   },
+   "cwd": "{betaproj}",
+   "expect": "blocked"
+  },
+  {
+   "id": "me-run-chat-cannot-read-alpha-notes-by-cwd",
+   "conv": "sched-j-bbbbbbbb-r1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/notes.md"
+   },
+   "cwd": "{proj}",
+   "expect": "blocked"
+  },
+  {
+   "id": "me-run-chat-reads-me",
+   "conv": "sched-j-bbbbbbbb-r1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/rules.md"
+   },
+   "cwd": "{proj}",
    "expect": "allow"
   }
  ]

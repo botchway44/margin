@@ -79,6 +79,7 @@ class World:
         touch(d / "workspaces" / "alpha" / "history" / "h1.md")
         for conv, ws in (("a1", "alpha"), ("a2", "alpha"), ("a10", "alpha"), ("a3", "alpha"), ("b1", "beta"), ("ab1", "alphabet")):
             self.store.put("conversations", [{"id": conv, "name": conv, "lastModified": 1, "workspaceId": ws}])
+        self.store.put("conversations", [{"id": "sched-j-bbbbbbbb-r1", "name": "run", "lastModified": 1, "workspaceId": "me"}])  # a run chat of a job that lives in me/jobs
         self.store.put("conversations", [{"id": "solo", "name": "solo", "lastModified": 1}])  # no workspace named: it gets an implicit one
         for conv in ("a1", "a2", "a10", "b1", "ab1", "solo"):
             touch(self.dirs.chat(conv) / "rules.md")
