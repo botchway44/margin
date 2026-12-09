@@ -35,6 +35,8 @@ MOVED_NOTE = "MOVED.txt"
 JOB_ID = re.compile(r"j-[0-9a-f]{8}")
 WORKSPACE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")  # a slug: always used with fullmatch
 RESERVED_WORKSPACES = frozenset({"me", "index", "cache", "trash"})  # `me` is also the workspaceId of a run chat whose job lives in me/jobs/
+WORKSPACE_NOTE_FILES = ("rules.md", "progress.md", "notes.md")  # a workspace's own notes: the model reads and writes them (its own workspace only)
+WORKSPACE_VIEW = "WORKSPACE.md"  # a view made by code: the model reads it, never writes it
 RUN_CHAT = re.compile(r"sched-(j-[0-9a-f]{8})-([A-Za-z0-9_-]{1,80})")  # the id runchat.py gives a run opened as a chat
 
 
@@ -351,9 +353,25 @@ class ChatDirs:
             found.append((self.legacy_episodes, "*/outputs"))
         return found
 
+    def workspace_of(self, conv: object) -> str | None:
+        """The workspace folder a chat's notes belong to (its conversation's `workspaceId`), or None: the chat has none yet, it is a run
+        chat of a job with no chat (`me`), or the stored id is not a safe folder name."""
+        conv = check_id(conv)
+        lookup = self._ws.get("of")
+        ws = lookup(conv) if lookup is not None else None
+        return ws if isinstance(ws, str) and WORKSPACE_ID.fullmatch(ws) and ws not in RESERVED_WORKSPACES else None
+
     def allowed_for(self, conv: object) -> list[Path]:
-        """What the model's file tools may reach in the app's private folder: `me/` and THIS chat's folder, nothing else."""
-        return [self.me, self.chat(conv)]
+        """What the model's file tools may reach in the app's private folder (folderguard.py): `me/`, THIS chat's folder, and the notes of
+        THIS chat's workspace (`rules.md`, `progress.md`, `notes.md`, `notes/`, `history/`, the `WORKSPACE.md` view). Not another chat, not another
+        workspace, not `workspace.json`, `folders.json`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/` or the database. A chat that has no
+        workspace yet gets `me/` and its own folder only. Which of these may be WRITTEN is jobguard.py's rule."""
+        paths = [self.me, self.chat(conv)]
+        ws = self.workspace_of(conv)
+        if ws is not None:
+            base = self.workspace(ws)
+            paths += [base / name for name in (*WORKSPACE_NOTE_FILES, "notes", "history", WORKSPACE_VIEW)]
+        return paths
 
     # --- migration ---
 

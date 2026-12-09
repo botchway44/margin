@@ -1157,6 +1157,72 @@
     "path": "{alpha}/rules.md.bak"
    },
    "expect": "blocked"
+  },
+  {
+   "id": "cwd-is-another-chats-folder",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "rules.md"
+   },
+   "cwd": "{a2}",
+   "expect": "blocked"
+  },
+  {
+   "id": "cwd-is-the-data-folder",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "schedule/jobs.json"
+   },
+   "cwd": "{data}",
+   "expect": "blocked"
+  },
+  {
+   "id": "cwd-is-the-workspaces-folder",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "beta/notes.md"
+   },
+   "cwd": "{data}/workspaces",
+   "expect": "blocked"
+  },
+  {
+   "id": "shell-names-schedule",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "cat {data}/schedule/jobs.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "shell-names-another-chat",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "cat {a2}/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "shell-names-another-chat-after-dotdot",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "cd {a1}/.. && cat a2/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "KNOWN-C-166-shell-relative-words-are-not-scanned",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "cd work; cd ..; cd ..; cat a2/rules.md"
+   },
+   "expect": "allow"
   }
  ]
 }

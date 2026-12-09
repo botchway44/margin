@@ -113,6 +113,7 @@ from .workspace import WorkspaceFile, describe_parts
 from .workspaces import ConversationRules, Workspaces
 from .worknotes import allowed_paths, ensure as ensure_notes, folder_dir, snapshot
 from .folderguard import GRANTS_KEY, FolderAccess, GuardRoots, check as guard_check
+from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
 from .transfer import TransferError, find_folders, transfer
@@ -172,6 +173,12 @@ def make_server(
     # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
     upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), model_idle,
                         background=tree_background) if chat_dirs is not None else None
+
+    def private_allowed(conv_id: str, folder: str | None) -> list[Path]:
+        """What this chat's file tools may reach inside the data folder (guardscope.py): the guard route and the page's pre-check use this one list."""
+        assert data_root is not None
+        old_notes = [path for p in {folder, workspace.current() if workspace else None} if p and notes_dir is not None for path in allowed_paths(notes_dir, Path(p))]
+        return allowed_private(chat_dirs or ChatDirs.at(data_root), conv_id, data_root, old_notes)
 
     def chat_names(ids: list[str]) -> dict[str, str]:
         """The names of these chats from the chat database (a chat deleted from the list has none): the Memory page's rows."""
@@ -1152,7 +1159,7 @@ def make_server(
             `window` is the model's window in tokens (32k when missing).
             A GET that WRITES: it moves that chat's old folders (first open), copies the old notes into me/ and refreshes ME.md/CHAT.md."""
             if chat_dirs is None:
-                return self._send(200, {"text": "", "files": [], "parts": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None})
+                return self._send(200, {"text": "", "files": [], "parts": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None, "allowed": [], "aliases": []})
             query = parse_qs(query_string)
             conv = query.get("conv", [None])[0]
             window = query.get("window", [""])[0]  # the model's window in tokens: the notes may use NOTES_SHARE of it (limits.py)
@@ -1165,7 +1172,10 @@ def make_server(
                 return self._send(400, {"error": "bad conversation id"})
             used = [f"{p['scope']}/{p['file']}" for p in pieces if p["scope"] != "frame"]
             self._send(200, {"text": text, "files": used, "parts": pieces, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
-                             "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root)})
+                             "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root),
+                             # what the page's pre-check of a tool call may let through inside the data folder: the one list the guard uses (guardscope.py)
+                             "allowed": [str(p) for p in private_allowed(conv, None)] if conv is not None and data_root is not None else [str(chat_dirs.me)],
+                             "aliases": [str(p) for p in data_aliases(chat_dirs.root)]})
 
         def _memory_me_note(self) -> None:
             """POST {key, text, base}: the Memory page's one editor (me/rules.md, me/progress.md; memory_page.py)."""
@@ -1324,25 +1334,25 @@ def make_server(
             folder = body.get("folder")
             if not isinstance(folder, str) or not folder.startswith("/"):
                 return self._send(400, {"error": "folder is the opened folder's full path"})
+            dirs_here = chat_dirs or ChatDirs.at(data_root)
             if action == "allow":
-                if folder_access is None:
-                    return self._send(404, {"error": "settings are not kept here"})
-                directory = body.get("dir")
+                directory, conv_id = body.get("dir"), body.get("convId")
                 try:
                     if not isinstance(directory, str) or not directory.startswith("/"):
                         raise ValueError("dir is the full path of the folder to allow")
-                    folder_access.allow(Path(folder), Path(directory))
-                except ValueError as error:
+                    ws = dirs_here.workspace_of(conv_id) if isinstance(conv_id, str) and SAFE_ID.fullmatch(conv_id) else None
+                    if ws is not None:  # "always allow for this project": the folder is attached to the chat's workspace at that level (folders.json)
+                        Workspaces(dirs_here).attach(ws, directory, "always")
+                    elif folder_access is not None:  # a chat with no workspace yet keeps the old per-opened-folder list in the settings
+                        folder_access.allow(Path(folder), Path(directory))
+                    else:
+                        return self._send(404, {"error": "settings are not kept here"})
+                except ValueError as error:  # WorkspaceError is a ValueError
                     return self._send(400, {"error": str(error)})
                 return self._send(200, {"ok": True})
             conv_id, tool, args = body.get("convId"), body.get("tool"), body.get("args")
             if not isinstance(conv_id, str) or not SAFE_ID.fullmatch(conv_id) or not isinstance(tool, str) or not isinstance(args, dict):
                 return self._send(400, {"error": "send convId, tool and args"})
-            # the model's file tools reach exactly two places in the app's folder: me/ and THIS chat's folder (memory v2)
-            allowed = (chat_dirs or ChatDirs.at(data_root)).allowed_for(conv_id)
-            if notes_dir is not None:
-                allowed += [path for p in {folder, workspace.current() if workspace else None} if p for path in allowed_paths(notes_dir, Path(p))]  # only the notes: a workspace folder also holds other chats
-            dirs_here = chat_dirs or ChatDirs.at(data_root)
 
             def parent_of(job_id: str) -> str | None:  # from jobs.json, which only the store writes: never from a file the model can edit
                 try:
@@ -1350,8 +1360,9 @@ def make_server(
                 except JobError:
                     return None
 
-            roots = GuardRoots(data_dir=data_root, allowed_private=allowed, refuse=make_refuse(dirs_here, parent_of, conv_id), legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
-            granted = folder_access.granted(Path(folder)) if folder_access else []
+            roots = GuardRoots(data_dir=data_root, allowed_private=private_allowed(conv_id, folder), refuse=make_refuse(dirs_here, parent_of, conv_id), legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
+            # what the person set to "always allow" for this chat's workspace (folders.json); a chat with no workspace yet uses the old list in the settings
+            granted = attached_always(dirs_here, conv_id, data_root) if dirs_here.workspace_of(conv_id) is not None else (folder_access.granted(Path(folder)) if folder_access else [])
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 

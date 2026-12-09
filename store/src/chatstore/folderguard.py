@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,8 +80,13 @@ def contained(path: str | Path, root: str | Path) -> bool:
         q = parent
 
 
-def _resolve(raw: str, folder: Path, home: Path) -> str | None:
-    """The real absolute path a tool would reach, or None when it cannot be worked out (treated as outside)."""
+def _fold(name: str) -> str:
+    return unicodedata.normalize("NFD", name).casefold()
+
+
+def _expand(raw: str, folder: Path, home: Path) -> str | None:
+    """The absolute path a tool names, with `~` and `$HOME` filled in and a relative path started in `folder`, before any link is followed
+    (None when it cannot be worked out)."""
     text = raw.strip()
     if not text or "\x00" in text:
         return None
@@ -94,10 +100,40 @@ def _resolve(raw: str, folder: Path, home: Path) -> str | None:
         if expanded == text:
             return None
         text = expanded
+    return os.path.join(str(folder), text)
+
+
+def _resolve(raw: str, folder: Path, home: Path) -> str | None:
+    """The real absolute path a tool would reach, or None when it cannot be worked out (treated as outside)."""
+    expanded = _expand(raw, folder, home)
+    if expanded is None:
+        return None
     try:
-        return _real(os.path.join(str(folder), text))
+        return _real(expanded)
     except (OSError, ValueError):
         return None
+
+
+def through_legacy(expanded: str, legacy: list[Path]) -> bool:
+    """Does the path, read as written (`..` collapsed, no link followed), go through one of the old folder names? It is judged by the text because
+    the link left at the old name would otherwise lead to a place the chat may use. The data folder may be named by any link that leads to it (the
+    old data-folder name), and the old name in any upper/lower case or Unicode spelling (`NOTEBOOKS`, `notebookſ`)."""
+    parts = [p for p in os.path.normpath(expanded).split("/") if p]
+    for root in legacy:
+        want = _fold(root.name)
+        try:
+            parent = os.stat(root.parent)
+        except OSError:
+            continue
+        for i, part in enumerate(parts):
+            if _fold(part) != want:
+                continue
+            try:
+                if os.path.samestat(os.stat("/" + "/".join(parts[:i])), parent):
+                    return True
+            except OSError:
+                continue
+    return False
 
 
 def _include_path(pattern: str) -> str | None:
@@ -157,7 +193,7 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
             continue
         if HARMLESS.match(real):
             continue
-        if roots.legacy and os.path.isabs(raw) and any((lex := os.path.abspath(raw)) == str(r) or lex.startswith(str(r).rstrip("/") + "/") for r in roots.legacy):
+        if roots.legacy and (lexical := _expand(raw, folder, home)) is not None and through_legacy(lexical, roots.legacy):
             blocked.append(real)  # the old name of a private folder (the UI refuses it by its text; the link would let it through)
             continue
         in_private = contained(real, roots.data_dir)
