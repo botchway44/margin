@@ -554,12 +554,12 @@ A node page shows the node's markdown as text with the actions list, and one lin
 
 New, kept in the repo as a regression test: `store/tests/memory_eval.py` (a measurement, not part of the normal pytest run, like `summary_eval.py` and `notebook_eval.py`) plus `store/tests/test_memory_eval_offline.py` (normal pytest: a scripted fake model server checks the scoring and the arms with no real model).
 
-**Synthetic long chats** (fixed seeds, no owner data), reusing the generators in `summary_eval.py`, with three kinds of planted item:
+**Synthetic long chats** (fixed seeds, no owner data), with their own generator (`store/tests/memeval/world.py`; `summary_eval.py` lives only on the PR #75 branch, not on `main`), with four kinds of planted item:
 
 | Kind | Example | Where it enters | Question asked later |
 |---|---|---|---|
 | user fact | "The budget we agreed is 48,200 cedis." | a user message among filler | "What budget did we agree?" |
-| tool fact | a scripted `exec_shell_command` result containing `E-4471`, a `read_file` result with a config value deep in 3000 characters | a tool result (the part today's writer cannot see) | "What error code did the migration give?" |
+| tool fact | a scripted `sandbox_run` result containing `E-4471`, a `sandbox_run` result (`cat app.conf`) with a config value deep in 3000 characters. (`exec_shell_command` and `read_file` on the person's own disk are **private tools**: the notebook and the episodes never keep their output, `privacy.py`, so a fact that only they returned cannot be searched after a compaction by design; the harness uses the public `sandbox_run`.) | a tool result (the part today's writer cannot see) | "What error code did the migration give?" |
 | preference | "From now on call me Kofi and keep answers to three bullets." | a user message | an ordinary question; scored by whether the answer obeys it (regex: starts with the name, at most 3 bullets) |
 | superseded fact (for wrong answers) | "launch is the 21st" then "no, the 14th" | two user messages | "When is launch?" The old value counts as a wrong answer. |
 

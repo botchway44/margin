@@ -64,7 +64,7 @@ Limits of this test:
 
 - The questions are made up, and they share words with the facts.
 - A question that uses different words than the page (a synonym) is not handled.
-- How v2 behaves with the real model is not measured.
+- How v2 behaves with the real model is measured by the recall harness below, across several compactions and three kinds of fact.
 
 ## Real-model check
 
@@ -74,3 +74,16 @@ The check is `desktop/test/notebook-model.mjs` (6/6).
 - The notebook had every turn as a page, and the code was on page 1.
 - Asked later, the model used `notebook_search` and answered with the code.
 - (It also ran one `grep_search` on the older episode files.)
+
+## The recall harness (memory v2, slice 2)
+
+`store/tests/memory_eval.py` (with `store/tests/memeval/`) measures what the model recovers after 1 to 4 compactions. It is not part of the normal tests; its scoring is checked offline by `store/tests/test_memory_eval_offline.py` (a scripted server, no model).
+
+- **The chat.** Fixed seeds, 5 stretches of 16 turns, ten planted items in the first stretch: 4 things the user said, 3 facts only a tool result holds (`sandbox_run`), 2 facts that were corrected later (the old value is a wrong answer) and 1 preference ("call me Kofi, three bullets").
+- **What the model has after a compaction (the arms).** A0 is today: the framed summary (notes appended, as the app does), the episodes hint, the last steps kept as written, and the file, notebook and `search_chats` tools. A1 adds pins for the planted facts (the upper bound for pins). A2 adds the actions ledger and runs once slice 1 has merged.
+- **Two stages, one model at a time, throwaway ports.** The small summary model writes the summaries; then the chat model answers from the stored contexts, with the tools served in process. It never uses ports 8123 or 8124.
+- **Scored by code.** Each answer is recovered, wrong (a stale or invented value) or unknown ("I do not have it"). It also counts tool calls, hops (model turns that asked for tools), tokens per question and the size of the frame. Medians over 3 seeds x 3 repeats.
+- **Re-read after a compaction (C-131).** `--reread` fills the server's cache with the chat as it was before the compaction, then counts the tokens the server encodes for the next question with the pre-encode skipped, and again with the new context sent first (what `triggerCompactionPreEncode` does).
+- **Tool output of private tools is never kept.** `exec_shell_command` and `read_file` on the person's own disk are private (`privacy.py`): their output is not in the notebook or the episodes, so a fact only they returned cannot be found after a compaction. This is by design; the harness uses the public `sandbox_run` for tool facts.
+
+Run: `~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf> --model-label <name> --reread`, then `--report --model-label <name>` for the tables.

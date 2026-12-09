@@ -1,0 +1,92 @@
+"""Measurement, not a test (not run by pytest): how much of a long chat does the model recover after 1 to 4 compactions?
+
+    cd store && uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf>
+    cd store && uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
+
+Section 12 of docs/plans/memory-v2.md. Stage 1 starts the small summary model on a free port, writes the summaries of every
+seed and repeat to <work>/summaries/, and stops it. Stage 2 starts the chat model on another free port (one model at a time),
+answers the ten questions per arm and N, and appends one line per run to <work>/results.jsonl (a rerun skips what is done).
+Wrap the whole command in `~/.margin-tools/heavy.sh`. Never uses ports 8123 or 8124. Plant, scoring and arms: tests/memeval/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from memeval import report, runner  # noqa: E402
+from memeval.arms import ARMS, unavailable  # noqa: E402
+from memeval.model import Server  # noqa: E402
+from memeval.world import build  # noqa: E402
+
+SEEDS = (20261209, 20261210, 20261211)
+SEGMENTS = 5  # four compactions need four folded segments and a last one that stays as written
+CHAT_CONTEXT = 16384
+
+
+def stage_one(args: argparse.Namespace) -> None:
+    work = Path(args.work)
+    with Server(Path(args.summary_model), 8192, log=work / "summary-server.log") as server:
+        for seed in SEEDS[: args.seeds]:
+            for repeat in range(args.repeats):
+                runner.stage1(build(seed, SEGMENTS), server.url, work / "summaries" / f"seed{seed}-rep{repeat}.json")
+                print(f"summaries seed {seed} repeat {repeat} done", flush=True)
+
+
+def stage_two(args: argparse.Namespace) -> None:
+    work = Path(args.work)
+    results = work / "results.jsonl"
+    ns = [int(n) for n in args.ns.split(",")]
+    arms = [ARMS[a] for a in args.arms.split(",")]
+    for arm in arms:
+        if (why := unavailable(arm)):
+            print(f"skipping {arm.name}: {why}", flush=True)
+    arms = [a for a in arms if unavailable(a) is None]
+    with Server(Path(args.chat_model), CHAT_CONTEXT, log=work / f"chat-server-{args.model_label}.log") as server:
+        for seed in SEEDS[: args.seeds]:
+            world = build(seed, SEGMENTS)
+            for repeat in range(args.repeats):
+                summaries = runner.stage1(world, "", work / "summaries" / f"seed{seed}-rep{repeat}.json")  # present from stage 1: no server needed
+                for arm in arms:
+                    for n in ns:
+                        if (args.model_label, seed, repeat, arm.name, n) in report.done_keys(report.load(results)):
+                            continue
+                        traces, frame_tokens, over = runner.run_arm(server.url, world, arm, n, summaries, seed + repeat, args.thinking)
+                        report.append(results, {"type": "arm", "model": args.model_label, "seed": seed, "repeat": repeat, "arm": arm.name, "n": n, "segments": SEGMENTS,
+                                                "frame_tokens": frame_tokens, "notes_over_limit": over, "traces": [report.trace_record(t) for t in traces]})
+                        print(f"{args.model_label} seed {seed} rep {repeat} {arm.name} N={n}: {sum(1 for t in traces if t.outcome == 'recovered')}/10", flush=True)
+                if args.reread:
+                    for n in ns:
+                        report.append(results, {"type": "reread", "model": args.model_label, "seed": seed, "repeat": repeat, **runner.measure_reread(server.url, world, n, summaries, args.thinking)})
+                        print(f"reread seed {seed} rep {repeat} N={n} done", flush=True)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--work", required=True, help="folder for summaries, results and server logs (never ~/.margin)")
+    p.add_argument("--summary-model", help="stage 1: the small summary model (gemma-4-E4B .gguf)")
+    p.add_argument("--chat-model", help="stage 2: the chat model (Qwen3.5-9B .gguf)")
+    p.add_argument("--model-label", default="chat", help="name stored with each result and used in the report")
+    p.add_argument("--seeds", type=int, default=3)
+    p.add_argument("--repeats", type=int, default=3)
+    p.add_argument("--ns", default="1,2,3,4", help="numbers of compactions")
+    p.add_argument("--arms", default="A0,A1,A2")
+    p.add_argument("--reread", action="store_true", help="also measure tokens re-encoded after a compaction (pre-encode done and skipped)")
+    p.add_argument("--thinking", action="store_true", help="let the chat model think before answering (default: off, to keep a run short)")
+    p.add_argument("--report", action="store_true", help="print the tables from <work>/results.jsonl and stop")
+    args = p.parse_args()
+    if args.report:
+        print(report.tables(report.load(Path(args.work) / "results.jsonl", args.model_label if args.model_label != "chat" else None)))
+        return
+    if args.summary_model:
+        stage_one(args)
+    if args.chat_model:
+        stage_two(args)
+
+
+if __name__ == "__main__":
+    main()
