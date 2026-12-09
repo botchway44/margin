@@ -29,9 +29,11 @@
 		onadd: (mark: Mark) => void;
 		onmove: (id: string, dx: number, dy: number) => void;
 		onselect: (id: string | null) => void;
+		/** 1 = the picture fits the room; more makes it bigger and the room scrolls */
+		zoom?: number;
 	}
 
-	let { height, marks, onadd, onmove, onselect, page, selectedId, src, tool, width }: Props =
+	let { height, marks, onadd, onmove, onselect, page, selectedId, src, tool, width, zoom = 1 }: Props =
 		$props();
 
 	let box = $state<HTMLDivElement>();
@@ -41,7 +43,8 @@
 
 	// the picture is shown as large as the room allows, never larger than itself
 	const shown = $derived.by(() => {
-		const scale = Math.min(1, room.w > 0 ? room.w / width : 1, room.h > 0 ? room.h / height : 1);
+		const fit = Math.min(1, room.w > 0 ? room.w / width : 1, room.h > 0 ? room.h / height : 1);
+		const scale = fit * zoom;
 
 		return {
 			h: Math.max(1, Math.round(height * scale)),
@@ -79,9 +82,8 @@
 		if (!box) return;
 
 		const watch = new ResizeObserver(() => {
-			const r = box?.getBoundingClientRect();
-
-			room = { h: Math.floor(r?.height ?? 0), w: Math.floor(r?.width ?? 0) };
+			// the room the picture may use: inside the padding, so a picture that fits never makes the room scroll
+			room = { h: Math.max(0, (box?.clientHeight ?? 0) - 16), w: Math.max(0, (box?.clientWidth ?? 0) - 16) };
 		});
 
 		watch.observe(box);
@@ -193,11 +195,11 @@
 
 <div
 	bind:this={box}
-	class="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-muted p-2"
+	class="flex min-h-0 min-w-0 flex-1 overflow-auto bg-muted p-2"
 	data-testid="markup-stage"
 >
 	<div
-		class="relative shrink-0 shadow-(--elevation-raised)"
+		class="relative m-auto shrink-0 shadow-(--elevation-raised)"
 		data-testid="markup-picture"
 		style="width: {shown.w}px; height: {shown.h}px;"
 	>

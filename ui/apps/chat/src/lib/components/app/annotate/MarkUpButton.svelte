@@ -1,23 +1,28 @@
 <script lang="ts">
 	/** THE "Mark up" button every picture viewer shows (one component, so every viewer says it the same way). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
+	import { annotateStore, type Surface } from '#lib/stores/annotate.svelte.ts';
 	import { imageSurface, type ImageSurfaceInput } from '#lib/utils/annotate/surface-image.ts';
 	import PencilSimpleLineIcon from 'phosphor-svelte/lib/PencilSimpleLineIcon';
 
 	interface Props {
-		image: ImageSurfaceInput;
+		/** a picture to mark... */
+		image?: ImageSurfaceInput;
+		/** ...or any other surface (a PDF), made when the button is pressed so it starts on the page then on screen */
+		surface?: () => Surface;
 		class?: string;
 		variant?: 'ghost' | 'secondary';
 		/** runs first, e.g. closing the viewer that sits under the layer */
 		onbefore?: () => void;
 	}
 
-	let { class: className = '', image, onbefore, variant = 'secondary' }: Props = $props();
+	let { class: className = '', image, onbefore, surface, variant = 'secondary' }: Props = $props();
 
 	function open() {
 		onbefore?.();
-		annotateStore.open(imageSurface(image));
+		
+		if (surface) annotateStore.open(surface());
+		else if (image) annotateStore.open(imageSurface(image));
 	}
 </script>
 

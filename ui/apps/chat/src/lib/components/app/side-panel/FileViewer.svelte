@@ -2,9 +2,13 @@
 	/** One file the assistant made, shown in full: a picture as itself, text as text (nothing in it can run). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
+	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { type ArtifactRow, artifactUrl } from '#lib/services/home.service.ts';
+	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
+	import { bytesFromUrl, pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
+	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
@@ -19,6 +23,9 @@
 	let loading = $state(true);
 	/** the store did not answer (or not in time): an error with Retry, not "too big or not text" */
 	let failed = $state(false);
+	// a PDF is read page by page (PdfViewer); this is the page on screen, so Mark up opens on it
+	let pdfPage = $state(1);
+	const isPdf = $derived(file.name.toLowerCase().endsWith('.pdf'));
 
 	function read(path: string) {
 		text = null;
@@ -40,6 +47,8 @@
 
 	$effect(() => {
 		const path = file.path;
+
+		pdfPage = 1;
 
 		text = null;
 		failed = false;
@@ -69,15 +78,33 @@
 			<div class="truncate text-caption text-muted-foreground">{file.path} · {size(file.size)}</div>
 		</div>
 
-		{#if file.kind === 'image'}
+		{#if isPdf}
+			<MarkUpButton
+				surface={() =>
+					pdfSurface({
+						bytes: () => bytesFromUrl(artifactUrl(file.path)),
+						dpi: clampPdfDpi(settingsStore.config.pdfDpi),
+						key: `file:${file.path}`,
+						kindLabel: 'a file in Margin',
+						name: file.name,
+						source: file.path,
+						startPage: pdfPage
+					})}
+				variant="ghost"
+			/>
+		{:else if file.kind === 'image'}
 			<MarkUpButton image={{ kindLabel: 'a file in Margin', name: file.name, source: file.path, url: artifactUrl(file.path) }} variant="ghost" />
 		{/if}
 
 		<Button aria-label="Open the file in a new window" onclick={() => window.open(artifactUrl(file.path), '_blank', 'noopener')} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
 	</div>
 
-	<div class="min-h-0 flex-1 overflow-auto">
-		{#if file.kind === 'image'}
+	<div class="min-h-0 flex-1 {isPdf ? '' : 'overflow-auto'}">
+		{#if isPdf}
+			{#key file.path}
+				<PdfViewer bytes={() => bytesFromUrl(artifactUrl(file.path))} markKey={`pdf:file:${file.path}`} bind:page={pdfPage} />
+			{/key}
+		{:else if file.kind === 'image'}
 			<img alt={file.name} class="mx-auto max-w-full p-3" src={artifactUrl(file.path)} />
 		{:else if loading}
 			<SkeletonText class="p-3" lineClass="h-[1.1rem]" lines={8} />

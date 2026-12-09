@@ -2,11 +2,25 @@
  * Mark up: which surface is open and the marks on it (docs/plans/annotate.md 3.1). One at a time. The marks are kept for the session under the
  * surface's key, so leaving mid-way and coming back (Back) does not lose work; Discard or quitting drops them.
  */
-import { type History, newHistory } from '#lib/utils/annotate/model.ts';
+import { type History, type Mark, newHistory } from '#lib/utils/annotate/model.ts';
 
 /** What a surface hands the layer: one or more pictures and where they came from. The layer knows nothing about browsers, files or PDFs. */
+export interface Loaded {
+	picture: Blob;
+	width: number;
+	height: number;
+}
+
+/** A file with pages (a PDF): the picture and the text of ONE page at a time. */
+export interface PagedSource {
+	count: number;
+	render: (page: number) => Promise<Loaded>;
+	/** the text under a mark on that page; '' for a scan */
+	textUnder: (page: number, mark: Mark) => Promise<string>;
+}
+
 export interface Surface {
-	kind: 'image';
+	kind: 'image' | 'pdf';
 	/** stable per picture, so the marks come back when it is opened again */
 	key: string;
 	title: string;
@@ -15,7 +29,11 @@ export interface Surface {
 	/** plain words: "an image in this chat" */
 	kindLabel: string;
 	/** loads the picture; may fail (a Retry is shown) */
-	load: () => Promise<{ picture: Blob; width: number; height: number }>;
+	load: () => Promise<Loaded>;
+	/** a file with pages: opens it so any page can be asked for */
+	openPages?: () => Promise<PagedSource>;
+	/** the page to show first (1 when absent) */
+	startPage?: number;
 }
 
 /** The words and picture one Send put aside for a chat's own message box. */
