@@ -128,6 +128,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
     notes.md  notes.jsonl     notes the person approved ("Keep for all chats", the "Add to what I know" chip,
                               or the scheduled consolidation job, which keeps Undo copies in me/history/)
     notebook/ episodes/ runs/ same sub-folders as a chat, for the app-wide record
+    jobs/<job>/               jobs that belong to no chat (built-in, from a task, chat deleted)
   chats/<chat>/               ONE FOLDER PER CHAT
     CHAT.md                   short index, made by code: what is here, how to open it
     rules.md                  how THIS chat behaves (level, tone, format)
@@ -138,12 +139,13 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
                               tree.json, outputs/                (was episodes/<chat>)
     runs/                     this chat's events and tool-run records
     work/                     files the model generates; every save is a new version (.versions/)
-  jobs/<job>/                 ONE FOLDER PER SCHEDULED JOB, same shape
-    JOB.md rules.md progress.md notes.md notebook/ episodes/ runs/ work/
+    jobs/<job>/               SEVERAL SCHEDULED JOBS PER CHAT, same shape as a chat
+      JOB.md rules.md progress.md notes.md notebook/ episodes/ work/
+      runs/<run>/             one folder per run: the record and the run chat's own folder
   workspaces/<folder>-<hash>/ unchanged: NOTES.md for an opened project folder
   index/                      derived search files, rebuilt from the folders
 
- prompt for chat X  =  system (principles, me/ files, chats/X/ files, pins)
+ prompt for chat X  =  system (principles, me/ files, chats/X/ files, pins, only the jobs X is working with)
                      + tools + [summary + MANIFEST + last ledger lines] + kept steps + message
  on demand (file tools, only me/ and chats/X/):  notebook/, episodes/ nodes, transcripts, work/
  never loaded: any other chat's folder
@@ -153,7 +155,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
 |---|---|---|
 | rules, progress | one global pair, loaded once per page | per chat folder, plus the global `me/` pair; loaded when a chat opens |
 | notebook, episodes | `notebooks/<chat>`, `episodes/<chat>` | inside the chat folder |
-| scheduled job record | `schedule/runs/<job>/*.json` only | job folder with rules, progress, notebook of earlier runs |
+| scheduled job record | `schedule/runs/<job>/*.json` only; the job record has no chat link (`schedule.py:316-338`) | a job folder inside its chat (`chats/<chat>/jobs/<job>/`), with rules, progress, notebook of earlier runs; a `parent` field on the job record |
 | tool-call memory | dropped by the summary writer | actions ledger built by code, in `episodes/` |
 | old summaries | one flat notes text plus a hint | tree of nodes plus a manifest |
 | limits | see the table in section 2 | proposed in memory-v2 section 7.1 |

@@ -21,7 +21,7 @@
 <text x="58" y="310" class="m">notebook/ episodes/ runs/   app-wide record</text>
 <text x="58" y="340" class="s">Loaded into every new chat (if "use what you know about me" is on)</text>
 
-<rect x="40" y="380" width="520" height="330" class="chat"/>
+<rect x="40" y="380" width="520" height="430" class="chat"/>
 <text x="58" y="408" class="h">chats/&lt;chat&gt;/   ONE FOLDER PER CHAT</text>
 <text x="58" y="436" class="m">CHAT.md      index: what is here, how to open it</text>
 <text x="58" y="460" class="m">rules.md     level, tone, format for THIS chat</text>
@@ -32,14 +32,17 @@
 <text x="58" y="580" class="m">             group-NN  tree.json  outputs/</text>
 <text x="58" y="604" class="m">runs/        events and tool-run records</text>
 <text x="58" y="628" class="m">work/        generated files, every save = new version</text>
-<text x="58" y="660" class="s">Only this folder and me/ go into this chat's prompt.</text>
-<text x="58" y="682" class="s">Other chats are never loaded.</text>
+<rect x="58" y="646" width="484" height="106" class="job"/>
+<text x="72" y="670" class="h" style="font-size:16px">jobs/&lt;job&gt;/   SEVERAL JOBS PER CHAT</text>
+<text x="72" y="694" class="m">JOB.md rules.md progress.md notes.md</text>
+<text x="72" y="716" class="m">notebook/ episodes/ work/</text>
+<text x="72" y="738" class="m">runs/&lt;run&gt;/  each run chat lives here</text>
+<text x="58" y="776" class="s">Prompt = me/ + this folder + only the jobs this chat is working with.</text>
+<text x="58" y="796" class="s">Other chats are never loaded. A job run loads me/ + its job + parent rules, progress.</text>
+<rect x="40" y="824" width="520" height="56" class="job"/>
+<text x="58" y="848" class="m">me/jobs/&lt;job&gt;/   jobs with no chat</text>
+<text x="58" y="868" class="s">built-in and task jobs, or a job whose chat was deleted</text>
 
-<rect x="40" y="728" width="520" height="150" class="job"/>
-<text x="58" y="756" class="h">jobs/&lt;job&gt;/   ONE FOLDER PER SCHEDULED JOB</text>
-<text x="58" y="784" class="m">JOB.md rules.md progress.md notes.md</text>
-<text x="58" y="808" class="m">notebook/ episodes/ runs/ work/</text>
-<text x="58" y="838" class="s">Same shape as a chat. Remembers what earlier runs did.</text>
 <rect x="40" y="896" width="520" height="60" class="code"/>
 <text x="58" y="922" class="t">index/  search files (FTS5), rebuilt from the folders</text>
 <text x="58" y="944" class="s">derived data, safe to delete</text>
@@ -48,7 +51,7 @@
 <text x="620" y="118" class="h">What the model reads on each message</text>
 <rect x="620" y="132" width="1040" height="190" class="box"/>
 <rect x="636" y="146" width="190" height="80" class="code"/><text x="650" y="172" class="t" style="font-weight:700">1. Tools</text><text x="650" y="194" class="s">frozen per chat,</text><text x="650" y="212" class="s">about 5.2k tokens</text>
-<rect x="840" y="146" width="360" height="80" class="me"/><text x="854" y="172" class="t" style="font-weight:700">2. System message</text><text x="854" y="194" class="s">principles + me/ (rules, progress)</text><text x="854" y="212" class="s">+ this chat's rules, progress, notes</text>
+<rect x="840" y="146" width="360" height="80" class="me"/><text x="854" y="172" class="t" style="font-weight:700">2. System message</text><text x="854" y="194" class="s">principles + me/ (rules, progress)</text><text x="854" y="212" class="s">+ this chat's files + its active jobs</text>
 <rect x="1214" y="146" width="210" height="80" class="chat"/><text x="1228" y="172" class="t" style="font-weight:700">3. Summary root</text><text x="1228" y="194" class="s">+ manifest: one line</text><text x="1228" y="212" class="s">per old summary node</text>
 <rect x="1438" y="146" width="208" height="80" class="box"/><text x="1452" y="172" class="t" style="font-weight:700">4. Recent steps</text><text x="1452" y="194" class="s">+ new messages</text><text x="1452" y="212" class="s">+ last 20 ledger lines</text>
 <text x="636" y="262" class="s">Old messages are never kept in full. When the model needs detail it opens ONE node with read_file (no new tool text).</text>

@@ -80,6 +80,7 @@ Three layers of recall, each cheaper than the next level down:
     progress.md                    the person's level and history across subjects (was memory/progress.md)
     notes.md  notes.jsonl          approved notes promoted from chats ("Keep for all chats")
     episodes/ notebook/ runs/      the same sub-folders as a chat, used for the app-wide record
+    jobs/<job>/                    jobs that belong to no chat (section 3.2), same shape as a job in a chat
   chats/<chat>/                    ONE folder per chat (this path already exists: the chat's own work folder, STORE/server.py:484)
     CHAT.md                        index (code-made, under 1,200 characters): what is here and how to open it
     rules.md                       how THIS chat should behave (level, tone, format)
@@ -89,12 +90,12 @@ Three layers of recall, each cheaper than the next level down:
     episodes/                      transcripts, summaries, ledger-NN, node-NN, group-NN, tree.json, outputs/   (was episodes/<chat>)
     runs/                          this chat's app events and tool-run records
     work/                          files the model generates (the model's working folder for NEW chats)
-  jobs/<job>/                      ONE folder per scheduled job, same shape
-    JOB.md  rules.md  progress.md  notes.md
-    notebook/                      what each run did, so the next run starts knowing it (written from the run record)
-    episodes/                      only if a run was long enough to compact
-    runs/                          the run records (today schedule/runs/<job>/*.json)
-    work/                          files the job makes
+    jobs/<job>/                    SEVERAL scheduled jobs per chat, each the same shape as a chat
+      JOB.md  rules.md  progress.md  notes.md
+      notebook/                    what each run did, so the next run starts knowing it (written from the run record)
+      episodes/                    only if a run was long enough to compact
+      work/                        files the job makes (versioned)
+      runs/<run>/                  one folder per run: the run record and the run chat's own folder (notebook/, episodes/, notes)
   workspaces/<folder>-<hash>/      UNCHANGED: notes for an opened project folder (NOTES.md), shared by chats on it
   index/                           UNCHANGED in kind: derived search.sqlite files; may be deleted and rebuilt from the folders
 ```
@@ -105,9 +106,49 @@ Three layers of recall, each cheaper than the next level down:
 | **The folder index is the entry.** `CHAT.md` / `ME.md` are short, built by code, and say what each part holds and how to open it. Big parts (notebook, episodes) are never loaded until asked. | on-demand, like a book |
 | **The model's file tools reach only `me/` and the current chat's folder.** The folder guard's allowed list is already per chat (`STORE/server.py:1119-1127`); it becomes exactly those two. | one chat cannot read another's folder |
 | **Search stays global and derived.** `search_chats` still searches every chat through `index/search.sqlite`; only the files moved. The index is rebuilt from the folders. | cross-chat lookup is a tool call the person triggers, not a prompt load |
-| **A job folder works like a chat folder.** The same rules, progress and notes files; its notebook is what the earlier runs did, loaded at the start of the next run, and the run's ledger is built from its record by the same code as a chat's. | owner: schedules "can be the same rules ... so it knows what it has been doing previously" |
+| **A job folder works like a chat folder, and lives inside its chat** (section 3.2). The same rules, progress and notes files; its notebook is what the earlier runs did, loaded at the start of the next run, and the run's ledger is built from its record by the same code as a chat's. | owner: "a job is in a chat ... multiple jobs can even be in the same chat"; schedules "so it knows what it has been doing previously" |
 
-Existing locations: `notebooks/<chat>/` and `episodes/<chat>/` become `chats/<chat>/notebook/` and `chats/<chat>/episodes/`; `schedule/runs/<job>/` becomes `jobs/<job>/runs/`; `memory/rules.md` and `memory/progress.md` become `me/rules.md` and `me/progress.md`. How they move is in section 8.3.
+Existing locations: `notebooks/<chat>/` and `episodes/<chat>/` become `chats/<chat>/notebook/` and `chats/<chat>/episodes/`; `schedule/runs/<job>/` becomes `chats/<parent>/jobs/<job>/runs/` (or `me/jobs/<job>/runs/` for a job with no chat); `memory/rules.md` and `memory/progress.md` become `me/rules.md` and `me/progress.md`. How they move is in section 8.3.
+
+### 3.2 How a scheduled job relates to a chat (checked in the code) and the nested design
+
+**What the code does today:**
+
+| Question | Answer | Where |
+|---|---|---|
+| Does a job record know its chat? | **No.** A job has `id` (`j-xxxxxxxx`), `name`, `prompt`, `schedule`, `access` or `tools`, `task`, counters; no chat id. | `STORE/schedule.py:316-338` (`create`) |
+| Where is a job created? | (a) by the **model in a chat**, with the `schedule_create` tool. The UI executor receives the chat id but only logs it; the request body carries none. (b) from a **task** (`task` field). (c) **built-in system jobs** (`system` field, the catch-up job). The Scheduled page lists, approves, runs, stops and deletes jobs; it has **no create form**. So every person-made job starts in a chat today, but the link is thrown away. | `UI/utils/schedule-tool.ts:98`, `UI/services/schedule.service.ts:37-60`, `STORE/server.py:786,866,875`, `STORE/catchup.py:157` |
+| Can one chat make several jobs? | Yes: nothing limits it (20 jobs in all, `MAX_JOBS`). | `STORE/schedule.py:42,309` |
+| What is a run chat? | A conversation built from a run record when the person opens it: id `sched-<job>-<run>`, hidden from Recents, reply continues it. It is a chat like any other, with its own notebook if synced. | `STORE/runchat.py:45,105` |
+| A task's chat? | A separate conversation `task-<id>`, opened when the person needs to answer. | `STORE/taskchat.py:21` |
+
+**Owner's idea, 2026-12-09: a job is a chat's child, so nest jobs under their chat. Agreed, with two guards** (reasons below). The tree is in section 3.1: `chats/<chat>/jobs/<job>/`, several per chat, same shape, and each run's chat lives in `jobs/<job>/runs/<run>/`.
+
+- **The job record gets a `parent` field** (the chat id, or empty), written by `schedule_create` (the UI already has `conversationId` in `executeScheduleTool`; it adds it to the body; the store checks `SAFE_ID` and that the chat exists).
+- **One resolver names every path** (`STORE/chatdirs.py`): a chat id gives its folder; a run-chat id (`sched-<job>-<run>`) gives `jobs/<job>/runs/<run>/` under the job's parent; a job with no parent gives `me/jobs/<job>/`.
+- **Guard 1: deleting a chat never deletes its jobs.** A job keeps running after its chat is gone (that is what a schedule is for). Deleting a chat that has jobs asks, and offers "keep the jobs": they move to `me/jobs/<job>/` and lose only the parent link. The folder moves by rename, so nothing is lost.
+- **Guard 2: the job's data stays reachable without the chat.** The scheduler and the Scheduled page work from the job record and its folder path, never by opening the parent chat.
+
+**Jobs that belong to no chat** (built-in jobs, jobs made from a task, jobs whose chat was deleted, and the consolidation job of section 6.7):
+
+| Option | Trade-off in three lines |
+|---|---|
+| **A. A chat-less folder `me/jobs/<job>/`** (recommended) | Simplest: no invented chats, and the job folder is the same shape. They are app-wide, so keeping them beside `me/` is natural. The Memory page shows them under "Scheduled jobs", not under a chat. |
+| B. Create a parent chat for each | Every job is under a chat, so one rule. But it makes empty chats nobody wrote, clutters Recents unless hidden, and a built-in job needs a fake chat. |
+
+**Recommendation: A.** `me/jobs/` is already the home of everything that is about the person's whole setup, and no chat is faked.
+
+**What each prompt loads:**
+
+| Who is running | Loads | Does not load |
+|---|---|---|
+| **A chat** | `me/`, this chat's folder, and **only the jobs it is working with**: jobs created in this chat since its last compaction, and jobs a `schedule_*` tool touched in the last 10 turns (at most 3; each job's `JOB.md` and `progress.md`, 1,500 characters each). Every other job of the chat is one line in `CHAT.md` (name, schedule, status). A job's rules reach the chat as a tail block (like a note delta, section 6.4) so the cache is not broken; at the next compaction they join the system block. | other jobs' files, other chats |
+| **A job run** (unattended) | `me/`, **that job's folder** (`JOB.md`, `rules.md`, `progress.md`, `notes.md`, its `notebook/` resume), and its **parent chat's `rules.md` and `progress.md` only**, read as a snapshot at run start | the parent's notes, notebook, episodes and other jobs. The run never writes to the parent chat's files; it writes only to its own folder. |
+| **A run chat** (the person opens a run and replies) | `me/`, the run's folder, the job's folder, the parent's `rules.md` and `progress.md` | everything else |
+
+**Why the job reads its parent's rules and progress.** A Spanish-lesson reminder made inside the Spanish chat should speak at that chat's level and tone; reading only those two small files gives that without dragging the chat's whole history. Where the job's own `rules.md` disagrees, the job's wins. A chat-less job has no parent files.
+
+**Where I partly differ from the owner's picture:** nothing blocks the idea, but "a job is a chat" is not quite the code today. A job is a standing instruction with its own record and schedule; only a *run* becomes a chat (`sched-<job>-<run>`). So I nest the job under its parent chat and each run chat under the job, rather than treating a job as one chat. That keeps several jobs per chat and keeps jobs alive when the chat goes.
 
 ## 4. The actions ledger (owner requirement 1)
 
@@ -254,7 +295,7 @@ All three apply to **new chats only** (the list is frozen per chat). Older chats
 |---|---|---|
 | the person, every chat | `memory/rules.md`, `memory/progress.md` (by hand, one set) | the global folder `me/` (section 3.1), same shape as a chat folder, so the model knows more about the person and how to work with them. `me/` holds how-to-work-with-me rules, the person's level per subject, and approved notes. |
 | one chat | pins, summary notes, notebook, episodes, work files in separate places | `chats/<chat>/` with its own `rules.md`, `progress.md`, `notes.md` |
-| one scheduled job | run records only | `jobs/<job>/` |
+| one scheduled job | run records only, no link to a chat | `chats/<chat>/jobs/<job>/` (several per chat); chat-less jobs in `me/jobs/<job>/` (section 3.2) |
 | one opened project folder | `workspaces/<folder>/NOTES.md` | unchanged |
 
 A new chat starts from `me/` only, and only while the setting **"Use what you know about me"** is on (default on; the person can turn it off per chat). Its own `progress.md` and `rules.md` start empty (a template, like `worknotes.TEMPLATE`): the model learns the chat's own level from the chat, with no question asked at creation. Owner: "it knows nothing about you, so it learns from the chat but at least knows your global info". Two ways facts flow up into `me/` are in section 6.7.
@@ -387,7 +428,7 @@ The folder guard allows the model's file tools on exactly two places: `me/` and 
 |---|---|---|
 | `notebooks/<chat>/` | `chats/<chat>/notebook/` | `os.rename` (same disk: atomic, nothing copied); a symlink is left at the old path for one release so older code and the folder guard keep working; the global FTS index rebuilds that chat from its stamp (`episodes.py:90`, `notebook.py:_ensure_index`) |
 | `episodes/<chat>/` | `chats/<chat>/episodes/` | the same |
-| `schedule/runs/<job>/` | `jobs/<job>/runs/` | the same; the run reader checks both for one release |
+| `schedule/runs/<job>/*.json` | `chats/<parent>/jobs/<job>/runs/<run>/` (or `me/jobs/<job>/runs/`) | rename, one job at a time. **The parent is not stored on old jobs, so it is found by looking in `chats.db`** for the `schedule_create` tool result that contains the job's id (the notebook cannot be used: `schedule_*` is not in `PUBLIC_CHAT_TOOLS`, so the notebook masks those results, `STORE/chat_tools.py`). Found: nested under that chat. Not found (built-in, task job, chat deleted): `me/jobs/<job>/`. A `parent` field is added to the job record either way. `schedule/jobs.json` stays where it is (the scheduler's own file); the run reader checks the old and new paths for one release. |
 | `chats/<chat>/*` (files the model made, today directly in the folder) | stay where they are for **existing** chats | **new** chats work in `chats/<chat>/work/`; nothing is moved under a chat that is in use. From the update on, a file the model writes in a folder the app manages is **versioned**, never overwritten (section 8.4). |
 | `memory/rules.md`, `memory/progress.md` | **copied** to `me/rules.md`, `me/progress.md` (the only copy the app reads from then on) | the old files are not deleted: they stay in `memory/` with a `MOVED.txt` saying where the live copy is, as a backup. If `me/` already has the file it is never overwritten. |
 
@@ -548,6 +589,7 @@ Order matters: each slice is a small PR from `main`, RED test first, with a numb
 | 3 | **Writer sees the ledger (all writers alike)** | `STORE/summarize.py`, `STORE/providers.py` (`flatten`) | writer input contains digest lines for tool steps and none for private tools; external providers get only public lines | A2 vs A2+writer: tool facts recovered and wrong-answer rate on the harness (reported either way; kept only if it does not hurt); the local, `claude` and `codex` writers receive identical ledger input (a test compares the three inputs), the external ones only with `allowExternal` |
 | 3a | **Chat folders, `me/`, per-chat loader, migration** | `STORE/chatdirs.py` (new: one place that names every path), `STORE/memory.py` (load `me/` plus one chat, token budget), `STORE/episodes.py` and `STORE/notebook.py` (paths), `STORE/server.py` (`?conv=`, guard list, migrate route), `UI/services/learning-memory.ts` (load per chat, swap on chat change), chat creation | migration on a scratch copy: hashes unchanged, symlinks work, old `memory/` kept; a request built for chat A never contains a byte of chat B's `progress.md` (two chats, two files); switching chats replaces the notes in the next request; guard refuses another chat's folder | two chats with different `progress.md` get different system messages in 10 of 10 runs; zero other-chat bytes in the prompt; old chats still open and compact; `docs/ARCHITECTURE-MEMORY.md` updated from "target" to "built" |
 | 3b | **Raise the limits** | `STORE/limits.py`, `UI/utils/pinned-facts.ts`, `STORE/notebook_resume.py`, `STORE/digest.py`, `STORE/episodes.py` | each constant has a test at its boundary (pin 30 and 6,000 characters, resume 1,500 and 6,000, message cut 100,000, output 30 days); notes budget cuts at 12% and saves a full copy | numbers in section 7.1 in force; harness arm "limits on" does not make a compaction fire earlier at the same chat |
+| 3c | **Job folders nested in chats** | `STORE/schedule.py` (`parent` field), `UI/services/schedule.service.ts` (send `conversationId`), `STORE/chatdirs.py` (job and run-chat paths), `STORE/agent_run.py` (load job folder and parent rules and progress; write the run notebook and ledger), `STORE/runchat.py`, chat delete flow, `CHAT.md` job lines, Memory page "Scheduled jobs" | `schedule_create` in a chat stores `parent`; unknown or unsafe parent id is refused; three jobs in one chat get three folders; a run's prompt contains the job's and the parent's `rules.md`/`progress.md` and none of the parent's notes or notebook (byte check); deleting a chat with jobs offers keep-jobs and the jobs survive at `me/jobs/`; migration on a scratch copy finds the parent from `chats.db` and leaves unfound jobs in `me/jobs/`, hashes unchanged | a run after a run knows what the earlier run did (job notebook resume in the prompt, checked on a real two-run sequence); the job run reads zero bytes of other chats; the scheduler still runs a job whose chat was deleted |
 | 4 | **Tree, nodes, manifest, read path** | `STORE/memory_tree.py` (new), `STORE/server.py`, `UI/utils/compaction.ts` (manifest replaces the hint), executor budget, `STORE` folder-guard list | fabricated fact with no quote is dropped; no `.md` has a pointer outside its own id (scan test); 300-step node stays at most 12,000 characters; backfill leaves original hashes unchanged; manifest at most 1.2k tokens at 24 nodes; budget counter refuses the 3rd open | arm A3 vs A2 on the harness: facts recovered at N=4 improves by at least 20 points absolute or reaches at least 8 of 10 (whichever is the smaller bar after the baseline), hops at most 2 in 100% of traces, median tool calls to recover at most 3; if option A chains or goes over budget, add option B in the same slice and report its token cost |
 | 5 | **Memory page (read-only tree)** | `UI/routes/memory/*`, shared list-row component | e2e at 1440 and 390: list, chat page, node page; no horizontal overflow; row has no inline expansion | page loads a real `episodes/` copy; the node page text equals `node-NN.md` |
 | 6 | **Live notes v1 (rules)** | `STORE/live_notes.py`, `STORE/memory.py` (block), routes, `UI/services/learning-memory.ts`, `UI/services/chat.service.ts` (block + `noteDelta`), chip, Memory page edit/delete | cache test: request built before and after a note change shares the byte prefix up to the tail; delta rendered identically on rebuild; rule observer on 20 real-shaped user lines (8 should note, 12 should not); supersede by key; caps; private chat writes nothing | arm L1 vs L0: preference obeyed after N=3 compactions rises from the baseline; false notes (not the user's words) 0 in 100 lines; note appears in the chip within the same turn |
@@ -558,7 +600,7 @@ Order matters: each slice is a small PR from `main`, RED test first, with a numb
 | 8 | **Persist mid-run state and stubs** | `UI/utils/midrun-compaction.ts`, `UI/utils/context-fit.ts`, conversation record | reload test: state saved, page reloaded, next call reuses the summary (no new summary request) and the same stubs; stale `lastMessageId` drops the state | after a reload mid-run, zero extra summary calls and the request prefix equals the pre-reload one (byte compare) |
 | 9 | **Decision only: refresh tool list at compaction** | none until measured | none | a measured number: extra re-read at a compaction with a refreshed list, and how often a chat has new tools; then build or close |
 
-Slices 1 and 2 first (one builder each, or one then the other); slice 3a (folders) must land before slice 4 because nodes live in the chat folder. Slices 7b to 7d follow slice 7 in any order. A later slice, **job folders** (same shape, run notebook, ledger from the run record), follows slice 3a and is added to the board when 3a is done. Slice 8 can run beside slice 4 (different files). The rest in order.
+Slices 1 and 2 first (one builder each, or one then the other); slice 3a (folders) must land before slices 3c and 4 because nodes and jobs live in the chat folder. Slices 7b to 7d follow slice 7 in any order. Slice 3c (job folders) follows slice 3a. Slice 8 can run beside slice 4 (different files). The rest in order.
 
 The small PR that adds the stale-copy rule to `AGENTS.md` and fixes the three known stale spots (`docs/NOTEBOOK.md` and the `notebook_rank.py` docstring still describe BM25, FTS5 replaced it in #64; `consolidate.py:9` says OFF unless `--claude-consolidate` while `UI-CHANGES.md` says the flag is gone; `UI-CHANGES.md:104` says why summaries run long is not measured, against the thinking-token finding) landed separately as #78 and is not repeated here. Spots this plan found, to be fixed by the slice that changes them (full list in section 16): `docs/NOTEBOOK.md:67` ("not measured", slice 2); `COMPACTION.EPISODES_HINT` and the sentence about `grep_search` in `compaction.constants.ts:22-23` (slice 4); the `learning-memory.ts` header ("changing the notes takes effect after a page reload", slice 6); `memory.py` docstring "fetches this once per page load" (slice 6); `docs/UI-CHANGES.md:101` ("things that must never be lost belong in progress.md / rules.md", slice 7); and `gpu-offload.md` lines 77 and 122, already corrected in this PR.
 
@@ -572,6 +614,7 @@ The small PR that adds the stale-copy rule to `AGENTS.md` and fixes the three kn
 | Old chats get no benefit until their next compaction | certain | partial value early | backfill nodes lazily; ledger partial; say so on the Memory page |
 | Messages stored as JSON grow new fields (`manifest`, `ledgerFrame`, `noteDelta`) | low | older clients ignore them | fields are optional beside `kept` |
 | Disk growth from output copies and longer cuts | low | MB per chat | 1 MB each, 100 MB per chat, public only; the folder per chat makes cleanup one delete |
+| A chat is deleted and its jobs go with it | medium | a schedule silently stops | guard 1 in section 3.2: jobs are never deleted with the chat; they move to `me/jobs/` |
 | A rename migration goes wrong half way | low | a chat loses its notebook | rename is atomic per folder, symlink left behind, tested on a copy of real data first, one chat at a time |
 | Memory pressure on this Mac during evals | high | machine swaps | one model at a time, small `-c`, heavy-step lock, no 8123 or 8124 |
 | A `.md` the model reads is long and slow to read | low | latency | 12,000-character cap |
@@ -589,6 +632,7 @@ The small PR that adds the stale-copy rule to `AGENTS.md` and fixes the three kn
 | 5 | How does a new chat get its starting level? | **From `me/` only** (if "Use what you know about me" is on); the chat's own level is learned from the chat. Two ways up into `me/`: an **"Add to what I know about you" chip** at the end of a reply, and a **scheduled consolidation job** over active chats (section 6.7). |
 | 6 | Do per-chat notes apply at once? | **Keep the recommendation:** they apply at once inside that chat with the visible line and Undo, and become global only on **Keep for all chats**. |
 | 6b | Generated files in old chats | **Versions, never overwrite:** each save is a new numbered version in `work/`, listed on demand, an older one can be opened (section 8.4). |
+| jobs | Where do jobs live? | **Inside their chat:** `chats/<chat>/jobs/<job>/`, several per chat, each run's chat inside the job folder; chat-less jobs in `me/jobs/<job>/` (recommended over inventing a parent chat). Open to discussion with the owner (section 3.2 says where it partly differs). A job run loads `me/` + its job + the parent's `rules.md` and `progress.md`. |
 | ledger | Build the actions ledger? | **Yes** (slice 1) |
 | limits | Raise the limits? | **Yes, proposed with reasons in section 7.1** |
 | eval | Run on real models? | **Yes**, as a learning harness (section 12.1) |
@@ -597,4 +641,4 @@ The small PR that adds the stale-copy rule to `AGENTS.md` and fixes the three kn
 
 ## 16. Stale copies this plan updates (rule in `AGENTS.md`, merged in #78)
 
-Every slice updates the stale text it makes untrue, in the same PR. Known, by slice: `learning-memory.ts` header and `memory.py` docstring ("once per page load", slice 3a); `docs/NOTEBOOK.md` paths `~/.margin/notebooks/<chat>/` and the "not measured" line (3a, 2); `docs/UI-CHANGES.md` paths and the line that says things that must never be lost belong in `progress.md` / `rules.md` (3a, 7); `docs/SCHEDULED-JOBS.md` run-record path (job folders); `COMPACTION.EPISODES_HINT` text (4); `docs/ARCHITECTURE-MEMORY.md` current diagram updated as each slice lands (it keeps both the current and the target diagram until 3a is built); `gpu-offload.md` lines 77 and 122 (done in this PR); the provider note "The conversation text is sent to ..." and `docs/UI-CHANGES.md` summary-writer text when external writers get the ledger (3).
+Every slice updates the stale text it makes untrue, in the same PR. Known, by slice: `learning-memory.ts` header and `memory.py` docstring ("once per page load", slice 3a); `docs/NOTEBOOK.md` paths `~/.margin/notebooks/<chat>/` and the "not measured" line (3a, 2); `docs/UI-CHANGES.md` paths and the line that says things that must never be lost belong in `progress.md` / `rules.md` (3a, 7); `docs/SCHEDULED-JOBS.md` run-record path (job folders); `COMPACTION.EPISODES_HINT` text (4); `docs/SCHEDULED-JOBS.md` and the `schedule.py` and `runchat.py` docstrings (run-record path, new `parent` field, 3c); `docs/ARCHITECTURE-MEMORY.md` current diagram updated as each slice lands (it keeps both the current and the target diagram until 3a is built); `gpu-offload.md` lines 77 and 122 (done in this PR); the provider note "The conversation text is sent to ..." and `docs/UI-CHANGES.md` summary-writer text when external writers get the ledger (3).
