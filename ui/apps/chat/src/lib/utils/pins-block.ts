@@ -30,7 +30,7 @@ const SPACING = /[\s\u0085\u2028\u2029]+/g;
 // The `u` flag makes the astral ranges real ranges (without it they are read as surrogate halves).
 const INVISIBLE =
 	// eslint-disable-next-line no-control-regex, no-misleading-character-class
-	/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufe00-\ufe0f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
+	/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u034f\u115f\u1160\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb\u{1d173}-\u{1d17a}\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
 
 /** Length in code points (what the store counts with `len()`): an emoji is one, never two UTF-16 units. */
 export function cpLength(text: string): number {

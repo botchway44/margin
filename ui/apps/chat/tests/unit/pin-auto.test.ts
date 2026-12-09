@@ -7,6 +7,7 @@ import {
 	parseObserve,
 	turnMessages
 } from '#lib/utils/pin-auto.ts';
+import { stripInvisible } from '#lib/utils/pins-block.ts';
 import { describe, expect, it } from 'vitest';
 
 const msg = (id: string, role: string, content: string, extra: Record<string, unknown> = {}) => ({
@@ -64,6 +65,27 @@ describe('turnMessages', () => {
 		expect(sent.length).toBe(OBSERVE_MESSAGES_MAX);
 		expect(sent[0]?.id).toBe('u');
 		expect(sent.every((m) => m.content.length <= OBSERVE_CONTENT_MAX)).toBe(true);
+	});
+
+	it('a turn longer than the limit keeps the person message and the NEWEST messages, so the reply is never cut off', () => {
+		const many = Array.from({ length: OBSERVE_MESSAGES_MAX + 20 }, (_, i) =>
+			msg(`t${i}`, 'tool', 'x', { toolCallId: `c${i}` })
+		);
+		const sent = turnMessages([msg('u', 'user', 'go'), ...many, msg('last', 'assistant', 'done')]);
+
+		expect(sent.length).toBe(OBSERVE_MESSAGES_MAX);
+		expect(sent[0]?.id).toBe('u');
+		expect(sent.at(-1)?.id).toBe('last');
+	});
+
+	it('the whole request stays under the store limit (600,000 bytes) even in 3-byte characters', () => {
+		const wide = '\u20ac'.repeat(OBSERVE_CONTENT_MAX + 10);
+		const sent = turnMessages([
+			msg('u', 'user', wide),
+			...Array.from({ length: OBSERVE_MESSAGES_MAX + 5 }, (_, i) => msg(`t${i}`, 'tool', wide))
+		]);
+
+		expect(new TextEncoder().encode(JSON.stringify(sent)).length).toBeLessThan(600_000);
 	});
 
 	it('sends nothing when there is no user message', () => {
@@ -205,4 +227,13 @@ describe('/autopins', () => {
 
 		expect(found).toMatchObject({ action: 'autopins', disabled: false, takesArgument: true });
 	}, 30_000);
+});
+
+describe('invisible filler characters', () => {
+	it.each(['\u3164', '\u115f', '\u1160', '\uffa0', '\u034f', '\u2800', '\u{1d173}'])(
+		'%s is stripped from a pin',
+		(hidden) => {
+			expect(stripInvisible(`vis${hidden}ible`)).toBe('visible');
+		}
+	);
 });

@@ -5,9 +5,9 @@
  */
 import type { BlockPin } from './pins-block';
 
-/** One message's text is cut here before it is sent (a token found beyond it is simply not seen). */
-export const OBSERVE_CONTENT_MAX = 20_000;
-/** The most messages of one turn that are sent (the person's message and the first ones after it; the store reads no more than this either). */
+/** One message's text is cut here before it is sent (a token found beyond it is simply not seen). 60 messages of this size, even in 3-byte characters, stay under the store's 600,000-byte limit. */
+export const OBSERVE_CONTENT_MAX = 3000;
+/** The most messages of one turn that are sent: the person's message and the NEWEST ones (the reply is at the end; the store reads no more than this either). */
 export const OBSERVE_MESSAGES_MAX = 60;
 
 /** What the store reads of a message. */
@@ -41,8 +41,13 @@ export function turnMessages(messages: readonly StoredMessage[]): TurnMessage[] 
 
 	if (last < 0) return [];
 
-	return messages
-		.slice(last, last + OBSERVE_MESSAGES_MAX)
+	const turn = messages.slice(last);
+	const kept =
+		turn.length <= OBSERVE_MESSAGES_MAX
+			? turn
+			: [turn[0]!, ...turn.slice(-(OBSERVE_MESSAGES_MAX - 1))];
+
+	return kept
 		.filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'tool')
 		.map((m) => ({
 			content: (m.content ?? '').slice(0, OBSERVE_CONTENT_MAX),
