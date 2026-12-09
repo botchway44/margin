@@ -6,8 +6,8 @@
  * Pattern [component]-[variant]-[property]-[state]. Components read them as bg-(--token) and friends.
  */
 :root {
-	/* sidebar: a large ambient glass panel whose edge stays put on focus */
-	--sidebar-background: color-mix(in oklch, var(--surface-muted) 60%, transparent);
+	/* sidebar: a large solid panel (the muted tint laid on the page colour, so nothing shows through) whose edge stays put on focus */
+	--sidebar-background: color-mix(in oklch, var(--surface-muted) 60%, var(--surface-page));
 
 	/* inset group: rows grouped inside a glass panel, e.g. the sidebar footer. A soft white on
 	   the light glass, with the sidebar's own ambient edge and a faint shade under it, so it

@@ -641,3 +641,9 @@ Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" an
 - **Same pattern elsewhere, fixed:** the sheet header fade, the models table sticky headers, the attachment preview file-info bar, its previous/next buttons and thumbnail strip, the carousel arrows and the sidebar bulk-action bar. Scrims (dialog and drop overlays) stay translucent on purpose.
 - **Keyboard shortcuts dialog:** up to 48rem wide (never wider than the window); from lg the groups sit in two columns of about equal height (a group never splits), below that one column.
 - Tests: `ui/apps/chat/tests/unit/floating-surface-guard.test.ts`, `desktop/test/floating-surfaces.mjs` (1440 and 390, light and dark).
+
+## Sidebar no longer flickers while the page scrolls (2026-12-09, second report)
+- **Cause (the hazard I could prove; the flicker itself did not show in the headless capture, see the PR):** `sidebar-surface` filled the sidebar at 60% see-through and ran `backdrop-filter: blur(24px) saturate(1.5)` on a sticky box next to the scrolling page (and over page text while peeking). That layer is re-worked against whatever paints behind it. The rows themselves were steady: with the real app, 33 chats, 3 pinned, the polls and a new chat firing, no row was created again, no style changed and no layout moved while the main column scrolled.
+- **Fix:** the sidebar fill is solid (`--sidebar-background` is the muted tint laid on `--surface-page`) and `sidebar-surface` has `backdrop-filter: none`. The width transition no longer lists `backdrop-filter`.
+- **Same pattern elsewhere:** `chat-form-surface` and `card-surface` are solid but still blurred behind; they now have no backdrop filter either.
+- **Guard:** `tests/unit/floating-surface-guard.test.ts` and `desktop/test/sidebar-flicker.mjs` (real app: rows not recreated, no style or class churn, no backdrop filter).

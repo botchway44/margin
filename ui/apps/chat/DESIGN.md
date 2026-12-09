@@ -1096,7 +1096,8 @@ screens. Status lamps, avatars and the round icon buttons in the chat form are f
   is the muted grey at 60% in light mode and 75% in dark mode.
 - **User message bubble:** the primary colour at 5% with `matte-sheen` and the very faint
   `edge-ambient` hairline, so it separates from the page without a visible border.
-- **Sidebar:** `sidebar-surface`, the muted fill at 60% with no inner highlight and the
+- **Sidebar:** `sidebar-surface`, the muted fill at 60% laid on the page colour (solid, no
+  backdrop blur, so it cannot flicker over a scrolling page), with no inner highlight and the
   ambient edge. On small screens it keeps a plain `shadow-md` instead.
 - **Inset groups:** `inset-group-surface` gathers rows inside a glass panel, like the
   sidebar footer's Models, MCP and Settings, instead of a rule between them and the rows

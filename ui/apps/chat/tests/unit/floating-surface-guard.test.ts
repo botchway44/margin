@@ -108,6 +108,22 @@ describe('floating surfaces are solid', () => {
 		expect(offenders).toEqual([]);
 	});
 
+	it('the sidebar is solid and has no backdrop filter (it flickered over a scrolling page)', () => {
+		const surfaces = readFileSync(join(STYLES, 'surfaces.css'), 'utf8');
+		const start = surfaces.indexOf('@utility sidebar-surface {');
+		const block = surfaces.slice(start, surfaces.indexOf('}', start));
+		const tokens = readFileSync(join(STYLES, 'tokens/components.css'), 'utf8').split('\n').filter((line) => /^\s*--sidebar-background:/.test(line));
+
+		expect(start).toBeGreaterThan(-1);
+		expect(block).toMatch(/backdrop-filter:\s*none/);
+		expect(tokens).toHaveLength(1);
+		expect(tokens[0]).not.toMatch(/transparent|rgba|\/\s*0?\./);
+
+		const aside = readFileSync(join(CHAT_SRC, 'lib/components/app/navigation/SidebarNavigation/SidebarNavigation.svelte'), 'utf8');
+
+		expect(aside).not.toMatch(/transition-\[[^\]]*backdrop-filter/);
+	});
+
 	it('the composer and card surfaces fill with the solid glass token, not the translucent one', () => {
 		const surfaces = readFileSync(join(STYLES, 'surfaces.css'), 'utf8');
 
