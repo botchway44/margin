@@ -35,7 +35,7 @@
 	import { useDebouncedSearch } from '#lib/hooks/use-debounced-search.svelte.ts';
 	import {
 		type ConversationContentMatch,
-		ConversationContentScan,
+		ConversationContentSearch,
 		HuggingFaceService
 	} from '#lib/services/index.ts';
 	import { DatabaseService } from '#lib/services/database.service.ts';
@@ -141,7 +141,8 @@
 		[...conversationsStore.conversations].sort((a, b) => b.lastModified - a.lastModified)
 	);
 
-	// Titles are searched in the chat store a page at a time, so a thousand chats never load to answer a query
+	// Titles are searched in the chat store a page at a time, so a thousand chats never load to answer a query. Names only:
+	// what was said inside a chat is the "In messages" section's ranked search, and must not crowd the names out of the page
 	let titleTerm = '';
 	const titleList = new InfiniteList<DatabaseConversation>(
 		(cursor) =>
@@ -149,7 +150,8 @@
 				cursor,
 				limit: CONVERSATION_SEARCH_MATCH_LIMIT,
 				q: titleTerm,
-				runs: false
+				runs: false,
+				scope: 'name'
 			}),
 		(conversation) => conversation.id,
 		(conversation) => conversation.lastModified
@@ -213,9 +215,9 @@
 			: []
 	);
 
-	// chats found by what was said in them, not by their title; scanned once typing settles, a few at a time
+	// chats found by what was said in them, not by their title: the store's ranked word search, asked once typing settles, a page at a time
 	let contentMatches = $state.raw<ConversationContentMatch[]>([]);
-	let contentScan: ConversationContentScan | null = null;
+	let contentScan: ConversationContentSearch | null = null;
 	let contentDone = $state(true);
 	let contentLoadingMore = $state(false);
 	let contentError = $state<string | null>(null);
@@ -261,7 +263,7 @@
 		debounceMs: CONVERSATION_SEARCH_CONTENT_DEBOUNCE_MS,
 		getQuery: () => query.trim(),
 		run: async (term, _signal, isCurrent) => {
-			const scan = new ConversationContentScan(term.toLowerCase());
+			const scan = new ConversationContentSearch(term);
 
 			try {
 				const found = await scan.more(CONVERSATION_SEARCH_CONTENT_LIMIT, isCurrent);
@@ -287,7 +289,7 @@
 			? contentMatches
 					// a filed-away chat does not slip in through its messages: it shows in Archived;
 					// a chat already listed by its title is not listed twice
-					.filter(({ conversation }) => !conversation.archived && !titleList.items.some((c) => c.id === conversation.id))
+					.filter(({ conversation }) => !conversation.archived && !titleMatches.some((c) => c.id === conversation.id))
 					.map(({ conversation, snippet }) => ({
 						...chatEntry(conversation, snippet),
 						id: `message-${conversation.id}`
@@ -528,6 +530,8 @@
 		class="flex w-full cursor-pointer items-center gap-2.5 px-2.5 py-2 text-left text-body-sm max-md:py-3 max-md:text-body {LIST_ROW_COMPACT_CLASS} {isActive
 			? 'bg-accent text-accent-foreground'
 			: ''}"
+		data-entry-id={entry.id}
+		data-testid="search-row"
 		id={index === null ? undefined : `search-result-${index}`}
 		onclick={entry.run}
 		onmousemove={() => {
@@ -548,9 +552,10 @@
 				<span class="truncate">{entry.label}</span>
 
 				<span class="truncate text-caption text-muted-foreground">
-					{entry.snippet.before}<mark class="bg-transparent font-medium text-foreground"
-						>{entry.snippet.match}</mark
-					>{entry.snippet.after}
+					{#each entry.snippet as part, at (at)}{#if part.hit}<mark
+								class="bg-transparent font-medium text-foreground"
+								data-testid="search-snippet-hit">{part.text}</mark
+							>{:else}{part.text}{/if}{/each}
 				</span>
 			</span>
 		{:else}

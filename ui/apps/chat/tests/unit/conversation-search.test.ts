@@ -1,91 +1,37 @@
-import { AttachmentType, MessageRole, MessageType } from '#lib/enums/index.ts';
-import type { DatabaseMessage } from '#lib/types/database.js';
-import { findMessageMatch, matchSnippet, searchableTexts } from '#lib/utils/conversation-search.ts';
+import { parseMarkedSnippet, SNIPPET_MARK_END, SNIPPET_MARK_START } from '#lib/utils/conversation-search.ts';
 import { describe, expect, it } from 'vitest';
 
-function message(fields: Partial<DatabaseMessage>): DatabaseMessage {
-	return {
-		children: [],
-		content: '',
-		convId: 'conv',
-		id: 'msg',
-		parent: null,
-		role: MessageRole.ASSISTANT,
-		timestamp: 0,
-		type: MessageType.TEXT,
-		...fields
-	} as DatabaseMessage;
-}
+const mark = (word: string) => `${SNIPPET_MARK_START}${word}${SNIPPET_MARK_END}`;
 
-describe('searchableTexts', () => {
-	it('reads reasoning, content, tool calls and attachments, but no ids or payloads', () => {
-		const texts = searchableTexts(
-			message({
-				content: 'the answer',
-				extra: [
-					{ content: 'notes inside', name: 'notes.txt', type: AttachmentType.TEXT },
-					{ base64Url: 'data:image/png;base64,QUJD', name: 'cat.png', type: AttachmentType.IMAGE }
-				] as DatabaseMessage['extra'],
-				reasoningContent: 'thinking it over',
-				toolCalls: JSON.stringify([
-					{ function: { arguments: '{"q":"weather"}', name: 'web_search' }, id: 'call_secret' }
-				])
-			})
-		);
-
-		expect(texts).toEqual([
-			'thinking it over',
-			'the answer',
-			'web_search',
-			'{"q":"weather"}',
-			'notes.txt',
-			'notes inside',
-			'cat.png'
+describe('parseMarkedSnippet', () => {
+	it('splits the text into plain parts and matched words, in order', () => {
+		expect(parseMarkedSnippet(`plan a ${mark('trip')} to ${mark('Paris')} soon`)).toEqual([
+			{ hit: false, text: 'plan a ' },
+			{ hit: true, text: 'trip' },
+			{ hit: false, text: ' to ' },
+			{ hit: true, text: 'Paris' },
+			{ hit: false, text: ' soon' }
 		]);
-		expect(texts.join(' ')).not.toContain('call_secret');
-		expect(texts.join(' ')).not.toContain('QUJD');
 	});
 
-	it('skips synthetic messages and tolerates broken tool call JSON', () => {
-		expect(searchableTexts(message({ content: 'cwd changed', isSynthetic: true }))).toEqual([]);
-		expect(searchableTexts(message({ content: 'ok', toolCalls: '{not json' }))).toEqual(['ok']);
-	});
-});
+	it('puts the text on one line', () => {
+		const text = parseMarkedSnippet(`first\n\nline ${mark('needle')}\n  next`).map((p) => p.text).join('');
 
-describe('findMessageMatch', () => {
-	it('matches case-insensitively and reports where', () => {
-		expect(findMessageMatch(message({ content: 'Plan a trip to Paris' }), 'paris')).toEqual({
-			at: 15,
-			text: 'Plan a trip to Paris'
-		});
+		expect(text).toBe('first line needle next');
 	});
 
-	it('finds tool output and reasoning', () => {
-		const tool = message({ content: 'sunny, 21C', role: MessageRole.TOOL });
-		const reasoning = message({ reasoningContent: 'user wants Lisbon' });
-
-		expect(findMessageMatch(tool, 'sunny')).not.toBeNull();
-		expect(findMessageMatch(reasoning, 'lisbon')).not.toBeNull();
-		expect(findMessageMatch(tool, 'rain')).toBeNull();
-	});
-});
-
-describe('matchSnippet', () => {
-	it('keeps short text whole', () => {
-		expect(matchSnippet('find me here', 5, 2)).toEqual({
-			after: ' here',
-			before: 'find ',
-			match: 'me'
-		});
+	it('does not mistake brackets in the text for matches', () => {
+		expect(parseMarkedSnippet(`see [1] for the ${mark('table')}`)).toEqual([
+			{ hit: false, text: 'see [1] for the ' },
+			{ hit: true, text: 'table' }
+		]);
 	});
 
-	it('cuts long text around the match on one line', () => {
-		const text = `${'a'.repeat(100)}\n\nneedle\n${'b'.repeat(200)}`;
-		const snippet = matchSnippet(text, 102, 6, 40);
-
-		expect(snippet.match).toBe('needle');
-		expect(snippet.before.startsWith('...')).toBe(true);
-		expect(snippet.after.endsWith('...')).toBe(true);
-		expect(snippet.before + snippet.match + snippet.after).not.toContain('\n');
+	it('ends a mark that was never closed with the text, and shows nothing for nothing', () => {
+		expect(parseMarkedSnippet(`a ${SNIPPET_MARK_START}b`)).toEqual([
+			{ hit: false, text: 'a ' },
+			{ hit: true, text: 'b' }
+		]);
+		expect(parseMarkedSnippet('')).toEqual([]);
 	});
 });
