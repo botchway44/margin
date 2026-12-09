@@ -210,3 +210,17 @@ def test_the_episode_route_answers_with_the_ledger(tmp_path: Path):
     finally:
         server.shutdown()
         digest.configure(None)
+
+
+# ---- the built-in file and shell tools are declared public (owner, 2026-12-09), connector tools stay private by default
+
+def test_the_ledger_shows_a_file_read_with_args_and_digest_but_a_gmail_tool_by_name_only():
+    from chatstore.privacy import is_private
+
+    messages = [assistant(call("c1", "read_file", path="/work/app/orders.py")), result("c1", "a\nb\nc\nd\n"),
+                assistant(call("c2", "gmail_read", id="secret-thread-77")), result("c2", "MAIL-BODY")]
+    files, mail = build_ledger(messages, is_private)
+    assert files["private"] is False and files["args"] == "/work/app/orders.py" and files["digest"] == "/work/app/orders.py, 4 lines"
+    assert format_line(files).startswith("1. read_file") and "4 lines" in format_line(files)
+    assert mail["private"] is True and mail["args"] == "" and mail["digest"] == ""
+    assert format_line(mail) == "2. gmail_read (kept private)"

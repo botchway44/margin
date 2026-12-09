@@ -104,7 +104,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 | **Long tool results** | when a tool returns > 6000 characters | none | `~/.margin/outputs/<id>.txt` (public) or store memory (private, 64 entries) | the model gets head and tail plus `[full text: output_read id=...]`; files are deleted after 7 days or past 200 MB | `STORE/digest.py:35-161`, `UI/utils/output-tool.ts` |
 | **Frozen tool list** | first request of a chat | none | page memory (`FrozenToolLists`) | about 5.2k tokens of tool text; changes only when the person changes a tool setting or starts a new chat. A compaction does **not** refresh it. | `UI/utils/frozen-tools.ts:28-77`, `UI/stores/tools.svelte.ts:365`, label `UI/constants/background-tasks.constants.ts:40` |
 | **Run log** | on events | none | `~/.margin/logs/app-DATE.jsonl` | metadata only (ids, sizes, errors), 14 days | `STORE/runlog.py:1-58` |
-| **Summary privacy** | always | none | none | a private tool's output becomes `PRIVATE_MARK` in the notebook and in episodes | `STORE/privacy.py:23-80` |
+| **Summary privacy** | always | none | none | a private tool's output becomes `PRIVATE_MARK` in the notebook and in episodes. Public: the web, the sandbox, Margin's notes and the built-in file and shell tools (`read_file`, `write_file`, `edit_file`, `file_glob_search`, `grep_search`, `exec_shell_command`, `background_task`, `get_info`). Private: accounts, the signed-in browser, outside servers, `search_chats`, `read_media` | `STORE/privacy.py:23-80` |
 
 ## 3. Four things that surprise people
 
