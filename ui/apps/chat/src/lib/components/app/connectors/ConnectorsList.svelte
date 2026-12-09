@@ -128,7 +128,7 @@
 			</label>
 
 			{#if filters.length}
-				<div class="flex flex-wrap gap-2" data-testid="connectors-filter" role="group" aria-label="Show">
+				<div aria-label="Show" class="flex flex-wrap gap-2" data-testid="connectors-filter" role="group">
 					{#each filters as f (f.id)}
 						<Button aria-pressed={kind === f.id} class="max-lg:min-h-11" data-testid="filter-{f.id}" onclick={() => (kind = f.id)} size="sm" variant={kind === f.id ? 'default' : 'outline'}>{f.label}</Button>
 					{/each}

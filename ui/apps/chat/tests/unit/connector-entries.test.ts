@@ -1,21 +1,20 @@
-import { describe, expect, it } from 'vitest';
 import {
-	actionFor,
 	accountHealth,
+	actionFor,
 	buildEntries,
-	entryHealth,
-	infoLines,
+	type ConnectorEntry,
+	type ConnectorHealth,
 	connectorSlug,
+	entryHealth,
 	filterEntries,
 	googleId,
 	groupEntries,
+	infoLines,
 	mcpId,
 	safetyLines,
 	statusView,
-	toolGroups,
-	type ConnectorEntry,
-	type ConnectorHealth
-} from '#lib/utils/connector-entries.ts';
+	toolGroups} from '#lib/utils/connector-entries.ts';
+import { describe, expect, it } from 'vitest';
 
 const account = (email: string, over: Partial<{ needsReconnect: boolean; scopes: string[] }> = {}) => ({ connectedAt: 1_800_000_000, email, needsReconnect: false, scopes: ['gmail', 'calendar'], ...over });
 const server = (id: string, over: Partial<{ name: string; displayName: string; url: string; enabled: boolean; headers: string }> = {}) => ({ enabled: true, id, name: id, url: `https://${id}.example.com/mcp`, ...over });

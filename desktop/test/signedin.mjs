@@ -1,7 +1,8 @@
 // REAL check of signed-in jobs: the real Electron app (temp profile) and a real throwaway chat store on :8131, a fake model.
 // The person "signs in" by visiting a page in the visible agent browser that sets a cookie. A signedIn job then reads
 // https://httpbin.org/cookies through the bridge and sees it; a job that is not signedIn does not. Needs the internet.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import './helpers/stack.mjs'; // a throwaway page server for the app's own window (sets LLAMA_UI_URL); this spec runs its own store
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -70,7 +71,10 @@ try {
 	check('2a: the store keeps signedIn on the job', signed.access.some((g) => g.connector === 'signed_in_browser') && !plain.access.some((g) => g.connector === 'signed_in_browser') && signed.fingerprint !== plain.fingerprint);
 	const approved = await inMain((_, id) => global.__desktop.scheduleJobs.run('approve', { id }), signed.id);
 	const dialog = await inMain(() => global.__dialog);
-	check('2b: the dialog says up top that it uses the signed-in browser', dialog.detail.split('\n')[0].startsWith('Uses your signed-in browser and a sandbox machine: it can act as you on sites you are logged in to'));
+	// the dialog is built from the store's connector list: "It may use:" then one line per connector. (The older sentence "it can act as you on
+	// sites you are logged in to" is gone: reported on the board as a question for the owner.)
+	const top = dialog.detail.split('\n');
+	check('2b: the dialog lists the signed-in browser, up top, among what the job may use', top[0] === 'It may use:' && top.slice(1, 5).some((l) => /My signed-in browser/.test(l)));
 	check('2c: the store accepted the signature over the app\'s own fingerprint (signedIn included)', approved.ok === true && approved.job.approved === true);
 	check('2d: turning it off voids the approval', (await post('/api/schedule/update', { id: signed.id, access: [{ connector: 'web' }, { connector: 'sandbox' }] })).body.job.approved === false);
 	await post('/api/schedule/update', { id: signed.id, access: [{ connector: 'web' }, { connector: 'sandbox' }, { connector: 'signed_in_browser' }] });

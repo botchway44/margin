@@ -3,7 +3,9 @@
 // the bridge for a job (`signedInBridge.execute`, the exact code the long-poll calls). The page is https://httpbin.org
 // (public: the controller's urlAllowed refuses loopback, and that stays unchanged). Needs the internet.
 // A throwaway store on :8131 is started only because the app waits for its store before it is ready; no model is used.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import './helpers/stack.mjs'; // a throwaway page server for the app's own window (sets LLAMA_UI_URL); this spec runs its own store
+import { windowCounts } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,7 +33,7 @@ const echoed = async (tab) => JSON.parse((await act('eval', { tab, js: 'document
 try {
 	await app.firstWindow();
 	await wait(async () => (await app.evaluate(() => global.__desktop?.signedInBridge?.token().length)) || null);
-	const windowsBefore = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length);
+	const windowsBefore = (await windowCounts(app)).visible;
 
 	const opened = await act('open', { url: 'https://httpbin.org/forms/post' });
 	check('1: opened the form page in a hidden tab', opened.ok === true && /forms\/post/.test(opened.url));
@@ -84,7 +86,7 @@ try {
 	const pwValue = await act('eval', { tab, js: `document.querySelector('[name=pw]').value` });
 	check('10: a password field is refused and stays empty', pw.ok === false && /password/.test(pw.error) && pwValue.result === '');
 
-	const windowsAfter = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length);
+	const windowsAfter = (await windowCounts(app)).visible;
 	check('11: no window became visible while the job acted', windowsAfter === windowsBefore);
 	await act('end');
 	check('12: ending the run closes its tab', (await app.evaluate(() => global.__desktop.agentBrowser.state().tabs.length)) === 0);

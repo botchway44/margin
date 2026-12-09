@@ -111,6 +111,8 @@ def build_record(catalog: ToolCatalog, tools: object, instances: object = None) 
             if found is None:
                 close = difflib.get_close_matches(name, list(live), n=3, cutoff=0.4) or list(live)[:3]
                 raise ToolsError(f"There is no tool '{source_id}/{name}'. Closest: {', '.join(f'{source_id}/{c}' for c in close) or 'none, this source lists no tools'}. Choose from the tool list.")
+            if catalog.blocked(source_id, found):
+                raise ToolsError(f"'{name}' from {source.label} is blocked in Connectors, so a task cannot use it. Unblock it there first.")
             grants.append({"name": name, "readOnly": found.read_only, "basis": found.basis, "hash": found.hash})
         sources.append({"source": source_id, "label": source.label, "origin": source.origin, "identity": source.identity(),
                         "instances": _instances(source, named.get(source_id)), "grants": grants})

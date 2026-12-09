@@ -1,0 +1,197 @@
+/**
+ * What the assistant may do with each connector's tools (docs/plans/connectors.md, section 5), as the page and the chat see it. Pure: no store,
+ * no network. The chat store owns the settings (store/src/chatstore/connectors/permissions.py); this file mirrors only the rules a chat needs to
+ * decide for itself, and the shared vectors (store/tests/permission-vectors.json) keep the two giving the same group for the same hints.
+ *
+ *   blocked  the tool is not offered to the model (zero tokens), and a call to it is refused
+ *   ask      a card asks first, every time
+ *   allow    no card
+ *
+ * A setting is a ceiling, never a grant: it never gives anything to a scheduled task.
+ */
+import type { OpenAIToolDefinition } from '#lib/types/index.ts';
+
+export type PermissionSetting = 'blocked' | 'ask' | 'allow';
+export type PermissionGroup = 'reads' | 'changes';
+
+export const SETTINGS: readonly PermissionSetting[] = ['allow', 'ask', 'blocked'];
+export const GROUPS: readonly PermissionGroup[] = ['reads', 'changes'];
+
+/** The words (and the picture's name) for each setting: always both, never colour alone. */
+export const SETTING_WORDS: Record<PermissionSetting, { label: string; line: string }> = {
+	allow: { label: 'Always allow', line: 'Runs without asking.' },
+	ask: { label: 'Needs approval', line: 'Asks you each time.' },
+	blocked: { label: 'Blocked', line: 'Not offered to the assistant at all.' }
+};
+
+export const GROUP_TITLE: Record<PermissionGroup, string> = { changes: 'Can change things', reads: 'Read-only tools' };
+
+export interface StoredEntry {
+	defaults: 'added' | 'strict';
+	groups: Partial<Record<PermissionGroup, PermissionSetting>>;
+	tools: Record<string, PermissionSetting>;
+	/** the class each tool had when the store last listed the connector (the store reads the server's hints; a chat may not hold them) */
+	known: Record<string, PermissionGroup>;
+}
+
+export interface StoredPermissions {
+	/** the file could not be read: the store treats every tool as Blocked */
+	damaged: boolean;
+	connectors: Record<string, StoredEntry>;
+}
+
+export const isSetting = (value: unknown): value is PermissionSetting => value === 'blocked' || value === 'ask' || value === 'allow';
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export function defaultSetting(group: PermissionGroup, defaults: StoredEntry['defaults']): PermissionSetting {
+	return group === 'reads' && defaults === 'added' ? 'allow' : 'ask';
+}
+
+const NONE: StoredEntry = { defaults: 'added', groups: {}, known: {}, tools: {} };
+
+/**
+ * The setting in force for one tool: its own entry, then its group's, then the default. The group is the class the store recorded for the tool;
+ * `unknown` is used for a tool the store has not listed (a server's tool: `changes`, the safe class). A damaged file blocks everything.
+ */
+export function effectiveSetting(stored: StoredPermissions, sourceId: string, tool: string, unknown: PermissionGroup): PermissionSetting {
+	if (stored.damaged) return 'blocked';
+
+	const entry = stored.connectors[sourceId] ?? NONE;
+	const group = entry.known[tool] ?? unknown;
+
+	return entry.tools[tool] ?? entry.groups[group] ?? defaultSetting(group, entry.defaults);
+}
+
+export function parseStored(raw: unknown): StoredPermissions {
+	const out: StoredPermissions = { connectors: {}, damaged: false };
+
+	if (!isRecord(raw)) return { connectors: {}, damaged: true };
+
+	out.damaged = raw.damaged === true;
+
+	for (const [id, value] of Object.entries(isRecord(raw.connectors) ? raw.connectors : {})) {
+		if (!isRecord(value)) continue;
+
+		const groups: StoredEntry['groups'] = {};
+		const tools: StoredEntry['tools'] = {};
+
+		for (const [name, setting] of Object.entries(isRecord(value.tools) ? value.tools : {})) if (isSetting(setting)) tools[name] = setting;
+
+		for (const group of GROUPS) {
+			const setting = isRecord(value.groups) ? value.groups[group] : undefined;
+
+			if (isSetting(setting)) groups[group] = setting;
+		}
+
+		const known: StoredEntry['known'] = {};
+
+		for (const [name, group] of Object.entries(isRecord(value.known) ? value.known : {})) if (group === 'reads' || group === 'changes') known[name] = group;
+
+		out.connectors[id] = { defaults: value.defaults === 'strict' ? 'strict' : 'added', groups, known, tools };
+	}
+
+	return out;
+}
+
+/** Take the Blocked tools out of the list a NEW chat sends. A chat that already froze its list keeps it (frozen-tools.ts); its calls are refused instead. */
+export function omitBlocked(defs: readonly OpenAIToolDefinition[], blocked: (toolName: string) => boolean): OpenAIToolDefinition[] {
+	return defs.filter((d) => !blocked(d.function.name));
+}
+
+export type CallDecision = { action: 'run' } | { action: 'ask' } | { action: 'refuse'; message: string };
+
+/** What a call to a connector's tool does right now, from the setting the store holds at this moment (not the setting the chat's list was frozen with). */
+export function decideCall(setting: PermissionSetting, toolName: string): CallDecision {
+	if (setting === 'blocked') {
+		return { action: 'refuse', message: `'${toolName}' is blocked in Connectors, so it was not run. Tell the person it is blocked and that they can unblock it in Connectors. Do not try again.` };
+	}
+
+	return setting === 'ask' ? { action: 'ask' } : { action: 'run' };
+}
+
+// ---- one connector's page ---------------------------------------------------------------------------------
+
+export interface PermissionTool {
+	name: string;
+	title: string;
+	description: string;
+	readOnly: string;
+	group: PermissionGroup;
+	setting: PermissionSetting;
+	changed: boolean;
+}
+
+export interface GroupState {
+	title: string;
+	count: number;
+	/** null: the tools of the group differ ("Mixed") */
+	setting: PermissionSetting | null;
+}
+
+export interface PermissionsDetail {
+	id: string;
+	sourceId: string;
+	label: string;
+	ok: boolean;
+	reason: string;
+	damaged: boolean;
+	damagedText: string;
+	claimed: boolean;
+	groups: Record<PermissionGroup, GroupState>;
+	tools: PermissionTool[];
+}
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+export function parseTool(raw: unknown): PermissionTool | null {
+	if (!isRecord(raw) || typeof raw.name !== 'string') return null;
+
+	return {
+		changed: raw.changed === true,
+		description: text(raw.description),
+		group: raw.group === 'reads' ? 'reads' : 'changes',
+		name: raw.name,
+		readOnly: text(raw.readOnly),
+		setting: isSetting(raw.setting) ? raw.setting : 'ask',
+		title: text(raw.title) || raw.name
+	};
+}
+
+export function parseDetail(raw: unknown): PermissionsDetail | null {
+	if (!isRecord(raw) || typeof raw.id !== 'string') return null;
+
+	const groupState = (group: PermissionGroup): GroupState => {
+		const value = isRecord(raw.groups) ? raw.groups[group] : undefined;
+
+		return { count: isRecord(value) && typeof value.count === 'number' ? value.count : 0, setting: isRecord(value) && isSetting(value.setting) ? value.setting : null, title: GROUP_TITLE[group] };
+	};
+
+	return {
+		claimed: raw.claimed === true,
+		damaged: raw.damaged === true,
+		damagedText: text(raw.damagedText),
+		groups: { changes: groupState('changes'), reads: groupState('reads') },
+		id: raw.id,
+		label: text(raw.label),
+		ok: raw.ok === true,
+		reason: text(raw.reason),
+		sourceId: text(raw.sourceId),
+		tools: (Array.isArray(raw.tools) ? raw.tools : []).map(parseTool).filter((t): t is PermissionTool => t !== null)
+	};
+}
+
+export interface ToolFull extends PermissionTool {
+	/** the tool's inputs, as the server describes them (read-only) */
+	schema: string;
+}
+
+export function parseToolFull(raw: unknown): { tool: ToolFull; claimed: boolean; label: string } | null {
+	if (!isRecord(raw) || !isRecord(raw.tool)) return null;
+
+	const base = parseTool(raw.tool);
+
+	if (!base) return null;
+
+	return { claimed: raw.claimed === true, label: text(raw.label), tool: { ...base, schema: JSON.stringify(raw.tool.schema ?? {}, null, 2) } };
+}

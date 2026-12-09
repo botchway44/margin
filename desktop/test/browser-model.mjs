@@ -1,11 +1,11 @@
 // Both browsers with the REAL model and the real app: the model must open pages, fill a real form and submit it in the
 // hidden browser, open a page in the visible one, and look at a screenshot, all by itself.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const results = [];
@@ -23,7 +23,7 @@ const toolText = async () => (await mine()).filter((m) => m.role === 'tool').map
 const replies = async (since) => (await mine()).filter((m) => m.role === 'assistant' && m.type === 'text' && m.timestamp >= since - 500).map((m) => m.content).join(' ');
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(5000);
 	const box = page.getByRole('textbox');

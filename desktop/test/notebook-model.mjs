@@ -1,13 +1,13 @@
 // The notebook, with the real model: a long chat is written down page by page; after a compaction drops the
 // details from the context, the model looks back through its notebook (notebook_* tools) and finds a fact.
 // Run against a throwaway store started with --notebook-dir <temp> (NOTEBOOK_DIR=<temp>).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const STORE = 'http://127.0.0.1:8124';
 const NOTEBOOK_DIR = process.env.NOTEBOOK_DIR;
 if (!NOTEBOOK_DIR) throw new Error('set NOTEBOOK_DIR to the throwaway store\'s --notebook-dir');
 const dir = path.resolve(import.meta.dirname, '..');
@@ -35,7 +35,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate((id) => { location.hash = `#/chat/${id}`; location.reload(); }, convId);
 	await page.waitForTimeout(5000);
 	const box = page.getByRole('textbox');

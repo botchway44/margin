@@ -143,7 +143,7 @@ def test_a_made_up_source_shows_up_in_the_catalog_and_both_routes(tmp_path):
         status, tools = send("/api/tool-sources/tickets/tools")
         assert status == 200 and tools["ok"] is True
         assert [t["id"] for t in tools["tools"]] == ["tickets/list_tickets", "tickets/close_ticket"]
-        assert tools["tools"][0] == {"id": "tickets/list_tickets", "name": "list_tickets", "title": "List tickets", "description": "Lists the open tickets in a queue.", "readOnly": "no"}
+        assert tools["tools"][0] == {"id": "tickets/list_tickets", "name": "list_tickets", "title": "List tickets", "description": "Lists the open tickets in a queue.", "readOnly": "no", "blocked": False}
         assert send("/api/tool-sources/nothing/tools")[0] == 404
         assert send("/api/tool-sources")[1]["sources"][-1]["toolCount"] == 2  # known after the first listing
     finally:

@@ -1,0 +1,283 @@
+"""What the assistant may do with each connector's tools: Blocked, Needs approval or Always allow (docs/plans/connectors.md, section 5).
+
+The settings live in one small file the store owns (`connector-permissions.json` in the data folder, mode 0600), written whole to a
+temporary file and swapped in, so a crash leaves the old file or the new one and never half of each.
+
+    {"v": 1, "connectors": {"<source id>": {"defaults": "added" | "strict",
+                                             "groups": {"reads": "allow", "changes": "ask"},
+                                             "tools": {"<tool name>": "blocked"},
+                                             "known": {"<tool name>": "reads" | "changes"}}}}
+
+`known` is the class each tool had the last time Margin listed the connector's tools (`remember`). A chat uses it, because the page that runs
+the chat may not hold the server's hints; a tool that is not in it counts as `changes`. Apart from `known`, only what the person CHANGED is stored. A tool's setting is, in this order: its own entry, its group's entry, the default. The default
+comes from the tool's class (`reads`: it only looks; `changes`: anything else, and anything we do not know) and from `defaults`:
+`added` (a server the person added by hand: reads are Always allow) or `strict` (a catalog or imported server: everything asks).
+
+A setting is a CEILING, never a grant. It only ever removes a tool or asks first; it can never give a scheduled task a tool that the
+task's own signed approval does not hold, and it is not part of any fingerprint.
+
+A file that cannot be read is copied aside and every tool is treated as Blocked until the person saves settings again (the save
+replaces it): a damaged file must never quietly allow what was blocked. The damaged file stays where it is, so a restart is just as strict.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field
+from pathlib import Path
+
+BLOCKED, ASK, ALLOW = "blocked", "ask", "allow"
+SETTINGS = (BLOCKED, ASK, ALLOW)
+READS, CHANGES = "reads", "changes"
+GROUPS = (READS, CHANGES)
+ADDED, STRICT = "added", "strict"
+VERSION = 1
+MAX_BODY = 64 * 1024  # a request bigger than this is refused before it is read
+MAX_TOOLS_PER_CONNECTOR = 500
+MAX_CONNECTORS = 200
+TOOL_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+SOURCE_ID = re.compile(r"^[A-Za-z0-9_-]{1,70}$")
+READ_LABELS = ("yes", "claimed")  # toolsources/base.py: Margin's own reading code, or a server that says it only reads
+
+
+class PermissionsError(ValueError):
+    """A request the person (or the page) made that cannot be saved. The message is plain words."""
+
+
+def group_of(read_label: str) -> str:
+    """`reads` only for a tool that is Margin's own reader or that its server SAYS only reads. Anything else, or anything odd, is `changes`."""
+    return READS if read_label in READ_LABELS else CHANGES
+
+
+def default_setting(group: str, defaults: str) -> str:
+    return ALLOW if group == READS and defaults == ADDED else ASK
+
+
+@dataclass(frozen=True)
+class Entry:
+    defaults: str = ADDED
+    groups: dict[str, str] = field(default_factory=dict)
+    tools: dict[str, str] = field(default_factory=dict)
+    known: dict[str, str] = field(default_factory=dict)
+
+    def to_json(self) -> dict:
+        return {"defaults": self.defaults, "groups": dict(self.groups), "tools": dict(self.tools), "known": dict(self.known)}
+
+
+def _entry_from(raw: object) -> Entry | None:
+    """One stored entry, or None if it is not exactly the expected shape (the whole file is then treated as damaged)."""
+    if not isinstance(raw, dict) or set(raw) - {"defaults", "groups", "tools", "known"}:
+        return None
+    defaults, groups, tools, known = raw.get("defaults", ADDED), raw.get("groups", {}), raw.get("tools", {}), raw.get("known", {})
+    if defaults not in (ADDED, STRICT) or not isinstance(groups, dict) or not isinstance(tools, dict) or not isinstance(known, dict):
+        return None
+    if len(tools) > MAX_TOOLS_PER_CONNECTOR or len(known) > MAX_TOOLS_PER_CONNECTOR:
+        return None
+    if not all(isinstance(n, str) and TOOL_NAME.match(n) and g in GROUPS for n, g in known.items()):
+        return None
+    if not all(g in GROUPS and s in SETTINGS for g, s in groups.items()):
+        return None
+    if not all(isinstance(n, str) and TOOL_NAME.match(n) and s in SETTINGS for n, s in tools.items()):
+        return None
+    return Entry(defaults, dict(groups), dict(tools), dict(known))
+
+
+def parse(text: str) -> dict[str, Entry] | None:
+    """The file's connectors, or None if it is not a valid settings file."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("v") != VERSION or set(data) - {"v", "connectors"} or not isinstance(data.get("connectors"), dict):
+        return None
+    if len(data["connectors"]) > MAX_CONNECTORS:
+        return None
+    out: dict[str, Entry] = {}
+    for source_id, raw in data["connectors"].items():
+        entry = _entry_from(raw)
+        if not isinstance(source_id, str) or not SOURCE_ID.match(source_id) or entry is None:
+            return None
+        out[source_id] = entry
+    return out
+
+
+class ConnectorPermissions:
+    def __init__(self, path: Path, clock: Callable[[], float] = time.time) -> None:
+        self.path = path
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._damaged = False
+
+    # ---- reading and writing the file ---------------------------------------------------------
+
+    def _read(self) -> dict[str, Entry]:
+        """Caller holds the lock."""
+        try:
+            text = self.path.read_text()
+        except FileNotFoundError:
+            self._damaged = False
+            return {}
+        except OSError:
+            self._damaged = True
+            return {}
+        found = parse(text)
+        if found is None:
+            self._damaged = True
+            aside = self.path.with_name(f"connector-permissions.damaged-{int(self.clock())}.json")
+            try:  # keep a copy for the person or a developer; the damaged file itself STAYS, so every later read (and restart) still fails closed until a save replaces it
+                if not aside.exists():
+                    aside.write_text(text)
+            except OSError:
+                pass
+            return {}
+        self._damaged = False
+        return found
+
+    def _write(self, entries: dict[str, Entry]) -> None:
+        text = json.dumps({"v": VERSION, "connectors": {k: e.to_json() for k, e in sorted(entries.items())}}, indent=1, sort_keys=True)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, self.path)
+        self._damaged = False
+
+    # ---- reading ------------------------------------------------------------------------------
+
+    @property
+    def damaged(self) -> bool:
+        with self._lock:
+            self._read()
+            return self._damaged
+
+    def get(self, source_id: str) -> Entry:
+        with self._lock:
+            return self._read().get(source_id, Entry())
+
+    def all(self) -> tuple[dict[str, Entry], bool]:
+        """Every stored connector, and whether the file was damaged (then every tool is Blocked)."""
+        with self._lock:
+            entries = self._read()
+            return entries, self._damaged
+
+    def setting(self, source_id: str, tool: str, read_label: str) -> str:
+        """The setting in force for one tool. Never raises; a damaged file answers Blocked for everything."""
+        with self._lock:
+            entries = self._read()
+            if self._damaged:
+                return BLOCKED
+            entry = entries.get(source_id, Entry())
+        return effective(entry, tool, read_label)
+
+    def is_blocked(self, source_id: str, tool: str, read_label: str) -> bool:
+        return self.setting(source_id, tool, read_label) == BLOCKED
+
+    # ---- changing -----------------------------------------------------------------------------
+
+    def update(self, source_id: str, known: dict[str, str], groups: object = None, tools: object = None) -> Entry:
+        """Save a change. `known` maps each tool the connector offers now to its read label. Names and settings are checked first and
+        nothing is written unless every part is valid. A group setting applies to every tool of the group: it replaces their own entries."""
+        if not SOURCE_ID.match(source_id):
+            raise PermissionsError("That connector has no settings.")
+        new_groups = _check_groups(groups)
+        new_tools = _check_tools(tools)
+        if not new_groups and not new_tools:
+            raise PermissionsError("Say which group or tools to change, and to what.")
+        with self._lock:
+            entries = self._read()
+            entry = entries.get(source_id, Entry())
+            unknown = [n for n in new_tools if n not in known and n not in entry.tools]
+            if unknown:
+                raise PermissionsError(f"This connector has no tool called '{unknown[0][:60]}'.")
+            if new_groups and not known:
+                raise PermissionsError("This connector's tools could not be listed just now, so a whole group cannot be changed. Try again in a moment.")
+            merged_groups = {**entry.groups, **new_groups}
+            merged_tools = {n: s for n, s in entry.tools.items() if not (n in known and group_of(known[n]) in new_groups)}
+            merged_tools.update(new_tools)
+            if len(merged_tools) > MAX_TOOLS_PER_CONNECTOR:
+                raise PermissionsError("Too many tools were changed at once.")
+            if source_id not in entries and len(entries) >= MAX_CONNECTORS:
+                raise PermissionsError("Too many connectors have settings.")
+            saved = Entry(entry.defaults, merged_groups, merged_tools, _known_of(known) or entry.known)
+            self._write({**entries, source_id: saved})
+            return saved
+
+    def remember(self, source_id: str, labels: dict[str, str]) -> None:
+        """Keep the class each tool has now (from a listing), when it changed. Never writes over a damaged file: that would end the fail-closed state."""
+        if not SOURCE_ID.match(source_id) or not labels or len(labels) > MAX_TOOLS_PER_CONNECTOR:
+            return
+        known = _known_of(labels)
+        if not known:
+            return
+        with self._lock:
+            entries = self._read()
+            if self._damaged:
+                return
+            entry = entries.get(source_id, Entry())
+            if entry.known == known:
+                return
+            try:
+                self._write({**entries, source_id: Entry(entry.defaults, entry.groups, entry.tools, known)})
+            except OSError:
+                pass  # the class is a convenience for chats: a full disk must not stop a listing
+
+    def set_defaults(self, source_id: str, defaults: str) -> None:
+        """For a catalog or imported server: everything asks until the person opens Permissions (`strict`)."""
+        if defaults not in (ADDED, STRICT):
+            raise PermissionsError("defaults is 'added' or 'strict'")
+        with self._lock:
+            entries = self._read()
+            entry = entries.get(source_id, Entry())
+            self._write({**entries, source_id: Entry(defaults, entry.groups, entry.tools, entry.known)})
+
+
+def _known_of(labels: dict[str, str]) -> dict[str, str]:
+    return {name: group_of(label) for name, label in labels.items() if TOOL_NAME.match(name)}
+
+
+def effective(entry: Entry, tool: str, read_label: str) -> str:
+    own = entry.tools.get(tool)
+    if own is not None:
+        return own
+    group = group_of(read_label)
+    return entry.groups.get(group) or default_setting(group, entry.defaults)
+
+
+def group_setting(entry: Entry, labels: Collection[tuple[str, str]], group: str) -> str | None:
+    """The one setting every tool of the group has, or None ("Mixed") when they differ, or None for an empty group."""
+    seen = {effective(entry, name, label) for name, label in labels if group_of(label) == group}
+    return seen.pop() if len(seen) == 1 else None
+
+
+def _check_groups(raw: object) -> dict[str, str]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or not all(isinstance(g, str) for g in raw):
+        raise PermissionsError("groups must say 'reads' or 'changes' and a setting for each.")
+    for group, value in raw.items():
+        if group not in GROUPS:
+            raise PermissionsError("There are two groups: 'reads' and 'changes'.")
+        if value not in SETTINGS:
+            raise PermissionsError("A setting is 'blocked', 'ask' or 'allow'.")
+    return dict(raw)
+
+
+def _check_tools(raw: object) -> dict[str, str]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or len(raw) > MAX_TOOLS_PER_CONNECTOR:
+        raise PermissionsError("tools must be a list of tool names, each with a setting.")
+    for name, value in raw.items():
+        if not isinstance(name, str) or not TOOL_NAME.match(name):
+            raise PermissionsError("A tool name has letters, digits and . _ - only, at most 128.")
+        if value not in SETTINGS:
+            raise PermissionsError("A setting is 'blocked', 'ask' or 'allow'.")
+    return dict(raw)

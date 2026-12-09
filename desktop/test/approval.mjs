@@ -1,13 +1,13 @@
 // "Approve tool calls": the default runs everything without asking and the chat store's private files stay blocked;
 // the middle level still asks when a call leaves the folder. Only the model is scripted; the tool server is real.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -29,7 +29,12 @@ const mine = async () => { const convs = (await get('/api/conversations')).filte
 async function scenario(page, level) {
 	turn = 0;
 	const sent = Date.now();
-	await page.evaluate((l) => { const k = Object.keys(localStorage).find((x) => x.endsWith('.config')); const c = JSON.parse(localStorage.getItem(k) || '{}'); if (l) c.toolApproval = l; else delete c.toolApproval; localStorage.setItem(k, JSON.stringify(c)); location.hash = '#/'; location.reload(); }, level);
+	// the app keeps its settings in the store's prefs file (services/app-storage.ts), not in the browser: write the level there, then reload
+	const prefs = (await get('/api/prefs')).items ?? {};
+	const c = JSON.parse(prefs['Margin.config'] || '{}');
+	if (level) c.toolApproval = level; else delete c.toolApproval;
+	await post('/api/prefs', { key: 'Margin.config', value: JSON.stringify(c) });
+	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(5000);
 	const box = page.getByRole('textbox');
 	await box.click();
@@ -38,7 +43,7 @@ async function scenario(page, level) {
 	let cardSeen = false;
 	for (let i = 0; i < 40; i++) {
 		await page.waitForTimeout(1500);
-		if (await page.getByText('wants to reach outside the opened folder').count()) { cardSeen = true; await page.getByRole('button', { name: 'Allow once' }).first().click().catch(() => {}); }
+		if (await page.getByText('wants to use a place outside the opened folder').count()) { cardSeen = true; await page.getByRole('button', { name: 'Allow once' }).first().click().catch(() => {}); }
 		const a = page.getByRole('button', { name: 'Allow once' });
 		if (await a.count()) await a.first().click().catch(() => {});
 		if (turn >= 3) { await page.waitForTimeout(3000); break; }
@@ -48,7 +53,7 @@ async function scenario(page, level) {
 }
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	await page.waitForTimeout(5000);
 	await page.route('**/v1/chat/completions', async (route) => {

@@ -56,6 +56,6 @@
 	{/if}
 
 	{#if desktop && store.configured}
-		<div class="mt-3"><ActionButton data-testid="account-add" disabled={store.busy} onclick={() => store.startConnect()} variant={entry.accounts.length ? 'outline' : 'secondary'} verb={entry.accounts.length ? 'Add another account' : 'Connect'} label={entry.accounts.length ? 'Add another account' : 'Connect an account'} /></div>
+		<div class="mt-3"><ActionButton data-testid="account-add" disabled={store.busy} label={entry.accounts.length ? 'Add another account' : 'Connect an account'} onclick={() => store.startConnect()} variant={entry.accounts.length ? 'outline' : 'secondary'} verb={entry.accounts.length ? 'Add another account' : 'Connect'} /></div>
 	{/if}
 </section>

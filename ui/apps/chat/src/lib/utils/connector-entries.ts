@@ -75,7 +75,6 @@ const permissionLabels = (accounts: GoogleAccountRow[]): string => {
 
 	return all.length ? all.join(', ') : 'Gmail, Calendar';
 };
-
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** The one Google service (always listed, so the page is never empty), then the MCP servers in the order the store gave them. */
@@ -149,9 +148,9 @@ const VIEWS: Record<HealthStatus, StatusView> = {
 	connected: { hint: 'The last check passed.', shape: 'filled-dot', text: 'Connected', tone: 'good' },
 	failed: { hint: 'It answered in a way the app could not read.', shape: 'square', text: 'Failed', tone: 'bad' },
 	needs_setup: { hint: 'Something it needs is missing. Set it up to use it.', shape: 'ring-dot', text: 'Needs setup', tone: 'attention' },
+	not_connected: { hint: 'Nothing is connected to it yet. Connect an account to use it.', shape: 'hollow-ring', text: 'Not connected', tone: 'quiet' },
 	not_responding: { hint: 'It did not answer in time. Try again in a moment.', shape: 'triangle', text: 'Server not responding', tone: 'attention' },
 	sign_in_expired: { hint: 'The sign-in was refused. Sign in again to use it.', shape: 'triangle', text: 'Sign-in expired', tone: 'attention' },
-	not_connected: { hint: 'Nothing is connected to it yet. Connect an account to use it.', shape: 'hollow-ring', text: 'Not connected', tone: 'quiet' },
 	stopped: { hint: 'You turned this off, so the assistant does not use it.', shape: 'hollow-ring', text: 'Stopped on purpose', tone: 'quiet' }
 };
 

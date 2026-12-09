@@ -36,6 +36,8 @@ class RunTools:
     unavailable: list[dict] = field(default_factory=list)
     changes: list[dict] = field(default_factory=list)
     prompts: list[str] = field(default_factory=list)
+    labels: dict[tuple[str, str], str] = field(default_factory=dict)  # (source id, tool) -> read label, to look the tool up in the settings
+    catalog: ToolCatalog | None = None
 
     def call(self, name: str, args: object, state: dict) -> ToolReply:
         slot = self.names.get(name)
@@ -48,6 +50,8 @@ class RunTools:
         missing = [k for k in (required if isinstance(required, list) else []) if isinstance(k, str) and k not in args]
         if missing:
             return f"{tool} needs: {', '.join(missing)}. Send them and try again.", False
+        if self.catalog is not None and self.catalog.permissions is not None and self.catalog.permissions.is_blocked(source_id, tool, self.labels.get(slot, "no")):
+            return f"'{tool}' is blocked in Connectors, so it cannot be used.", False  # blocked while this run was going
         source = self.sources[source_id]
         text, ok = source.call(tool, args, self.grants[source_id], state)
         return (f"{WRAP.format(label=source.label)}\n{text}" if source.results_untrusted else text), ok
@@ -105,7 +109,7 @@ def _names(schema: object, field_name: str) -> list[str]:
 
 def prepare_run(job: dict, catalog: ToolCatalog | None, report: Callable[[list[dict]], None] | None = None) -> RunTools:
     """Work out what this run gets. Never raises: a source that cannot be used is reported in `unavailable`."""
-    run = RunTools()
+    run = RunTools(catalog=catalog)
     record = job.get("tools") if isinstance(job.get("tools"), dict) else {"sources": []}
     live_sources = {s.id: s for s in catalog.sources()} if catalog is not None else {}
     used = set(RESERVED)
@@ -138,6 +142,10 @@ def prepare_run(job: dict, catalog: ToolCatalog | None, report: Callable[[list[d
                 run.unavailable.append({"source": source_id, "label": label, "tool": grant["name"], "reason": "the server no longer offers this tool"})
                 run.prompts.append(f"The tool {grant['name']} from {label} is no longer offered. Say so in your report if you needed it.")
                 continue
+            if catalog is not None and catalog.blocked(source_id, found):  # a ceiling set after the approval: the job goes on without it, like a tool the server dropped
+                run.unavailable.append({"source": source_id, "label": label, "tool": grant["name"], "reason": f"'{grant['name']}' is blocked in Connectors"})
+                run.prompts.append(f"The tool {grant['name']} from {label} is blocked, so you cannot use it. Say so in your report if you needed it.")
+                continue
             if found.hash != grant["hash"]:
                 run.changes.append(describe_change(grant["basis"], found.basis, found.hash, label, source_id, grant["name"]))
             signed_text = "description" in grant["basis"]  # outside words: the model sees the ones the person approved
@@ -148,6 +156,7 @@ def prepare_run(job: dict, catalog: ToolCatalog | None, report: Callable[[list[d
             used.add(model_name)
             run.names[model_name] = (source_id, grant["name"])
             run.schemas[(source_id, grant["name"])] = schema
+            run.labels[(source_id, grant["name"])] = found.read_only
             run.tools.append({"type": "function", "function": {"name": model_name, "description": f"[{label}] {description}" if source.results_untrusted else description, "parameters": schema}})
             offered.append(grant["name"])
         if offered:

@@ -28,8 +28,8 @@ NOT connectors, and never on these pages:
 
 | Route | Page | Notes |
 |---|---|---|
-| `/connectors` | Your connectors | Search, segmented filter, `Add`, rows. Mirrors `ScheduledList.svelte`. |
-| `/connectors/[id]` | One connector | Tabs: Overview, Permissions, Activity (Activity arrives in slice 7). Mirrors `ScheduledJobDetail.svelte`. |
+| `/connectors` | Your connectors | Search, segmented filter, `Add`, rows. One row per SERVICE (Google, each MCP server), never per account. Mirrors `ScheduledList.svelte`. |
+| `/connectors/[id]` | One service (`google`, `mcp:<server>`) | Tabs: Overview, Permissions, Activity (Activity arrives in slice 7). Mirrors `ScheduledJobDetail.svelte`. |
 | `/connectors/add` | Add flow | A wizard. One question per step. Step is in the URL (`?step=`) so a refresh resumes it. |
 | `/connectors/browse` | Directory | Slice 8. A bundled list. |
 
@@ -42,15 +42,15 @@ The list page, top to bottom: title, search, `All | Google | MCP servers` filter
 | Today (the dialog) | Lands |
 |---|---|
 | "Connect a Google account" in the Add menu | `/connectors/add`, step "What do you want to connect?" > Google account |
-| Google account rows ("Google, Gmail, Calendar, read-only, connected 1 day ago") | One row each on `/connectors`, "Google" as the kind |
-| Account menu: reconnect, change permissions, disconnect | Detail page: accounts block (Reconnect, Disconnect with confirm); permissions tab |
+| Google account rows ("Google, Gmail, Calendar, read-only, connected 1 day ago") | NOT list rows. One "Google" service row on `/connectors` ("Gmail, Calendar · 2 accounts", status = the worst of its accounts, "Not connected" with a Connect button while it has none). Each account is a row in the "Connected accounts" block of `/connectors/google` |
+| Account menu: reconnect, change permissions, disconnect | Service page: each account row has its own status, a Reconnect button when its sign-in expired, and a "..." menu (Reconnect, Disconnect with confirm); "Add another account" under the list; permissions tab (per service, shared by all its accounts) |
 | Google permission choices (Gmail, Calendar, read-only) | Add step "What may it do?", then Permissions tab (the per-tool setting) |
 | "Google client file: stays on this Mac" row, upload, remove | Part of Google setup: shown in the Add flow (step "Set up Google first", shown only while no client file) and on a Google connector's detail page as a "Google client file" block with Remove. The five-step checklist moves into that step. No separate list row. |
 | "Filter connectors" box | Search on `/connectors` |
 | "Needs reconnect" accounts | Status "Sign-in expired" with a Reconnect button |
 | "Saved on this computer" footer | One plain line under the list |
 | "Signed in through Margin's browser" section, per-site rows, "Sign out of everything", per-site sign out, "full login" note | Own page `/signins` (section 8). Not on the connector pages. |
-| MCP servers added in Settings (`SettingsMcpServers.svelte`, prefs `LlamaUi.config` > `mcpServers`) | Rows on `/connectors` as "MCP server". The Settings section becomes a navigating row to `/connectors`. Servers are not lost. |
+| MCP servers added in Settings (`SettingsMcpServers.svelte`, prefs `LlamaUi.config` > `mcpServers`) | Rows on `/connectors` as "MCP server" (one per server). The Settings section becomes a navigating row to `/connectors`. Servers are not lost. |
 | Job Access tab per-connector grants | Unchanged. The Access tab keeps reading `/api/connectors`. |
 
 ## 3. Status model (one shared health check)
@@ -63,6 +63,9 @@ The list page, top to bottom: title, search, `All | Google | MCP servers` filter
 | Needs setup | amber ring with dot | Google client file missing, or a required header empty | **Set up** |
 | Stopped on purpose | hollow ring | The person turned it off | **Turn on** |
 | Failed | red square | A reply the app cannot read | **Details** (opens Activity) |
+| Not connected | hollow ring | A service with nothing connected to it yet (Google with no account). Made by the page, not by the store's check; not under "Needs attention" | **Connect** |
+
+A service with several accounts shows the worst state of its accounts (Failed, Server not responding, Sign-in expired, Needs setup, Connected).
 
 One health check: `store/src/chatstore/connectors/health.py`, `check(connector_id) -> {status, checkedAt, message}`. Google asks `google.py` for the token state. MCP calls `initialize` through `mcp_client.py` with the 5 s connect timeout. `GET /api/connectors/health` returns all of them. It runs when the page opens and every 5 minutes while open, never in the background when the app is closed. Result is cached 60 s (same as the tool listing). The list shows a skeleton row until the first answer. The word AND the shape are always both shown (`StatusDot` + words), so colour is never the only cue.
 

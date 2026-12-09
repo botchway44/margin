@@ -1,15 +1,17 @@
 <script lang="ts">
 	/**
-	 * One SERVICE (Google, or an MCP server): what it does, its connected accounts (Google), its tools, where it sends data, and how to fix or remove it. Overview only for now (Permissions and Activity
-	 * come with their own slices; a tab with nothing behind it is not shown). Mirrors the Scheduled task page: breadcrumb, title, status pill and its
-	 * button at the right, two columns from 1024 wide (one below).
+	 * One SERVICE (Google, or an MCP server): what it does, its connected accounts (Google), its tools, where it sends data, and how to fix or remove it (Overview), and what the assistant may do with each
+	 * tool (Permissions). Each tab is its own route, so Back always works; a tab with nothing behind it (Activity) is not shown. Mirrors the Scheduled
+	 * task page: breadcrumb, title, status pill and its button at the right, two columns from 1024 wide (one below).
 	 */
-	import { afterMenu, performAction } from './connector-action.ts';
+	import { afterMenu, overviewHref, performAction, permissionsHref } from './connector-action.ts';
 	import ConnectorAccounts from './ConnectorAccounts.svelte';
 	import ConnectorDialogs from './ConnectorDialogs.svelte';
 	import ConnectorTools from './ConnectorTools.svelte';
+	import PermissionsTab from './PermissionsTab.svelte';
 	import { rowStatus } from './status-shape.ts';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
+	import * as Tabs from '@ggml-org/llama-ui/ui/tabs';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
@@ -21,14 +23,13 @@
 	import { connectorEntries as store } from '#lib/stores/connector-entries.svelte.ts';
 	import { actionFor, GOOGLE_ID, infoLines, safetyLines, statusView } from '#lib/utils/connector-entries.ts';
 	import type { SourceInfo } from '#lib/utils/connector-parse.ts';
-	import { GOOGLE_CLIENT_STEPS } from '#lib/utils/connector-text.ts';
 		import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import { onDestroy, onMount, untrack } from 'svelte';
 
-	let { id }: { id: string } = $props();
+	let { id, tab = 'overview' }: { id: string; tab?: 'overview' | 'permissions' } = $props();
 
 	const desktop = typeof window !== 'undefined' && Boolean(window.desktop?.google);
 	// an old address of one account (`google:<email>`) now means the Google service
@@ -69,14 +70,13 @@
 	// the source and its tools are read once per connector (an MCP server is asked, which can take a few seconds)
 	$effect(() => {
 		const sourceId = entry?.sourceId;
-
 		const kind = entry?.kind;
 		const key = `${sourceId}|${kind}`;
 
 		if (!sourceId || key === askedFor) return;
 
 		askedFor = key;
-		untrack(() => void loadSource(sourceId, true));
+		untrack(() => void loadSource(sourceId, tab === 'overview'));
 	});
 
 	const gate = createLoadGate(() => ({ count: entry ? 1 : 0, failed: store.loadError !== '', loaded: store.loaded }));
@@ -152,6 +152,17 @@
 			<p class="text-body-sm {store.messageIsError ? 'text-destructive' : 'text-muted-foreground'}" data-testid="connectors-message">{store.message}</p>
 		{/if}
 
+		<Tabs.Root onValueChange={(next) => void goto(next === 'permissions' ? permissionsHref(entry.id) : overviewHref(entry.id))} value={tab}>
+			<Tabs.List class="max-w-full overflow-x-auto max-lg:h-auto" data-testid="connector-tabs" variant="line">
+				<Tabs.Trigger class="max-lg:min-h-11" data-testid="tab-overview" value="overview">Overview</Tabs.Trigger>
+
+				<Tabs.Trigger class="max-lg:min-h-11" data-testid="tab-permissions" value="permissions">Permissions</Tabs.Trigger>
+			</Tabs.List>
+		</Tabs.Root>
+
+		{#if tab === 'permissions'}
+			<PermissionsTab id={entry.id} off={entry.kind === 'mcp' && !entry.enabled} />
+		{:else}
 		<div class="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(280px,2fr)]">
 			<div class="flex min-w-0 flex-col gap-6">
 				<section data-testid="what-it-does">
@@ -171,15 +182,15 @@
 				</section>
 
 				{#if entry.kind === 'google'}
-				<ConnectorAccounts {entry} />
-			{/if}
+					<ConnectorAccounts {entry} />
+				{/if}
 
-			<section data-testid="connector-tools-section">
+				<section data-testid="connector-tools-section">
 					<h2 class="mb-2 text-title">Tools</h2>
 
 					{#if tools}
 						{#if tools.ok}
-							<ConnectorTools {claimed} tools={tools.tools} />
+							<ConnectorTools {claimed} permissionsHref={permissionsHref(entry.id)} tools={tools.tools} />
 
 							{#each tools.skipped as note (note)}
 								<p class="mt-2 text-caption text-muted-foreground">{note}</p>
@@ -223,7 +234,6 @@
 							{/each}
 						</dl>
 					</section>
-				{/if}
 
 				{#if entry.kind === 'google' && store.client}
 					<section data-testid="client-file-block">
@@ -233,9 +243,9 @@
 							<p class="text-body-sm text-muted-foreground" data-testid="client-file-name">{clientName} · stays on this Mac</p>
 
 							<div class="mt-3 flex flex-wrap gap-2">
-								<ActionButton data-testid="client-replace" disabled={store.busy || !desktop} onclick={() => store.pickFile()} variant="outline" verb="Upload" label="Replace file" />
+								<ActionButton data-testid="client-replace" disabled={store.busy || !desktop} label="Replace file" onclick={() => store.pickFile()} variant="outline" verb="Upload" />
 
-								<ActionButton class="text-destructive" data-testid="client-remove" disabled={store.busy} onclick={() => (store.confirm = { kind: 'remove-file' })} variant="outline" verb="Remove" label="Remove file" />
+								<ActionButton class="text-destructive" data-testid="client-remove" disabled={store.busy} label="Remove file" onclick={() => (store.confirm = { kind: 'remove-file' })} variant="outline" verb="Remove" />
 							</div>
 						{:else}
 							<p class="text-body-sm text-muted-foreground" data-testid="client-file-missing">Not uploaded. Accounts need it to sign in.</p>
@@ -262,6 +272,7 @@
 				{/if}
 			</div>
 		</div>
+		{/if}
 	{/if}
 </div>
 

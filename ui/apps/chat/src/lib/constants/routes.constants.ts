@@ -20,6 +20,10 @@ export const ROUTES = {
 	CONNECTORS: '/connectors',
 	/** One connector: what it does, its tools, how safe it is, how to fix or remove it. */
 	CONNECTOR: '/connectors/[id]',
+	/** One connector's Permissions tab: Blocked, Needs approval or Always allow for each of its tools. */
+	CONNECTOR_PERMISSIONS: '/connectors/[id]/permissions',
+	/** One tool of a connector: its full text and inputs, read-only, and its setting. */
+	CONNECTOR_TOOL: '/connectors/[id]/tools/[name]',
 	/** A conversation. */
 	CHAT: '/(chat)/chat/[id]',
 	/** Home: what is going on (tasks, updates, chats, systems). */

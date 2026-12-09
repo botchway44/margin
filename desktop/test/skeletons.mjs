@@ -11,7 +11,9 @@
 // Plus: a skeleton is seen even when the store answers at once (min display), it holds still under prefers-reduced-motion, and
 // screenshots of three skeleton screens at both widths, dark and light, go to SHOTS (docs/images).
 // Env: SHOTS=<dir> takes the screenshots; SCREENS=a,b limits the screens; NO_STALL=1 skips the 15 s stall runs.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -20,7 +22,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8471');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'skeletons-'));
 const STORE = 'http://127.0.0.1:8471';
 const UIPORT = 8472;
@@ -90,11 +92,10 @@ fs.writeFileSync(path.join(work, 'trip-plan.md'), '# Kumasi trip\n\nDay 1: bus a
 fs.writeFileSync(path.join(work, 'invoices.csv'), 'client,amount\nAmoah Ltd,420.00\nBotwe & Sons,500.50\n');
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow, webContents }, [src, a, port]) => { const wc = webContents.getAllWebContents().find((x) => x.getURL().includes(':' + port)); const w = wc && (BrowserWindow.fromWebContents(wc) ?? (wc.hostWebContents && BrowserWindow.fromWebContents(wc.hostWebContents))); return new Function('w', 'a', src)(w, a); }, [fn, args, UIPORT]);
-	const size = async (width, height) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
+	const size = async (width, height) => { await setViewport(app, page, width, height, 500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const theme = (mode) => page.evaluate((m) => document.documentElement.classList.toggle('dark', m === 'dark'), mode);
 	/** top and height of the first element matching a selector, in the page's own coordinates */

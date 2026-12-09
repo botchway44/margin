@@ -7,7 +7,8 @@
 // signs it -> before any run nothing claims to be fresh -> the refresh button runs it ("Checking..." keeps the button's width) -> Home shows the
 // topics and "Updated" from the run -> a topic opens the run it came from (Back returns) -> a failed run shows a plain reason and a link to the
 // run's own chat, keeps the last good topics and time, never a raw error. No horizontal overflow, 44px targets on the phone.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,7 +17,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8231');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'catchup-e2e-'));
 const STORE = 'http://127.0.0.1:8231';
 const UI = 'http://127.0.0.1:8232';
@@ -89,7 +90,7 @@ fs.writeFileSync(path.join(sched, 'updates.json'), JSON.stringify([{ id: 'u-aaaa
 fs.writeFileSync(path.join(sched, 'tasks.json'), JSON.stringify([{ id: 't-aaaa0001', title: 'Check the invoice totals', details: '', status: 'review', note: 'The totals on page 2 add up to 412.', created: now - 4000, updated: now - 3900, createdBy: 'assistant', source: 'scheduled job: Weather check', job: null, fromJob: made.id, fromRun: runId, log: [] }]));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_TEST_OFFSCREEN: '1' } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 const ageLastRun = () => { // the store refuses a second manual run within a minute: make the last run look old, the way an hour later would
 	const file = path.join(sched, 'jobs.json');
 	const jobs = JSON.parse(fs.readFileSync(file, 'utf8'));

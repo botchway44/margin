@@ -414,10 +414,10 @@ Plan: [plans/connectors.md](plans/connectors.md) (C-127). Slice 1: the list and 
 Code: `ui/apps/chat/src/routes/connectors/`, `lib/components/app/connectors/` (`ConnectorsList`, `ConnectorDetail`, `ConnectorTools`, `ConnectorDialogs`), `lib/stores/connector-entries.svelte.ts`, `lib/utils/connector-entries.ts` (the pure part), `lib/utils/mcp-servers-edit.ts`. Store: `store/src/chatstore/connectors/health.py`, `GET /api/connectors/health`.
 
 - **Full-screen pages like Scheduled.** `/connectors` is a list (search, `All | Google | MCP servers` when both exist, `Add`), "Needs attention" first and only when something does, then "Your connectors". A row opens `/connectors/<id>`. The Settings row (sidebar and phone sheet) navigates there; the old dialog tab is deleted.
-- **A connector is something the model calls as tools:** a Google account (one row each) or an MCP server. **Browser sign-ins are not connectors** and are not on these pages.
+- **A connector is something the model calls as tools:** the Google service (ONE row; its accounts are listed on its own page) or an MCP server. **Browser sign-ins are not connectors** and are not on these pages.
 - **One health check, six states**, always words plus a shape: Connected (filled dot), Sign-in expired and Server not responding (triangle), Needs setup (ring with a dot), Stopped on purpose (hollow ring), Failed (square). Each asks for one button: Reconnect, Try again, Set up, Turn on, Details. The store keeps an answer 60 s; the page asks when it opens and every 5 minutes while open (never in the background). A server that only works in chat (WebSocket, older `/sse`) cannot be checked, so it says "Works in chat only".
 - **Detail (Overview only):** what it does, the tools in "Read-only" and "Can change things" groups with counts (five names, then "Show all N"), a safety box (where it sends data, private or not, the sign-in kind), the account and the Google client file (replace, remove, how to get it), and Remove with a confirm. No Permissions or Activity tab and no "Try it" chips yet: a tab with nothing behind it is a stub (slices 2 and 7).
-- **Nothing lost** (plan table 2.1): connect an account (Add menu), account rows, Reconnect, Disconnect with confirm, the Google client file (upload, replace, remove, how to get it), search, "Needs reconnect" as Sign-in expired, the saved-on-this-computer line, MCP servers listed with turn on, turn off and remove. Adding an MCP server still opens the MCP editor from the Add menu until the add wizard (slice 3).
+- **Nothing lost** (plan table 2.1): connect an account (Add menu), account rows (now on the Google page), Reconnect, Disconnect with confirm, the Google client file (upload, replace, remove, how to get it), search, "Needs reconnect" as Sign-in expired, the saved-on-this-computer line, MCP servers listed with turn on, turn off and remove. Adding an MCP server still opens the MCP editor from the Add menu until the add wizard (slice 3).
 - **Fixed on the way:** removing or turning off an MCP server works on the saved list itself; the chat's own server list is empty while assistant mode is off, and saving through it would have saved an empty list. The MCP client no longer crashes when a server closes the connection after its reply.
 - Tests: `store/tests/test_connector_health.py`, `tests/unit/connector-entries.test.ts`, `tests/unit/mcp-servers-edit.test.ts`, `desktop/test/connectors.mjs` (real Electron off-screen, a throwaway store with a fake Google and fake MCP servers, 1440, 1024, 768, 390).
 
@@ -537,6 +537,19 @@ Code: `store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`.
 - The first real catch was the 400 "Cannot have 2 or more assistant messages at the end of the list" that a user saw in llama-server's log. The request's tail is now recorded, so the next time it happens, the log shows which kind of request built it. I have not found the cause yet, and I changed no message shaping.
 - You need to restart `run.sh` to get the copies of the server output. The app events work as soon as the store is restarted.
 
+## Connector permissions (C-127 slice 2)
+
+Plan: `docs/plans/connectors.md` section 5. Tests: `store/tests/test_connector_permissions.py`, `ui/apps/chat/tests/unit/connector-permissions.test.ts`, and the real-app spec `desktop/test/connectors-permissions.mjs` (1440, 1024, 768, 390).
+
+- A connector page has two tabs, Overview and Permissions (each its own route, so Back works). Permissions lists the tools in two groups, "Read-only tools" and "Can change things". Each group has one setting menu that sets every tool in it ("Mixed" when they differ). Each tool row has its name, one clipped line, a setting menu and a chevron to `/connectors/<id>/tools/<name>` (the full text and inputs, read-only). On a phone the tool row is one link with its setting as a small label; the setting is changed on the tool's page.
+- Three settings, always a picture and words: Blocked (ban sign), Needs approval (raised hand), Always allow (tick).
+- Defaults: reads of a server you added are Always allow; anything that can change things, or has no hints, is Needs approval; Google's tools only read, so they are Always allow. `defaults: "strict"` (for catalog or imported servers, later slices) makes everything Needs approval.
+- **Blocked** takes the tool out of the list a NEW chat sends and out of Settings > Tools (zero tokens, no extra text). A chat that already froze its list keeps it, but the call is refused with a plain sentence. The refusal reads the setting fresh from the store at call time.
+- **Needs approval** in a chat uses the card that MCP tools already had (Allow once, Deny). For these tools there is no "always" menu: "always" is the setting, changed in Connectors. **Always allow** shows no card. A connector's setting replaces the global "Ask before tools" level for its tools.
+- Scheduled jobs: a setting is a ceiling, never a grant. Blocked removes the tool from every run (the run notes "'x' is blocked in Connectors" and goes on, like a tool the server dropped) and a blocked tool cannot be added to a task. Always allow never gives a task a tool its signed approval does not hold. Settings are in no fingerprint, so they never void an approval.
+- Where the store itself refuses: `POST /api/google/tool` (403) and every job run. Chat calls to an MCP server are made by the page, not the store, so for those the page reads the store's setting right before the call. A page that cannot reach the store asks first.
+- A damaged settings file blocks every tool until you save settings again (the damaged file is copied aside and left in place, so a restart is just as strict).
+
 ## Limits, each tested
 
 Tests: `desktop/test/limits.mjs` with the real model. The store checks run against the live store.
@@ -556,3 +569,7 @@ Tests: `desktop/test/limits.mjs` with the real model. The store checks run again
   - Auto-compaction triggers at 70% of the window, so it scales.
   - The small summary model keeps its own 32,768 window. So one summary request is capped by the writer (`inputTokens` in `providers.py`: 24,000 for the small model, 150,000 for Claude, 100,000 for Codex), not by the chat window.
   - You need to restart `run.sh` for a change to take effect. Use `CONTEXT=131072 ./run.sh` to go higher.
+
+### Connectors list shows services (2026-12-09)
+
+- `/connectors` lists SERVICES: one "Google" row ("Gmail, Calendar · 2 accounts", status = worst of its accounts, "Not connected" + Connect with none, never absent) and one row per MCP server. `/connectors/google` has a "Connected accounts" block (a row per account with its own status, Reconnect when expired, a "..." menu with Disconnect + confirm, "Add another account"), an About box (Developer, Category), and the Safety box ("Can send data to"). Old `google:<email>` addresses open the Google page. Permissions stay per service, shared by all accounts. No "Try it" prompts: they would need a real chat start, so none are shown.

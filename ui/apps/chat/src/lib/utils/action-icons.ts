@@ -26,7 +26,6 @@ export type ActionIcon = Component<{
  */
 export const ACTION_ICONS: Readonly<Record<string, ActionIcon>> = {
 	'add another account': PlusIcon,
-	connect: PlusIcon,
 	configure: SlidersIcon,
 	delete: TrashIcon,
 	disconnect: SignOutIcon,

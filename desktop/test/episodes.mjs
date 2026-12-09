@@ -1,12 +1,12 @@
 // Step 1 of file memory, with the real model: compaction saves the original text as files, and after
 // compaction the model can find a fact the summary does not hold by searching those files.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 const get = async (p) => (await fetch(STORE + p)).json();
@@ -34,7 +34,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 let summaryText = '';
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.evaluate((id) => { location.hash = `#/chat/${id}`; location.reload(); }, convId);
 	await page.waitForTimeout(5000);
 	const box = page.getByRole('textbox');
