@@ -8,6 +8,7 @@
  *  - a 5xx, or a 4xx that is only a key name                            ->  one plain sentence; the raw text is `details`
  *    and is only ever shown through a Copy details button (no inline expanding).
  */
+import { FAILING_REASON, isModelFailure } from '#lib/utils/model-health.ts';
 import { explainStoreError, NEWER_SERVICE_TEXT } from './store-stale';
 import { toast } from 'svelte-sonner';
 
@@ -105,6 +106,8 @@ export async function storeOk(url: string, init?: RequestInit): Promise<Response
 /** The sentence to show for anything thrown by a store call. */
 export function describeError(error: unknown): string {
 	if (error instanceof StoreError) return error.message;
+
+	if (error instanceof Error && isModelFailure(error.message)) return FAILING_REASON; // the model is alive but cannot answer: one calm sentence everywhere
 
 	if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return OFFLINE_TEXT;
 

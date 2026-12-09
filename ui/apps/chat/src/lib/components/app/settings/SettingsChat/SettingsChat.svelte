@@ -13,6 +13,7 @@
 		SettingsChatVoiceTab,
 		SettingsFooter,
 		SettingsHuggingFaceAccount,
+		SettingsSignInsLink,
 		SettingsResetButton
 	} from '#lib/components/app/settings/index.ts';
 	import {
@@ -244,6 +245,8 @@
 
 							{#if currentSection.slug === SETTINGS_SECTION_SLUGS.GENERAL}
 								<SettingsHuggingFaceAccount />
+
+								<SettingsSignInsLink />
 
 								<div class="flex justify-end gap-2">
 									<SettingsResetButton onReset={handleReset} />

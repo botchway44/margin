@@ -16,6 +16,8 @@
 		icon: Component<{ size?: number | string }>;
 		title: string;
 		subtitle?: string;
+		/** the line is a reason the person must read in full (a failing part): it wraps instead of ending in ... */
+		wrap?: boolean;
 		/** `icon` or `dot` add a SHAPE before the words (a row that asks for it, like Connectors: colour is never the only cue) */
 		status?: { text: string; tone?: 'attention' | 'quiet' | 'good' | 'bad'; starting?: boolean; hint?: string; icon?: Component<{ size?: number | string }>; dot?: DotState };
 		/** a small dot before the title, e.g. an unread update */
@@ -35,7 +37,7 @@
 		testid?: string;
 	}
 
-	let { actions, below, data, dot = false, icon: Icon, id, link, onopen, status, subtitle = '', testid, title, trailing }: Props = $props();
+	let { actions, below, data, dot = false, icon: Icon, id, link, onopen, status, subtitle = '', testid, title, trailing, wrap = false }: Props = $props();
 
 	const tones = {
 		attention: 'bg-primary/10 text-primary',
@@ -53,7 +55,7 @@
 			<span class="min-w-0 truncate">{title}</span>
 		</span>
 
-		{#if subtitle}<span class="block truncate text-caption text-muted-foreground">{subtitle}</span>{/if}
+		{#if subtitle}<span class="block text-caption text-muted-foreground {wrap ? '' : 'truncate'}">{subtitle}</span>{/if}
 	</span>
 {/snippet}
 

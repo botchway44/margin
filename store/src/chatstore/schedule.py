@@ -235,6 +235,7 @@ class Scheduler:
         self._stopped = threading.Event()
         self._thread: threading.Thread | None = None
         self.threads: list[threading.Thread] = []
+        self.model_state: Callable[[], str] | None = None  # the chat model's health ('ok', 'loading', 'failing', 'down'), set by the server (model_health.py)
 
     # ---- making and changing jobs -------------------------------------------------------------
 

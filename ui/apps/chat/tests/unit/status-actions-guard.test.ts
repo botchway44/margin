@@ -25,11 +25,11 @@ describe('the shared status-and-actions card layout', () => {
 	it('is reached by every place that gives HomeRow an actions snippet', () => {
 		const places = files.filter((f) => f.text.includes('<HomeRow') && f.text.includes('snippet actions()')).map((f) => f.path).sort();
 
-		expect(places).toEqual(['settings/SettingsChat/SettingsChatBrowserLogins.svelte', 'systems/SystemsPanel.svelte', 'systems/SystemsWatcherRow.svelte']);
+		expect(places).toEqual(['signins/SignInsList.svelte', 'systems/SystemsPanel.svelte', 'systems/SystemsWatcherRow.svelte']);
 	});
 
-	it('has ONE status dot (StatusDot), drawn by the shared pill (StatusActions, and the chip of a HomeRow that asks for a shape, like Connectors) and Home\'s compact Systems row and nowhere else', () => {
-		expect(using('<StatusDot')).toEqual(['home/HomeRow.svelte', 'home/HomeSystemsRow.svelte', 'misc/StatusActions.svelte', 'scheduled/RunStatus.svelte']);
+	it('has ONE status dot (StatusDot), drawn by the shared pill (StatusActions, and the chip of a HomeRow that asks for a shape, like Connectors), Home\'s compact Systems row, the model activity chart header and the run status, and nowhere else', () => {
+		expect(using('<StatusDot')).toEqual(['home/HomeRow.svelte', 'home/HomeSystemsRow.svelte', 'home/ModelActivityChart.svelte', 'misc/StatusActions.svelte', 'scheduled/RunStatus.svelte']);
 		expect(using('data-testid="status-dot"')).toEqual(['misc/StatusDot.svelte']);
 	});
 

@@ -24,6 +24,8 @@
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
+    GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py)
+    POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
     POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
@@ -232,6 +234,10 @@ def make_server(
                 return self._episode_notes(url.query)
             if parts == ["api", "episodes", "consolidate"]:
                 return self._merge_status(url.query)
+            if parts == ["api", "model", "health"]:  # is the model really working, not just alive (model_health.py)
+                if gate is None:
+                    return self._send(404, {"error": "not tracked"})
+                return self._send(200, gate.health.check())
             if parts == ["api", "model", "activity"]:  # the chat model's speed and context use over time (model_activity.py)
                 if activity is None:
                     return self._send(404, {"error": "not recorded"})
@@ -360,6 +366,19 @@ def make_server(
             parts = urlparse(self.path).path.strip("/").split("/")
             if parts == ["api", "summarize"]:
                 return self._summarize()
+            if parts == ["api", "model", "health", "report"]:  # a real chat request failed with a server error, or worked again
+                if gate is None:
+                    return self._send(404, {"error": "not tracked"})
+                body = self._json_body()
+                if body is None:
+                    return
+                if body.get("ok") is True:
+                    gate.health.note_success()
+                elif body.get("ok") is False and isinstance(body.get("error"), str):
+                    gate.health.note_failure(body["error"])
+                else:
+                    return self._send(400, {"error": "say ok true, or ok false with the error text"})
+                return self._send(200, gate.health.check())
             if parts == ["api", "model", "interactive"]:  # the person is typing or sending: background model work steps aside (model_gate.py)
                 return self._send(200, {"ok": True, "cancelled": gate.interactive() if gate is not None else 0})
             if parts == ["api", "workspace"]:
@@ -1291,6 +1310,7 @@ def main() -> None:
         scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}),
                               Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
+        scheduler.model_state = lambda: gate.health.check()["state"]
         scheduler.start()
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")

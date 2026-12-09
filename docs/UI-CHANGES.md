@@ -15,6 +15,7 @@ Sections:
 - [Folders and commands](#folders-and-commands)
 - [Home briefing](#home-briefing)
 - [Fold chevrons](#fold-chevrons)
+- [Browser sign-ins](#browser-sign-ins)
 - [Fixes](#fixes)
 - [Logs](#logs)
 - [Limits, each tested](#limits-each-tested)
@@ -491,6 +492,14 @@ The arrow that folds a section is always at the far right of its header, after t
 - The whole header row is the button, so the target is at least 44px tall on a phone.
 - Moved from before the title: MCP connection log, server instructions, tools list, resource server and folder rows, Settings > Tools groups, the tools groups in the chat form's + menu.
 - Tests: `tests/unit/disclosure-guard.test.ts`, `tests/client/disclosure-chevron-right.svelte.test.ts`, `desktop/test/disclosure-right.mjs` (1440, 1024, 768, 390).
+
+## Browser sign-ins
+
+**The sites you signed in to in the Browser tab have their own page, `/signins` ("Browser sign-ins")** (C-127 slice 1b, plan `docs/plans/connectors.md` section 8). They used to sit at the bottom of the Connectors dialog; cookies are not connectors, so they moved.
+
+- `components/app/signins/SignInsList.svelte`: one row per site (same row style as Scheduled), a Sign out on each (with a confirm), "Sign out of everything" top right (with a confirm), the full-login note under Google, loading skeleton, a retry on error, and "No sites yet..." when empty. The data code is unchanged (`utils/browser-logins.ts`, `window.desktop.browser.run('logins' | 'signout' | 'signout-all')`). Only the desktop app has this browser; the web version says "Open the Margin app to see this."
+- Reached from a "Signed-in sites" link with a count in the Browser tab's header (`side-panel/LiveBrowser.svelte`), and from a "Browser sign-ins" row in Settings > General (desktop app only; it closes the Settings dialog).
+- Tested by `desktop/test/signins.mjs` (real Electron, temp profile, 1440/1024/768/390).
 
 ## Fixes
 

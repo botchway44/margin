@@ -22,7 +22,7 @@ from typing import Protocol
 
 from .connectors import Connector, ConnectorError, Registry, default_registry
 from .digest import clip_with_ref, output_read
-from .model_gate import ModelCancelled, ModelGate, ModelUnreachable
+from .model_gate import ModelCancelled, ModelGate, ModelServerError, ModelUnreachable
 from .sandbox import SandboxError
 from .principles import JOB_PRINCIPLES
 from .privacy import is_private
@@ -132,6 +132,8 @@ class AgentRunner:
             body["tools"] = tools
         try:
             return self.gate.chat(body, REQUEST_SECONDS)
+        except ModelServerError as error:  # alive, but its answer is an error: say so (the plain wording is catchup.plain_reason)
+            raise RuntimeError(f"the chat model is failing ({error})") from error
         except ModelUnreachable as error:
             raise RuntimeError(f"the chat model did not answer ({error})") from error
 

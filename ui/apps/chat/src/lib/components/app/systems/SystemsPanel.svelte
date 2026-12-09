@@ -11,6 +11,7 @@
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { runningHint } from '#lib/utils/home-summary.ts';
+	import { FAILING_REASON, modelHealthOf, modelStatus } from '#lib/utils/model-health.ts';
 	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
 	import CpuIcon from 'phosphor-svelte/lib/CpuIcon';
 	import CubeIcon from 'phosphor-svelte/lib/CubeIcon';
@@ -97,7 +98,7 @@
 			{/snippet}
 
 			<div class="flex min-w-0 flex-col">
-				<HomeRow icon={CpuIcon} status={!systems ? { text: 'Not reachable', tone: 'quiet' } : systems.model.running ? { hint: modelActivity.busy ? 'Answering a message right now.' : runningHint(systems.model.since), text: modelActivity.busy ? 'Answering' : 'Running', tone: 'good' } : { text: 'Stopped', tone: 'bad' }} subtitle={serverConfig ? `Qwen · ${Number(serverConfig.config.CONTEXT) / 1024}K context · KV ${serverConfig.config.CACHE_TYPE} · :8123` : 'Qwen on llama-server :8123. It also serves this page.'} testid="model-row" title="Chat model">
+				<HomeRow icon={CpuIcon} status={!systems ? { text: 'Not reachable', tone: 'quiet' } : modelStatus(systems.model, modelActivity.busy, runningHint(systems.model.since))} subtitle={systems && modelHealthOf(systems.model) === 'failing' ? FAILING_REASON : serverConfig ? `Qwen · ${Number(serverConfig.config.CONTEXT) / 1024}K context · KV ${serverConfig.config.CACHE_TYPE} · :8123` : 'Qwen on llama-server :8123. It also serves this page.'} testid="model-row" title="Chat model" wrap={systems ? modelHealthOf(systems.model) === 'failing' : false}>
 					{#snippet actions()}
 						{@render partButtons('model', systems?.model.actions ?? [])}
 

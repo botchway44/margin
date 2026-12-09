@@ -42,7 +42,7 @@ Owner: "do the skeleton loader, i dont see where it is so please work on these".
 | Access tab | `AccessTab` | skeleton and error with Retry already | unchanged |
 | Task page | `TaskDetail` | skeleton (one frame) | gate, error with Retry |
 | Settings: Summaries, Sandbox, Connectors | `SettingsChat*Tab` | the words "Loading...", error text with no Retry | `Loadable`: skeleton, error with Retry |
-| Settings: Browser logins | `SettingsChatBrowserLogins` | blank | skeleton rows |
+| Browser sign-ins page (`/signins`) | `signins/SignInsList` (was `SettingsChatBrowserLogins`) | blank | skeleton rows, shared `Loadable` |
 | Settings: Search engine | `SettingsChatSearchEngine` | "Checking..." | skeleton bar |
 | Settings: MCP servers | `SettingsMcpServers` | card skeletons already | unchanged |
 | Settings: Data, Voice, Tools | various | nothing loads from the store | n/a |
