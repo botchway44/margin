@@ -76,6 +76,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - Plain, simple English, short sentences. The README stays short and links to `docs/`. Feature detail goes in its own file in `docs/`.
 - README pictures come from `desktop/scripts/screenshots.mjs` (invented demo data, dark and light) then `uv run --with pillow desktop/scripts/optimise-images.py`. Rerun both when a screen changes visibly; `desktop/test/readme-images.test.js` fails if the README points at a missing picture.
 - Credit third-party work in `THIRD_PARTY_NOTICES.md`.
+- **After every implementation, update every stale copy of the information it changes, in the SAME PR.** Search the code comments, docstrings, `docs/`, the README, `AGENTS.md`, the board text and tests for the old description (grep the old name, number or behaviour) and fix or delete each hit. A PR that replaces how something works is not done while a doc or comment still describes the old way. List what you updated, and what you searched for, in the PR body under "Stale copies updated" (owner rule, 2026-12-09: the notebook search moved to FTS5 and its doc and docstring kept saying BM25).
 
 ## 9. Talking to the owner
 - Explain simply. Say what is done, what is not, and what you did not verify.
