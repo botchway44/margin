@@ -31,9 +31,15 @@ export function toEpisodeMessage(
 	};
 }
 
+/** What the store built when it saved an episode: the tail of the actions ledger and the manifest of the stored notes (both '' when none). */
+export interface EpisodeResult {
+	ledger: string;
+	manifest: string;
+}
+
 /**
- * Saves the episode. Resolves with the tail of the actions ledger the store built from the tool calls
- * (its text, newest line last), or '' when there is none or the save failed.
+ * Saves the episode. Resolves with the tail of the actions ledger the store built from the tool calls (its text, newest line last) and the
+ * manifest of the summary tree (one line per stored note), or '' for each when there is none or the save failed.
  */
 export async function saveEpisode(
 	convId: string,
@@ -41,7 +47,7 @@ export async function saveEpisode(
 	index: number,
 	messages: EpisodeMessage[],
 	summary: string
-): Promise<string> {
+): Promise<EpisodeResult> {
 	try {
 		const response = await fetch(`${STORE_URL}/api/episodes`, {
 			body: JSON.stringify({ convId, index, messages, summary, title }),
@@ -52,15 +58,18 @@ export async function saveEpisode(
 		if (!response.ok) {
 			console.warn('Episode not saved:', response.status);
 
-			return '';
+			return { ledger: '', manifest: '' };
 		}
 
-		const reply: { ledger?: unknown } = await response.json();
+		const reply: { ledger?: unknown; manifest?: unknown } = await response.json();
 
-		return typeof reply.ledger === 'string' ? reply.ledger : '';
+		return {
+			ledger: typeof reply.ledger === 'string' ? reply.ledger : '',
+			manifest: typeof reply.manifest === 'string' ? reply.manifest : ''
+		};
 	} catch (error) {
 		console.warn('Episode not saved:', error);
 
-		return '';
+		return { ledger: '', manifest: '' };
 	}
 }

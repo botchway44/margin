@@ -113,6 +113,7 @@ import {
 	throwIfAborted
 } from '#lib/utils/index.ts';
 import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
+import { MemoryBudget } from '#lib/utils/memory-budget.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
@@ -210,6 +211,8 @@ class AgenticStore {
 	private gates = new AgenticGates();
 	/** The repeat guard of the run in each conversation, and the runs it stopped. */
 	private loopGuards = new Map<string, LoopGuard>();
+	// what one question may read of the stored notes (utils/memory-budget.ts); a new one for every run, so every new message starts again
+	private memoryBudgets = new Map<string, MemoryBudget>();
 	private loopStopped = new Set<string>();
 	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
 	private signedInRejected = new Set<string>();
@@ -744,6 +747,7 @@ class AgenticStore {
 
 		// a fresh guard for this run: it watches for the same call going round and round
 		this.loopGuards.set(conversationId, new LoopGuard());
+		this.memoryBudgets.set(conversationId, new MemoryBudget());
 		this.midRun.reset(conversationId);
 		this.loopStopped.delete(conversationId);
 		this.signedInRejected.delete(conversationId);
@@ -962,6 +966,15 @@ class AgenticStore {
 				isError: true,
 				parts: []
 			};
+		}
+
+		// The stored notes (the summary tree) may be read only so much per question: the third note, or a second exact-words lookup, is refused.
+		const overBudget = this.memoryBudgets.get(conversationId)?.charge(toolName, toolCall.function.arguments);
+
+		if (overBudget) {
+			logEvent('memory.budget_used', conversationId, { tool: toolName });
+
+			return { content: overBudget, details: [], durationMs: 0, isError: true, parts: [] };
 		}
 
 		// The store looks where the call really leads (links, .., ~, case) and whether the folder is still there.

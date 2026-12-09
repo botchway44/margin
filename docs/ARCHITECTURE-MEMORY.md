@@ -8,7 +8,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 
 ## Pictures
 
-Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned (memory v2) and are not built: the Memory page, the tree of summaries and live notes are not started, and job folders are an open pull request at the time of writing (#102). Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)).
+Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned (memory v2) and are not built: the Memory page and live notes are not started. The tree of summaries (slice 4) and job folders are built, but the pictures were drawn before them and still show them as planned (the pull request for slice 4 lists the pages to change). Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)).
 
 ### A. What Margin remembers
 
@@ -117,7 +117,8 @@ Below is the original text map with a `file:line` for each row.
       +---------------------------------------------------------------+
       | model reads:  system (notes, pins) + tools                     |
       |   + [ "This conversation was compacted. Summary: ..." +        |
-      |        hint: "originals are in <dir>/episode-NN..." ]  (:54-86)|
+      |        ledger lines + MANIFEST (one line per stored note,     |
+      |        "open <dir>/node-NN.md") ]  (utils/compaction.ts)      |
       |   + the kept steps + new messages                              |
       | It can look back with: notebook_* tools (they also find |
       |   this chat's episodes), search_chats (OTHER chats)   |
@@ -144,7 +145,8 @@ Below is the original text map with a `file:line` for each row.
 | **Summary writer** | at compaction | `local-small`: a small Gemma, loaded on demand (`-c 32768`, one slot, idle unload 120 s); `chat-model`; `claude` or `codex` through their CLIs (text leaves the Mac) | none | input 24,000 tokens (local), 150,000 (claude), 100,000 (codex); output `max_tokens` fixed 4096 | `STORE/server.py:1150`, `STORE/summarize.py:52-83`, `STORE/providers.py:45-55,134`, `STORE/ondemand.py:79-88` |
 | **What the writer sees** | at compaction | same | none | only roles system, user, assistant, with text. **Tool messages and assistant messages that only call tools are dropped.** Old tool results are first stubbed by `fitForSummary`. | `STORE/summarize.py:57-61`, `STORE/providers.py:58-68`, `UI/utils/context-fit.ts:169` |
 | **Actions ledger** | at compaction, in the same store call as the episode | none (code only) | `chats/<chat>/episodes/ledger-NN.jsonl` and `.md`; public outputs a line points at are copied to `chats/<chat>/episodes/outputs/<id>.txt`; the newest lines are kept on the compaction node (`ledger`) | one entry per tool call; the frame shows the newest 20 lines within about 800 tokens (hard ceiling 2.5k tokens, oldest dropped first); a private tool leaves its name only; copies up to 1 MB each, 100 MB per chat | `STORE/ledger.py`, `STORE/ledger_digest.py`, `STORE/episodes.py`, `STORE/digest.py` (`output_read` falls back to the copy), `UI/services/episodes.ts` |
-| **Frame shown to the model** | each request after a compaction | none | built in memory from the node | the node's text, then the ledger lines (when the node has them), then the "episodes" hint | `UI/utils/compaction.ts:54-98`, `:8-14`, `UI/constants/compaction.constants.ts:11,22-23` |
+| **Frame shown to the model** | each request after a compaction | none | built in memory from the node | the node's text, then the ledger lines (when the node has them), then the manifest of the stored notes (one line per node or group, at most 24 lines and about 1.2k tokens; a compaction saved before the tree existed keeps the old "episodes" hint) | `UI/utils/compaction.ts:54-98`, `:8-14`, `UI/constants/compaction.constants.ts:11,22-23` |
+| **Summary tree (nodes, groups, manifest)** | at compaction (by code, at once); the writer improves the node later, in the background, only while the chat model is idle | the node's facts and title: the small local model (`claude` or `codex` only if the person chose them); everything else is code | `chats/<chat>/episodes/node-NN.json` (data) and `.md` (the page the model reads), `group-NN.json/.md`, `tree.json` (derived, can be rebuilt); the manifest is kept on the compaction node (`manifest`) | a node page at most 12,000 characters; at most 12 facts, each with a quote found in the transcript (a fact without one is dropped); depth 2 (groups of 8 once there are more than 24 notes); the manifest at most 24 lines and about 1.2k tokens; the model may open 2 notes and make 1 exact-words lookup per question | `STORE/memory_tree.py`, `STORE/tree_{nodes,facts,render,routes,upgrade}.py`, `STORE/node_writer.py`, `UI/utils/compaction.ts` (`manifestSection`), `UI/utils/memory-budget.ts` |
 | **Episodes (periodic memory)** | at compaction, not waited for | none | `~/.margin/chats/<chat>/episodes/episode-NN.transcript.md` (word for word) and `.summary.md` | one message is cut at 100,000 characters, one transcript file at 5 MB, the search reads the first 60,000 characters; the transcript has one line per tool call (`## assistant: called <tool> <arguments>`, arguments cut at 300 characters, a private tool's arguments masked) as well as the results; private tool output is replaced by a mark | `UI/services/episodes.ts:26`, `STORE/episodes.py:39-71`, route `STORE/server.py:233,1053` |
 | **Episode search** | when the model asks | none | `~/.margin/index/episodes.sqlite` (FTS5, derived: rebuilt from the folders) | top 8 | `STORE/episodes.py:107`, `STORE/fts_files.py`, `STORE/server.py:652` (the notebook search route returns this chat's episode hits next to the pages; `search_chats` does not: it searches the other chats in `chats.db`) |
 | **Claude merge of episodes** | after compaction 2+, only if the setting is on | Claude through `claude -p` (text leaves the Mac) | `chats/<chat>/episodes/consolidated.md` | reads up to 300,000 characters | `STORE/consolidate.py`, `UI/services/episode-merge.ts`, `index.svelte.ts:1918,2157` |
@@ -168,7 +170,7 @@ Below is the original text map with a `file:line` for each row.
 3. **Two memories live only in the browser tab.** The mid-run summary and the set of stubbed tool results are in JavaScript variables. A reload forgets them (see [memory-v2](plans/memory-v2.md), section 8).
 4. **A compaction rewrites the middle of the prompt, not the start.** System message and tools are the start and stay cached; the summary, the kept steps and the new message are re-read. The pre-encode that would do this early is skipped when the model is busy.
 
-## 4. Folder layout and the rest of the target (planned: [memory-v2](plans/memory-v2.md)). Built so far: `me/`, `chats/<chat>/`, `notebook/`, `episodes/`, the per-chat loader and the migration (slice 3a). Not built: `jobs/`, `runs/`, `work/` versions, nodes and the tree, live notes.
+## 4. Folder layout and the rest of the target (planned: [memory-v2](plans/memory-v2.md)). Built so far: `me/`, `chats/<chat>/`, `notebook/`, `episodes/`, the per-chat loader and the migration (slice 3a). The summary tree (`node-NN`, `group-NN`, `tree.json`, the manifest) is built (slice 4), and so are the job folders (3c). Not built: `work/` versions, live notes.
 
 ![Memory v2 target architecture: folders, prompt, compaction tree, live notes](images/memory-v2-architecture.png)
 
@@ -217,7 +219,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
 | notebook, episodes | **built (3a):** inside the chat folder (`notebook/`, `episodes/`); an old chat's folders move by rename the first time it opens, with a link left at the old path | same |
 | scheduled job record | **built (0, 3c):** `parent` on the job record; a job folder inside its chat (`chats/<chat>/jobs/<job>/`) or `me/jobs/<job>/`, with `job.json`, rules, progress, the notebook of earlier runs and the run records; `jobs.json` is the live list and can be rebuilt from the folders; deleting a chat moves its jobs to `me/jobs/` | same |
 | tool-call memory | dropped by the summary writer | actions ledger built by code, in `episodes/` (built in slice 1) |
-| old summaries | one flat notes text plus a hint | tree of nodes plus a manifest |
+| old summaries | **built (4):** a tree of notes (`node-NN.md`, `group-NN.md`, `tree.json` in `episodes/`) and a manifest in the frame; the notes text is still appended as before | same |
 | limits | see the table in section 2 | built in slice 3b (memory-v2 section 7.1; `STORE/limits.py`) |
 
 ## 5. Where to start when you change something
