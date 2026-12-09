@@ -269,15 +269,3 @@ class Notebook:
 
         folder = self._dir(conv)
         return build_resume(self._entries(folder), self.index(conv), open_tasks or [])
-
-
-def slots_idle(agent_url: str, timeout: float = 1.5) -> bool:
-    """True only when llama-server answers /slots and no slot is working. Unreachable counts as not idle."""
-    import urllib.request
-
-    try:
-        with urllib.request.urlopen(f"{agent_url.rstrip('/')}/slots", timeout=timeout) as response:
-            slots = json.load(response)
-    except (OSError, ValueError):
-        return False
-    return isinstance(slots, list) and not any(isinstance(s, dict) and s.get("is_processing") for s in slots)
