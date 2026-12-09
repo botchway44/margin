@@ -121,7 +121,7 @@
         </g>
       </g>
       <g transform="translate(16, 114.5)">
-        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="14.51">Old messages are never kept in full. When the model needs detail it opens ONE node with read_file (no new tool text).</tspan><tspan x="0" y="36.51">A node points only to raw text, never to another node. Depth is at most 2. Budget: 2 node opens and 1 exact-words lookup per question.</tspan><tspan x="0" y="58.51">Planned (pins P2, in review): pin changes ride on the next message so the cached start of the prompt is never changed.</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="14.51">Old messages are never kept in full. When the model needs detail it opens ONE node with read_file (no new tool text).</tspan><tspan x="0" y="36.51">A node points only to raw text, never to another node. Depth is at most 2. Budget: 2 node opens and 1 exact-words lookup per question.</tspan><tspan x="0" y="58.51">Pins (P2, built): the pins block comes from the store; a change rides on the next message (pinDelta); a fork copies the pins.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 380)">
@@ -261,7 +261,7 @@
       </g>
     </g>
     <g transform="translate(40, 18.98)">
-      <text font-family="Helvetica" font-size="28" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="26.88">Margin memory v2: one folder per chat, one global folder (built: slices 0 to 5 and pins P1; dashed grey = planned)</tspan></text>
+      <text font-family="Helvetica" font-size="28" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="26.88">Margin memory v2: one folder per chat, one global folder (built: slices 0 to 5 and pins P1, P2; dashed grey = planned)</tspan></text>
     </g>
     <g transform="translate(40, 62.53)">
       <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">Green = global (about the person). Blue = one chat. Orange = one job. Grey = code, no model. Purple = a model runs. Dashed grey = planned. Plan: docs/plans/memory-v2.md, pins.md</tspan></text>
@@ -289,17 +289,11 @@
         <path d="M0 0L19.9 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M28 0L19 -5.2L19 5.2Z" fill="#555555"/>
       </g>
-      <g transform="translate(-36, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
-      </g>
     </g>
     <g transform="translate(1160, 437)">
       <g>
         <path d="M0 0L19.9 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M28 0L19 -5.2L19 5.2Z" fill="#555555"/>
-      </g>
-      <g transform="translate(-36, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(920, 636)">
@@ -307,26 +301,17 @@
         <path d="M0 0L29.9 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M38 0L29 -5.2L29 5.2Z" fill="#555555"/>
       </g>
-      <g transform="translate(-31, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
-      </g>
     </g>
     <g transform="translate(1260, 636)">
       <g>
         <path d="M0 0L29.9 0" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M38 0L29 -5.2L29 5.2Z" fill="#555555"/>
       </g>
-      <g transform="translate(-31, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
-      </g>
     </g>
     <g transform="translate(1473, 690)">
       <g>
         <path d="M0 22L0 8.1" fill="none" stroke="#555555" stroke-width="1.8" stroke-linecap="round"/>
         <path d="M0 0L-5.2 9L5.2 9Z" fill="#555555"/>
-      </g>
-      <g transform="translate(-50, -39)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(40, 1124)">
@@ -336,7 +321,7 @@
         <text font-family="Helvetica" font-size="18" font-weight="700" fill="#222222" xml:space="preserve"><tspan x="0" y="16.86">What you can see and call (built)</tspan></text>
       </g>
       <g transform="translate(16, 42)">
-        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="13.51">Memory page (slice 5): /memory, /memory/about/[key], /memory/chat/[id], and the pages of one note, one stored part and its exact words.</tspan><tspan x="0" y="33.51">Routes: GET /api/memory/about, chats, chat, text, part, words; POST /api/memory/me-note; GET /api/memory/tree, node; POST /api/memory/backfill, migrate.</tspan><tspan x="0" y="53.51">Pins (P1): GET /api/pins?conv=, POST /api/pins/add, remove, undo. Context tab: reads the same parts as the request and counts them with /tokenize.</tspan><tspan x="0" y="73.51">Planned: pins in the prompt block (P2, in review), PATCH pins, live notes, the consolidation job (7c), versioned work files (7d), persisted mid-run state (8).</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="13.51">Memory page (slice 5): /memory, /memory/about/[key], /memory/chat/[id], and the pages of one note, one stored part and its exact words.</tspan><tspan x="0" y="33.51">Routes: GET /api/memory/about, chats, chat, text, part, words; POST /api/memory/me-note; GET /api/memory/tree, node; POST /api/memory/backfill, migrate.</tspan><tspan x="0" y="53.51">Pins (P1, P2): GET /api/pins?conv=, POST /api/pins/add, remove, undo. Context tab: reads the same parts as the request, counts them with /tokenize, and its Pins row opens /memory.</tspan><tspan x="0" y="73.51">Planned: PATCH pins, automatic pins, live notes, the consolidation job (7c), versioned work files (7d), persisted mid-run state (8).</tspan></text>
       </g>
     </g>
   </g>

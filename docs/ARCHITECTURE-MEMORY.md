@@ -8,7 +8,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 
 ## Pictures
 
-Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned and are not built: live notes are replaced by automatic pins ([pins](plans/pins.md)); the pins store (`chats/<chat>/pins.jsonl`, slice P1) is built, the automatic rules and the pin block on the next message (P2, in review when this was drawn) are not. The tree of summaries (slice 4), job folders (3c) and the Memory page (slice 5) are built and drawn as built. Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)); the Context tab picture is in `docs/diagrams/runtime.fig`.
+Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned and are not built: live notes are replaced by automatic pins ([pins](plans/pins.md)); the pins store (`chats/<chat>/pins.jsonl`, slice P1) is built, the automatic rules are not. The pins block from the store and the pin change on the next message (P2) are built. The tree of summaries (slice 4), job folders (3c) and the Memory page (slice 5) are built and drawn as built. Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)); the Context tab picture is in `docs/diagrams/runtime.fig`.
 
 ### A. What Margin remembers
 

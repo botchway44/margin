@@ -75,7 +75,7 @@
       <rect width="520" height="114.46" rx="14" ry="14" fill="#E6E3D8"/>
       <path d="M14 0L506 0A14 14 0 0 1 520 14L520 100.46A14 14 0 0 1 506 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip1)"/>
       <g transform="translate(16, 16)">
-        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">Notes up to 12% of the window. Pins up to 30 facts, 6000 characters. Folder notes </tspan><tspan x="0" y="30.42">up to 6000 characters. Pin changes riding on the next message is planned (pins P2, </tspan><tspan x="0" y="48.36">in review).</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="12.48">Notes up to 12% of the window. Pins up to 30 facts, 6000 characters, from the store. </tspan><tspan x="-0.36" y="30.42">A pin change rides on the next message between compactions.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 278.46)">
