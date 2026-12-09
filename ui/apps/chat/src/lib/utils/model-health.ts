@@ -7,7 +7,7 @@
  *   failing  alive, cannot answer  down   nothing answers (or stopped on purpose)
  */
 import type { DotState } from '#lib/components/app/misc/StatusDot.svelte';
-import type { PartState } from '#lib/services/systems.service.ts';
+import type { ModelRetryState, PartState } from '#lib/services/systems.service.ts';
 
 export type ModelHealth = 'ok' | 'loading' | 'failing' | 'down';
 
@@ -52,4 +52,41 @@ export function modelStatus(model: Pick<PartState, 'running' | 'health'>, busy: 
 /** The dot for the model wherever only a dot and a short label fit (the activity chart's header, Home's line). */
 export function modelDot(health: ModelHealth): DotState {
 	return health === 'ok' ? 'running' : health === 'loading' ? 'starting' : 'down';
+}
+
+/** The store's `retry` object (model_retry.py) read safely; undefined when it is missing or not that shape. */
+export function parseModelRetry(value: unknown): ModelRetryState | undefined {
+	if (typeof value !== 'object' || value === null) return undefined;
+
+	if (!('phase' in value) || (value.phase !== 'idle' && value.phase !== 'retrying' && value.phase !== 'gave_up')) return undefined;
+
+	if (!('attempt' in value) || typeof value.attempt !== 'number' || !('of' in value) || typeof value.of !== 'number') return undefined;
+
+	return { attempt: value.attempt, nextInSeconds: 'nextInSeconds' in value && typeof value.nextInSeconds === 'number' ? value.nextInSeconds : null, of: value.of, phase: value.phase };
+}
+
+export interface ModelRetryLine {
+	text: string;
+	/** pulsing grey while Margin is still trying, red once it has stopped: shape AND colour, never amber */
+	dot: DotState;
+	/** after the last try the person gets the restart button */
+	restart: boolean;
+}
+
+/**
+ * What Home says while the model fails (C-172): the try and the seconds to the next one, then "Down" when Margin has stopped.
+ * null when there is nothing to add: nothing is wrong, a restart is loading the model, or the store sent no retry information.
+ */
+export function modelRetryLine(health: ModelHealth, retry: ModelRetryState | undefined): ModelRetryLine | null {
+	if (!retry || health === 'ok' || health === 'loading') return null;
+
+	if (retry.phase === 'retrying') {
+		const wait = retry.nextInSeconds === null ? '' : `, next in ${retry.nextInSeconds}s`;
+
+		return { dot: 'starting', restart: false, text: `Retrying the chat model: try ${retry.attempt + 1} of ${retry.of}${wait}.` };
+	}
+
+	if (retry.phase === 'gave_up') return { dot: 'down', restart: true, text: `Down: the chat model did not come back after ${retry.of} tries, so Margin stopped trying.` };
+
+	return null;
 }

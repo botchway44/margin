@@ -35,6 +35,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from .model_health import ModelHealth, server_words
+from .model_retry import ModelRetry
 
 IDLE_SECONDS = 20  # how long the person must have been quiet before background work starts again
 
@@ -81,6 +82,7 @@ class ModelGate:
         self._calls: set[_Call] = set()
         self._lock = threading.Lock()
         self.health = ModelHealth(self.url, self, clock)  # the one answer to "is the model really working?" (model_health.py)
+        self.retry = ModelRetry(self.health, clock)  # the bounded re-checks when it fails (model_retry.py, C-172)
 
     def interactive(self) -> int:
         """The person is using the model now. Cancels the background calls in flight and returns how many."""

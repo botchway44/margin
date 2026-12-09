@@ -89,7 +89,7 @@ try {
 		await page.waitForTimeout(600);
 		const row = (await q('home-systems-row').innerText()).replace(/\s+/g, ' ');
 		if (want === 'failing') {
-			check(`failing@${width}: Home's Systems line says "Model running but failing" with the plain sentence`, /Model running but failing/.test(row) && /running but failing\. Restart it from Systems\./.test(await q('home-systems-attention').first().innerText()));
+			check(`failing@${width}: Home's Systems line says "Model running but failing" and what Margin is doing about it (C-172: retrying, then Down; the full flow is home-model-retry.mjs)`, /Model running but failing/.test(row) && /Retrying the chat model: try \d of 3|Down: the chat model did not come back/.test(await q('home-systems-attention').first().innerText()));
 		} else {
 			check(`ok@${width}: Home's Systems line is back to "Model running", no warning about the model`, /Model running/.test(row) && !/but failing/.test(row) && !/chat model/i.test(await q('home-systems-attention').allInnerTexts().then((t) => t.join(' '))));
 		}

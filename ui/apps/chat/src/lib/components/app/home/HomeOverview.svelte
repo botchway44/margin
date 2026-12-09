@@ -21,7 +21,7 @@
 	import { markTopicSeen, runCatchup } from '#lib/services/catchup.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { approveJob, openRunChat } from '#lib/services/schedule.service.ts';
-	import { type SystemsState,systemsStatus } from '#lib/services/systems.service.ts';
+	import { type SystemsState, systemsAct, systemsStatus } from '#lib/services/systems.service.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
 	import { setTask } from '#lib/services/tasks.service.ts';
 	import { openUpdateTarget } from '#lib/services/update-nav.ts';
@@ -53,6 +53,7 @@
 	/** true from the click on the refresh button until the store says the run has started */
 	let checking = $state(false);
 	let note = $state('');
+	let restartingModel = $state(false);
 	let opened = $state({ chats: false, files: false, list: false, pinned: true, scheduled: false });
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let clock: ReturnType<typeof setInterval> | undefined;
@@ -71,11 +72,24 @@
 		reloadedAt = Date.now();
 	}
 
-	/** Re-reads Home every 10 s, and every 2 s while Catch me up is running so the result appears as soon as it is ready. */
+	/** Re-reads Home every 10 s, and every 2 s while Catch me up is running (so the result appears as soon as it is ready) or while Margin is retrying the model (so the countdown moves). */
 	async function poll() {
 		await refresh().catch(() => undefined);
 
-		if (!gone) timer = setTimeout(poll, snap?.catchup?.status === 'running' ? 2_000 : 10_000);
+		if (!gone) timer = setTimeout(poll, snap?.catchup?.status === 'running' || systems?.model.retry?.phase === 'retrying' ? 2_000 : 10_000);
+	}
+
+	/** The Restart (or Start) button under the Systems line, shown after Margin stopped retrying the chat model. */
+	async function restartModel(action: 'restart' | 'start') {
+		restartingModel = true;
+		note = '';
+
+		const failed = await systemsAct('model', action);
+
+		if (failed) note = `The chat model did not ${action}: ${failed}`;
+
+		restartingModel = false;
+		await refresh().catch(() => undefined);
 	}
 
 	/** The hash router keeps the query inside the hash (#/home?artifact=...). */
@@ -294,7 +308,7 @@
 			{/each}
 		</HomeFold>
 
-		<HomeSystemsRow onopen={() => goto(resolve(ROUTES.SYSTEMS))} {systems} />
+		<HomeSystemsRow onopen={() => goto(resolve(ROUTES.SYSTEMS))} onrestart={restartModel} restarting={restartingModel} {systems} />
 	</div>
 </div>
 {/if}

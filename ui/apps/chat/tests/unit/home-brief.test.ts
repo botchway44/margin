@@ -97,7 +97,7 @@ describe('systemsHealth', () => {
 	const state = (extra: Partial<SystemsState> = {}): SystemsState => ({ controlsMissing: false, desktop: true, model: part(true), sandbox: part(true), search: part(false), store: part(true), traces: part(false), ...extra });
 
 	it('says nothing needs attention when the model and store run (traces and search being off is normal)', () => {
-		expect(systemsHealth(state())).toEqual({ attention: [], parts: [{ label: 'Model running', ok: true }, { label: 'Store running', ok: true }] });
+		expect(systemsHealth(state())).toEqual({ attention: [], attentionDot: 'down', restart: null, parts: [{ label: 'Model running', ok: true }, { label: 'Store running', ok: true }] });
 	});
 
 	it('says in plain words what is stopped', () => {
@@ -110,7 +110,7 @@ describe('systemsHealth', () => {
 	});
 
 	it('shows nothing while the status is unknown', () => {
-		expect(systemsHealth(null)).toEqual({ attention: [], parts: [] });
+		expect(systemsHealth(null)).toEqual({ attention: [], attentionDot: 'down', parts: [], restart: null });
 	});
 });
 

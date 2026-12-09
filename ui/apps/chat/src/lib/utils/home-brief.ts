@@ -5,9 +5,10 @@
 import type { JobRow } from './schedule-tool.ts';
 import type { TaskRow } from './task-tool.ts';
 import type { CatchupState, CatchupTopic } from '#lib/services/catchup.service.ts';
+import type { DotState } from '#lib/components/app/misc/StatusDot.svelte';
 import type { SystemsState } from '#lib/services/systems.service.ts';
 import type { UpdateItem } from '#lib/services/updates.service.ts';
-import { DOWN_HOME, FAILING_HOME, modelHealthOf } from './model-health.ts';
+import { DOWN_HOME, FAILING_HOME, modelHealthOf, modelRetryLine } from './model-health.ts';
 
 /** Margin does not know the person's name from any real data, so the greeting is a time of day only. */
 export const greetingFor = (hour: number): string => (hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening');
@@ -213,11 +214,15 @@ export interface SystemsHealth {
 	parts: { label: string; ok: boolean }[];
 	/** plain words, only when something needs the person's attention */
 	attention: string[];
+	/** the dot beside the first attention line: pulsing grey while Margin retries the model, red otherwise */
+	attentionDot: DotState;
+	/** the one button under that line: restart (or start) the model after Margin stopped retrying; null when there is none */
+	restart: 'restart' | 'start' | null;
 }
 
 /** The compact Systems row on Home: model and store always, the sandbox when it says why it is not running. */
 export function systemsHealth(systems: SystemsState | null): SystemsHealth {
-	if (!systems) return { attention: [], parts: [] };
+	if (!systems) return { attention: [], attentionDot: 'down', parts: [], restart: null };
 
 	const model = modelHealthOf(systems.model);
 	const parts = [
@@ -226,7 +231,14 @@ export function systemsHealth(systems: SystemsState | null): SystemsHealth {
 	];
 	const attention: string[] = [];
 
-	if (model === 'failing') attention.push(FAILING_HOME);
+	const retry = modelRetryLine(model, systems.model.retry);
+	let restart: SystemsHealth['restart'] = null;
+
+	if (retry) {
+		attention.push(retry.text);
+
+		if (retry.restart) restart = systems.model.actions.includes('restart') ? 'restart' : systems.model.actions.includes('start') ? 'start' : null;
+	} else if (model === 'failing') attention.push(FAILING_HOME);
 	else if (model === 'down') attention.push(DOWN_HOME);
 
 	if (!systems.store.running) attention.push('The chat store is stopped, so chats, tasks and settings are not saved.');
@@ -238,5 +250,5 @@ export function systemsHealth(systems: SystemsState | null): SystemsHealth {
 		attention.push(`The sandbox is not running: ${systems.sandbox.detail}`);
 	}
 
-	return { attention, parts };
+	return { attention, attentionDot: retry?.dot ?? 'down', parts, restart };
 }

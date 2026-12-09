@@ -106,6 +106,15 @@ class ModelHealth:
         self._record(answer)
         return answer
 
+    def recheck(self) -> dict:
+        """A FRESH look, for a retry try (model_retry.py): forget the cached probe and the remembered failure, then probe now.
+        While the person is chatting or a slot is busy it cannot probe, so it answers from what it already knows (a busy model is working)."""
+        if self._may_probe():
+            with self._lock:
+                self._failure = None
+                self._probe = None
+        return self.check()
+
     def _record(self, answer: dict) -> None:
         """The model's own log (sourcelog, source 'model-health'): a line when the state changes, with how many requests failed and the server's words."""
         with self._lock:

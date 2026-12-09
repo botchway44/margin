@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Home's one compact Systems line: live health dots, a plain sentence when something needs attention, and a link to the Systems page. */
+	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
@@ -11,9 +12,13 @@
 	interface Props {
 		systems: SystemsState | null;
 		onopen: () => void;
+		/** restart (or start) the model: shown only after Margin stopped retrying it (C-172) */
+		onrestart: (action: 'restart' | 'start') => void;
+		/** an action on the model is running */
+		restarting?: boolean;
 	}
 
-	let { onopen, systems }: Props = $props();
+	let { onopen, onrestart, restarting = false, systems }: Props = $props();
 
 	const health = $derived(systemsHealth(systems));
 
@@ -46,5 +51,11 @@
 </div>
 
 {#if health.attention.length}
-	<p class="mt-2 flex items-center gap-1.5 text-caption text-muted-foreground" data-testid="home-systems-attention"><StatusDot state="down" />{health.attention[0]}</p>
+	<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+		<p class="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground" data-testid="home-systems-attention"><StatusDot state={health.attentionDot} />{health.attention[0]}</p>
+
+		{#if health.restart}
+			<Button class="min-h-11 lg:min-h-9" data-testid="home-model-restart" disabled={restarting} onclick={() => health.restart && onrestart(health.restart)} size="sm" variant="secondary">{restarting ? 'Restarting...' : health.restart === 'restart' ? 'Restart' : 'Start'}</Button>
+		{/if}
+	</div>
 {/if}

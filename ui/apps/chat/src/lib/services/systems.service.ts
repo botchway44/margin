@@ -5,6 +5,7 @@
  */
 import { STORE_URL } from './remote-db';
 import { describeError } from './store-error';
+import { parseModelRetry } from '#lib/utils/model-health.ts';
 
 export type PartName = 'store' | 'model' | 'sandbox' | 'traces' | 'search';
 export type PartAction = 'start' | 'stop' | 'restart' | 'reset' | 'open-docker' | 'open';
@@ -21,6 +22,8 @@ export interface PartState {
 	health?: 'ok' | 'loading' | 'failing' | 'down';
 	/** the model only: the server's own words when it is failing (for the run's chat and logs, never the main screen) */
 	error?: string;
+	/** the model only: the countdown while it fails, then "gave up" */
+	retry?: ModelRetryState;
 }
 
 export type SystemsState = Record<PartName, PartState> & {
@@ -28,6 +31,14 @@ export type SystemsState = Record<PartName, PartState> & {
 	/** the desktop app is open but its controls are not loaded yet (it was started before they existed): quit and reopen it */
 	controlsMissing?: boolean;
 };
+
+/** The store's bounded re-checks of a failing model (store/src/chatstore/model_retry.py): `attempt` tries are done, the next is in `nextInSeconds`. */
+export interface ModelRetryState {
+	phase: 'idle' | 'retrying' | 'gave_up';
+	attempt: number;
+	of: number;
+	nextInSeconds: number | null;
+}
 
 export interface ServerConfig {
 	config: Record<string, string>;
@@ -55,7 +66,7 @@ type Health = NonNullable<PartState['health']>;
 const isHealth = (value: string): value is Health => value === 'ok' || value === 'loading' || value === 'failing' || value === 'down';
 
 /** The chat store's answer to "is the model really working?" (GET /api/model/health), or null when the store does not say. */
-export async function getModelHealth(): Promise<{ state: Health; error: string } | null> {
+export async function getModelHealth(): Promise<{ state: Health; error: string; retry?: ModelRetryState } | null> {
 	try {
 		const response = await fetch(`${STORE_URL}/api/model/health`, { signal: AbortSignal.timeout(6000) });
 
@@ -65,7 +76,7 @@ export async function getModelHealth(): Promise<{ state: Health; error: string }
 
 		if (typeof data !== 'object' || data === null || !('state' in data) || typeof data.state !== 'string' || !isHealth(data.state)) return null;
 
-		return { error: 'error' in data && typeof data.error === 'string' ? data.error : '', state: data.state };
+		return { error: 'error' in data && typeof data.error === 'string' ? data.error : '', retry: 'retry' in data ? parseModelRetry(data.retry) : undefined, state: data.state };
 	} catch {
 		return null;
 	}
@@ -78,7 +89,7 @@ export function reportModelFailure(error: string): void {
 
 /** The model part with the store's health added: ONE merge for the desktop and the browser paths. */
 function withHealth(model: PartState, health: Awaited<ReturnType<typeof getModelHealth>>): PartState {
-	return health ? { ...model, error: health.error || undefined, health: health.state } : model;
+	return health ? { ...model, error: health.error || undefined, health: health.state, retry: health.retry } : model;
 }
 
 async function ok(url: string): Promise<boolean> {
