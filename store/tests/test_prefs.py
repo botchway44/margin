@@ -65,7 +65,7 @@ def test_over_http(tmp_path: Path) -> None:
 def test_log_tail_reads_only_the_listed_files(tmp_path: Path) -> None:
     logs = tmp_path / "logs"
     logs.mkdir()
-    (logs / "store.log").write_text("\n".join(f"line {i}" for i in range(500)))
+    (logs / "store.log").write_text("".join(f"line {i}\n" for i in range(500)))  # a real log: every line ends with a newline
     server = make_server(Store(str(tmp_path / "c.db")), 0, log_dir=logs)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"

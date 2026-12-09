@@ -573,10 +573,33 @@ Code: `store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`.
   - `tool.outside_denied|allowed`
   - `loop.blocked|stopped`
 - It keeps metadata only. Long values are cut. Files older than 14 days are deleted.
-- `./logs.sh` follows all three files in a quiet view (warnings, errors, the app's events). Use `--all` for everything, and `--last 50` to look back.
+- `./logs.sh` follows these files and the store's own logs below in a quiet view (warnings, errors, the app's events, failed runs). Use `--all` for everything, and `--last 50` to look back.
 - `GET /api/log?tail=&kind=&conv=` reads the log.
 - The first real catch was the 400 "Cannot have 2 or more assistant messages at the end of the list" that a user saw in llama-server's log. The request's tail is now recorded, so the next time it happens, the log shows which kind of request built it. I have not found the cause yet, and I changed no message shaping.
 - You need to restart `run.sh` to get the copies of the server output. The app events work as soon as the store is restarted.
+
+### One log for each part (the Logs tab)
+
+Code: `store/src/chatstore/sourcelog.py`, `ui/apps/chat/src/lib/components/app/side-panel/LogsView.svelte`, `utils/log-sources.ts`, e2e `desktop/test/logs-tabs.mjs`.
+
+Everything Margin does that you may need to look at leaves a line in `~/.margin/logs`:
+
+| Tab | File | Written by |
+|---|---|---|
+| App events | `app-DATE.jsonl` | the chat app, through `POST /api/log` |
+| Scheduler | `scheduler.log` | the store: job approved or deleted, a job fired, a run started, finished (status, seconds), skipped, missed, interrupted, paused after failures |
+| Sandbox | `sandbox.log` | the store: machine created, started, stopped, reset; each command's program name, exit code and seconds |
+| Browser | `browser.log` | the store: each hidden and signed-in browser call (action, outcome, seconds) |
+| Tools | `tools.log` | the store: each tool call in a scheduled run (tool name, job, ok, seconds) |
+| Summaries | `summaries.log` | the store: each summary request (provider, turns, seconds, outcome) |
+| Updates | `updates.log` | the store: each update added (kind, job) and whether a system notification went out |
+| Chat store, Chat model, Control panel | `store.log`, `llama-server.log`, `desktop-services.log` | `run.sh`, llama-server and the desktop app's service controller (no times on their lines) |
+
+- A line is `time part event key=value ...`. Names, ids, counts, seconds and outcomes only. A command is logged by its program name (`pip`), never its text. No chat text, prompt, answer, tool output or arguments; a value that looks like a key, token, password or `user:password@` address is replaced by `[redacted]`, and a key such as `body`, `prompt` or `command` is dropped if a caller passes it.
+- Each file stops at 1 MB: the old one moves to `NAME.log.1` (one old copy is kept).
+- What the chat app itself reports (compaction, tool calls blocked or asked about, loop stops) is in App events. A scheduled job's tool calls, connectors and MCP servers included, are in Tools.
+- `GET /api/logs/sources` lists the files (the only list: `sourcelog.SOURCES`). `GET /api/logs/tail?file=<id>|all&lines=&before=&after=` reads one page: the newest lines, the page above (`before`) or what was written since (`after`, used by Follow). The name is looked up in that list; no path from a request is opened. "All" merges the sources whose lines start with a time, newest last.
+- A half-written last line waits until its newline is written.
 
 ## Connector permissions (C-127 slice 2)
 

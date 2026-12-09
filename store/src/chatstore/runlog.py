@@ -5,7 +5,8 @@
     ~/.margin/logs/store.log               this store's own output (run.sh keeps a copy)
 
 The chat app reports events: a request the model server refused, a compaction (start, done, failed), a tool
-call blocked or asked about, a run stopped by the loop guard. `./logs.sh` follows all three files.
+call blocked or asked about, a run stopped by the loop guard. `./logs.sh` follows these and the store's own
+logs (sourcelog.py: scheduler.log, sandbox.log, browser.log, tools.log, summaries.log, updates.log).
 
 PRIVACY: events carry metadata only (ids, sizes, roles, error messages from the server), never the text of a
 chat. Long values are cut. Files older than 14 days are deleted.
