@@ -24,12 +24,13 @@ from __future__ import annotations
 
 import http.client
 import json
+import queue
 import socket
 import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -48,15 +49,15 @@ class ModelUnreachable(Exception):
 
 class _Call:
     def __init__(self) -> None:
-        self.conn: http.client.HTTPConnection | None = None
+        self.sock: socket.socket | None = None  # kept here: http.client drops conn.sock once the reply is streaming
         self.cancelled = False
 
     def cancel(self) -> None:
         self.cancelled = True
-        conn = self.conn
-        if conn is not None and conn.sock is not None:
+        sock = self.sock
+        if sock is not None:
             try:
-                conn.sock.shutdown(socket.SHUT_RDWR)  # wakes a read that is blocked in another thread
+                sock.shutdown(socket.SHUT_RDWR)  # wakes a read that is blocked in another thread
             except OSError:
                 pass
 
@@ -108,26 +109,54 @@ class ModelGate:
             with self._lock:
                 self._calls.discard(call)
 
+    @staticmethod
+    def _lines(call: _Call, response: http.client.HTTPResponse) -> Iterator[bytes]:
+        """The reply line by line. A reader thread does the blocking reads and this side waits in short turns, because on macOS closing a
+        socket does not reliably wake a read blocked in another thread: the cancelled call is simply left behind and dies with its socket."""
+        lines: queue.Queue[bytes | BaseException | None] = queue.Queue()
+
+        def read() -> None:
+            try:
+                while line := response.readline():
+                    lines.put(line)
+                lines.put(None)
+            except (OSError, http.client.HTTPException, ValueError) as error:
+                lines.put(error)
+
+        threading.Thread(target=read, daemon=True).start()
+        while True:
+            try:
+                item = lines.get(timeout=0.2)
+            except queue.Empty:
+                if call.cancelled:
+                    raise ModelCancelled()
+                continue
+            if call.cancelled:
+                raise ModelCancelled()
+            if item is None:
+                return
+            if isinstance(item, BaseException):
+                raise item
+            yield item
+
     def _read(self, call: _Call, body: dict, timeout: float) -> dict:
         parsed = urlparse(self.url)
         conn = http.client.HTTPConnection(parsed.hostname or "127.0.0.1", parsed.port or 80, timeout=timeout)
-        call.conn = conn
         content: list[str] = []
         calls: dict[int, dict] = {}
         done = False
         try:
             conn.request("POST", f"{parsed.path}/v1/chat/completions", json.dumps(body).encode(), {"content-type": "application/json"})
+            call.sock = conn.sock
             if call.cancelled:
+                call.cancel()
                 raise ModelCancelled()
             response = conn.getresponse()
             if response.status != 200:
                 raise ModelUnreachable(f"HTTP {response.status}")
             if response.getheader("content-type", "").startswith("application/json"):  # a server that ignored stream:true
                 return json.loads(response.read())["choices"][0]["message"]
-            while True:
-                line = response.readline()
-                if not line:
-                    break
+            for line in self._lines(call, response):
                 text = line.decode("utf-8", "replace").strip()
                 if not text.startswith("data:"):
                     continue
