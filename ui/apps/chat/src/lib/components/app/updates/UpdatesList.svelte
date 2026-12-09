@@ -16,7 +16,7 @@
 	import { useKeepScroll } from '#lib/utils/keep-scroll.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { isFailure, sortUpdates } from '#lib/utils/updates-list.ts';
-	import { LIST_ROW_GUTTER_CLASS, ROW_AFFORDANCE_CLASS, ROW_FILL_CLASS } from '#lib/constants/css-classes.constants.ts';
+	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS, ROW_AFFORDANCE_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import { onMount } from 'svelte';
@@ -117,8 +117,8 @@
 			{#each items as item (item.id)}
 				<li class="border-b border-border" data-read={item.read} data-testid="update-row">
 					<!-- the fill is on this box, so it covers the row AND its menu key (it used to stop at the key) -->
-					<div class="flex items-start gap-1 rounded-lg pr-3 {LIST_ROW_GUTTER_CLASS} group/row {ROW_FILL_CLASS} focus-within:bg-muted/60" data-testid="update-fill">
-					<button class="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-3 py-2 min-h-11 text-left focus-visible:outline-none" data-testid="update-open" onclick={() => open(item)} type="button">
+					<div class="flex items-start gap-1 {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS} focus-within:bg-muted/60" data-testid="update-fill">
+					<button class="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none" data-testid="update-open" onclick={() => open(item)} type="button">
 						<span aria-label={item.read ? 'Read' : 'Unread'} class="mt-2 size-2 shrink-0 rounded-full {item.read ? 'bg-transparent' : 'bg-primary'}" data-testid="update-dot"></span>
 
 						<span class="min-w-0 flex-1">
@@ -145,7 +145,7 @@
 					</button>
 
 					<DropdownMenu.Root>
-						<DropdownMenu.Trigger aria-label="Actions for {item.title}" class="mt-1 flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="update-menu">
+						<DropdownMenu.Trigger aria-label="Actions for {item.title}" class="-mt-1 flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="update-menu">
 							<DotsThreeIcon size={20} weight="bold" />
 						</DropdownMenu.Trigger>
 
