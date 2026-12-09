@@ -8,7 +8,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 
 ## Pictures
 
-Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned (memory v2) and are not built: the Memory page and live notes are not started. The tree of summaries (slice 4) and job folders are built, but the pictures were drawn before them and still show them as planned (the pull request for slice 4 lists the pages to change). Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)).
+Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned (memory v2) and are not built: live notes are not started. The tree of summaries (slice 4), job folders and the Memory page (slice 5) are built, but the pictures were drawn before them and still show them as planned (the pull requests for slices 4 and 5 list the pages to change). Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)).
 
 ### A. What Margin remembers
 

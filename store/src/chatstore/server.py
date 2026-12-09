@@ -34,6 +34,7 @@
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
+    GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -88,7 +89,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, tree_routes
+from . import catchup_routes, memory_page_routes, tree_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -165,6 +166,10 @@ def make_server(
     # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
     upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), model_idle,
                         background=tree_background) if chat_dirs is not None else None
+
+    def chat_names(ids: list[str]) -> dict[str, str]:
+        """The names of these chats from the chat database (a chat deleted from the list has none): the Memory page's rows."""
+        return {d["id"]: str(d.get("name") or "") for d in store.get_many("conversations", ids) if d}
 
     class Handler(BaseHTTPRequestHandler):
         def _cors(self) -> None:
@@ -255,6 +260,8 @@ def make_server(
                 return self._send(*tree_routes.tree_get(chat_dirs, url.query, upgrader))
             if parts == ["api", "memory", "node"]:
                 return self._send(*tree_routes.node_get(chat_dirs, url.query))
+            if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words"):
+                return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
             if parts == ["api", "workspace"]:
                 folder = workspace.current() if workspace else None
                 return self._send(
@@ -491,6 +498,8 @@ def make_server(
                 return self._notebook_sync()
             if parts == ["api", "memory", "backfill"]:
                 return self._memory_backfill()
+            if parts == ["api", "memory", "me-note"]:
+                return self._memory_me_note()
             if parts == ["api", "memory", "migrate"]:
                 return self._memory_migrate()
             if parts in (["api", "watcher", "install"], ["api", "watcher", "remove"]):
@@ -1128,6 +1137,20 @@ def make_server(
                 return self._send(400, {"error": "bad conversation id"})
             self._send(200, {"text": text, "files": used, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
                              "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root)})
+
+        def _memory_me_note(self) -> None:
+            """POST {key, text, base}: the Memory page's one editor (me/rules.md, me/progress.md; memory_page.py)."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > memory_page_routes.MAX_BODY:
+                return self._refuse_unread(413, {"error": "That note is too big."}, length)
+            self._send(*memory_page_routes.save_me_note(chat_dirs, self.rfile.read(length)))
 
         def _memory_backfill(self) -> None:
             """A node for every compaction that has none (no model), then the model pass in the background. Safe to repeat."""

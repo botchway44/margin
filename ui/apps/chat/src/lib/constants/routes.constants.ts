@@ -28,6 +28,18 @@ export const ROUTES = {
 	CHAT: '/(chat)/chat/[id]',
 	/** Home: what is going on (tasks, updates, chats, systems). */
 	HOME: '/home',
+	/** Memory: what Margin remembers about you and each chat; rows open a chat's page. */
+	MEMORY: '/memory',
+	/** One of your own notes (rules, progress): the one editor. */
+	MEMORY_ABOUT: '/memory/about/[key]',
+	/** One chat's memory: what is remembered in it and its stored parts. */
+	MEMORY_CHAT: '/memory/chat/[id]',
+	/** One stored part of a chat: its page and the way to the exact words. */
+	MEMORY_NODE: '/memory/chat/[id]/node/[nid]',
+	/** The exact words of one stored part, a page at a time. */
+	MEMORY_WORDS: '/memory/chat/[id]/node/[nid]/words',
+	/** One thing remembered in a chat, as plain text. */
+	MEMORY_NOTE: '/memory/chat/[id]/note/[key]',
 	/** Models manager. */
 	MODELS: '/models',
 	/** Scheduled tasks: the jobs the assistant runs on a schedule. */
