@@ -128,9 +128,12 @@
 
 		try {
 			const withPicture = canSeePictures;
+			// a web page is asked once, now, what words sit under each mark; a page with a password box answers with nothing
+			const words = surface.words ? await surface.words(marks) : null;
 			const message = composeMessage({
 				kindLabel: surface.kindLabel,
-				marks,
+				marks: words ? marks.map((m) => ({ ...m, covered: words.covered[m.id] ?? m.covered })) : marks,
+				selected: words?.password ? '' : surface.selected,
 				source: surface.source,
 				title: surface.title,
 				withPicture
@@ -230,6 +233,12 @@
 			<div class="truncate text-body-sm font-medium" data-testid="markup-title">
 				{surface.title}
 			</div>
+
+			{#if surface.notice}
+				<div class="truncate text-caption text-muted-foreground" data-testid="markup-notice">
+					{surface.notice}
+				</div>
+			{/if}
 
 			{#if !canSeePictures}
 				<div class="truncate text-caption text-muted-foreground" data-testid="markup-no-vision">

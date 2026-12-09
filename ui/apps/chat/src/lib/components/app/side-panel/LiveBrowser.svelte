@@ -13,12 +13,16 @@
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
+	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { browserSurface, readCapture } from '#lib/utils/annotate/browser-surface.ts';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
+	import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
+	import PencilSimpleLineIcon from 'phosphor-svelte/lib/PencilSimpleLineIcon';
 	import StarIcon from 'phosphor-svelte/lib/StarIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import { onDestroy, onMount } from 'svelte';
@@ -45,6 +49,9 @@
 	let address = $state('');
 	let editing = $state(false);
 	let note = $state('');
+	/** Mark up could not start because of what the page is (a password box): a calm line, not an error */
+	let markNotice = $state('');
+	let marking = $state(false);
 	let bookmarks = $state<Bookmark[]>(readBookmarks());
 	let signedIn = $state(0);
 	let timer: ReturnType<typeof setInterval> | undefined;
@@ -139,7 +146,40 @@
 		void countSignIns();
 	}
 
+	/** Mark up: freeze the page into a picture (the desktop app refuses on a page with a password box), hide the live view under the layer, open the layer. */
+	async function markUp(fullPage: boolean) {
+		const tab = active;
+
+		if (tab === null || marking) return;
+
+		marking = true;
+		markNotice = '';
+		note = '';
+
+		try {
+			const picture = readCapture(await call('markupCapture', { fullPage, tab }));
+
+			if (picture.kind === 'password') {
+				markNotice = 'This page has a password box, so nothing was captured: no picture and no words from it.';
+
+				return;
+			}
+
+			if (picture.kind === 'error') {
+				note = `Mark up did not start: ${picture.message}`;
+
+				return;
+			}
+
+			// the layer covers the whole window; whichever way it closes, the live page comes back (hidden, never moved, never reloaded)
+			annotateStore.open(browserSurface(picture, tab, { run: call }, () => void call('markupRelease').then(() => place(true))));
+		} finally {
+			marking = false;
+		}
+	}
+
 	const current = $derived(tabs.find((t) => t.tab === active));
+	const canMark = $derived(Boolean(current?.url) && current?.url !== 'about:blank' && !marking);
 	const isBookmarked = $derived(current ? bookmarks.some((b) => b.url === current.url) : false);
 
 	/** Any dialog or error box open in the chat page: the live page (a native layer above everything) steps aside. */
@@ -147,7 +187,8 @@
 
 	function watchOverlays(): MutationObserver {
 		const check = () => {
-			const open = Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
+			// the Mark up layer is a dialog too, but the page is hidden under it in place (not moved): it must not step aside
+			const open = Boolean(document.querySelector('[role="dialog"]:not([data-testid="markup"]), [role="alertdialog"]'));
 
 			if (open === overlayOpen) return;
 
@@ -169,6 +210,7 @@
 
 	onMount(() => {
 		overlays = watchOverlays();
+		void call('markupRelease'); // a page that was reloaded while a picture was being marked must not stay hidden
 		void refresh().then(() => place(true));
 		timer = setInterval(() => void refresh(), 1500);
 		void countSignIns();
@@ -217,7 +259,13 @@
 			</Button>
 		</div>
 
-		<div class="flex justify-end">
+		<div class="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
+			<Button class="max-lg:min-h-11" data-testid="markup-browser" disabled={!canMark} onclick={() => markUp(false)} size="sm" variant="ghost"><PencilSimpleLineIcon size={16} />Mark up</Button>
+
+			<Button class="max-lg:min-h-11" data-testid="markup-browser-whole" disabled={!canMark} onclick={() => markUp(true)} size="sm" variant="ghost">Mark up whole page</Button>
+
+			<span class="min-w-0 flex-1"></span>
+
 			<a aria-label={signedInSitesLabel(signedIn)} class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground max-lg:min-h-11" data-testid="signins-link" href={resolve(ROUTES.SIGNINS)} onclick={(event) => { event.preventDefault(); void goto(resolve(ROUTES.SIGNINS)); }}>
 				<KeyIcon size={14} />
 
@@ -246,6 +294,10 @@
 		{/if}
 
 		{#if note}<p class="px-1 text-caption text-destructive">{note}</p>{/if}
+
+		{#if markNotice}
+			<p class="flex items-start gap-1.5 px-1 text-caption text-muted-foreground" data-testid="markup-password-notice" role="status"><LockKeyIcon class="mt-0.5 shrink-0" size={14} />{markNotice}</p>
+		{/if}
 	</div>
 	<!-- the live page is placed over this area by the desktop app -->
 	<div bind:this={area} class="relative min-h-0 flex-1" data-testid="live-area">
