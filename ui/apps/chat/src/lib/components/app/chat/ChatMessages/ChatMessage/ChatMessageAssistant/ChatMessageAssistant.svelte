@@ -14,7 +14,8 @@
 	import { getChatMessageEditContext } from '#lib/contexts/index.ts';
 	import { MessageRole } from '#lib/enums/index.ts';
 	import { useProcessingState } from '#lib/hooks/use-processing-state.svelte.ts';
-	import { chatStore, modelsStore, serverStore, settingsStore } from '#lib/stores/index.ts';
+	import { chatStore, conversationsStore, modelsStore, serverStore, settingsStore } from '#lib/stores/index.ts';
+	import { isLiveRun } from '#lib/utils/run-status.ts';
 	import { hasAgenticContent, modelLoadProgressText } from '#lib/utils/index.ts';
 
 	interface Props {
@@ -52,9 +53,14 @@
 	// becomes a trace the moment its first tool call streams in.
 	const isAgentTrace = $derived(hasAgenticContent(message, toolMessages));
 
+	// A scheduled run still going shows the same working indicator as a reply being written (its record is refreshed by LiveRunRefresh)
+	let isLiveRunChat = $derived(
+		conversationsStore.activeConversation?.id === message.convId &&
+			isLiveRun(conversationsStore.activeConversation.scheduledRun?.status)
+	);
 	let isCurrentlyLoading = $derived(chatStore.isLoading);
 	let isStreaming = $derived(chatStore.isStreaming());
-	let isActivelyProcessing = $derived(isCurrentlyLoading || isStreaming);
+	let isActivelyProcessing = $derived(isCurrentlyLoading || isStreaming || isLiveRunChat);
 	// A compaction summary reports its own progress on the compaction row, so
 	// this turn stays quiet while it runs instead of duplicating the indicator.
 	let isCompacting = $derived(chatStore.isCompacting(message.convId));
@@ -84,7 +90,7 @@
 			isLastAssistantMessage
 			? modelLoadingText ||
 					processingState.getPromptProgressText() ||
-					processingState.getProcessingMessage()
+					(isLiveRunChat ? 'Working on it...' : processingState.getProcessingMessage())
 			: null
 	);
 

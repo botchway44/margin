@@ -83,7 +83,7 @@ def test_shapes_match_what_the_ui_stores(tmp_path: Path) -> None:
         msgs = {m["id"]: m for m in store.query("messages", "convId", "eq", conv_id)}
         assert conv["name"].startswith("Morning mail")
         assert conv["currNode"] in msgs and isinstance(conv["lastModified"], int)
-        assert conv["scheduledRun"] == {"job": JOB, "run": "1796000000000", "at": 1_796_000_000_000, "manual": False, "status": "ok"}
+        assert conv["scheduledRun"] == {"job": JOB, "run": "1796000000000", "at": 1_796_000_000_000, "manual": False, "status": "ok", "steps": 2}
         assert conv["hiddenFromRecents"] is True
         root = next(m for m in msgs.values() if m["type"] == "root")
         assert root["parent"] is None and root["role"] == "system"
@@ -135,5 +135,83 @@ def test_creating_the_chat_does_not_feed_the_notebook(tmp_path: Path) -> None:
         nb.sync(conv_id, [m for m in ordered if m["role"] != "system"])
         log = (nb.root / conv_id / "log.jsonl").read_text()
         assert MAIL not in log and PRIVATE in log
+    finally:
+        server.shutdown()
+
+
+# ---- a run that is still going (C-123) ------------------------------------------------------------------------------
+
+def running_record(steps: list[dict]) -> dict:
+    return {"job": JOB, "started": 1_796_000_000.0, "status": "running", "trigger": "manual", "answer": "", "error": "", "steps": steps}
+
+
+def messages_of(store: Store, conv_id: str) -> dict[str, dict]:
+    return {m["id"]: m for m in store.all("messages") if m["convId"] == conv_id}
+
+
+def test_running_run_is_not_a_failure(tmp_path: Path) -> None:
+    server, store, _, base = setup(tmp_path, running_record(STEPS[:1]))
+    try:
+        _, body = post(base, {"job": JOB, "run": "1796000000000"})
+        conv = store.get_many("conversations", [body["conversationId"]])[0]
+        assert conv["scheduledRun"]["status"] == "running"
+        final = messages_of(store, body["conversationId"])[conv["currNode"]]
+        assert final["content"] == ""  # no fake answer, no "did not finish"
+        assert "did not finish" not in json.dumps(store.all("messages"))
+        assert sum(1 for m in store.all("messages") if m["role"] == "tool") == 1  # the call made so far is shown
+    finally:
+        server.shutdown()
+
+
+def test_reopening_a_running_run_rebuilds_it_when_it_ends(tmp_path: Path) -> None:
+    server, store, _, base = setup(tmp_path, running_record([]))
+    try:
+        _, first = post(base, {"job": JOB, "run": "1796000000000"})
+        book = JobBook(tmp_path / "sched")
+        book.add_run(JOB, running_record(STEPS))  # a step finished: still running
+        _, mid = post(base, {"job": JOB, "run": "1796000000000"})
+        assert mid["created"] is False
+        assert sum(1 for m in store.all("messages") if m["role"] == "tool") == 2
+        book.add_run(JOB, {**running_record(STEPS), "status": "ok", "finished": 1_796_000_030.0, "answer": "All done."})
+        post(base, {"job": JOB, "run": "1796000000000"})
+        conv = store.get_many("conversations", [first["conversationId"]])[0]
+        msgs = messages_of(store, first["conversationId"])
+        assert conv["scheduledRun"]["status"] == "ok"
+        assert msgs[conv["currNode"]]["content"] == "All done."
+        assert len([m for m in msgs.values() if m["role"] == "assistant" and m["content"] == "All done."]) == 1
+        assert len(msgs) == 2 + 2 * 2 + 1  # root, user, two steps, final: replaced, not duplicated
+    finally:
+        server.shutdown()
+
+
+def test_a_continued_chat_is_never_overwritten_but_gets_the_answer(tmp_path: Path) -> None:
+    server, store, _, base = setup(tmp_path, running_record(STEPS[:1]))
+    try:
+        _, first = post(base, {"job": JOB, "run": "1796000000000"})
+        cid = first["conversationId"]
+        conv = store.get_many("conversations", [cid])[0]
+        final_id = conv["currNode"]
+        reply = {"id": "mine", "convId": cid, "type": "text", "role": "user", "parent": final_id, "children": [], "content": "hello?", "timestamp": 5, "toolCalls": ""}
+        store.put("messages", [reply, {**messages_of(store, cid)[final_id], "children": ["mine"]}])
+        store.put("conversations", [{**conv, "currNode": "mine"}])
+        JobBook(tmp_path / "sched").add_run(JOB, {**running_record(STEPS), "status": "ok", "finished": 1_796_000_030.0, "answer": "All done."})
+        post(base, {"job": JOB, "run": "1796000000000"})
+        now = store.get_many("conversations", [cid])[0]
+        msgs = messages_of(store, cid)
+        assert now["currNode"] == "mine" and msgs["mine"]["content"] == "hello?"
+        assert msgs[final_id]["content"] == "All done." and msgs[final_id]["children"] == ["mine"]
+    finally:
+        server.shutdown()
+
+
+@pytest.mark.parametrize("status,words", [("timeout", "too long"), ("busy", "busy"), ("interrupted", "closed"), ("stopped", "stopped"), ("skipped", "not run")])
+def test_final_text_for_each_unfinished_status_is_plain(tmp_path: Path, status: str, words: str) -> None:
+    rec = {"job": JOB, "started": 1_796_000_000.0, "finished": 1_796_000_030.0, "status": status, "trigger": "schedule", "answer": "", "error": "", "steps": []}
+    server, store, _, base = setup(tmp_path, rec)
+    try:
+        _, body = post(base, {"job": JOB, "run": "1796000000000"})
+        conv = store.get_many("conversations", [body["conversationId"]])[0]
+        text = messages_of(store, body["conversationId"])[conv["currNode"]]["content"].lower()
+        assert words in text and "did not finish (" not in text
     finally:
         server.shutdown()
