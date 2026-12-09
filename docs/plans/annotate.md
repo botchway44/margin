@@ -371,6 +371,7 @@ Each slice also updates `docs/UI-CHANGES.md` (one short section "Mark up") and, 
 |---|---|
 | 1 | Inside a chat, Send adds to that chat; from anywhere else it starts a new chat. |
 | 2 | **Image and Browser are built together** (not image first). |
+| 2a | Consequence: the image slice and the Browser slice are dispatched back to back and shipped as one feature; the shared layer is built once. |
 | 3 | No special private tagging (decided 2026-12-08). |
 | 4 | No copy in "Made for you"; only in the chat, plus one "Save a copy" button. |
 | 5 | Text and code files: marks become quoted text notes, picture optional. |
