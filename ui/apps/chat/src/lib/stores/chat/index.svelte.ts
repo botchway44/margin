@@ -37,6 +37,7 @@ import {
 } from '#lib/services/learning-memory.ts';
 import { syncNotebook } from '#lib/services/notebook.service.ts';
 import { logEvent } from '#lib/services/runlog.ts';
+import { reportStoreError } from '#lib/services/store-error.ts';
 import { summarizeViaStore,SummaryError } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
@@ -93,7 +94,6 @@ import {
 } from '#lib/utils/pinned-facts.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
-import { reportStoreError } from '#lib/services/store-error.ts';
 
 class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	chatReasoningStates = new SvelteMap<string, boolean>();
@@ -1720,7 +1720,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		const branchPath = [...filterByLeafNodeId(allMessages, leafId, false)];
 		const request = await agenticStore.requestFor(
 			await ChatService.normalizeMessagesForApi(sliceAtLastCompaction(branchPath), model),
-			this.toolPolicy()
+			this.toolPolicy(),
+			convId
 		);
 
 		return ChatService.preEncode(
@@ -1995,7 +1996,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			// reuses the prefix it cached and only the instruction is new.
 			const request = await agenticStore.requestFor(
 				await ChatService.normalizeMessagesForApi(toSummarize, effectiveModel),
-				this.toolPolicy()
+				this.toolPolicy(),
+				convId
 			);
 			// The summary request has to fit the window with room for the summary itself.
 			// ... and the writer's own window: the small local model has a fixed one, however big the
