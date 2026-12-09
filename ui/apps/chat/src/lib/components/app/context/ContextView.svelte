@@ -5,6 +5,9 @@
 	 */
 	import AutoCompactPicker from './AutoCompactPicker.svelte';
 	import ContextBar from './ContextBar.svelte';
+	import ContextDropScreen from './ContextDropScreen.svelte';
+	import ContextLine from './ContextLine.svelte';
+	import ContextMemoryScreen from './ContextMemoryScreen.svelte';
 	import ContextRow from './ContextRow.svelte';
 	import ContextGaugeDetails from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/ContextGaugeDetails.svelte';
 	import ContextGaugeLoadModel from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/ContextGaugeLoadModel.svelte';
@@ -20,7 +23,8 @@
 	import { contextPanel } from '#lib/stores/context-panel.svelte.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
-	import { compactedWhen } from '#lib/utils/compacted-when.ts';
+	import type { MemoryScopeKey } from '#lib/utils/context-memory.ts';
+	import { goto } from '#lib/utils/navigation.ts';
 	import { contextStatus, formatTokens } from '#lib/utils/context-breakdown.ts';
 	import { gaugePopupClose } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
 	import { page } from '$app/state';
@@ -75,6 +79,22 @@
 	const showCompactButton = $derived(chatStore.canCompact(conversationsStore.activeMessages));
 	const isCompacting = $derived(convId !== null && chatStore.isCompacting(convId));
 	const isCompactDisabled = $derived(convId === null || chatStore.isChatLoading(convId) || agenticStore.isRunning(convId));
+	// the screen one tap away inside the tab: none (the list), Memory (and one scope of it), or what the next compaction folds
+	type Screen = { kind: 'list' } | { kind: 'memory'; scope: MemoryScopeKey | null } | { kind: 'drop' };
+	let screen = $state<Screen>({ kind: 'list' });
+
+	// another chat starts at the list
+	$effect(() => {
+		void convId;
+		screen = { kind: 'list' };
+	});
+
+	// a page of its own (Memory): the drawer closes first, so the page is not left under it
+	function navigate(href: string) {
+		if (inDrawer) gaugePopupClose();
+
+		void goto(href);
+	}
 	const detail = (key: string) => (key === 'memory' ? (env.notes > 0 ? `${env.notes} note ${env.notes === 1 ? 'file' : 'files'}` : 'Notes about you and this chat') : undefined);
 	function handleCompact() {
 		// the drawer closes as it did, so the chat shows the compaction
@@ -88,6 +108,10 @@
 <div class={['flex flex-col gap-4', inDrawer ? 'px-4 pb-4' : 'p-3']} data-testid="context-view">
 	{#if !convId}
 		<p class="text-body-sm text-muted-foreground" data-testid="context-no-chat">Open a chat to see what is in its prompt.</p>
+	{:else if screen.kind === 'memory'}
+		<ContextMemoryScreen {convId} onback={() => (screen = screen.kind === 'memory' && screen.scope ? { kind: 'memory', scope: null } : { kind: 'list' })} onnavigate={navigate} onscope={(scope) => (screen = { kind: 'memory', scope })} rows={contextPanel.memory} scope={screen.scope} />
+	{:else if screen.kind === 'drop' && contextPanel.nextDrop}
+		<ContextDropScreen drop={contextPanel.nextDrop} onback={() => (screen = { kind: 'list' })} />
 	{:else}
 		<div class="flex items-center gap-2">
 			{#if !inDrawer}<h2 class="text-body font-medium">Context</h2>{/if}
@@ -169,14 +193,18 @@
 					<h3 class="px-1 pb-1 text-caption font-medium tracking-wide text-muted-foreground uppercase">In the prompt</h3>
 
 					{#each breakdown.rows as row (row.key)}
-						<ContextRow detail={detail(row.key)} {row} />
+						<ContextRow detail={detail(row.key)} onopen={row.key === 'memory' ? () => (screen = { kind: 'memory', scope: null }) : undefined} {row} />
 					{/each}
 				</section>
 
+				<!-- PINS_ROW_SLOT: the Pins row (pins P2, branch feat/pins-p2) goes here, as one more ContextRow-style line that opens its own screen -->
+
+				{#if contextPanel.nextDrop}
+					<ContextLine label="Next to drop" line="{contextPanel.nextDrop.count} older {contextPanel.nextDrop.count === 1 ? 'message' : 'messages'} fold at the next compaction" onopen={() => (screen = { kind: 'drop' })} testid="context-next-drop" tokens={contextPanel.nextDrop.tokens} exact={contextPanel.nextDrop.exact} />
+				{/if}
+
 				{#if contextPanel.lastCompaction}
-					<p class="text-caption text-muted-foreground" data-testid="context-last-compacted">
-						Last compacted {compactedWhen(contextPanel.lastCompaction.at)}{#if contextPanel.lastCompaction.kept !== null}, {contextPanel.lastCompaction.kept} {contextPanel.lastCompaction.kept === 1 ? 'step' : 'steps'} kept as written{/if}.
-					</p>
+					<p class="text-caption text-muted-foreground" data-testid="context-last-compacted">{contextPanel.lastCompaction.text}</p>
 				{/if}
 
 				{#if gauge.hasAnyUsage}

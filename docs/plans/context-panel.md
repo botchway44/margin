@@ -4,7 +4,7 @@ Status: plan only, no app code. Written 2026-12-09.
 
 Owner request (2026-12-09), verbatim: "can we build something that can let me see whats in the context like this [Claude desktop's side panel 'Context': a stacked colour bar '26% used 103.1K / 400K', 'Auto-compact at Auto (400K)' picker, then rows with colour square, name, tokens, percent: Messages, MCP tools, System tools, System prompt, Skills, MCP server instructions, Custom agents, Autocompact buffer, Free space, deferred tools, expandable lists (MCP tools 32, etc.), 'Compacted Nov 29'; also above it an Environment block: folder, branch, Instructions, Memory] so on the side bar like this too if it makes sense. i know llama has one already but i want us to extend and add more of the details. like what is using from the memory tree or memory everything you think useful i can get".
 
-**Build status (PR #113): C1 and C2 built. Not built: a row that opens its own screen (3.2), "Next to drop", before/after tokens (C4), per-file memory rows (C3). Formatting follows section 4 (template of the whole next request).**
+**Build status: C1 and C2 built (PR #113). C3 (Memory screen: scope rows, files, read budget, nodes opened) and C4 ("Last compacted" with before and after tokens, "Next to drop") built (PR for `feat/context-c3`). Not built: the Pins row (pins P2, other builder; the place is `PINS_ROW_SLOT` in `ContextView.svelte`), and the screens for Messages, Tools, System prompt, Folder description and Summary of earlier (3.2). Formatting follows section 4 (template of the whole next request).**
 
 ## 1. In one paragraph
 
@@ -149,7 +149,7 @@ Before the first reply, "used" is the would-be request from the parts (exact if 
 | C4 | **Compaction record + "next to drop".** Compaction node stores `contextBefore` and `contextAfter` (UI fields beside `kept`); dry run of `fitToContext` / compaction selection to name what goes next | `types/database.d.ts`, `stores/chat/index.svelte.ts`, `utils/context-fit.ts` (export a pure preview) | preview names exactly what the real trim then removes (same inputs); old nodes without the fields show "before/after not recorded" | S |
 | C5 | **Diagram**: new page "Context panel" in `docs/diagrams/runtime.fig` (what feeds each row), export `docs/images/context-01-panel.png` and `.svg` | `docs/diagrams/`, `docs/images/` | read the PNG at full size | S |
 
-Order: C1 and C2 can run in parallel (one builder each). C3 waits for #109 and slice 5. C4 any time after C2.
+Order: C1 and C2 can run in parallel (one builder each). C3 waits for #109 and slice 5. C4 any time after C2. (C3 and C4 shipped together; the e2e is `desktop/test/context-panel.mjs`.)
 
 ## 8. Risks
 
