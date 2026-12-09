@@ -1,0 +1,393 @@
+# Workspaces and projects, one place per fact
+
+Board C-169. Plan only: no app code in this PR. Read [memory-v2](memory-v2.md) and [ARCHITECTURE-MEMORY](../ARCHITECTURE-MEMORY.md) first. This plan changes where memory-v2 puts things; the memory-v2 sections that disagree now point here.
+
+Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. Code was read on `origin/main` at f08c20e, plus PR #102 (`feat/job-folders`, slice 3c, open, not merged). The data folder was listed read-only on the owner's Mac on 2026-12-09: names, sizes, counts and hash equality only. No file content was printed, nothing under `~/.margin` was changed.
+
+## 1. In plain words
+
+The owner, 2026-12-09:
+
+1. **"Workspaces and projects."** Every chat lives in a **workspace**. A workspace with no attached folder and one chat is invisible and behaves exactly like a chat does today: an automatic (implicit) workspace, shown as a normal chat. It becomes a visible **project** when the person attaches a folder, adds a second chat, or presses **Make this a project**.
+2. **Attached folders** (zero, one or many) are EXTRA working folders for every chat in the workspace. A chat's own `work/` stays its private default working folder.
+3. **"Remove all duplicates and make sure we use proper structure."** ONE place per fact.
+
+Decided by the owner for this plan: there is **no separate per-folder level** (`folders/<folder>-<hash>/`). A workspace has one set of notes; things that are only about one attached folder go in `notes/<folder>.md` inside the workspace. The existing `~/.margin/workspaces/llama-ui-lab-644c3063/` becomes the workspace `llama-ui-lab`, with its `NOTES.md` text kept.
+
+What this plan does, in one paragraph. It audits every place the store keeps the same fact twice (section 3, 28 items checked on the real Mac). It then draws one target tree (section 4): `me/` for the person, `workspaces/<ws>/` for each workspace with its notes, attached-folder list and chats inside it, `schedule/` for store-owned records the model cannot reach, `index/` and `cache/` for things that can be deleted and rebuilt. One module names every path. A prompt loads `me/`, this workspace's notes and this chat, never another chat and never another workspace. A one-time migration moves today's folders into the tree by rename, checks every file's hash, can be dry-run, and can be undone; deleting the old copies is a separate step that needs the owner's go-ahead and a backup.
+
+## 2. What is on the Mac today (real listing, 2026-12-09)
+
+```
+~/.margin/                                   (~/.llama-ui-lab is a link to it: the old name)
+  chats.db  (42 MB) + -wal + -shm            25 conversations (13 run chats, 1 task chat), 0 groups, all messages
+  prefs.json                                 settings; 12 LlamaUi.* keys also exist as Margin.*
+  workspace.json                             app-wide "recent folders" list only (no folder open now)
+  connector-permissions.json
+  MIGRATED                                   note from the ~/.llama-ui-lab -> ~/.margin move
+  chats/<id>/  x34                           ALL EMPTY. 28 of them have no conversation (deleted chats leave their folder)
+  notebooks/<id>/  x4                        log.jsonl, written.json, index.md, pages/   NOT moved yet (3a moves on first open)
+    sched-j-ca7c4a00-.../                    a run chat's notebook; that conversation no longer exists
+  episodes/<id>/  x2                         episode-NN.transcript.md / .summary.md    NOT moved yet
+  memory/                                    rules.md and progress.md are LINKS to ~/Documents/Github/CS329Z/notes/*.md
+    MOVED.txt                                written by 3a's ensure_me
+  me/                                        rules.md (3.5 KB), progress.md (13.9 KB): byte-equal copies of the CS329Z files today
+  workspaces/llama-ui-lab-644c3063/          folder notes for ~/Documents/Github/llama-ui-lab (no chat uses that folder now)
+    NOTES.md (251 B)  notes/history/ (1 snapshot)  work/ (empty)
+  outputs/                                   1 saved tool output (20 KB)
+  schedule/                                  jobs.json (2 jobs, both with `parent`), approver.json (+ .bak-pre-margin-key),
+                                             tasks.json, updates.json, catchup.json
+    runs/j-836addf0/ (22 files)  runs/j-ca7c4a00/ (8 files)      NOT moved yet (#102 not merged)
+  schedule-backups/jobs.json.pre-backfill    made by hand during the slice 0 backfill; no code writes it
+  claude-run/                                empty: the folder the claude/codex CLIs run in
+  sandbox/  config.json, work/ (one disk for EVERY chat: home-demo/, nums.txt, .runs/ 57 files)
+  logs/  app-*.jsonl, store.log (46 KB), llama-server.log, model-activity.log, sandbox.log, desktop-services.log
+  store.log (91 B), desktop.log, desktop-launch.log, summary-model.log      more logs at the top level
+  phoenix/  watcher/  LlamaComputer.app/     the trace viewer, the store watcher, the computer-control helper (not memory)
+                                             no index/ folder yet (it appears when 3a code first runs a search)
+```
+
+Facts from the conversation rows (counts only): 8 conversations have a `cwd`. Five point inside the data folder through the old name `~/.llama-ui-lab/...`, one through `~/.margin/chats/...`, and two point at one outside folder, `CS329Z`. No conversation uses `~/Documents/Github/llama-ui-lab`, which is the folder `workspaces/llama-ui-lab-644c3063` belongs to (its hash matches).
+
+Two things this tells us. First, the live store has not yet run the 3a moves on this Mac: every chat folder is empty and `notebooks/`, `episodes/` are where they were. The migration in this plan therefore does the 3a moves (and the 3c moves, if #102 has merged) as its first steps, in one verified run, rather than relying on "move it the first time the chat opens". Second, the "opened folder" is app-wide today (`workspace.json`, `GET /api/workspace`, `UI/services/learning-memory.ts` `folderText`), not per chat: every chat sees the same folder notes whatever it is about. That is the leak this plan closes.
+
+## 3. Duplicate audit
+
+Every candidate from the brief was checked against the code and the real listing; a few more were found. "Canonical" is the one place the fact lives. "View" is a file made by code that the model reads (it lives in the folder it describes, carries the made-by-code marker, can be rebuilt by one function, and is never read back as a source). "Cache" is deletable and rebuilt (it must live under `index/` or `cache/`). "Legacy" is removed by the cleanup step (section 9.6) after the migration is verified, with a backup and the owner's go-ahead.
+
+| # | Same fact in | Verified on this Mac / in code | Canonical | View / cache | Legacy to remove | How it is kept one |
+|---|---|---|---|---|---|---|
+| D1 | `notebooks/<chat>/` and `chats/<chat>/notebook/` | 4 notebooks at the old place, 0 moved, 0 links. After a 3a move a relative link is left at the old path (`STORE/chatdirs.py:150`) | `workspaces/<ws>/chats/<chat>/notebook/` | — | the links, then `notebooks/` | migration moves all at once (W1); old path refused by name in the guard until removed |
+| D2 | `episodes/<chat>/` and `chats/<chat>/episodes/` | 2 chats at the old place, same as D1 | `.../chats/<chat>/episodes/` | — | links, `episodes/` | same as D1 |
+| D3 | `memory/rules.md`, `progress.md` and `me/` | `memory/*` are LINKS into the CS329Z repo; `me/*` were copied once (`ensure_me`) and are byte-equal today. Since 3a the app reads only `me/`, so an edit made in the CS329Z files no longer reaches the model, and `MOVED.txt` is in `memory/`, not beside the files the owner edits | `me/rules.md`, `me/progress.md` | — | `memory/` (links, `MOVED.txt`) | open question Q1; the owner is told plainly which file is live |
+| D4 | folder notes `workspaces/<f>-<hash>/NOTES.md`, chat notes, `me/` notes | three scopes. `NOTES.md` is keyed by folder, so every chat on that folder shares it whatever project it is in; it has its own 6,000-character cap OUTSIDE the 12% notes budget (`STORE/worknotes.py:25`); it is loaded app-wide (`folderText`) | workspace `notes.md`, plus `notes/<folder>.md` for folder-only items | — | `workspaces/<f>-<hash>/` (renamed into the workspace) | W1 moves; W3 loads it inside the budget; W5 retires `worknotes.py`'s loader |
+| D5 | `chats/<chat>/work/` and `workspaces/<f>/work/` | two scratch places; the folder one is empty here | the chat's `work/` (decision 2) | — | `workspaces/<f>/work/` | empty: removed; not empty (other Macs): moved to the workspace's `notes/old-work/`, listed in the report |
+| D6 | chat folders with no conversation | 28 of 34 `chats/<id>/` folders have no conversation (no code removes a chat's folder on delete; `STORE/server.py` generic delete); 1 notebook and 1 episodes folder too | — | — | empty ones: deleted in cleanup; non-empty: `trash/` | chat delete moves the folder to `trash/` from now on (section 6.5) |
+| D7 | absolute data-folder paths in conversation rows (`cwd`) | 6 of 8 `cwd` values point inside the data folder (5 by the old name). They duplicate what the resolver knows and break when a folder moves | the resolver: `cwd` empty means "the chat's own `work/`" | — | the 6 stored paths | W1 rewrites them to empty, records the old values in the journal; the store refuses a new `cwd` inside the data folder |
+| D8 | `CHAT.md`, `ME.md` and the notes files | indexes written by code with a marker (`STORE/memory.py:103`) | the notes files | `CHAT.md`, `ME.md`, new `WORKSPACE.md`, `JOB.md` | — | rebuilt by `write_indexes`; a file without the marker is never overwritten (as today) |
+| D9 | `notes.md` and `notes.jsonl` (memory-v2 slice 6, not built) | the plan lets the person edit `notes.md` and the app re-parse it: two writers | `notes.jsonl` (events) | `notes.md` (rendered) | — | a hand edit is detected (hash differs from the last render) and imported as events, then `notes.md` is rendered again. A rule for slice 6 |
+| D10 | `episode-NN.summary.md` and the compaction node's text in `chats.db` | same text twice | the compaction node in `chats.db` | `summary.md` (for the model's file tools) | — | written in the same call; W1 adds a test that a summary file equals its node |
+| D11 | `notebook/log.jsonl` and episode transcripts, and the messages in `chats.db` | copies of the messages, with private tool output masked | `chats.db` | notebook and transcripts are views the model may read (it must never read `chats.db`); notebook page summaries are model-made cache | — | kept. Gap found: nothing rebuilds a lost notebook log from `chats.db` (sync sends only the latest 200 messages). W5 adds a rebuild |
+| D12 | `outputs/<id>.txt` and `chats/<chat>/episodes/outputs/<id>.txt` | the pool expires (30 days, 500 MB); the copy is the chat's durable copy of an output a ledger line points at | the copy, for ledger-pointed outputs | the pool is cache | `outputs/` (moved to `cache/outputs/`) | `output_read` already falls back to the copy (`STORE/digest.py`) |
+| D13 | `schedule/runs/<job>/` and `jobs/<job>/runs/` | #102 copies, checks every SHA-256, removes the old files and leaves a link. Here: 30 run files at the old place | the job folder's `runs/` | — | the links in `schedule/runs/` | #102's migration; cleanup removes the links |
+| D14 | `jobs.json`, `job.json`, "approvals.json" | there is NO `approvals.json`: approval lives inside each job entry (`approved`, `approvedFingerprint`, `approvalSig`); `approver.json` holds only the public key; `approver.json.bak-pre-margin-key` is a backup from the key rename | `schedule/jobs.json` (store only, outside the model's reach) | `job.json` is a recovery mirror written by the same save call, read only by the rebuild when an entry is missing (#102) | `approver.json.bak-pre-margin-key` (after the owner checks approvals still verify) | one writer (`JobBook.save`); the mirror is never edited by itself |
+| D15 | job memory: `schedule/notes/<job>.txt` (the memory connector, `STORE/connectors/memory.py:5`) and the job folder's `notes.md` / `notebook/runs.jsonl` (3c) | two "memory between runs" stores for one job (none exist here) | the job folder's `notes.md` | `notebook/runs.jsonl` is written from the run records (a view) | `schedule/notes/` | W6 points the connector at `jobs/<job>/notes.md`; the job's approved access does not change (the path is not in the signature) |
+| D16 | `schedule-backups/jobs.json.pre-backfill` | made by hand; no code reads or writes it | — | — | the folder | cleanup, after the backup |
+| D17 | `workspace.json` (global) and `workspaces/` | the "opened folder" is app-wide; new chats copy it as `cwd` (`UI/stores/conversations/index.svelte.ts:368`) | each workspace's `folders.json` | "recent folders" is derived from all `folders.json` | `workspace.json` | W1 migrates; the desktop "Open Folder" becomes "Open a folder as a project" (W4) |
+| D18 | "always allow" grants (`Margin.folderAccess` in `prefs.json`, keyed by opened folder, `STORE/folderguard.py:37`) and attached folders | two lists of "folders this chat may use without asking" | `folders.json` | — | the prefs key | open question Q5 |
+| D19 | `claude-run/` | an empty scratch folder at the top (`STORE/providers.py:81`, `STORE/consolidate.py:165`) | — | cache | — | moved to `cache/claude-run/` by the path module |
+| D20 | `MIGRATED`, `~/.llama-ui-lab` link, the UI alias list `['.margin', '.llama-ui-lab']` (`UI/stores/agentic/index.svelte.ts:516`) | left from the data-folder rename; 5 `cwd` values still use the old name | `~/.margin` | — | `MIGRATED`; the link and the alias only with the owner's go-ahead (old scripts may use it) | W1 rewrites the `cwd` values (D7) so nothing in the data needs the old name |
+| D21 | three search indexes over overlapping text: the FTS in `chats.db` (`STORE/fts.py`), `index/notebook.sqlite`, `index/episodes.sqlite` | different corpora (messages, notebook pages, transcripts); all derived | the text they index | all three | old `notebooks/search.sqlite`, `episodes/search.sqlite` if present (none here) | kept; `index/` gains a workspace column (section 7) |
+| D22 | limits and rules defined on both sides | `CHARS_PER_TOKEN` in `STORE/limits.py` and `UI/constants/compaction.constants.ts:10`; folder caps outside `limits.py` (`worknotes.MAX_PROMPT_CHARS`, `workspace.MAX_*`); the job id pattern in `UI/utils/schedule-approve.ts:9` and `chatdirs.JOB_ID` (#102); the guard's allowed list built twice: `chatdirs.allowed_for` and the UI's own list that hard-codes `${root}/chats/${id}` (`UI/stores/agentic/index.svelte.ts:523`) | the store | the UI reads them from the store | the UI copies | W2 (guard list from the store), W3 (limits served by `GET /api/defaults`) |
+| D23 | `prefs.json` duplicates | 12 `LlamaUi.*` keys duplicated as `Margin.*` with a `Margin._copiedFromLlamaUi` marker; `LlamaUi.streamResume.<chat>` is per-chat state in global settings; `mode-watcher-*` are written only by `applyTheme` from the `theme` setting | `Margin.*` | `mode-watcher-*` (derived) | every `LlamaUi.*` key | cleanup, after checking each `Margin.*` twin exists |
+| D24 | sidebar groups (`groups` table, `groupId` on a conversation) and workspaces | two ways to group chats; 0 groups and 0 grouped chats here | workspaces | — | the `groups` table and its UI | open question Q2 |
+| D25 | `history/` folders under two names | `me/history/`, `chats/<c>/history/` (`STORE/memory.py:53`) and `workspaces/<f>/notes/history/` (`STORE/worknotes.py:73`) | one name, `history/`, in every notes folder | — | `notes/history/` | W1 renames; W5 points `snapshot` at `history/` |
+| D26 | a run chat in `chats.db` and its run record | the conversation is built once from the record (`STORE/runchat.py`); after a reply they hold different facts | the record (what the run did); the conversation (what was said after) | — | — | kept, not a duplicate of truth |
+| D27 | logs at the top and in `logs/` | `store.log` exists in BOTH places (91 B at the top, 46 KB in `logs/`); `desktop.log` (`desktop/main.js:33`), `summary-model.log` (`STORE/server.py:1376`) at the top | `logs/` | — | top-level log files | the path module gives one `logs()`; desktop and `run.sh` follow (W1) |
+| D28 | `sandbox/work/` | not a duplicate, but ONE disk shared by every chat that uses the sandbox, so every workspace | — | — | — | open question Q4 (a leak path between workspaces) |
+
+Not memory, left alone: `phoenix/`, `watcher/`, `LlamaComputer.app/` (C-155 renames it), `connector-permissions.json`, `chats.db-wal/-shm`.
+
+## 4. The proper structure
+
+### 4.1 Target tree
+
+```
+~/.margin/
+  chats.db                       CANONICAL: conversations (each has workspaceId), messages, compaction nodes
+  prefs.json                     settings (Margin.* only)
+  connector-permissions.json
+  me/                            the PERSON, seen by every workspace
+    ME.md                        view (code-made index)
+    rules.md  progress.md        the person's own notes (model may edit, as today)
+    notes.md  notes.jsonl        approved notes ("Keep for all chats"): store writes only
+    history/                     full copies before a cut, Undo copies
+    jobs/<job>/                  jobs with no chat and no project (built-in, from a task), same shape as below
+  workspaces/
+    <ws>/                        "llama-ui-lab", "cs329z", or "c-1a2b3c4d" for an implicit workspace
+      workspace.json             store only: id, name, created, project (pressed), colour
+      folders.json               store only: attached folders [{path, label, added}]
+      WORKSPACE.md               view: what is here, the attached folders, how to open things
+      rules.md  progress.md  notes.md      workspace notes (a project only; an implicit workspace has none)
+      notes/<label>.md           items about one attached folder; also topic files the model moves finished items into
+      history/                   snapshots of the workspace notes (at each compaction, before a cut)
+      chats/<chat>/              one folder per chat (folder name = chat id)
+        CHAT.md                  view
+        rules.md  progress.md  notes.md  notes.jsonl  notes.history.jsonl  history/
+        notebook/  episodes/     views of chats.db, plus the ledger, nodes and tree (memory-v2)
+        work/                    the chat's own working folder (default cwd), versions in work/.versions/ (memory-v2 7d)
+        jobs/<job>/              job.json (mirror)  rules.md  progress.md  notes.md  notebook/runs.jsonl
+          runs/<t>.json          run records (store only)
+          runs/<t>/              the folder of a run opened as a chat (sched-<job>-<t>)
+      jobs/<job>/                jobs whose chat was deleted while the project lives on
+  schedule/                      STORE-OWNED, outside every allowed list: jobs.json, approver.json, tasks.json, updates.json, catchup.json
+  index/                         CACHE: notebook.sqlite, episodes.sqlite (rebuilt from the folders)
+  cache/                         CACHE: outputs/ (30 days, 500 MB), claude-run/
+  trash/<yyyy-mm-dd>/<what>/     deleted chats and workspaces, kept 30 days, then removed
+  migrations/workspaces-v1/      plan.json, journal.jsonl, report.md, chats.db.before (the migration's own record)
+  logs/                          every log file
+  sandbox/  phoenix/  watcher/  LlamaComputer.app/     services' own state (not memory)
+```
+
+An implicit workspace holds only `workspace.json`, `WORKSPACE.md` and `chats/<chat>/`. It has no notes files and no attached folders, so the chat in it loads exactly what a chat loads today.
+
+### 4.2 Names
+
+| Thing | Name | Rule |
+|---|---|---|
+| implicit workspace | `c-<first 8 hex of the chat id>` (`c-1a2b3c4d`) | made by the store with the chat; a clash adds `-2` |
+| project | a readable slug from its name, frozen at creation (`cs329z`, `llama-ui-lab`) | lower case, `[a-z0-9-]{1,40}`, unique (`-2`, `-3` on a clash); renaming a project changes only `name` in `workspace.json`, never the folder, so no path ever changes after creation |
+| promotion | an implicit `c-...` folder is renamed to the project's slug once, when it becomes a project | one rename, one database field per chat in it (one chat) |
+| reserved | `me`, `index`, `cache`, `trash` are never slugs | `workspaceId: "me"` marks a run chat of a job in `me/jobs/` |
+| chat | the chat id (as today); run chat `sched-<job>-<run>`; task chat `task-<id>` | unchanged |
+| job | `j-xxxxxxxx` (as today) | unchanged |
+| folder label | the folder's own name, `-2` on a clash inside one workspace | names `notes/<label>.md` |
+
+### 4.3 One path module
+
+`STORE/chatdirs.py` stays the ONE place that turns ids into paths, extended (and split so no file passes about 300 lines):
+
+| Module | Holds |
+|---|---|
+| `chatdirs.py` (`ChatDirs`) | every path: `me`, `workspace(ws)`, `chat(conv)` (looks up the chat's workspace through a bound callable, as #102 binds `parent_of` for jobs), `work(conv)`, `notebook(conv)`, `episodes(conv)`, `job(...)`, `index`, `cache`, `trash`, `logs`, `schedule`, `migrations`; `allowed_for(conv)` (section 6.1). During the change it also knows the old places (as `_place` does for 3a) so a half-migrated folder is still found |
+| `workspaces.py` (new) | the workspace records: create implicit, promote, rename, attach and detach a folder, move a chat, delete; reads and writes `workspace.json`, `folders.json` atomically; keeps `WORKSPACE.md` current |
+| `workspaces_migrate.py` (new) | the one-time migration (section 9), `python -m chatstore.workspaces_migrate --dry-run / --apply / --rollback / --remove-legacy` |
+
+Every other module stops building its own paths: `worknotes.folder_dir`, `digest`'s pool root (`STORE/server.py:1403`), `providers`' run folder (`:1449`), `ondemand`'s log path (`:1376`), the schedule home. `desktop/main.js` (`desktop.log`) and `run.sh` (`store.log`) write into `logs/`. A test greps `STORE/` for `/ "chats"`, `"notebooks"`, `"episodes"`, `"workspaces"`, `"outputs"` outside `chatdirs.py` and fails on a hit.
+
+### 4.4 Who may write what
+
+| File | The model (file tools) | The store | The person |
+|---|---|---|---|
+| `me/rules.md`, `me/progress.md` | read and write (as today: the notes tell it to keep them) | full copy before a cut | edits |
+| `me/notes.md`, `notes.jsonl` | read only | writes on "Keep for all chats" (memory-v2 6.5) | through the Memory page |
+| workspace `rules.md`, `progress.md`, `notes.md`, `notes/**` | read and write, its OWN workspace only | snapshots to `history/` | edits |
+| `workspace.json`, `folders.json`, `*.md` views | read the views; never write any | only writer | through the Projects page |
+| chat `rules.md`, `progress.md`, `work/**` | read and write, its own chat only | versions in `work/` | edits |
+| chat `notes.md` | may append (memory-v2 6.3); imported as events (D9) | renders it | edits (imported) |
+| `notebook/**`, `episodes/**`, `history/**` | read only | only writer | reads |
+| job folders | as #102's `jobguard.py`: `rules.md`, `progress.md` of a job whose parent is this chat; nothing else | `job.json`, `runs/**`, `notebook/**` | through the Scheduled page |
+| attached folders | read and write (they are the person's project) | never writes | owns |
+| `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`, `chats.db` | never (blocked, no card, no grant) | only writer | — |
+
+## 5. What a prompt loads
+
+| Who | Loads | Never |
+|---|---|---|
+| a chat in an implicit workspace | `me/` + this chat's `rules.md`, `progress.md`, `notes.md` (exactly as today) | anything else |
+| a chat in a project | `me/` + the workspace's `rules.md`, `progress.md`, `notes.md`, then `notes/<label>.md` of each attached folder (while the budget lasts) + this chat's files + a short description of each attached folder (path, two-level map, its AGENTS/CLAUDE/README, as `STORE/workspace.py` does for one folder today) | another chat, including chats in the same project; another workspace |
+| a job run | as #102: the job's folder and its parent chat's `rules.md` and `progress.md`; plus the workspace's `rules.md` and `progress.md` if Q6 says yes | the parent's notes, notebook, episodes; other jobs; other chats |
+| a run chat (the person replies to a run) | as #102, plus the workspace's `rules.md` and `progress.md` (Q6) | as above |
+
+**The notes budget** stays 12% of the window (`STORE/limits.py` `NOTES_SHARE`). The split changes:
+
+| Workspace kind | `me/` | workspace (notes + folder notes) | chat | At 32k (about 13,700 characters in all) |
+|---|---|---|---|---|
+| implicit | 1/3 | none | 2/3 | 4,600 / 0 / 9,200: identical to today |
+| project | 1/4 | 1/4 | 1/2 | 3,400 / 3,400 / 6,900 |
+
+A share that is not used passes to the chat. A file over its share is cut with the existing "Tidy it now" message and a full copy in `history/` (as `memory.py` does). The old separate 6,000-character cap for `NOTES.md` goes away: folder notes now count inside the budget. The folder descriptions are not notes; they keep one cap of 9,000 characters for all attached folders together (today the same cap holds one folder), the first-attached folder first and every other folder at least its path line. All these numbers move into `STORE/limits.py`.
+
+**When the text changes.** As today: held per chat, read when the chat opens, at a new chat and at each compaction, so the cached prompt prefix stays the same between requests. Another chat in the same project editing the workspace notes reaches this chat at its next compaction. Moving a chat, or attaching or detaching a folder, refreshes the held text at once: one prompt re-read, and the person caused it.
+
+**What replaces the app-wide folder.** `GET /api/memory?conv=` returns everything a chat needs in one answer: the notes text, the attached folders' descriptions, the folder paths, the allowed list (section 6.1) and the directories. `GET /api/workspace` and the UI's global `folderText`, `folderPath`, `folderNotesDir` (`UI/services/learning-memory.ts:28-30`) are removed; `withLearningNotes` (`UI/services/chat.service.ts:140`) takes the per-chat text.
+
+## 6. Rules
+
+### 6.1 The folder guard (HIGH risk: needs an Opus review)
+
+The store decides; the UI asks. `ChatDirs.allowed_for(conv)` returns, for a chat:
+
+- **private, allowed:** `me/` (minus `me/jobs/` internals, as #102), this chat's own folder (minus job internals, #102's `jobguard.py`), and this workspace's notes: `rules.md`, `progress.md`, `notes.md`, `notes/`, `history/` (read only);
+- **outside, counted as inside the chat's folder:** every path in this workspace's `folders.json`, and the chat's `work/`;
+- **blocked:** everything else under the data folder: other chats in the same workspace, other workspaces, `workspace.json` and `folders.json` (writes), `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`, `chats.db`, and the old folder names by text (as today).
+
+Changes in code: `GuardRoots.inside` takes the attached folders (it is a list already); `check` takes the chat's working folder plus the attached folders instead of one `folder`; the grants (`FolderAccess`) move into `folders.json` (Q5). The UI stops building its own list (D22): `blockedPrivate` (`UI/stores/agentic/index.svelte.ts:509`) uses the list from `GET /api/memory?conv=` and loses the hard-coded `${root}/chats/${id}` and the alias names. Known limit carried over, not fixed here: the shell is scanned, not fenced (C-166, found in the #102 review). The guard slice says so in its PR and does not claim more.
+
+### 6.2 Two workspaces attach the same folder
+
+Allowed. Each workspace keeps its own `notes/<label>.md` about it; nothing is shared between them (there is no per-folder level, by the owner's decision). The attach screen shows one line, "Also attached to Spanish", so the person knows two projects work on it. Both chats may change files in it at the same time, exactly as two chats on one folder can today.
+
+### 6.3 Making, promoting, and the implicit workspace
+
+- A new chat gets a new implicit workspace in the same store call that makes the conversation. The store fills `workspaceId` when the UI sends none, and refuses a `workspaceId` that does not exist.
+- An implicit workspace becomes a project when: a folder is attached, a second chat is moved or started in it ("New chat in this project"), or the person presses **Make this a project** and gives a name. The folder is renamed from `c-...` to the slug and the chat's `workspaceId` follows (one journaled step, section 6.4).
+- A project stays a project when it later has one chat and no folder (the person made it on purpose).
+
+### 6.4 Moving a chat between workspaces
+
+One store route, `POST /api/workspaces/move {conv, to}`, crash-safe:
+
+1. write an intent line to `migrations/moves.jsonl` (from, to, conv);
+2. rename `workspaces/<from>/chats/<conv>` to `workspaces/<to>/chats/<conv>` (one disk: atomic). The chat's `work/`, notes, notebook, episodes and its jobs' folders move with it; a job's folder is found from its parent chat, so no job record changes;
+3. set `workspaceId` on the conversation;
+4. if the old workspace is implicit and now has no chat, move its folder to `trash/`;
+5. mark the intent done.
+
+At start the store finishes any intent that is not done (the folder says where the chat is; the database is brought into line). If the chat's `cwd` was an attached folder that the new workspace does not have, it goes back to the chat's own `work/` and the chat shows one line saying so. The frozen tool list does not change. The held notes are refreshed at once (section 5). Run chats and task chats are not movable by themselves: they follow their job or task.
+
+### 6.5 Deleting (nothing the person can see is lost silently)
+
+| Delete | What happens |
+|---|---|
+| a chat | the confirmation names what goes (messages, N files in `work/`, its notes) and what stays (its jobs). Jobs move first: to the project's `jobs/<job>/` when the chat is in a project, else to `me/jobs/<job>/` (the 3c rule; `parent` is cleared). Then the chat's folder moves to `trash/<date>/<chat>/`, kept 30 days. The confirmation says the files can be recovered from Margin's trash folder for 30 days. Its implicit workspace goes to `trash/` with it. |
+| a project | one question: **"Keep its N chats as separate chats"** (default: each moves to a new implicit workspace) or **"Delete them too"** (each as above). The workspace notes, `folders.json` and `history/` go to `trash/`. Jobs in the project's `jobs/` move to `me/jobs/`. Attached folders are never touched: they belong to the person. |
+| a folder from a project | detach only: removed from `folders.json`; its `notes/<label>.md` moves to `history/`; the folder itself is never touched. |
+
+`trash/` is cleaned by the store's existing idle housekeeping after 30 days, and `sourcelog` writes a line for each removal.
+
+### 6.6 Jobs
+
+Unchanged from 3c (#102) except where they live: a chat's jobs are inside its folder, so they move with the chat; a project can hold jobs whose chat was deleted (`workspaces/<ws>/jobs/`); `me/jobs/` keeps jobs with no chat and no project. `schedule/jobs.json` stays the live list, outside the model's reach; approvals are unchanged (a signature over name, instructions, schedule and access; a job's workspace is not in it and a move does not void it, because notes never widen access, #102). `ChatDirs.job_roots()` adds `workspaces/*/chats/*/jobs` and `workspaces/*/jobs`, and the rebuild scans them.
+
+### 6.7 Search and indexes
+
+| Search | Today | Target |
+|---|---|---|
+| `search_chats` (the model) | every other chat (`STORE/fts_chats.py`, `convs` filter exists) | the other chats of THIS workspace by default (Q3); the person's Search page still searches everything |
+| `notebook_search` | this chat, with its episodes | unchanged |
+| `index/*.sqlite` | keyed by chat | unchanged keys; rebuilt from the folders after the migration (they read the new paths through `ChatDirs`) |
+| `chats.db` queries | `FIELDS` per table (`STORE/db.py:20`) | `workspaceId` added to the indexed conversation fields, so "chats of a workspace" is one indexed query |
+
+### 6.8 The conversation record
+
+| Field | Rule |
+|---|---|
+| `workspaceId` | NEW, non-null, set by the store at creation; an existing workspace id, or `me` for a run chat of a job in `me/jobs/` |
+| `cwd` | empty means the chat's own `work/`. Otherwise one of the workspace's attached folders. A path inside the data folder is refused (D7). `/cwd <path>` to a folder that is not attached asks "Attach this folder to the project?" |
+| `groupId` | removed if Q2 says yes (groups become projects) |
+
+## 7. The UI
+
+One decision per screen; a row is a title, one short line and at most one status; no row expands in place (`AGENTS.md` section 4). Projects get Margin's own colours (never amber, gold or red) AND a shape: a rounded-square tile with the project's initial, the same tile everywhere a project is named. An implicit workspace shows nothing extra: it looks like today's chat.
+
+| Screen | What it asks or shows |
+|---|---|
+| **Projects** `/projects` (like Scheduled) | one row per project: tile, name, "4 chats · 2 folders", one status only when something is wrong (red dot "Folder missing", from `folderstate.py`). Empty: "No projects yet". Shortcut `go-projects` (Cmd+7) in the one registry, with a handler and a sidebar row |
+| **Project** `/projects/[id]` (like a Scheduled job page) | tabs: Chats (rows open the chat), Folders (rows; "Attach a folder"), Notes (one row per notes file; opens the Memory page section for it, the one editor), Jobs (rows open the Scheduled job) |
+| **Attach a folder** | the folder picker, then one screen: "Attach CS329Z to this project? Every chat in it can read and change files in this folder." [Attach]. One line "Also attached to Spanish" when true |
+| **Make this a project** (chat menu) | one screen: "Name this project" [Create]. Then the chat shows the tile in its header |
+| **Move to project** (chat menu) | a list: projects (tile, name, one line), then "New project". Picking one moves the chat. A run chat or task chat has no such item |
+| **Delete a project** | the one question in section 6.5 |
+| **Sidebar** | a Projects section above Recents: up to 5 projects (newest activity), each row opens the project page, "All projects" opens `/projects`. Recents lists every chat, a project chat with its tile before the title |
+| **Home** | a "Projects" row group (up to 3), rows open the project page |
+| **Desktop menu** | "Open Folder…" becomes "Open a folder as a project…": attaches to a new project named after the folder, or to an existing one (one choice) |
+
+Skeletons through `Loadable`, solid floating surfaces, Back always works, failures say what failed with a way forward. e2e in the real Electron app at 1440 and 390, no horizontal overflow, tap targets at least 44 px at 390.
+
+## 8. What changes in memory-v2
+
+| memory-v2 part | Change |
+|---|---|
+| 3.1 tree, rules "load by chat" and "file tools reach `me/` and this chat" | replaced by sections 4 and 5 here: `me/` + this workspace's notes + this chat; the guard list in 6.1. memory-v2 3.1 now points here |
+| 3.2, 3.3, 3c (#102) | jobs as 6.6. If #102 merges first, W1's migration moves its job folders with their chats and W6 adds the project `jobs/` level; if W1 lands first, #102 rebases on `ChatDirs.chat()` (no code change in `jobfolders.py`: it already asks `ChatDirs`) |
+| slice 4 (tree, nodes, manifest) | every path through `ChatDirs` (no `chats/<chat>` text anywhere); the manifest's `<dir>` comes from `episodesDir` as today; nothing else changes |
+| slice 5 (Memory page) | written against workspaces: **About you** (`me/`), then **Projects** (each project's notes, then its chats), then **Chats** not in a project. It is the ONE place notes are edited; the Project page's Notes tab links to it. Routes `/memory`, `/memory/project/[id]`, `/memory/chat/[id]`, `/memory/chat/[id]/node/[nid]` |
+| slice 6 (live notes v1) | `scope` is `chat`, `workspace` or `me`; observers write only `chat` notes; D9's rule (`notes.jsonl` canonical, hand edits imported) |
+| slice 7 (promotion) | a ladder: **Keep for this project** (chat to workspace `notes.md`, only in a project) and **Keep for all chats** (to `me/notes.md`). Nothing moves up without a press |
+| slice 7b (chip) | unchanged: it is about the person, so it writes `me/` |
+| slice 7c (consolidation) | reads active chats' `notes.md` and `progress.md` across workspaces and writes only person-level lines into `me/`, with Undo. This is the one sanctioned path from one workspace to every other, and only for facts about the person; the leak eval (W3) counts `me/` as shared by definition |
+| slice 7d (versions) | unchanged, under the chat's `work/` wherever its folder is |
+| slices 8, 9 | unchanged |
+| section 12 (eval) | adds arm W (section 10, W3) |
+| pictures | `docs/images/mem-04-folders`, `mem-05-notes-budget` (drawn by `docs/images/src/diagrams_memory.py`), `security-01-trust-boundaries`, and the hand-made `memory-v2-architecture.svg` must be redrawn by the slice that changes what they show (W1, W2, W3). C-165 moves the diagram sources to editable OpenPencil files; whichever source is current then is the one updated. This PR does not redraw them. |
+
+## 9. The one-time migration
+
+### 9.1 Shape
+
+`python -m chatstore.workspaces_migrate` (also offered by the store at start: it shows "Margin needs to reorganise its folders. Review" and does nothing until the person agrees). It holds the store lock (`instance.py`), so the live store and the migration never run together.
+
+| Mode | Does |
+|---|---|
+| `--dry-run` (default) | reads only. Writes `migrations/workspaces-v1/plan.json` and `report.md`: every planned rename, every database field change, every conflict, every legacy item, counts. Changes no file and no row (the test hashes the whole tree before and after) |
+| `--apply` | first copies `chats.db` with SQLite's backup API to `migrations/workspaces-v1/chats.db.before`, then runs the plan step by step; each step is an intent line in `journal.jsonl`, then the action, then a done line with the hashes |
+| `--rollback` | before legacy removal only: replays the journal backwards (renames back, database fields back to the old values recorded in the journal). Never restores `chats.db.before` wholesale, so chats made since are kept |
+| `--remove-legacy --backup <file>` | a separate, explicit step (9.6) |
+
+### 9.2 Steps of `--apply`
+
+1. **Finish 3a** for every chat: `notebooks/<chat>` and `episodes/<chat>` into the chat folder (rename), even chats never opened since the update. A target that exists stops that item; it is listed, never merged.
+2. **Finish 3c** if #102 has merged: its own migration (copy, SHA-256 check, remove old files, link).
+3. **Decide the workspaces** (from the dry-run plan): each distinct outside `cwd` folder becomes a project named after the folder, with the folder attached and every chat that uses it; each sidebar group becomes a project (Q2); each `workspaces/<f>-<hash>/` becomes the project of its folder, or a new project with that folder attached and no chats when no chat uses it; every other chat gets an implicit workspace. Run chats follow their job's chat; run chats of a `me/jobs/` job get `workspaceId: "me"`.
+4. **Move the chat folders**: `chats/<chat>` to `workspaces/<ws>/chats/<chat>` (rename; empty folders included, so the old place is empty). A relative link is left at `chats/<chat>` for one release.
+5. **Move the folder notes**: `NOTES.md` to `notes.md`, `notes/history/*` to `history/`, topic files to `notes/`, a non-empty `work/` to `notes/old-work/`.
+6. **Write** `workspace.json`, `folders.json` (from the outside folders and the grants, Q5), `WORKSPACE.md`.
+7. **Database**, one transaction: set `workspaceId` on every conversation; set data-folder `cwd` values to empty (old values in the journal).
+8. **Verify**: every file hashed in the dry run is at its new path with the same SHA-256; every conversation has a `workspaceId` whose folder exists; every workspace folder has a `workspace.json`; no file was overwritten; the indexes are rebuilt. `report.md` gets the result.
+
+Crash-safe: every step is a rename or a single transaction, recorded before and after. Running `--apply` again finishes from the first step not marked done; a step half-done (intent without done) is checked on disk (is the folder at the old or the new place?) and completed or reported. Nothing is ever overwritten; nothing is deleted by `--apply`.
+
+### 9.3 What the dry run should show on this Mac
+
+From the listing (the real dry run prints the exact table; W1's definition of done includes pasting it): a project **cs329z** (the CS329Z folder attached, 2 chats); a project **llama-ui-lab** (`~/Documents/Github/llama-ui-lab` attached, 0 chats, its `NOTES.md` kept as `notes.md`, 1 history snapshot); 13 run chats placed under their jobs (both jobs have a `parent`); every other conversation in its own implicit workspace; 4 notebook and 2 episodes folders moved; 6 `cwd` values cleared; 28 empty orphan chat folders and 1 orphan notebook and episodes folder listed as legacy. If a chat's job parent was never found, that run chat is listed, not guessed.
+
+### 9.4 Rollback
+
+Before legacy removal: `--rollback`. After it: restore from the backup file given to `--remove-legacy`, which is a full archive of the data folder taken at that moment (the store stopped).
+
+### 9.5 Compatibility for one release
+
+Links at `chats/<chat>`, `notebooks/<chat>`, `episodes/<chat>`, `schedule/runs/<job>`; the guard refuses those names by text, as 3a does; `ChatDirs` reads an unmoved place where it is.
+
+### 9.6 Removing the legacy copies (separate, owner's go-ahead, backup first)
+
+`--remove-legacy --backup <file>` refuses to run unless the apply verified clean, the backup file exists and opens, and the person confirmed in the app ("Remove the old folders? A backup is at …"). It removes: the compatibility links; `notebooks/`, `episodes/`, the old `chats/` (only links and empty folders left); `memory/` (Q1); `workspaces/<f>-<hash>/` leftovers; `schedule-backups/`; `schedule/runs/` links; `approver.json.bak-pre-margin-key` (after a check that every approved job still verifies); the global `workspace.json`; `outputs/` and `claude-run/` (already moved to `cache/`); top-level log files (moved into `logs/` first); `MIGRATED`; every `LlamaUi.*` settings key whose `Margin.*` twin exists; the old `search.sqlite` files. It leaves `~/.llama-ui-lab` unless the owner says so. Each removal is a `sourcelog` line and a line in `report.md`.
+
+## 10. Slices
+
+Each slice is one PR from `main`, RED test first, numbers in the PR, stale copies fixed in the same PR (`AGENTS.md` section 8), "Same pattern elsewhere" filled. At most 2 builders at once, one for a HIGH slice. Test data is shaped like the real tree in section 2 (same folder names and shapes, invented contents), in throwaway folders; never `~/.margin`, never 8123 or 8124.
+
+| # | Slice | Touches | RED test first | Definition of done (measurable) |
+|---|---|---|---|---|
+| W0 | **This plan** | docs | — | merged after the owner's answers |
+| W1 | **Data model, paths, migration** (HIGH: migration; Opus review) | `STORE/chatdirs.py`, new `workspaces.py`, `workspaces_migrate.py`, `STORE/db.py` (`workspaceId` field, refuse data-folder `cwd`), the conversation-create path, the path users listed in 4.3, `desktop/main.js` and `run.sh` log paths | on a fixture shaped like section 2: dry run changes nothing (tree hash equal); apply moves every file with equal SHA-256; a crash injected after each journal line, then a rerun, ends in the same tree; a target in the way is reported and nothing is overwritten; the CS329Z-like folder gives one project with 2 chats; the folder-notes fixture becomes `llama-ui-lab` with `notes.md` byte-equal to `NOTES.md`; run chats follow their job; rollback restores the tree hash; a conversation created with no `workspaceId` gets an implicit one; the path grep test fails on a planted `/ "chats"` | 100% of files hash-equal after apply on a copy of the real data folder (copied with the store stopped); 0 conversations without `workspaceId`; the crash test passes at every step (N of N); the dry-run report on that copy pasted in the PR and read by the owner before the live apply; `ARCHITECTURE-MEMORY.md` section D and `mem-04-folders` updated |
+| W2 | **Folder guard** (HIGH: Opus review) | `STORE/folderguard.py`, `chatdirs.allowed_for`, `jobguard.py` (#102), `STORE/server.py` guard route, `UI/stores/agentic/index.svelte.ts` (`blockedPrivate` uses the store's list), `UI/utils/folder-scope.ts`, grants into `folders.json` | refuses: another chat's folder in the same workspace, another workspace's notes, a write to `workspace.json` or `folders.json`, `schedule/`, `trash/`, the old names by text; allows: `me/`, own chat, own workspace notes, every attached folder, `work/`; the UI test fails if a data-folder path is built in the UI | the guard's table above holds in 100% of a vector file (at least 40 cases, both answers); the UI has 0 hard-coded data-folder paths (grep test); `docs/SECURITY.md` and `security-01-trust-boundaries` updated; the shell limit (C-166) stated, not claimed fixed |
+| W3 | **Loader, prompt, eval arm "no leak between workspaces"** | `STORE/memory.py` (three scopes, the split), `STORE/limits.py` (split, folder caps, served by `GET /api/defaults`), `STORE/workspace.py` (several folders), `GET /api/memory?conv=` (folders, allowed list), remove `GET /api/workspace`, `UI/services/learning-memory.ts` (no global folder), `UI/services/chat.service.ts`, `search_chats` scope, `store/tests/memory_eval.py` arm W | a request built for a chat in workspace A contains 0 bytes of workspace B's notes, of B's chats, or of another chat in A (byte check on the built request); an implicit-workspace chat's request is byte-identical to today's for the same files; the split cuts at the right characters; `search_chats` from A returns 0 hits from B | **arm W, real model, 3 seeds:** two projects with planted, conflicting facts and levels: 0 other-workspace bytes in 100% of requests; asked about the other project's fact, the model says it does not have it in at least 9 of 10 runs per seed (W0, today's code, is expected to leak through the app-wide folder notes, and is reported); level kept per project (memory-v2 12.1 metric) within 1.5 grades; `mem-05-notes-budget` updated |
+| W4 | **UI: projects** | `UI/routes/projects/*`, sidebar, Home, chat menu (Make this a project, Move to project), attach flow, delete flow, shortcut registry, desktop menu, groups removal (Q2) | vitest: a workspace's visibility from its facts (folder, 2 chats, pressed); the shortcut test with `go-projects`; e2e: make a project, attach a folder, move a chat, delete a project keeping its chats | e2e at 1440 and 390 in the real Electron app: each flow completes; no horizontal overflow; 44 px targets at 390; skeleton and floating-surface guards green; README screenshots rerun |
+| W5 | **Notes follow-ups** | `STORE/worknotes.py` retired into workspace notes (template, `notes/<label>.md`, snapshots into `history/` at compaction), "Keep for this project" with memory-v2 slices 6 and 7, notebook rebuild from `chats.db` (D11) | snapshot lands in `history/`; no code path writes `NOTES.md`; a deleted notebook log is rebuilt with every message (count equal to `chats.db`) | `docs/UI-CHANGES.md` and `docs/DESKTOP.md` folder-notes text updated |
+| W6 | **Jobs follow-ups** | chat delete moves jobs to the project's `jobs/` or `me/jobs/`; project delete; job runs read workspace `rules.md`, `progress.md` (Q6); the memory connector's notes into the job folder (D15); Scheduled page "From <project> › <chat>" | deleting a chat in a project keeps its job running from `workspaces/<ws>/jobs/`; deleting the project moves it to `me/jobs/`; the scheduler still runs it (byte check of the run prompt) | a real two-run sequence after a delete still resumes from the job notebook |
+| W7 | **Legacy removal** (owner's go-ahead) | `workspaces_migrate.py --remove-legacy` | refuses without a verified apply, a readable backup and the in-app confirmation; removes exactly the list in 9.6 and nothing else (fixture tree diff) | run on the live Mac by the owner's choice; report pasted |
+
+Order: W1, then W2 (both HIGH, one builder each, one after the other), then W3 and W4 (two builders), then W5 and W6, W7 last. Memory-v2 slices 4 and later are built against W1's paths; slice 5 waits for W4 (it shares the project list).
+
+## 11. Risks
+
+| Risk | Likelihood | Effect | Answer |
+|---|---|---|---|
+| The migration renames a folder the live store is writing | low | a half-written file in the wrong place | the store lock; the migration runs only while the store is stopped or before it serves |
+| A half-done migration | low | a chat looks empty | journal, resume on rerun, `ChatDirs` reads either place, links left |
+| `cwd` values in old chats break | certain without care | a chat's tools start in the wrong folder | W1 clears data-folder `cwd` values (6 here) so they resolve through `ChatDirs` |
+| Notes budget smaller for projects (3,400 characters for the workspace at 32k, against the old 6,000 for `NOTES.md` alone) | medium | long folder notes are cut | the cut keeps a full copy and tells the model to tidy; `llama-ui-lab`'s notes are 251 bytes; W3 measures |
+| The guard misses a path into another workspace | medium | a leak between projects | W2 vector file, Opus review, the eval's byte check; the shell remains unfenced (C-166), stated |
+| `search_chats`, the sandbox disk or consolidation carry facts across workspaces | medium | a leak the person did not expect | Q3, Q4; consolidation only into `me/`, with Undo |
+| #102 and W1 both move job folders | medium | conflicting moves | whichever lands second rebases; both go through `ChatDirs` and neither overwrites |
+| Many implicit workspace folders | certain | more folders on disk (one per chat) | each is one small folder; nothing is shown for them |
+| Moving a chat breaks the server cache | certain, once | one prompt re-read | only on a move or attach the person chose |
+| Old scripts use `~/.llama-ui-lab` | low | a script breaks | the link stays until the owner says |
+
+## 12. Open questions (each with a recommendation and a cheaper default)
+
+**Owner answers (2026-12-09).** Q1: `me/` is the one. Q2: merge groups into projects. Q3: `search_chats` searches only its own project's chats. Q4: yes, one sandbox disk per project (disk space, not RAM: one container, a different folder mounted per project). **Q5: attaching a folder and allowing it are two separate things.** Attaching makes it a working folder of the project and gives no access by itself. Access has three levels: *ask each time* (default), *allow once* (this chat or run only; does NOT attach), *always allow for this project* (attaches the folder and remembers the grant). The project's Folders list lets the person change a folder's level or attach one by hand; removing a folder revokes its grant. Scheduled jobs get only folders set to *always allow*, never a one-time grant. This replaces the Q5 recommendation below (D18, section 6.1 and the migration step that turns old grants into attached folders follow it: old "always allow" grants become attached folders at level *always*). Q6 is still open.
+
+| # | Question | Recommendation | Cheaper default |
+|---|---|---|---|
+| Q1 | Your global notes: since 3a the app reads `me/rules.md` and `me/progress.md`, but `~/.margin/memory/` still links to `CS329Z/notes/*.md`, which you may still edit. Which is the one you edit? | `me/` is the one. The cleanup removes the `memory/` links; Margin never writes into the CS329Z repo. If you want the notes in git, a later "export my notes" button copies `me/` out | the same, and Margin tells you once on the Memory page that the CS329Z files are no longer read |
+| Q2 | Sidebar groups and projects both group chats. Merge them? | yes: each group becomes a project (none exist on this Mac), the groups UI is removed in W4 | keep groups as they are and add projects beside them (two ways to group chats remain) |
+| Q3 | `search_chats`: may the model search chats in other projects? | only the chats of its own workspace; your Search page still searches everything | the same |
+| Q4 | The sandbox machine has one disk (`sandbox/work`) for every chat. Isolate it per project? | yes: each workspace gets `sandbox/work/<ws>/`, mounted as `/work` when that workspace's chat uses the sandbox (the machine restarts on a switch, a few seconds) | keep one shared disk, say so in the sandbox's tool text, and leave the sandbox out of the leak eval |
+| Q5 | "Always allow this folder" on a guard card: keep it as a separate list, or make it attach the folder to the project? | attach (it asks once: "Attach this folder to the project?", which makes an implicit chat a project); the old grants become attached folders in the migration | keep a separate "allowed without asking" list, but move it into `folders.json` so it is still one file per workspace |
+| Q6 | Should a scheduled job's runs also read its project's `rules.md` and `progress.md` (and `me/`, which #102 left open)? | the project's two files yes, like its parent chat's; `me/` yes too (a Spanish reminder should know the person) | the project's two files only, `me/` stays as #102 decides |
+
+## 13. Stale copies updated in this PR
+
+Searched for `workspaces/<folder>-<hash>`, "UNCHANGED", "unchanged", "exactly two", "me/ and the current chat", "Load by chat", "folder notes" in `docs/`, `AGENTS.md`, the README and the code comments. Fixed in this PR (docs only, each with a pointer here):
+
+- `docs/plans/memory-v2.md` 3.1: the tree's `workspaces/<folder>-<hash>/ UNCHANGED` line and the two rules "Load by chat" and "file tools reach only `me/` and the current chat's folder";
+- `docs/plans/memory-v2.md` 6.1: the table row "one opened project folder: unchanged";
+- `docs/plans/memory-v2.md` 8.1: "The folder guard allows … exactly two places";
+- `docs/plans/memory-v2.md` 13: a note that slices 4 to 9 are built against this plan;
+- `docs/ARCHITECTURE-MEMORY.md`: the "Folder working notes" row, the folder notes line in the current picture, and the section 4 heading (pointer to the target here);
+- `docs/README.md`: link to this plan.
+
+Found and left to the slice that changes the code (it is code, and this PR changes no code): `STORE/digest.py` docstring says copies live in `<episodes>/<chat>/outputs` (they live in `chats/<chat>/episodes/outputs`) (W1); `STORE/worknotes.py`, `STORE/workspace.py`, `docs/DESKTOP.md`, `docs/UI-CHANGES.md:211`, `docs/SECURITY.md:24` describe the app-wide folder and `NOTES.md` (W3, W5); `UI/services/chat-folder.ts` header (W1); the pictures listed in section 8 (W1 to W3).
