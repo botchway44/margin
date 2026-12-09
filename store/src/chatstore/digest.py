@@ -8,9 +8,9 @@ shortened WITHOUT losing the rest.
     `[full text: output_read id=...]`. The tool `output_read(id, offset, length)` returns any piece.
 
 Where outputs live, and what is private (decided here, tested in tests/test_digest.py):
-  * A public output (the web, Margin's own tools) is written to <data dir>/outputs/<id>.txt. The data dir is the store's own
+  * A public output (the web, Margin's own tools, the built-in file and shell tools) is written to <data dir>/outputs/<id>.txt. The data dir is the store's own
     (`datadir.data_dir()`: ~/.margin, or MARGIN_DATA_DIR for a throwaway instance; the store points it at its --db folder).
-  * A PRIVATE output (a linked account or an outside tool: privacy.is_private) is never written to disk. It is kept in this
+  * A PRIVATE output (a linked account, the signed-in browser or an outside tool: privacy.is_private) is never written to disk. It is kept in this
     process's memory only, bounded, and is gone when the store restarts (output_read then says so). The model could read all of
     it before, inside the one reply; nothing private is now stored anywhere it was not.
   * An id is 24 random URL-safe characters. output_read checks it against ^[A-Za-z0-9_-]{16,64}$ before any file is touched, so

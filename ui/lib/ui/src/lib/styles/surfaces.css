@@ -48,7 +48,7 @@
 
 @utility chat-form-surface {
 	@apply matte-glass;
-	--glass-background: var(--surface-glass);
+	--glass-background: var(--surface-glass-solid);
 	--glass-edge: var(--edge-rest);
 	--glass-edge-focus: var(--edge-focus);
 	--glass-highlight: var(--highlight-inner);
@@ -58,7 +58,7 @@
 
 @utility card-surface {
 	@apply matte-glass;
-	--glass-background: var(--surface-glass);
+	--glass-background: var(--surface-glass-solid);
 	--glass-edge: var(--edge-rest);
 	--glass-highlight: var(--highlight-inner);
 	--glass-shadow: var(--elevation-surface);
@@ -208,14 +208,14 @@
 	--glass-shadow: var(--inset-group-shadow);
 }
 
-/* Floating panel (menus, popovers, drawers): frosted fill, faint rim, lifted shadow. The edge is the hairline ring
+/* Floating panel (menus, popovers, drawers, cards over text): SOLID fill (never translucent or blurred: text under it bleeds
+   through and cannot be read, guarded by floating-surface-guard.test.ts), faint rim, lifted shadow. The edge is the hairline ring
    baked into the shadow; the panel's 1px border is its rim, the inner highlight right inside the ring. An inset
    shadow for the rim would sit inside the border instead, and the 1px between the two would draw a double edge. */
 @utility matte-float {
 	background-color: var(--float-background, var(--float-panel-background));
 	border-color: var(--highlight-inner);
 	color: var(--fg-default);
-	backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
 	box-shadow:
 		var(--elevation-raised),
 		0 0 0 1px var(--edge-raised);

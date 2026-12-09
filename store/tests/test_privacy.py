@@ -147,3 +147,16 @@ def test_mixing_private_data_with_outside_tools_is_always_allowed() -> None:
     grants = [{"connector": "web"}, {"connector": "sandbox"}, {"connector": "signed_in_browser"}, {"connector": "google", "accounts": ["a@x.com"]}]
     assert registry.excluded(registry.clean(grants)) == set()
     assert [c.id for c, _g in registry.effective(registry.clean(grants))] == ["web", "sandbox", "signed_in_browser", "google"]
+
+
+def test_the_built_in_file_and_shell_tools_are_public_and_the_account_and_browser_tools_are_not() -> None:
+    from chatstore.chat_tools import PUBLIC_CHAT_TOOLS
+
+    built_in = {"read_file", "write_file", "edit_file", "file_glob_search", "grep_search", "exec_shell_command", "background_task", "get_info"}
+    assert built_in <= PUBLIC_CHAT_TOOLS
+    still_private = {"search_chats", "read_media", "gmail_read", "gmail_search", "calendar_list", "drive_read", "browser_open", "browser_click", "schedule_create"}
+    assert not still_private & PUBLIC_CHAT_TOOLS
+    for name in built_in:
+        assert not privacy().is_private(name), name
+    for name in still_private:
+        assert privacy().is_private(name), name

@@ -226,7 +226,7 @@ Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 - Every compaction also saves what it summarized as plain files in `~/.margin/chats/<conversation id>/episodes/` (it was `~/.margin/episodes/<conversation id>/`; moved by rename the first time the chat is opened):
   - `episode-NN.transcript.md`: the messages word for word, with attachments' text included, and one line for every tool call the model made (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's arguments hidden). Each message is capped at 20,000 characters.
   - `episode-NN.summary.md`.
-  - `ledger-NN.jsonl` and `ledger-NN.md`: the actions ledger, one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes, paths and addresses, and the `output_read` id when the whole result was saved). Built by code from the real calls and results, never by a model. A private tool shows its name only.
+  - `ledger-NN.jsonl` and `ledger-NN.md`: the actions ledger, one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes, paths and addresses, and the `output_read` id when the whole result was saved). Built by code from the real calls and results, never by a model. A private tool shows its name only. The built-in file and shell tools (`read_file`, `exec_shell_command` and the rest of `chat_tools.py`) are public: their lines show arguments and a digest.
   - `outputs/<id>.txt`: a copy of each public saved result a ledger line points at (up to 200 KB), so the pointer still works after the 7-day cleanup of `~/.margin/outputs/`. `output_read` falls back to it.
 - After the summary the model reads the newest ledger lines (at most 20 lines and about 800 tokens, newest last; they are stored on the compaction node as `ledger`), so a tool fact the small summary writer left out is still in front of it. A chat with no tool calls gets the same frame as before.
 - The summary the model reads ends with a note. It says where those files are, and tells the model to search them with `grep_search` / `read_file` before saying it does not know.
@@ -633,3 +633,12 @@ Tests: `desktop/test/limits.mjs` with the real model. The store checks run again
 - The shared card's third button is now **Reject** everywhere (it was Deny).
 - Tests: `store/tests/test_signed_in_permission.py`, `ui/apps/chat/tests/unit/{signed-in-access,signed-in-flow,browser-signed-in-tabs}.test.ts`, `desktop/test/host-guard.test.js`, `desktop/test/signedin-approval.mjs` (1440/1024/768/390, throwaway store).
 - Not built: per-site Always allow (the store's setting has no site scope).
+
+## Solid floating surfaces and a wider shortcuts dialog
+
+Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" and "widen this, the content can even be 2 columns".
+
+- **Why text bled through:** the shared floating panel (`matte-float`: menus, popovers, select lists, hover cards, drawers, dialogs in dark) filled at 86% with a blur, and the task card used `bg-muted/60`. Now `--float-panel-background` and `--float-panel-background-modal` are opaque (`surface-raised` and `surface-page`), `matte-float` has no backdrop blur, the task card uses `matte-float`, and the composer and `card-surface` fill with the new `--surface-glass-solid`.
+- **Same pattern elsewhere, fixed:** the sheet header fade, the models table sticky headers, the attachment preview file-info bar, its previous/next buttons and thumbnail strip, the carousel arrows and the sidebar bulk-action bar. Scrims (dialog and drop overlays) stay translucent on purpose.
+- **Keyboard shortcuts dialog:** up to 48rem wide (never wider than the window); from lg the groups sit in two columns of about equal height (a group never splits), below that one column.
+- Tests: `ui/apps/chat/tests/unit/floating-surface-guard.test.ts`, `desktop/test/floating-surfaces.mjs` (1440 and 390, light and dark).
