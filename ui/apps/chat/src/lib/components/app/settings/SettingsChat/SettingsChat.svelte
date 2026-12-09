@@ -7,18 +7,19 @@
 		SettingsChatFields,
 		SettingsChatImportExportTab,
 		SettingsChatSandboxTab,
-		SettingsChatConnectorsTab,
 		SettingsChatSummariesTab,
 		SettingsChatMobileHeader,
 		SettingsChatToolsTab,
 		SettingsChatVoiceTab,
 		SettingsFooter,
 		SettingsHuggingFaceAccount,
+		SettingsSignInsLink,
 		SettingsResetButton
 	} from '#lib/components/app/settings/index.ts';
 	import {
 		NUMERIC_FIELDS,
 		POSITIVE_INTEGER_FIELDS,
+		ROUTES,
 		SETTINGS_KEYS,
 		SETTINGS_SECTION_SLUGS,
 		settingsChatSections
@@ -28,6 +29,8 @@
 	import { deviceStore, modelsStore, serverStore, settingsStore } from '#lib/stores/index.ts';
 	import type { SettingsSection, SettingsSectionTitle } from '#lib/types/index.ts';
 	import { isSettingShownOn } from '#lib/utils/index.ts';
+	import { goto } from '#lib/utils/navigation.ts';
+	import { resolve } from '$app/paths';
 	import { setMode } from 'mode-watcher';
 	import { tick } from 'svelte';
 	import { fade } from 'svelte/transition';
@@ -65,6 +68,13 @@
 
 	function handleSectionChange(section: SettingsSectionTitle) {
 		const found = sections.find((s) => s.title === section);
+
+		// Connectors is a page of its own, not a tab of this one
+		if (found?.slug === SETTINGS_SECTION_SLUGS.CONNECTORS) {
+			void goto(resolve(ROUTES.CONNECTORS));
+
+			return;
+		}
 
 		if (found && found.slug !== activeSlug) {
 			activeSlug = found.slug;
@@ -218,8 +228,6 @@
 						<SettingsChatSummariesTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.SANDBOX}
 						<SettingsChatSandboxTab />
-					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.CONNECTORS}
-						<SettingsChatConnectorsTab />
 					{:else if currentSection.slug === SETTINGS_SECTION_SLUGS.VOICE && currentSection.fields}
 						<SettingsChatVoiceTab
 							fields={sectionFields}
@@ -237,6 +245,8 @@
 
 							{#if currentSection.slug === SETTINGS_SECTION_SLUGS.GENERAL}
 								<SettingsHuggingFaceAccount />
+
+								<SettingsSignInsLink />
 
 								<div class="flex justify-end gap-2">
 									<SettingsResetButton onReset={handleReset} />

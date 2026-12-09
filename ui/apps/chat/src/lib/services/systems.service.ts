@@ -17,6 +17,10 @@ export interface PartState {
 	/** where it can be opened (Phoenix) */
 	url?: string;
 	actions: PartAction[];
+	/** the model only: what the store found by asking it a tiny question (the process answering is not enough), see utils/model-health.ts */
+	health?: 'ok' | 'loading' | 'failing' | 'down';
+	/** the model only: the server's own words when it is failing (for the run's chat and logs, never the main screen) */
+	error?: string;
 }
 
 export type SystemsState = Record<PartName, PartState> & {
@@ -46,6 +50,37 @@ function part(value: unknown): PartState {
 	return { actions, detail, running, since, url };
 }
 
+type Health = NonNullable<PartState['health']>;
+
+const isHealth = (value: string): value is Health => value === 'ok' || value === 'loading' || value === 'failing' || value === 'down';
+
+/** The chat store's answer to "is the model really working?" (GET /api/model/health), or null when the store does not say. */
+export async function getModelHealth(): Promise<{ state: Health; error: string } | null> {
+	try {
+		const response = await fetch(`${STORE_URL}/api/model/health`, { signal: AbortSignal.timeout(6000) });
+
+		if (!response.ok) return null;
+
+		const data: unknown = await response.json();
+
+		if (typeof data !== 'object' || data === null || !('state' in data) || typeof data.state !== 'string' || !isHealth(data.state)) return null;
+
+		return { error: 'error' in data && typeof data.error === 'string' ? data.error : '', state: data.state };
+	} catch {
+		return null;
+	}
+}
+
+/** Tells the store a real chat request failed on the model's side, so every screen says so at once (best effort). */
+export function reportModelFailure(error: string): void {
+	fetch(`${STORE_URL}/api/model/health/report`, { body: JSON.stringify({ error, ok: false }), headers: { 'content-type': 'application/json' }, method: 'POST', signal: AbortSignal.timeout(3000) }).catch(() => undefined);
+}
+
+/** The model part with the store's health added: ONE merge for the desktop and the browser paths. */
+function withHealth(model: PartState, health: Awaited<ReturnType<typeof getModelHealth>>): PartState {
+	return health ? { ...model, error: health.error || undefined, health: health.state } : model;
+}
+
 async function ok(url: string): Promise<boolean> {
 	try {
 		return (await fetch(url, { signal: AbortSignal.timeout(1500) })).ok;
@@ -63,7 +98,7 @@ export async function systemsStatus(): Promise<SystemsState> {
 		try {
 			const result = await desktop.run('status');
 
-			if (result.ok === true) return { desktop: true, model: part(result.model), sandbox: part(result.sandbox), store: part(result.store), traces: part(result.traces), search: part(result.search) };
+			if (result.ok === true) return { desktop: true, model: withHealth(part(result.model), await getModelHealth()), sandbox: part(result.sandbox), store: part(result.store), traces: part(result.traces), search: part(result.search) };
 		} catch {
 			// the page reloads the bridge, but the app's own side only updates when the app is reopened
 		}
@@ -86,7 +121,7 @@ export async function systemsStatus(): Promise<SystemsState> {
 		}
 	}
 
-	return { controlsMissing, desktop: false, model: { actions: [], running: model }, sandbox, store: { actions: [], running: store }, traces: { actions: [], detail: 'Use the desktop app', running: false }, search: { actions: [], detail: 'Use the desktop app', running: false } };
+	return { controlsMissing, desktop: false, model: withHealth({ actions: [], running: model }, await getModelHealth()), sandbox, store: { actions: [], running: store }, traces: { actions: [], detail: 'Use the desktop app', running: false }, search: { actions: [], detail: 'Use the desktop app', running: false } };
 }
 
 /** Do one action on one part; returns an error text, or null when it worked. */

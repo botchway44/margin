@@ -11,9 +11,11 @@ Sections:
 - [Memory and notes](#memory-and-notes)
 - [Tools, approval and safety](#tools-approval-and-safety)
 - [Sandbox machine](#sandbox-machine)
+- [Connectors page](#connectors-page)
 - [Folders and commands](#folders-and-commands)
 - [Home briefing](#home-briefing)
 - [Fold chevrons](#fold-chevrons)
+- [Browser sign-ins](#browser-sign-ins)
 - [Fixes](#fixes)
 - [Logs](#logs)
 - [Limits, each tested](#limits-each-tested)
@@ -405,6 +407,20 @@ Real-app check (`desktop/test/sandbox-settings.mjs`): both switches changed the 
 
 The tools themselves are switched on and off by "Offer the model a sandbox machine" in the Tools settings.
 
+## Connectors page
+
+Plan: [plans/connectors.md](plans/connectors.md) (C-127). Slice 1: the list and the Overview of one connector, over today's data, with no new capability.
+
+Code: `ui/apps/chat/src/routes/connectors/`, `lib/components/app/connectors/` (`ConnectorsList`, `ConnectorDetail`, `ConnectorTools`, `ConnectorDialogs`), `lib/stores/connector-entries.svelte.ts`, `lib/utils/connector-entries.ts` (the pure part), `lib/utils/mcp-servers-edit.ts`. Store: `store/src/chatstore/connectors/health.py`, `GET /api/connectors/health`.
+
+- **Full-screen pages like Scheduled.** `/connectors` is a list (search, `All | Google | MCP servers` when both exist, `Add`), "Needs attention" first and only when something does, then "Your connectors". A row opens `/connectors/<id>`. The Settings row (sidebar and phone sheet) navigates there; the old dialog tab is deleted.
+- **A connector is something the model calls as tools:** a Google account (one row each) or an MCP server. **Browser sign-ins are not connectors** and are not on these pages.
+- **One health check, six states**, always words plus a shape: Connected (filled dot), Sign-in expired and Server not responding (triangle), Needs setup (ring with a dot), Stopped on purpose (hollow ring), Failed (square). Each asks for one button: Reconnect, Try again, Set up, Turn on, Details. The store keeps an answer 60 s; the page asks when it opens and every 5 minutes while open (never in the background). A server that only works in chat (WebSocket, older `/sse`) cannot be checked, so it says "Works in chat only".
+- **Detail (Overview only):** what it does, the tools in "Read-only" and "Can change things" groups with counts (five names, then "Show all N"), a safety box (where it sends data, private or not, the sign-in kind), the account and the Google client file (replace, remove, how to get it), and Remove with a confirm. No Permissions or Activity tab and no "Try it" chips yet: a tab with nothing behind it is a stub (slices 2 and 7).
+- **Nothing lost** (plan table 2.1): connect an account (Add menu), account rows, Reconnect, Disconnect with confirm, the Google client file (upload, replace, remove, how to get it), search, "Needs reconnect" as Sign-in expired, the saved-on-this-computer line, MCP servers listed with turn on, turn off and remove. Adding an MCP server still opens the MCP editor from the Add menu until the add wizard (slice 3).
+- **Fixed on the way:** removing or turning off an MCP server works on the saved list itself; the chat's own server list is empty while assistant mode is off, and saving through it would have saved an empty list. The MCP client no longer crashes when a server closes the connection after its reply.
+- Tests: `store/tests/test_connector_health.py`, `tests/unit/connector-entries.test.ts`, `tests/unit/mcp-servers-edit.test.ts`, `desktop/test/connectors.mjs` (real Electron off-screen, a throwaway store with a fake Google and fake MCP servers, 1440, 1024, 768, 390).
+
 ## Folders and commands
 
 ### `/move` and `/copy`: change the working folder and bring the files
@@ -476,6 +492,14 @@ The arrow that folds a section is always at the far right of its header, after t
 - The whole header row is the button, so the target is at least 44px tall on a phone.
 - Moved from before the title: MCP connection log, server instructions, tools list, resource server and folder rows, Settings > Tools groups, the tools groups in the chat form's + menu.
 - Tests: `tests/unit/disclosure-guard.test.ts`, `tests/client/disclosure-chevron-right.svelte.test.ts`, `desktop/test/disclosure-right.mjs` (1440, 1024, 768, 390).
+
+## Browser sign-ins
+
+**The sites you signed in to in the Browser tab have their own page, `/signins` ("Browser sign-ins")** (C-127 slice 1b, plan `docs/plans/connectors.md` section 8). They used to sit at the bottom of the Connectors dialog; cookies are not connectors, so they moved.
+
+- `components/app/signins/SignInsList.svelte`: one row per site (same row style as Scheduled), a Sign out on each (with a confirm), "Sign out of everything" top right (with a confirm), the full-login note under Google, loading skeleton, a retry on error, and "No sites yet..." when empty. The data code is unchanged (`utils/browser-logins.ts`, `window.desktop.browser.run('logins' | 'signout' | 'signout-all')`). Only the desktop app has this browser; the web version says "Open the Margin app to see this."
+- Reached from a "Signed-in sites" link with a count in the Browser tab's header (`side-panel/LiveBrowser.svelte`), and from a "Browser sign-ins" row in Settings > General (desktop app only; it closes the Settings dialog).
+- Tested by `desktop/test/signins.mjs` (real Electron, temp profile, 1440/1024/768/390).
 
 ## Fixes
 

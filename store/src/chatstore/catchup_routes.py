@@ -6,7 +6,7 @@ running, never (approved, not run yet), ok, or failed (with a plain reason and t
 
 from __future__ import annotations
 
-from .catchup import CATCHUP_JOB_ID, CATCHUP_VERSION, plain_reason
+from .catchup import CATCHUP_JOB_ID, CATCHUP_VERSION, FAILING_REASON, plain_reason
 from .schedule import JobError, Scheduler
 
 
@@ -28,7 +28,17 @@ def describe(scheduler: Scheduler) -> dict:
         status, reason = "ok", ""
     else:
         status, reason = "failed", last["reason"] or plain_reason("error", "")
-    return {"version": CATCHUP_VERSION, "status": status, "reason": reason, "runAt": data["runAt"], "runId": last["runId"] if last else None,
+    retry = False
+    if status == "failed" and last is not None and last.get("model") is True and scheduler.model_state is not None:
+        # a reason about the model must not outlive the cause (C-121): say what it is NOW, and offer "Try again" once it answers
+        now = scheduler.model_state()
+        if now == "ok":
+            reason, retry = "The chat model is back. Try again.", True
+        elif now == "failing":
+            reason = FAILING_REASON
+        elif now == "down":
+            reason = "The chat model is not running."
+    return {"version": CATCHUP_VERSION, "status": status, "reason": reason, "retry": retry, "runAt": data["runAt"], "runId": last["runId"] if last else None,
             "todosAdded": data["todosAdded"], "topics": data["topics"], "jobId": CATCHUP_JOB_ID, "approved": approved, "enabled": job["enabled"],
             "schedule": job["schedule"], "nextRun": job.get("nextRun") if approved and job["enabled"] else None}
 
