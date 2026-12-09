@@ -64,7 +64,7 @@ Limits of this test:
 
 - The questions are made up, and they share words with the facts.
 - A question that uses different words than the page (a synonym) is not handled.
-- How v2 behaves with the real model is not measured.
+- How v2 behaves with the real model is measured by the recall harness below, across several compactions and three kinds of fact.
 
 ## Real-model check
 
@@ -74,3 +74,69 @@ The check is `desktop/test/notebook-model.mjs` (6/6).
 - The notebook had every turn as a page, and the code was on page 1.
 - Asked later, the model used `notebook_search` and answered with the code.
 - (It also ran one `grep_search` on the older episode files.)
+
+## The recall harness (memory v2, slice 2)
+
+`store/tests/memory_eval.py` (with `store/tests/memeval/`) measures what the model recovers after 1 to 4 compactions. It is not part of the normal tests; its scoring is checked offline by `store/tests/test_memory_eval_offline.py` (a scripted server, no model).
+
+- **The chat.** Fixed seeds, 5 stretches of 16 turns, ten planted items in the first stretch: 4 things the user said, 3 facts only a tool result holds (`sandbox_run`), 2 facts that were corrected later (the old value is a wrong answer) and 1 preference ("call me Kofi, three bullets").
+- **What the model has after a compaction (the arms).** A0 is today: the framed summary (notes appended, as the app does), the episodes hint, the last steps kept as written, and the file, notebook and `search_chats` tools. A1 adds pins for the planted facts (the upper bound for pins). A2 adds the actions ledger and runs once slice 1 has merged.
+- **Two stages, one model at a time, throwaway ports.** The small summary model writes the summaries; then the chat model answers from the stored contexts, with the tools served in process. It never uses ports 8123 or 8124.
+- **Scored by code.** Each answer is recovered, wrong (a stale or invented value) or unknown ("I do not have it"). It also counts tool calls, hops (model turns that asked for tools), tokens per question and the size of the frame. Medians over 3 seeds x 3 repeats.
+- **Re-read after a compaction (C-131).** `--reread` fills the server's cache with the chat as it was before the compaction, then counts the tokens the server encodes for the next question with the pre-encode skipped, and again with the new context sent first (what `triggerCompactionPreEncode` does).
+- **Tool output of private tools is never kept.** `exec_shell_command` and `read_file` on the person's own disk are private (`privacy.py`): their output is not in the notebook or the episodes, so a fact only they returned cannot be found after a compaction. This is by design; the harness uses the public `sandbox_run` for tool facts.
+
+Run: `~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf> --model-label <name> --reread`, then `--report --model-label <name>` for the tables.
+
+### Baseline (2026-12-09)
+
+Setup: gemma-4-E4B Q3_K_S wrote the summaries (`-c 8192`); Qwen3.5-9B Q4_K_M answered (`-c 16384`, one slot, **thinking off**, 700 answer tokens, 6 tool rounds). 3 seeds (20261209, 20261210, 20261211) x 3 repeats = 9 runs per row, **medians**; the bracket is the lowest and highest run. Each run asks the ten questions on its own against the stored context. "Hops" are model turns that asked for tools. Free ports, never 8123 or 8124. The summary with per-question counts, tool usage and the rerun notes is [`docs/evals/memory-baseline-2026-12-09.md`](evals/memory-baseline-2026-12-09.md).
+
+| arm | N | runs | recovered /10 (min-max over runs) | user | tool | corrected | pref | wrong | unknown | hops med (max) | tokens/question | frame tokens |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A0 | 1 | 9 | 9 (7-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (3) | 1740 | 595 |
+| A0 | 2 | 9 | 9 (6-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (3) | 2178 | 1143 |
+| A0 | 3 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (4) | 2708 | 1654 |
+| A0 | 4 | 9 | 9 (6-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (5) | 3120 | 2415 |
+| A1 | 1 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 1850 | 595 |
+| A1 | 2 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 2228 | 1143 |
+| A1 | 3 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (1) | 2723 | 1654 |
+| A1 | 4 | 9 | 9 (9-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (1) | 3212 | 2415 |
+| A2 | 1 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 1930 | 791 |
+| A2 | 2 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (3) | 2307 | 1339 |
+| A2 | 3 | 9 | 8 (8-9) | 4/4 | 2/3 | 2/2 | 0/1 | 0 | 2 | 0 (3) | 2766 | 1850 |
+| A2 | 4 | 9 | 9 (7-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 3292 | 2611 |
+
+**Caveat: on the median the harness is at its ceiling.** Every arm recovers 9 of 10 at every N, so the medians cannot rank the arms. The spread under them can: per question (36 answers per arm), A0 recovers the tool facts 26 to 30 times in 36, A1 (pins) 36 in 36, and A2 (ledger) 36 in 36 for the error code and build id but only 22 in 36 for the config value. A better test needs a harder chat (next harness step, `docs/plans/memory-v2.md` section 12).
+
+What it says:
+
+- **User facts and corrected facts are answered at 0 hops** (the summary holds them). **Tool facts need the notebook or the files**: the writer never sees tool output and 0 of 9 summaries held `E-nnnn`. Median 1 hop (2 for the build id), up to 5 calls (repeated `grep_search`) in the worst run; `grep_search` was the most used tool (115 calls), then `notebook_search` (27).
+- **The preference is never kept: 0 of 1 in every arm, including A1 with a pin.** The model keeps to three bullets but does not start with the name. Slices 6 and 7 start from this.
+- **A2 (ledger) fixes the error code and the build id (36 in 36) and costs 200 to 400 frame tokens**, but it did worse than A0 on the config value (22 vs 30 in 36): often the model copies the filler pattern of the kept steps instead of answering.
+- **The frame grows with each compaction** (595 to 2415 tokens at N=1 to 4 for A0), because the notes are appended word for word.
+- Two scoring faults were found after the first look and fixed (a value split over two bullets, and "not specified" read as wrong instead of unknown); the answers are stored, so every run was rescored.
+
+**Re-read after a compaction (C-131)**, same setup, medians of 9. The server's cache first held the chat as it was before the compaction.
+
+| compaction N | runs | prompt tokens | re-encoded, pre-encode skipped | re-encoded, pre-encode done | pre-encode itself encoded | next send ms, skipped | next send ms, done |
+|---|---|---|---|---|---|---|---|
+| 1 | 9 | 1640 | 516 | 140 | 500 | 541 | 211 |
+| 2 | 9 | 2022 | 913 | 140 | 500 | 958 | 214 |
+| 3 | 9 | 2468 | 900 | 141 | 500 | 917 | 213 |
+| 4 | 9 | 3005 | 871 | 141 | 500 | 860 | 217 |
+
+Skipping the pre-encode makes the person's next send re-encode 516 to 913 tokens instead of about 140 (a quarter to a third of the prompt), 0.5 to 1 s slower here. The plan's estimate of 3k to 6k tokens was for real 27k-token chats; this chat is small, so the real cost is larger.
+
+**Rerun** (about 36 minutes of summaries and 25 of answers on an M-series Mac with 48 GB; stop the live model first, use a folder outside the repo and never `~/.margin`):
+
+```
+cd store
+~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> \
+  --summary-model ~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf \
+  --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf \
+  --model-label qwen3.5-9b --reread
+uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
+```
+
+Not measured here: a model that thinks (`--thinking`), real 27k-token chats, other summary writers, and A3.
