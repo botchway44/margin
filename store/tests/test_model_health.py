@@ -232,3 +232,18 @@ def test_a_change_of_state_writes_one_line_to_the_model_health_log_with_a_failur
     assert len(lines) == 2
     assert "state.change" in lines[0] and "state=failing" in lines[0] and "Compute error" in lines[0]
     assert "state=ok" in lines[1] and "failures=2" in lines[1]
+
+
+def test_recheck_ignores_the_cached_answer() -> None:
+    """C-172: a retry try must look fresh, not read the 30 s cache."""
+    llama, clock = FakeLlama(), Clock()
+    gate = ModelGate(f"http://127.0.0.1:{llama.server_port}", clock=clock)
+    try:
+        llama.fail = True
+        assert gate.health.check()["state"] == "failing"
+        llama.fail = False
+        clock.t += 1
+        assert gate.health.check()["state"] == "failing"  # still cached
+        assert gate.health.recheck()["state"] == "ok"
+    finally:
+        llama.shutdown()

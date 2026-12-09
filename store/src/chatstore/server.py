@@ -27,7 +27,8 @@
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
-    GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py)
+    GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py),
+                                         plus `retry`: {phase idle|retrying|gave_up, attempt, of, nextInSeconds} (model_retry.py)
     POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
     POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
     GET  /api/workspace                             the opened folder, a description of it, its `parts` (offsets into the text) and its git `branch`; POST {path} sets it (null clears)
@@ -297,7 +298,7 @@ def make_server(
             if parts == ["api", "model", "health"]:  # is the model really working, not just alive (model_health.py)
                 if gate is None:
                     return self._send(404, {"error": "not tracked"})
-                return self._send(200, gate.health.check())
+                return self._send(200, gate.retry.answer())
             if parts == ["api", "model", "activity"]:  # the chat model's speed and context use over time (model_activity.py)
                 if activity is None:
                     return self._send(404, {"error": "not recorded"})
