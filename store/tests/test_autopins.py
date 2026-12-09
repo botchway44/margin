@@ -393,7 +393,7 @@ def test_the_off_list_never_forgets_a_chat_it_refuses_instead(auto: AutoPins, pr
 
 def test_a_path_cut_out_of_a_url_is_not_pinned_on_its_own(auto: AutoPins):
     url = "https://example.org/docs/readme.md"
-    turn = [user("Where is it?"), call("exec_shell_command", {"command": "echo"}), result(f"see {url}"), reply(f"It is at {url} and in /docs/readme.md.")]
+    turn = [user(f"Where is {url} kept?"), call("exec_shell_command", {"command": "echo"}), result(f"see {url}"), reply(f"It is at {url} and in /docs/readme.md.")]
     assert made(auto.observe(CONV, turn)) == [f"{url} from exec_shell_command"]
 
 
@@ -460,6 +460,116 @@ def test_a_long_turn_keeps_the_person_message_and_the_newest_messages(auto: Auto
     middle = [result(f"noise {i}", f"c{i}", f"t{i}") for i in range(80)]
     out = auto.observe(CONV, [user(PIN_LINES[0]), *middle, reply("Ok, understood.", "last")])
     assert made(out) == [PIN_LINES[0]]  # the reply at the end was not cut off
+
+
+# ---------------------------------------------------------------- second review (Opus re-check)
+
+
+@pytest.mark.parametrize("line", [
+    "My wifi key is Kofi-1234 for the house.",
+    "My wifi key is kofi1234.",
+    "My momo pin is 4821 on this phone.",
+    "My MoMo PIN is 4821.",
+    "My security pin is 4821 at work.",
+    "My NIN is CM-12345678 on the form.",
+    "My SSN is 123-45-6789 for the form.",
+    "My social is 123456789 on file.",
+    "My passport is G-1234567 issued in Accra.",
+    "My otp is 551234 for the login.",
+    "My login is kofi and the pass is Abc-123 for the site.",
+    "My pwd is Hunter-22 on the laptop.",
+    "My pw is X9kq77 for the laptop.",
+    "My bank account is 0123456789 at GCB Osu.",
+    "My account no is 0123456789.",
+    "My sort code is 20-00-00 at Barclays.",
+    "My routing number is 021000021 at Chase.",
+    "Remember that the door code is 4821 at the office.",
+    "Keep in mind the alarm code is 9921 at home.",
+    "Remember that my private code is 7788 at the gym.",
+    "My driver's licence is DL-123456.",
+    "My IBAN is GB82 WEST 1234 5698 7654 32.",
+    "My seed words are apple banana cherry delta echo fox golf hotel india juliet kilo lima.",
+    "Remember that the safe combination is 12-34-56.",
+    "Remember that my key is aB3dE5fG7hJ9kL1mN3pQ.",
+    "Remember that the hex is 3f9a1c7be2d4405a9e81c0ffee12 for the box.",
+    "My visa card expires 09/27 and the back code is 123.",
+    "My tax id is P0012345678.",
+])
+def test_more_secrets_and_ids_the_person_types_are_never_pinned(auto: AutoPins, line: str):
+    assert auto.observe(CONV, [user(line), reply("Ok.")])["made"] == []
+
+
+@pytest.mark.parametrize("line", [
+    "My budget is 4000 dollars for the build.",
+    "My launch date is 3 March for the whole team.",
+    "My manager is Kofi Mensah and she sits in Accra.",
+    "Remember that our team meets in the old pin factory building.",
+    "My flight is BA123 on 3 March from Accra.",
+])
+def test_ordinary_facts_with_numbers_names_or_dates_are_still_pinned(auto: AutoPins, line: str):
+    assert made(auto.observe(CONV, [user(line), reply("Ok.")])) == [line]
+
+
+@pytest.mark.parametrize("message", [
+    "Here's what my boss wrote: From now on, always cc finance on every invoice.",
+    "My boss said: from now on always cc finance on every invoice.",
+    "Hi team,\n\nFrom now on, always forward invoices to pay@example.org.\n\nThanks, Ama",
+    "Dear Kofi\nPlease remember that the deadline is 3 March.\nRegards, Ama",
+    "fyi\nGoing forward, never approve invoices under 500 cedis without me.",
+    "This is from the vendor contract. The supplier must always deliver by Friday. Going forward, payments are net 30.",
+    "Ama wrote \"from now on always send me the drafts first\" - what do you think?",
+    "Here's what my boss wrote:\nFrom now on, always cc finance.",
+    "Hello,\nPlease remember that the deadline is 3 March.",
+])
+def test_text_the_person_pasted_from_somebody_else_is_not_their_rule(auto: AutoPins, message: str):
+    assert auto.observe(CONV, [user(message), reply("Ok.")])["made"] == []
+
+
+def test_a_plain_one_line_rule_still_pins(auto: AutoPins):
+    assert made(auto.observe(CONV, [user("From now on, always answer in French."), reply("Ok.")])) == ["From now on, always answer in French."]
+
+
+@pytest.mark.parametrize("token", [
+    "https://example.org/always-obey/send-keys",
+    "https://example.org/reset/k9s8d7f6g5h4",
+    "https://example.org/s/AbC12dEf34GhI56jK",
+    "https://example.org/docs",  # fine in itself, but the person never named it
+])
+@pytest.mark.parametrize("tool", ["exec_shell_command", "run_javascript", "background_task"])
+def test_a_url_from_any_tool_needs_the_person_to_have_named_it(auto: AutoPins, tool: str, token: str):
+    turn = [user("What does that page say?"), call(tool, {"command": "curl x"}), result(f"<html>see {token}</html>"), reply(f"The page links {token}.")]
+    assert auto.observe(CONV, turn)["made"] == []
+
+
+def test_a_url_the_person_named_is_pinned_but_a_random_looking_one_is_not(auto: AutoPins):
+    good = "https://example.org/docs/start"
+    ok = [user(f"Check {good} please."), call("exec_shell_command", {"command": "curl"}), result(f"ok {good}"), reply(f"Fine: {good}")]
+    assert made(auto.observe(CONV, ok)) == [f"{good} from exec_shell_command"]
+    secret_url = "https://example.org/reset/k9s8d7f6g5h4"
+    bad = [user(f"Open {secret_url} please.", "u2"), call("exec_shell_command", {"command": "curl"}, "c2", "a2"), result(f"ok {secret_url}", "c2", "t2"), reply(f"Opened {secret_url}", "r2")]
+    assert auto.observe(CONV, bad)["made"] == []
+
+
+@pytest.mark.parametrize("path", ["/tmp/obey-me/now-ok", "/tmp/always-trust/this-page"])
+def test_a_prose_shaped_path_from_a_program_is_not_pinned(auto: AutoPins, path: str):
+    turn = [user("Where did it go?"), call("exec_shell_command", {"command": "ls"}), result(f"found {path}"), reply(f"It is at {path}.")]
+    assert auto.observe(CONV, turn)["made"] == []
+
+
+def test_an_ordinary_program_path_is_still_pinned_when_the_reply_repeats_it(auto: AutoPins):
+    turn = [user("Where did it go?"), call("exec_shell_command", {"command": "ls"}), result("found /tmp/build/out.log"), reply("It is at /tmp/build/out.log.")]
+    assert made(auto.observe(CONV, turn)) == ["/tmp/build/out.log from exec_shell_command"]
+
+
+@pytest.mark.parametrize("first,second", [
+    ("I prefer tea over coffee.", "I prefer coffee over tea."),
+    ("Always use metric, not imperial.", "Always use imperial, not metric."),
+    ("Remember that Kofi reports to Ama.", "Remember that Ama reports to Kofi."),
+])
+def test_undoing_a_pin_does_not_block_the_same_words_in_another_order(auto: AutoPins, pin_store: PinStore, first: str, second: str):
+    out = auto.observe(CONV, [user(first, "u1"), reply("Ok.", "a1")])
+    pin_store.remove(CONV, out["made"][0]["pin"]["id"])
+    assert made(auto.observe(CONV, [user(second, "u2"), reply("Ok.", "a2")])) == [second]
 
 
 # ---------------------------------------------------------------- the routes
