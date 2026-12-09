@@ -5,7 +5,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 ## Start here
 
 - [INSTALL](INSTALL.md): how to install Margin and what it needs.
-- [ARCHITECTURE](ARCHITECTURE.md): what is in each folder and how the parts work together.
+- [ARCHITECTURE](ARCHITECTURE.md): what is in each folder, how the parts work together, and nine diagrams (system map, a message's journey, tool approval, memory, scheduled jobs, connectors, what leaves the Mac, restarts, code versus judgment).
 - [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md): the map of knowledge, memory and compaction as built today, with code references.
 - [DEVELOPMENT](DEVELOPMENT.md): run Margin from source, run the tests, import chats.
 - [SECURITY](SECURITY.md): where your data is kept, what asks you first, and the known limits.

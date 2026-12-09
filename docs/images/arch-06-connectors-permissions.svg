@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="994" viewBox="0 0 1200 994">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="994" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Connectors and permissions</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">A connector is something the model calls as tools: a Google service or an MCP server. Each tool has one setting, and a setting can</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">only take a tool away or ask first. It never gives a tool the job was not approved for.</text>
+<rect x="40" y="150" width="350" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Services (the Connectors page)</text>
+<text x="56" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">One row per service: Google (with its</text>
+<text x="56" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">accounts on its own page) and each MCP</text>
+<text x="56" y="242.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">server you added.</text>
+<rect x="40" y="285.71" width="350" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="56" y="317.86" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Not connectors</text>
+<text x="56" y="339.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Sites you signed in to in the Browser tab</text>
+<text x="56" y="358.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">are cookies, not tools. They have their own</text>
+<text x="56" y="378.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">page.</text>
+<rect x="425" y="150" width="350" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="441" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">One health check, six words</text>
+<text x="441" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Asked when the page opens and every 5</text>
+<text x="441" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">minutes while it is open. Words and shapes</text>
+<text x="441" y="242.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">always together.</text>
+<circle cx="445" cy="295.71" r="8" fill="#3E7B57"/>
+<text x="470" y="300.71" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#2B2A28" text-anchor="start">Connected</text>
+<rect x="438" y="322.71" width="14" height="14" rx="2" fill="#B3261E"/>
+<text x="470" y="334.71" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#2B2A28" text-anchor="start">Failed</text>
+<path d="M445,353.71 L455,371.71 L435,371.71 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="444" y="359.71" width="2" height="6" fill="#FFFFFF"/><circle cx="445" cy="368.71" r="1.2" fill="#FFFFFF"/>
+<text x="470" y="368.71" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#2B2A28" text-anchor="start">Sign-in expired</text>
+<path d="M445,387.71 L455,405.71 L435,405.71 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="444" y="393.71" width="2" height="6" fill="#FFFFFF"/><circle cx="445" cy="402.71" r="1.2" fill="#FFFFFF"/>
+<text x="470" y="402.71" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#2B2A28" text-anchor="start">Server not responding</text>
+<circle cx="445" cy="431.71" r="7" fill="none" stroke="#8B887E" stroke-width="2.5"/>
+<text x="470" y="436.71" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#2B2A28" text-anchor="start">Stopped on purpose</text>
+<circle cx="445" cy="465.71" r="8" fill="none" stroke="#8B887E" stroke-width="2.5"/><circle cx="445" cy="465.71" r="3" fill="#8B887E"/>
+<text x="470" y="470.71" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#2B2A28" text-anchor="start">Needs setup</text>
+<path d="M390,207.855 L425,207.855" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="810" y="150" width="350" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Per-tool setting</text>
+<text x="826" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Kept by the store in</text>
+<text x="826" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">connector-permissions.json. A damaged file</text>
+<text x="826" y="242.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">blocks every tool until you start again.</text>
+<rect x="810" y="281.71" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="312.16" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">Blocked</text>
+<text x="826" y="332.96" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Removed from every tool list, and refused</text>
+<text x="826" y="352.28" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">at the call.</text>
+<rect x="1125" y="296.71" width="18" height="18" rx="3" fill="#1F1E1D"/><path d="M1130,301.71 L1138,309.71 M1138,301.71 L1130,309.71" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="810" y="387.6" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="418.05" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">Needs approval</text>
+<text x="826" y="438.85" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">A card each time. Reads can default to</text>
+<text x="826" y="458.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">allowed.</text>
+<circle cx="1134" cy="411.6" r="10" fill="#C6613F"/>
+<text x="1134" y="416.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">?</text>
+<rect x="810" y="493.49" width="350" height="93.89" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="523.94" font-family="Georgia, 'Times New Roman', serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">Always allow</text>
+<text x="826" y="544.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Runs without a card, unless the job lacks</text>
+<text x="826" y="564.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">it.</text>
+<circle cx="1134" cy="517.49" r="10" fill="#3E7B57"/><path d="M1129,517.49 L1133,521.49 L1140,513.49" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M775,207.855 L810,207.855" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="40" y="659.38" width="480" height="96.39" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="691.53" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">The job's signed Access list</text>
+<text x="56" y="713.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">What this job MAY use. You approved it in the native dialog.</text>
+<text x="56" y="732.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Nothing else is available to it.</text>
+<rect x="680" y="659.38" width="480" height="96.39" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="696" y="691.53" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">The per-tool setting</text>
+<text x="696" y="713.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Not Blocked. It is a ceiling that is read again at every</text>
+<text x="696" y="732.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">call, never part of what you signed.</text>
+<rect x="330" y="825.77" width="540" height="96.39" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="600" y="857.92" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">A tool is usable only when both agree</text>
+<text x="600" y="879.52" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">Always allow never adds a tool to a job. Blocked takes it away even</text>
+<text x="600" y="898.84" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">when the job holds it.</text>
+<path d="M280,755.77 L280,785.77 Q280,797.77 292,797.77 L588,797.77 Q600,797.77 600,809.77 L600,825.77" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M920,755.77 L920,785.77 Q920,797.77 908,797.77 L612,797.77 Q600,797.77 600,809.77 L600,825.77" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="576.44" y="786.27" width="47.12" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="600" y="802.45" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">both</text>
+<text x="40" y="952.16" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Tokens are never in these files: Google sign-in tokens stay in the macOS Keychain.</text>
+</svg>
