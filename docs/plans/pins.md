@@ -162,6 +162,8 @@ Order: P1, then P2 and P3 (different files, may run together), then P4, P5 any t
 
 ## 13. Open questions for the owner
 
+**Owner answers (2026-12-09).** Q1: automatic pinning is ON by default in every chat, with a per-chat switch. Q2: recommendation accepted (tool values are pinned only when the reply repeats them to the person; saved files and error codes are always pinned). Q3: automatic pins take at most 15 of the 30 places. Q4: recommendation accepted (one path for all pins, hand pins too). **Q5: build the small-model observer now, not only if the code rules miss the bar.** It still runs only when the chat model is idle, its pins pass `tree_facts.verify`, and claude/codex are used only if the person chose them; slice P7 is therefore not optional, and the eval arm A4m is run in the first eval pass. Q6: rename the Mark up tool 'Pin' to 'Note' (annotate plan too); 'Pin chat' stays for the sidebar.
+
 1. **Pin as we go: on by default in every chat?** Recommended: on, with a per-chat switch "Pin as we go" beside "Learn from this chat". Cheaper default: same switch, but off until you turn it on.
 2. **Should tool values be pinned only when the reply repeats them to you?** Recommended: yes (saved files and error codes always; other values only when shown to you), so filler numbers do not fill your pins. Cheaper default: saved files and error codes only.
 3. **How many places may automatic pins take?** Recommended: at most 15 of the 30, so your own pins always have room. Cheaper default: 10 of 30.
