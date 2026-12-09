@@ -1094,12 +1094,15 @@ def make_server(
 
         def _memory_get(self, query_string: str) -> None:
             """The notes for one chat (`?conv=`): me/ plus that chat's folder, nothing of any other chat. Without `conv`, me/ only.
+            `window` is the model's window in tokens (32k when missing).
             A GET that WRITES: it moves that chat's old folders (first open), copies the old notes into me/ and refreshes ME.md/CHAT.md."""
             if chat_dirs is None:
                 return self._send(200, {"text": "", "files": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None})
-            conv = parse_qs(query_string).get("conv", [None])[0]
+            query = parse_qs(query_string)
+            conv = query.get("conv", [None])[0]
+            window = query.get("window", [""])[0]  # the model's window in tokens: the notes may use NOTES_SHARE of it (limits.py)
             try:
-                text, used = load_memory(chat_dirs, conv)
+                text, used = load_memory(chat_dirs, conv, int(window) if window.isdigit() else None)
                 write_indexes(chat_dirs, conv)
                 chat_folder = chat_dirs.chat(conv) if conv is not None else None
                 episodes = str(chat_dirs.episodes(conv)) if conv is not None else None  # the first time a chat is opened, its old folders move

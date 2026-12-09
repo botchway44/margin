@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1037" viewBox="0 0 1200 1037">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1037" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Processes and restarts</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">The chat store is its own program. It can outlive the window, and that is on purpose. This picture shows what Cmd+Q stops, how Margin</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">knows the model is really working, and how the store comes back.</text>
+<rect x="40" y="150" width="520" height="78.32" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="183" font-family="Georgia, 'Times New Roman', serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="start">You press Cmd+Q</text>
+<text x="56" y="205" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Did this app start run.sh itself?</text>
+<rect x="40" y="298.32" width="520" height="96.39" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="330.47" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Yes: the whole group stops</text>
+<text x="56" y="352.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">run.sh, the model server and the store are stopped together. Parts</text>
+<text x="56" y="371.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">you started from the Systems page go too.</text>
+<rect x="640" y="298.32" width="520" height="96.39" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="330.47" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">No: nothing is stopped</text>
+<text x="656" y="352.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">You started run.sh, or the watcher started the store. The app only</text>
+<text x="656" y="371.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">disconnects and they keep running.</text>
+<path d="M170,228.32 L170,298.32" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="150.08" y="251.82" width="39.84" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="170" y="268" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Yes</text>
+<path d="M560,189.16 L888,189.16 Q900,189.16 900,201.16 L900,298.32" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<rect x="583.72" y="157.66" width="32.56" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="600" y="173.84" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">No</text>
+<text x="40" y="464.71" font-family="Georgia, serif" font-size="24" font-weight="400" fill="#1F1E1D" text-anchor="start">How Margin knows the model works</text>
+<text x="40" y="488.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Systems asks the store (/api/model/health). An open port is not enough: a model can be alive and fail every request.</text>
+<rect x="40" y="520.71" width="1120" height="52" rx="12" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<circle cx="70" cy="546.71" r="8" fill="#3E7B57"/>
+<text x="100" y="552.71" font-family="Georgia, serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">ok</text>
+<text x="210" y="551.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">It answers.</text>
+<rect x="40" y="582.71" width="1120" height="52" rx="12" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<circle cx="70" cy="608.71" r="10" fill="#8B887E" fill-opacity="0.3"/><circle cx="70" cy="608.71" r="5.5" fill="#8B887E"/>
+<text x="100" y="614.71" font-family="Georgia, serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">loading</text>
+<text x="210" y="613.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The process is up and still loading the model (shown as a pulsing grey dot in the app).</text>
+<rect x="40" y="644.71" width="1120" height="52" rx="12" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<circle cx="70" cy="670.71" r="8" fill="#B3261E"/>
+<text x="100" y="676.71" font-family="Georgia, serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">failing</text>
+<text x="210" y="675.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Alive, but a real request fails. Shown as Running but failing, with a Restart button.</text>
+<rect x="40" y="706.71" width="1120" height="52" rx="12" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<circle cx="70" cy="732.71" r="8" fill="#B3261E"/>
+<text x="100" y="738.71" font-family="Georgia, serif" font-size="17" font-weight="400" fill="#1F1E1D" text-anchor="start">down</text>
+<text x="210" y="737.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Nothing answers on the port.</text>
+<text x="40" y="808.71" font-family="Georgia, serif" font-size="24" font-weight="400" fill="#1F1E1D" text-anchor="start">How the store comes back</text>
+<rect x="40" y="832.71" width="360" height="135.03" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="864.86" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">After an update</text>
+<text x="56" y="886.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The store reports a build id. The app</text>
+<text x="56" y="905.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">compares it with the source it ships and asks</text>
+<text x="56" y="925.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">once: Restart it? Only your click restarts</text>
+<text x="56" y="944.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">it.</text>
+<rect x="420" y="832.71" width="360" height="135.03" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="436" y="864.86" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">After a crash</text>
+<text x="436" y="886.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">If the optional watcher is on, macOS launchd</text>
+<text x="436" y="905.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">starts the store again within about 10</text>
+<text x="436" y="925.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">seconds. A lock allows only one store.</text>
+<rect x="800" y="832.71" width="360" height="135.03" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="816" y="864.86" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">On every start</text>
+<text x="816" y="886.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Runs that were mid-way are marked</text>
+<text x="816" y="905.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">interrupted, then missed runs are caught up,</text>
+<text x="816" y="925.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">and you get an Update.</text>
+<text x="40" y="995.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Restarting from Systems first checks that the program on :8124 really is the chat store, so it never stops something else.</text>
+</svg>

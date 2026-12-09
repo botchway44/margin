@@ -46,6 +46,7 @@ SOURCES: tuple[Source, ...] = (
     Source("tools", "Tools", "tools.log", True, "store"),
     Source("summaries", "Summaries", "summaries.log", True, "store"),
     Source("updates", "Updates", "updates.log", True, "store"),
+    Source("model-health", "Model health", "model-health.log", True, "store"),
     Source("store", "Chat store", "store.log", False, "run.sh / the control panel (the store's own output)"),
     Source("model", "Chat model", "llama-server.log", False, "run.sh (llama-server's output)"),
     Source("services", "Control panel", "desktop-services.log", False, "the desktop app's service controller"),

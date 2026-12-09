@@ -1,0 +1,125 @@
+"""The two stages (section 12): stage 1 writes the summaries with the small model and keeps them on disk; stage 2 answers the
+questions with the chat model from the stored contexts, serving the notebook, file and search tools in process."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from chatstore import digest
+from chatstore.chatdirs import ChatDirs
+from chatstore.episodes import save_episode
+from chatstore.notebook import Notebook
+from chatstore.summarize import summarize
+
+from . import tools
+from .arms import ARMS, Arm
+from .compaction import build_context, raw_context, tokens_of
+from .model import ModelError, Reply, complete
+from .scoring import Trace
+from .world import Item, World
+
+# the compaction prompt the UI sends (compaction.constants.ts DEFAULT_PROMPT; a test compares them)
+SUMMARY_PROMPT = (
+    'Summarize this conversation so it can continue in a fresh context. Write plain prose addressed to the assistant that will resume. Rules: state only what the messages actually say. Never write that the user understood, ran, finished or agreed to something unless they said so in their own words; if it is not clear, write "not confirmed". Do not decide the next step yourself: the next step is only what the assistant last proposed, and it has NOT been accepted unless the user said so. Include: (1) the goal, and how the user wants things explained, in their own words where possible; (2) the order of the stages, lessons or steps that were planned, saying which one the user is on NOW and which are not started; (3) what has been covered, keeping names, terms and key numbers specific; (4) where it stopped: quote the user\'s last message and the assistant\'s last question or instruction; (5) anything the user said they did not understand. If the conversation starts with an earlier summary, keep every concrete fact, name, number, rule and decision from it and add the new material: never shrink it into general statements. If notes at the top of the conversation (rules, progress) disagree with the chat, say so instead of choosing. Aim for 300 to 600 words. Return ONLY the summary, nothing else.'
+)
+MAX_ROUNDS = 6
+CONV = "eval"
+
+
+def stage1(world: World, summary_url: str, path: Path) -> list[str]:
+    """One summary per segment (append mode: each compaction summarizes only the new part). Saved at `path`, reused if present."""
+    if path.exists():
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(saved, dict) and isinstance(saved.get("summaries"), list) and len(saved["summaries"]) >= len(world.segments) - 1:
+            return [str(s) for s in saved["summaries"]]
+    summaries: list[str] = []
+    wall: list[int] = []
+    model = ""
+    for start, end in world.segments[:-1]:  # N compactions need N summaries; the last segment is never folded
+        reply = summarize(summary_url, world.messages[start:end], SUMMARY_PROMPT)
+        summaries.append(reply.text)
+        wall.append(reply.wall_ms)
+        model = reply.model
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"seed": world.seed, "model": model, "wall_ms": wall, "summaries": summaries}, indent=1), encoding="utf-8")
+    return summaries
+
+
+@dataclass(frozen=True)
+class Setup:
+    """One chat after n compactions, on disk like the app keeps it: notebook pages and episode files, in a throwaway folder."""
+    toolbox: tools.ToolBox
+    episodes: Path
+    ledger: str  # the ledger tail `save_episode` returned for the last compaction (earlier compactions' lines before it)
+
+
+def make_setup(base: Path, world: World, n: int, summaries: list[str]) -> Setup:
+    region = world.messages[: world.segments[n - 1][1]]
+    dirs = ChatDirs.at(base)  # the folder layout of memory v2 slice 3a: chats/<chat>/{notebook,episodes}
+    notebook = Notebook(dirs)
+    for i in range(0, len(region), 100):  # a sync takes at most 200 messages
+        notebook.sync(CONV, region[i:i + 100])
+    digest.configure(digest.OutputStore(base / "outputs"))  # saved tool output goes into the throwaway folder, never ~/.margin
+    ledger = ""
+    for k in range(1, n + 1):
+        start, end = world.segments[k - 1]
+        ledger = save_episode(dirs, CONV, k, world.messages[start:end], summaries[k - 1], title="eval chat").get("ledger", "")
+    return Setup(tools.ToolBox(notebook, CONV, dirs.episodes(CONV), {"other-1": "an unrelated chat about gardening and tomatoes"}), dirs.episodes(CONV), ledger)
+
+
+def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed: int | None = None, thinking: bool = False) -> Trace:
+    """One question, asked on its own against the stored context; the tool loop runs until an answer (the last round has no tools)."""
+    messages = [*context, {"role": "user", "content": item.question}]
+    names: list[str] = []
+    prompt = completion = rounds = 0
+    answer = ""
+    for turn in range(MAX_ROUNDS + 1):
+        try:
+            reply = complete(url, messages, tools.DEFINITIONS if turn < MAX_ROUNDS else None, seed=seed, thinking=thinking)
+        except ModelError:
+            break  # an overflowing or refused request: no answer
+        prompt, completion = prompt + reply.prompt_tokens, completion + reply.completion_tokens
+        if not reply.tool_calls:
+            answer = reply.text
+            break
+        rounds += 1
+        messages.append({"role": "assistant", "content": reply.text, "tool_calls": [{"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}} for c in reply.tool_calls]})
+        for call in reply.tool_calls:
+            names.append(call.name)
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": toolbox.run(call.name, call.arguments)})
+    return Trace(item, answer, tuple(names), rounds, prompt, completion)
+
+
+def run_arm(url: str, world: World, arm: Arm, n: int, summaries: list[str], seed: int | None = None, thinking: bool = False) -> tuple[list[Trace], int, bool]:
+    """All ten questions after n compactions. Returns the traces, the frame size in tokens and whether the notes passed the limit."""
+    with tempfile.TemporaryDirectory(prefix="memeval-") as base:
+        setup = make_setup(Path(base), world, n, summaries)
+        ctx = build_context(world, n, summaries, arm, setup.episodes, setup.ledger)
+        return [ask(url, ctx.messages, setup.toolbox, item, seed, thinking) for item in world.items], ctx.frame_tokens, ctx.notes_over_limit
+
+
+def measure_reread(url: str, world: World, n: int, summaries: list[str], thinking: bool = False) -> dict[str, int]:
+    """Tokens the server encodes for the first request after compaction n (C-131), with the pre-encode skipped and done.
+
+    The cache first holds the chat as it was before the compaction. Skipped: the next send is the question on the new context.
+    Done: the new context (framed summary + kept steps, no question) was sent first, as `triggerCompactionPreEncode` does."""
+    with tempfile.TemporaryDirectory(prefix="memeval-") as base:
+        setup = make_setup(Path(base), world, n, summaries)
+        ctx = build_context(world, n, summaries, ARMS["A0"], setup.episodes)
+        question = [*ctx.messages, {"role": "user", "content": world.items[0].question}]
+        before = [{"role": "system", "content": ctx.messages[0]["content"]}, *raw_context(world, n)]
+
+        def encoded(messages: list[dict]) -> Reply:
+            return complete(url, messages, tools.DEFINITIONS, max_tokens=1, thinking=thinking)
+
+        encoded(before)
+        skipped = encoded(question)
+        encoded(before)
+        pre = encoded(ctx.messages)
+        done = encoded(question)
+        return {"n": n, "before_tokens": tokens_of(json.dumps(before)), "question_prompt_tokens": skipped.prompt_tokens,
+                "skipped_encoded": skipped.prompt_n, "preencode_encoded": pre.prompt_n, "done_encoded": done.prompt_n,
+                "skipped_ms": skipped.wall_ms, "done_ms": done.wall_ms}

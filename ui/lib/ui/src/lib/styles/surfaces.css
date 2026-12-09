@@ -48,6 +48,8 @@
 
 @utility chat-form-surface {
 	@apply matte-glass;
+	/* solid fill: a backdrop blur behind it shows nothing and only costs a compositing layer */
+	backdrop-filter: none;
 	--glass-background: var(--surface-glass-solid);
 	--glass-edge: var(--edge-rest);
 	--glass-edge-focus: var(--edge-focus);
@@ -58,6 +60,8 @@
 
 @utility card-surface {
 	@apply matte-glass;
+	/* solid fill: a backdrop blur behind it shows nothing and only costs a compositing layer */
+	backdrop-filter: none;
 	--glass-background: var(--surface-glass-solid);
 	--glass-edge: var(--edge-rest);
 	--glass-highlight: var(--highlight-inner);
@@ -65,9 +69,12 @@
 	color: var(--fg-default);
 }
 
-/* the sidebar edge stays the same while focus is inside, unlike the chat form */
+/* the sidebar edge stays the same while focus is inside, unlike the chat form. It is SOLID and has no backdrop filter: the
+   sidebar is sticky next to a scrolling page and floats over page text while peeking, and a blurred translucent layer there
+   is re-evaluated against whatever paints behind it (the owner saw it flicker while the page scrolled, 2026-12-09) */
 @utility sidebar-surface {
 	@apply matte-glass;
+	backdrop-filter: none;
 	--glass-background: var(--sidebar-background);
 	--glass-edge: var(--edge-ambient);
 	--glass-edge-focus: var(--edge-ambient);

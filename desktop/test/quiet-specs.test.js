@@ -31,6 +31,18 @@ test('no spec resizes a window by hand: one helper, setViewport', () => {
 	assert.deepEqual(offenders(/setMinimumSize|setContentSize|\.setSize\(/), []);
 });
 
+test('no spec uses a bare require( inside an app.evaluate / inApp snippet (not defined in the main process: it opens a native error dialog)', () => {
+	// a require( inside a template string or quoted snippet; process.getBuiltinModule('node:fs') is the way
+	assert.deepEqual(offenders(/(?:inApp|mainWin|mainWindow\([^)]*\)|\.evaluate)\s*\(\s*[^;]*?(?:String\.raw)?[`'"][^`]*?\brequire\s*\(/s), []);
+});
+
+test('the quiet launch mode never lets a native error dialog open', () => {
+	const mode = fs.readFileSync(path.join(__dirname, '..', 'test-mode.js'), 'utf8');
+
+	assert.match(mode, /dialog\.showErrorBox\s*=/);
+	assert.match(mode, /process\.on\('uncaughtException'/);
+});
+
 test('no spec launches Electron without the shared launcher', () => {
 	const raw = files.filter((f) => /\.launch\(|executablePath|_electron|playwright-core/.test(code(f)) && !/helpers\/launch\.mjs/.test(code(f))).map((f) => path.relative(__dirname, f));
 

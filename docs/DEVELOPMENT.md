@@ -19,8 +19,16 @@ Your chats are saved in `~/.margin/chats.db`. They survive browser changes and r
 ## Tools and approval
 
 - By default the model can write files and run shell commands on this machine (`write_file`, `edit_file`, `exec_shell_command`, `background_task`).
-- The chat UI asks you before it runs a tool, until you choose "always allow" for that tool.
-- The allow-list is saved per browser, like the other settings (localStorage). So it is empty in a new browser, or after you clear site data.
+- How much the chat UI asks is the setting "Approve tool calls": Ask, Inside the opened folder, or Everything (the default). At Ask it asks before each tool until you choose "always allow". See [UI changes](UI-CHANGES.md) and the tool approval picture in [Architecture](ARCHITECTURE.md).
+- The settings, including the allow-list, are kept by the store in `~/.margin/prefs.json`, not in the browser.
+
+## Architecture diagrams
+
+The pictures in [Architecture](ARCHITECTURE.md) are drawn by one script, `docs/images/src/diagrams.py` (shared look in `docs/images/src/style.py`). Edit a picture there, then:
+
+    python3 docs/images/src/diagrams.py --png       # rewrites the SVGs and the PNGs (needs rsvg-convert: brew install librsvg)
+
+Commit both. `store/tests/test_diagrams.py` fails when a committed SVG differs from what the script draws. Open the PNG at full size and read it before you commit: look for clipped text and arrows that miss a box. A box that does not fit its text raises an error while drawing.
 
 ## Import chats exported from the UI
 

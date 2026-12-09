@@ -27,10 +27,11 @@ from pathlib import Path
 from . import notebook_rank
 from .chatdirs import BadChatId, ChatDirs
 from .fts_files import FileIndex
+from .limits import MESSAGE_CHARS
 from .privacy import PRIVATE_MARK, ToolTraffic, is_private, redact_private_tool_output
 from .toolcalls import call_names, tool_names
 
-MAX_TEXT = 20_000  # one message's text in the log and on a page
+MAX_TEXT = MESSAGE_CHARS  # one message's text in the log and on a page (limits.py)
 MAX_MESSAGES = 200  # one sync
 PAGE_CHARS = 60_000  # a page read returns at most this much
 SNIPPET = 160

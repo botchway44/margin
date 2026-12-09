@@ -27,7 +27,7 @@ from pathlib import Path
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")  # always used with fullmatch: "$" would accept a trailing newline
 log = logging.getLogger("chatstore.chatdirs")
 # what the app itself keeps in a chat folder; anything else in there is a file the model worked on
-OWN_NAMES = frozenset({"rules.md", "progress.md", "notes.md", "notes.jsonl", "notes.history.jsonl", "CHAT.md", "notebook", "episodes", "work", "jobs", "runs"})
+OWN_NAMES = frozenset({"rules.md", "progress.md", "notes.md", "notes.jsonl", "notes.history.jsonl", "CHAT.md", "notebook", "episodes", "work", "jobs", "runs", "history"})
 ME_FILES = ("rules.md", "progress.md")
 MOVED_NOTE = "MOVED.txt"
 JOB_ID = re.compile(r"j-[0-9a-f]{8}")

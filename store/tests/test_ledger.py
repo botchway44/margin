@@ -191,8 +191,8 @@ def test_a_private_output_is_never_copied(tmp_path: Path, outputs):
     assert not any("secret secret" in p.read_text(errors="ignore") for p in (tmp_path / "chats" / CONV / "episodes").rglob("*") if p.is_file())
 
 
-def test_an_output_over_200_kb_is_not_copied(tmp_path: Path, outputs):
-    clipped = clip_with_ref("w" * 300_000, 6000)
+def test_an_output_over_1_mb_is_not_copied(tmp_path: Path, outputs):
+    clipped = clip_with_ref("w" * 1_100_000, 6000)
     save_episode(ChatDirs.at(tmp_path), CONV, 1, [assistant(call("c1", "web_fetch", url="https://example.com/b")), result("c1", clipped)], "s", private_tool=private_tool)
     assert not (tmp_path / "chats" / CONV / "episodes" / "outputs").exists() or not any((tmp_path / "chats" / CONV / "episodes" / "outputs").iterdir())
 

@@ -193,7 +193,7 @@ Code: `stampEstimatedSize` in `stores/chat`.
 Code: `utils/pinned-facts.ts`. Commands: `/pin`, `/pins`, `/unpin <number|all>`. The facts are stored on the conversation as `pinnedFacts`.
 
 - A fact you pin goes into the **system message of every request** of that chat. So no compaction can summarize it away (the system message is not part of what is compacted).
-- You can pin up to 20 facts of 500 characters each.
+- You can pin up to 30 facts of 500 characters each, 6,000 characters in all. `/pins` and the "Pinned" message show how full they are ("21 of 30, 4.1k of 6k characters"). Limits: `constants/memory-limits.constants.ts`.
 - A fact pinned in a new chat before its first message is given to the chat when it is created.
 - This replaces the idea of re-inserting facts after each compaction. The facts are never removed.
 - Real-app check (`desktop/test/pins.mjs`, real model):
@@ -224,10 +224,10 @@ Code: `store/src/chatstore/worknotes.py`.
 Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
 - Every compaction also saves what it summarized as plain files in `~/.margin/chats/<conversation id>/episodes/` (it was `~/.margin/episodes/<conversation id>/`; moved by rename the first time the chat is opened):
-  - `episode-NN.transcript.md`: the messages word for word, with attachments' text included, and one line for every tool call the model made (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's arguments hidden). Each message is capped at 20,000 characters.
+  - `episode-NN.transcript.md`: the messages word for word, with attachments' text included, and one line for every tool call the model made (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's arguments hidden). Each message is capped at 100,000 characters and one transcript file at 5 MB; the search index reads the first 60,000 characters of each. Limits: `store/src/chatstore/limits.py`.
   - `episode-NN.summary.md`.
   - `ledger-NN.jsonl` and `ledger-NN.md`: the actions ledger, one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes, paths and addresses, and the `output_read` id when the whole result was saved). Built by code from the real calls and results, never by a model. A private tool shows its name only. The built-in file and shell tools (`read_file`, `exec_shell_command` and the rest of `chat_tools.py`) are public: their lines show arguments and a digest.
-  - `outputs/<id>.txt`: a copy of each public saved result a ledger line points at (up to 200 KB), so the pointer still works after the 7-day cleanup of `~/.margin/outputs/`. `output_read` falls back to it.
+  - `outputs/<id>.txt`: a copy of each public saved result a ledger line points at (up to 1 MB, 100 MB per chat), so the pointer still works after the 30-day cleanup of `~/.margin/outputs/`. `output_read` falls back to it.
 - After the summary the model reads the newest ledger lines (at most 20 lines and about 800 tokens, newest last; they are stored on the compaction node as `ledger`), so a tool fact the small summary writer left out is still in front of it. A chat with no tool calls gets the same frame as before.
 - The summary the model reads ends with a note. It says where those files are, and tells the model to search them with `grep_search` / `read_file` before saying it does not know.
 - Checked with the real model (`desktop/test/episodes.mjs`): the small model's summary left out the planted secret word. The model then searched the transcript file and answered correctly.
@@ -665,3 +665,9 @@ Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" an
 - **Same pattern elsewhere, fixed:** the sheet header fade, the models table sticky headers, the attachment preview file-info bar, its previous/next buttons and thumbnail strip, the carousel arrows and the sidebar bulk-action bar. Scrims (dialog and drop overlays) stay translucent on purpose.
 - **Keyboard shortcuts dialog:** up to 48rem wide (never wider than the window); from lg the groups sit in two columns of about equal height (a group never splits), below that one column.
 - Tests: `ui/apps/chat/tests/unit/floating-surface-guard.test.ts`, `desktop/test/floating-surfaces.mjs` (1440 and 390, light and dark).
+
+## Sidebar no longer flickers while the page scrolls (2026-12-09, second report)
+- **Cause (the hazard I could prove; the flicker itself did not show in the headless capture, see the PR):** `sidebar-surface` filled the sidebar at 60% see-through and ran `backdrop-filter: blur(24px) saturate(1.5)` on a sticky box next to the scrolling page (and over page text while peeking). That layer is re-worked against whatever paints behind it. The rows themselves were steady: with the real app, 33 chats, 3 pinned, the polls and a new chat firing, no row was created again, no style changed and no layout moved while the main column scrolled.
+- **Fix:** the sidebar fill is solid (`--sidebar-background` is the muted tint laid on `--surface-page`) and `sidebar-surface` has `backdrop-filter: none`. The width transition no longer lists `backdrop-filter`.
+- **Same pattern elsewhere:** `chat-form-surface` and `card-surface` are solid but still blurred behind; they now have no backdrop filter either.
+- **Guard:** `tests/unit/floating-surface-guard.test.ts` and `desktop/test/sidebar-flicker.mjs` (real app: rows not recreated, no style or class churn, no backdrop filter).

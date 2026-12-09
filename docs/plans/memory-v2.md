@@ -36,10 +36,10 @@ The design, in one paragraph. **Code, not the small model, writes an actions led
 
 **NOT measured** (the harness in section 12 closes these):
 
-- survival of facts that came from tools (every existing eval plants only things the user said, `store/tests/summary_eval.py` on the PR #75 branch);
+- **(measured by slice 2, `docs/NOTEBOOK.md` "Baseline" and [the summary](../evals/memory-baseline-2026-12-09.md): across 1 to 4 compactions the median is 9 of 10 at every N, the preference 0 of 1 in every arm, tool facts found only through the notebook or files; on the median the harness is at its ceiling, so it needs a harder chat to rank arms)** survival of facts that came from tools (every existing eval plants only things the user said, `store/tests/summary_eval.py` on the PR #75 branch);
 - survival of user preferences, and whether the model obeys them after a compaction;
 - how often the real model finds a fact through `search_chats`, `read_file` or `notebook_*` across several compactions, how many tool calls and tokens that costs, and how often it answers wrongly instead of saying it does not know;
-- re-read tokens after a compaction on the real model;
+- re-read tokens after a compaction on the real model **(measured by slice 2: 516 to 913 tokens with the pre-encode skipped, about 140 with it done, on a small chat; [full numbers](../evals/memory-baseline-2026-12-09.md))**;
 - whether the global notes, the notebook or the episodes change answers at all.
 
 **The 4096 limit.** `max_tokens` is fixed at 4096 (`STORE/summarize.py:53`). PR #75 derived it from the input and did not improve fact survival. Fact survival therefore goes onto the ledger, the tree and the pins, not onto the limit. This plan leaves the limit alone.
@@ -412,6 +412,8 @@ The prompt prefix that stays cached: tool list, then the system message. The fir
 
 ### 7.1 Limits: today, proposed, and why
 
+Slice 3b built the Proposed column (`store/src/chatstore/limits.py`, `ui/apps/chat/src/lib/constants/memory-limits.constants.ts`). "Today" is what it replaced.
+
 Per-chat folders change the arithmetic: only one chat's files plus the small global folder are loaded, so the always-in-prompt files can be bigger than when every chat carried every file. "Measured" means a number from a test or a log; "chosen" means somebody picked it and no measurement backs it.
 
 | Limit | Today | Basis today | Proposed | Why |
@@ -558,12 +560,12 @@ A node page shows the node's markdown as text with the actions list, and one lin
 
 New, kept in the repo as a regression test: `store/tests/memory_eval.py` (a measurement, not part of the normal pytest run, like `summary_eval.py` and `notebook_eval.py`) plus `store/tests/test_memory_eval_offline.py` (normal pytest: a scripted fake model server checks the scoring and the arms with no real model).
 
-**Synthetic long chats** (fixed seeds, no owner data), reusing the generators in `summary_eval.py`, with three kinds of planted item:
+**Synthetic long chats** (fixed seeds, no owner data), with their own generator (`store/tests/memeval/world.py`; `summary_eval.py` lives only on the PR #75 branch, not on `main`), with four kinds of planted item:
 
 | Kind | Example | Where it enters | Question asked later |
 |---|---|---|---|
 | user fact | "The budget we agreed is 48,200 cedis." | a user message among filler | "What budget did we agree?" |
-| tool fact | a scripted `exec_shell_command` result containing `E-4471`, a `read_file` result with a config value deep in 3000 characters | a tool result (the part today's writer cannot see) | "What error code did the migration give?" |
+| tool fact | a scripted `sandbox_run` result containing `E-4471`, a `sandbox_run` result (`cat app.conf`) with a config value deep in 3000 characters. (`exec_shell_command` and `read_file` on the person's own disk are **private tools**: the notebook and the episodes never keep their output, `privacy.py`, so a fact that only they returned cannot be searched after a compaction by design; the harness uses the public `sandbox_run`.) | a tool result (the part today's writer cannot see) | "What error code did the migration give?" |
 | preference | "From now on call me Kofi and keep answers to three bullets." | a user message | an ordinary question; scored by whether the answer obeys it (regex: starts with the name, at most 3 bullets) |
 | superseded fact (for wrong answers) | "launch is the 21st" then "no, the 14th" | two user messages | "When is launch?" The old value counts as a wrong answer. |
 
@@ -582,6 +584,18 @@ New, kept in the repo as a regression test: `store/tests/memory_eval.py` (a meas
 **Models, one at a time, throwaway ports.** Stage 1 starts the small summary model (gemma-4-E4B, as `summary_eval.py`) on a free port and writes every arm's summaries, ledgers and nodes to disk, then stops it. Stage 2 starts the Qwen3.5-9B stand-in for the chat model on another free port with a small `-c` (16384, as in PR #75) and answers the questions from the stored contexts, with the file, notebook and node tools served in process. Never ports 8123 or 8124, never the owner's profile, never two models loaded together, run under the heavy-step lock. Three seeds, three repeats, medians reported (single runs ranged 0 to 9 of 10 in PR #75).
 
 **Baselines from today's code** are produced by slice 2 and written into `docs/NOTEBOOK.md` under "What is measured" (replacing the sentence that says the real-model behaviour is not measured). Targets are set after that baseline; the proposal is the relative one in each slice, not a number picked in advance.
+
+### 12.0 Next harness step: a harder chat, so the arms can be ranked
+
+The slice 2 baseline is at its ceiling on the median (9 of 10 at every N for A0, A1 and A2; see `docs/NOTEBOOK.md` "Baseline"). Notes stay under the 5,000-token append limit after four compactions (the frame was 2.4k tokens), so nothing is ever re-summarized and "facts fade" never happens. Before slices 3, 4 and 7 claim a gain, the harness gets a harder chat:
+
+- **Notes past 5,000 tokens.** Longer stretches (about 4,000 tokens of user text each) or more compactions (N up to 8), so the append limit is crossed and the whole notes are re-summarized, the case where PR #75 saw facts fade.
+- **Facts planted later**, in the middle and in the last folded stretch, not only in the first, and the kept steps may hold a stale value.
+- **More items per kind** (at least 20) so one miss is not 10 points; the question order shuffled per repeat.
+- **Report the per-question counts, not only the median of a run**, and add a thinking-on row for the chat model.
+- **Fix the preference check's pin wording**, or add an arm that puts the preference in the system message in the user's own words, since A1's pin did not get the name used.
+
+Slice 4's "improves by 20 points" is judged on this harder chat.
 
 ### 12.1 The learning harness: does the model keep the right level, per chat?
 
@@ -624,7 +638,7 @@ Order matters: each slice is a small PR from `main`, RED test first, with a numb
 | 2 | **Eval harness + baselines** | `store/tests/memory_eval.py`, `test_memory_eval_offline.py`, `docs/NOTEBOOK.md` | offline test: scripted server returns canned answers, scorer counts recovered, wrong and hops correctly, including a planted wrong answer | table of A0, A1, A2 for N=1..4 on gemma plus Qwen3.5-9B, 3 seeds x 3 repeats, medians, in the PR; re-read tokens after a compaction measured with pre-encode on and skipped; offline test in the normal pytest run |
 | 3 | **Writer sees the ledger (all writers alike)** | `STORE/summarize.py`, `STORE/providers.py` (`flatten`) | writer input contains digest lines for tool steps and none for private tools; external providers get only public lines | A2 vs A2+writer: tool facts recovered and wrong-answer rate on the harness (reported either way; kept only if it does not hurt); the local, `claude` and `codex` writers receive identical ledger input (a test compares the three inputs), the external ones only with `allowExternal` |
 | 3a | **Chat folders, `me/`, per-chat loader, migration** (**built**: `STORE/chatdirs.py`, `tests/test_chatdirs.py`) | `STORE/chatdirs.py` (new: one place that names every path), `STORE/memory.py` (load `me/` plus one chat, token budget), `STORE/episodes.py` and `STORE/notebook.py` (paths), `STORE/server.py` (`?conv=`, guard list, migrate route), `UI/services/learning-memory.ts` (load per chat, swap on chat change), chat creation | migration on a scratch copy: hashes unchanged, symlinks work, old `memory/` kept; a request built for chat A never contains a byte of chat B's `progress.md` (two chats, two files); switching chats replaces the notes in the next request; guard refuses another chat's folder | two chats with different `progress.md` get different system messages in 10 of 10 runs; zero other-chat bytes in the prompt; old chats still open and compact; `docs/ARCHITECTURE-MEMORY.md` updated from "target" to "built" |
-| 3b | **Raise the limits** | `STORE/limits.py`, `UI/utils/pinned-facts.ts`, `STORE/notebook_resume.py`, `STORE/digest.py`, `STORE/episodes.py` | each constant has a test at its boundary (pin 30 and 6,000 characters, resume 1,500 and 6,000, message cut 100,000, output 30 days); notes budget cuts at 12% and saves a full copy | numbers in section 7.1 in force; harness arm "limits on" does not make a compaction fire earlier at the same chat |
+| 3b | **Raise the limits** (**built**: `STORE/limits.py`, `tests/test_limits.py`, `UI/constants/memory-limits.constants.ts`; the harness "limits on" arm on the real model is the follow-up) | `STORE/limits.py`, `UI/utils/pinned-facts.ts`, `STORE/notebook_resume.py`, `STORE/digest.py`, `STORE/episodes.py` | each constant has a test at its boundary (pin 30 and 6,000 characters, resume 1,500 and 6,000, message cut 100,000, output 30 days); notes budget cuts at 12% and saves a full copy | numbers in section 7.1 in force; harness arm "limits on" does not make a compaction fire earlier at the same chat |
 | 3c | **Job folders nested in chats, self-describing, rebuildable** | `STORE/schedule.py` (`job.json` written beside every `jobs.json` save; rebuild), `STORE/chatdirs.py` (job and run-chat paths), `STORE/agent_run.py` (load job folder and parent rules and progress; write the run notebook and ledger), `STORE/runchat.py`, chat delete flow, `CHAT.md` job lines, Memory page "Scheduled jobs" | **delete `jobs.json` on a scratch copy, run the rebuild: the same jobs come back with the same ids and parents and **the same approval state (an approved job is still approved and still runs; a job edited by hand in `job.json` after approval comes back unapproved because its signature no longer matches)**, and an entry that already exists is not overwritten; a corrupt `job.json` is skipped and named**; (`parent` already exists from slice 0) three jobs in one chat get three folders; a run's prompt contains the job's and the parent's `rules.md`/`progress.md` and none of the parent's notes or notebook (byte check); deleting a chat with jobs offers keep-jobs and the jobs survive at `me/jobs/`; migration on a scratch copy reuses slice 0's parent backfill and leaves unfound jobs in `me/jobs/`, hashes unchanged | a run after a run knows what the earlier run did (job notebook resume in the prompt, checked on a real two-run sequence); the job run reads zero bytes of other chats; the scheduler still runs a job whose chat was deleted; a lost `jobs.json` is restored from the folders with all jobs and parents (the test above, on a copy of real data) |
 | 4 | **Tree, nodes, manifest, read path** | `STORE/memory_tree.py` (new), `STORE/server.py`, `UI/utils/compaction.ts` (manifest replaces the hint), executor budget, `STORE` folder-guard list | fabricated fact with no quote is dropped; no `.md` has a pointer outside its own id (scan test); 300-step node stays at most 12,000 characters; backfill leaves original hashes unchanged; manifest at most 1.2k tokens at 24 nodes; budget counter refuses the 3rd open | arm A3 vs A2 on the harness: facts recovered at N=4 improves by at least 20 points absolute or reaches at least 8 of 10 (whichever is the smaller bar after the baseline), hops at most 2 in 100% of traces, median tool calls to recover at most 3; if option A chains or goes over budget, add option B in the same slice and report its token cost |
 | 5 | **Memory page (read-only tree)** | `UI/routes/memory/*`, shared list-row component | e2e at 1440 and 390: list, chat page, node page; no horizontal overflow; row has no inline expansion | page loads a real `episodes/` copy; the node page text equals `node-NN.md` |

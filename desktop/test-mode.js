@@ -19,6 +19,10 @@ function install() {
 		app.dock?.hide();
 		if (app.dock) app.dock.bounce = () => 0;
 	}
+	// a crash in a test's own snippet must never open Electron's native "A JavaScript error occurred in the main process" dialog on
+	// the person's screen: errors go to stderr (and MARGIN_TEST_LOG) only
+	electron.dialog.showErrorBox = (title, content) => process.stderr.write(`[test-mode] error box suppressed: ${title}: ${content}\n`);
+	process.on('uncaughtException', (error) => process.stderr.write(`[test-mode] uncaught exception: ${error && error.stack ? error.stack : error}\n`));
 	app.focus = () => {};
 	app.setAsDefaultProtocolClient = () => true; // never take over the person's margin:// handler from a test
 

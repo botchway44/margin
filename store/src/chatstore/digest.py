@@ -17,7 +17,7 @@ Where outputs live, and what is private (decided here, tested in tests/test_dige
     "../x", "a/b", NUL bytes and the like never reach the disk.
   * A public output that a ledger line points at (ledger.py) is also copied to <episodes>/<chat>/outputs/<id>.txt, and `load` falls
     back to that copy, so the pointer outlives the cleanup below. Cleanup never touches those copies.
-  * Cleanup: files older than MAX_AGE_SECONDS (7 days) go, then the oldest go until the folder is under MAX_BYTES (200 MB). It runs
+  * Cleanup: files older than MAX_AGE_SECONDS (30 days) go, then the oldest go until the folder is under MAX_BYTES (500 MB). It runs
     when the store starts and after every CLEAN_EVERY saves. Nothing else ever deletes them.
 """
 
@@ -33,13 +33,14 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 from .datadir import data_dir
+from .limits import OUTPUT_MAX_AGE_SECONDS, OUTPUT_POOL_MAX_BYTES
 
 CHAT_CLIP = 6000  # characters of a long tool result the model sees in a chat (head + tail); the rest is one output_read away
 HEAD_SHARE = 0.8  # of the limit: the head; the rest is the tail (the end of a page or thread often holds the answer)
 READ_MAX = 8000  # the most output_read returns in one call
 READ_DEFAULT = 4000
-MAX_AGE_SECONDS = 7 * 24 * 3600
-MAX_BYTES = 200 * 1024 * 1024
+MAX_AGE_SECONDS = OUTPUT_MAX_AGE_SECONDS  # 30 days (limits.py)
+MAX_BYTES = OUTPUT_POOL_MAX_BYTES  # 500 MB
 CLEAN_EVERY = 25
 MEMORY_ENTRIES = 64  # private outputs kept in memory
 MEMORY_CHARS = 16_000_000
@@ -160,7 +161,7 @@ def output_read(ident: object, offset: object = 0, length: object = READ_DEFAULT
         return "output_read: that is not a valid id. Use the id from a [full text: output_read id=...] line."
     text = outputs().load(ident)
     if text is None:
-        return "output_read: no saved output with that id (private results are kept only while Margin runs, and old ones are removed after 7 days). Run the tool again."
+        return "output_read: no saved output with that id (private results are kept only while Margin runs, and old ones are removed after 30 days). Run the tool again."
     start = max(0, offset) if isinstance(offset, int) and not isinstance(offset, bool) else 0
     size = length if isinstance(length, int) and not isinstance(length, bool) else READ_DEFAULT
     size = max(1, min(size, READ_MAX))

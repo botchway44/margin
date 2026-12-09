@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1186" viewBox="0 0 1200 1186">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1186" fill="#F0EEE6"/>
+<rect x="40" y="150" width="335" height="571.52" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="58" y="180" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Margin window</text>
+<text x="58" y="200" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">Electron app, desktop/main.js</text>
+<rect x="430" y="150" width="335" height="571.52" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="448" y="180" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Chat store  :8124</text>
+<text x="448" y="200" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">Python, standard library only</text>
+<rect x="820" y="150" width="340" height="571.52" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="838" y="180" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Model server  :8123</text>
+<text x="838" y="200" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">llama-server, started by run.sh</text>
+<rect x="430" y="765.52" width="730" height="331.42" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="448" y="795.52" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Docker (OrbStack)</text>
+<text x="448" y="815.52" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">Started only when a task needs it</text>
+<rect x="40" y="765.52" width="335" height="331.42" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="58" y="795.52" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">macOS</text>
+<text x="58" y="815.52" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">Things the system owns</text>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">System map: who owns what</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">Everything runs on this Mac. Three programs do the main work: the window, the chat store and the model server. Docker parts start only</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">when something needs them.</text>
+<rect x="60" y="216" width="295" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="76" y="248.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Chat page</text>
+<text x="76" y="269.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Opened from :8123. The page builds</text>
+<text x="76" y="289.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">each request, runs the agent loop</text>
+<text x="76" y="308.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">and asks you before a tool runs.</text>
+<rect x="60" y="345.71" width="295" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="377.86" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Signed-in browser</text>
+<text x="76" y="399.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">A window with its own cookies. Its</text>
+<text x="76" y="418.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">traffic goes through a local egress</text>
+<text x="76" y="438.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">proxy.</text>
+<rect x="60" y="475.42" width="295" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="507.57" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Approval key</text>
+<text x="76" y="529.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">An Ed25519 key kept inside the app.</text>
+<text x="76" y="548.49" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Signs scheduled jobs. The app also</text>
+<text x="76" y="567.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">shows macOS notifications.</text>
+<rect x="60" y="605.13" width="295" height="96.39" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="76" y="637.28" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Computer control</text>
+<text x="76" y="658.88" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Off by default. A small helper app</text>
+<text x="76" y="678.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">that needs your macOS permission.</text>
+<rect x="450" y="216" width="295" height="135.03" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="466" y="248.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Your data</text>
+<text x="466" y="269.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">chats.db (SQLite), prefs.json, and</text>
+<text x="466" y="289.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">one folder per chat with its</text>
+<text x="466" y="308.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">notebook, episodes and notes, all in</text>
+<text x="466" y="327.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">~/.margin.</text>
+<rect x="450" y="365.03" width="295" height="96.39" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="466" y="397.18" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Scheduler</text>
+<text x="466" y="418.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Looks for due jobs every 15 seconds.</text>
+<text x="466" y="438.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Keeps jobs, runs and Updates.</text>
+<rect x="450" y="475.42" width="295" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="466" y="507.57" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Connectors and permissions</text>
+<text x="466" y="529.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Google accounts and MCP servers.</text>
+<text x="466" y="548.49" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Per-tool settings in</text>
+<text x="466" y="567.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">connector-permissions.json.</text>
+<rect x="450" y="605.13" width="295" height="96.39" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="466" y="637.28" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Guards</text>
+<text x="466" y="658.88" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Folder guard, approval signature</text>
+<text x="466" y="678.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">check, model health.</text>
+<rect x="840" y="216" width="295" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="856" y="248.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Chat model</text>
+<text x="856" y="269.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Answers, calls tools, and also</text>
+<text x="856" y="289.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">serves the chat page from its dist</text>
+<text x="856" y="308.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">folder.</text>
+<rect x="840" y="345.71" width="295" height="135.03" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="856" y="377.86" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Model tools</text>
+<text x="856" y="399.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">read_file, grep_search, write_file,</text>
+<text x="856" y="418.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">exec_shell_command and more. They</text>
+<text x="856" y="438.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">run inside this process, on this</text>
+<text x="856" y="457.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Mac.</text>
+<rect x="840" y="494.74" width="295" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="856" y="526.89" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Summary model</text>
+<text x="856" y="548.49" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">A small Gemma. The store starts it</text>
+<text x="856" y="567.81" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">only when a summary is needed and</text>
+<text x="856" y="587.13" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">stops it after 120 s idle.</text>
+<path d="M355,273.855 L450,273.855 Q450,273.855 450,273.855 L450,273.855" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<rect x="388.44" y="240.355" width="47.12" height="23" rx="11.5" fill="#F0EEE6"/>
+<text x="412" y="256.535" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="middle">HTTP</text>
+<path d="M180,150 L180,141 Q180,132 189,132 L981,132 Q990,132 990,141 L990,150" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="485.44" y="120.5" width="229.12" height="23" rx="11.5" fill="#C6613F"/>
+<text x="600" y="136.68" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">chat requests, streamed (/v1)</text>
+<path d="M765,552.595 L840,552.595" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-grey)"/>
+<rect x="750.24" y="521.095" width="83.52" height="23" rx="11.5" fill="#F0EEE6"/>
+<text x="792" y="537.275" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="middle">starts it</text>
+<rect x="450" y="831.52" width="216" height="135.03" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="466" y="863.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Sandbox machine</text>
+<text x="466" y="885.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Linux container with no</text>
+<text x="466" y="904.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">route out. One shared</text>
+<text x="466" y="923.91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">folder,</text>
+<text x="466" y="943.23" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">~/.margin/sandbox/work.</text>
+<rect x="682" y="831.52" width="216" height="135.03" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="698" y="863.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Egress proxy</text>
+<text x="698" y="885.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">The only way out. Refuses</text>
+<text x="698" y="904.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">private addresses.</text>
+<rect x="914" y="831.52" width="216" height="135.03" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="930" y="863.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Hidden browser</text>
+<text x="930" y="885.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Chromium in a container,</text>
+<text x="930" y="904.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">same network and proxy.</text>
+<rect x="450" y="980.55" width="216" height="96.39" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="466" y="1012.7" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Web search :8888</text>
+<text x="466" y="1034.3" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">SearXNG. Started from the</text>
+<text x="466" y="1053.62" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Systems page.</text>
+<rect x="682" y="980.55" width="216" height="96.39" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="698" y="1012.7" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Trace viewer :6026</text>
+<text x="698" y="1034.3" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Phoenix. Metadata only,</text>
+<text x="698" y="1053.62" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">no chat text.</text>
+<path d="M597,721.52 L597,765.52" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-grey)"/>
+<rect x="547.96" y="732.02" width="98.08" height="23" rx="11.5" fill="#F0EEE6"/>
+<text x="597" y="748.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="middle">docker exec</text>
+<rect x="60" y="831.52" width="295" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="863.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Background watcher</text>
+<text x="76" y="885.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Optional login item</text>
+<text x="76" y="904.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">(app.margin.store). Starts the store</text>
+<text x="76" y="923.91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">at login and again after a crash.</text>
+<rect x="60" y="961.23" width="295" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="993.38" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Keychain</text>
+<text x="76" y="1014.98" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Google tokens (service</text>
+<text x="76" y="1034.3" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">margin-google) and the key that</text>
+<text x="76" y="1053.62" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">protects the approval key.</text>
+<path d="M375,889.375 L390,889.375 Q402,889.375 402,877.375 L402,703.52 Q402,691.52 414,691.52 L430,691.52" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7" marker-end="url(#ah-grey)"/>
+<rect x="363.88" y="816.02" width="76.24" height="23" rx="11.5" fill="#F0EEE6"/>
+<text x="402" y="832.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="middle">restarts</text>
+<text x="40" y="1141.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="77.84" y="1128.94" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="113.84" y="1141.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">main path</text>
+<rect x="202.68" y="1128.94" width="26" height="16" rx="5" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="238.68" y="1141.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">part</text>
+<rect x="293.72" y="1128.94" width="26" height="16" rx="5" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="329.72" y="1141.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">guard / gate</text>
+<rect x="438.84" y="1128.94" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="474.84" y="1141.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">optional or on demand</text>
+<path d="M644.8,1136.94 L678.8,1136.94" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<text x="690.8" y="1141.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">request</text>
+<path d="M766.12,1136.94 L800.12,1136.94" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-grey)"/>
+<text x="812.12" y="1141.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">uses</text>
+</svg>

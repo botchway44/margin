@@ -25,6 +25,82 @@ We use it as a learning chat. Later it can be the front end for tools such as em
 - The desktop app is a window around the same chat app. It does not run a model itself. It starts `run.sh` if the model is not running, or connects to it if it is. See [Desktop app](DESKTOP.md).
 - `run.sh` starts the store and llama-server together.
 
+## Diagrams
+
+Nine pictures explain how Margin works. Each has two or three sentences on what to look for, and a short list of where in the code it comes from. Colours and shapes mean the same thing in all of them: terracotta is the main path, near-black is a decision or a guard, white is an ordinary part, grey is optional or on demand, and a red triangle means "can leave this Mac". Every picture is a PNG you can open at full size, with its SVG linked (text, so changes show in a diff). They are light only. Draw them again with `python3 docs/images/src/diagrams.py --png`; never edit an SVG by hand (see [Development](DEVELOPMENT.md)).
+
+### 1. System map
+
+[![System map](images/arch-01-system-map.png)](images/arch-01-system-map.svg)
+
+Look for the three programs (window, store, model server) and which port each one owns. Docker parts and the macOS watcher sit below them, and start only when needed.
+
+Where in the code: `desktop/main.js` (`UI_URL` :8123, `STORE_URL` :8124, `startServers`), `run.sh` (ports, `ONLY=`, summary model), `store/src/chatstore/{schedule,folderguard,model_health,sandbox,browser,egress_proxy,ondemand}.py`, `store/src/chatstore/connectors/`, `desktop/services/controller.js` (Phoenix :6026, SearXNG :8888), `desktop/browser/controller.js`, `desktop/schedule/bridge.js`, `store/src/chatstore/launchagent.py`.
+
+### 2. One message's journey
+
+[![One message's journey](images/arch-02-message-journey.png)](images/arch-02-message-journey.svg)
+
+Follow the terracotta boxes from Send to the saved answer. The small loop on the right is a tool call: the model asks, the check runs, the tool runs, and the result goes back to the model.
+
+Where in the code: `ui/apps/chat/src/lib/stores/chat/index.svelte.ts` (`shouldAutoCompact`, `sendMessage`), `services/chat.service.ts` (request building), `stores/agentic/index.svelte.ts` (`executeAgenticLoop`, `executeTool`, `dispatchTool`), `services/remote-db.ts` and `services/notebook.service.ts` (saving). Detail in [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md).
+
+### 3. Tool approval
+
+[![Tool approval](images/arch-03-tool-approval.png)](images/arch-03-tool-approval.svg)
+
+Read it from the top. The first gate that answers wins. The last step splits by kind of tool, and the cards at the bottom are the same three answers for every kind.
+
+Where in the code: `stores/agentic/index.svelte.ts` (`blockedPrivate`, loop guard, `guardCall`, `executeTool`), `utils/tool-approval.ts` (Ask, Inside the opened folder, Everything), `utils/signed-in-access.ts`, `store/src/chatstore/folderguard.py`, `store/src/chatstore/connectors/permissions.py`. User-facing detail: [UI changes](UI-CHANGES.md), "Approve tool calls" and the signed-in browser section, and [Security](SECURITY.md).
+
+### 4. Memory and compaction
+
+[![Memory and compaction](images/arch-04-memory-compaction.png)](images/arch-04-memory-compaction.svg)
+
+A long chat is folded into three things (a summary, episode files and a ledger) before it fills the window. This is the short version. The full table with code lines is [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md), and the planned folder layout is the memory-v2 picture there.
+
+Where in the code: `utils/compaction.ts`, `constants/compaction.constants.ts`, `store/src/chatstore/{summarize,providers,episodes,ledger,notebook}.py`.
+
+### 5. Scheduled jobs
+
+[![Scheduled jobs](images/arch-05-scheduled-jobs.png)](images/arch-05-scheduled-jobs.svg)
+
+A job never runs until you approve its exact text. After that the store ticks, fires the job when it is due, and the run ends as an update, a to-do, or a run you can open as a chat. The grey row is what happens when a run cannot happen. More in [Scheduled jobs](SCHEDULED-JOBS.md).
+
+Where in the code: `store/src/chatstore/{schedule,approval,agent_run,model_gate,runchat,updates,catchup}.py`, `desktop/schedule/`.
+
+### 6. Connectors and permissions
+
+[![Connectors and permissions](images/arch-06-connectors-permissions.png)](images/arch-06-connectors-permissions.svg)
+
+The page lists services and checks their health. Each tool has one setting, and the setting is a ceiling: a tool is usable only when the job's signed access list and the setting both allow it.
+
+Where in the code: `store/src/chatstore/connectors/{health,permissions,base}.py`, `ui/apps/chat/src/lib/utils/connector-entries.ts` (the six words and their shapes), `docs/plans/connectors.md`.
+
+### 7. What stays on this Mac, and what can leave
+
+[![What stays and what leaves](images/arch-07-stays-or-leaves.png)](images/arch-07-stays-or-leaves.svg)
+
+Green checks stay here. Each red triangle can send words or requests out, and the box says what switches it on.
+
+Where in the code: `store/src/chatstore/{providers,consolidate,webtools,egress_proxy,google,traces,privacy}.py`, `store/src/chatstore/toolsources/mcp.py`, `desktop/browser/controller.js`.
+
+### 8. Processes and restarts
+
+[![Processes and restarts](images/arch-08-processes-restarts.png)](images/arch-08-processes-restarts.svg)
+
+The store is its own program and can outlive the window. The top shows what Cmd+Q stops, the middle how Margin knows the model really works, the bottom how the store comes back. More in [Desktop app](DESKTOP.md) and [Watcher](WATCHER.md).
+
+Where in the code: `desktop/main.js` (`startServers`, `stopServers`, `before-quit`), `desktop/services/controller.js` (`stopStore`, `dispose`), `desktop/stale.js`, `store/src/chatstore/{model_health,instance,launchagent}.py`.
+
+### 9. Fixed code and the model's judgment
+
+[![Fixed code and judgment](images/arch-09-code-vs-judgment.png)](images/arch-09-code-vs-judgment.svg)
+
+The model proposes and fixed code decides. Left of the bar is what gives the same answer every time; right is what the model chooses.
+
+Where in the code: the file named in each box.
+
 ## More
 
 - [Memory and compaction map](ARCHITECTURE-MEMORY.md): what Margin remembers, when, with which model, where it is stored, with code references.
