@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// learning-memory only reads serverStore.contextSize (0 = no model loaded, so no ?window= on the routes below). The real store pulls in the props service, the API client and
+// the whole enum/util barrels, which made the FIRST dynamic import cold-transform for 5s+ under load (C-177).
+vi.mock('#lib/stores/llama-server.svelte.ts', () => ({ serverStore: { contextSize: 0 } }));
+
 function fakeStore(routes: Record<string, () => Response>) {
 	vi.stubGlobal(
 		'fetch',
