@@ -126,10 +126,6 @@ class SettingsStore {
 		for (const [key, value] of Object.entries(this.getResetValues())) {
 			setConfigValue(this.config, key, value);
 
-			if (key === SETTINGS_KEYS.THEME) {
-				setMode(value as ColorMode);
-			}
-
 			this.userOverrides.delete(key);
 		}
 
@@ -214,9 +210,6 @@ class SettingsStore {
 		// Persist to localStorage
 		this.saveConfig();
 
-		// Apply theme for immediate visual feedback
-		setMode(this.config[SETTINGS_KEYS.THEME] as ColorMode);
-
 		console.log('Settings imported successfully');
 	}
 
@@ -231,8 +224,8 @@ class SettingsStore {
 			this.loadConfig();
 			this.migrateLegacyTheme();
 			this.enforceDiscoverCoupling();
-			// Apply the persisted theme from config on initial load
-			setMode(this.config[SETTINGS_KEYS.THEME] as ColorMode);
+			// the page takes the saved colour mode (saveConfig does it for every later change)
+			this.applyTheme();
 			this.isInitialized = true;
 		} catch (error) {
 			console.error('Failed to initialize settings store:', error);
@@ -285,8 +278,6 @@ class SettingsStore {
 	 */
 	resetTheme() {
 		this.updateConfig(SETTINGS_KEYS.THEME, SETTING_CONFIG_DEFAULT[SETTINGS_KEYS.THEME]);
-
-		setMode(SETTING_CONFIG_DEFAULT[SETTINGS_KEYS.THEME] as ColorMode);
 	}
 
 	/**
@@ -335,11 +326,6 @@ class SettingsStore {
 				}
 
 				setConfigValue(this.config, key, value);
-
-				// theme lives in mode-watcher, not just in config -> propagate
-				if (key === SETTINGS_KEYS.THEME) {
-					setMode(value as ColorMode);
-				}
 			}
 		}
 
@@ -412,13 +398,23 @@ class SettingsStore {
 	 */
 
 	/**
-	 * Update the theme setting.
+	 * Update the theme setting. It is saved at once (a display choice has no Save button) and applied by saveConfig.
 	 * @param newTheme - The new theme value
 	 */
 	updateTheme(newTheme: string) {
 		this.updateConfig(SETTINGS_KEYS.THEME, newTheme);
+	}
 
-		setMode(newTheme as ColorMode);
+	/**
+	 * The ONLY place the colour mode reaches the page. The saved `theme` setting is the one source of truth;
+	 * mode-watcher keeps just a copy (its own browser key) so the first paint is right, and it is rewritten from
+	 * the setting here on every start and every save (so a change, a reset, an import or a server baseline all
+	 * land the same way). Nothing else calls setMode (tests/unit/theme-one-source.test.ts).
+	 */
+	private applyTheme() {
+		const saved = this.config[SETTINGS_KEYS.THEME];
+
+		setMode(Object.values(ColorMode).find((mode) => mode === saved) ?? ColorMode.SYSTEM);
 	}
 
 	/**
@@ -437,6 +433,14 @@ class SettingsStore {
 			this.saveConfig();
 		}
 	}
+
+	/**
+	 *
+	 *
+	 * Utilities (private helpers)
+	 *
+	 *
+	 */
 
 	/**
 	 * Values applied by "Reset to Default": admin ui_settings first, then server
@@ -474,14 +478,6 @@ class SettingsStore {
 
 		return values;
 	}
-
-	/**
-	 *
-	 *
-	 * Utilities (private helpers)
-	 *
-	 *
-	 */
 
 	/**
 	 * Helper method to get server defaults with null safety
@@ -548,7 +544,6 @@ class SettingsStore {
 		if (legacyTheme) {
 			this.config[SETTINGS_KEYS.THEME] = legacyTheme;
 			this.saveConfig();
-			setMode(legacyTheme as ColorMode);
 		}
 	}
 
@@ -559,6 +554,7 @@ class SettingsStore {
 		if (!browser) return;
 
 		SettingsService.saveConfig(this.config, Array.from(this.userOverrides));
+		this.applyTheme();
 	}
 }
 

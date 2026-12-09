@@ -1,21 +1,19 @@
 <script lang="ts">
-	import { appStorage } from '#lib/services/app-storage.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { RefreshCw } from '@lucide/svelte';
 	import {
 		SettingsChatDesktopSidebar,
 		SettingsChatFields,
 		SettingsChatImportExportTab,
+		SettingsChatMobileHeader,
 		SettingsChatSandboxTab,
 		SettingsChatSummariesTab,
-		SettingsChatMobileHeader,
 		SettingsChatToolsTab,
 		SettingsChatVoiceTab,
 		SettingsFooter,
 		SettingsHuggingFaceAccount,
-		SettingsSignInsLink,
-		SettingsResetButton
-	} from '#lib/components/app/settings/index.ts';
+		SettingsResetButton,
+		SettingsSignInsLink	} from '#lib/components/app/settings/index.ts';
 	import {
 		NUMERIC_FIELDS,
 		POSITIVE_INTEGER_FIELDS,
@@ -24,14 +22,13 @@
 		SETTINGS_SECTION_SLUGS,
 		settingsChatSections
 	} from '#lib/constants/index.ts';
-	import { ColorMode } from '#lib/enums/ui.enums.ts';
+	import { appStorage } from '#lib/services/app-storage.ts';
 	import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
 	import { deviceStore, modelsStore, serverStore, settingsStore } from '#lib/stores/index.ts';
 	import type { SettingsSection, SettingsSectionTitle } from '#lib/types/index.ts';
 	import { isSettingShownOn } from '#lib/utils/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
-	import { setMode } from 'mode-watcher';
 	import { tick } from 'svelte';
 	import { fade } from 'svelte/transition';
 	interface Props {
@@ -126,8 +123,10 @@
 	});
 
 	function handleThemeChange(newTheme: string) {
+		// the colour mode is saved the moment it is picked: a preview that waited for Save went back to the old
+		// mode on the next start, which looked like the app changing mode by itself
+		settingsStore.updateTheme(newTheme);
 		localConfig.theme = newTheme;
-		setMode(newTheme as ColorMode);
 	}
 
 	function handleConfigChange(key: string, value: string | boolean) {
@@ -146,7 +145,6 @@
 
 	function handleReset() {
 		localConfig = { ...settingsStore.config };
-		setMode(localConfig.theme as ColorMode);
 		mobileHeader?.updateCarousel();
 	}
 

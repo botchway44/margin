@@ -51,7 +51,6 @@
 	import { getToolDisplay, isSettingShownOn } from '#lib/utils/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
-	import { setMode } from 'mode-watcher';
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
@@ -215,7 +214,6 @@
 
 	function handleConfirmReset() {
 		settingsStore.forceSyncWithServerDefaults();
-		setMode(settingsStore.config.theme as ColorMode);
 		showResetDialog = false;
 		toast.success(SETTINGS_SHEET_TEXT.RESET_DONE);
 	}
