@@ -2,9 +2,63 @@
 
 A map for people and for AI agents. It shows what Margin remembers, when each piece runs, which model runs it, where it is stored and what limits it. Every row has a `file:line` so you can jump to the code. Lines move: if one is off, search for the function name next to it.
 
-Back to the [docs index](README.md) or [ARCHITECTURE](ARCHITECTURE.md). The proposed next version is in [plans/memory-v2.md](plans/memory-v2.md). Verified on `origin/main` at 9415a53 (2026-12-09).
+Back to the [docs index](README.md) or [ARCHITECTURE](ARCHITECTURE.md). The proposed next version is in [plans/memory-v2.md](plans/memory-v2.md). The table was verified on `origin/main` at 9415a53 and the pictures below on c53d879 (2026-12-09).
 
 Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The store is Python (standard library only) and the UI is Svelte, in the browser or the Electron window.
+
+## Pictures
+
+Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned (memory v2) and are not built: the Memory page, the tree of summaries and live notes are not started, and job folders are an open pull request at the time of writing (#102). Every picture is drawn by `docs/images/src/diagrams_memory.py`.
+
+### A. What Margin remembers
+
+[![What Margin remembers and who writes each piece](images/mem-01-layers.png)](images/mem-01-layers.svg)
+
+Look at who writes each column. Only the middle column can be wrong, because a model wrote it. The dashed boxes vanish when the page reloads.
+
+Where in the code: `UI/utils/compaction.ts`, `STORE/{notebook,episodes,ledger,digest,summarize,worknotes,memory,consolidate}.py`, `UI/utils/pinned-facts.ts` (`/pin`), `UI/utils/midrun-compaction.ts`, `UI/utils/context-fit.ts`, `UI/utils/frozen-tools.ts`.
+
+### B. One compaction, step by step
+
+[![One compaction, step by step](images/mem-02-compaction-steps.png)](images/mem-02-compaction-steps.svg)
+
+Follow the terracotta path. The two dark questions are the only decisions. The summary writer never sees tool results, and only the red boxes can send text off this Mac.
+
+Where in the code: `UI/stores/chat/index.svelte.ts` (`shouldAutoCompact`, `compactConversation`, `summarizeIntoNode`), `UI/utils/compaction.ts` (`preserveWithinBudget`), `UI/constants/compaction.constants.ts`, `STORE/summarize.py`, `STORE/providers.py`, `STORE/episodes.py`, `STORE/ledger.py`, `STORE/consolidate.py`.
+
+### C. What the model reads after a compaction
+
+[![What the model reads after a compaction](images/mem-03-frame-after-compaction.png)](images/mem-03-frame-after-compaction.svg)
+
+Read it top to bottom as the request. The dashed line is where the model server's cache stops helping. The right column is the size limit of each block.
+
+Where in the code: `sliceAtLastCompaction` and `ledgerSection` in `UI/utils/compaction.ts`, `COMPACTION` in `UI/constants/compaction.constants.ts`, `tail_text` in `STORE/ledger.py`, `withLearningNotes` in `UI/services/chat.service.ts`.
+
+### D. Where everything is kept
+
+[![Where everything is kept in ~/.margin](images/mem-04-folders.png)](images/mem-04-folders.svg)
+
+Solid rows exist today. Dashed rows are planned. A prompt reads `me/` and one chat's folder, never another chat's.
+
+Where in the code: `STORE/chatdirs.py` (`ChatDirs`, `migrate_chat`, `ensure_me`, `allowed_for`), `STORE/memory.py` (`write_indexes`), `STORE/notebook.py`, `STORE/episodes.py`, `STORE/fts_files.py`, `STORE/worknotes.py`, `STORE/digest.py`. The planned rows are in [memory-v2](plans/memory-v2.md).
+
+### E. How your notes reach the prompt
+
+[![How your notes reach the prompt](images/mem-05-notes-budget.png)](images/mem-05-notes-budget.svg)
+
+The notes are plain files that share 12% of the window, one third for `me/` and two thirds for the chat. They are read when a chat opens and again at a compaction.
+
+Where in the code: `load_memory`, `budget_chars` in `STORE/memory.py`, `STORE/limits.py` (`NOTES_SHARE`, `NOTES_ME_SHARE`), `GET /api/memory?conv=` in `STORE/server.py`, `ensureLearningMemory` and `refreshChatMemory` in `UI/services/learning-memory.ts`, `STORE/worknotes.py`, `UI/utils/pinned-facts.ts`.
+
+### F. How the model looks back
+
+[![How the model looks back](images/mem-06-recall-path.png)](images/mem-06-recall-path.svg)
+
+Each tool reads one place. Note that `notebook_search` returns this chat's episodes, and `search_chats` is for the other chats.
+
+Where in the code: `UI/utils/notebook-tool.ts`, `STORE/notebook.py`, `STORE/notebook_resume.py`, `search_episodes` in `STORE/episodes.py`, `UI/services/search-chats.service.ts`, `STORE/fts_chats.py`, `UI/utils/output-tool.ts`, `STORE/digest.py`, `STORE/privacy.py`.
+
+Below is the original text map with a `file:line` for each row.
 
 ## 1. The picture (current: as built today)
 
@@ -65,7 +119,8 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
       |   + [ "This conversation was compacted. Summary: ..." +        |
       |        hint: "originals are in <dir>/episode-NN..." ]  (:54-86)|
       |   + the kept steps + new messages                              |
-      | It can look back with: notebook_* tools, search_chats          |
+      | It can look back with: notebook_* tools (they also find |
+      |   this chat's episodes), search_chats (OTHER chats)   |
       |   (also searches episodes), read_file/grep_search on the       |
       |   episodes folder, output_read for long tool results           |
       +---------------------------------------------------------------+
@@ -91,7 +146,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 | **Actions ledger** | at compaction, in the same store call as the episode | none (code only) | `chats/<chat>/episodes/ledger-NN.jsonl` and `.md`; public outputs a line points at are copied to `chats/<chat>/episodes/outputs/<id>.txt`; the newest lines are kept on the compaction node (`ledger`) | one entry per tool call; the frame shows the newest 20 lines within about 800 tokens (hard ceiling 2.5k tokens, oldest dropped first); a private tool leaves its name only; copies up to 1 MB each, 100 MB per chat | `STORE/ledger.py`, `STORE/ledger_digest.py`, `STORE/episodes.py`, `STORE/digest.py` (`output_read` falls back to the copy), `UI/services/episodes.ts` |
 | **Frame shown to the model** | each request after a compaction | none | built in memory from the node | the node's text, then the ledger lines (when the node has them), then the "episodes" hint | `UI/utils/compaction.ts:54-98`, `:8-14`, `UI/constants/compaction.constants.ts:11,22-23` |
 | **Episodes (periodic memory)** | at compaction, not waited for | none | `~/.margin/chats/<chat>/episodes/episode-NN.transcript.md` (word for word) and `.summary.md` | one message is cut at 100,000 characters, one transcript file at 5 MB, the search reads the first 60,000 characters; the transcript has one line per tool call (`## assistant: called <tool> <arguments>`, arguments cut at 300 characters, a private tool's arguments masked) as well as the results; private tool output is replaced by a mark | `UI/services/episodes.ts:26`, `STORE/episodes.py:39-71`, route `STORE/server.py:233,1053` |
-| **Episode search** | when the model asks | none | `~/.margin/index/episodes.sqlite` (FTS5, derived: rebuilt from the folders) | top 8 | `STORE/episodes.py:107`, `STORE/fts_files.py`, `STORE/server.py:576` (the `search_chats` tool also returns episode hits) |
+| **Episode search** | when the model asks | none | `~/.margin/index/episodes.sqlite` (FTS5, derived: rebuilt from the folders) | top 8 | `STORE/episodes.py:107`, `STORE/fts_files.py`, `STORE/server.py:652` (the notebook search route returns this chat's episode hits next to the pages; `search_chats` does not: it searches the other chats in `chats.db`) |
 | **Claude merge of episodes** | after compaction 2+, only if the setting is on | Claude through `claude -p` (text leaves the Mac) | `chats/<chat>/episodes/consolidated.md` | reads up to 300,000 characters | `STORE/consolidate.py`, `UI/services/episode-merge.ts`, `index.svelte.ts:1918,2157` |
 | **Mid-run compaction** | before each model call inside one long run, at 70% | summary writer | **page memory only** (a `Map` per chat, reset when a run starts) | keeps the newest 20% of the window, max 8000 tokens; replaces the older part in that request only | `UI/utils/midrun-compaction.ts:119-183`, hooked at `UI/stores/agentic/index.svelte.ts:209,737,1146` |
 | **Request trimming** | every request | none | **page memory only** (`stubbedBefore` set, max 2000 keys) | whole request kept under 85% of the window by replacing old tool results with a stub (newest 2 kept) | `UI/utils/context-fit.ts:25-155`, call `UI/services/chat.service.ts:1011` |

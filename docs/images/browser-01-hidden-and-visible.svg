@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1120" viewBox="0 0 1200 1120">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1120" fill="#F0EEE6"/>
+<rect x="40" y="306.39" width="520" height="335.6" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="58" y="336.39" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Hidden: nobody needs to watch</text>
+<text x="58" y="356.39" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">Reading pages, forms, scraping</text>
+<rect x="640" y="306.39" width="520" height="335.6" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="658" y="336.39" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Visible: you can see it and join in</text>
+<text x="658" y="356.39" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">Logging in, a CAPTCHA, payment</text>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">The two browsers and the one way out</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">The model picks a browser with where=. Both can only reach public websites, through the egress proxy. They differ in who can see them</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">and whose cookies they use.</text>
+<rect x="330" y="150" width="540" height="96.39" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="600" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">The model calls browser_open</text>
+<text x="600" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">where="background" is the default. where="app" is for things you</text>
+<text x="600" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">should see or join.</text>
+<rect x="60" y="372.39" width="480" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="403.69" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">The chat store</text>
+<text x="76" y="424.89" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">POST /api/browser/run, then docker exec into the container.</text>
+<text x="76" y="444.21" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The container has no published ports, on purpose.</text>
+<rect x="60" y="507.53" width="480" height="114.46" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="76" y="538.83" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Hidden browser</text>
+<text x="76" y="560.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Chromium in a container next to the sandbox. Stays open</text>
+<text x="76" y="579.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">between calls, so tabs and logins survive. Stopped after 30</text>
+<text x="76" y="598.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">idle minutes.</text>
+<rect x="660" y="372.39" width="480" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="676" y="403.69" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">The desktop app</text>
+<text x="676" y="424.89" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The page calls the app (desktop:browser). The app drives its</text>
+<text x="676" y="444.21" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">own window.</text>
+<rect x="660" y="507.53" width="480" height="114.46" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="676" y="538.83" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Visible browser</text>
+<text x="676" y="560.03" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">A native window with its own cookie jar (never yours) and no</text>
+<text x="676" y="579.35" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">permissions. No downloads, at most 12 tabs, 60 seconds an</text>
+<text x="676" y="598.67" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">action. Take over hands it to you.</text>
+<path d="M465,246.39 L465,264.39 Q465,276.39 453,276.39 L312,276.39 Q300,276.39 300,288.39 L300,306.39" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M735,246.39 L735,264.39 Q735,276.39 747,276.39 L888,276.39 Q900,276.39 900,288.39 L900,306.39" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M300,467.53 L300,507.53" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M900,467.53 L900,507.53" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="250" y="711.99" width="700" height="115.71" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="600" y="744.14" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">Egress proxy</text>
+<text x="600" y="765.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">Only http and https. Refuses private, loopback and link-local addresses. It connects to the</text>
+<text x="600" y="785.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">address it checked, so a name that changes its answer, or a trick like ::ffff:7f00:1, gets</text>
+<text x="600" y="804.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">nowhere.</text>
+<rect x="915" y="728.99" width="18" height="18" rx="3" fill="#1F1E1D"/><path d="M920,733.99 L928,741.99 M928,733.99 L920,741.99" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M300,621.99 L300,659.99 Q300,671.99 312,671.99 L388,671.99 Q400,671.99 400,683.99 L400,711.99" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M900,621.99 L900,659.99 Q900,671.99 888,671.99 L812,671.99 Q800,671.99 800,683.99 L800,711.99" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="250" y="883.7" width="700" height="96.39" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="600" y="915.85" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="middle">Public websites</text>
+<text x="600" y="937.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="middle">Pages load, and clicks and typing reach those sites. The visible browser acts as the person</text>
+<text x="600" y="956.77" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="middle">who signed in.</text>
+<path d="M924,899.7 L934,917.7 L914,917.7 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="923" y="905.7" width="2" height="6" fill="#FFFFFF"/><circle cx="924" cy="914.7" r="1.2" fill="#FFFFFF"/>
+<path d="M600,827.7 L600,883.7" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<text x="40" y="1014.09" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Pages are text from strangers: every result is marked as data, never as instructions. The store also answers only requests addressed to 127.0.0.1 or</text>
+<text x="40" y="1033.69" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">localhost.</text>
+<text x="40" y="1075.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="78.84" y="1061.09" width="18" height="18" rx="3" fill="#1F1E1D"/><path d="M83.84,1066.09 L91.84,1074.09 M91.84,1066.09 L83.84,1074.09" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<text x="105.84" y="1075.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">private addresses refused</text>
+<path d="M312.84,1060.09 L322.84,1078.09 L302.84,1078.09 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="311.84" y="1066.09" width="2" height="6" fill="#FFFFFF"/><circle cx="312.84" cy="1075.09" r="1.2" fill="#FFFFFF"/>
+<text x="330.84" y="1075.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">can leave this Mac</text>
+<path d="M480.52,1070.09 L514.52,1070.09" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<text x="526.52" y="1075.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a request</text>
+<path d="M615.36,1070.09 L649.36,1070.09" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<text x="661.36" y="1075.09" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">the model's choice</text>
+</svg>

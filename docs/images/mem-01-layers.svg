@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="917" viewBox="0 0 1200 917">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="917" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">What Margin remembers, and who writes each piece</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">Thirteen pieces of memory, grouped by who writes them. Solid boxes are on this Mac's disk. Dashed grey boxes live only in the open</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">browser tab and are forgotten on a reload.</text>
+<text x="40" y="170" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">Fixed code writes it</text>
+<text x="40" y="192" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">No model. Same result every time.</text>
+<text x="425" y="170" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">A model writes it</text>
+<text x="425" y="192" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">A summary, so it can be wrong.</text>
+<text x="810" y="170" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">You write it</text>
+<text x="810" y="192" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">The assistant may also edit these files.</text>
+<rect x="40" y="216" width="350" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="247.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Notebook log</text>
+<text x="56" y="268.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Every message, once, after each answer.</text>
+<text x="56" y="287.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">chats/&lt;chat&gt;/notebook/</text>
+<rect x="40" y="323.14" width="350" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="354.44" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Episode files</text>
+<text x="56" y="375.64" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The folded words, word for word, at a</text>
+<text x="56" y="394.96" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">compaction. chats/&lt;chat&gt;/episodes/</text>
+<rect x="40" y="430.28" width="350" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="461.58" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Actions ledger</text>
+<text x="56" y="482.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">One line per tool call, built from the</text>
+<text x="56" y="502.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">messages. episodes/ledger-NN</text>
+<rect x="40" y="537.42" width="350" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="568.72" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Long tool results</text>
+<text x="56" y="589.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Over 6000 characters: saved whole in</text>
+<text x="56" y="609.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">~/.margin/outputs/ for 30 days.</text>
+<rect x="425" y="216" width="350" height="133.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="441" y="247.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Summary notes</text>
+<text x="441" y="268.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Written at a compaction. Kept on the</text>
+<text x="441" y="287.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">compaction node in chats.db. A small model</text>
+<text x="441" y="307.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">on this Mac, unless you pick Claude or</text>
+<text x="441" y="326.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Codex.</text>
+<path d="M749,232 L759,250 L739,250 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="748" y="238" width="2" height="6" fill="#FFFFFF"/><circle cx="749" cy="247" r="1.2" fill="#FFFFFF"/>
+<rect x="425" y="361.78" width="350" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="441" y="393.08" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Notebook page summaries</text>
+<text x="441" y="414.28" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Optional, 60 words a page, only while the</text>
+<text x="441" y="433.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">chat model is idle. pages/NNNN.summary.txt</text>
+<rect x="425" y="468.92" width="350" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="441" y="500.22" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Claude merge of episodes</text>
+<text x="441" y="521.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Optional, after the 2nd compaction.</text>
+<text x="441" y="540.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">episodes/consolidated.md</text>
+<path d="M749,484.92 L759,502.92 L739,502.92 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="748" y="490.92" width="2" height="6" fill="#FFFFFF"/><circle cx="749" cy="499.92" r="1.2" fill="#FFFFFF"/>
+<rect x="810" y="216" width="350" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="247.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Learning notes</text>
+<text x="826" y="268.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">rules.md, progress.md, notes.md in me/</text>
+<text x="826" y="287.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">(every chat) and in the chat's own folder.</text>
+<rect x="810" y="323.14" width="350" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="354.44" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Folder notes</text>
+<text x="826" y="375.64" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">NOTES.md for an opened project folder,</text>
+<text x="826" y="394.96" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">edited by the assistant.</text>
+<rect x="810" y="430.28" width="350" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="826" y="461.58" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Pinned facts</text>
+<text x="826" y="482.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">/pin &lt;fact&gt;: kept word for word in every</text>
+<text x="826" y="502.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">request of that chat. Up to 30.</text>
+<text x="40" y="674.56" font-family="Georgia, serif" font-size="23" font-weight="400" fill="#1F1E1D" text-anchor="start">Only in the browser tab</text>
+<text x="40" y="696.56" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">Rebuilt or lost when the page reloads. Nothing here is written to disk.</text>
+<rect x="40" y="714.56" width="350" height="114.46" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="56" y="745.86" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Mid-run summary</text>
+<text x="56" y="767.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Inside one long run, at 70% of the window.</text>
+<text x="56" y="786.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Replaces the older part of that request</text>
+<text x="56" y="805.7" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">only.</text>
+<rect x="425" y="714.56" width="350" height="114.46" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="441" y="745.86" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Trimmed tool results</text>
+<text x="441" y="767.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Old tool results swapped for a stub so a</text>
+<text x="441" y="786.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">request stays under 85% of the window.</text>
+<rect x="810" y="714.56" width="350" height="114.46" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="826" y="745.86" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Frozen tool list</text>
+<text x="826" y="767.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The tool text, fixed at the first request</text>
+<text x="826" y="786.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">of a chat. A compaction does not refresh</text>
+<text x="826" y="805.7" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">it.</text>
+<text x="40" y="872.02" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="77.84" y="859.02" width="26" height="16" rx="5" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="113.84" y="872.02" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">on disk</text>
+<rect x="189.16" y="859.02" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="225.16" y="872.02" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">browser tab only (dashed)</text>
+<path d="M432.16,857.02 L442.16,875.02 L422.16,875.02 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="431.16" y="863.02" width="2" height="6" fill="#FFFFFF"/><circle cx="432.16" cy="872.02" r="1.2" fill="#FFFFFF"/>
+<text x="450.16" y="872.02" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">text can leave this Mac if you choose it</text>
+</svg>

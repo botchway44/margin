@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="909" viewBox="0 0 1200 909">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="909" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Where everything is kept</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">One data folder, ~/.margin. A prompt reads me/ and the one chat's folder, never another chat's. Solid rows exist today. Dashed rows</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">are planned (memory v2) and are not built.</text>
+<rect x="40" y="150" width="530" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="52" y="172" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">~/.margin/</text>
+<text x="151.8" y="172" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">the data folder</text>
+<rect x="62" y="190" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="74" y="212" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">chats.db</text>
+<text x="156.64" y="212" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">every chat, in SQLite</text>
+<rect x="62" y="230" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="74" y="252" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">prefs.json</text>
+<text x="173.8" y="252" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">settings</text>
+<rect x="62" y="270" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="74" y="292" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">me/</text>
+<text x="113.74" y="292" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">what the model knows about you</text>
+<rect x="84" y="310" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="96" y="332" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">ME.md</text>
+<text x="152.9" y="332" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">index, made by code</text>
+<rect x="84" y="350" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="96" y="372" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">rules.md progress.md</text>
+<text x="281.6" y="372" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">how to work with you</text>
+<rect x="84" y="390" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="96" y="412" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">notes.md</text>
+<text x="178.64" y="412" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">read when it exists</text>
+<rect x="84" y="430" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="96" y="452" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">history/</text>
+<text x="178.64" y="452" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">full copy of a file before it is cut</text>
+<rect x="84" y="470" width="486" height="34" rx="9" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="96" y="492" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">notes.jsonl</text>
+<text x="204.38" y="492" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5F5C54" text-anchor="start">notes you approved</text>
+<text x="558" y="492" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#5F5C54" text-anchor="end">planned</text>
+<rect x="84" y="510" width="486" height="34" rx="9" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="96" y="532" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">jobs/&lt;job&gt;/</text>
+<text x="204.38" y="532" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5F5C54" text-anchor="start">jobs that belong to no chat</text>
+<text x="558" y="532" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#5F5C54" text-anchor="end">planned</text>
+<rect x="62" y="550" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="74" y="572" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">workspaces/&lt;folder&gt;-&lt;hash&gt;/</text>
+<text x="319.66" y="572" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">NOTES.md of a project</text>
+<rect x="62" y="590" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="74" y="612" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">outputs/&lt;id&gt;.txt</text>
+<text x="225.28" y="612" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">long tool results, 30 days</text>
+<rect x="62" y="630" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="74" y="652" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">index/</text>
+<text x="139.48" y="652" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">search files, can be rebuilt</text>
+<rect x="84" y="670" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="96" y="692" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">notebook.sqlite</text>
+<text x="238.7" y="692" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">word search over pages</text>
+<rect x="84" y="710" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="96" y="732" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">episodes.sqlite</text>
+<text x="238.7" y="732" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">word search over transcripts</text>
+<rect x="62" y="750" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="74" y="772" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">schedule/  logs/</text>
+<text x="225.28" y="772" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">jobs and their runs; logs</text>
+<rect x="600" y="150" width="530" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="612" y="172" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">chats/&lt;chat&gt;/</text>
+<text x="737.54" y="172" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">ONE FOLDER PER CHAT</text>
+<rect x="622" y="190" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="634" y="212" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">CHAT.md</text>
+<text x="708.06" y="212" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">index, made by code</text>
+<rect x="622" y="230" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="634" y="252" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">rules.md progress.md</text>
+<text x="819.6" y="252" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">how THIS chat behaves</text>
+<rect x="622" y="270" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="634" y="292" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">notes.md</text>
+<text x="716.64" y="292" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">read when it exists</text>
+<rect x="622" y="310" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="634" y="332" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">notebook/</text>
+<text x="725.22" y="332" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">every message</text>
+<rect x="644" y="350" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="372" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">log.jsonl pages/ index.md</text>
+<text x="884.5" y="372" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">the record</text>
+<rect x="622" y="390" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="634" y="412" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">episodes/</text>
+<text x="725.22" y="412" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">what a compaction folded</text>
+<rect x="644" y="430" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="452" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">episode-NN.transcript.md</text>
+<text x="875.92" y="452" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">word for word</text>
+<rect x="644" y="470" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="492" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">episode-NN.summary.md</text>
+<text x="850.18" y="492" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">the summary</text>
+<rect x="644" y="510" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="532" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">ledger-NN.jsonl .md</text>
+<text x="833.02" y="532" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">tool calls</text>
+<rect x="644" y="550" width="486" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="656" y="572" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">outputs/  consolidated.md</text>
+<text x="884.5" y="572" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">saved results; merge</text>
+<rect x="622" y="590" width="508" height="34" rx="9" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="634" y="612" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">work/</text>
+<text x="690.9" y="612" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#66635B" text-anchor="start">files the model makes</text>
+<rect x="622" y="630" width="508" height="34" rx="9" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="634" y="652" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">node-NN.md  tree.json</text>
+<text x="828.18" y="652" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5F5C54" text-anchor="start">a tree of older summaries</text>
+<text x="1118" y="652" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#5F5C54" text-anchor="end">planned</text>
+<rect x="622" y="670" width="508" height="34" rx="9" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="634" y="692" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">jobs/&lt;job&gt;/</text>
+<text x="742.38" y="692" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5F5C54" text-anchor="start">scheduled jobs of this chat</text>
+<text x="1118" y="692" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#5F5C54" text-anchor="end">planned</text>
+<rect x="622" y="710" width="508" height="34" rx="9" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="634" y="732" font-family="Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#1F1E1D" text-anchor="start">runs/  work/.versions/</text>
+<text x="836.76" y="732" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5F5C54" text-anchor="start">run records; file versions</text>
+<text x="1118" y="732" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#5F5C54" text-anchor="end">planned</text>
+<text x="40" y="819" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="77.84" y="806" width="26" height="16" rx="5" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="113.84" y="819" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">built today</text>
+<rect x="216.2" y="806" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="252.2" y="819" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">planned, not built (dashed)</text>
+<text x="40" y="848" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Planned work: job folders are an open pull request at the time of writing (#102); the tree of summaries, the Memory page and live notes are not started.</text>
+<text x="40" y="867.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">See docs/plans/memory-v2.md.</text>
+</svg>

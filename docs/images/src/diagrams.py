@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the architecture diagrams of docs/ARCHITECTURE.md as SVG, and the PNGs next to them.
+"""Draws the diagrams of docs/ARCHITECTURE.md and the other docs as SVG, and the PNGs next to them.
 
     python3 docs/images/src/diagrams.py            write every SVG to docs/images/
     python3 docs/images/src/diagrams.py --check    fail if a committed SVG differs from what this script draws (used by the test)
@@ -19,6 +19,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from style import C, Box, Canvas, elbow, hl  # noqa: E402
+from diagrams_guides import GUIDES  # noqa: E402
+from diagrams_memory import MEMORY  # noqa: E402
+from diagrams_runtime import RUNTIME  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent
 
@@ -191,7 +194,7 @@ def memory_small() -> Canvas:
     for o in (o1, o2, o3):
         c.arrow([o.b(), (o.x + ow / 2, ny)], "dark")
     ly = ny + nx.h + 56
-    c.box(40, ly, 540, None, "Looking back later", "The model can search: notebook_search and notebook_read, search_chats (it also finds episodes), read_file on the episodes folder, and output_read for long tool results.", "white")
+    c.box(40, ly, 540, None, "Looking back later", "The model can search: notebook_search (it also finds this chat's episodes) and notebook_read, search_chats (other chats), read_file on the episodes folder, and output_read for long tool results.", "white")
     c.box(620, ly, 540, None, "Where the pieces live", "~/.margin/chats/<chat>/ holds notebook/, episodes/ and notes. ~/.margin/me/ holds what the model knows about you. See also the memory-v2 picture (target design).", "grey")
     return c
 
@@ -369,6 +372,9 @@ DIAGRAMS: dict[str, Callable[[], Canvas]] = {
     "arch-07-stays-or-leaves": leaves_the_mac,
     "arch-08-processes-restarts": processes_restarts,
     "arch-09-code-vs-judgment": code_vs_judgment,
+    **MEMORY,
+    **RUNTIME,
+    **GUIDES,
 }
 
 

@@ -39,6 +39,14 @@ Each job keeps a folder named by its id, inside the chat that made it (`~/.margi
 - Deleting a job deletes its folder, so a restore cannot bring it back.
 - Moving old jobs into folders happens once, when the store starts (`python -m chatstore.jobfolders --db <chats.db> --schedule-dir <dir> --data-dir <dir>` shows what it would do; add `--apply` to do it). It copies each run file, checks its SHA-256, and only then removes the old file; it never overwrites a different file already there. Run files of a job that no longer exists are left where they are.
 
+## The picture
+
+[![Scheduled jobs: from idea to run](images/arch-05-scheduled-jobs.png)](images/arch-05-scheduled-jobs.svg)
+
+The same picture is diagram 5 in [ARCHITECTURE](ARCHITECTURE.md#5-scheduled-jobs). Look for the dark question: a job never runs until you approve its exact text.
+
+Where in the code: `store/src/chatstore/schedule.py`, `approval.py`, `agent_run.py`, `desktop/schedule/bridge.js`.
+
 ## Schedule text
 
 | Schedule text | Means |

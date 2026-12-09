@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="972" viewBox="0 0 1200 972">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="972" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">What the model reads after a compaction</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">The request in order, top to bottom. The start is the same text as before, so the model server's cache is kept. Everything from the</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">summary down is read again.</text>
+<rect x="40" y="150" width="560" height="114.46" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="181.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">System message and tool list</text>
+<text x="56" y="202.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Principles, learning notes, folder notes, connectors, pinned facts, then</text>
+<text x="56" y="221.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">the frozen tool list. The notes are read again at a compaction;</text>
+<text x="56" y="241.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">unchanged notes give identical text.</text>
+<rect x="640" y="150" width="520" height="114.46" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="656" y="179" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5F5C54" text-anchor="start">Notes up to 12% of the window. Pins up to 6000 characters. Folder notes</text>
+<text x="656" y="196.94" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5F5C54" text-anchor="start">up to 6000 characters.</text>
+<rect x="40" y="278.46" width="560" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="309.76" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">The summary</text>
+<text x="56" y="330.96" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The node's text, under the line: This conversation was compacted.</text>
+<rect x="640" y="278.46" width="520" height="75.82" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="656" y="307.46" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5F5C54" text-anchor="start">Earlier notes kept word for word up to 5000 tokens.</text>
+<rect x="40" y="368.28" width="560" height="95.14" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="399.58" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">The ledger lines</text>
+<text x="56" y="420.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">What the tools did, newest last. A line ending in output_read id=... has</text>
+<text x="56" y="440.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">its whole result saved.</text>
+<rect x="640" y="368.28" width="520" height="95.14" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="656" y="397.28" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5F5C54" text-anchor="start">At most 20 lines, about 800 tokens. The frame caps them at 2500 tokens,</text>
+<text x="656" y="415.22" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5F5C54" text-anchor="start">oldest dropped first. A private tool leaves only its name.</text>
+<rect x="40" y="477.42" width="560" height="95.14" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="508.72" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Where the originals are</text>
+<text x="56" y="529.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">A hint: the folded words are in the episodes folder. Search them before</text>
+<text x="56" y="549.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">saying you do not know.</text>
+<rect x="640" y="477.42" width="520" height="95.14" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="656" y="506.42" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5F5C54" text-anchor="start">One short paragraph.</text>
+<rect x="40" y="586.56" width="560" height="75.82" rx="14" fill="#F7E4DA" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="617.86" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">The kept steps</text>
+<text x="56" y="639.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The last steps before the cut, exactly as written.</text>
+<rect x="640" y="586.56" width="520" height="75.82" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="656" y="615.56" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5F5C54" text-anchor="start">At most 5 steps, 3000 tokens.</text>
+<rect x="40" y="676.38" width="560" height="75.82" rx="14" fill="#F7E4DA" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="707.68" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">The new messages</text>
+<text x="56" y="728.88" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Everything after the compaction, and your new message.</text>
+<rect x="640" y="676.38" width="520" height="75.82" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="656" y="705.38" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5F5C54" text-anchor="start">Grows until the next compaction.</text>
+<text x="648" y="138" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Size limits</text>
+<path d="M30,271.46 L1170,271.46" stroke="#1F1E1D" stroke-width="3" stroke-dasharray="10 7"/>
+<rect x="478.16" y="259.96" width="243.68" height="23" rx="11.5" fill="#1F1E1D"/>
+<text x="600" y="276.14" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">cache kept above, re-read below</text>
+<rect x="40" y="790.2" width="1120" height="96.39" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="822.35" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Why a compaction is not free</text>
+<text x="56" y="843.95" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">The cache holds the start of the request. A compaction changes the middle, so the server re-reads the summary, the kept steps and your new message.</text>
+<text x="56" y="863.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">The page tries to read them early; when the model is busy it skips that.</text>
+<text x="40" y="927.59" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<rect x="77.84" y="914.59" width="26" height="16" rx="5" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="113.84" y="927.59" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">the unchanged start</text>
+<rect x="270.28" y="914.59" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="306.28" y="927.59" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">added by the compaction</text>
+<rect x="489.76" y="914.59" width="26" height="16" rx="5" fill="#F7E4DA" stroke="#C6613F" stroke-width="1.5"/>
+<text x="525.76" y="927.59" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">your own messages</text>
+<rect x="668.68" y="914.59" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="704.68" y="927.59" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">size limit</text>
+</svg>

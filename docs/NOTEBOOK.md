@@ -16,6 +16,14 @@ Code: `store/src/chatstore/notebook.py` and `services/notebook.service.ts`. Tool
 - Sometimes something is no longer in the context window (after a compaction, or long ago). Then the model reads the index, searches, and opens only the pages it needs. Summaries and the other notes stay as they are.
 - Search started plain (v1: one index line per page, and a search where every word must appear). v2 is below.
 
+## The picture: written after each answer, read when needed
+
+[![How the notebook is written and read](images/notebook-01-write-and-read.png)](images/notebook-01-write-and-read.svg)
+
+The left column is the write side and never uses a model, except the optional page summaries. The right column is what the model does when something fell out of the window.
+
+Where in the code: `store/src/chatstore/notebook.py`, `notebook_rank.py`, `notebook_resume.py`, `fts_files.py`, `privacy.py`, `ui/apps/chat/src/lib/services/notebook.service.ts`, `utils/notebook-tool.ts`.
+
 ## v2 (feature/notebook-v2)
 
 It works without a model, unless noted.
