@@ -1268,7 +1268,7 @@ def main() -> None:
         catchup_tools.bind(scheduler)
         scheduler.start()
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
-    activity = ModelActivity(args.agent_url)
+    activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")
     activity.start()
     server = make_server(
         Store(args.db), args.port, set(args.allow_origin), Path(args.memory_dir), args.summary_url, on_demand,
