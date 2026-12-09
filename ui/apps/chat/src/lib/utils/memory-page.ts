@@ -73,5 +73,8 @@ export const memoryLinks = {
 	list: () => resolve(ROUTES.MEMORY),
 	node: (id: string, nid: string) => resolve(ROUTES.MEMORY_NODE, { id, nid }),
 	note: (id: string, key: NoteKey) => resolve(ROUTES.MEMORY_NOTE, { id, key }),
+	olderPins: (id: string) => resolve(ROUTES.MEMORY_OLDER_PINS, { id }),
+	pin: (id: string, pid: string) => resolve(ROUTES.MEMORY_PIN, { id, pid }),
+	pinEdit: (id: string, pid: string) => resolve(ROUTES.MEMORY_PIN_EDIT, { id, pid }),
 	words: (id: string, nid: string) => resolve(ROUTES.MEMORY_WORDS, { id, nid })
 };

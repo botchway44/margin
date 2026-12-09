@@ -1,7 +1,7 @@
 /**
  * Pins (docs/plans/pins.md): the chat store is the ONE source of truth (`chats/<chat>/pins.jsonl`, store/src/chatstore/pins.py). This is the app's side:
  *
- *   readPins / addPin / removePin / undoPin   GET /api/pins?conv= and POST /api/pins/{add,remove,undo} (the writes carry the page token, `x-margin-ui`)
+ *   readPins / addPin / removePin / undoPin / editPin   GET /api/pins?conv=, POST /api/pins/{add,remove,undo} and PATCH /api/pins (edit the words) (the writes carry the page token, `x-margin-ui`)
  *   ensureHeldPins / rebuildHeldPins          the pins BLOCK for a chat's system message, built once and HELD, so every request has the same bytes (the
  *                                             server's prompt cache stays valid). It is rebuilt only at a new chat and at a compaction.
  *   takePinDelta                              what changed since, as a short fenced note for the tail of the next user message (`pinDelta`)
@@ -106,15 +106,19 @@ export async function readPins(conv: string): Promise<PinsView> {
 }
 
 async function write(
-	action: 'add' | 'remove' | 'undo' | 'copy',
+	action: 'add' | 'remove' | 'undo' | 'copy' | 'edit',
 	body: object,
 	retried = false
 ): Promise<PinsView> {
-	const response = await storeFetch(`${STORE_URL}/api/pins/${action}`, {
-		body: JSON.stringify(body),
-		headers: { 'content-type': 'application/json', [UI_TOKEN_HEADER]: await uiToken.get() },
-		method: 'POST'
-	});
+	// an edit is the one change that is not a POST: `PATCH /api/pins {conv, id, text}`
+	const response = await storeFetch(
+		`${STORE_URL}/api/pins${action === 'edit' ? '' : `/${action}`}`,
+		{
+			body: JSON.stringify(body),
+			headers: { 'content-type': 'application/json', [UI_TOKEN_HEADER]: await uiToken.get() },
+			method: action === 'edit' ? 'PATCH' : 'POST'
+		}
+	);
 
 	if (response.status === 403 && !retried) {
 		uiToken.reset(); // the store was restarted: it has a new page token
@@ -148,6 +152,11 @@ export function removePin(conv: string, id: string): Promise<PinsView> {
 /** A fork starts with the active pins of the chat it was made from (the store copies them as hand pins, same limits). */
 export async function copyPins(from: string, to: string): Promise<PinsView> {
 	return write('copy', { from, to });
+}
+
+/** Change the words of one pin (its own page). The store marks it edited, keeps its place, and says in plain words when the words are not allowed. */
+export function editPin(conv: string, id: string, text: string): Promise<PinsView> {
+	return write('edit', { conv, id, text });
 }
 
 export function undoPin(conv: string, id: string): Promise<PinsView> {

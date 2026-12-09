@@ -17,7 +17,7 @@ export const ROW_STYLE: Record<RowKey, RowStyle> = {
 	free: { label: 'Free space', line: '', swatch: 'bg-muted' },
 	memory: { label: 'Memory', line: '', swatch: 'bg-primary' },
 	messages: { label: 'Messages', line: 'Yours, the answers and tool results', swatch: 'bg-foreground/70' },
-	pinned: { label: 'Pinned facts', line: 'Facts you pinned in this chat', swatch: 'bg-primary/50' },
+	pinned: { label: 'Pins', line: 'What you pinned in this chat', swatch: 'bg-primary/50' },
 	summary: { label: 'Summary of earlier', line: 'Replaces the old messages after a compaction', swatch: 'bg-foreground/40' },
 	system: { label: 'System prompt', line: 'Your instructions to the model', swatch: 'bg-foreground' },
 	tools: { label: 'Tools', line: 'Sent with every message', swatch: 'bg-muted-foreground' }

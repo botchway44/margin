@@ -28,7 +28,8 @@
 	import { contextStatus, formatTokens } from '#lib/utils/context-breakdown.ts';
 	import { gaugePopupClose } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
 	import { readPins } from '#lib/services/pins.service.ts';
-	import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
+	import { memoryLinks } from '#lib/utils/memory-page.ts';
+	import { pinCountLine } from '#lib/utils/memory-pins.ts';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 
@@ -52,14 +53,14 @@
 	const autoAtTokens = $derived(breakdown?.total != null && autoAt !== null ? Math.round(breakdown.total * autoAt) : null);
 
 	// the chat's pins, counted by the store (the same count the pins block says): read when the tab opens or the chat changes
-	let pinCount = $state<number | null>(null);
+	let pinLine = $state<string | null>(null);
 
 	$effect(() => {
 		const id = convId;
 
-		pinCount = null;
+		pinLine = null;
 
-		if (id) void readPins(id).then((view) => (pinCount = view.pins.length)).catch(() => (pinCount = null));
+		if (id) void readPins(id).then((view) => (pinLine = pinCountLine(view.counts.active, view.counts.max))).catch(() => (pinLine = null));
 	});
 
 	// The gauge hook's processing state follows a live reply only while it is monitoring.
@@ -108,7 +109,10 @@
 
 		void goto(href);
 	}
-	const detail = (key: string) => (key === 'memory' ? (env.notes > 0 ? `${env.notes} note ${env.notes === 1 ? 'file' : 'files'}` : 'Notes about you and this chat') : undefined);
+	const detail = (key: string) => (key === 'memory' ? (env.notes > 0 ? `${env.notes} note ${env.notes === 1 ? 'file' : 'files'}` : 'Notes about you and this chat') : key === 'pinned' ? (pinLine ?? undefined) : undefined);
+	// the Pins row is the prompt's own row (it has the tokens) and opens the chat's Memory page, where the pins are; with no tokens counted yet the plain line stands in
+	const hasPinnedRow = $derived(breakdown?.rows.some((row) => row.key === 'pinned') ?? false);
+	const openPins = () => navigate(memoryLinks.chat(convId ?? ''));
 	function handleCompact() {
 		// the drawer closes as it did, so the chat shows the compaction
 		if (inDrawer) gaugePopupClose();
@@ -206,12 +210,12 @@
 					<h3 class="px-1 pb-1 text-caption font-medium tracking-wide text-muted-foreground uppercase">In the prompt</h3>
 
 					{#each breakdown.rows as row (row.key)}
-						<ContextRow detail={detail(row.key)} onopen={row.key === 'memory' ? () => (screen = { kind: 'memory', scope: null }) : undefined} {row} />
+						<ContextRow detail={detail(row.key)} onopen={row.key === 'memory' ? () => (screen = { kind: 'memory', scope: null }) : row.key === 'pinned' ? openPins : undefined} {row} />
 					{/each}
 				</section>
 
-				{#if pinCount}
-					<ContextLine label="Pins" line="{pinCount} of {MEMORY_LIMITS.PINNED_MAX_FACTS}" onopen={() => navigate('/memory')} testid="context-pins" />
+				{#if pinLine && !hasPinnedRow}
+					<ContextLine label="Pins" line={pinLine} onopen={openPins} testid="context-pins" />
 				{/if}
 
 				{#if contextPanel.nextDrop}

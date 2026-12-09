@@ -95,6 +95,9 @@ describe('where Memory is in the app', () => {
 			ROUTES.MEMORY_CHAT,
 			ROUTES.MEMORY_NODE,
 			ROUTES.MEMORY_NOTE,
+			ROUTES.MEMORY_OLDER_PINS,
+			ROUTES.MEMORY_PIN,
+			ROUTES.MEMORY_PIN_EDIT,
 			ROUTES.MEMORY_WORDS
 		]) {
 			expect(statSync(join(ROOT, 'src/routes', route, '+page.svelte')).isFile(), route).toBe(true);
@@ -121,7 +124,13 @@ describe('the screens keep the design rules', () => {
 
 	it('waits on the store through the shared load gate (a skeleton, never "Loading...", and an error with Retry)', () => {
 		for (const name of files.filter(
-			(n) => !['MemoryFrame.svelte', 'MemorySection.svelte'].includes(n)
+			(n) =>
+				![
+					'MemoryFrame.svelte',
+					'MemorySection.svelte',
+					'PinAutoIcon.svelte',
+					'PinHandIcon.svelte'
+				].includes(n)
 		)) {
 			expect(source(name), name).not.toMatch(/Loading\.\.\./);
 			expect(source(name), name).toMatch(/LoadError/);
@@ -167,10 +176,12 @@ describe('the screens keep the design rules', () => {
 		expect(service).toMatch(/UI_TOKEN_HEADER\]: await uiToken\.get\(\)/);
 	});
 
-	it('shows no button that does nothing: the only writes are the editor Save, and it needs a changed note', () => {
-		const text = source('MemoryText.svelte');
-
-		expect(text).toMatch(/disabled=\{!changed/);
-		expect(files.map(source).join('\n')).not.toMatch(/Keep for all chats|>Delete<|>Edit</);
+	it('shows no button that does nothing: the writes are the two editors Save (each needs a changed text) and the pin page Remove, Undo and Put back', () => {
+		expect(source('MemoryText.svelte')).toMatch(/disabled=\{!changed/);
+		expect(source('MemoryPinEdit.svelte')).toMatch(/disabled=\{!changed/);
+		// Keep for all chats (pins P8) is not built, so no screen offers it
+		expect(files.map(source).join('\n')).not.toMatch(
+			/Keep for all chats|Keep for this project|>Delete</
+		);
 	});
 });

@@ -5,6 +5,7 @@ module is its only writer (the model's file tools are refused on it: jobguard.py
     add     a hand pin, or an automatic one (P4, P7 call this); de-duplicates, supersedes a pin with the same key, makes room under the caps
     remove  takes a pin out of the list (kept as history, so Undo works; an undone automatic pin is never offered again)
     undo    puts a removed or older pin back
+    edit    changes the words of one active pin (P5, from the pin's page); the pin is then `edited`, so the caps never move it
 
 The caps (limits.py): 30 places, 500 characters each, 6,000 in all; automatic pins at most 15 places and 3,000 characters. When an automatic pin
 needs room, the OLDEST UNEDITED AUTOMATIC pin moves to `pins.older.jsonl`; a hand pin is never moved and nothing is deleted silently. If nothing can
@@ -14,7 +15,7 @@ The migration (lazy, once per chat, on first open): the conversation's `pinnedFa
 that records "moved" (so a crash leaves no file, and the next open does it again). The old field is only read, never changed. A pin text already present is
 not added twice, so a lost marker never doubles a pin.
 
-The prompt block and the `pinDelta` note are built in the app (ui/.../utils/pins-block.ts, services/pins.service.ts): the app reads `GET /api/pins` and holds the block. Not here yet (later slices): the selection bar and the reply line (P3), the automatic rules (P4), editing (P5), promote (P8).
+The prompt block and the `pinDelta` note are built in the app (ui/.../utils/pins-block.ts, services/pins.service.ts): the app reads `GET /api/pins` and holds the block. Not here yet (later slices): the selection bar and the reply line (P3), the automatic rules (P4), promote (P8).
 """
 
 from __future__ import annotations
@@ -221,6 +222,34 @@ class PinStore:
     def undo(self, conv: object, pid: object) -> dict:
         return self._change(conv, pid, "undo")
 
+    def edit(self, conv: object, pid: object, text: object) -> dict:
+        """Change the words of one ACTIVE pin (P5). The same checks as a new pin's words; never the words of another active pin; the totals stay inside the caps.
+        The pin keeps its id, time, source, quote and link back, and is marked `edited` (the caps never move an edited pin). The same words again change nothing."""
+        conv = check_id(conv)
+        if not isinstance(pid, str) or not PIN_ID.fullmatch(pid):
+            raise BadPin("That is not a pin.")
+        words = _check_words(text, PIN_TEXT_CHARS)
+        with self._locked(conv, create=True):
+            conv, state = self._open(conv, writing=True)
+            pin = state.find(pid)
+            if pin is None:
+                raise NoSuchPin("That pin is not in this chat.")
+            if pin["status"] != "active":
+                raise BadPin("Only a pin in the list can be edited. Put it back first.")
+            if words == pin["text"]:
+                return {"outcome": "unchanged", "pin": public(pin), "pins": self._view(state)}
+            if any(p["id"] != pid and _same(p["text"]) == _same(words) for p in state.active()):
+                raise BadPin("Another pin already says that.")
+            others = [p for p in state.active() if p["id"] != pid]
+            if sum(len(p["text"]) for p in others) + len(words) > PIN_TOTAL_CHARS:
+                raise PinsFull(f"Pins may hold {PIN_TOTAL_CHARS:,} characters in all. Shorten this pin or unpin another.")
+            if pin["kind"] == "auto" and sum(len(p["text"]) for p in others if p["kind"] == "auto") + len(words) > PIN_AUTO_TOTAL_CHARS:
+                raise PinsFull(f"Pins Margin made may hold {PIN_AUTO_TOTAL_CHARS:,} characters in all. Shorten this pin or unpin another.")
+            pin["text"], pin["edited"] = words, True
+            self._save(conv, state)
+            sourcelog.write("pins", "pin.edit", conv=conv, kind=pin["kind"], chars=len(words))
+            return {"outcome": "edited", "pin": public(pin), "pins": self._view(state)}
+
     def copy(self, source: object, target: object) -> dict:
         """A fork starts with the source chat's ACTIVE pins, as hand pins (never automatic, so the caps' moving rules do not touch them), within the same limits
         (a pin that does not fit stops the copy with PinsFull; the ones copied so far stay). Copying twice adds nothing twice (the same words are one pin)."""
@@ -353,6 +382,20 @@ def _make_room(state: _State, kind: str, size: int, skip: str | None) -> list[st
         state.older.append(victim)
         moved.append(victim["id"])
     return moved
+
+
+def _check_words(raw: object, limit: int) -> str:
+    """The words of a pin, checked at the edge: text, folded spacing, not empty, no control or invisible characters, not over `limit`."""
+    if not isinstance(raw, str):
+        raise BadPin("Say what to pin.")
+    text = norm(raw)
+    if not text:
+        raise BadPin("Say what to pin.")
+    if has_control(text):
+        raise BadPin("That text has characters that cannot be pinned.")
+    if len(text) > limit:
+        raise BadPin(f"Too long to pin ({len(text)} characters, the most is {limit}).")
+    return text
 
 
 def _check_new(raw: object) -> dict:

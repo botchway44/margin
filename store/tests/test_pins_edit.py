@@ -90,11 +90,11 @@ def test_an_edited_automatic_pin_is_never_moved_to_the_older_pins_by_the_cap(pin
 
 
 def test_edit_that_would_pass_the_total_characters_is_refused_in_plain_words(pin_store: PinStore):
-    ids = [pin_store.add(CONV, hand(f"{i}" + "a" * 497))["pin"]["id"] for i in range(12)]  # 12 x 498 = 5,976 of 6,000
+    ids = [pin_store.add(CONV, hand(f"{i:02d}" + "a" * 198))["pin"]["id"] for i in range(30)]  # 30 x 200 = 6,000 of 6,000
     with pytest.raises(PinsFull) as refused:
         pin_store.edit(CONV, ids[0], "b" * 500)
     assert "6,000" in str(refused.value) or "6000" in str(refused.value)
-    assert pin_store.read(CONV)["pins"][0]["text"].startswith("0aaa")
+    assert pin_store.read(CONV)["pins"][0]["text"].startswith("00aaa")
 
 
 def test_an_edited_pin_can_be_removed_and_undone_and_keeps_its_edit(pin_store: PinStore):
@@ -129,7 +129,8 @@ def call(server, method: str, path: str, body: dict | None = None, token: str | 
     req = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req) as r:
-            return r.status, json.load(r), r.headers
+            body = r.read()
+            return r.status, (json.loads(body) if body else {}), r.headers
     except urllib.error.HTTPError as error:
         return error.code, json.load(error), error.headers
 
