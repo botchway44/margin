@@ -215,7 +215,7 @@ Text is not a picture. Do not draw on it. Instead render the file with a **selec
 
 ### 5.5 "Anything": window-region capture (slice 5)
 
-- **Margin's own window only.** Electron `BrowserWindow.webContents.capturePage(rect)` of the Margin main window (and, if it is open, the visible browser window), main process, new IPC `desktop.capture.window({rect?})`. It needs **no** screen-recording permission (it reads the app's own rendering, unlike `computer_screenshot` which uses the LlamaComputer helper's Screen Recording permission).
+- **Margin's own window only.** Electron `BrowserWindow.webContents.capturePage(rect)` of the Margin main window (and, if it is open, the visible browser window), main process, new IPC `desktop.capture.window({rect?})`. It needs **no** screen-recording permission (it reads the app's own rendering, unlike `computer_screenshot` which uses the Margin Computer helper's Screen Recording permission).
 - **Never the desktop.** No `desktopCapturer`, no `screencapture`, no call into `desktop/computer/`. A test asserts the module does not import `desktopCapturer` and that the IPC handler refuses any window id except Margin's own. (This is the one place a drift to "whole screen" could happen quietly, so it is tested.)
 - UX: a menu item and a button **Mark up this window** (the builder checks `desktop/main.js` for a free shortcut first). It takes the picture and shows the same Mark up view. Whole window by default; an optional **Crop** (drag a frame first) sends only that region.
 - This is the fallback for any surface not covered (a chat message, a chart, the Home page).

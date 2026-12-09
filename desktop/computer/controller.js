@@ -19,7 +19,9 @@ const { dataDir } = require('../datadir');
 const { createHelper } = require('./helper-client');
 const { RateLimiter, appDenied, approvalReason, riskyElement, toScreenPoint, DENIED_BUNDLES, DENIED_PREFIXES } = require('./policy');
 
-const ALLOW_FILE = path.join(process.env.LLAMA_COMPUTER_DIR || dataDir(), 'computer.json');
+// The helper used to be called this; macOS still lists it until the person removes it.
+const OLD_HELPER_NAME = ['Llama', 'Computer'].join('');
+const ALLOW_FILE = path.join(process.env.MARGIN_COMPUTER_DIR || dataDir(), 'computer.json');
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
 const SETTINGS = {
 	accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
@@ -201,7 +203,7 @@ function createComputerController({ parent = () => null, onLog = () => {}, onSta
 		if (action === 'status') {
 			const r = await helper.request('status', {}, 10_000);
 
-			return { ...r, stopped, helperApp: path.join(process.env.LLAMA_COMPUTER_DIR || dataDir(), 'LlamaComputer.app') };
+			return { ...r, stopped, helperApp: path.join(process.env.MARGIN_COMPUTER_DIR || dataDir(), 'MarginComputer.app') };
 		}
 		if (action === 'permissions') {
 			await helper.request('permissions', {}, 10_000);
@@ -215,7 +217,7 @@ function createComputerController({ parent = () => null, onLog = () => {}, onSta
 		if (!status.accessibility) {
 			tell('Computer control needs Accessibility permission. Open the Computer menu > Set Up Permissions.');
 
-			return { ok: false, error: 'LlamaComputer has no Accessibility permission yet. Ask the person to use the Computer menu > Set Up Permissions in the app, then try again.' };
+			return { ok: false, error: 'Margin Computer has no Accessibility permission yet. Ask the person to use the Computer menu > Set Up Permissions in the app, then try again.' };
 		}
 
 		const pace = limiter.next();
@@ -354,9 +356,9 @@ function createComputerController({ parent = () => null, onLog = () => {}, onSta
 			const missing = [!s.accessibility && 'Accessibility', !s.screenRecording && 'Screen Recording'].filter(Boolean);
 			const main = parent();
 			const { response } = await dialog.showMessageBox(main && !main.isDestroyed() ? main : undefined, {
-				type: 'info', message: missing.length ? `LlamaComputer needs: ${missing.join(' and ')}` : 'LlamaComputer has every permission it needs', noLink: true,
+				type: 'info', message: missing.length ? `Margin Computer needs: ${missing.join(' and ')}` : 'Margin Computer has every permission it needs', noLink: true,
 				detail: missing.length
-					? 'macOS asks for these separately. Open each page below, switch on "LlamaComputer", then use this menu item again. Screen Recording only takes effect after the helper restarts, which this app does by itself.'
+					? 'macOS asks for these separately. Open each page below, press the plus button, press Cmd+Shift+G and type ~/.margin to find MarginComputer.app, add it and switch on "Margin Computer", then use this menu item again. Screen Recording only takes effect after the helper restarts, which this app does by itself. If an older entry named "' + OLD_HELPER_NAME + '" is listed, select it and press the minus button to remove it: it is no longer used.'
 					: 'The model can now see and operate apps you allow, one request at a time.',
 				buttons: missing.length ? ['Close', ...missing.map((m) => `Open ${m} settings`)] : ['Close'], defaultId: missing.length ? 1 : 0, cancelId: 0
 			});
