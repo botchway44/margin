@@ -2,14 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key><string>com.llamaui.computer</string>
-	<key>CFBundleName</key><string>LlamaComputer</string>
-	<key>CFBundleDisplayName</key><string>LlamaComputer</string>
-	<key>CFBundleExecutable</key><string>LlamaComputer</string>
+	<key>CFBundleIdentifier</key><string>app.margin.computer</string>
+	<key>CFBundleName</key><string>Margin Computer</string>
+	<key>CFBundleDisplayName</key><string>Margin Computer</string>
+	<key>CFBundleExecutable</key><string>MarginComputer</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleVersion</key><string>1</string>
 	<key>CFBundleShortVersionString</key><string>1.0</string>
 	<key>LSUIElement</key><true/>
-	<key>NSAppleEventsUsageDescription</key><string>LlamaComputer lets the local model you chat with operate apps on this Mac when you allow it.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Margin Computer lets the local model you chat with operate apps on this Mac when you allow it.</string>
 </dict>
 </plist>

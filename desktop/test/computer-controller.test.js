@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-process.env.LLAMA_COMPUTER_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-'));
+process.env.MARGIN_COMPUTER_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-'));
 process.env.LLAMA_STORE_URL = 'http://127.0.0.1:9'; // nothing listens: audit posts fail quietly
 const fakeElectron = {
 	BrowserWindow: class { constructor() { this.destroyed = false; } setAlwaysOnTop() {} setIgnoreMouseEvents() {} setContentProtection() {} setVisibleOnAllWorkspaces() {} loadFile() {} once() {} isDestroyed() { return this.destroyed; } destroy() { this.destroyed = true; } showInactive() {} },
@@ -121,7 +121,7 @@ test('"always allow" is remembered in a private file and later chats start with 
 
 	t.answer({ allow: true, always: true });
 	await t.c.run('snapshot', { app: 'Notes' });
-	const file = path.join(process.env.LLAMA_COMPUTER_DIR, 'computer.json');
+	const file = path.join(process.env.MARGIN_COMPUTER_DIR, 'computer.json');
 
 	assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).allowedApps, ['com.apple.Notes']);
 	assert.equal(fs.statSync(file).mode & 0o777, 0o600);

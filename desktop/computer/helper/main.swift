@@ -1,7 +1,7 @@
-// LlamaComputer: the part of computer control that talks to macOS itself.
+// Margin Computer: the part of computer control that talks to macOS itself.
 //
 // It is its own small app (see build.sh) so the macOS permissions Accessibility and Screen Recording belong to
-// "LlamaComputer" and not to Terminal or to every Electron app on the Mac. The desktop app starts it, talks to it
+// "Margin Computer" and not to Terminal or to every Electron app on the Mac. The desktop app starts it, talks to it
 // over a Unix socket (one JSON object per line), and stops it again. It does exactly what it is asked, one action
 // at a time; WHAT is allowed (which apps, which keys, who must say yes) is decided by the desktop app (policy.js),
 // and the denied apps are also enforced here, so a bug in one place is not the only line of defence.
@@ -21,7 +21,7 @@ var tokenFile = ""
 var allowedPeers: [String] = []
 var allowedPid: pid_t = 0  // when set, only this process may connect (not just the same program)
 var deniedPrefixes: [String] = []
-var deniedBundles: Set<String> = ["com.llamaui.computer", "com.github.Electron"]
+var deniedBundles: Set<String> = ["app.margin.computer", "com.github.Electron"]
 var args = CommandLine.arguments.dropFirst()
 while let flag = args.popFirst() {
     switch flag {
@@ -38,7 +38,7 @@ guard !socketPath.isEmpty, !tokenFile.isEmpty,
       let token = try? String(contentsOfFile: tokenFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
       token.count >= 16
 else {
-    FileHandle.standardError.write(Data("usage: LlamaComputer --socket PATH --token-file PATH [--allow-peer EXE]... [--deny BUNDLE]...\n".utf8))
+    FileHandle.standardError.write(Data("usage: MarginComputer --socket PATH --token-file PATH [--allow-peer EXE]... [--deny BUNDLE]...\n".utf8))
     exit(2)
 }
 
@@ -58,7 +58,7 @@ func clip(_ s: String, _ n: Int) -> String {
 }
 
 func requireTrusted() throws {
-    if !AXIsProcessTrusted() { throw fail("LlamaComputer has no Accessibility permission yet. Use Computer > Set Up Permissions in the app.") }
+    if !AXIsProcessTrusted() { throw fail("Margin Computer has no Accessibility permission yet. Use Computer > Set Up Permissions in the app.") }
 }
 
 func isDenied(_ id: String) -> Bool { deniedBundles.contains(id) || deniedPrefixes.contains { id.hasPrefix($0) } }
@@ -350,8 +350,8 @@ func windowInfo(pid: Int32) -> (id: CGWindowID, bounds: CGRect)? {
 }
 
 func screenshot(_ a: JSON) throws -> JSON {
-    if !CGPreflightScreenCaptureAccess() { throw fail("LlamaComputer has no Screen Recording permission yet. Use Computer > Set Up Permissions in the app.") }
-    let file = NSTemporaryDirectory() + "llama-computer-\(UUID().uuidString).png"
+    if !CGPreflightScreenCaptureAccess() { throw fail("Margin Computer has no Screen Recording permission yet. Use Computer > Set Up Permissions in the app.") }
+    let file = NSTemporaryDirectory() + "margin-computer-\(UUID().uuidString).png"
     defer { try? FileManager.default.removeItem(atPath: file) }
     var origin = CGPoint.zero
     var points = CGSize(width: CGDisplayBounds(CGMainDisplayID()).width, height: CGDisplayBounds(CGMainDisplayID()).height)

@@ -6,7 +6,7 @@ const DENIED_BUNDLES = [
 	'com.apple.systempreferences', 'com.apple.Terminal', 'com.googlecode.iterm2', 'com.apple.keychainaccess',
 	'com.apple.ScriptEditor2', 'com.apple.Automator', 'com.apple.shortcuts', 'com.apple.ActivityMonitor',
 	'com.apple.loginwindow', 'com.apple.SecurityAgent', 'com.apple.coreauthd', 'com.apple.Passwords',
-	'com.github.Electron', 'app.margin.desktop', 'com.llamaui.computer', 'com.bitwarden.desktop', 'com.dashlane.dashlanephonefinal',
+	'com.github.Electron', 'app.margin.desktop', 'app.margin.computer', 'com.bitwarden.desktop', 'com.dashlane.dashlanephonefinal',
 	'com.lastpass.lastpassmacdesktop', 'org.alacritty', 'dev.warp.Warp-Stable', 'com.mitchellh.ghostty',
 	// editors with a terminal built in are a way around "no Terminal"
 	'com.microsoft.VSCode', 'com.todesktop.230313mzl4w4u92', 'com.apple.dt.Xcode'
