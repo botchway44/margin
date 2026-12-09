@@ -6,6 +6,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 
 - [INSTALL](INSTALL.md): how to install Margin and what it needs.
 - [ARCHITECTURE](ARCHITECTURE.md): what is in each folder and how the parts work together.
+- [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md): the map of knowledge, memory and compaction as built today, with code references.
 - [DEVELOPMENT](DEVELOPMENT.md): run Margin from source, run the tests, import chats.
 - [SECURITY](SECURITY.md): where your data is kept, what asks you first, and the known limits.
 
@@ -23,6 +24,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 
 - [UI-CHANGES](UI-CHANGES.md): what we changed in the llama.cpp chat UI.
 - [PERFORMANCE](PERFORMANCE.md): swap and slow replies, measured.
+- [plans/memory-v2](plans/memory-v2.md): plan for the summary tree, the actions ledger and live learning notes.
 - [RELEASE](RELEASE.md): how to build a release.
 - [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md) (in the repo root): licenses of the open-source parts we use.
 - [store/README](../store/README.md): the chat store (Python).
