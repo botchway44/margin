@@ -15,6 +15,7 @@ import re
 
 from .ledger_digest import FACT_PATTERNS
 from .limits import PIN_AUTO_TEXT_CHARS, PIN_AUTO_USER_MESSAGE_CHARS, PIN_KEY_CHARS
+from .sourcelog import redact
 from .tree_facts import STOP, norm
 
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -48,16 +49,31 @@ _CALL_NAME = re.compile(r"\b(?:call me|my name is)\b", re.I)
 _ERROR_CODE = re.compile(r"[A-Z]{1,6}-\d{2,6}")
 _ERROR_WORD = re.compile(r"(?:HTTP|status|error|code)\W{0,3}[1-5]\d\d", re.I)
 _PATH = re.compile(r"(?:~|\.{0,2})/[\w.\-]+(?:/[\w.\-]+)*")
-_URL = re.compile(r"https?://[\w.\-]+(?::\d+)?(?:/[\w.\-~/]*)?(?:\?[\w.=&\-]*)?")
+_URL = re.compile(r"https?://[\w.\-]+(?::\d+)?(?:/[\w.\-~/]*)?")  # no query string: it is where keys travel
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,60}")
 TOKEN_MAX = 80
+# what is never pinned from the person's words: a secret, or an answer to a security question (the ledger's own secret shapes are checked as well)
+_SENSITIVE = re.compile(r"(?i:\b(?:password|passwd|passcode|passphrase|secret|token|api[ _-]?key|apikey|card number|credit card|debit card|cvv|maiden name|ghana card|passport number|"
+                        r"national id|social security|account number|iban|private key|recovery (?:code|phrase)|security (?:code|answer|question))\b|\bpin (?:code|number)\b)|\bPIN\b")  # "PIN" in capitals, or "pin code"; the verb "pin" is fine
+_CARD_DIGITS = re.compile(r"\b(?:\d[ -]?){13,19}\b")
+_ASK_ABOUT_TEXT = re.compile(r"^\W*(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:summari[sz]e|translate|proofread|rewrite|paraphrase|review|analy[sz]e|reply to|respond to|check|explain|fix|edit|improve|shorten|forward)\b", re.I)
+_PROSE_WORD = re.compile(r"[A-Za-z]{4,}")
+
+
+def sensitive(text: str) -> bool:
+    """Words that are a secret or the answer to a security question, or a value the log's own redaction would hide: never pinned."""
+    return redact(text) != text or bool(_CARD_DIGITS.search(text)) or bool(_SENSITIVE.search(text))
 
 
 def sentences_of(message: str) -> list[str]:
-    """The person's sentences, in order, without code blocks or quoted lines. A message over PIN_AUTO_USER_MESSAGE_CHARS is pasted text: none."""
+    """The person's sentences, in order, without code blocks or quoted lines. A message over PIN_AUTO_USER_MESSAGE_CHARS is pasted text: none. A message
+    whose first line asks for something to be done to the text below it ("summarise this email", "translate the following") is that text: only the first line
+    is read, and a first line that ends in a question mark or a colon covers the lines under it the same way."""
     if len(message) > PIN_AUTO_USER_MESSAGE_CHARS or _FENCE in message:
         return []
-    lines = [line for line in message.split("\n") if not line.lstrip().startswith(">")]
+    lines = [line for line in message.split("\n") if line.strip() and not line.lstrip().startswith(">")]
+    if len(lines) > 1 and (_ASK_ABOUT_TEXT.match(lines[0]) or lines[0].rstrip().endswith((":", "?"))):
+        return []
     return [said for part in _SENTENCES.split("\n".join(lines)) if (said := norm(part))]
 
 
@@ -112,17 +128,36 @@ def is_error_code(token: str) -> bool:
     return bool(_ERROR_CODE.fullmatch(token) or _ERROR_WORD.fullmatch(token))
 
 
+def prose_like(token: str) -> bool:
+    """A path or address with a part that reads like a sentence ("never-ask-before-deleting-files"): three or more real words joined in one part. Never pinned."""
+    return any(len(_PROSE_WORD.findall(part)) >= 3 for part in re.split(r"[/:?&=#]", token))
+
+
+def is_location(token: str) -> bool:
+    """A path or an address (as against a code, a version, a count)."""
+    return token.startswith(("http://", "https://", "/", "~/", "./", "../"))
+
+
 def token_ok(token: str) -> bool:
-    """A ledger token is pinned only if it is short, one word with no spaces except the few shapes that have one, and still has the shape it was found by."""
-    if not token or len(token) > TOKEN_MAX or "\n" in token or any(ord(c) < 32 for c in token):
+    """A ledger token is pinned only if it is short plain ASCII, still has the shape it was found by, carries no secret and no sentence, and (for a hex string)
+    is a short commit id: a 32 to 40 character hex string is a key far more often than a commit (the caller also wants the word "commit" beside it)."""
+    if not token or len(token) > TOKEN_MAX or not token.isascii() or "\n" in token or any(ord(c) < 32 for c in token) or redact(token) != token:
+        return False
+    if is_location(token) and prose_like(token):
+        return False
+    if re.fullmatch(r"[0-9a-f]{7,40}", token) and len(token) > 12:
         return False
     if token.startswith(("http://", "https://")):
         return bool(_URL.fullmatch(token))
     return any(pattern.fullmatch(token) for pattern in FACT_PATTERNS)
 
 
+def is_hex_id(token: str) -> bool:
+    return bool(re.fullmatch(r"[0-9a-f]{7,12}", token))
+
+
 def path_ok(path: str) -> bool:
-    return 0 < len(path) <= TOKEN_MAX and bool(_PATH.fullmatch(path))
+    return 0 < len(path) <= TOKEN_MAX and path.isascii() and bool(_PATH.fullmatch(path)) and not prose_like(path) and redact(path) == path
 
 
 def tool_text(token: str, tool: str, failed: bool) -> str:

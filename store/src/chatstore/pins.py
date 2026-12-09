@@ -38,7 +38,7 @@ from .tree_facts import Fact, norm, verify
 
 SOURCE_FROM = {"user": "you", "assistant": "assistant", "tool": "tool"}  # what tree_facts.source_of finds -> a pin's `from`
 Legacy = Callable[[str], object]  # a chat's old `pinnedFacts` value (None when the chat has no record yet); may raise when the record cannot be read now
-__all__ = ["BadPin", "NoSuchPin", "PinStore", "PinsFull", "PinsUnreadable", "verify_auto"]
+__all__ = ["BadPin", "NoSuchPin", "PinStore", "PinsFull", "PinsUnreadable", "fold_words", "verify_auto"]
 
 
 class BadPin(ValueError):
@@ -56,6 +56,12 @@ class PinsFull(RuntimeError):
 def _same(text: str) -> str:
     """The comparison form of a pin's words: one Unicode form, spacing folded, case folded (`café` typed two ways is one pin)."""
     return unicodedata.normalize("NFC", norm(text)).casefold()
+
+
+def fold_words(text: str) -> frozenset[str]:
+    """The words of a text and nothing else: punctuation, spacing, case and order are gone ("short answers, with examples!" and "Short answers with examples" are
+    the same). Used only to decide that an automatic pin the person undid (or that moved to Older pins) is the same one again."""
+    return frozenset(re.findall(r"\w+", unicodedata.normalize("NFC", text).casefold()))
 
 
 def _idnum(pin: dict) -> int:
@@ -356,7 +362,8 @@ class PinStore:
 
 
 def _was_undone(state: _State, text: str, key: str | None) -> bool:
-    return any(p["status"] == "removed" and p["kind"] == "auto" and (_same(p["text"]) == _same(text) or (key and p["key"] and _same(p["key"]) == _same(key))) for p in state.pins)
+    words = fold_words(text)
+    return any(p["status"] == "removed" and p["kind"] == "auto" and (fold_words(p["text"]) == words or (key and p["key"] and _same(p["key"]) == _same(key))) for p in state.pins)
 
 
 def _make_room(state: _State, kind: str, size: int, skip: str | None) -> list[str]:
