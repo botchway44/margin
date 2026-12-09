@@ -34,6 +34,8 @@ from collections.abc import Callable, Iterator
 from typing import Literal
 from urllib.parse import urlparse
 
+from .model_health import ModelHealth, server_words
+
 IDLE_SECONDS = 20  # how long the person must have been quiet before background work starts again
 
 SlotState = Literal["free", "busy", "unknown"]
@@ -45,6 +47,14 @@ class ModelCancelled(Exception):
 
 class ModelUnreachable(Exception):
     """The model did not answer, or answered something that is not a reply."""
+
+
+class ModelServerError(ModelUnreachable):
+    """The model is up but answered a request with a server error (llama-server's "Compute error" is HTTP 500). `text` is the server's own words."""
+
+    def __init__(self, status: int, text: str) -> None:
+        super().__init__(f"HTTP {status}: {text}" if text else f"HTTP {status}")
+        self.status = status
 
 
 class _Call:
@@ -70,6 +80,7 @@ class ModelGate:
         self._last: float | None = None
         self._calls: set[_Call] = set()
         self._lock = threading.Lock()
+        self.health = ModelHealth(self.url, self, clock)  # the one answer to "is the model really working?" (model_health.py)
 
     def interactive(self) -> int:
         """The person is using the model now. Cancels the background calls in flight and returns how many."""
@@ -104,7 +115,12 @@ class ModelGate:
         with self._lock:
             self._calls.add(call)
         try:
-            return self._read(call, {**body, "stream": True}, timeout)
+            message = self._read(call, {**body, "stream": True}, timeout)
+            self.health.note_success()
+            return message
+        except ModelServerError as error:
+            self.health.note_failure(str(error))
+            raise
         finally:
             with self._lock:
                 self._calls.discard(call)
@@ -153,6 +169,8 @@ class ModelGate:
                 raise ModelCancelled()
             response = conn.getresponse()
             if response.status != 200:
+                if response.status >= 500:
+                    raise ModelServerError(response.status, server_words(response.read(2000)))
                 raise ModelUnreachable(f"HTTP {response.status}")
             if response.getheader("content-type", "").startswith("application/json"):  # a server that ignored stream:true
                 return json.loads(response.read())["choices"][0]["message"]
