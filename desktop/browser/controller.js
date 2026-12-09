@@ -230,7 +230,15 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	let docks = 0; // how many times the page was placed (the side panel's flicker check)
 	let attaches = 0; // how many times a view was put on a window (each one can flash)
 
+	// Mark up (a picture of the live page is being marked): the page is HIDDEN, not moved, so it keeps its size and nothing reflows
+	let frozen = false;
+
 	function placeActive() {
+		if (frozen) return; // hidden under the layer: placed again when Mark up lets go (markupRelease)
+		placeActiveNow();
+	}
+
+	function placeActiveNow() {
 		const main = parent();
 		const t0 = active && tabs.get(active);
 		const target0 = host();
@@ -514,6 +522,84 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 	const gone = (ref) => ({ ok: false, error: `there is no element ${ref} on this page: take a new snapshot` });
 
+	// ---- Mark up: a picture of the live page, then the words under the person's marks (docs/plans/annotate.md 5.1) ----
+	const MARKUP_MAX_HEIGHT = 6000; // a whole page taller than this is cut, and says so
+
+	function markupTab(args) {
+		const id = Number(args.tab) || active;
+
+		return { id, wc: tab(id) };
+	}
+
+	/** The whole page as one picture (Chromium's own capture beyond the viewport). Null when it cannot be done (DevTools has the page). */
+	async function wholePage(wc, probe) {
+		const height = Math.min(Math.max(probe.pageHeight, probe.height), MARKUP_MAX_HEIGHT);
+		const width = Math.max(probe.pageWidth, probe.width);
+
+		try {
+			wc.debugger.attach('1.3');
+		} catch {
+			return null;
+		}
+		try {
+			const shot = await wc.debugger.sendCommand('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 } });
+
+			const head = Buffer.from(shot.data.slice(0, 48), 'base64'); // the PNG says its own size (the width and height are at bytes 16 and 20)
+
+			return { png: shot.data, width: head.readUInt32BE(16), height: head.readUInt32BE(20), css: { width, height }, cut: probe.pageHeight > MARKUP_MAX_HEIGHT };
+		} catch {
+			return null;
+		} finally {
+			try { wc.debugger.detach(); } catch { /* already gone */ }
+		}
+	}
+
+	async function markupCapture(args) {
+		const { id, wc } = markupTab(args);
+		const probe = await script(wc, 'probe');
+
+		// a page with a password box: no picture and no words leave it
+		if (probe.password) return { ok: false, password: true };
+		let shot = args.fullPage === true ? await wholePage(wc, probe) : null;
+		let mode = 'page';
+
+		if (!shot) {
+			const image = await wc.capturePage();
+			const { width, height } = image.getSize();
+
+			shot = { png: image.toPNG().toString('base64'), width, height, cut: false };
+			mode = 'viewport';
+		}
+		const here = await script(wc, 'context', { origin: 'viewport', marks: [] }); // asked after the picture: a password box that appeared meanwhile still wins
+
+		if (here.password) return { ok: false, password: true };
+		const cssWidth = mode === 'page' ? shot.css.width : probe.width;
+		const cssHeight = mode === 'page' ? shot.css.height : probe.height;
+
+		frozen = true;
+		tabs.get(id)?.view.setVisible(false);
+
+		return { ok: true, png: shot.png, width: shot.width, height: shot.height, cssWidth, cssHeight, mode, cut: shot.cut, selection: here.selection, title: here.title, url: here.url };
+	}
+
+	async function marksContext(args) {
+		const { wc } = markupTab(args);
+		const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+		const marks = (Array.isArray(args.marks) ? args.marks : []).slice(0, 40).map((m) => ({ id: String(m.id), kind: m.kind === 'box' ? 'box' : 'point', x: n(m.x), y: n(m.y), w: n(m.w), h: n(m.h) }));
+
+		return { ok: true, ...(await script(wc, 'context', { origin: args.origin === 'page' ? 'page' : 'viewport', marks })) };
+	}
+
+	function markupRelease() {
+		const was = frozen;
+
+		frozen = false;
+		for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) t.view.setVisible(true);
+		if (was) placeActiveNow();
+
+		return { ok: true };
+	}
+
 	async function run(action, args = {}) {
 		let timer;
 		const limit = new Promise((resolve) => {
@@ -555,6 +641,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 			return { ok: true };
 		}
+		// Mark up: person-driven, so these answer even while the person has the browser (paused)
+		if (action === 'markupCapture') return markupCapture(args);
+		if (action === 'marksContext') return marksContext(args);
+		if (action === 'markupRelease') return markupRelease();
 		if (action === 'go') {
 			// the person typed an address in the side panel: load it in the tab they are looking at
 			const url = String(args.url ?? '');

@@ -37,6 +37,8 @@ export interface ComposeInput {
 	marks: Mark[];
 	/** false when the model cannot see pictures: the marks go as words only */
 	withPicture: boolean;
+	/** words the person had selected on the page when they froze it: copied from a page, so quoted as data */
+	selected?: string;
 }
 
 export function composeMessage(input: ComposeInput): string {
@@ -63,7 +65,13 @@ export function composeMessage(input: ComposeInput): string {
 		.filter(Boolean)
 		.join(', ');
 
-	lines.push(`Source: ${title}${where ? ` (${where})` : ''}`, '');
+	lines.push(`Source: ${title}${where ? ` (${where})` : ''}`);
+
+	const selected = input.selected ? neutralise(input.selected, ANNOTATE_MAX_COVERED) : '';
+
+	if (selected) lines.push(`Text I had selected on the page, quoted: "${selected}"`);
+
+	lines.push('');
 
 	for (const { mark, n } of list) {
 		if (mark.kind === 'text') {
