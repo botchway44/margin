@@ -76,7 +76,7 @@ from .memory import load_memory
 from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
 from .episodes import SAFE_ID, save_episode, search_episodes
-from . import runlog, traces
+from . import runlog, sourcelog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
@@ -299,19 +299,25 @@ def make_server(
                 except ValueError:
                     count = 100
                 return self._send(200, runlog.tail(log_dir, count, query.get("kind", [None])[0], query.get("conv", [None])[0]))
-            if parts == ["api", "logs", "tail"]:  # the last lines of one of the servers' log files, for the app's Logs tab
+            if parts == ["api", "logs", "sources"]:  # every log file the Logs tab may show (sourcelog.SOURCES): the only list
+                if log_dir is None:
+                    return self._send(404, {"error": "not enabled"})
+                return self._send(200, {"sources": sourcelog.listing(log_dir), "folder": str(log_dir)})
+            if parts == ["api", "logs", "tail"]:  # one listed source's lines, a page at a time (`before` is the byte cursor the last answer gave)
                 if log_dir is None:
                     return self._send(404, {"error": "not enabled"})
                 query = parse_qs(url.query)
-                files = {"store": "store.log", "model": "llama-server.log", "services": "desktop-services.log"}
                 name = query.get("file", ["store"])[0]
-                if name not in files:
-                    return self._send(400, {"error": f"file is one of {sorted(files)}"})
                 try:
                     lines = max(10, min(2000, int(query.get("lines", ["300"])[0])))
+                    before = int(query["before"][0]) if "before" in query else None
+                    after = int(query["after"][0]) if "after" in query else None
                 except ValueError:
-                    lines = 300
-                return self._send(200, {"file": files[name], "lines": runlog.tail_text(log_dir / files[name], lines)})
+                    return self._send(400, {"error": "lines, before and after must be numbers"})
+                got = sourcelog.read(log_dir, name, lines, before, after)
+                if got is None:
+                    return self._send(400, {"error": f"file is one of {['all', *sourcelog.BY_ID]}"})
+                return self._send(200, {"file": name, **got})
             if parts == ["api", "summarizer"]:
                 if providers is None:
                     return self._send(404, {"error": "not enabled"})
@@ -1234,14 +1240,22 @@ def make_server(
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
             chosen = providers.current() if providers is not None else {"provider": "local-small", "model": ""}
+            asked = time.monotonic()
+
+            def logged(outcome: str, turns: int = len(messages), **more: object) -> None:  # a line in summaries.log: who, how long, how it ended (never the chat)
+                sourcelog.write("summaries", "summary." + outcome, provider=chosen["provider"], turns=turns, seconds=time.monotonic() - asked, **more)
+
             if chosen["provider"] == "chat-model":
+                logged("refused", reason="the chat model is chosen to write summaries")
                 return self._send(503, {"error": "the chat model is chosen to write summaries", "fallback": True})
             if chosen["provider"] in PROVIDERS and PROVIDERS[chosen["provider"]].binary:
                 try:
                     started = time.monotonic()
                     text, who = providers.summarize(chosen["provider"], chosen["model"], messages, prompt)  # type: ignore[union-attr]
                 except ProviderError as error:
+                    logged("failed", reason=str(error)[:120])
                     return self._send(502, {"error": str(error), "fallback": False})
+                logged("done", chars=len(text))
                 return self._send(200, {"summary": text, "model": who, "prompt_tokens": 0, "wall_ms": int((time.monotonic() - started) * 1000)})
             try:
                 if summary_server is not None:  # load the small model now, unload it when idle
@@ -1254,9 +1268,12 @@ def make_server(
                 # and failed, the chat must not quietly switch to the big model: it would block the
                 # user's chat for minutes.
                 no_model = summary_server is None and summary_url is None
+                logged("failed", reason=str(error)[:120])
                 return self._send(503, {"error": str(error), "fallback": no_model})
             except SummaryTruncated as error:
+                logged("failed", reason=str(error)[:120])
                 return self._send(502, {"error": str(error)})
+            logged("done", chars=len(result.text), prompt_tokens=result.prompt_tokens)
             self._send(
                 200,
                 {"summary": result.text, "model": result.model, "prompt_tokens": result.prompt_tokens, "wall_ms": result.wall_ms},
@@ -1393,6 +1410,7 @@ def main() -> None:
         catchup_tools.bind(scheduler)
         scheduler.model_state = lambda: gate.health.check()["state"]
         scheduler.start()
+    sourcelog.configure(Path(args.log_dir))  # the sandbox, scheduler, browser, tools, summaries and updates write their own logs here (sourcelog.py)
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")
     activity.start()

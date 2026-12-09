@@ -21,6 +21,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from . import sourcelog
 from .pager import paginate
 
 MAX_ITEMS = 200
@@ -73,12 +74,14 @@ class Updates:
                 "kind": kind, "task": clean(task, 80), "urgent": bool(urgent), "title": clean(title, 100) or "Update", "body": clean(body, 800), "read": False, "notified": False}
         with self._lock:
             self._write(self._read() + [item])
+        sourcelog.write("updates", "add", id=item["id"], job=job_id, kind=kind, urgent=item["urgent"])
         if not self.desktop_active() and self.fallback:
             try:
                 self.fallback(item["title"], item["body"], item_link(item))
                 self.mark(item["id"], notified=True)
-            except Exception:  # noqa: BLE001  a failed notification must never fail the run
-                pass
+                sourcelog.write("updates", "notified", id=item["id"], how="system notification")
+            except Exception as error:  # noqa: BLE001  a failed notification must never fail the run
+                sourcelog.write("updates", "notify.failed", id=item["id"], error=type(error).__name__)
         return item
 
     def list(self, unread_only: bool = False, limit: int = 100, from_desktop: bool = False, cursor: str | None = None) -> dict:

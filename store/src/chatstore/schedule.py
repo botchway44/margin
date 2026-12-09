@@ -32,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import traces
+from . import sourcelog, traces
 from .approval import Approver
 from .catchup import CatchupBook, after_run, ensure_job, plain_reason
 from .connectors import ConnectorError, Registry, default_registry
@@ -364,8 +364,10 @@ class Scheduler:
             if self._spec(job).kind == "at" and next_run(self._spec(job), self.clock()) is None:
                 raise JobError("this one-time job's moment has already passed: change its schedule")
             upcoming = next_run(self._spec(job), self.clock())  # work out the time BEFORE saving anything
-            return self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
-                                    pausedByFailure=False, nextRun=upcoming)
+            saved = self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
+                                     pausedByFailure=False, nextRun=upcoming)
+        sourcelog.write("scheduler", "job.approved", job=job_id, name=job["name"], schedule=job["schedule"])
+        return saved
 
     def update(self, job_id: str, name: object = None, prompt: object = None, schedule: object = None, enabled: object = None, report: object = None, access: object = None,
                legacy: dict | None = None, tools: object = None, instances: object = None) -> dict:
@@ -428,6 +430,7 @@ class Scheduler:
             raise JobError("this task is built in, so it cannot be deleted: pause it instead")
         self.stop(job_id)
         self.book.delete(job_id)
+        sourcelog.write("scheduler", "job.deleted", job=job_id)
 
     # ---- running ------------------------------------------------------------------------------
 
@@ -440,6 +443,7 @@ class Scheduler:
             flag = self._running.get(job_id)
         if flag:
             flag.set()
+            sourcelog.write("scheduler", "run.stop_requested", job=job_id)
         return flag is not None
 
     def run_now(self, job_id: str) -> dict:
@@ -459,6 +463,7 @@ class Scheduler:
                 return False
             flag = threading.Event()
             self._running[job_id] = flag
+        sourcelog.write("scheduler", "job.fire", job=job_id, trigger=trigger)
         thread = threading.Thread(target=self._execute, args=(job_id, trigger, flag), daemon=True)
         self.threads = [t for t in self.threads if t.is_alive()] + [thread]
         thread.start()
@@ -476,6 +481,7 @@ class Scheduler:
                 continue
             if now - due > GRACE_SECONDS and not job.get("system"):  # a built-in job runs when the Mac wakes, however long it slept
                 self._record_missed(job, due)
+                sourcelog.write("scheduler", "run.missed", job=job["id"], late_seconds=int(now - due))
                 continue
             with self._guard:
                 if job["id"] in self._running:
@@ -535,6 +541,7 @@ class Scheduler:
                 now = self.clock()
                 reason = "The store stopped while this run was in progress (it was closed, crashed or the Mac lost power). The run did not finish."
                 self.book.add_run(job["id"], {**record, "finished": now, "status": "interrupted", "error": reason})
+                sourcelog.write("scheduler", "run.interrupted", job=job["id"])
                 self._tell(job, "interrupted", f"{job['name']}: interrupted", reason, run=run_key(record["started"]))
                 self._after_interrupted(job["id"], record, now)
                 marked += 1
@@ -607,11 +614,13 @@ class Scheduler:
                     now = self.clock()  # it was changed, paused or un-approved while it waited its turn
                     self.book.add_run(job_id, {"job": job_id, "started": now, "finished": now, "status": "skipped", "trigger": trigger,
                                                "error": "the job was changed or paused before its turn: it needs the person's approval", "answer": "", "steps": []})
+                    sourcelog.write("scheduler", "run.skipped", job=job_id, name=job["name"], trigger=trigger, reason="changed or paused before its turn")
                     self._tell(job, "skipped", f"{job['name']}: not run", "It was changed or paused before its turn, so it needs your approval again.", run=run_key(now))
                     return
                 started = self.clock()
                 # written BEFORE the run so a store that dies mid-run leaves a record to find (recover): the finished record replaces it
                 self.book.add_run(job_id, {"job": job_id, "started": started, "status": "running", "trigger": trigger, "answer": "", "error": "", "steps": []})
+                sourcelog.write("scheduler", "run.start", job=job_id, name=job["name"], trigger=trigger)
                 try:
                     result = self.runner({**job, "context": {**self._context(job_id), "progress": lambda steps: self._progress(job_id, started, trigger, steps)}}, flag.is_set)
                 except Exception as error:  # noqa: BLE001  a crash in a run is a failed run, never a dead scheduler
@@ -622,6 +631,8 @@ class Scheduler:
                           "answer": _clip(result.answer, 8000), "error": _clip(result.error, 1000), "steps": steps,
                           **({"unavailable": result.unavailable[:20]} if result.unavailable else {}), **({"toolChanges": result.tool_changes[:50]} if result.tool_changes else {})}
                 self.book.add_run(job_id, record)
+                sourcelog.write("scheduler", "run.finish", job=job_id, name=job["name"], trigger=trigger, status=result.status, seconds=finished - started,
+                                steps=len(result.steps), alerts=len(result.alerts), handovers=len(result.handovers), error=result.error if result.status != "ok" else "")
                 run_id = run_key(started)
                 traces.emit_job_run(job, record)
                 with self.book._lock:  # read and write together: a change the person made during the run is not lost
@@ -642,6 +653,7 @@ class Scheduler:
                             self._tell(job, "report", f"Ready for your review: {current['name']}", result.answer if ok else f"It did not finish: {result.error}", run=run_id)
                     elif paused:
                         changes.update(enabled=False, nextRun=None, pausedByFailure=True)
+                        sourcelog.write("scheduler", "job.paused", job=job_id, name=job["name"], failures=failures)
                     elif ok and trigger == "manual" and current.get("pausedByFailure"):
                         changes.update(pausedByFailure=False)  # the person ran it by hand and it worked: the failure claim is over (it stays paused until they turn it on)
                     elif spec.kind == "at" and trigger != "manual":

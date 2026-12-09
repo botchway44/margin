@@ -37,6 +37,19 @@ def show_app(line: str) -> str | None:
     return f"{colour}{e['t']}  app  {kind:<22} {conv:<8} {data}{RESET if colour else ''}"
 
 
+# the logs the store writes itself (store/src/chatstore/sourcelog.py): one line each, "time part event key=value ..."
+OWN_LOGS = ("scheduler", "sandbox", "browser", "tools", "summaries", "updates")
+TROUBLE = re.compile(r"status=(error|failed|busy)|\.failed|\.skipped|\.missed|\.interrupted|job\.paused|ok=no|exit=[1-9]|timed_out=yes")
+
+
+def show_own(name: str, line: str, everything: bool) -> str | None:
+    line = line.rstrip("\n")
+    bad = bool(TROUBLE.search(line))
+    if not line or not (everything or bad):
+        return None
+    return f"{RED if bad else DIM}{name:<13}{line[:400]}{RESET}"
+
+
 def show_server(name: str, line: str, everything: bool) -> str | None:
     line = line.rstrip("\n")
     if not line:
@@ -53,11 +66,14 @@ def main() -> None:
     args = sys.argv[1:]
     everything = "--all" in args
     last = int(args[args.index("--last") + 1]) if "--last" in args else 0
-    sources = {"llama-server": LOGS / "llama-server.log", "store": LOGS / "store.log", "app": LOGS / f"app-{date.today()}.jsonl"}
+    sources = {"llama-server": LOGS / "llama-server.log", "store": LOGS / "store.log", "app": LOGS / f"app-{date.today()}.jsonl",
+               **{name: LOGS / f"{name}.log" for name in OWN_LOGS}}
     LOGS.mkdir(parents=True, exist_ok=True)
     handles: dict[str, object] = {}
 
     def render(name: str, line: str) -> str | None:
+        if name in OWN_LOGS:
+            return show_own(name, line, everything)
         return show_app(line) if name == "app" else show_server(name, line, everything)
 
     if last:

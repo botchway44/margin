@@ -59,6 +59,8 @@ try {
 	await page.waitForTimeout(800);
 	await panel.getByRole('tab', { name: 'Logs' }).click();
 	await page.waitForTimeout(2500);
+	await panel.getByTestId('logs-tab-store').click();
+	await page.waitForTimeout(1500);
 	check('5e: the Logs tab shows the store\'s log lines in the app', /chatstore|GET|POST|\d{2}:\d{2}/.test(await panel.getByTestId('logs-lines').innerText()));
 	await panel.getByRole('tab', { name: 'Files' }).click();
 	await page.waitForTimeout(800);

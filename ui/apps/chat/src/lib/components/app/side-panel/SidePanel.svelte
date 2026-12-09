@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** The panel on the right: Files, Browser, Tasks and Logs tabs, plus Runs on a scheduled run's own chat; drag its left edge to make it wider or narrower. */
+	/** The panel on the right: Files, Browser, Tasks and Logs tabs (Logs has one tab per log source, plus All), plus Runs on a scheduled run's own chat; drag its left edge to make it wider or narrower. */
 	import BrowserPeek from './BrowserPeek.svelte';
 	import { shortcutText } from '#lib/constants/shortcut-registry.ts';
 	import FileViewer from './FileViewer.svelte';

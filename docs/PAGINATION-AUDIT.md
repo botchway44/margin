@@ -38,7 +38,7 @@ A list the code itself caps at a small fixed number may stay whole, and the cap 
 | Export picker | `SettingsChatImportExportTab.svelte`, `ConversationSelection.svelte` | `getAllConversations` | unbounded | lists every chat with a checkbox, counts messages of each | **Not fixed here, board line**: kept whole on purpose (it is "choose from everything") so export is not silently cut to the loaded pages; it needs its own paging and server-side counts |
 | Models (local) | `routes/models`, `models.service.ts` | the model server's own `/models` | tens | all | already fine: a person's installed models |
 | Models (Discover, Hugging Face) | `huggingface.service.ts` | Hub `limit` param | Hub pages | already limited | already fine |
-| Logs views | `server.py` `api/logs/tail`, `SystemsPage.svelte` | `lines` clamped 10 to 2000 | 2,000 lines | last N lines | already fine: a bounded tail |
+| Logs views | `server.py` `api/logs/tail`, `SystemsPage.svelte` | `lines` clamped 10 to 2000 | 2,000 lines | last N lines | already fine: a bounded tail. Since the all-logs change it is also paged (`before` cursor, "Show earlier lines") and followed from a byte cursor (`after`), one 256 KB block per request |
 | Tool lists, MCP tools | `toolsources/mcp.py` `MAX_TOOLS` 200, `jobtools.py` 100 | caps in the store | 200 | all | already fine: capped by the store; board line if a picker is ever added |
 | Connectors | `connectors/` registry | code-defined | under 10 | all | already fine: a fixed registry |
 | Notes (notebook pages) | `notebook.py` | per chat; `search` returns top N; sync at most 200 messages | 200 per sync | top results | already fine: ranked top-N |

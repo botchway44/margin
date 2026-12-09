@@ -20,6 +20,8 @@ import threading
 import time
 from collections.abc import Callable
 
+from . import sourcelog
+
 CONNECTED_SECONDS = 10  # the app counts as connected if it asked for work this recently (or is asking right now)
 POLL_SECONDS = 25
 NOT_OPEN = "the signed-in browser needs the Margin app to be open"
@@ -106,7 +108,15 @@ class SignedInBrowser:
             return self._token is not None and (self._polling > 0 or self.clock() - self._last_poll <= CONNECTED_SECONDS)
 
     def run(self, request: dict, timeout: float = 120.0) -> dict:
-        """Same call as HeadlessBrowser.run: returns the browser's reply, or {"ok": False, "error": ...}. Never raises."""
+        """Same call as HeadlessBrowser.run: returns the browser's reply, or {"ok": False, "error": ...}. Never raises.
+        Each call leaves a line in browser.log: the action, the outcome and the time (never the page or the site)."""
+        began = time.monotonic()
+        done = self._run(request, timeout)
+        sourcelog.write("browser", "call.finish" if done.get("ok") else "call.failed", kind="signed-in", action=request.get("action"),
+                        ok=done.get("ok"), reason="" if done.get("ok") else str(done.get("error", ""))[:120], seconds=time.monotonic() - began)
+        return done
+
+    def _run(self, request: dict, timeout: float) -> dict:
         if not self.connected():
             return {"ok": False, "error": f"{NOT_OPEN}: open it and the job will try again next time"}
         request_id = secrets.token_hex(8)

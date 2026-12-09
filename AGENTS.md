@@ -67,6 +67,7 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - The store uses the Python standard library only. Keep it that way.
 - Keep files small and focused (split around 300 lines). New things get their own module; do not grow a monolith.
 - No escape hatches: no `any`, no type-ignore comments, no hiding errors with empty `catch`.
+- **Every subsystem writes its own log (2026-12-09: "shouldn't I be able to see all system application logs here?").** A new subsystem (a connector, a job type, a service) calls `sourcelog.write(<source>, <event>, key=value...)` for what it does and how it ended, and a new log file is one entry in `sourcelog.SOURCES` (the Logs tab and the log routes read only that list). Names, ids, counts, seconds and outcomes only: never chat text, prompts, tool output or arguments, a command's text, or a secret (`sourcelog` redacts and drops, but do not rely on it). `store/tests/test_sourcelog.py` is the test.
 - Validate at the edge (the HTTP routes). Return a clear message the UI can show, not an internal key name.
 - Nothing should leave the person's machine unless they set it up.
 
