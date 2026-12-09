@@ -17,6 +17,8 @@ import json
 import subprocess
 from pathlib import Path
 
+from .textunits import utf16_len
+
 SKIP_DIRS = {
     ".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", "target",
     ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".gradle", "Pods",
@@ -88,21 +90,18 @@ def _git(root: Path) -> str:
     return f"branch {branch}, {state}"
 
 
-def describe(root: Path, notes_base: Path | None = None) -> str:
-    """The text for the system message. Empty if the folder does not exist.
-
-    With notes_base, the assistant's working notes for this folder (worknotes.py) are added after the
-    size limit is applied, so a long project README can never crowd them out."""
-    root = root.expanduser()
-    if not root.is_dir():
-        return ""
-    root = root.resolve()
-    parts = [
-        f"## Working folder\n\nThe user opened this folder: {root}\n"
-        f"Git: {_git(root)}\n"
-        "Use this absolute path with your file tools. Read files before you change them. "
-        "Do not touch anything outside this folder unless the user asks.",
-        "## Map (two levels)\n\n" + "\n".join(_tree(root)),
+def _sections(root: Path) -> list[tuple[str, Path | None, str]]:
+    """The pieces of the description, in order: (name, the file it came from or None, text)."""
+    sections: list[tuple[str, Path | None, str]] = [
+        (
+            "Working folder",
+            None,
+            f"## Working folder\n\nThe user opened this folder: {root}\n"
+            f"Git: {_git(root)}\n"
+            "Use this absolute path with your file tools. Read files before you change them. "
+            "Do not touch anything outside this folder unless the user asks.",
+        ),
+        ("Map", None, "## Map (two levels)\n\n" + "\n".join(_tree(root))),
     ]
     for name in GUIDE_FILES:
         path = root / name
@@ -113,15 +112,53 @@ def describe(root: Path, notes_base: Path | None = None) -> str:
                 continue
             if len(text) > MAX_GUIDE_CHARS:
                 text = text[:MAX_GUIDE_CHARS] + f"\n[{name} cut off at {MAX_GUIDE_CHARS} characters]"
-            parts.append(f"## {name} (written by the project)\n\n{text}")
-    text = "\n\n".join(parts)
-    if len(text) > MAX_TOTAL_CHARS:
+            sections.append((name, path, f"## {name} (written by the project)\n\n{text}"))
+    return sections
+
+
+def describe_parts(root: Path, notes_base: Path | None = None) -> tuple[str, list[dict[str, object]]]:
+    """-> (the text for the system message, one entry per piece of it). The entries cover the text exactly, in order, with no gap:
+    {scope: "folder", file: name, path: the project file or None, start, end, cut}; start and end are UTF-16 offsets into the text
+    (see textunits.py). The last piece the size limit reaches is marked `cut` and takes the cut-off line."""
+    root = root.expanduser()
+    if not root.is_dir():
+        return "", []
+    root = root.resolve()
+    sections = _sections(root)
+    text = "\n\n".join(body for _, _, body in sections)
+    # character offset where each section's separator-and-text begins
+    starts: list[int] = []
+    at = 0
+    for index, (_, _, body) in enumerate(sections):
+        starts.append(at)
+        at += len(body) + (2 if index < len(sections) - 1 else 0)
+    limit = len(text) > MAX_TOTAL_CHARS
+    if limit:
         text = text[:MAX_TOTAL_CHARS] + "\n[working folder notes cut off]"
+    pieces: list[dict[str, object]] = []
+    for index, (name, path, _) in enumerate(sections):
+        if limit and starts[index] >= MAX_TOTAL_CHARS:
+            break
+        reaches = starts[index + 1] if index + 1 < len(sections) else len(text)
+        last_here = limit and (index + 1 == len(sections) or starts[index + 1] >= MAX_TOTAL_CHARS)
+        end = len(text) if last_here else reaches
+        pieces.append({"scope": "folder", "file": name, "path": str(path) if path else None, "start": utf16_len(text[: starts[index]]), "end": utf16_len(text[:end]), "cut": bool(last_here)})
     if notes_base is not None:
         from .worknotes import prompt_block
 
-        text += "\n\n" + prompt_block(notes_base, root)
-    return text
+        block = prompt_block(notes_base, root)
+        start = utf16_len(text)
+        text += "\n\n" + block
+        pieces.append({"scope": "notes", "file": "NOTES.md", "path": None, "start": start, "end": utf16_len(text), "cut": "[NOTES.md is too long" in block})
+    return text, pieces
+
+
+def describe(root: Path, notes_base: Path | None = None) -> str:
+    """The text for the system message. Empty if the folder does not exist.
+
+    With notes_base, the assistant's working notes for this folder (worknotes.py) are added after the
+    size limit is applied, so a long project README can never crowd them out."""
+    return describe_parts(root, notes_base)[0]
 
 
 class WorkspaceFile:
