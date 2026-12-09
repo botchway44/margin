@@ -8,7 +8,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 
 ## Pictures
 
-Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned (memory v2) and are not built: the Memory page, the tree of summaries and live notes are not started, and job folders are an open pull request at the time of writing (#102). Every picture is drawn by `docs/images/src/diagrams_memory.py`.
+Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned (memory v2) and are not built: the Memory page, the tree of summaries and live notes are not started, and job folders are an open pull request at the time of writing (#102). Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)).
 
 ### A. What Margin remembers
 
@@ -172,7 +172,7 @@ Below is the original text map with a `file:line` for each row.
 
 ![Memory v2 target architecture: folders, prompt, compaction tree, live notes](images/memory-v2-architecture.png)
 
-Source: `images/memory-v2-architecture.svg` (edit it, then `rsvg-convert -w 1700 images/memory-v2-architecture.svg -o images/memory-v2-architecture.png`).
+Source: `diagrams/memory-v2.fig` in OpenPencil (edit it, then export the PNG and SVG with the same name to `images/`; see [Diagram sources](diagrams/README.md)).
 
 The unit is the **folder**. One folder per chat, one per scheduled job, and one global folder for what the model learns about the person. All have the same shape. A prompt gets the global folder plus the current chat's folder, never another chat's.
 
