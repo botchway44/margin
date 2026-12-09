@@ -5,7 +5,7 @@
 // the pin's own page (its words, the exact words it came from, Edit, Remove); Edit opens the editor (Save is off until the words change; the words of
 // another pin are refused in the store's own words and nothing changes; a good edit is written and marked edited); Remove takes the pin out of the list and
 // offers Undo on the same page, which puts it back; the older pins page lists what the cap moved out and its row opens a page that can Put it back.
-// Also: the Context tab's Pins row says "N of 30" from the store and opens this chat's Memory page.
+// Also: the Context tab's Pins row says "N of 30" from the store, folds open in place (C-205, context-pins.mjs), and "Open all pins" opens this chat's Memory page.
 // STATE, not page text: every check reads data-testid / data-* and the store's answer or file. No horizontal overflow, 44px targets at 390,
 // nothing expands in place. Seeded through the store's routes and, for what no route makes (an automatic pin, an older pin), the store's own pins files.
 import { electron } from './helpers/launch.mjs';
@@ -176,9 +176,11 @@ try {
 		check(`6b${at}: it says the count the store gives ("${store.counts.active} of ${store.counts.max}")`, (await page.locator(rowSel).first().innerText()).includes(`${store.counts.active} of ${store.counts.max}`));
 		if (width === 390) check(`6c${at}: the row is at least 44px tall`, await tall(page.locator(rowSel)));
 		check(`6d${at}: no horizontal overflow`, await noOverflow());
+		// C-205: the row folds open in place; "Open all pins" is what goes to the Memory page
 		await page.locator(rowSel).first().click();
+		await page.getByTestId('context-pins-open-all').click();
 		await page.getByTestId('memory-pins').waitFor({ timeout: 30000 });
-		check(`6e${at}: one tap opened this chat's Memory page on its Pins`, (await hash()).includes(`/memory/chat/${CHAT}`) && (await page.getByTestId('memory-pin-row').count()) === store.counts.active);
+		check(`6e${at}: "Open all pins" opened this chat's Memory page on its Pins`, (await hash()).includes(`/memory/chat/${CHAT}`) && (await page.getByTestId('memory-pin-row').count()) === store.counts.active);
 	}
 } catch (error) {
 	console.log('FAIL', error);
