@@ -59,7 +59,7 @@ try {
 			const back = await until(async () => (await status(18124)) === 200, 45000);
 			check(`kill ${n}: the watchdog restarted the store`, back && starts().length === n);
 			await sleep(4000); // let the app see it healthy (a store that dies within a second of its restart is not the case under test)
-			if (!back || starts().length !== n) console.log('   starts:', JSON.stringify(starts()), 'port', pidOn(18124), fs.existsSync(path.join(tmp, 'data/desktop.log')) ? fs.readFileSync(path.join(tmp, 'data/desktop.log'), 'utf8').split('\n').filter((l) => !/bridge|schedule/.test(l)).slice(-12).join(' / ') : 'nolog');
+			if (!back || starts().length !== n) console.log('   starts:', JSON.stringify(starts()), 'port', pidOn(18124), fs.existsSync(path.join(tmp, 'data/logs/desktop.log')) ? fs.readFileSync(path.join(tmp, 'data/logs/desktop.log'), 'utf8').split('\n').filter((l) => !/bridge|schedule/.test(l)).slice(-12).join(' / ') : 'nolog');
 		}
 		killPort(18124);
 		await sleep(30000);

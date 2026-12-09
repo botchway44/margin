@@ -1,6 +1,6 @@
 """The notebook: everything a chat said and thought, written down as it happens, so nothing depends on the context window.
 
-    ~/.margin/chats/<chat id>/notebook/     (it was ~/.margin/notebooks/<chat id>/ before memory v2; chatdirs.py moves it)
+    ~/.margin/workspaces/<ws>/chats/<chat id>/notebook/  (chats/<chat id>/notebook/ until the workspaces migration; it was ~/.margin/notebooks/<chat id>/ before memory v2; chatdirs.py moves it)
         log.jsonl        append-only: every message once, in order (the person's words, the model's reasoning,
                          its answers, each tool call and each tool result). Never rewritten.
         pages/0001.md    one page per turn (a turn starts at a message from the person), in plain text

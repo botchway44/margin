@@ -37,7 +37,7 @@
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     GET  /api/pins?conv= | POST /api/pins/add {conv, pin} | remove {conv, id} | undo {conv, id} | PATCH /api/pins {conv, id, text} (edit the words) | copy {from, to} (a fork gets the active pins as hand pins) (the writes need x-margin-ui)   a chat's pins (pins.py); the first GET moves the old pinnedFacts field in
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
-    POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
+    POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
     POST /api/<table>/put     {"docs": [...]}                    insert or replace
@@ -110,13 +110,15 @@ from .updates import Updates
 from .sandbox import Sandbox, SandboxError
 from .gitbranch import git_branch
 from .workspace import WorkspaceFile, describe_parts
-from .worknotes import ensure as ensure_notes, folder_dir, snapshot
+from .workspaces import ConversationRules, Workspaces
+from .worknotes import allowed_paths, ensure as ensure_notes, folder_dir, snapshot
 from .folderguard import GRANTS_KEY, FolderAccess, GuardRoots, check as guard_check
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
 from .transfer import TransferError, find_folders, transfer
 from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
+from .workspaces_migrate import migration_half_done
 from .launchagent import Launchd, WatcherError
 from .summarize import SummaryTruncated, SummaryUnavailable, note_fallback, summarize
 
@@ -596,7 +598,7 @@ def make_server(
                 self._send(400, {"error": str(error)})
 
         def _chat_folder(self) -> None:
-            """A folder of its own for one chat, to work in when nothing else was chosen for it: chats/<chat>/work/ (an older chat keeps its folder)."""
+            """A folder of its own for one chat, to work in when nothing else was chosen for it: <chat folder>/work/ (ChatDirs.work; an older chat keeps its folder)."""
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if chat_dirs is None:
@@ -1339,7 +1341,7 @@ def make_server(
             # the model's file tools reach exactly two places in the app's folder: me/ and THIS chat's folder (memory v2)
             allowed = (chat_dirs or ChatDirs.at(data_root)).allowed_for(conv_id)
             if notes_dir is not None:
-                allowed += [folder_dir(notes_dir, Path(p)) for p in {folder, workspace.current() if workspace else None} if p]
+                allowed += [path for p in {folder, workspace.current() if workspace else None} if p for path in allowed_paths(notes_dir, Path(p))]  # only the notes: a workspace folder also holds other chats
             dirs_here = chat_dirs or ChatDirs.at(data_root)
 
             def parent_of(job_id: str) -> str | None:  # from jobs.json, which only the store writes: never from a file the model can edit
@@ -1437,6 +1439,7 @@ def import_command(argv: list[str]) -> None:
     args = parser.parse_args(argv)
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     store = Store(args.db)
+    store.bind_rules(ConversationRules(store, Workspaces(ChatDirs.at(Path(args.db).parent))))  # an imported chat gets its workspace like any other
     result = import_file(store, Path(args.file))
     store.close()
     print(f"imported {result.imported} conversations ({result.messages} messages), skipped {result.skipped} already there")
@@ -1452,19 +1455,20 @@ def main() -> None:
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
-    parser.add_argument("--chats-dir", default=str(data_dir() / "chats"), help="one folder per chat: its notebook, episodes, notes and work files (memory v2)")
+    places = ChatDirs.at(data_dir())  # every default folder is named by the one path module
+    parser.add_argument("--chats-dir", default=str(places.chats), help="where chat folders were before workspaces (workspaces/<ws>/chats/<chat> now; the data folder is the parent of this one)")
     parser.add_argument("--me-dir", default=None, help="what the model knows about the person (default: me/ beside the chats folder)")
     parser.add_argument("--build-id", default=None, help="report this build id instead of the source hash (tests)")
     parser.add_argument("--no-sandbox", action="store_true", help="do not offer the sandbox machine")
     parser.add_argument("--agent-url", default="http://127.0.0.1:8123", help="the chat model's llama-server, used by scheduled jobs")
     parser.add_argument("--no-schedule", action="store_true", help="do not offer scheduled jobs")
-    parser.add_argument("--schedule-dir", default=str(data_dir() / "schedule"))
-    parser.add_argument("--notebook-dir", default=str(data_dir() / "notebooks"), help="where notebooks were before memory v2; a chat's folder is moved into chats/<chat>/notebook the first time it is opened")
+    parser.add_argument("--schedule-dir", default=str(places.schedule))
+    parser.add_argument("--notebook-dir", default=str(places.legacy_notebooks), help="where notebooks were before memory v2; a chat's folder is moved into chats/<chat>/notebook the first time it is opened")
     parser.add_argument("--prefs-file", default=str(data_dir() / "prefs.json"), help="the app's settings")
     parser.add_argument("--traces-url", default="http://127.0.0.1:6026", help="Phoenix, the trace viewer: spans are sent while it answers here; empty turns tracing off")
-    parser.add_argument("--log-dir", default=str(data_dir() / "logs"))
-    parser.add_argument("--notes-dir", default=str(data_dir() / "workspaces"))
-    parser.add_argument("--episodes-dir", default=str(data_dir() / "episodes"), help="where episodes were before memory v2 (moved into chats/<chat>/episodes the first time a chat is opened)")
+    parser.add_argument("--log-dir", default=str(places.logs))
+    parser.add_argument("--notes-dir", default=str(places.workspaces))
+    parser.add_argument("--episodes-dir", default=str(places.legacy_episodes), help="where episodes were before memory v2 (moved into chats/<chat>/episodes the first time a chat is opened)")
     parser.add_argument("--summarizer-file", default=str(data_dir() / "summarizer.json"))
     parser.add_argument("--workspace-file", default=str(data_dir() / "workspace.json"))
     parser.add_argument("--memory-dir", default=str(data_dir() / "memory"), help="where rules.md and progress.md were before memory v2 (copied into me/ once; kept as a backup)")
@@ -1483,6 +1487,10 @@ def main() -> None:
     except AlreadyRunning as error:
         print(f"chatstore: {error}", file=sys.stderr)
         sys.exit(0)
+    if migration_half_done(Path(args.db).parent):  # exit 0: the watcher must not restart it in a loop
+        print("chatstore: a workspaces migration was started and not finished: run `python -m chatstore.workspaces_migrate --data-dir <folder> --apply` to finish it, --rollback to undo it, or --abandon if its plan.<id>.json is lost (sets the journal aside, moves nothing). Nothing was changed.", file=sys.stderr)
+        sys.exit(0)
+    Path(args.log_dir).mkdir(parents=True, exist_ok=True)  # the summary model's log is written there from its first start
     build = args.build_id or source_build_id(Path(__file__).parent)
     instance = Instance(Path(args.db).parent, build, boot_time=boot_time())
     started = instance.record_start()
@@ -1492,7 +1500,7 @@ def main() -> None:
             args.llama_server,
             args.summary_model,
             args.summary_idle,
-            log_path=Path(args.db).parent / "summary-model.log",
+            log_path=Path(args.log_dir) / "summary-model.log",
             pid_path=Path(args.db).parent / "summary-model.pid",
         )
         if args.summary_model
@@ -1519,7 +1527,13 @@ def main() -> None:
     dirs = ChatDirs(chats_root, Path(args.me_dir) if args.me_dir else chats_root.parent / "me", chats_root.parent / "index",
                     Path(args.notebook_dir), Path(args.episodes_dir), Path(args.memory_dir))  # the last three are where things were before memory v2 (chatdirs.py moves them)
     dirs.ensure_me()
-    pool = OutputStore(Path(args.db).parent / "outputs")  # saved whole results of long tool calls live next to chats.db (digest.py)
+    chat_store = Store(args.db)
+    job_parent: list[Callable[[str], str | None]] = []  # filled when the schedule is on: the chat a job was made in (a run chat is placed by it)
+    spaces = Workspaces(dirs)
+    rules = ConversationRules(chat_store, spaces, parent_of=lambda job: job_parent[0](job) if job_parent else None)
+    chat_store.bind_rules(rules)
+    dirs.bind_workspaces(rules.workspace_of)  # a chat's folder is found through its conversation's workspaceId
+    pool = OutputStore(dirs.outputs())  # saved whole results of long tool calls (digest.py)
     pool.archive_globs = dirs.output_globs()  # the copies a ledger line points at (ledger.py) outlive the pool's cleanup
     configure_outputs(pool)
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
@@ -1555,6 +1569,7 @@ def main() -> None:
         catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
         job_book = JobBook(home, connectors, JobFolders(dirs))  # every job keeps a folder that describes itself (jobfolders.py)
         dirs.bind_jobs(lambda job_id: job_book.get(job_id).get("parent"))  # so a run chat's folder can be named inside its job
+        job_parent.append(lambda job_id: job_book.get(job_id).get("parent"))
         chats_db = Store(args.db)
         try:
             migrate(job_book, chats_db)  # one time, safe to repeat: nest each job in its chat (or me/jobs) and move its run files, hashes checked
@@ -1571,10 +1586,10 @@ def main() -> None:
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")
     activity.start()
     server = make_server(
-        Store(args.db), args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,
+        chat_store, args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,
         Path(args.workspace_file),
         Consolidator(dirs),
-        Providers(Path(args.summarizer_file), dirs.root / "claude-run", local_available=bool(args.summary_model or args.summary_url)),
+        Providers(Path(args.summarizer_file), dirs.claude_run(), local_available=bool(args.summary_model or args.summary_url)),
         Path(args.notes_dir),
         Path(args.log_dir),
         sandbox,

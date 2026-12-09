@@ -3,7 +3,7 @@
  *
  * Which files: the ones this chat's own write_file and edit_file calls wrote inside the old folder (read from the
  * stored tool calls), or every file in the old folder with a trailing `all`. A chat that works in its own scratch
- * folder (~/.margin/chats/<id>/work) always carries everything in it. The store does the filesystem part safely
+ * folder (`work/` in the chat's own folder) always carries everything in it. The store does the filesystem part safely
  * (store/src/chatstore/transfer.py): nothing is overwritten and nothing outside the old folder is touched.
  */
 import { isInside, normalizePath } from './folder-scope';

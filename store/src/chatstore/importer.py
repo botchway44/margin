@@ -66,6 +66,7 @@ def import_file(store: Store, path: Path) -> ImportResult:
         if group:
             store.put("groups", [group])
         store.put("messages", rows)
+        conversation.pop("workspaceId", None)  # an export from another store names a workspace this one does not have: the chat gets its own
         store.put("conversations", [conversation])  # last, so a half-finished import is not listed
         imported += 1
         messages += len(rows)

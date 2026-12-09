@@ -40,7 +40,9 @@ Where in the code: `sliceAtLastCompaction` and `ledgerSection` in `UI/utils/comp
 
 Solid rows exist today (including the summary tree, job folders and `pins.jsonl`). Dashed rows are planned. A prompt reads `me/` and one chat's folder, never another chat's.
 
-Where in the code: `STORE/chatdirs.py` (`ChatDirs`, `migrate_chat`, `ensure_me`, `allowed_for`), `STORE/memory.py` (`write_indexes`), `STORE/notebook.py`, `STORE/episodes.py`, `STORE/fts_files.py`, `STORE/worknotes.py`, `STORE/digest.py`. The planned rows are in [memory-v2](plans/memory-v2.md).
+**Since workspaces slice W1** every chat lives in a workspace: its folder is `workspaces/<ws>/chats/<chat>/` (an implicit workspace `c-<8 hex>` holds only the record and the one chat), and `schedule/`, `index/`, `cache/`, `trash/`, `logs/` and `migrations/` sit beside `me/`. The picture above still shows the earlier `chats/<chat>/` layout and was not redrawn in W1 (the OpenPencil source is edited in the app; see [Diagram sources](diagrams/README.md)); the tree in section 4 is current. A chat that has not been moved yet is found at its old `chats/<chat>/` until the one-time migration is run (`python -m chatstore.workspaces_migrate`, dry run first; [workspaces](plans/workspaces.md) section 9).
+
+Where in the code: `STORE/chatdirs.py` (`ChatDirs`, the ONE path module; `migrate_chat`, `ensure_me`, `allowed_for`), `STORE/workspaces.py` (the records and the rules run on every conversation written), `STORE/workspaces_plan.py` and `STORE/workspaces_migrate.py` (the one-time migration), `STORE/memory.py` (`write_indexes`), `STORE/notebook.py`, `STORE/episodes.py`, `STORE/fts_files.py`, `STORE/worknotes.py`, `STORE/digest.py`. The planned rows are in [memory-v2](plans/memory-v2.md).
 
 ### E. How your notes reach the prompt
 
@@ -127,8 +129,8 @@ Below is the original text map with a `file:line` for each row.
       +---------------------------------------------------------------+
 
    Outside the chat loop:
-     person + chat  ~/.margin/me/ and ~/.margin/chats/<chat>/ {rules,progress,notes}.md  GET /api/memory?conv=, loaded when a chat opens
-     folder notes   ~/.margin/workspaces/<folder>-<hash>/NOTES.md (the assistant edits them; app-wide today, per workspace in plans/workspaces.md)
+     person + chat  ~/.margin/me/ and ~/.margin/workspaces/<ws>/chats/<chat>/ {rules,progress,notes}.md  GET /api/memory?conv=, loaded when a chat opens
+     folder notes   ~/.margin/workspaces/<ws>/notes.md once a folder is attached to a workspace (before the migration: workspaces/<folder>-<hash>/NOTES.md); the assistant edits them; app-wide today, per workspace in plans/workspaces.md
      tool outputs   ~/.margin/outputs/<id>.txt (30 days, 500 MB)   private ones: store memory only
                     (a public output a ledger line points at is also copied into the chat's episodes folder: chats/<chat>/episodes/outputs/)
      run log        ~/.margin/logs/app-DATE.jsonl (metadata only, 14 days)
@@ -154,8 +156,8 @@ Below is the original text map with a `file:line` for each row.
 | **Request trimming** | every request | none | **page memory only** (`stubbedBefore` set, max 2000 keys) | whole request kept under 85% of the window by replacing old tool results with a stub (newest 2 kept) | `UI/utils/context-fit.ts:25-155`, call `UI/services/chat.service.ts:1011` |
 | **Post-compaction pre-encode** | right after a compaction | chat model (prefill only) | the server's KV cache | skipped when the model's slots are busy; then the next send pays the re-read | `UI/stores/chat/index.svelte.ts:2219-2245` |
 | **Pins** | held in the system message; changes between compactions ride on the next user message (`pinDelta`) | the block is rebuilt only at a new chat and at a compaction; a pin changed in between is a short fenced note on the next user message, so the server's prompt cache holds | in the chat folder, `pins.jsonl` (`STORE/pins.py`); the chat store is the only source: the app reads and changes pins through `GET/POST /api/pins`, and the old conversation field `pinnedFacts` is moved in once on first read and never written again | 30 pins, 500 characters each, 6,000 in all | `UI/services/pins.service.ts`, `UI/utils/pins-block.ts`, injected by `withLearningNotes` in `UI/services/chat.service.ts` |
-| **Learning notes: `me/` plus one chat** | when a chat opens (held for that chat), read again at a new chat and at each compaction | none (the person edits the files; the model may edit them with file tools) | `~/.margin/me/{rules,progress,notes}.md` (the person, every chat) and `~/.margin/chats/<chat>/{rules,progress,notes}.md` (that chat only). The old `memory/` pair was copied into `me/` once and kept as a backup. | together at most 12% of the model's window (one third `me/`, two thirds the chat; a file over its share is cut with "Tidy it now" and a full copy is saved in `history/`); `STORE/limits.py` | `STORE/chatdirs.py`, `STORE/memory.py`, route `GET /api/memory?conv=` in `STORE/server.py`, `UI/services/learning-memory.ts`, `UI/services/chat.service.ts` (`withLearningNotes`) |
-| **Folder working notes** | loaded at chat start and refreshed at each compaction | none (the assistant edits `NOTES.md`) | `~/.margin/workspaces/<folder>-<hash>/NOTES.md` plus `notes/history/` (shared by chats on that folder; one opened folder for the whole app, `workspace.json`) | 6000 characters in the prompt, outside the 12% notes budget. Planned: the workspace's own notes, inside the budget ([plans/workspaces](plans/workspaces.md)) | `STORE/worknotes.py:25,84`, `UI/services/learning-memory.ts:47`, `index.svelte.ts:2154` |
+| **Learning notes: `me/` plus one chat** | when a chat opens (held for that chat), read again at a new chat and at each compaction | none (the person edits the files; the model may edit them with file tools) | `~/.margin/me/{rules,progress,notes}.md` (the person, every chat) and `~/.margin/workspaces/<ws>/chats/<chat>/{rules,progress,notes}.md` (that chat only; `chats/<chat>/` for a chat not moved yet). The old `memory/` pair was copied into `me/` once and kept as a backup. | together at most 12% of the model's window (one third `me/`, two thirds the chat; a file over its share is cut with "Tidy it now" and a full copy is saved in `history/`); `STORE/limits.py` | `STORE/chatdirs.py`, `STORE/memory.py`, route `GET /api/memory?conv=` in `STORE/server.py`, `UI/services/learning-memory.ts`, `UI/services/chat.service.ts` (`withLearningNotes`) |
+| **Folder working notes** | loaded at chat start and refreshed at each compaction | none (the assistant edits `NOTES.md`, or `notes.md` once the migration made the folder a workspace) | `~/.margin/workspaces/<folder>-<hash>/NOTES.md` plus `notes/history/`, or after the migration `~/.margin/workspaces/<ws>/notes.md` plus `history/` (shared by chats on that folder; one opened folder for the whole app, `workspace.json`) | 6000 characters in the prompt, outside the 12% notes budget. Planned: the workspace's own notes, inside the budget ([plans/workspaces](plans/workspaces.md)) | `STORE/worknotes.py:25,84`, `UI/services/learning-memory.ts:47`, `index.svelte.ts:2154` |
 | **Notebook (every message)** | after each answer | none for the log; page summaries by the small model while the chat model is idle | `~/.margin/chats/<chat>/notebook/log.jsonl`, `pages/NNNN.md`, `index.md`; search in `~/.margin/index/notebook.sqlite` | one message 100,000 characters, one page read 60,000, sync 200 messages | `STORE/notebook.py:1-30,120-190`, `UI/services/notebook.service.ts:6`, `UI/stores/chat/index.svelte.ts:1336`, summaries `STORE/server.py:584` |
 | **Notebook tools** | when the model asks | none | reads the notebook | `notebook_index`, `notebook_search` (FTS5 rank, top 8), `notebook_read` (a page), `notebook_resume` (max 6,000 characters) | `UI/utils/notebook-tool.ts`, `STORE/notebook.py:237`, `STORE/notebook_resume.py` |
 | **Long tool results** | when a tool returns > 6000 characters | none | `~/.margin/outputs/<id>.txt` (public) or store memory (private, 64 entries) | the model gets head and tail plus `[full text: output_read id=...]`; files are deleted after 30 days or past 500 MB | `STORE/digest.py:35-161`, `UI/utils/output-tool.ts` |
@@ -170,7 +172,7 @@ Below is the original text map with a `file:line` for each row.
 3. **Two memories live only in the browser tab.** The mid-run summary and the set of stubbed tool results are in JavaScript variables. A reload forgets them (see [memory-v2](plans/memory-v2.md), section 8).
 4. **A compaction rewrites the middle of the prompt, not the start.** System message and tools are the start and stay cached; the summary, the kept steps and the new message are re-read. The pre-encode that would do this early is skipped when the model is busy.
 
-## 4. Folder layout and the rest of the target (planned: [memory-v2](plans/memory-v2.md); the folder tree below is replaced by [workspaces](plans/workspaces.md) section 4, where chats live inside a workspace). Built so far: `me/`, `chats/<chat>/`, `notebook/`, `episodes/`, the per-chat loader and the migration (slice 3a). The summary tree (`node-NN`, `group-NN`, `tree.json`, the manifest) is built (slice 4), and so are the job folders (3c). Not built: `work/` versions, live notes.
+## 4. Folder layout and the rest of the target (planned: [memory-v2](plans/memory-v2.md); the tree below is the workspaces layout of [workspaces](plans/workspaces.md) section 4, built in slice W1: chats live inside a workspace). Built so far: `me/`, `workspaces/<ws>/chats/<chat>/` (`chats/<chat>/` until the migration moves a chat), `notebook/`, `episodes/`, the per-chat loader and the migration (slice 3a). The summary tree (`node-NN`, `group-NN`, `tree.json`, the manifest) is built (slice 4), and so are the job folders (3c). Not built: `work/` versions, live notes.
 
 ![Memory v2 target architecture: folders, prompt, compaction tree, live notes](images/memory-v2-architecture.png)
 
@@ -188,7 +190,9 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
                               or the scheduled consolidation job, which keeps Undo copies in me/history/)
     notebook/ episodes/ runs/ same sub-folders as a chat, for the app-wide record
     jobs/<job>/               jobs that belong to no chat (built-in, from a task, chat deleted); built (3c)
-  chats/<chat>/               ONE FOLDER PER CHAT
+  workspaces/<ws>/            ONE WORKSPACE (built, W1): workspace.json, folders.json, WORKSPACE.md; a project also notes.md, notes/, history/
+                              <ws> is c-<8 hex> for the implicit workspace of a chat, or a readable name for a project (cs329z)
+    chats/<chat>/             ONE FOLDER PER CHAT (it was chats/<chat>/ at the top before W1; the migration moves it)
     CHAT.md                   short index, made by code: what is here, how to open it
     rules.md                  how THIS chat behaves (level, tone, format)
     progress.md               where THIS chat is (maths grade 6, lesson 4)
@@ -204,20 +208,21 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
       notebook/runs.jsonl     what each run did, told to the next run
       runs/<time>.json        the run records; runs/<time>/ is the folder of a run opened as a chat
       (JOB.md, notes.md, episodes/, work/ are not built yet)
-  workspaces/<folder>-<hash>/ unchanged: NOTES.md for an opened project folder
-  index/                      derived search files, rebuilt from the folders
+  schedule/                   store-owned records the model cannot reach (jobs.json, approver.json, tasks.json, ...)
+  index/  cache/              derived search files; cache/outputs/ and cache/claude-run/ (a cache, rebuilt or expired)
+  trash/  logs/  migrations/  deleted things (not built yet), every log file, the migration's own record (plan, journal, report, chats.db.before-<plan id>)
 
- prompt for chat X  =  system (principles, me/ files, chats/X/ files, pins, only the jobs X is working with)
+ prompt for chat X  =  system (principles, me/ files, X's chat folder files, pins, only the jobs X is working with)
                      + tools + [summary + MANIFEST + last ledger lines] + kept steps + message
- on demand (file tools, only me/ and chats/X/):  notebook/, episodes/ nodes, transcripts, work/
+ on demand (file tools, only me/ and X's chat folder):  notebook/, episodes/ nodes, transcripts, work/
  never loaded: any other chat's folder
 ```
 
 | Piece | Today | Target |
 |---|---|---|
 | rules, progress | **built (3a):** per chat folder plus the global `me/` pair, loaded when a chat opens | same |
-| notebook, episodes | **built (3a):** inside the chat folder (`notebook/`, `episodes/`); an old chat's folders move by rename the first time it opens, with a link left at the old path | same |
-| scheduled job record | **built (0, 3c):** `parent` on the job record; a job folder inside its chat (`chats/<chat>/jobs/<job>/`) or `me/jobs/<job>/`, with `job.json`, rules, progress, the notebook of earlier runs and the run records; `jobs.json` is the live list and can be rebuilt from the folders; deleting a chat moves its jobs to `me/jobs/` | same |
+| notebook, episodes | **built (3a):** inside the chat folder (`notebook/`, `episodes/`); an old chat's folders move by rename the first time it opens, with a link left at the old path. **W1:** the chat folder itself is inside its workspace, and `workspaces_migrate` moves every old place at once, hashes checked | same |
+| scheduled job record | **built (0, 3c):** `parent` on the job record; a job folder inside its chat (`<chat folder>/jobs/<job>/`) or `me/jobs/<job>/`, with `job.json`, rules, progress, the notebook of earlier runs and the run records; `jobs.json` is the live list and can be rebuilt from the folders; deleting a chat moves its jobs to `me/jobs/` | same |
 | tool-call memory | dropped by the summary writer | actions ledger built by code, in `episodes/` (built in slice 1) |
 | old summaries | **built (4):** a tree of notes (`node-NN.md`, `group-NN.md`, `tree.json` in `episodes/`) and a manifest in the frame; the notes text is still appended as before | same |
 | limits | see the table in section 2 | built in slice 3b (memory-v2 section 7.1; `STORE/limits.py`) |

@@ -195,7 +195,7 @@ def chat(dirs: ChatDirs, conv: object, name: str | None) -> dict:
     parts: list[dict] = []
     if episode_numbers(dirs.episodes_where_it_is(conv)):
         tree = _stored_tree(dirs, conv)
-        if tree is None and dirs.episodes_where_it_is(conv) == dirs.chat(conv) / "episodes":
+        if tree is None and dirs.episodes_where_it_is(conv) == dirs.chat_episodes(conv):
             try:
                 tree = ensure(dirs, conv)
             except OSError as error:

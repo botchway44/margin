@@ -8,7 +8,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Code: `store/src/chatstore/notebook.py` and `services/notebook.service.ts`. Tools: `notebook_index`, `notebook_search`, `notebook_read`. Setting: "Keep a notebook of each chat".
 
-- Every chat is written down as it happens, in `~/.margin/chats/<chat id>/notebook/` (it was `~/.margin/notebooks/<chat id>/`; the first time a chat is opened its folder is moved there by rename, nothing is copied, and a link is left at the old path):
+- Every chat is written down as it happens, in `~/.margin/workspaces/<workspace>/chats/<chat id>/notebook/` (`chats/<chat id>/notebook/` at the top of the data folder until the one-time workspaces migration moves the chat; it was `~/.margin/notebooks/<chat id>/` before that; the first time a chat is opened its folder is moved there by rename, nothing is copied, and a link is left at the old path):
   - `log.jsonl` only ever grows. It has every message once: your words, the model's thinking, its answers, tool calls and results.
   - There is one page per turn (`pages/0001.md`).
   - `index.md` has one line per page: the time, what was asked, and the tools used.
