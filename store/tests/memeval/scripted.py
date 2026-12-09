@@ -16,6 +16,7 @@ class Script:
     previous step's tool result arrives. Questions with no script get 'I do not have that.'"""
     questions: dict[str, list[tuple[str, ...]]] = field(default_factory=dict)
     summary: str = "A summary that mentions nothing special."
+    truncate_first: int = 0  # the first summary requests end at the token limit (finish_reason length), as a runaway small model does
     requests: list[dict] = field(default_factory=list)
 
 
@@ -68,8 +69,11 @@ class ScriptedServer:
         self.last = flat
         message: dict = {"role": "assistant", "content": ""}
         last = messages[-1]
+        finish = "stop"
         if last["role"] == "user" and str(last["content"]).startswith("Summarize this conversation"):
+            asked = sum(1 for r in self.script.requests if str(r["messages"][-1]["content"]).startswith("Summarize this conversation"))
             message["content"] = self.script.summary
+            finish = "length" if asked <= self.script.truncate_first else "stop"
         elif body.get("max_tokens") == 1:
             message["content"] = "x"
         else:
@@ -82,7 +86,7 @@ class ScriptedServer:
             else:
                 message["content"] = step[1] if step[0] == "say" else "I do not have that."
         total = sum(len(s) for s in flat) // 4
-        return {"model": "scripted", "choices": [{"message": message, "finish_reason": "stop"}],
+        return {"model": "scripted", "choices": [{"message": message, "finish_reason": finish}],
                 "usage": {"prompt_tokens": total, "completion_tokens": 5}, "timings": {"prompt_n": prompt_n, "cache_n": cache_n}}
 
     def _since_question(self, messages: list[dict]) -> int:

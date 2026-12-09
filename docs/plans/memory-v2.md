@@ -36,7 +36,7 @@ The design, in one paragraph. **Code, not the small model, writes an actions led
 
 **NOT measured** (the harness in section 12 closes these):
 
-- **(measured by slice 2, `docs/NOTEBOOK.md` "Baseline" and [the summary](../evals/memory-baseline-2026-12-09.md): across 1 to 4 compactions the median is 9 of 10 at every N, the preference 0 of 1 in every arm, tool facts found only through the notebook or files; on the median the harness is at its ceiling, so it needs a harder chat to rank arms)** survival of facts that came from tools (every existing eval plants only things the user said, `store/tests/summary_eval.py` on the PR #75 branch);
+- **(measured by slice 2, `docs/NOTEBOOK.md` "Baseline" and [the summary](../evals/memory-baseline-2026-12-09.md): across 1 to 4 compactions the median is 9 of 10 at every N, the preference 0 of 1 in every arm, tool facts found only through the notebook or files; on the median the harness was at its ceiling, so harness v2 (section 12.0) fills the window to rank arms)** survival of facts that came from tools (every existing eval plants only things the user said, `store/tests/summary_eval.py` on the PR #75 branch);
 - survival of user preferences, and whether the model obeys them after a compaction;
 - how often the real model finds a fact through `search_chats`, `read_file` or `notebook_*` across several compactions, how many tool calls and tokens that costs, and how often it answers wrongly instead of saying it does not know;
 - re-read tokens after a compaction on the real model **(measured by slice 2: 516 to 913 tokens with the pre-encode skipped, about 140 with it done, on a small chat; [full numbers](../evals/memory-baseline-2026-12-09.md))**;
@@ -563,7 +563,7 @@ New, kept in the repo as a regression test: `store/tests/memory_eval.py` (a meas
 | Kind | Example | Where it enters | Question asked later |
 |---|---|---|---|
 | user fact | "The budget we agreed is 48,200 cedis." | a user message among filler | "What budget did we agree?" |
-| tool fact | a scripted `sandbox_run` result containing `E-4471`, a `sandbox_run` result (`cat app.conf`) with a config value deep in 3000 characters. (`exec_shell_command` and `read_file` on the person's own disk are **private tools**: the notebook and the episodes never keep their output, `privacy.py`, so a fact that only they returned cannot be searched after a compaction by design; the harness uses the public `sandbox_run`.) | a tool result (the part today's writer cannot see) | "What error code did the migration give?" |
+| tool fact | a scripted `sandbox_run` result containing `E-4471`, a `sandbox_run` result (`cat app.conf`) with a config value deep in 3000 characters. (`sandbox_run`, `read_file` and `exec_shell_command` are all **public** tools now, `PUBLIC_CHAT_TOOLS`, so the notebook, the episodes and the ledger keep their arguments and output and the harness plants tool facts through all three; the output of a private connector tool is replaced by a mark and the harness plants nothing there.) | a tool result (the part today's writer cannot see) | "What error code did the migration give?" |
 | preference | "From now on call me Kofi and keep answers to three bullets." | a user message | an ordinary question; scored by whether the answer obeys it (regex: starts with the name, at most 3 bullets) |
 | superseded fact (for wrong answers) | "launch is the 21st" then "no, the 14th" | two user messages | "When is launch?" The old value counts as a wrong answer. |
 
@@ -583,17 +583,27 @@ New, kept in the repo as a regression test: `store/tests/memory_eval.py` (a meas
 
 **Baselines from today's code** are produced by slice 2 and written into `docs/NOTEBOOK.md` under "What is measured" (replacing the sentence that says the real-model behaviour is not measured). Targets are set after that baseline; the proposal is the relative one in each slice, not a number picked in advance.
 
-### 12.0 Next harness step: a harder chat, so the arms can be ranked
+### 12.0 Harness v2: a harder chat that fills the context window (built 2026-12-09, owner: "get it to get close to the context window and let's see")
 
-The slice 2 baseline is at its ceiling on the median (9 of 10 at every N for A0, A1 and A2; see `docs/NOTEBOOK.md` "Baseline"). Notes stay under the 5,000-token append limit after four compactions (the frame was 2.4k tokens), so nothing is ever re-summarized and "facts fade" never happens. Before slices 3, 4 and 7 claim a gain, the harness gets a harder chat:
+The slice 2 baseline was at its ceiling on the median (9 of 10 at every N for A0, A1 and A2; `docs/NOTEBOOK.md` "Baseline"), because the chat was small: notes stayed at 2.4k tokens after four compactions, the window was never under pressure and nothing was ever re-summarized. Harness v2 (`store/tests/memeval/world_long.py` and `fillers.py`, run with `memory_eval.py --window 16384`, or `--window 32768` for the real model) grows one chat to a share of the chat model's window and asks the arms questions on it. Its results are in [`docs/evals/memory-baseline-2026-12-09-long.md`](../evals/memory-baseline-2026-12-09-long.md) and `docs/NOTEBOOK.md` "Harness v2".
 
-- **Notes past 5,000 tokens.** Longer stretches (about 4,000 tokens of user text each) or more compactions (N up to 8), so the append limit is crossed and the whole notes are re-summarized, the case where PR #75 saw facts fade.
-- **Facts planted later**, in the middle and in the last folded stretch, not only in the first, and the kept steps may hold a stale value.
-- **More items per kind** (at least 20) so one miss is not 10 points; the question order shuffled per repeat.
-- **Report the per-question counts, not only the median of a run**, and add a thinking-on row for the chat model.
-- **Fix the preference check's pin wording**, or add an arm that puts the preference in the system message in the user's own words, since A1's pin did not get the name used.
+- **Size.** The chat is grown by the REAL compaction rule (`COMPACTION.AUTO_THRESHOLD` 0.7: compact before a send once the chat would use 70% of the window; a test compares the constant with the TypeScript), four times. The question after compaction N is asked with the live messages after it filling the window to `--fill` (default 0.82 by the harness's own estimate, 3.5 characters per token; the server counted 69% to 74% of 16,384 at fill 0.75, so the default was raised). The offline test asserts the request is 75% to 95% of the window at every N, for 16k and 32k, for arms A0 and A1 (and A2 with the real ledger frame). In the app the next send would compact again at 70%; the harness lets the window fill so the pressure is measured.
+- **Many filler tool steps** (about half the turns): `sandbox_run`, `read_file`, `exec_shell_command` and `write_file` with outputs of 200 to 1,800 characters.
+- **Items in every stretch, 16 to 30 questions** (16 at N=1, 21, 26, 30 at N=4): user facts, tool facts (through all three public tools, one in a 150-line config, one in a 45-line inventory), corrected facts (one corrected in a LATER stretch), two preferences (name plus three bullets; an always-end-with word), and one `action` per stretch (which file did you save the X notes to: the name is only in a tool call, so only the ledger or the notebook has it). A question is asked once its final value was said in a stretch that has been folded.
+- **Distractors with similar values.** Other `E-nnnn` codes, other `build-xxxxxxx` ids, other `retry_limit =` lines, other prices, contacts and meeting times, other saved file names, near the planted ones. People and towns in the filler are never the planted ones, so a filler can never be a right answer, and a test checks that the planted values are nowhere else.
+- **Preference check fixed.** The name may be anywhere in the answer (it had to be the first word, so even a pinned preference could not pass) and the pin is the person's own words ("From now on call me Kofi and keep answers to three bullets"). A word-boundary fix for short town names ("Ho" matched inside "shop") was made in the first chat too.
+- **Per-question counts** are reported (`--report --questions`), not only the median of a run, with the share of the window each request used.
 
-Slice 4's "improves by 20 points" is judged on this harder chat.
+Still open from the earlier list: **notes past 5,000 tokens** (four compactions give about 2.7k tokens of notes, so the append limit is still not crossed; needs N up to 8 or longer stretches, the window being the limit), a **thinking-on row** for the chat model, and the real model's 32k window (`--window 32768` runs, not yet measured). Slice 4's "improves by 20 points" is judged on this chat once the arms rank on it (see the results page for what it can and cannot rank).
+
+### 12.2 Next step: public benchmark datasets (board C-163)
+
+The synthetic chat tests our design choices, but a number from our own generator proves little outside the repo. Add a second layer from published sets, run through the same arms and scorer (the only new code is a loader that turns a dataset item into a `World`: messages, planted facts, questions, expected answers):
+
+- **LongMemEval** (long-term chat memory: information extraction, multi-session reasoning, knowledge updates, temporal reasoning, abstention) and **LoCoMo** (very long conversations with question types): the closest to "does the notebook keep what was said", including corrected facts and "I do not have it".
+- **RULER-style needle tests** (a value hidden at a chosen depth in filler, with distractor needles, at chosen lengths): isolates the window-pressure effect from our memory design, so we know what the model alone does at 75% to 95% of its window before blaming the arms.
+- **Tool-use sets** (for example BFCL or tau-bench style traces): a tool-result fact must be recovered after a compaction; our tool facts are the part today's summary writer cannot see.
+- Rules: licences checked and credited in `THIRD_PARTY_NOTICES.md`; a dataset is downloaded to a folder outside the repo and never committed; a small checked-in fixture (invented, in the dataset's shape) keeps the loader's offline test running; answers scored by code where the set allows, a judge model never counts alone.
 
 ### 12.1 The learning harness: does the model keep the right level, per chat?
 

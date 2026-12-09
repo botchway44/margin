@@ -68,3 +68,27 @@ def tables(rows: list[dict]) -> str:
             m = lambda key: f"{median([g[key] for g in group]):.0f}"  # noqa: E731
             out.append(f"| {n} | {len(group)} | {m('question_prompt_tokens')} | {m('skipped_encoded')} | {m('done_encoded')} | {m('preencode_encoded')} | {m('skipped_ms')} | {m('done_ms')} |")
     return "\n".join(out)
+
+
+def questions(rows: list[dict]) -> str:
+    """Per question and arm: how often each outcome (recovered / wrong / unknown) over every run and every N it was asked, with the
+    median tool calls of that question (arm A0). The medians of a run hide which questions fail; this shows it."""
+    seen: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
+    kinds: dict[str, str] = {}
+    calls: dict[str, list[int]] = defaultdict(list)
+    arms: set[str] = set()
+    for r in rows:
+        if r.get("type") != "arm":
+            continue
+        arms.add(r["arm"])
+        for t in traces_of(r):
+            seen[t.item.id][r["arm"]][scoring.OUTCOMES.index(t.outcome)] += 1
+            kinds[t.item.id] = t.item.kind
+            if r["arm"] == "A0":
+                calls[t.item.id].append(t.calls)
+    names = sorted(arms)
+    out = ["| question | " + " | ".join(names) + " | A0 tool calls (median) |", "|---|" + "---|" * (len(names) + 1)]
+    for item_id in seen:
+        cells = [" / ".join(str(v) for v in seen[item_id][a]) if a in seen[item_id] else "-" for a in names]
+        out.append(f"| {item_id} ({KIND_SHORT[kinds[item_id]]}) | " + " | ".join(cells) + f" | {median(calls[item_id]):g} |")
+    return "\n".join(out)

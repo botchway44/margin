@@ -12,7 +12,7 @@ from chatstore import digest
 from chatstore.chatdirs import ChatDirs
 from chatstore.episodes import save_episode
 from chatstore.notebook import Notebook
-from chatstore.summarize import summarize
+from chatstore.summarize import SummaryTruncated, summarize
 
 from . import tools
 from .arms import ARMS, Arm
@@ -26,6 +26,7 @@ SUMMARY_PROMPT = (
     'Summarize this conversation so it can continue in a fresh context. Write plain prose addressed to the assistant that will resume. Rules: state only what the messages actually say. Never write that the user understood, ran, finished or agreed to something unless they said so in their own words; if it is not clear, write "not confirmed". Do not decide the next step yourself: the next step is only what the assistant last proposed, and it has NOT been accepted unless the user said so. Include: (1) the goal, and how the user wants things explained, in their own words where possible; (2) the order of the stages, lessons or steps that were planned, saying which one the user is on NOW and which are not started; (3) what has been covered, keeping names, terms and key numbers specific; (4) where it stopped: quote the user\'s last message and the assistant\'s last question or instruction; (5) anything the user said they did not understand. If the conversation starts with an earlier summary, keep every concrete fact, name, number, rule and decision from it and add the new material: never shrink it into general statements. If notes at the top of the conversation (rules, progress) disagree with the chat, say so instead of choosing. Aim for 300 to 600 words. Return ONLY the summary, nothing else.'
 )
 MAX_ROUNDS = 6
+SUMMARY_TRIES = 3  # the small model sometimes runs on to its token limit (seen at seed 20261209, repeat 2): a new try, counted in the file
 CONV = "eval"
 
 
@@ -37,14 +38,22 @@ def stage1(world: World, summary_url: str, path: Path) -> list[str]:
             return [str(s) for s in saved["summaries"]]
     summaries: list[str] = []
     wall: list[int] = []
+    retries: list[int] = []
     model = ""
     for start, end in world.segments[:-1]:  # N compactions need N summaries; the last segment is never folded
-        reply = summarize(summary_url, world.messages[start:end], SUMMARY_PROMPT)
+        for attempt in range(SUMMARY_TRIES):
+            try:
+                reply = summarize(summary_url, world.messages[start:end], SUMMARY_PROMPT)
+                break
+            except SummaryTruncated:
+                if attempt == SUMMARY_TRIES - 1:
+                    raise
         summaries.append(reply.text)
         wall.append(reply.wall_ms)
+        retries.append(attempt)
         model = reply.model
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"seed": world.seed, "model": model, "wall_ms": wall, "summaries": summaries}, indent=1), encoding="utf-8")
+    path.write_text(json.dumps({"seed": world.seed, "model": model, "wall_ms": wall, "retries": retries, "summaries": summaries}, indent=1), encoding="utf-8")
     return summaries
 
 

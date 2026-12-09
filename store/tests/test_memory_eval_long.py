@@ -217,4 +217,20 @@ def test_report_tables_carry_the_window_used_and_the_asked_count():
             report.append(path, {"type": "arm", "model": "m", "seed": SEEDS[0], "repeat": rep, "arm": "A0", "n": 2, "segments": 5, "window": 16384, "fill": 0.82,
                                  "frame_tokens": frame_tokens, "notes_over_limit": over, "traces": [report.trace_record(t) for t in traces]})
         text = report.tables(report.load(path, "m"))
+        per_question = report.questions(report.load(path, "m"))
+    assert "| u-budget (user) | 3 / 0 / 0 |" in per_question and "| a-harvest (action) | 3 / 0 / 0 |" in per_question
     assert "window used" in text.splitlines()[0] and "| A0 | 2 | 3 | 21 (21-21) | 21 |" in text and re.search(r"\| \d\d% \|\n?$", text.splitlines()[2])
+
+
+def test_stage_one_tries_a_summary_again_when_the_small_model_runs_away_and_says_so():
+    world = build_long(SEEDS[0], 16384)
+    script = Script(summary="Canned.", truncate_first=2)  # the first two requests hit the token limit
+    with tempfile.TemporaryDirectory() as work, ScriptedServer(script) as server:
+        path = Path(work) / "s.json"
+        summaries = runner.stage1(world, server.url, path)
+        saved = json.loads(path.read_text())
+    assert summaries == ["Canned."] * 4 and len(script.requests) == 6 and saved["retries"] == [2, 0, 0, 0]  # a retry is recorded, never hidden
+    always = Script(truncate_first=99)
+    with ScriptedServer(always) as server, pytest.raises(Exception, match="ran out of tokens"):  # still a failure after three tries
+        runner.stage1(world, server.url, Path(tempfile.mkdtemp()) / "x.json")
+    assert len(always.requests) == runner.SUMMARY_TRIES

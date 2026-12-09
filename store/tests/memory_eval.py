@@ -84,9 +84,11 @@ def main() -> None:
     p.add_argument("--reread", action="store_true", help="also measure tokens re-encoded after a compaction (pre-encode done and skipped)")
     p.add_argument("--thinking", action="store_true", help="let the chat model think before answering (default: off, to keep a run short)")
     p.add_argument("--report", action="store_true", help="print the tables from <work>/results.jsonl and stop")
+    p.add_argument("--questions", action="store_true", help="with --report: the per-question outcome counts instead of the per-arm tables")
     args = p.parse_args()
     if args.report:
-        print(report.tables(report.load(Path(args.work) / "results.jsonl", args.model_label if args.model_label != "chat" else None)))
+        rows = report.load(Path(args.work) / "results.jsonl", args.model_label if args.model_label != "chat" else None)
+        print(report.questions(rows) if args.questions else report.tables(rows))
         return
     if args.summary_model:
         stage_one(args)

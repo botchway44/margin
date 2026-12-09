@@ -84,7 +84,7 @@ The check is `desktop/test/notebook-model.mjs` (6/6).
 - **Two stages, one model at a time, throwaway ports.** The small summary model writes the summaries; then the chat model answers from the stored contexts, with the tools served in process. It never uses ports 8123 or 8124.
 - **Scored by code.** Each answer is recovered, wrong (a stale or invented value) or unknown ("I do not have it"). It also counts tool calls, hops (model turns that asked for tools), tokens per question and the size of the frame. Medians over 3 seeds x 3 repeats.
 - **Re-read after a compaction (C-131).** `--reread` fills the server's cache with the chat as it was before the compaction, then counts the tokens the server encodes for the next question with the pre-encode skipped, and again with the new context sent first (what `triggerCompactionPreEncode` does).
-- **Tool output of private tools is never kept.** `exec_shell_command` and `read_file` on the person's own disk are private (`privacy.py`): their output is not in the notebook or the episodes, so a fact only they returned cannot be found after a compaction. This is by design; the harness uses the public `sandbox_run` for tool facts.
+- **Only public tools are kept.** The sandbox (`sandbox_run`) and the built-in file and shell tools (`read_file`, `exec_shell_command`, `write_file`, `grep_search`) are public (`chat_tools.py`, `PUBLIC_CHAT_TOOLS`), so their arguments and output are in the notebook, the episodes and the ledger, and the harness plants tool facts through all of them. Output of a private tool (a linked account, an outside server) is replaced by a mark, so a fact only it returned cannot be found after a compaction; that is by design and the harness does not plant such facts.
 
 Run: `~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf> --model-label <name> --reread`, then `--report --model-label <name>` for the tables.
 
@@ -107,7 +107,7 @@ Setup: gemma-4-E4B Q3_K_S wrote the summaries (`-c 8192`); Qwen3.5-9B Q4_K_M ans
 | A2 | 3 | 9 | 8 (8-9) | 4/4 | 2/3 | 2/2 | 0/1 | 0 | 2 | 0 (3) | 2766 | 1850 |
 | A2 | 4 | 9 | 9 (7-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 3292 | 2611 |
 
-**Caveat: on the median the harness is at its ceiling.** Every arm recovers 9 of 10 at every N, so the medians cannot rank the arms. The spread under them can: per question (36 answers per arm), A0 recovers the tool facts 26 to 30 times in 36, A1 (pins) 36 in 36, and A2 (ledger) 36 in 36 for the error code and build id but only 22 in 36 for the config value. A better test needs a harder chat (next harness step, `docs/plans/memory-v2.md` section 12).
+**Caveat: on the median the harness is at its ceiling.** Every arm recovers 9 of 10 at every N, so the medians cannot rank the arms. The spread under them can: per question (36 answers per arm), A0 recovers the tool facts 26 to 30 times in 36, A1 (pins) 36 in 36, and A2 (ledger) 36 in 36 for the error code and build id but only 22 in 36 for the config value. A better test needs a harder chat: that is harness v2 below (`docs/plans/memory-v2.md` section 12.0).
 
 What it says:
 
