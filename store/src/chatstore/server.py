@@ -1198,6 +1198,7 @@ def make_server(
                 length = -1
             if length < 0 or length > limit:
                 return self._refuse_unread(413, {"error": "That pin is too big."}, length)
+            self._send(*route(pin_store, self.rfile.read(length)))
 
         def _memory_backfill(self) -> None:
             """A node for every compaction that has none (no model), then the model pass in the background. Safe to repeat."""
