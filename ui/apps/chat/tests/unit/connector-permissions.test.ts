@@ -18,7 +18,7 @@ const def = (name: string): OpenAIToolDefinition =>
 const names = (list: OpenAIToolDefinition[]) => list.map((d) => d.function.name);
 const size = (list: OpenAIToolDefinition[]) => JSON.stringify(list).length;
 
-const stored = (over: Partial<StoredPermissions['connectors']> = {}, damaged = false): StoredPermissions => ({ connectors: over, damaged });
+const stored = (over: StoredPermissions['connectors'] = {}, damaged = false): StoredPermissions => ({ connectors: over, damaged });
 
 describe('the setting in force', () => {
 	it('defaults: reads of a server the person added are Always allow, anything that changes things asks, strict servers ask for everything', () => {
