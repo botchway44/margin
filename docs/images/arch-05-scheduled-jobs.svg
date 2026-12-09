@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1047" viewBox="0 0 1200 1047">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1047" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Scheduled jobs: from idea to run</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">A job is a prompt plus a schedule. It never runs until you approve its exact text. Then the store runs it on time, even when the</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">window is closed, as long as the store is running.</text>
+<rect x="40" y="150" width="330" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">1 Create</text>
+<text x="56" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">You ask in a chat. The model makes a job</text>
+<text x="56" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">and remembers which chat made it (a</text>
+<text x="56" y="242.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">label and a link only).</text>
+<rect x="435" y="150" width="330" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="451" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">2 Approve</text>
+<text x="451" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">A native dialog shows the whole text.</text>
+<text x="451" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The app signs it (Ed25519). The store</text>
+<text x="451" y="242.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">keeps only the public key.</text>
+<rect x="830" y="150" width="330" height="115.71" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="846" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">Approved, and the text</text>
+<text x="846" y="205.9" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">unchanged?</text>
+<path d="M370,207.855 L435,207.855" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M765,207.855 L830,207.855" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="40" y="335.71" width="330" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="367.86" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">4 You come first</text>
+<text x="56" y="389.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">One run per job at a time. Before each</text>
+<text x="56" y="408.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">step the run waits until the model is</text>
+<text x="56" y="428.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">free of your chat.</text>
+<rect x="435" y="335.71" width="330" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="451" y="367.86" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">3 The scheduler ticks</text>
+<text x="451" y="389.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Every 15 seconds the store looks for a</text>
+<text x="451" y="408.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">job whose time has come.</text>
+<rect x="830" y="335.71" width="330" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="846" y="367.86" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">It does not run</text>
+<text x="846" y="389.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Changing the name, prompt, schedule or</text>
+<text x="846" y="408.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">access voids the approval.</text>
+<path d="M1077.5,265.71 L1077.5,300.71 Q1077.5,300.71 1077.5,300.71 L1077.5,300.71 Q1077.5,300.71 1077.5,300.71 L1077.5,335.71" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<rect x="1043.02" y="289.21" width="68.96" height="23" rx="11.5" fill="#5F5C54"/>
+<text x="1077.5" y="305.39" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Not yet</text>
+<path d="M896,265.71 L896,288.71 Q896,300.71 884,300.71 L612,300.71 Q600,300.71 600,312.71 L600,335.71" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="868.8" y="289.21" width="54.4" height="23" rx="11.5" fill="#C6613F"/>
+<text x="896" y="305.39" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Ready</text>
+<path d="M435,393.565 L370,393.565" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="40" y="521.42" width="540" height="96.39" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="56" y="553.57" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">5 The run</text>
+<text x="56" y="575.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The model works with only the tools in the job's access list: at most</text>
+<text x="56" y="594.49" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">25 steps and 20 minutes. Web text is data, never orders.</text>
+<path d="M205,451.42 L205,521.42" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<rect x="40" y="677.81" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="56" y="709.96" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Updates</text>
+<text x="56" y="731.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">A report, or notify_me during the run. Shows</text>
+<text x="56" y="750.88" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">as a pill, a notification and a Dock number.</text>
+<rect x="420" y="677.81" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="436" y="709.96" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Home to-do</text>
+<text x="436" y="731.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">hand_over adds a task for you: needs input,</text>
+<text x="436" y="750.88" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">or ready for review.</text>
+<rect x="800" y="677.81" width="360" height="115.71" rx="14" fill="#F7E4DA" stroke="#C6613F" stroke-width="1.5"/>
+<text x="816" y="709.96" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Run chat</text>
+<text x="816" y="731.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The run's record opened as a chat. Reply to</text>
+<text x="816" y="750.88" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">continue it. It links back to the chat that</text>
+<text x="816" y="770.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">made the job.</text>
+<path d="M310,617.81 L310,649.81" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M220,649.81 L980,649.81" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M220,649.81 L220,677.81" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M600,649.81 L600,677.81" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<path d="M980,649.81 L980,677.81" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
+<text x="40" y="843.52" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">When something goes wrong</text>
+<rect x="40" y="863.52" width="360" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="56" y="895.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Missed</text>
+<text x="56" y="917.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Store off or Mac asleep. Under an hour late:</text>
+<text x="56" y="936.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">it runs once. Later: recorded as missed.</text>
+<rect x="420" y="863.52" width="360" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="436" y="895.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Interrupted</text>
+<text x="436" y="917.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The store died mid-run. The run is marked</text>
+<text x="436" y="936.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">interrupted at the next start, and the job</text>
+<text x="436" y="955.91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">carries on.</text>
+<rect x="800" y="863.52" width="360" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
+<text x="816" y="895.67" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Paused</text>
+<text x="816" y="917.27" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Three failures in a row pause the job. Only</text>
+<text x="816" y="936.59" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">you can resume it.</text>
+<text x="40" y="1005.23" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Catch me up on Home is an ordinary built-in job, so it follows the same path (it needs your approval too).</text>
+</svg>

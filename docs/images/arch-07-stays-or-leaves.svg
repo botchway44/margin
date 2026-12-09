@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1040" viewBox="0 0 1200 1040">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1040" fill="#F0EEE6"/>
+<rect x="40" y="150" width="530" height="804.66" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="58" y="180" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Stays on this Mac</text>
+<text x="58" y="200" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">The default</text>
+<rect x="640" y="150" width="530" height="804.66" rx="20" fill="#F8F6F0" stroke="#D5D0C0" stroke-width="1.5" stroke-dasharray="3 7"/>
+<text x="658" y="180" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#1F1E1D">Can leave this Mac</text>
+<text x="658" y="200" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#66635B">Only when it is used or switched on</text>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">What stays on this Mac, and what can leave</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">By default your chats and the model stay here. Each red triangle is something that can send words or requests out. Next to it is what</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">turns it on.</text>
+<rect x="60" y="216" width="490" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="247.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Chat model and chat store</text>
+<text x="76" y="268.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Your messages, chats.db, notebooks and settings. Nothing is</text>
+<text x="76" y="287.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">sent away.</text>
+<circle cx="524" cy="242" r="10" fill="#3E7B57"/><path d="M519,242 L523,246 L530,238" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="60" y="323.14" width="490" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="354.44" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Small summary model</text>
+<text x="76" y="375.64" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The default writer of compaction summaries. Loaded on this</text>
+<text x="76" y="394.96" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Mac.</text>
+<circle cx="524" cy="349.14" r="10" fill="#3E7B57"/><path d="M519,349.14 L523,353.14 L530,345.14" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="60" y="430.28" width="490" height="95.14" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="461.58" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Sandbox and hidden browser</text>
+<text x="76" y="482.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Containers with no route to your Mac. They reach only public</text>
+<text x="76" y="502.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">sites, through the proxy.</text>
+<circle cx="524" cy="456.28" r="10" fill="#3E7B57"/><path d="M519,456.28 L523,460.28 L530,452.28" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="60" y="537.42" width="490" height="75.82" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="568.72" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Keys and tokens</text>
+<text x="76" y="589.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">The approval key and Google tokens stay in the macOS Keychain.</text>
+<circle cx="524" cy="563.42" r="10" fill="#3E7B57"/><path d="M519,563.42 L523,567.42 L530,559.42" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="60" y="625.24" width="490" height="75.82" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
+<text x="76" y="656.54" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Trace viewer</text>
+<text x="76" y="677.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Phoenix on 127.0.0.1. Metadata only, never chat text.</text>
+<circle cx="524" cy="651.24" r="10" fill="#3E7B57"/><path d="M519,651.24 L523,655.24 L530,647.24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="660" y="216" width="490" height="95.14" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="676" y="247.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Claude or Codex as summary writer</text>
+<text x="676" y="268.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The conversation's words (not tool results). Off until you</text>
+<text x="676" y="287.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">choose it and tick allow external.</text>
+<path d="M1124,232 L1134,250 L1114,250 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1123" y="238" width="2" height="6" fill="#FFFFFF"/><circle cx="1124" cy="247" r="1.2" fill="#FFFFFF"/>
+<rect x="660" y="323.14" width="490" height="95.14" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="676" y="354.44" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Claude merge of episodes</text>
+<text x="676" y="375.64" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Episode files, up to 300,000 characters, through claude -p.</text>
+<text x="676" y="394.96" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Only when its setting is on.</text>
+<path d="M1124,339.14 L1134,357.14 L1114,357.14 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1123" y="345.14" width="2" height="6" fill="#FFFFFF"/><circle cx="1124" cy="354.14" r="1.2" fill="#FFFFFF"/>
+<rect x="660" y="430.28" width="490" height="95.14" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="676" y="461.58" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Web pages and web search</text>
+<text x="676" y="482.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">The address or search words, to public sites only. When the</text>
+<text x="676" y="502.1" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">model uses a web tool.</text>
+<path d="M1124,446.28 L1134,464.28 L1114,464.28 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1123" y="452.28" width="2" height="6" fill="#FFFFFF"/><circle cx="1124" cy="461.28" r="1.2" fill="#FFFFFF"/>
+<rect x="660" y="537.42" width="490" height="95.14" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="676" y="568.72" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Browsers and sandbox traffic</text>
+<text x="676" y="589.92" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Whatever the model sends to public sites it visits, over ports</text>
+<text x="676" y="609.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">80 and 443.</text>
+<path d="M1124,553.42 L1134,571.42 L1114,571.42 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1123" y="559.42" width="2" height="6" fill="#FFFFFF"/><circle cx="1124" cy="568.42" r="1.2" fill="#FFFFFF"/>
+<rect x="660" y="644.56" width="490" height="95.14" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="676" y="675.86" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Signed-in browser</text>
+<text x="676" y="697.06" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Pages load as you, and clicks and typing reach those sites.</text>
+<text x="676" y="716.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Each use asks first by default.</text>
+<path d="M1124,660.56 L1134,678.56 L1114,678.56 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1123" y="666.56" width="2" height="6" fill="#FFFFFF"/><circle cx="1124" cy="675.56" r="1.2" fill="#FFFFFF"/>
+<rect x="660" y="751.7" width="490" height="75.82" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="676" y="783" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">Google accounts</text>
+<text x="676" y="804.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Read-only calls to Google for the accounts you connected.</text>
+<path d="M1124,767.7 L1134,785.7 L1114,785.7 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1123" y="773.7" width="2" height="6" fill="#FFFFFF"/><circle cx="1124" cy="782.7" r="1.2" fill="#FFFFFF"/>
+<rect x="660" y="839.52" width="490" height="95.14" rx="14" fill="#F8E3E1" stroke="#B3261E" stroke-width="2"/>
+<text x="676" y="870.82" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#1F1E1D" text-anchor="start">MCP servers you added</text>
+<text x="676" y="892.02" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Tool arguments go to each server's address, which may be on</text>
+<text x="676" y="911.34" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">this Mac or not.</text>
+<path d="M1124,855.52 L1134,873.52 L1114,873.52 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1123" y="861.52" width="2" height="6" fill="#FFFFFF"/><circle cx="1124" cy="870.52" r="1.2" fill="#FFFFFF"/>
+<text x="40" y="995.66" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
+<circle cx="87.84" cy="990.66" r="10" fill="#3E7B57"/><path d="M82.84,990.66 L86.84,994.66 L93.84,986.66" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="105.84" y="995.66" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">stays here</text>
+<path d="M211.44,980.66 L221.44,998.66 L201.44,998.66 z" fill="#B3261E" stroke="#B3261E" stroke-width="2" stroke-linejoin="round"/>
+<rect x="210.44" y="986.66" width="2" height="6" fill="#FFFFFF"/><circle cx="211.44" cy="995.66" r="1.2" fill="#FFFFFF"/>
+<text x="229.44" y="995.66" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">can leave this Mac</text>
+</svg>

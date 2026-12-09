@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1041" viewBox="0 0 1200 1041">
+<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
+<rect width="1200" height="1041" fill="#F0EEE6"/>
+<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">Fixed code and the model's judgment</text>
+<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">The model proposes. Fixed code decides what is allowed, what is recorded and when things happen. Left: same answer every time. Right:</text>
+<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">the model chooses.</text>
+<defs><linearGradient id="spec" x1="0" x2="1"><stop offset="0" stop-color="#1F1E1D"/><stop offset="1" stop-color="#C6613F"/></linearGradient></defs>
+<rect x="40" y="150" width="1120" height="14" rx="7" fill="url(#spec)"/>
+<text x="40" y="190" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Deterministic</text>
+<text x="1160" y="190" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#A94E2F" text-anchor="end">High judgment</text>
+<rect x="40" y="226" width="530" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="257.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Folder guard</text>
+<text x="56" y="278.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Where a path really leads, and whether it leaves the folder.</text>
+<text x="56" y="297.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">folderguard.py</text>
+<rect x="40" y="333.14" width="530" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="364.44" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Approval signature</text>
+<text x="56" y="385.64" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">A job runs only if its exact text matches the signature. approval.py</text>
+<rect x="40" y="420.96" width="530" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="452.26" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Connector permissions</text>
+<text x="56" y="473.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Blocked, Needs approval, Always allow, read at each call.</text>
+<text x="56" y="492.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">permissions.py</text>
+<rect x="40" y="528.1" width="530" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="559.4" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Actions ledger</text>
+<text x="56" y="580.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">One entry per tool call, built from the messages. ledger.py</text>
+<rect x="40" y="615.92" width="530" height="95.14" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="647.22" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Schedule and limits</text>
+<text x="56" y="668.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Cron times, the 15 second tick, 25 steps, 20 minutes. schedule.py,</text>
+<text x="56" y="687.74" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">agent_run.py</text>
+<rect x="40" y="723.06" width="530" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="754.36" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">When to compact</text>
+<text x="56" y="775.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">An estimate against 70% of the window. compaction.ts</text>
+<rect x="40" y="810.88" width="530" height="75.82" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="56" y="842.18" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Privacy marks</text>
+<text x="56" y="863.38" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Private tool output never reaches notebooks or episodes. privacy.py</text>
+<rect x="630" y="226" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="646" y="257.3" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">What to answer</text>
+<text x="646" y="278.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The words of the reply.</text>
+<rect x="630" y="313.82" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="646" y="345.12" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Which tool, with which arguments</text>
+<text x="646" y="366.32" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The model asks. Code checks the call first.</text>
+<rect x="630" y="401.64" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="646" y="432.94" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">What goes in a summary</text>
+<text x="646" y="454.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The summary writer decides what matters.</text>
+<rect x="630" y="489.46" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="646" y="520.76" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">When to tell you</text>
+<text x="646" y="541.96" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">notify_me and hand_over in a scheduled run.</text>
+<rect x="630" y="577.28" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="646" y="608.58" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">What Catch me up adds</text>
+<text x="646" y="629.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Topics and to-dos on Home.</text>
+<rect x="630" y="665.1" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="646" y="696.4" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">Learning notes</text>
+<text x="646" y="717.6" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">What to write down about how you work.</text>
+<rect x="630" y="752.92" width="530" height="75.82" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="646" y="784.22" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">How to read a page or a mail</text>
+<text x="646" y="805.42" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Text from strangers is data. The model decides what it means.</text>
+<rect x="40" y="928.7" width="400" height="77.07" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
+<text x="240" y="960.85" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">The model proposes</text>
+<text x="240" y="982.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="middle">A tool call, a summary, a notification.</text>
+<rect x="760" y="928.7" width="400" height="77.07" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
+<text x="960" y="960.85" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="middle">Code decides</text>
+<text x="960" y="982.45" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="middle">Allowed or not, recorded, on time.</text>
+<path d="M440,967.235 L760,967.235" fill="none" stroke="#1F1E1D" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<rect x="554.6" y="935.735" width="90.8" height="23" rx="11.5" fill="#F0EEE6"/>
+<text x="600" y="951.915" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="middle">checked by</text>
+</svg>
