@@ -109,7 +109,7 @@ describe('search_chats service', () => {
 	it('reads through a transaction that refuses writes', async () => {
 		await expect(
 			DatabaseService.readOnly(({ messages }) => messages.delete('paris-m0'))
-		).rejects.toThrow();
+		).rejects.toThrow(/ReadOnlyError/);
 		expect(await DatabaseService.getConversationMessages('paris')).toHaveLength(4);
 	});
 });

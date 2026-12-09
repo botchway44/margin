@@ -79,12 +79,11 @@ function install() {
 	const quietShell = new Proxy(electron.shell, { get: (target, key) => (key === 'openExternal' ? async (url) => { if (String(url).startsWith('margin://')) { global.__testOpened.push(url); log({ opened: url }); return; } return target.openExternal(url); } : target[key]) });
 	const replaced = { BrowserWindow: QuietWindow, Notification: QuietNotification, shell: quietShell };
 	const quiet = new Proxy(electron, { get: (target, key) => (key in replaced ? replaced[key] : target[key]) });
-	// Module._load is not in Node's typings (it is the loader hook), so it is read and written through Reflect
-	const load = Reflect.get(Module, '_load');
+	const load = Module._load;
 
-	Reflect.set(Module, '_load', function (request, ...rest) {
-		return request === 'electron' ? quiet : load.call(this, request, ...rest);
-	});
+	Module._load = function (request, parent, isMain) {
+		return request === 'electron' ? quiet : load.call(this, request, parent, isMain);
+	};
 }
 
 module.exports = { install, OFF };

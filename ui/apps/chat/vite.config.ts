@@ -202,9 +202,12 @@ export default defineConfig(({ command, mode }) => {
 					plugins: [
 						storybookTest({
 							storybookScript: 'pnpm run storybook --no-open'
-						})
+						}),
+						// :8124 is out of reach for stories: store requests go to /__store, which answers 503 unless a throwaway store runs (C-183)
+						throwawayStoreProxy()
 					],
 					test: {
+						setupFiles: ['./tests/client/helpers/store-redirect.ts'],
 						browser: { ...browserBaseConfig, instances: [{ browser: 'chromium', headless: true }] },
 						// Llama UI's stories, shown in this Storybook too, are tested by the library itself (ui/lib/ui)
 						exclude: ['../../lib/ui/tests/**'],

@@ -10,7 +10,10 @@ const realFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
 	const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 
-	if (url.startsWith(STORE_URL)) return realFetch(`/__store${url.slice(STORE_URL.length)}`, init);
+	if (!url.startsWith(STORE_URL)) return realFetch(input, init);
 
-	return realFetch(input, init);
+	const path = `/__store${url.slice(STORE_URL.length)}`;
+
+	// a Request carries its method, headers and body: they move to the new address with it
+	return realFetch(input instanceof Request ? new Request(path, input) : path, init);
 };

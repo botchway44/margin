@@ -10,6 +10,7 @@ are passed as hex for the same reason (no quoting to get wrong).
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -100,4 +101,9 @@ class SecurityKeychain:
 
 
 def default_keychain() -> Keychain:
+    """The macOS Keychain where `security` exists, else memory. MARGIN_KEYCHAIN (a throwaway store in tests) overrides it:
+    only the exact value `security` asks for the real one; ANY other value, even a typo, fails closed to memory."""
+    choice = os.environ.get("MARGIN_KEYCHAIN")
+    if choice is not None and choice != "security":
+        return MemoryKeychain()
     return SecurityKeychain() if SecurityKeychain.available() else MemoryKeychain()

@@ -115,6 +115,8 @@ class Collection<T extends Doc> {
 	}
 
 	async delete(): Promise<number> {
+		this.table.assertWritable();
+
 		if (this.bulkDelete) {
 			await this.bulkDelete();
 			return 0;
@@ -128,6 +130,8 @@ class Collection<T extends Doc> {
 	modify(change: (row: T) => void): Promise<number>;
 	modify(change: Partial<T>): Promise<number>;
 	async modify(change: ((row: T) => void) | Partial<T>): Promise<number> {
+		this.table.assertWritable();
+
 		const rows = await this.load();
 		for (const row of rows) {
 			if (typeof change === 'function') change(row);
