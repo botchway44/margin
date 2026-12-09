@@ -95,13 +95,15 @@ describe('the Context tab: memory rows and compaction facts (C3, C4)', () => {
 		expect(view).not.toMatch(/<details|<summary|Accordion|Collapsible/);
 	});
 
-	it('has ONE Pins row: the prompt row named Pins ("N of 30" from the store), one tap to the chat\'s Memory page where the pins are', () => {
+	it('has ONE Pins row: the prompt row named Pins ("N of 30" from the store) folds open in place (C-205) and "Open all pins" goes to the chat\'s Memory page', () => {
 		const view = read('components/app/context/ContextView.svelte');
+		const pins = read('components/app/context/ContextPins.svelte');
 
-		expect(view.match(/testid="context-pins"/g)?.length).toBe(1);
+		expect(pins.match(/testid="context-pins"/g)?.length).toBe(1);
 		expect(view).toContain('memoryLinks.chat(');
 		expect(view).not.toContain("navigate('/memory')");
-		expect(view).toMatch(/key === 'pinned' \? openPins/);
+		expect(view).toContain('onopenall={openPins}');
+		expect(view).not.toMatch(/key === 'pinned' \? openPins/);
 		expect(view).not.toContain('PINS_ROW_SLOT');
 	});
 

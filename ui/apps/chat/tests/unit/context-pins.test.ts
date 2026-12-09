@@ -125,7 +125,9 @@ describe('the Context view wiring', () => {
 
 	it('the Pins row expands in place, uses the store services the Memory page uses, links to the Memory page and has no amber', () => {
 		const list = read('components/app/context/ContextPins.svelte');
-		expect(list).toContain('aria-expanded');
+		expect(list).toContain('expanded={open}');
+		expect(read('components/app/context/ContextRow.svelte')).toContain('aria-expanded={expanded}');
+		expect(read('components/app/context/ContextLine.svelte')).toContain('aria-expanded={expanded}');
 		expect(list).toContain('Open all pins');
 		expect(list).toContain('No pins yet. Select words in a message and press Pin.');
 		expect(list).not.toMatch(/warning|amber/i);
