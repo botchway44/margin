@@ -165,6 +165,8 @@ export default defineConfig(({ command, mode }) => {
 				'/models': toServer(),
 				'/props': toServer(),
 				'/slots': toServer(),
+				'/tokenize': toServer(),
+				'/apply-template': toServer(),
 				'/tools': toServer(),
 				// ws: realtime transcription (/v1/realtime) is a WebSocket
 				'/v1': toServer(true)

@@ -139,7 +139,7 @@ Below is the original text map with a `file:line` for each row.
 
 | Piece | When it runs | Model | Stored where | Limit | Code |
 |---|---|---|---|---|---|
-| **Auto-compaction check** | before each send | none (estimate) | none | 70% of the window (`AUTO_THRESHOLD`) | `UI/stores/chat/index.svelte.ts:1850`, `UI/constants/compaction.constants.ts:8`; called at `:875-883` |
+| **Auto-compaction check** | before each send | none (estimate) | none | the auto-compact point, 70% by default (`AUTO_THRESHOLD` is the default; the setting is `compactionAuto` + `compactionAutoAt`, read through `utils/compaction-setting.ts`) | `UI/stores/chat/index.svelte.ts:1850`, `UI/constants/compaction.constants.ts:8`; called at `:875-883` |
 | **Cut: what is folded, what is kept** | at compaction | none | the node's `kept` field | keep the last 5 steps that fit 3000 tokens | `UI/utils/compaction.ts:123` (`preserveWithinBudget`), `:151` (`compactionCut`), `:1614` (`compactionPreserve`) |
 | **Summary notes (semantic memory)** | at compaction | summary writer (below) | the compaction node's `content` in the chat DB | notes up to 5000 tokens are kept word for word and the new part is appended; above that, everything is summarized again (lossy) | `UI/utils/compaction.ts:214-226`, `UI/constants/compaction.constants.ts:29`, `index.svelte.ts:1986-2107` |
 | **Summary writer** | at compaction | `local-small`: a small Gemma, loaded on demand (`-c 32768`, one slot, idle unload 120 s); `chat-model`; `claude` or `codex` through their CLIs (text leaves the Mac) | none | input 24,000 tokens (local), 150,000 (claude), 100,000 (codex); output `max_tokens` fixed 4096 | `STORE/server.py:1150`, `STORE/summarize.py:52-83`, `STORE/providers.py:45-55,134`, `STORE/ondemand.py:79-88` |

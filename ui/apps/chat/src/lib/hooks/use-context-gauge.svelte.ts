@@ -1,7 +1,7 @@
 /**
- * View layer over contextStatsStore for the context usage gauge: adds
- * color levels, transient detail formatting, on-demand /props fetching
- * and model loading on top of the store's token stats.
+ * View layer over contextStatsStore for the context usage gauge (the dial by the message box, and the numbers the
+ * Context tab shows): adds the level (OK, will compact, trimming), transient detail formatting, on-demand /props
+ * fetching and model loading on top of the store's token stats.
  */
 
 import { useProcessingState } from './use-processing-state.svelte';
@@ -11,11 +11,13 @@ import {
 } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/context-gauge.ts';
 import { STATS_UNITS } from '#lib/constants/index.ts';
 import { ColorLevel } from '#lib/enums/index.ts';
+import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import {
 	chatStore,
 	contextStatsStore,
 	conversationsStore,
-	modelsStore
+	modelsStore,
+	settingsStore
 } from '#lib/stores/index.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
 import { page } from '$app/state';
@@ -89,7 +91,9 @@ export function useContextGauge(): UseContextGaugeReturn {
 		}
 	});
 
-	const colorLevel = $derived(colorLevelFromPercent(contextStatsStore.contextPercent));
+	const colorLevel = $derived(
+		colorLevelFromPercent(contextStatsStore.contextPercent, autoCompactFraction(settingsStore.config))
+	);
 	// Drop lines the surrounding Context / Output / speed rows already render.
 	const transientDetails = $derived(filterTransientDetails(processingState.getTechnicalDetails()));
 	const hasAnyUsage = $derived(

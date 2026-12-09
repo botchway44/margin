@@ -20,6 +20,7 @@ import Funnel from '@lucide/svelte/icons/funnel';
 import ListRestart from '@lucide/svelte/icons/list-restart';
 import Mic from '@lucide/svelte/icons/mic';
 import Monitor from '@lucide/svelte/icons/monitor';
+import Percent from '@lucide/svelte/icons/percent';
 import Moon from '@lucide/svelte/icons/moon';
 import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
 import Plug from '@lucide/svelte/icons/plug';
@@ -247,10 +248,23 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: true,
-				help: 'Compact the conversation by itself, before sending a message, when it would fill about 70% of the context window. Also drops old tool output from a request that would still not fit.',
+				help: 'Compact the conversation by itself, before sending a message, when it would fill the share of the context window set below (the Context tab in the side panel changes the same setting). Also drops old tool output from a request that would still not fit.',
 				key: SETTINGS_KEYS.COMPACTION_AUTO,
 				label: 'Compact automatically when the context is nearly full',
 				type: SettingsFieldType.CHECKBOX
+			},
+			{
+				dependsOn: SETTINGS_KEYS.COMPACTION_AUTO,
+				defaultValue: String(Math.round(COMPACTION.AUTO_THRESHOLD * 100)),
+				help: 'How full the context window is when the conversation compacts by itself. The Context tab in the side panel shows and changes the same setting.',
+				key: SETTINGS_KEYS.COMPACTION_AUTO_AT,
+				label: 'Compact when the context is this full',
+				options: [
+					{ icon: Percent, label: '60%', value: '60' },
+					{ icon: Percent, label: '70%', value: '70' },
+					{ icon: Percent, label: '80%', value: '80' }
+				],
+				type: SettingsFieldType.SELECT
 			},
 			{
 				defaultValue: COMPACTION.DEFAULT_PRESERVED_STEPS,

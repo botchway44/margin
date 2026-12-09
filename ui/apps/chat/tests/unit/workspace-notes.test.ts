@@ -24,8 +24,9 @@ async function freshModule() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+// the first test imports the module's whole store graph cold (about 8 s on this Mac), which is over vitest's 5 s default
 describe('opened folder', () => {
-	it('is loaded next to the learning notes', async () => {
+	it('is loaded next to the learning notes', { timeout: 30_000 }, async () => {
 		fakeStore({
 			'/api/memory': json({ text: 'RULES' }),
 			'/api/workspace': json({ path: '/Users/me/project', text: 'MAP OF PROJECT' })

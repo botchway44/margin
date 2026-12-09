@@ -1,13 +1,13 @@
 <script lang="ts">
 	import ContextGaugeDial from './ContextGaugeDial.svelte';
-	import ContextGaugePanel from './ContextGaugePanel.svelte';
 	import { gaugePopup, gaugePopupToggle } from './gauge-popup.svelte';
 	import { buttonVariants } from '@ggml-org/llama-ui/ui/button';
-	import * as Popover from '@ggml-org/llama-ui/ui/popover';
 	import { cn } from '@ggml-org/llama-ui/utils';
 	import GlassKey from '#lib/components/app/actions/GlassKey.svelte';
 	import { useContextGauge } from '#lib/hooks/use-context-gauge.svelte.ts';
+	import { shortcutText } from '#lib/constants/shortcut-registry.ts';
 	import { chatStore, conversationsStore, deviceStore } from '#lib/stores/index.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { untrack } from 'svelte';
 
 	interface Props {
@@ -53,7 +53,7 @@
 	<ContextGaugeDial level={gauge.colorLevel} percent={gauge.contextPercent} {size} />
 {/snippet}
 
-<!-- a phone's tap opens the drawer the chat form renders; elsewhere a click opens the popover -->
+<!-- a phone's tap opens the drawer the chat form renders; elsewhere a click opens the side panel on its Context tab -->
 {#if deviceStore.isMobile}
 	{#if corner}
 		<!-- a phone's corner key, the same glass key as the menu key across from it -->
@@ -80,27 +80,14 @@
 		</button>
 	{/if}
 {:else}
-	<Popover.Root bind:open={gaugePopup.open}>
-		<Popover.Trigger
-			aria-label="Context usage"
-			class={cn(
-				buttonVariants({ variant: 'ghost' }),
-				'size-7 cursor-pointer rounded-full p-0',
-				className
-			)}
-		>
-			{@render dial('sm')}
-		</Popover.Trigger>
-
-		<!-- bits-ui sets aria-haspopup="dialog" on the trigger but gives the content no role -->
-		<Popover.Content
-			aria-label="Context"
-			class="w-64 rounded-xl p-1.5 text-body-sm"
-			role="dialog"
-			side="top"
-			sideOffset={8}
-		>
-			<ContextGaugePanel />
-		</Popover.Content>
-	</Popover.Root>
+	<button
+		aria-label="Context usage"
+		class={cn(buttonVariants({ variant: 'ghost' }), 'size-7 cursor-pointer rounded-full p-0', className)}
+		data-testid="context-gauge"
+		onclick={() => sidePanel.show('context')}
+		title="Context  {shortcutText('panel-context')}"
+		type="button"
+	>
+		{@render dial('sm')}
+	</button>
 {/if}

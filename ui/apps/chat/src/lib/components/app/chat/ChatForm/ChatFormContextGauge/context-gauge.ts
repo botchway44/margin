@@ -1,42 +1,21 @@
 import { ColorLevel, MessageRole } from '#lib/enums/index.ts';
 import type { ApiProcessingState, DatabaseMessage } from '#lib/types/index.ts';
 
-const WARNING_THRESHOLD = 80;
-const CRITICAL_THRESHOLD = 95;
+import { contextStatus } from '#lib/utils/context-breakdown.ts';
 
-export function colorLevelFromPercent(percent: number | null): ColorLevel {
-	if (percent === null) return ColorLevel.NEUTRAL;
-
-	if (percent >= CRITICAL_THRESHOLD) return ColorLevel.CRITICAL;
-
-	if (percent >= WARNING_THRESHOLD) return ColorLevel.WARNING;
-
-	return ColorLevel.OK;
+/** The dial's level: the same three states as the Context tab's status line (one function, utils/context-breakdown.ts). */
+export function colorLevelFromPercent(percent: number | null, autoAt: number | null): ColorLevel {
+	return contextStatus(percent, autoAt).level as ColorLevel;
 }
 
 export function colorLevelTextClass(level: ColorLevel): string {
 	switch (level) {
 		case ColorLevel.CRITICAL:
 			return 'text-fg-danger';
-		case ColorLevel.WARNING:
-			return 'text-fg-warning';
-		case ColorLevel.OK:
-			return 'text-muted-foreground';
+		case ColorLevel.COMPACTING:
+			return 'text-foreground';
 		default:
 			return 'text-muted-foreground';
-	}
-}
-
-export function colorLevelBgClass(level: ColorLevel): string {
-	switch (level) {
-		case ColorLevel.CRITICAL:
-			return 'bg-fill-danger';
-		case ColorLevel.WARNING:
-			return 'bg-fill-warning';
-		case ColorLevel.OK:
-			return 'bg-fill-success';
-		default:
-			return 'bg-muted';
 	}
 }
 

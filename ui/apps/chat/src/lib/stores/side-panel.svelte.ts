@@ -1,5 +1,6 @@
 /**
- * The panel on the right (like Codex and Claude desktop): files, the agent's browser and tasks open here, beside
+ * The panel on the right (like Codex and Claude desktop): files, the agent's browser, tasks, the context (what is in the next
+ * prompt) and the logs open here, beside
  * the chat, instead of inside the page. Its width is dragged by its left edge; whether it is open and how wide are
  * kept with the other settings.
  */
@@ -8,7 +9,7 @@ import type { ScheduledRunRef } from '#lib/types/database.d.ts';
 import { clampPanelWidth } from '#lib/utils/panel-width.ts';
 
 /** 'runs' is not a normal tab: it exists only while a scheduled run's own chat is on screen. */
-export type SidePanelTab = 'files' | 'browser' | 'tasks' | 'logs' | 'runs';
+export type SidePanelTab = 'files' | 'browser' | 'tasks' | 'context' | 'logs' | 'runs';
 
 const OPEN_KEY = 'Margin.sidePanelOpen';
 const WIDTH_KEY = 'Margin.sidePanelWidth';
@@ -17,7 +18,7 @@ const TAB_KEY = 'Margin.sidePanelTab';
 export const SIDE_PANEL_MIN = 320;
 const CENTER_MIN = 520; // the chat column keeps at least this much
 const SIDEBAR_ROOM = 280; // the left sidebar, when it is open
-const TABS: SidePanelTab[] = ['files', 'browser', 'tasks', 'logs'];
+const TABS: SidePanelTab[] = ['files', 'browser', 'tasks', 'context', 'logs'];
 
 function storedTab(): SidePanelTab {
 	const value = appStorage.getItem(TAB_KEY);
