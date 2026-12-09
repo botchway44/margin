@@ -1,6 +1,6 @@
 """Every size limit of the memory system, in ONE place (docs/plans/memory-v2.md section 7.1). A later measurement changes
 one number here; tests/test_limits.py has a boundary test for each. The UI side keeps its own in
-ui/apps/chat/src/lib/constants/memory-limits.constants.ts (pinned facts: the same three numbers as PIN_* below until the UI reads pins from the store) and compaction.constants.ts."""
+ui/apps/chat/src/lib/constants/memory-limits.constants.ts (pinned facts: the same three numbers as PIN_* below; the UI builds the pins block from its copy, tests/test_pins.py checks they agree) and compaction.constants.ts."""
 
 CHARS_PER_TOKEN = 3.5  # same estimate as COMPACTION.CHARS_PER_TOKEN in the UI
 
@@ -52,7 +52,7 @@ NOTE_READ_MAX_BYTES = 200_000  # a note file shown on the page; a longer one is 
 WORDS_PAGE_BYTES = 20_000  # one page of the exact words of a stored part (bytes of the file; a page never ends inside a character)
 TRANSCRIPT_SERVE_BYTES = EPISODE_MAX_BYTES * 2  # the page serves at most this much of a transcript and says so when it is longer (a store-written file is never near it)
 
-# Pins (pins.py, docs/plans/pins.md): the first three are the numbers the UI used for pinned facts (memory-limits.constants.ts keeps its copy until the UI reads pins from the store)
+# Pins (pins.py, docs/plans/pins.md): the first three are the numbers the UI used for pinned facts (memory-limits.constants.ts keeps its copy: the UI limits its block with it)
 PIN_MAX = 30  # places
 PIN_TEXT_CHARS = 500  # one pin
 PIN_TOTAL_CHARS = 6000  # all active pins together

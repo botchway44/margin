@@ -5,12 +5,13 @@
  * for that chat, so the text is identical from one request to the next (that keeps the start of the prompt the same,
  * which is what lets the model server reuse its cache). Another chat has its own held text, so opening it replaces the
  * notes in the next request, and no chat ever sees another chat's folder. A new chat and a compaction read them again
- * (`refreshChatMemory`); within a chat nothing changes the text. Without a chat id only `me/` is read.
+ * (`refreshChatMemory`); within a chat nothing changes the text. The chat's pins block is held the same way (services/pins.service.ts). Without a chat id only `me/` is read.
  */
 import { setDataDir, setEpisodesDir } from '#lib/utils/episodes-dir.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { STORE_URL } from './remote-db';
 import { storeFailure, storeFetch } from './store-error';
+import { ensureHeldPins, rebuildHeldPins } from './pins.service';
 
 interface ChatMemory {
 	text: string;
@@ -170,14 +171,18 @@ export function ensureLearningMemory(convId?: string): Promise<void> {
 			shared = null;
 		});
 
-	return Promise.all([load, shared]).then(() => undefined);
+	// the chat's pins block is held with its notes: built once, the same bytes on every request
+	const pins = convId ? ensureHeldPins(convId) : Promise.resolve();
+
+	return Promise.all([load, shared, pins]).then(() => undefined);
 }
 
 /** Reads this chat's notes again: a new chat and a compaction start from the current files. Not called between them. */
 export function refreshChatMemory(convId: string): Promise<void> {
 	memoryLoads.delete(convId);
 
-	return ensureLearningMemory(convId);
+	// the pins block is rebuilt here too: the pin changes told as deltas since the last block are folded into it
+	return Promise.all([ensureLearningMemory(convId), rebuildHeldPins(convId)]).then(() => undefined);
 }
 
 /** The notes as text for the system message: me/ plus this chat's folder. Empty if there are none or they are not loaded. */

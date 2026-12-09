@@ -19,6 +19,7 @@ import { DatabaseService } from '#lib/services/database.service.ts';
 import type { ChatProcessingStore } from '#lib/stores/chat/processing.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
+import { editedBranchDraft } from '#lib/utils/branching.ts';
 import type {
 	ChatMessagePromptProgress,
 	ChatMessageTimings,
@@ -397,17 +398,7 @@ export class ChatMessageFlows {
 				if (!parentId) return;
 
 				const newMessage = await DatabaseService.createMessageBranch(
-					{
-						children: [],
-						content: newContent,
-						convId: msg.convId,
-						extra: extrasToUse,
-						model: msg.model,
-						role: msg.role,
-						timestamp: Date.now(),
-						toolCalls: msg.toolCalls || '',
-						type: msg.type
-					},
+					editedBranchDraft(msg, newContent, extrasToUse, Date.now()),
 					parentId
 				);
 

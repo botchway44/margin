@@ -31,8 +31,8 @@ LABELS = {"tool": "seen in a tool result", "web": "seen on a web page"}  # what 
 REF_TEXT = {"msg": PIN_ID_CHARS, "part": PIN_ID_CHARS, "run": PIN_ID_CHARS, "step": PIN_ID_CHARS, "url": PIN_URL_CHARS, "title": PIN_TITLE_CHARS}
 REF_NUMBERS = ("start", "end")
 # every control character but tab and newline (those are folded to spaces first), the line separators, and the invisible characters that change how text
-# reads or hide it: zero-width characters, direction marks, bidi overrides and isolates, the byte order mark
-_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+# reads or hide it: zero-width characters, direction marks, bidi overrides and isolates, the byte order mark, the soft hyphen, the Arabic letter mark, the Mongolian vowel separator, variation selectors, interlinear annotation marks and the Unicode tag characters (which can hide a whole message in plain sight)
+_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad\u061c\u180e\ufe00-\ufe0f\ufff9-\ufffb\U000e0000-\U000e007f\U000e0100-\U000e01ef]")
 
 
 class PinsUnreadable(RuntimeError):

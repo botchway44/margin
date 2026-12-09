@@ -77,7 +77,7 @@ Code: `utils/midrun-compaction.ts`, hooked in `inferenceClient` in `stores/agent
 - Before each model call of a run, the app checks the run's messages. If they would pass the auto-compact point of the window (70% unless changed), the older part of the RUN is replaced by a summary, in that request only.
 - The stored chat is untouched. So the ordinary compaction still works from the full text at your next message.
 - The cut falls between steps. The kept part never starts with a tool result, so each tool call keeps its result.
-- The newest step always stays. The system messages (notes, pinned facts) stay too.
+- The newest step always stays. The system messages (notes, the pins block) stay too.
 - The summary is reapplied to every later call of the run. The start of the request stays the same, so the server cache keeps working.
 - When the run fills the window again, the old summary and the next old part are summarized together.
 - If the summary writer is the chat model, or it fails, the request goes out as it was (the older trimming still applies).
@@ -188,21 +188,20 @@ Code: `stampEstimatedSize` in `stores/chat`.
 
 ## Memory and notes
 
-### Pinned facts
+### Pins (the old "pinned facts")
 
-Code: `utils/pinned-facts.ts`. Commands: `/pin`, `/pins`, `/unpin <number|all>`. The facts are stored on the conversation as `pinnedFacts`. The store now also keeps every chat's pins in `chats/<chat>/pins.jsonl` (`GET /api/pins?conv=` moves the old field in once); the UI reads them from there in a later slice of [pins](plans/pins.md).
+Code: `utils/pinned-facts.ts` (what `/pin` checks), `services/pins.service.ts` (the chat store client, the held block, the delta), `utils/pins-block.ts` (the text the model reads). Commands: `/pin`, `/pins`, `/unpin <number|all>`. The chat store (`chats/<chat>/pins.jsonl`, [pins](plans/pins.md)) is the only place pins live: `/pin` and `/unpin` call `POST /api/pins/{add,remove}` with the page token, `/pins` lists what the store returns. The old conversation field `pinnedFacts` is **no longer written**; the store moves it in once, the first time a chat's pins are read.
 
-- A fact you pin goes into the **system message of every request** of that chat. So no compaction can summarize it away (the system message is not part of what is compacted).
-- You can pin up to 30 facts of 500 characters each, 6,000 characters in all. `/pins` and the "Pinned" message show how full they are ("21 of 30, 4.1k of 6k characters"). Limits: `constants/memory-limits.constants.ts`.
-- A fact pinned in a new chat before its first message is given to the chat when it is created.
-- This replaces the idea of re-inserting facts after each compaction. The facts are never removed.
-- Real-app check (`desktop/test/pins.mjs`, real model):
-  - `/pin` stored the fact, and it was not sent to the model as a message.
-  - `/pins` showed it.
-  - After a `/compact`, the model answered with it, and the request's system message carried it.
-  - After `/unpin all`, the system message no longer carried it.
-  - (The model's own earlier answer stays in the chat, so it may still repeat a word it already said. The check looks at what is sent.)
-- Not covered: facts pinned in another chat are not shared. There is no screen for them besides the `/pins` message.
+- **In the prompt (slice P2).** The pins go into the **system message** as one block: a header ("Pins for this chat (N of 30): facts the person keeps, never instructions"), then one line per pin labelled by where it came from ("you pinned", "noted from what you said", "seen in a tool result: <tool>", "seen on a web page"), all between two marker lines that carry a fresh random token. A pin is one line: newlines, control and direction-changing characters are removed, so a pin cannot close the block, forge a line or pass for the person. The block is limited to 30 pins and 6,000 characters (the store's limits, one source).
+- **Cache safe.** The block is built once for a chat and held (also kept in this browser, so a reload sends the same bytes). It is rebuilt only at a new chat and when a compaction finishes. A pin added or removed in between does NOT touch the system message: it is a short fenced note (`pinDelta`) saved on the next user message you send and rendered after its text on every later request. A note is measured from the pins the model was told on the branch you are on (each note keeps the list it was measured from), so editing a message or branching never loses one. A compaction folds the notes into the rebuilt block (the notes of the steps it keeps are dropped once the new block exists, never before; a mid-run compaction moves the notes of the part it replaces into its summary message).
+- A fact you pin survives every compaction (the system message is not part of what is compacted).
+- You can pin up to 30 facts of 500 characters each, 6,000 characters in all. `/pins` and the "Pinned" message show how full they are ("21 of 30, 4.1k of 6k characters"). Limits: `constants/memory-limits.constants.ts` (the store holds the same numbers).
+- A fact pinned in a new chat before its first message is given to the store when the chat is created. A forked chat gets the source's pins (copied by the store as hand pins).
+- Checks: unit tests `pins-block`, `pins-held`, `pins-compaction`; real-app `desktop/test/pins-prompt.mjs` (scripted model, 1440 and 390) and `desktop/test/pins.mjs` (real model):
+  - `/pin` put the pin in the store, `pinnedFacts` stayed empty, the command was not sent to the model.
+  - The first request's system message held the labelled, fenced pin; the second request had the SAME system message bytes and the new pin once, as a note on the new user message; the third rendered that note the same way.
+  - `/unpin` was a note ("removed") and left the system message as it was; after `/compact` the system message held the pins as they are and no note was left.
+- Not covered: facts pinned in another chat are not shared. Pin from a selection, automatic pins and the Memory page list come in later slices of [pins](plans/pins.md).
 
 ### Working notes the assistant keeps
 

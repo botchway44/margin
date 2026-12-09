@@ -34,7 +34,9 @@ import {
 	generateConversationTitle
 } from '#lib/utils/index.ts';
 import { goto } from '#lib/utils/navigation.ts';
-import { setPinnedFacts, takePendingFacts } from '#lib/utils/pinned-facts.ts';
+import { takePendingFacts } from '#lib/utils/pinned-facts.ts';
+import { addPin, copyPins, forgetHeldPins } from '#lib/services/pins.service.ts';
+import { describeError } from '#lib/services/store-error.ts';
 import { withSearchChatsDisabled } from '#lib/utils/search-chats.ts';
 import { browser } from '$app/env';
 import { resolve } from '$app/paths';
@@ -124,8 +126,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 				if (target[key] !== value) target[key] = value;
 			}
 		}
-
-		if ('pinnedFacts' in updates) setPinnedFacts(id, updates.pinnedFacts);
 
 		if (this.activeConversation?.id === id) {
 			// field-wise, not object replacement: effects that track the active
@@ -382,15 +382,14 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			}
 		}
 
-		// facts pinned before the first message belong to this chat
-		const early = takePendingFacts();
-
-		if (early.length) {
-			conversation.pinnedFacts = early;
-			await DatabaseService.updateConversation(conversation.id, { pinnedFacts: early });
+		// facts pinned before the first message belong to this chat: given to the store now, before the first request reads the pins
+		for (const text of takePendingFacts()) {
+			try {
+				await addPin(conversation.id, text);
+			} catch (error) {
+				toast.warning(`Could not pin "${text.slice(0, 40)}": ${describeError(error)}`);
+			}
 		}
-
-		setPinnedFacts(conversation.id, conversation.pinnedFacts);
 
 		this.preferences.pendingCwd = null;
 		this.preferences.pendingGroupId = null;
@@ -444,6 +443,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	async deleteConversation(convId: string, options?: { deleteWithForks?: boolean }): Promise<void> {
 		try {
 			await DatabaseService.deleteConversation(convId, options);
+			forgetHeldPins(convId);
 
 			if (options?.deleteWithForks) {
 				// Collect all descendants recursively
@@ -460,6 +460,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 						}
 					}
 				}
+				for (const id of idsToRemove) forgetHeldPins(id);
 				this.conversations = this.conversations.filter((c) => !idsToRemove.has(c.id));
 
 				if (this.activeConversation && idsToRemove.has(this.activeConversation.id)) {
@@ -565,6 +566,11 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			);
 
 			this.conversations = [newConv, ...this.conversations];
+
+			// the fork starts with the pins the source has now (the store copies them as hand pins)
+			await copyPins(this.activeConversation.id, newConv.id).catch((error: unknown) =>
+				toast.warning(`The pins were not copied to the fork. ${describeError(error)}`)
+			);
 
 			await goto(RouterService.chat(newConv.id));
 
@@ -693,15 +699,12 @@ class ConversationsStore implements ConversationsPreferencesHost {
 
 		if (this.list.error) throw new Error(this.list.error);
 
-		// pinned facts reach every request through this map
-		for (const c of this.conversations) setPinnedFacts(c.id, c.pinnedFacts);
 	}
 
 	/** Adds the next page of older chats to the sidebar. */
 	async loadMoreConversations(): Promise<void> {
 		await this.list.loadMore();
 
-		for (const c of this.conversations) setPinnedFacts(c.id, c.pinnedFacts);
 	}
 
 	/**

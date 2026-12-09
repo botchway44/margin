@@ -34,7 +34,7 @@
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
-    GET  /api/pins?conv= | POST /api/pins/add {conv, pin} | remove {conv, id} | undo {conv, id} (the writes need x-margin-ui)   a chat's pins (pins.py); the first GET moves the old pinnedFacts field in
+    GET  /api/pins?conv= | POST /api/pins/add {conv, pin} | remove {conv, id} | undo {conv, id} | copy {from, to} (a fork gets the active pins as hand pins) (the writes need x-margin-ui)   a chat's pins (pins.py); the first GET moves the old pinnedFacts field in
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document

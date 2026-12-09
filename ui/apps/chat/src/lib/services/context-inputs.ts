@@ -13,7 +13,7 @@ import { messageText } from '#lib/utils/message-text.ts';
 import { sliceAtLastCompaction } from '#lib/utils/compaction.ts';
 import { COMPACTION } from '#lib/constants/compaction.constants.ts';
 import type { PartKey } from '#lib/utils/context-breakdown.ts';
-import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
+import { foldPinNotes, heldPinsBlock } from '#lib/services/pins.service.ts';
 import { joinNoteParts, type NotePartKey } from '#lib/utils/prompt-parts.ts';
 
 export interface InputPart {
@@ -41,12 +41,12 @@ const NOTE_TO_PART: Record<NotePartKey, PartKey> = {
 };
 
 export function collectContextInputs(convId: string, messages: readonly DatabaseMessage[]): ContextInputs {
-	const view = sliceAtLastCompaction([...messages]);
+	const view = foldPinNotes(sliceAtLastCompaction([...messages]));
 	const isPrefix = (m: DatabaseMessage) => m.role === MessageRole.SYSTEM || m.type === MessageType.ROOT;
 	// the request drops an empty system message, so its first message is the first one with words
 	const first = view.find((m) => !(isPrefix(m) && !m.content.trim()));
 	const [sources = '', jobs = ''] = connectorNotesFor(convId);
-	const notes = notePartsFor(first, pinnedFactsBlock(convId), sources, jobs, convId);
+	const notes = notePartsFor(first, heldPinsBlock(convId), sources, jobs, convId);
 	const bucket = new Map<PartKey, InputPart>();
 	const add = (key: PartKey, text: string, images = 0) => {
 		const part = bucket.get(key) ?? { images: 0, key, texts: [] };

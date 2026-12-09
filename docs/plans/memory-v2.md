@@ -27,7 +27,7 @@ The design, in one paragraph. **Code, not the small model, writes an actions led
 | Episodes (transcripts + summaries) | exact text of what a compaction folded | the real-model check above used them once (`grep_search`) | transcript had tool **results** but not the **calls** (fixed by slice 1: one line per call); a long result is cut at 20,000 chars |
 | Summary notes (append mode) | earlier notes kept word for word under 5000 tokens | did NOT save a planted fact: the small model left it out of the first summary (`docs/UI-CHANGES.md:113`) | what the first summary misses is gone from the summary |
 | Repeated compaction | works | four in a row all answered (`UI-CHANGES.md:98`); planted fact lost by the 3rd (`:99-100`); PR #75: 4 compactions keep a median 4 of 10 facts before, 2 of 10 after a limit change (noisy, 0 to 9 on the same size) | facts fade; the limit is not the lever |
-| Pins | a pinned fact cannot be lost | by construction (system message is never compacted, `UI/utils/pinned-facts.ts:6`) | the person must pin by hand |
+| Pins | a pinned fact cannot be lost | by construction (system message is never compacted; the pins block is built in `UI/utils/pins-block.ts` and held by `UI/services/pins.service.ts`) | the person must pin by hand |
 | Global notes `rules.md`, `progress.md` | rules and progress every chat sees | none | no A/B that they change an answer; **global**, read once per page |
 | Mid-run compaction | long tool runs do not overflow | fixed-summary check (`UI-CHANGES.md:74`) | real small-model summary mid-run "not checked" (`:78`) |
 | Claude merge | cleaner notes | none | "not checked" (`:165`) |
@@ -373,7 +373,7 @@ The system message comes before every conversation message, so any change to it 
 | Moment | How the notes are delivered | Cache effect |
 |---|---|---|
 | New chat, or a compaction | the whole active-notes block inside the system message (after pins, before the job-connectors text that already changes last) | none extra: a compaction rewrites everything after the system message anyway, and a new chat has no cache |
-| Between compactions: a note was added, changed or removed | a short block on the **tail of the next user message**, saved with that message (`noteDelta`) and rendered the same way on every later request | appended text only; the prefix is untouched. Rebuilding the request must give identical bytes, which is why the delta is stored with the message |
+| Between compactions: a note was added, changed or removed | a short block on the **tail of the next user message**, saved with that message (`noteDelta`; built for pins as `pinDelta`, [pins](pins.md) slice P2) and rendered the same way on every later request | appended text only; the prefix is untouched. Rebuilding the request must give identical bytes, which is why the delta is stored with the message |
 | A note is removed or superseded | the delta says "Forget: ... Now: ..." | same |
 
 The delta looks like this (about 40 tokens per note, usually none):
@@ -509,7 +509,7 @@ Owner: "if we are not editing in place but need the versions we save them and us
 
 Plain words: the mid-run summary is kept in a JavaScript `Map` inside the browser tab (`UI/utils/midrun-compaction.ts:120`), and the list of tool results already replaced by stubs is a `Set` in the same tab (`UI/utils/context-fit.ts:71`). Reload the page, or let the desktop window restart, and both are forgotten. Then (1) the next call in that run summarizes the older steps again, one more small-model call of 15 to 20 s, and (2) the stub list is empty, so old results come back in full, the request no longer matches what the server cached, and it re-reads most of the chat (17k tokens, 19 s at 27k context, `gpu-offload.md:50`).
 
-**Decision: persist both**, because both are small and the cost of losing them is a visible stall. Store them on the conversation record like `pinnedFacts` (`UI/stores/chat/index.svelte.ts:1821-1822`): `midRun: {replacedUpTo, summary, lastMessageId}` and `stubbed: [keys]`. On load, validate: if `lastMessageId` is no longer in the branch, drop the state. Slice 8.
+**Decision: persist both**, because both are small and the cost of losing them is a visible stall. Store them on the conversation record (the way `pinnedFacts` was kept before pins moved to the chat store, [pins](pins.md)): `midRun: {replacedUpTo, summary, lastMessageId}` and `stubbed: [keys]`. On load, validate: if `lastMessageId` is no longer in the branch, drop the state. Slice 8.
 
 ### 9.2 Frozen tool list and compactions: the doc and the code disagree
 

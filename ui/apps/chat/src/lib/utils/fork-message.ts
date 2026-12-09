@@ -14,6 +14,9 @@ export function messageForFork(
 		...msg,
 		...ids,
 		extra: includeAttachments ? msg.extra : undefined,
-		manifest: undefined
+		manifest: undefined,
+		// the fork's pins are copied by the store and reach its first request in the block: the source's notes would tell them twice
+		pinDelta: undefined,
+		pinSeen: undefined
 	};
 }

@@ -13,7 +13,7 @@ from .chatdirs import BadChatId
 from .limits import PIN_BODY_MAX_BYTES
 from .pins import BadPin, NoSuchPin, PinsFull, PinsUnreadable, PinStore
 
-ACTIONS = ("add", "remove", "undo")
+ACTIONS = ("add", "remove", "undo", "copy")
 MAX_BODY = PIN_BODY_MAX_BYTES
 
 
@@ -53,6 +53,8 @@ def post(store: PinStore | None, action: str, raw: bytes) -> tuple[int, dict]:
         if isinstance(pin, dict) and (pin.get("kind", "hand") != "hand" or pin.get("origin", "hand") != "hand"):
             return 400, {"error": "Only a pin you make by hand can be added from here."}  # automatic pins are made by code inside the store, never claimed by a request
         return _run(lambda: store.add(body.get("conv"), {**pin, "kind": "hand", "origin": "hand"} if isinstance(pin, dict) else pin))
+    if action == "copy":
+        return _run(lambda: store.copy(body.get("from"), body.get("to")))  # a fork gets the active pins of its source, as hand pins
     if action == "remove":
         return _run(lambda: store.remove(body.get("conv"), body.get("id")))
     return _run(lambda: store.undo(body.get("conv"), body.get("id")))
