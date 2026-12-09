@@ -4,6 +4,7 @@ import pytest
 
 from chatstore import traces
 from chatstore.agent_run import AgentRunner
+from chatstore.digest import output_read, outputs
 from chatstore.google import MAX_BODY_CHARS, UNTRUSTED, GoogleAccounts, GoogleError, scope_names
 
 from fake_google import FakeGoogle
@@ -66,12 +67,14 @@ def test_a_doc_is_exported_as_text_a_sheet_as_csv_and_slides_as_text(fake):
     assert exports == {"doc1": "text/plain", "sh1": "text/csv", "sl1": "text/plain"}
 
 
-def test_a_long_export_is_cut_at_20000_characters(fake):
+def test_a_long_export_is_shortened_and_the_rest_is_one_output_read_away(fake):
     google = build(fake)
     connect(google, fake, "a@x.com", ALL)
     put(fake, "a@x.com", "doc1", "Big", DOC, b"x" * (MAX_BODY_CHARS + 500))
     out = google.drive_read("a@x.com", "doc1")
-    assert "[cut:" in out and out.count("x") == MAX_BODY_CHARS
+    ident = out.split("output_read id=")[1].split("]")[0]
+    assert "not shown" in out and "x" * MAX_BODY_CHARS not in out and output_read(ident, MAX_BODY_CHARS, 1000).split("\n[")[0].count("x") == 500
+    assert not list(outputs().root.glob("*"))
 
 
 def test_a_text_file_is_read_up_to_1mb_and_refused_above(fake):

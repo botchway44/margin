@@ -21,9 +21,11 @@ from datetime import datetime
 from typing import Protocol
 
 from .connectors import Connector, ConnectorError, Registry, default_registry
+from .digest import clip_with_ref, output_read
 from .model_gate import ModelCancelled, ModelGate, ModelUnreachable
 from .sandbox import SandboxError
 from .principles import JOB_PRINCIPLES
+from .privacy import is_private
 from .schedule import RunResult
 from .toolsources.catalog import ToolCatalog
 from .toolsources.jobtools import is_v2
@@ -68,6 +70,8 @@ TOOLS = [
            "note": {"type": "string", "description": "For review: what you did and found, in full. For input: the exact question."},
            "needs": {"type": "string", "description": "review or input"},
            "urgent": {"type": "boolean", "description": "true only if it needs attention soon"}}, ["title", "note", "needs"]),
+    _tool("output_read", "Read more of a long result that ends with [full text: output_read id=...].",
+          {"id": {"type": "string"}, "offset": {"type": "integer", "description": "first character, default 0"}, "length": {"type": "integer", "description": "characters, default 4000, at most 8000"}}, ["id"]),
 ]
 
 
@@ -159,6 +163,8 @@ class AgentRunner:
                     return "You already sent 3 notifications in this run: no more.", False
                 alerts.append({"title": str(args.get("title", ""))[:100], "message": str(args.get("message", ""))[:800], "urgent": args.get("urgent") is True})
                 return "The person will be told.", True
+            if name == "output_read":
+                return output_read(args.get("id"), args.get("offset", 0), args.get("length", 4000)), True
             if name == "hand_over":
                 handed = state.setdefault("handovers", [])
                 needs = str(args.get("needs", "review"))
@@ -294,7 +300,7 @@ class AgentRunner:
                         return RunResult("error", error=f"the model repeated {name} three times in a row", steps=steps)
                     result, ok = self.call_tool(name, args, state)
                 steps.append({"tool": name, "args": json.dumps(args)[:200], "ok": ok, "result": result})
-                clipped = result if len(result) <= TOOL_RESULT_CHARS else result[:TOOL_RESULT_CHARS] + f"\n[cut: {len(result) - TOOL_RESULT_CHARS} more characters]"
+                clipped = result if name == "output_read" else clip_with_ref(result, TOOL_RESULT_CHARS, private=is_private(name))  # (output_read is already bounded) the whole result is kept (digest.py): output_read gets the rest
                 messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": clipped})
                 if should_stop():
                     return RunResult("stopped", error="stopped by the person", steps=steps)

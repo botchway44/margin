@@ -371,3 +371,18 @@ def test_http_notebook_search_also_returns_episode_hits(tmp_path: Path) -> None:
         assert status == 200 and [f["page"] for f in body["found"]] == [2]
     finally:
         server.shutdown()
+
+
+def test_output_read_results_are_not_searchable_with_the_real_privacy_rules(tmp_path: Path) -> None:
+    """output_read can hand back the whole text of a private tool's output: with privacy.py's own default (not a test stub) it must not be indexed."""
+    calls = json.dumps([{"id": "k1", "type": "function", "function": {"name": "output_read", "arguments": "{\"id\": \"abc\"}"}}])
+    messages = [{"id": "a", "role": "user", "content": "read the rest", "timestamp": 1}, {"id": "b", "role": "assistant", "content": "", "toolCalls": calls, "timestamp": 2},
+                {"id": "c", "role": "tool", "content": "LEAKWORD from the saved output", "toolCallId": "k1", "timestamp": 3}]
+    nb = Notebook(tmp_path / "nb")
+    nb.sync("c-1", messages)
+    assert nb.search("c-1", "LEAKWORD") == []
+    save_episode(tmp_path / "ep", "c-1", 1, [{"role": m["role"], "content": m["content"], **({"toolCalls": m["toolCalls"]} if "toolCalls" in m else {}), **({"toolCallId": m["toolCallId"]} if "toolCallId" in m else {})} for m in messages], "s")
+    assert search_episodes(tmp_path / "ep", "c-1", "LEAKWORD") == []
+    store = Store(str(tmp_path / "s.db"))
+    store.put("messages", [{**m, "convId": "c-1"} for m in messages])
+    assert hits(store, "LEAKWORD") == []
