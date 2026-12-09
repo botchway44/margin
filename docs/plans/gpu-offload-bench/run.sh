@@ -10,7 +10,8 @@ LABEL="$1"; SCRIPT="$2"; shift 2
 WT="$(cd "$HERE/../../.." && pwd)"
 export BENCH_OUT="${BENCH_OUT:-$(mktemp -d)}"; echo "results in $BENCH_OUT"
 M="$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF"
-"$HOME/.local/share/llama.cpp/bin/llama-server" -m "$M/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf" \
+# BENCH_MODEL: a smaller GGUF for when the real server already holds the GPU (a second 35B does not fit: Metal out of memory)
+"$HOME/.local/share/llama.cpp/bin/llama-server" -m "${BENCH_MODEL:-$M/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf}" \
   ${SPEC:---spec-type draft-mtp --spec-draft-model $M/mtp-Qwen4-35B-A3B-Q4_0.gguf --spec-draft-n-max 3} \
   -ngl 99 -c 32768 -np 1 -fa on --cache-type-k q8_0 --cache-type-v q8_0 --no-reasoning-preserve \
   --port $PORT --host 127.0.0.1 --tools all "$@" > "$BENCH_OUT/server-$LABEL.log" 2>&1 &

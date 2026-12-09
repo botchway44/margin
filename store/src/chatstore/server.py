@@ -21,6 +21,7 @@
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
+    POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory                                the tutor notes (rules + progress) for the system message
@@ -54,7 +55,8 @@ from .datadir import data_dir
 from .notify_guard import fallback_for
 from .notify_send import send_notification
 from .model_activity import ModelActivity
-from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError, slots_idle
+from .model_gate import ModelGate
+from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError
 from . import webtools
 from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
@@ -122,6 +124,7 @@ def make_server(
     home: Path | None = None,
     watcher: Launchd | None = None,
     instance: Instance | None = None,
+    gate: ModelGate | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -345,6 +348,8 @@ def make_server(
             parts = urlparse(self.path).path.strip("/").split("/")
             if parts == ["api", "summarize"]:
                 return self._summarize()
+            if parts == ["api", "model", "interactive"]:  # the person is typing or sending: background model work steps aside (model_gate.py)
+                return self._send(200, {"ok": True, "cancelled": gate.interactive() if gate is not None else 0})
             if parts == ["api", "workspace"]:
                 return self._set_workspace()
             if parts == ["api", "episodes"]:
@@ -1212,6 +1217,7 @@ def main() -> None:
 
         threading.Thread(target=stop_when_idle, daemon=True).start()
     traces.configure(args.traces_url)
+    gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
     scheduler = None
     bridge = SignedInBrowser()
     prefs_book = Prefs(Path(args.prefs_file))
@@ -1238,7 +1244,7 @@ def main() -> None:
         from .catchup import CATCHUP_KIND, CatchupTools
 
         catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
-        scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, system_tools={CATCHUP_KIND: catchup_tools}),
+        scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}),
                               Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
         scheduler.start()
@@ -1263,12 +1269,13 @@ def main() -> None:
         bridge,
         google,
         None,
-        lambda: slots_idle(args.agent_url),
+        gate.is_free,
         default_keychain(),
         args.build_id,
         data_root=Path(args.db).parent,
         watcher=server_watcher,
         instance=instance,
+        gate=gate,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

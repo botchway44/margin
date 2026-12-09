@@ -16,13 +16,12 @@ from __future__ import annotations
 import json
 import secrets
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from datetime import datetime
 from typing import Protocol
 
 from .connectors import Connector, ConnectorError, Registry, default_registry
+from .model_gate import ModelCancelled, ModelGate, ModelUnreachable
 from .sandbox import SandboxError
 from .principles import JOB_PRINCIPLES
 from .schedule import RunResult
@@ -33,6 +32,8 @@ from .toolsources.runtime import RunTools, prepare_run
 MAX_STEPS = 25
 MAX_WAIT_FOR_MODEL = 30 * 60  # how long a job will wait for the person to stop using the model
 POLL_SECONDS = 3
+UNREACHABLE_SECONDS = 10  # a model that does not answer /slots for this long is treated as off: try the call and fail with a clear error
+MAX_CANCELS = 20  # a step the person's typing cancelled this many times in one run is left for next time
 MAX_CALLS_PER_TURN = 5
 MAX_TOOL_SECONDS = 300
 MAX_SECONDS = 20 * 60
@@ -84,7 +85,7 @@ class AgentRunner:
     def __init__(self, model_url: str, sandbox: object | None = None, headless: object | None = None,
                  clock: Callable[[], float] = time.monotonic, max_steps: int = MAX_STEPS, max_seconds: float = MAX_SECONDS,
                  sleep: Callable[[float], None] = time.sleep, connectors: Registry | None = None, catalog: ToolCatalog | None = None,
-                 system_tools: dict[str, SystemTools] | None = None, **services: object) -> None:
+                 system_tools: dict[str, SystemTools] | None = None, gate: ModelGate | None = None, **services: object) -> None:
         """`connectors` is what a job may be given (connectors/). Without it, the standard ones are built from the services given.
         `catalog` is the live tool catalog that a job's `tools` are checked against at the start of every run."""
         self.sleep = sleep
@@ -92,6 +93,7 @@ class AgentRunner:
         self.system_tools = system_tools or {}  # a built-in job's own tools, by its `system` kind (catchup.py): only that job is given them
         self.connectors = connectors or default_registry(sandbox=sandbox, headless=headless, **services)
         self.model_url = model_url.rstrip("/")
+        self.gate = gate or ModelGate(self.model_url)  # the one gate every background caller shares (model_gate.py)
         self.clock = clock
         self.max_steps = max_steps
         self.max_seconds = max_seconds
@@ -120,28 +122,27 @@ class AgentRunner:
         return out
 
     def _chat(self, messages: list[dict], tools: list[dict]) -> dict:
-        body = {"model": "local", "messages": messages, "temperature": 0.3, "max_tokens": 2048, "stream": False}
+        """One model call, streamed so the person's typing can close it (model_gate.py). Raises ModelCancelled or RuntimeError."""
+        body = {"model": "local", "messages": messages, "temperature": 0.3, "max_tokens": 2048}
         if tools:
             body["tools"] = tools
-        request = urllib.request.Request(f"{self.model_url}/v1/chat/completions", json.dumps(body).encode(), {"content-type": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=REQUEST_SECONDS) as response:
-                return json.loads(response.read())["choices"][0]["message"]
-        except (urllib.error.URLError, TimeoutError, KeyError, IndexError, json.JSONDecodeError, OSError) as error:
+            return self.gate.chat(body, REQUEST_SECONDS)
+        except ModelUnreachable as error:
             raise RuntimeError(f"the chat model did not answer ({error})") from error
 
-    def model_busy(self) -> bool:
-        """True while llama-server is answering someone else (the person's chat). Unknown counts as free."""
-        try:
-            with urllib.request.urlopen(f"{self.model_url}/slots", timeout=5) as response:
-                return any(slot.get("is_processing") for slot in json.loads(response.read()))
-        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, TypeError, AttributeError):
-            return False
-
     def wait_for_model(self, should_stop: Callable[[], bool], state: dict) -> bool:
-        """The person comes first: wait until the model is free before each step. False if it stayed busy too long."""
+        """The person comes first: wait until the gate says the model is free before each step. False if it stayed busy too long.
+        A model that does not answer at all for UNREACHABLE_SECONDS is let through, so a model that is off fails the run at once."""
         began = self.clock()
-        while self.model_busy():
+        silent_since: float | None = None
+        while True:
+            free_state = self.gate.slot_state() if not self.gate.person_active() else "busy"
+            if free_state == "free":
+                break
+            silent_since = (silent_since if silent_since is not None else self.clock()) if free_state == "unknown" else None
+            if silent_since is not None and self.clock() - silent_since >= UNREACHABLE_SECONDS:
+                break
             if should_stop() or self.clock() - began > MAX_WAIT_FOR_MODEL:
                 state["waited"] += self.clock() - began
                 return False
@@ -251,8 +252,15 @@ class AgentRunner:
             over = len(steps) >= self.max_steps
             if not self.wait_for_model(should_stop, state):
                 return RunResult("stopped" if should_stop() else "busy", error="the model was busy with your chat for too long: it will try again next time" if not should_stop() else "stopped by the person", steps=steps)
+            asked = self.clock()
             try:
                 message = self._chat(messages, [] if over else tools)
+            except ModelCancelled:  # the person started typing: nothing ran yet, so ask again once they are idle
+                state["waited"] += self.clock() - asked
+                state["cancels"] = state.get("cancels", 0) + 1
+                if state["cancels"] > MAX_CANCELS:
+                    return RunResult("busy", error="your chat kept the model busy: it will try again next time", steps=steps)
+                continue
             except RuntimeError as error:
                 # a built-in job that finds the model off just tries again later: that is not a failure of the job
                 return RunResult("busy" if own is not None else "error", error=str(error), steps=steps)

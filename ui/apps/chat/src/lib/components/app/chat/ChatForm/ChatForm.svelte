@@ -74,6 +74,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 	import { toast } from 'svelte-sonner';
+	import { signalInteractive } from '#lib/services/model-interactive.ts';
 
 	interface Props {
 		// Data
@@ -731,6 +732,7 @@
 			if (!canSubmit || disabled || hasLoadingAttachments) return;
 		}
 
+		signalInteractive(Date.now(), true);
 		onSubmit?.();
 	}
 
@@ -902,6 +904,7 @@
 				{disabled}
 				expanded={isExpanded}
 				onInput={() => {
+					signalInteractive();
 					voice.handleUserInput();
 					expansion.handleInput();
 					pickers.handleInput();
