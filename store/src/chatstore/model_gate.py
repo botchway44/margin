@@ -138,6 +138,11 @@ class ModelGate:
                 lines.put(None)
             except (OSError, http.client.HTTPException, ValueError) as error:
                 lines.put(error)
+            except AttributeError as error:
+                # http.client sets response.fp to None when the response closes under a blocked read, so readline() raises
+                # "'NoneType' object has no attribute 'readline'" (2026-12-09 store.log). It means the reply was closed: say so as a
+                # connection error, which _read already turns into ModelCancelled / ModelUnreachable, instead of a thread traceback.
+                lines.put(ConnectionError(f"the reply was closed ({error})"))
 
         threading.Thread(target=read, daemon=True).start()
         while True:

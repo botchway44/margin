@@ -236,6 +236,16 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	}
 	const port = (url) => Number(new URL(url).port);
 
+	// C-187: what the app's watchdog must respect. A part the person Stopped stays down; while the panel itself is
+	// restarting a part (it is down for a moment on purpose) the watchdog waits.
+	const stoppedByPerson = new Set();
+	let panelBusy = 0;
+
+	function noteAction(name, action) {
+		if (action === 'stop') stoppedByPerson.add(name);
+		if (action === 'start' || action === 'restart') stoppedByPerson.delete(name);
+	}
+
 	function startPart(only) {
 		fs.mkdirSync(logDir, { recursive: true });
 		const out = fs.openSync(path.join(logDir, 'desktop-services.log'), 'a');
@@ -315,6 +325,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 
 	async function act(name, action) {
 		if (name === 'store') {
+			noteAction('store', action);
 			if (action === 'stop' || action === 'restart') await stopStore();
 			if (action === 'start' || action === 'restart') {
 				startPart('store');
@@ -323,6 +334,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 			return;
 		}
 		if (name === 'model') {
+			noteAction('model', action);
 			if (action === 'stop' || action === 'restart') {
 				onModelGone?.(action);
 				await stopPort(port(uiUrl));
@@ -374,12 +386,22 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 					log(`saved server settings: ${JSON.stringify(next)}`);
 					return { ok: true, config: next };
 				}
-				const result = await act(String(args.name), String(action));
+				panelBusy++;
+				let result;
+				try {
+					result = await act(String(args.name), String(action));
+				} finally {
+					panelBusy--;
+				}
 				return { ok: true, ...(result ?? {}), ...(await status()) };
 			} catch (error) {
 				return { ok: false, error: String(error.message || error) };
 			}
 		},
+		/** false after the person pressed Stop on that part, or while the panel is acting: the app's watchdog then leaves it alone */
+		/** start one part and wait for it (the watchdog's start): the same code as the panel's Start, without the full status report */
+		startPart: (name) => act(name, 'start'),
+		partWanted: (name) => !stoppedByPerson.has(name) && panelBusy === 0,
 		/** stop what this controller started (only called when the app also owns the servers it started) */
 		dispose() {
 			for (const pid of started) {

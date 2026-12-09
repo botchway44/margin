@@ -1,5 +1,6 @@
 """C-113 PR 4: the person comes first. One gate for every background caller of the chat model."""
 
+import http.client
 import json
 import threading
 import time
@@ -9,7 +10,7 @@ import pytest
 
 from chatstore.agent_run import AgentRunner
 from chatstore.db import Store
-from chatstore.model_gate import IDLE_SECONDS, ModelCancelled, ModelGate
+from chatstore.model_gate import IDLE_SECONDS, ModelCancelled, ModelGate, _Call
 from chatstore.server import make_server
 from test_schedule import FakeBrowser, FakeSandbox, call
 
@@ -192,3 +193,29 @@ def test_the_interactive_route_tells_the_gate(tmp_path):
         assert response.status == 200 and json.load(response) == {"ok": True, "cancelled": 0}
     server.shutdown()
     assert not gate.is_free()
+
+
+def test_a_reply_closed_under_a_blocked_read_is_a_connection_error_not_a_thread_traceback(capsys):
+    """2026-12-09 store.log: http.client sets response.fp to None on close, so readline() raised AttributeError inside the reader thread."""
+    class Closed(http.client.HTTPResponse):
+        def __init__(self) -> None:  # no socket: the point is only that readline raises
+            pass
+
+        def readline(self, limit: int | None = -1) -> bytes:
+            raise AttributeError("'NoneType' object has no attribute 'readline'")
+
+    seen: list[BaseException] = []
+
+    def consume() -> None:
+        try:
+            for _ in ModelGate._lines(_Call(), Closed()):
+                pass
+        except BaseException as error:  # noqa: BLE001
+            seen.append(error)
+
+    reader = threading.Thread(target=consume, daemon=True)
+    reader.start()
+    reader.join(5)  # unfixed, the dead reader thread never reports and this side waits forever: the call hangs
+    assert not reader.is_alive(), "the call hung after its reader thread died"
+    assert len(seen) == 1 and isinstance(seen[0], OSError)
+    assert "Exception in thread" not in capsys.readouterr().err
