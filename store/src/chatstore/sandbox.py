@@ -26,6 +26,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import sourcelog
+
 NETWORK = "llama-sandbox-net"
 SANDBOX = "llama-sandbox"
 PROXY = "llama-sandbox-proxy"
@@ -162,8 +164,10 @@ class Sandbox:
             self.work.mkdir(parents=True, exist_ok=True)
             if self._state(self.sandbox_name) is None:
                 self._docker(*self.sandbox_command(), timeout=300)
+                sourcelog.write("sandbox", "machine.created", image=IMAGE, mode=self.mode())
             elif self._state(self.sandbox_name) != "running":
                 self._docker("start", self.sandbox_name)
+                sourcelog.write("sandbox", "machine.started")
             self.last_used = time.time()
 
     # -- use it --------------------------------------------------------------------------------------
@@ -178,7 +182,12 @@ class Sandbox:
         if not isinstance(command, str) or not command.strip():
             raise ValueError("command is empty")
         timeout = max(1, min(int(timeout), MAX_TIMEOUT))
-        self.ensure_up()
+        program = sourcelog.program_of(command)  # the log keeps the program's name, never the command's text
+        try:
+            self.ensure_up()
+        except SandboxError as error:
+            sourcelog.write("sandbox", "run.failed", program=program, reason=str(error)[:120])
+            raise
         with self._ids:
             job = self._next_id()
             name = f"{job:03d}"
@@ -195,6 +204,7 @@ class Sandbox:
                 "sh", "-c", 'timeout -s KILL "$SB_T" sh -c "$SB_CMD" > "$SB_LOG" 2>&1; echo $? > "$SB_EXIT"',
             )
             self.last_used = time.time()
+            sourcelog.write("sandbox", "run.background", job=job, program=program, timeout=timeout)
             return {"job": job, "background": True, "logFile": log_file, "timeoutSeconds": timeout}
         try:
             done = subprocess.run(
@@ -204,6 +214,7 @@ class Sandbox:
         except subprocess.TimeoutExpired:
             (self.work / ".runs" / f"{name}.log").write_text(f"[the command did not finish in {timeout} seconds and was stopped]", encoding="utf-8")
             (self.work / ".runs" / f"{name}.exit").write_text("137\n")
+            sourcelog.write("sandbox", "run.finish", job=job, program=program, exit="none", timed_out=True, seconds=timeout)
             return {"job": job, "exitCode": None, "timedOut": True, "output": f"[the command did not finish in {timeout} seconds and was stopped]", "seconds": timeout, "logFile": log_file}
         self.last_used = time.time()
         output = (done.stdout or "") + (("\n" if done.stdout and done.stderr else "") + done.stderr if done.stderr else "")
@@ -213,6 +224,7 @@ class Sandbox:
         (self.work / ".runs").mkdir(parents=True, exist_ok=True)
         (self.work / ".runs" / f"{name}.log").write_text(output[:MAX_LOG_BYTES], encoding="utf-8", errors="replace")
         (self.work / ".runs" / f"{name}.exit").write_text(f"{done.returncode}\n")
+        sourcelog.write("sandbox", "run.finish", job=job, program=program, exit=done.returncode, timed_out=timed_out, seconds=time.monotonic() - started, chars=len(output))
         return {"job": job, "exitCode": done.returncode, "timedOut": timed_out, "output": cut_output(output) or "(no output)",
                 "seconds": round(time.monotonic() - started, 1), "logFile": log_file, "totalChars": len(output)}
 
@@ -256,6 +268,7 @@ class Sandbox:
         """A fresh machine. Files in /work stay."""
         if self.docker_up():
             self._docker("rm", "-f", self.sandbox_name, check=False)
+        sourcelog.write("sandbox", "machine.reset")
 
     def stop(self) -> None:
         """Stop (not remove) the machine and its proxy now. Files in /work stay; the next run starts it again."""
@@ -264,6 +277,7 @@ class Sandbox:
                 if self._state(name) == "running":
                     self._docker("stop", "-t", "3", name, check=False)
         self.last_used = 0.0
+        sourcelog.write("sandbox", "machine.stop")
 
     def start(self) -> None:
         """Start the machine and its proxy now (they also start by themselves on the first command)."""
@@ -276,6 +290,7 @@ class Sandbox:
                 if self._state(name) == "running":
                     self._docker("stop", "-t", "3", name, check=False)
             self.last_used = 0.0
+            sourcelog.write("sandbox", "machine.stop_idle", idle_seconds=int(idle_seconds))
             return True
         return False
 

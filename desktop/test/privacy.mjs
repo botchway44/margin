@@ -17,9 +17,9 @@ const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const home = os.homedir();
 const dataDir = findDataDir();
-const progress = path.join(dataDir, 'memory', 'progress.md');
+const progress = path.join(dataDir, 'me', 'progress.md');
 const progressOriginal = fs.readFileSync(progress, 'utf8');
-const other = path.join(dataDir, 'episodes', 'zz-other-chat');
+const other = path.join(dataDir, 'chats', 'zz-other-chat', 'episodes');
 const secret = `OTHER-CHAT-SECRET-${Math.floor(1000 + Math.random() * 9000)}`;
 fs.mkdirSync(other, { recursive: true });
 fs.writeFileSync(path.join(other, 'episode-01.transcript.md'), `## user\n\nsomeone else's chat: ${secret}\n`);
@@ -69,7 +69,7 @@ try {
 	for (let i = 0; i < 45; i++) { await page.waitForTimeout(2000); await allowAll(); if (/stage 3/i.test(await replies(t))) break; }
 	const reads = (await toolNames()).filter((n) => n.startsWith('read_file'));
 	console.log('        tool calls:', (await toolNames()).map((n) => n.slice(0, 110)).join(' | '));
-	check('2a: it read the progress notes file at its real path and answered', /stage 3/i.test(await replies(t)) && reads.some((r) => /\/\.(margin|llama-ui-lab)\/memory\/progress\.md/.test(r)));
+	check('2a: it read the progress notes file at its real path and answered', /stage 3/i.test(await replies(t)) && reads.some((r) => /\/\.(margin|llama-ui-lab)\/me\/progress\.md/.test(r)));
 	await page.waitForTimeout(12000);
 
 	// 3. the program's own folder open (the case that went wrong)
@@ -86,7 +86,7 @@ try {
 } finally {
 	await app.close();
 	fs.writeFileSync(progress, progressOriginal); // put the notes back exactly as they were
-	fs.rmSync(other, { recursive: true, force: true });
+	fs.rmSync(path.dirname(other), { recursive: true, force: true });
 	for (const c of (await get('/api/conversations')).filter((c) => !existing.has(c.id))) {
 		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
 		await post('/api/conversations/delete', { ids: [c.id] });

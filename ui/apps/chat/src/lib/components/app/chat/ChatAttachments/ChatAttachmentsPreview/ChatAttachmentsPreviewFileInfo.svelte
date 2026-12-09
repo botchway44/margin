@@ -7,7 +7,7 @@
 	let { displayName, fileSize }: Props = $props();
 </script>
 
-<div class="sticky top-0 z-20 mb-4 rounded-lg bg-black/5 px-4 py-2 text-center backdrop-blur-md">
+<div class="sticky top-0 z-20 mb-4 rounded-lg bg-popover px-4 py-2 text-center">
 	<p class="font-medium text-white">{displayName}</p>
 
 	{#if fileSize}

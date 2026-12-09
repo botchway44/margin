@@ -1,6 +1,6 @@
 // The notebook, with the real model: a long chat is written down page by page; after a compaction drops the
 // details from the context, the model looks back through its notebook (notebook_* tools) and finds a fact.
-// Run against a throwaway store started with --notebook-dir <temp> (NOTEBOOK_DIR=<temp>).
+// Run against a throwaway store (any data folder: the notebook is read from the chat's own folder, chats/<chat>/notebook).
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
@@ -8,8 +8,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const NOTEBOOK_DIR = process.env.NOTEBOOK_DIR;
-if (!NOTEBOOK_DIR) throw new Error('set NOTEBOOK_DIR to the throwaway store\'s --notebook-dir');
 const dir = path.resolve(import.meta.dirname, '..');
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 const get = async (p) => (await fetch(STORE + p)).json();
@@ -54,7 +52,7 @@ try {
 	check('1: the chat was compacted (its details left the context)', Boolean(node));
 	console.log('        the summary still says the code:', Boolean(node && node.content.includes('ORCHID-4402')));
 	await page.waitForTimeout(10000);
-	const folder = path.join(NOTEBOOK_DIR, convId);
+	const folder = path.join((await get(`/api/memory?conv=${convId}`)).chatDir, 'notebook'); // chats/<chat>/notebook
 	const index = fs.existsSync(path.join(folder, 'index.md')) ? fs.readFileSync(path.join(folder, 'index.md'), 'utf8') : '';
 	const pages = fs.existsSync(path.join(folder, 'pages')) ? fs.readdirSync(path.join(folder, 'pages')) : [];
 	console.log('        pages:', pages.length, '| index lines:', index.split('\n').filter((l) => /^\d+ \|/.test(l)).length);

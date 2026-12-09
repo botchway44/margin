@@ -10,7 +10,8 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const STORE_DIR = resolve(__dirname, '../../../../../store');
-const dbFile = join(mkdtempSync(join(tmpdir(), 'chatstore-')), 'chats.db');
+const dataDir = mkdtempSync(join(tmpdir(), 'chatstore-'));
+const dbFile = join(dataDir, 'chats.db');
 
 let server: ChildProcess | null = null;
 let port = 0;
@@ -28,7 +29,12 @@ async function startStore(): Promise<void> {
 	server = spawn(
 		'uv',
 		['run', '-q', 'chatstore', '--port', String(port), '--db', dbFile, '--allow-origin', 'http://localhost'],
-		{ cwd: STORE_DIR, stdio: 'ignore' }
+		{
+			cwd: STORE_DIR,
+			// a throwaway data folder: every default folder (chats, me, notebooks, episodes, memory, prefs) is inside it, never the real ~/.margin
+			env: { ...process.env, MARGIN_DATA_DIR: dataDir, MARGIN_NO_MIGRATE: '1' },
+			stdio: 'ignore'
+		}
 	);
 	for (let i = 0; i < 100; i++) {
 		try {

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.episodes import save_episode, search_episodes
 from chatstore.fts import match_query
@@ -228,28 +229,28 @@ def nb_messages() -> list[dict]:
 
 
 def test_notebook_search_uses_the_index_and_follows_new_pages(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", nb_messages()[:2])
     assert [f["page"] for f in nb.search("c-1", "supplier cedar")] == [1]
     nb.sync("c-1", nb_messages())
     found = nb.search("c-1", "roofing sheets")
     assert [f["page"] for f in found] == [2] and "roofing" in found[0]["snippet"]
-    assert (tmp_path / "search.sqlite").exists()
+    assert (tmp_path / "index" / "notebook.sqlite").exists()
 
 
 def test_notebook_pages_written_before_the_index_existed_are_found(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", nb_messages())
-    (tmp_path / "search.sqlite").unlink()
-    for extra in tmp_path.glob("search.sqlite-*"):
+    (tmp_path / "index" / "notebook.sqlite").unlink()
+    for extra in (tmp_path / "index").glob("notebook.sqlite-*"):
         extra.unlink()
-    fresh = Notebook(tmp_path)  # an old install: pages on disk, no index
+    fresh = Notebook(ChatDirs.at(tmp_path))  # an old install: pages on disk, no index
     assert [f["page"] for f in fresh.search("c-1", "roofing")] == [2]
     assert [f["page"] for f in fresh.search("c-1", "roofing")] == [2]  # and again: no duplicates
 
 
 def test_notebook_the_persons_words_count_more_than_tool_output(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path, keep_private=lambda: False)
+    nb = Notebook(ChatDirs.at(tmp_path), keep_private=lambda: False)
     calls = json.dumps([{"function": {"name": "sandbox_run", "arguments": "{}"}}])
     nb.sync("c-1", [
         {"id": "a", "role": "user", "content": "start", "timestamp": 1},
@@ -264,7 +265,7 @@ def test_notebook_the_persons_words_count_more_than_tool_output(tmp_path: Path) 
 def test_notebook_private_chats_and_private_tool_output_are_not_searchable(tmp_path: Path) -> None:
     prefs = Prefs(tmp_path / "prefs.json")
     prefs.set(PRIVATE_PREF, json.dumps(["c-secret"]))
-    nb = Notebook(tmp_path / "nb", prefs=prefs, private_tool=lambda name: name == "mail_read")
+    nb = Notebook(ChatDirs.at(tmp_path / "nb"), prefs=prefs, private_tool=lambda name: name == "mail_read")
     nb.sync("c-secret", [{"id": "m1", "role": "user", "content": "my passport is X123", "timestamp": 1}, {"id": "m2", "role": "assistant", "content": "noted passport", "timestamp": 2}])
     assert nb.search("c-secret", "passport") == []
     calls = json.dumps([{"id": "k1", "type": "function", "function": {"name": "mail_read", "arguments": "{\"q\": \"LEAK-ARG\"}"}}])
@@ -278,7 +279,7 @@ def test_notebook_private_chats_and_private_tool_output_are_not_searchable(tmp_p
 
 
 def test_notebook_search_input_is_text_not_syntax(tmp_path: Path) -> None:
-    nb = Notebook(tmp_path)
+    nb = Notebook(ChatDirs.at(tmp_path))
     nb.sync("c-1", nb_messages())
     for text in ['"', "a AND", "x*", "title:foo", "(", "NEAR(a b)"]:
         nb.search("c-1", text)
@@ -287,39 +288,39 @@ def test_notebook_search_input_is_text_not_syntax(tmp_path: Path) -> None:
 # ---- episodes ------------------------------------------------------------------------------------
 
 def test_episodes_are_searched_across_a_chat_with_a_snippet(tmp_path: Path) -> None:
-    save_episode(tmp_path, "c-1", 1, [{"role": "user", "content": "The wifi password is BANANA-7731 for the guests."}], "guest wifi")
-    save_episode(tmp_path, "c-1", 2, [{"role": "user", "content": "We booked the venue in Takoradi."}], "venue")
-    save_episode(tmp_path, "c-2", 1, [{"role": "user", "content": "venue elsewhere"}], "other chat")
-    found = search_episodes(tmp_path, "c-1", "venue")
+    save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "The wifi password is BANANA-7731 for the guests."}], "guest wifi")
+    save_episode(ChatDirs.at(tmp_path), "c-1", 2, [{"role": "user", "content": "We booked the venue in Takoradi."}], "venue")
+    save_episode(ChatDirs.at(tmp_path), "c-2", 1, [{"role": "user", "content": "venue elsewhere"}], "other chat")
+    found = search_episodes(ChatDirs.at(tmp_path), "c-1", "venue")
     assert [f["episode"] for f in found] == [2] and "Takoradi" in found[0]["snippet"]
-    assert [f["episode"] for f in search_episodes(tmp_path, "c-1", "wifi guests")] == [1]
-    assert sorted((f["conv"], f["episode"]) for f in search_episodes(tmp_path, None, "venue")) == [("c-1", 2), ("c-2", 1)]
+    assert [f["episode"] for f in search_episodes(ChatDirs.at(tmp_path), "c-1", "wifi guests")] == [1]
+    assert sorted((f["conv"], f["episode"]) for f in search_episodes(ChatDirs.at(tmp_path), None, "venue")) == [("c-1", 2), ("c-2", 1)]
 
 
 def test_episodes_saved_again_replace_their_index_row(tmp_path: Path) -> None:
-    save_episode(tmp_path, "c-1", 1, [{"role": "user", "content": "first draft mango"}], "s")
-    save_episode(tmp_path, "c-1", 1, [{"role": "user", "content": "second draft papaya"}], "s")
-    assert search_episodes(tmp_path, "c-1", "mango") == [] and len(search_episodes(tmp_path, "c-1", "papaya")) == 1
+    save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "first draft mango"}], "s")
+    save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "second draft papaya"}], "s")
+    assert search_episodes(ChatDirs.at(tmp_path), "c-1", "mango") == [] and len(search_episodes(ChatDirs.at(tmp_path), "c-1", "papaya")) == 1
 
 
 def test_episodes_written_before_the_index_existed_are_found(tmp_path: Path) -> None:
-    save_episode(tmp_path, "c-1", 1, [{"role": "user", "content": "lychee orchard"}], "s")
-    (tmp_path / "search.sqlite").unlink()
-    assert [f["episode"] for f in search_episodes(tmp_path, "c-1", "lychee")] == [1]
+    save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "lychee orchard"}], "s")
+    (tmp_path / "index" / "episodes.sqlite").unlink()
+    assert [f["episode"] for f in search_episodes(ChatDirs.at(tmp_path), "c-1", "lychee")] == [1]
 
 
 def test_private_tool_output_never_enters_the_episode_index(tmp_path: Path) -> None:
     calls = json.dumps([{"id": "k1", "type": "function", "function": {"name": "mail_read", "arguments": "{}"}}])
     messages = [{"role": "assistant", "content": "", "toolCalls": calls}, {"role": "tool", "content": "LEAK-BODY secret", "toolCallId": "k1"}, {"role": "user", "content": "thanks"}]
-    save_episode(tmp_path, "c-1", 1, messages, "s", private_tool=lambda n: n == "mail_read")
-    assert search_episodes(tmp_path, "c-1", "LEAK") == [] and search_episodes(tmp_path, "c-1", "secret") == []
+    save_episode(ChatDirs.at(tmp_path), "c-1", 1, messages, "s", private_tool=lambda n: n == "mail_read")
+    assert search_episodes(ChatDirs.at(tmp_path), "c-1", "LEAK") == [] and search_episodes(ChatDirs.at(tmp_path), "c-1", "secret") == []
     assert PRIVATE_MARK  # the transcript carries the mark instead (tests/test_episodes.py)
 
 
 def test_episode_search_input_is_text_not_syntax(tmp_path: Path) -> None:
-    save_episode(tmp_path, "c-1", 1, [{"role": "user", "content": "hello"}], "s")
+    save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "hello"}], "s")
     for text in ['"', "a AND", "x*", "title:foo", "(", ""]:
-        search_episodes(tmp_path, "c-1", text)
+        search_episodes(ChatDirs.at(tmp_path), "c-1", text)
 
 
 # ---- over HTTP -----------------------------------------------------------------------------------
@@ -360,10 +361,11 @@ def test_http_search_route_pages_filters_and_refuses_bad_input(tmp_path: Path) -
 
 def test_http_notebook_search_also_returns_episode_hits(tmp_path: Path) -> None:
     store = Store(str(tmp_path / "s.db"))
-    nb = Notebook(tmp_path / "nb")
+    dirs = ChatDirs.at(tmp_path)
+    nb = Notebook(dirs)
     nb.sync("c-1", nb_messages())
-    save_episode(tmp_path / "ep", "c-1", 1, [{"role": "user", "content": "the secret word is BANANA-7731"}], "s")
-    get, server = serve(store, notebook=nb, episodes_dir=tmp_path / "ep")
+    save_episode(dirs, "c-1", 1, [{"role": "user", "content": "the secret word is BANANA-7731"}], "s")
+    get, server = serve(store, notebook=nb, chat_dirs=dirs)
     try:
         status, body = get("/api/notebook?conv=c-1&what=search&q=banana")
         assert status == 200 and body["found"] == [] and [e["episode"] for e in body["episodes"]] == [1]
@@ -378,11 +380,11 @@ def test_output_read_results_are_not_searchable_with_the_real_privacy_rules(tmp_
     calls = json.dumps([{"id": "k1", "type": "function", "function": {"name": "output_read", "arguments": "{\"id\": \"abc\"}"}}])
     messages = [{"id": "a", "role": "user", "content": "read the rest", "timestamp": 1}, {"id": "b", "role": "assistant", "content": "", "toolCalls": calls, "timestamp": 2},
                 {"id": "c", "role": "tool", "content": "LEAKWORD from the saved output", "toolCallId": "k1", "timestamp": 3}]
-    nb = Notebook(tmp_path / "nb")
+    nb = Notebook(ChatDirs.at(tmp_path / "nb"))
     nb.sync("c-1", messages)
     assert nb.search("c-1", "LEAKWORD") == []
-    save_episode(tmp_path / "ep", "c-1", 1, [{"role": m["role"], "content": m["content"], **({"toolCalls": m["toolCalls"]} if "toolCalls" in m else {}), **({"toolCallId": m["toolCallId"]} if "toolCallId" in m else {})} for m in messages], "s")
-    assert search_episodes(tmp_path / "ep", "c-1", "LEAKWORD") == []
+    save_episode(ChatDirs.at(tmp_path / "ep"), "c-1", 1, [{"role": m["role"], "content": m["content"], **({"toolCalls": m["toolCalls"]} if "toolCalls" in m else {}), **({"toolCallId": m["toolCallId"]} if "toolCallId" in m else {})} for m in messages], "s")
+    assert search_episodes(ChatDirs.at(tmp_path / "ep"), "c-1", "LEAKWORD") == []
     store = Store(str(tmp_path / "s.db"))
     store.put("messages", [{**m, "convId": "c-1"} for m in messages])
     assert hits(store, "LEAKWORD") == []

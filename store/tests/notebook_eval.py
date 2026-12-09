@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from chatstore.chatdirs import ChatDirs
 from chatstore.notebook import Notebook  # noqa: E402
 
 SEED = 20261206
@@ -81,7 +82,7 @@ def v1_search(notebook: Notebook, conv: str, query: str, limit: int = 10) -> lis
 def main() -> None:
     messages, page_of = build()
     with tempfile.TemporaryDirectory() as home:
-        notebook = Notebook(Path(home))
+        notebook = Notebook(ChatDirs.at(Path(home)))
         notebook.sync("eval", messages)
         rows = []
         for i, (_, _, question) in enumerate(FACTS):
@@ -101,7 +102,7 @@ def main() -> None:
         if queries is None:
             continue
         with tempfile.TemporaryDirectory() as home:
-            notebook = Notebook(Path(home))
+            notebook = Notebook(ChatDirs.at(Path(home)))
             notebook.sync("eval", messages)
             k = [(page_of[i], v1_search(notebook, "eval", q), [f["page"] for f in notebook.search("eval", q)]) for i, q in enumerate(queries)]
         print(f"\n{label} (2-3 words): v1 top 1 = {sum(1 for w, a, _ in k if a[:1] == [w])}/{total}, top 3 = {sum(1 for w, a, _ in k if w in a[:3])}/{total}; "

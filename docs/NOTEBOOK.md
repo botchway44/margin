@@ -8,7 +8,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Code: `store/src/chatstore/notebook.py` and `services/notebook.service.ts`. Tools: `notebook_index`, `notebook_search`, `notebook_read`. Setting: "Keep a notebook of each chat".
 
-- Every chat is written down as it happens, in `~/.margin/notebooks/<chat id>/`:
+- Every chat is written down as it happens, in `~/.margin/chats/<chat id>/notebook/` (it was `~/.margin/notebooks/<chat id>/`; the first time a chat is opened its folder is moved there by rename, nothing is copied, and a link is left at the old path):
   - `log.jsonl` only ever grows. It has every message once: your words, the model's thinking, its answers, tool calls and results.
   - There is one page per turn (`pages/0001.md`).
   - `index.md` has one line per page: the time, what was asked, and the tools used.
@@ -20,7 +20,7 @@ Code: `store/src/chatstore/notebook.py` and `services/notebook.service.ts`. Tool
 
 It works without a model, unless noted.
 
-- **Ranked search** (`fts_files.py`): SQLite FTS5 with bm25, one small `search.sqlite` file beside the notebook pages and episode files (it replaced the first BM25-on-every-search code in PR #64).
+- **Ranked search** (`fts_files.py`): SQLite FTS5 with bm25, one small `~/.margin/index/notebook.sqlite` file (and `episodes.sqlite` for the episode files) (it replaced the first BM25-on-every-search code in PR #64).
   - The index is derived data: it is rebuilt from the files when it falls behind, and a row is replaced, never doubled.
   - Words are stemmed by the `porter` tokenizer, and common question words are ignored (`STOP` in `notebook_rank.py`).
   - A word you typed counts 3 times as much as a word in an answer or tool result (bm25 column weights).

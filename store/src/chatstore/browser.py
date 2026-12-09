@@ -17,6 +17,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import sourcelog
 from .sandbox import Sandbox, SandboxError
 
 BROWSER_IMAGE = "mcr.microsoft.com/playwright/python:v1.49.0-noble"
@@ -75,6 +76,16 @@ class HeadlessBrowser:
     def run(self, request: dict) -> dict:
         if request.get("action") not in ACTIONS:
             raise ValueError(f"action must be one of {sorted(ACTIONS)}")
+        began = time.monotonic()
+        try:
+            done = self._run(request)
+        except SandboxError as error:
+            sourcelog.write("browser", "call.failed", kind="hidden", action=request.get("action"), reason=str(error)[:120], seconds=time.monotonic() - began)
+            raise
+        sourcelog.write("browser", "call.finish", kind="hidden", action=request.get("action"), ok=done.get("ok"), seconds=time.monotonic() - began)
+        return done
+
+    def _run(self, request: dict) -> dict:
         if request.get("action") == "tabs" and not (self.sandbox.docker_up() and self.sandbox._state(self.name) == "running" and self._daemon_alive()):
             return {"ok": True, "tabs": []}  # listing tabs must not start a browser
         self.ensure_up()

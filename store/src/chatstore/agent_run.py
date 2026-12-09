@@ -20,6 +20,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Protocol
 
+from . import sourcelog
 from .connectors import Connector, ConnectorError, Registry, default_registry
 from .connectors.permissions import ConnectorPermissions
 from .digest import clip_with_ref, output_read
@@ -170,7 +171,14 @@ class AgentRunner:
         return True
 
     def call_tool(self, name: str, args: dict, state: dict) -> tuple[str, bool]:
-        """Run one tool call. Returns (text for the model, ok). Never raises."""
+        """Run one tool call. Returns (text for the model, ok). Never raises. Each call leaves one line in tools.log:
+        the tool's name, the job, the outcome and the time. Never the arguments or the reply."""
+        began = time.monotonic()
+        text, ok = self._call_tool(name, args, state)
+        sourcelog.write("tools", "tool.call", tool=name, job=state.get("job"), ok=ok, seconds=time.monotonic() - began)
+        return text, ok
+
+    def _call_tool(self, name: str, args: dict, state: dict) -> tuple[str, bool]:
         try:
             if name == "notify_me":
                 alerts = state.setdefault("alerts", [])

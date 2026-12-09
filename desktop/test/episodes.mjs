@@ -13,7 +13,7 @@ const get = async (p) => (await fetch(STORE + p)).json();
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const convId = crypto.randomUUID();
-const episodesDir = (await get('/api/memory')).episodesDir;
+const episodesDir = (await get(`/api/memory?conv=${convId}`)).episodesDir; // chats/<chat>/episodes
 const topics = ['harbours', 'beekeeping', 'volcanoes', 'chess', 'bread', 'railways', 'tides', 'violins', 'glaciers', 'lighthouses'];
 const prose = (t, k) => Array.from({ length: 75 }, (_, n) => `Note ${k}.${n} about ${t}: the ${t} of the old world were studied by patient people who wrote careful records and passed their lessons on. `).join('');
 const msgs = [{ id: crypto.randomUUID(), convId, role: 'system', type: 'root', content: '', parent: null, children: [], timestamp: Date.now() - 1e6 }];
@@ -42,7 +42,7 @@ try {
 	await box.fill('Reply with only the word pong.');
 	await page.keyboard.press('Enter');
 
-	const folder = path.join(episodesDir, convId);
+	const folder = episodesDir;
 	let node;
 	for (let i = 0; i < 90 && !node; i++) {
 		await page.waitForTimeout(2000);
@@ -77,7 +77,7 @@ try {
 	await app.close();
 	await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: convId });
 	await post('/api/conversations/delete', { ids: [convId] });
-	fs.rmSync(path.join(episodesDir, convId), { recursive: true, force: true });
+	fs.rmSync(path.dirname(episodesDir), { recursive: true, force: true }); // the chat's own folder
 	fs.rmSync(profile, { recursive: true, force: true });
 }
 console.log((await get('/api/conversations')).length, 'conversations left');
