@@ -7,6 +7,7 @@
     POST /api/outputs/read {id, offset, length}   a piece of a long tool result that was saved whole (digest.py), page token needed
     GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
+    GET  /api/connectors/health[?fresh=1]   the status of each Google account and MCP server (connectors/health.py): connected, sign_in_expired, not_responding, needs_setup, stopped, failed
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
     GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
@@ -73,6 +74,7 @@ from . import runlog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
+from .connectors.health import HealthChecker
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
 from . import catchup_routes
@@ -128,6 +130,7 @@ def make_server(
     watcher: Launchd | None = None,
     instance: Instance | None = None,
     gate: ModelGate | None = None,
+    health: HealthChecker | None = None,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -321,6 +324,10 @@ def make_server(
                 return self._send(200, {"accounts": google.accounts()})
             if parts == ["api", "bridge", "next"]:
                 return self._bridge_next(parse_qs(url.query))
+            if parts == ["api", "connectors", "health"]:
+                if health is None:
+                    return self._send(404, {"error": "connector health is not enabled"})
+                return self._send(200, {"health": health.check_all(fresh=parse_qs(url.query).get("fresh") == ["1"])})
             if parts == ["api", "connectors"]:
                 if scheduler is None:
                     return self._send(404, {"error": "scheduled jobs are not enabled"})
@@ -1259,6 +1266,7 @@ def main() -> None:
     bridge = SignedInBrowser()
     prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
+    own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
     if not args.no_schedule:
         from .agent_run import AgentRunner
         from .schedule import JobBook
@@ -1276,7 +1284,6 @@ def main() -> None:
         from .toolsources.mcp import McpSources
 
         configure(ToolPrivacy.from_registry(connectors))  # what counts as private data comes from this registry, for the notebook, episodes and traces
-        own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
         catalog = ToolCatalog([BuiltInSources(connectors), McpSources(prefs_book.all, own_ports)])
         from .catchup import CATCHUP_KIND, CatchupTools
 
@@ -1313,6 +1320,7 @@ def main() -> None:
         watcher=server_watcher,
         instance=instance,
         gate=gate,
+        health=HealthChecker(google, prefs_book.all, own_ports),
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

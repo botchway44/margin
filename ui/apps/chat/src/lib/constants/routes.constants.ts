@@ -16,6 +16,10 @@ export const URL_PARAMS = {
  * (`#/models` with the hash router); URLs with ids come from RouterService.
  */
 export const ROUTES = {
+	/** Connectors: what the assistant can call as tools (Google accounts, MCP servers). */
+	CONNECTORS: '/connectors',
+	/** One connector: what it does, its tools, how safe it is, how to fix or remove it. */
+	CONNECTOR: '/connectors/[id]',
 	/** A conversation. */
 	CHAT: '/(chat)/chat/[id]',
 	/** Home: what is going on (tasks, updates, chats, systems). */

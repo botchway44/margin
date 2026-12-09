@@ -20,7 +20,6 @@
 		SettingsChatFieldsInset,
 		SettingsChatImportExportTab,
 		SettingsChatSandboxTab,
-		SettingsChatConnectorsTab,
 		SettingsChatSummariesTab,
 		SettingsChatVoiceTab,
 		SettingsHuggingFaceAccount,
@@ -29,6 +28,7 @@
 	import {
 		NUMERIC_FIELDS,
 		POSITIVE_INTEGER_FIELDS,
+		ROUTES,
 		SETTINGS_CHAT_SECTIONS,
 		SETTINGS_KEYS,
 		SETTINGS_SECTION_SLUGS,
@@ -49,6 +49,8 @@
 		toolsStore
 	} from '#lib/stores/index.ts';
 	import { getToolDisplay, isSettingShownOn } from '#lib/utils/index.ts';
+	import { goto } from '#lib/utils/navigation.ts';
+	import { resolve } from '$app/paths';
 	import { setMode } from 'mode-watcher';
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -327,12 +329,21 @@
 			<InsetListRow
 				chevron
 				icon={entry.icon}
-				onclick={() =>
+				onclick={() => {
+					// Connectors is a page of its own: close the sheet and go there
+					if (entry.slug === SETTINGS_SECTION_SLUGS.CONNECTORS) {
+						open = false;
+						void goto(resolve(ROUTES.CONNECTORS));
+
+						return;
+					}
+
 					openPage(
 						entry.slug === SETTINGS_SECTION_SLUGS.TOOLS
 							? { id: SettingsSheetPage.TOOLS }
 							: { id: SettingsSheetPage.SECTION, slug: entry.slug }
-					)}
+					);
+				}}
 			>
 				<span class="flex-1">{entry.title}</span>
 			</InsetListRow>
@@ -347,8 +358,6 @@
 		<SettingsChatSummariesTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.SANDBOX}
 		<SettingsChatSandboxTab inset />
-	{:else if slug === SETTINGS_SECTION_SLUGS.CONNECTORS}
-		<SettingsChatConnectorsTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.VOICE}
 		<SettingsChatVoiceTab
 			fields={sectionFields}
