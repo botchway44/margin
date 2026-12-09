@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import { demoClip } from '../../voice/fixtures';
+	import { FakeChatStore } from '../screen/fake-chat-store.ts';
 	import ChatFormVoiceStoryHost from './ChatFormVoiceStoryHost.svelte';
 	import {
 		FORM_CLASS,
@@ -25,7 +26,17 @@
 	const SCRIPT = 'What is the difference between a KV cache and a prompt cache';
 
 	function audioServer(inputMode: VoiceInputMode) {
-		return seedStores({
+		// a recorded voice message looks its chat up in the store: an in-memory one answers, never the person's :8124
+		const realFetch = window.fetch;
+		const store = new FakeChatStore();
+
+		window.fetch = async (input, init) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+
+			return store.handle(url, init) ?? realFetch(input, init);
+		};
+
+		const restoreStores = seedStores({
 			config: {
 				autoMicOnEmpty: true,
 				[SETTINGS_KEYS.VOICE_INPUT_MODE]: inputMode,
@@ -34,6 +45,11 @@
 			serverProps: modelServerProps({ modalities: { audio: true, video: false, vision: true } }),
 			serverRole: ServerRole.MODEL
 		});
+
+		return () => {
+			window.fetch = realFetch;
+			restoreStores();
+		};
 	}
 
 	function voiceChip(): ChatUploadedFile {

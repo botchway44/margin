@@ -49,6 +49,34 @@ export class FakeChatStore {
 		return rows;
 	}
 
+	/**
+	 * One page of a table: the store's rules (store/src/chatstore/db.py `page`), with the cursor being the count already shown
+	 * (a fake never has rows move between two pages).
+	 */
+	private page(name: string, all: Doc[], query: URLSearchParams): { items: Doc[]; nextCursor: string | null; hasMore: boolean } {
+		const order = query.get('order') ?? (name === 'conversations' ? 'lastModified' : 'id');
+		const only = query.get('only');
+		const text = query.get('q')?.toLowerCase();
+		let found = all.filter((doc) => {
+			if (only === 'pinned' && doc.pinned !== true) return false;
+			if (only === 'grouped' && (doc.groupId === undefined || doc.groupId === null)) return false;
+			if (query.get('archived') === '0' && doc.archived === true) return false;
+			if (query.get('runs') === '0' && doc.scheduledRun) return false;
+			if (text && !String(doc.name ?? '').toLowerCase().includes(text)) return false;
+
+			return true;
+		});
+		const sign = query.get('desc') === '0' ? 1 : -1;
+
+		found = found.sort((a, b) => sign * (compare(a[order] ?? 0, b[order] ?? 0) || compare(a.id, b.id)));
+
+		const start = Number(query.get('cursor') ?? 0) || 0;
+		const size = Math.min(Number(query.get('limit') ?? 50) || 50, 200);
+		const hasMore = start + size < found.length;
+
+		return { hasMore, items: found.slice(start, start + size), nextCursor: hasMore ? String(start + size) : null };
+	}
+
 	/** Returns a response for a /api/<table>[/action] request, or null if the URL is not a table call. */
 	handle(url: string, init?: RequestInit): Response | null {
 		const path = new URL(url, 'http://store.invalid').pathname.split('/').filter(Boolean);
@@ -58,7 +86,12 @@ export class FakeChatStore {
 		const rows = this.table(name);
 
 		if (!action) {
-			const order = new URL(url, 'http://store.invalid').searchParams.get('order');
+			const query = new URL(url, 'http://store.invalid').searchParams;
+			const order = query.get('order');
+
+			// a page (the app always asks for one): newest first by (order, id), like the store's pager
+			if (query.has('limit') || query.has('cursor')) return reply(this.page(name, [...rows.values()], query));
+
 			const all = [...rows.values()];
 			return reply(order ? all.sort((a, b) => compare(a[order], b[order])) : all);
 		}

@@ -41,18 +41,25 @@ describe('SettingsChatToolsTab', () => {
 		conversationsStore.conversations = [conversation];
 		setServerTools([TOOL]);
 		const screen = render(SettingsChatToolsTab);
-		const trigger = screen.container.querySelector<HTMLElement>(
-			'[data-slot="collapsible-trigger"]'
-		);
+		// the store lists its own tool groups next to the one test tool: open every group, then use the row of the test tool
+		const triggers = screen.container.querySelectorAll<HTMLElement>('[data-slot="collapsible-trigger"]');
 
-		if (!trigger) throw new Error('tool group trigger not found');
+		if (triggers.length === 0) throw new Error('tool group trigger not found');
 
-		await trigger.click();
+		for (const trigger of triggers) await trigger.click();
+
 		await tick();
 
-		const checkboxes = screen.container.querySelectorAll<HTMLElement>('[role="checkbox"]');
+		// the tool's own row is the smallest block that holds its name (a group header's block holds it too, further up)
+		const row = Array.from(screen.container.querySelectorAll<HTMLElement>('[role="checkbox"]'))
+			.map((checkbox) => checkbox.parentElement?.parentElement)
+			.filter((candidate) => candidate?.textContent?.includes('Test tool'))
+			.sort((a, b) => (a?.textContent?.length ?? 0) - (b?.textContent?.length ?? 0))[0];
+		const enabled = row?.querySelector<HTMLElement>('[role="checkbox"]');
 
-		await checkboxes[1].click();
+		if (!enabled) throw new Error('the row of the Test tool, with its Enabled checkbox, was not found');
+
+		await enabled.click();
 		await tick();
 
 		expect(conversationsStore.activeConversation?.disabledTools).toEqual([TOOL_KEY]);
