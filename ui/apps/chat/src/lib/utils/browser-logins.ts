@@ -9,7 +9,13 @@ export interface BrowserLoginSite {
 	newest: number;
 }
 
-export const GOOGLE_NOTE = 'full login (the connector above is read-only)';
+/** On the sign-ins page (no connector on it): this site is a full login in Margin's browser, and a Google connector is a different, read-only thing. */
+export const GOOGLE_NOTE = 'fully signed in here, separate from any read-only Google connector';
+
+/** The Browser tab's link to the sign-ins page: its name, with how many sites when there are any. */
+export function signedInSitesLabel(count: number): string {
+	return count > 0 ? `Signed-in sites (${count})` : 'Signed-in sites';
+}
 
 export function isGoogleSite(site: string): boolean {
 	return site === 'google.com';
@@ -20,13 +26,13 @@ export function cookieCount(n: number): string {
 }
 
 /** The grey line: `3 cookies · last used 2 h ago`. Electron reports no use time, only the newest cookie's time: a future one reads as "signed in until". */
-export function loginLine(row: BrowserLoginSite, nowMs: number = Date.now()): string {
+export function loginLine(row: BrowserLoginSite, nowMs: number = Date.now(), withNote = true): string {
 	const parts = [cookieCount(row.cookies)];
 
 	if (row.newest > 0) {
 		parts.push(row.newest * 1000 <= nowMs ? `last used ${connectedAgo(row.newest, nowMs)}` : `stays signed in until ${new Date(row.newest * 1000).toLocaleDateString([], { dateStyle: 'medium' })}`);
 	}
-	if (isGoogleSite(row.site)) parts.push(GOOGLE_NOTE);
+	if (withNote && isGoogleSite(row.site)) parts.push(GOOGLE_NOTE);
 
 	return parts.join(' · ');
 }

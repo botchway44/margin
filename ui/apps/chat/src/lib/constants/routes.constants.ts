@@ -30,6 +30,8 @@ export const ROUTES = {
 	SEARCH: '/search',
 	/** One task: its full text, and the buttons to answer, close or send it back. */
 	TASK: '/tasks/[id]',
+	/** Browser sign-ins: the sites signed in to in the Browser tab, and signing out of them. */
+	SIGNINS: '/signins',
 	/** Systems: the control panel for the model, store, sandbox, traces, search and approvals. */
 	SYSTEMS: '/systems',
 	/** Updates: what scheduled tasks found or finished; a row opens the chat of its run. */

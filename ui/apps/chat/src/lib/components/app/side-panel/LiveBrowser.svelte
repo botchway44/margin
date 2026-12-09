@@ -7,12 +7,18 @@
 	 * closes or switches tabs.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
+	import { ROUTES } from '#lib/constants/index.ts';
 	import { appStorage } from '#lib/services/app-storage.ts';
+	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
+	import { goto } from '#lib/utils/navigation.ts';
+	import { resolve } from '$app/paths';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
+	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
 	import StarIcon from 'phosphor-svelte/lib/StarIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import { onDestroy, onMount } from 'svelte';
@@ -40,7 +46,9 @@
 	let editing = $state(false);
 	let note = $state('');
 	let bookmarks = $state<Bookmark[]>(readBookmarks());
+	let signedIn = $state(0);
 	let timer: ReturnType<typeof setInterval> | undefined;
+	let signInTimer: ReturnType<typeof setInterval> | undefined;
 
 	function readBookmarks(): Bookmark[] {
 		try {
@@ -109,6 +117,13 @@
 		if (!editing) address = current?.url ?? '';
 	}
 
+	/** How many sites are signed in (the number beside the link to the sign-ins page); read now and then, not every refresh. */
+	async function countSignIns() {
+		const reply = await call('logins');
+
+		if (reply.ok === true) signedIn = parseLogins(reply).length;
+	}
+
 	async function go(url: string) {
 		const clean = url.trim();
 
@@ -121,6 +136,7 @@
 		note = reply.ok === true ? '' : `It did not open: ${String(reply.error ?? 'no reason was given')}`;
 		await refresh();
 		place(true);
+		void countSignIns();
 	}
 
 	const current = $derived(tabs.find((t) => t.tab === active));
@@ -155,6 +171,8 @@
 		overlays = watchOverlays();
 		void refresh().then(() => place(true));
 		timer = setInterval(() => void refresh(), 1500);
+		void countSignIns();
+		signInTimer = setInterval(() => void countSignIns(), 20000);
 		frame = requestAnimationFrame(follow);
 	});
 
@@ -170,6 +188,7 @@
 
 	onDestroy(() => {
 		clearInterval(timer);
+		clearInterval(signInTimer);
 		cancelAnimationFrame(frame);
 		overlays?.disconnect();
 		void call('undock');
@@ -196,6 +215,16 @@
 			<Button aria-label={isBookmarked ? 'Remove the bookmark' : 'Bookmark this page'} disabled={!current} onclick={() => current && (isBookmarked ? saveBookmarks(bookmarks.filter((b) => b.url !== current.url)) : saveBookmarks([...bookmarks, { title: current.title || current.url, url: current.url }]))} size="sm" variant="ghost">
 				<StarIcon size={16} weight={isBookmarked ? 'fill' : 'regular'} />
 			</Button>
+		</div>
+
+		<div class="flex justify-end">
+			<a aria-label={signedInSitesLabel(signedIn)} class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground max-lg:min-h-11" data-testid="signins-link" href={resolve(ROUTES.SIGNINS)} onclick={(event) => { event.preventDefault(); void goto(resolve(ROUTES.SIGNINS)); }}>
+				<KeyIcon size={14} />
+
+				Signed-in sites
+
+				{#if signedIn > 0}<CountBadge count={signedIn} data-testid="signins-count" label="{signedIn} signed-in sites" tone="quiet" />{/if}
+			</a>
 		</div>
 
 		{#if tabs.length > 1 || bookmarks.length}
