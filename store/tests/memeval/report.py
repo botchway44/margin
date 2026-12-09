@@ -7,6 +7,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+from . import scoring
 from .scoring import Trace, median, summarise_runs
 from .world import KINDS, build
 
@@ -42,11 +43,11 @@ def tables(rows: list[dict]) -> str:
     for r in rows:
         if r.get("type") == "arm":
             arms[(r["arm"], r["n"])].append(r)
-    out = ["| arm | N | runs | recovered /10 | user | tool | corrected | pref | wrong | unknown | hops med (max) | tokens/question | frame tokens |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    out = ["| arm | N | runs | recovered /10 (min-max over runs) | user | tool | corrected | pref | wrong | unknown | hops med (max) | tokens/question | frame tokens |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for (arm, n), group in sorted(arms.items()):
         s = summarise_runs([traces_of(r) for r in group])
         per = {k: f"{s[f'recovered.{k}']:g}" for k in KINDS}
-        out.append(f"| {arm} | {n} | {s['runs']:g} | {s['recovered']:g} | {per['user']}/4 | {per['tool']}/3 | {per['superseded']}/2 | {per['preference']}/1 | "
+        out.append(f"| {arm} | {n} | {s['runs']:g} | {s['recovered']:g} ({min(scoring.counts(traces_of(r))['recovered'] for r in group)}-{max(scoring.counts(traces_of(r))['recovered'] for r in group)}) | {per['user']}/4 | {per['tool']}/3 | {per['superseded']}/2 | {per['preference']}/1 | "
                    f"{s['wrong']:g} | {s['unknown']:g} | {s['hops.median']:g} ({s['hops.max']:g}) | {s['tokens.median']:.0f} | {median([r['frame_tokens'] for r in group]):.0f} |")
     rereads: dict[int, list[dict]] = defaultdict(list)
     for r in rows:

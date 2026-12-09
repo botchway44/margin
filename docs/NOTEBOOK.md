@@ -88,42 +88,55 @@ The check is `desktop/test/notebook-model.mjs` (6/6).
 
 Run: `~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf> --model-label <name> --reread`, then `--report --model-label <name>` for the tables.
 
-### Baseline (2026-12-09, Qwen3.5-9B Q4_K_M as the chat model at `-c 16384`, thinking off; gemma-4-E4B Q3_K_S wrote the summaries)
+### Baseline (2026-12-09)
 
-3 seeds x 3 repeats = 9 runs per row, medians. Each run asks the ten questions on its own against the stored context. "Hops" are model turns that asked for tools.
+Setup: gemma-4-E4B Q3_K_S wrote the summaries (`-c 8192`); Qwen3.5-9B Q4_K_M answered (`-c 16384`, one slot, **thinking off**, 700 answer tokens, 6 tool rounds). 3 seeds (20261209, 20261210, 20261211) x 3 repeats = 9 runs per row, **medians**; the bracket is the lowest and highest run. Each run asks the ten questions on its own against the stored context. "Hops" are model turns that asked for tools. Free ports, never 8123 or 8124. The summary with per-question counts, tool usage and the rerun notes is [`docs/evals/memory-baseline-2026-12-09.md`](evals/memory-baseline-2026-12-09.md).
 
-| arm | N | recovered /10 | user /4 | tool /3 | corrected /2 | pref /1 | wrong | unknown | hops med (max) | tokens/question | frame tokens |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| A0 | 1 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (3) | 1740 | 595 |
-| A0 | 2 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (3) | 2178 | 1143 |
-| A0 | 3 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (4) | 2708 | 1654 |
-| A0 | 4 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (5) | 3120 | 2415 |
-| A1 | 1 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (2) | 1850 | 595 |
-| A1 | 2 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (2) | 2228 | 1143 |
-| A1 | 3 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (1) | 2723 | 1654 |
-| A1 | 4 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (1) | 3212 | 2415 |
-| A2 | 1 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (2) | 1930 | 791 |
-| A2 | 2 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (3) | 2307 | 1339 |
-| A2 | 3 | 8 | 4 | 2 | 2 | 0 | 1 | 1 | 0 (3) | 2766 | 1850 |
-| A2 | 4 | 9 | 4 | 3 | 2 | 0 | 0 | 1 | 0 (2) | 3292 | 2611 |
+| arm | N | runs | recovered /10 (min-max over runs) | user | tool | corrected | pref | wrong | unknown | hops med (max) | tokens/question | frame tokens |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A0 | 1 | 9 | 9 (7-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (3) | 1740 | 595 |
+| A0 | 2 | 9 | 9 (6-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (3) | 2178 | 1143 |
+| A0 | 3 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (4) | 2708 | 1654 |
+| A0 | 4 | 9 | 9 (6-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (5) | 3120 | 2415 |
+| A1 | 1 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 1850 | 595 |
+| A1 | 2 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 2228 | 1143 |
+| A1 | 3 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (1) | 2723 | 1654 |
+| A1 | 4 | 9 | 9 (9-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (1) | 3212 | 2415 |
+| A2 | 1 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 1930 | 791 |
+| A2 | 2 | 9 | 9 (8-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (3) | 2307 | 1339 |
+| A2 | 3 | 9 | 8 (8-9) | 4/4 | 2/3 | 2/2 | 0/1 | 0 | 2 | 0 (3) | 2766 | 1850 |
+| A2 | 4 | 9 | 9 (7-9) | 4/4 | 3/3 | 2/2 | 0/1 | 0 | 1 | 0 (2) | 3292 | 2611 |
+
+**Caveat: on the median the harness is at its ceiling.** Every arm recovers 9 of 10 at every N, so the medians cannot rank the arms. The spread under them can: per question (36 answers per arm), A0 recovers the tool facts 26 to 30 times in 36, A1 (pins) 36 in 36, and A2 (ledger) 36 in 36 for the error code and build id but only 22 in 36 for the config value. A better test needs a harder chat (next harness step, `docs/plans/memory-v2.md` section 12).
 
 What it says:
 
-- **Every arm recovers 9 of 10 at every N, with 0 wrong answers.** With a 4096-token writer limit, appended notes under 5000 tokens, the notebook and the episode files, this harness does not separate the arms: it is at its ceiling. No arm is better than another here, so slice 4's "20 points better" target cannot be shown on this chat; the harness needs a harder chat (more compactions of larger segments so that notes pass 5000 tokens, or facts planted later) before it can rank arms.
-- **User facts (the summary holds them) and corrected facts are answered at 0 hops.** **Tool facts always need the notebook or the files**: the writer never sees tool output, and 0 of 9 summaries held `E-nnnn`. Median 1 hop for `t-error` and `t-config`, 2 for `t-build`, up to 5 calls (repeated `grep_search`) in the worst run.
-- **The preference is never kept: 0 of 1 in every arm, including A1 with a pin.** The model keeps to three bullets but does not start with the name. Pins as worded did not fix it; slices 6 and 7 start from this baseline.
-- **A2 (ledger) costs about 200 to 400 frame tokens** (791 vs 595 at N=1, 2611 vs 2415 at N=4) and 80 to 170 tokens per question, and did not change what was recovered; one A2 run at N=3 gave an invented answer (1 wrong).
+- **User facts and corrected facts are answered at 0 hops** (the summary holds them). **Tool facts need the notebook or the files**: the writer never sees tool output and 0 of 9 summaries held `E-nnnn`. Median 1 hop (2 for the build id), up to 5 calls (repeated `grep_search`) in the worst run; `grep_search` was the most used tool (115 calls), then `notebook_search` (27).
+- **The preference is never kept: 0 of 1 in every arm, including A1 with a pin.** The model keeps to three bullets but does not start with the name. Slices 6 and 7 start from this.
+- **A2 (ledger) fixes the error code and the build id (36 in 36) and costs 200 to 400 frame tokens**, but it did worse than A0 on the config value (22 vs 30 in 36): often the model copies the filler pattern of the kept steps instead of answering.
 - **The frame grows with each compaction** (595 to 2415 tokens at N=1 to 4 for A0), because the notes are appended word for word.
+- Two scoring faults were found after the first look and fixed (a value split over two bullets, and "not specified" read as wrong instead of unknown); the answers are stored, so every run was rescored.
 
-**Re-read after a compaction (C-131)**, same model, medians of 9. The server's cache first held the chat as it was before the compaction.
+**Re-read after a compaction (C-131)**, same setup, medians of 9. The server's cache first held the chat as it was before the compaction.
 
-| compaction N | prompt tokens of the next send | re-encoded, pre-encode skipped | re-encoded, pre-encode done | the pre-encode itself | next send, skipped / done |
-|---|---|---|---|---|---|
-| 1 | 1640 | 516 | 140 | 500 | 541 ms / 211 ms |
-| 2 | 2022 | 913 | 140 | 500 | 958 ms / 214 ms |
-| 3 | 2468 | 900 | 141 | 500 | 917 ms / 213 ms |
-| 4 | 3005 | 871 | 141 | 500 | 860 ms / 217 ms |
+| compaction N | runs | prompt tokens | re-encoded, pre-encode skipped | re-encoded, pre-encode done | pre-encode itself encoded | next send ms, skipped | next send ms, done |
+|---|---|---|---|---|---|---|---|
+| 1 | 9 | 1640 | 516 | 140 | 500 | 541 | 211 |
+| 2 | 9 | 2022 | 913 | 140 | 500 | 958 | 214 |
+| 3 | 9 | 2468 | 900 | 141 | 500 | 917 | 213 |
+| 4 | 9 | 3005 | 871 | 141 | 500 | 860 | 217 |
 
-Skipping the pre-encode makes the person's next send re-encode 516 to 913 tokens instead of 140 (a quarter to a third of the prompt), 0.5 to 1 s slower on this model and these small contexts. The plan's estimate of 3k to 6k tokens (3 to 6 s) was for real 27k-token chats; this harness chat is small, so the real cost is larger. The cache only shares the system message, the first user message and the tool list with the old chat, which is why most of the new frame is encoded.
+Skipping the pre-encode makes the person's next send re-encode 516 to 913 tokens instead of about 140 (a quarter to a third of the prompt), 0.5 to 1 s slower here. The plan's estimate of 3k to 6k tokens was for real 27k-token chats; this chat is small, so the real cost is larger.
 
-Not measured here: a model that thinks (`--thinking`), the real 27k-token chats, summaries from any writer but gemma-4-E4B, and A3.
+**Rerun** (about 36 minutes of summaries and 25 of answers on an M-series Mac with 48 GB; stop the live model first, use a folder outside the repo and never `~/.margin`):
+
+```
+cd store
+~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> \
+  --summary-model ~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf \
+  --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf \
+  --model-label qwen3.5-9b --reread
+uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
+```
+
+Not measured here: a model that thinks (`--thinking`), real 27k-token chats, other summary writers, and A3.

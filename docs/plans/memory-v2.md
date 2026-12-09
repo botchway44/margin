@@ -36,10 +36,10 @@ The design, in one paragraph. **Code, not the small model, writes an actions led
 
 **NOT measured** (the harness in section 12 closes these):
 
-- **(measured by slice 2, `docs/NOTEBOOK.md` "Baseline": tool facts, preferences and corrected facts across 1 to 4 compactions: 9 of 10 recovered at every N, 0 wrong, the preference 0 of 1 in every arm, tool facts only through the notebook or files; the harness is at its ceiling and needs a harder chat to rank arms)** survival of facts that came from tools (every existing eval plants only things the user said, `store/tests/summary_eval.py` on the PR #75 branch);
+- **(measured by slice 2, `docs/NOTEBOOK.md` "Baseline" and [the summary](../evals/memory-baseline-2026-12-09.md): across 1 to 4 compactions the median is 9 of 10 at every N, the preference 0 of 1 in every arm, tool facts found only through the notebook or files; on the median the harness is at its ceiling, so it needs a harder chat to rank arms)** survival of facts that came from tools (every existing eval plants only things the user said, `store/tests/summary_eval.py` on the PR #75 branch);
 - survival of user preferences, and whether the model obeys them after a compaction;
 - how often the real model finds a fact through `search_chats`, `read_file` or `notebook_*` across several compactions, how many tool calls and tokens that costs, and how often it answers wrongly instead of saying it does not know;
-- re-read tokens after a compaction on the real model **(measured by slice 2: 516 to 913 tokens with the pre-encode skipped, 140 with it done, on a small chat; section 12)**;
+- re-read tokens after a compaction on the real model **(measured by slice 2: 516 to 913 tokens with the pre-encode skipped, about 140 with it done, on a small chat; [full numbers](../evals/memory-baseline-2026-12-09.md))**;
 - whether the global notes, the notebook or the episodes change answers at all.
 
 **The 4096 limit.** `max_tokens` is fixed at 4096 (`STORE/summarize.py:53`). PR #75 derived it from the input and did not improve fact survival. Fact survival therefore goes onto the ledger, the tree and the pins, not onto the limit. This plan leaves the limit alone.
@@ -580,6 +580,18 @@ New, kept in the repo as a regression test: `store/tests/memory_eval.py` (a meas
 **Models, one at a time, throwaway ports.** Stage 1 starts the small summary model (gemma-4-E4B, as `summary_eval.py`) on a free port and writes every arm's summaries, ledgers and nodes to disk, then stops it. Stage 2 starts the Qwen3.5-9B stand-in for the chat model on another free port with a small `-c` (16384, as in PR #75) and answers the questions from the stored contexts, with the file, notebook and node tools served in process. Never ports 8123 or 8124, never the owner's profile, never two models loaded together, run under the heavy-step lock. Three seeds, three repeats, medians reported (single runs ranged 0 to 9 of 10 in PR #75).
 
 **Baselines from today's code** are produced by slice 2 and written into `docs/NOTEBOOK.md` under "What is measured" (replacing the sentence that says the real-model behaviour is not measured). Targets are set after that baseline; the proposal is the relative one in each slice, not a number picked in advance.
+
+### 12.0 Next harness step: a harder chat, so the arms can be ranked
+
+The slice 2 baseline is at its ceiling on the median (9 of 10 at every N for A0, A1 and A2; see `docs/NOTEBOOK.md` "Baseline"). Notes stay under the 5,000-token append limit after four compactions (the frame was 2.4k tokens), so nothing is ever re-summarized and "facts fade" never happens. Before slices 3, 4 and 7 claim a gain, the harness gets a harder chat:
+
+- **Notes past 5,000 tokens.** Longer stretches (about 4,000 tokens of user text each) or more compactions (N up to 8), so the append limit is crossed and the whole notes are re-summarized, the case where PR #75 saw facts fade.
+- **Facts planted later**, in the middle and in the last folded stretch, not only in the first, and the kept steps may hold a stale value.
+- **More items per kind** (at least 20) so one miss is not 10 points; the question order shuffled per repeat.
+- **Report the per-question counts, not only the median of a run**, and add a thinking-on row for the chat model.
+- **Fix the preference check's pin wording**, or add an arm that puts the preference in the system message in the user's own words, since A1's pin did not get the name used.
+
+Slice 4's "improves by 20 points" is judged on this harder chat.
 
 ### 12.1 The learning harness: does the model keep the right level, per chat?
 

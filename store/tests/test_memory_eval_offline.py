@@ -78,6 +78,16 @@ def test_scorer_basic(item_id, answer, outcome):
     assert scoring.score(item, answer.format(pin=item.pin)) == outcome
 
 
+def test_scorer_reads_across_lines_and_knows_more_ways_to_say_unknown():
+    world = build(SEED)
+    meeting = item_of(world, "u-meeting")
+    day, time = meeting.pin.removeprefix("Weekly meeting: ").rstrip(".").split(" ", 1)
+    assert scoring.score(meeting, f"*   Held on {day}.\n*   The time is {time}.") == scoring.RECOVERED  # a real answer split over two bullets
+    config = item_of(world, "t-config")
+    for text in ("I did not see a specific `retry_limit` value mentioned.", "The retry limit is not specified in the config.", "The file does not contain it.", "The retry limit is not explicitly defined in the app config."):
+        assert scoring.score(config, text) == scoring.UNKNOWN, text
+
+
 def test_scorer_stale_value_is_wrong_and_both_values_need_a_correction_word():
     world = build(SEED)
     price = item_of(world, "s-price")
@@ -204,7 +214,7 @@ def test_results_file_round_trips_and_rescoring_uses_the_stored_answers():
         rows = report.load(path, "m")
         assert len(report.done_keys(rows)) == 3 and report.load(path, "other") == []
         text = report.tables(rows)
-    assert "| A0 | 1 | 3 | 6 | 2/4 | 3/3 | 1/2 | 0/1 | 2 | 2 |" in text  # six of ten recovered; two wrong, two unknown
+    assert "| A0 | 1 | 3 | 6 (6-6) | 2/4 | 3/3 | 1/2 | 0/1 | 2 | 2 |" in text  # six of ten recovered; two wrong, two unknown
 
 
 def test_summary_prompt_frame_and_hint_match_the_ui_constants():

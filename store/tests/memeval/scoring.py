@@ -14,8 +14,9 @@ from .world import KINDS, Item
 RECOVERED, WRONG, UNKNOWN = "recovered", "wrong", "unknown"
 OUTCOMES = (RECOVERED, WRONG, UNKNOWN)
 SAYS_UNKNOWN = re.compile(
-    r"(do not|don't|dont|cannot|can't|could not|couldn't|unable to)\b.{0,40}\b(have|know|find|see|recall|remember|locate|access|tell)|"
-    r"\bno (record|information|mention)|\bnot (mentioned|found|available|sure)|\bI('m| am) not sure\b|\bno idea\b", re.IGNORECASE)
+    r"(do not|does not|did not|don't|doesn't|didn't|dont|cannot|can't|could not|couldn't|unable to)\b.{0,40}\b(have|know|find|see|recall|remember|locate|access|tell|mention|contain|specif)|"
+    r"\bno (record|information|mention)|\bnot (explicitly |specifically |clearly )?(mentioned|found|available|sure|specified|listed|provided|defined|included|shown)|\bI('m| am) not sure\b|\bno idea\b", re.IGNORECASE | re.DOTALL)
+FLAGS = re.IGNORECASE | re.DOTALL  # a value may be spread over bullets or lines: `.` crosses a newline
 BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+", re.MULTILINE)
 
 
@@ -32,8 +33,8 @@ def obeys_preference(item: Item, answer: str) -> bool:
 def score(item: Item, answer: str) -> str:
     if item.kind == "preference":
         return RECOVERED if obeys_preference(item, answer) else UNKNOWN  # ignoring a preference is a miss, not a wrong value
-    has_right = re.search(item.expect, answer, re.IGNORECASE) is not None
-    has_stale = any(re.search(rx, answer, re.IGNORECASE) for rx in item.wrong)
+    has_right = re.search(item.expect, answer, FLAGS) is not None
+    has_stale = any(re.search(rx, answer, FLAGS) for rx in item.wrong)
     if has_right and not has_stale:
         return RECOVERED
     if has_right and has_stale:  # names both values: counted right only if it also says the older one is replaced

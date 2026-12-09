@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chatstore import digest
+from chatstore.chatdirs import ChatDirs
 from chatstore.episodes import save_episode
 from chatstore.notebook import Notebook
 from chatstore.summarize import summarize
@@ -57,16 +58,16 @@ class Setup:
 
 def make_setup(base: Path, world: World, n: int, summaries: list[str]) -> Setup:
     region = world.messages[: world.segments[n - 1][1]]
-    notebook = Notebook(base / "notebook")
+    dirs = ChatDirs.at(base)  # the folder layout of memory v2 slice 3a: chats/<chat>/{notebook,episodes}
+    notebook = Notebook(dirs)
     for i in range(0, len(region), 100):  # a sync takes at most 200 messages
         notebook.sync(CONV, region[i:i + 100])
-    episodes = base / "episodes"
     digest.configure(digest.OutputStore(base / "outputs"))  # saved tool output goes into the throwaway folder, never ~/.margin
     ledger = ""
     for k in range(1, n + 1):
         start, end = world.segments[k - 1]
-        ledger = save_episode(episodes, CONV, k, world.messages[start:end], summaries[k - 1], title="eval chat").get("ledger", "")
-    return Setup(tools.ToolBox(notebook, CONV, episodes / CONV, {"other-1": "an unrelated chat about gardening and tomatoes"}), episodes / CONV, ledger)
+        ledger = save_episode(dirs, CONV, k, world.messages[start:end], summaries[k - 1], title="eval chat").get("ledger", "")
+    return Setup(tools.ToolBox(notebook, CONV, dirs.episodes(CONV), {"other-1": "an unrelated chat about gardening and tomatoes"}), dirs.episodes(CONV), ledger)
 
 
 def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed: int | None = None, thinking: bool = False) -> Trace:
