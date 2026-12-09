@@ -14,6 +14,7 @@ How the state is found, cheapest first:
      POST /api/model/health/report). Until a later real request or probe succeeds, the state is `failing` at once, with no probe.
   3. Otherwise ONE tiny real completion (max_tokens 1), at most once per PROBE_GAP_SECONDS. It never runs while the person is chatting
      (the gate says so) and never while a slot is busy: a busy slot is a model that is working, which counts as ok.
+Each change of state is one line in its own log (`model-health.log`, the Logs tab 'Model health'): the state, how many requests failed, and the server's words.
 The result is cached, so a page that asks every few seconds costs one tiny completion every 30 seconds at most.
 """
 
@@ -27,6 +28,8 @@ import urllib.request
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlparse
+
+from . import sourcelog
 
 if TYPE_CHECKING:
     from .model_gate import ModelGate
@@ -60,15 +63,19 @@ class ModelHealth:
         self._probing = threading.Lock()  # one probe at a time
         self._failure: tuple[float, str] | None = None  # (when, the server's words): the last real failure not yet cleared
         self._probe: tuple[float, bool, str] | None = None  # (when, answered, the server's words)
+        self._failures = 0  # failed real requests and probes since the model last answered
+        self._logged: HealthState | None = None  # the state the log last recorded: one line per CHANGE, never one per poll
 
     # ---- what real requests tell us -------------------------------------------------------------
     def note_failure(self, error: str) -> None:
         with self._lock:
             self._failure = (self.clock(), error[:200])
+            self._failures += 1
 
     def note_success(self) -> None:
         with self._lock:
             self._failure = None
+            self._failures = 0
             self._probe = (self.clock(), True, "")
 
     # ---- the answer -----------------------------------------------------------------------------
@@ -95,6 +102,22 @@ class ModelHealth:
             return True, ""
 
     def check(self) -> dict:
+        answer = self._check()
+        self._record(answer)
+        return answer
+
+    def _record(self, answer: dict) -> None:
+        """The model's own log (sourcelog, source 'model-health'): a line when the state changes, with how many requests failed and the server's words."""
+        with self._lock:
+            if answer["state"] == "ok":
+                done, self._failures = self._failures, 0
+            else:
+                done = self._failures
+            changed, self._logged = self._logged != answer["state"], answer["state"]
+        if changed:
+            sourcelog.write("model-health", "state.change", state=answer["state"], failures=done, error=answer["error"])
+
+    def _check(self) -> dict:
         now = self.clock()
         alive = self._alive()
         if alive is not None:  # a different process from the one that failed: forget it
@@ -116,6 +139,8 @@ class ModelHealth:
             with self._lock:
                 self._probe = (self.clock(), answered, words)
                 self._failure = None
+                if not answered:
+                    self._failures += 1
             return self._cached(self._probe)
         finally:
             self._probing.release()

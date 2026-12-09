@@ -209,3 +209,26 @@ def test_plain_reason_tells_down_failing_and_busy_apart():
     assert plain_reason("busy", "the chat model is failing (HTTP 500: Compute error.)") == "The chat model is running but failing. Restart it from Systems."
     assert plain_reason("error", "the chat model is failing (HTTP 500: Compute error.)") == "The chat model is running but failing. Restart it from Systems."
     assert plain_reason("busy", "") == "The model was busy with your chat."
+
+
+def test_a_change_of_state_writes_one_line_to_the_model_health_log_with_a_failure_count(tmp_path):
+    from chatstore import sourcelog
+
+    sourcelog.configure(tmp_path / "logs")
+    try:
+        model = FakeLlama()
+        model.fail = True
+        gate, clock = make(model)
+        gate.health.check()
+        gate.health.check()  # same state again: no new line
+        clock.t += PROBE_GAP_SECONDS + 1
+        gate.health.check()  # a second failed probe: the count goes up, the state does not change
+        model.fail = False
+        clock.t += PROBE_GAP_SECONDS + 1
+        gate.health.check()
+        lines = (tmp_path / "logs" / "model-health.log").read_text().splitlines()
+    finally:
+        sourcelog.configure(None)
+    assert len(lines) == 2
+    assert "state.change" in lines[0] and "state=failing" in lines[0] and "Compute error" in lines[0]
+    assert "state=ok" in lines[1] and "failures=2" in lines[1]
