@@ -127,10 +127,10 @@ def test_a_chat_only_server_is_left_out_not_guessed():
 
 
 def test_a_secret_header_value_never_appears_in_a_reply(mcp):
-    secret = "tok-very-secret-123"
+    needle = "tok-very-secret-123"  # made-up header value, not a credential
     mcp.need_header = ("authorization", "Bearer other")
-    prefs = prefs_with(entry(mcp, headers=json.dumps({"authorization": f"Bearer {secret}"})))
-    assert secret not in json.dumps(checker(prefs=prefs).check_all())
+    prefs = prefs_with(entry(mcp, headers=json.dumps({"authorization": f"Bearer {needle}"})))
+    assert needle not in json.dumps(checker(prefs=prefs).check_all())
 
 
 def test_google_accounts_connected_expired_and_missing_client(fake):
