@@ -22,6 +22,8 @@
 	--surface-lifted: var(--neutral-0);
 	--surface-pressed: var(--neutral-0);
 	--surface-glass: color-mix(in oklch, var(--neutral-0) 80%, transparent);
+	/* the same colour with no transparency: for a surface that sits over text (the composer, a card) */
+	--surface-glass-solid: var(--neutral-0);
 	--surface-code: var(--neutral-100);
 	--surface-overlay: var(--black-a40);
 
@@ -143,6 +145,7 @@
 	--surface-lifted: color-mix(in oklch, var(--neutral-700) 80%, transparent);
 	--surface-pressed: color-mix(in oklch, var(--neutral-50) 14%, transparent);
 	--surface-glass: color-mix(in oklch, var(--neutral-800) 75%, transparent);
+	--surface-glass-solid: var(--neutral-800);
 	--surface-code: var(--neutral-900);
 
 	--fg-default: var(--neutral-50);

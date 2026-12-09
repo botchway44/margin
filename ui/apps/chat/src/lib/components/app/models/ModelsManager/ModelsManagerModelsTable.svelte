@@ -395,7 +395,7 @@
 					revealChevronOnHover
 					sectionHeaderClass="m-0 rounded-lg px-2 py-2 text-body-sm font-semibold text-foreground/85 select-none transition-colors hover:bg-muted max-md:px-3"
 					sticky
-					stickyClass="sticky z-10 bg-muted/70 backdrop-blur-lg"
+					stickyClass="sticky z-10 bg-muted"
 				>
 					<!-- a little air before the next section's band -->
 					<div class="pb-3">
@@ -411,7 +411,7 @@
 							onCollapsedChange={(key, collapsed) =>
 								modelsStore.setGroupCollapsed(group.key, key, collapsed)}
 							sectionWindow={MODEL_ROW_WINDOW}
-							stickyClass="rounded-lg bg-muted/25 backdrop-blur-lg"
+							stickyClass="rounded-lg bg-muted"
 							stickyStyle={MODELS_TABLE_GROUP_STICKY_OFFSET}
 							weightOf={(entry) => entry.quants.length}
 						/>

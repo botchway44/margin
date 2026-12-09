@@ -632,3 +632,12 @@ Tests: `desktop/test/limits.mjs` with the real model. The store checks run again
 - The shared card's third button is now **Reject** everywhere (it was Deny).
 - Tests: `store/tests/test_signed_in_permission.py`, `ui/apps/chat/tests/unit/{signed-in-access,signed-in-flow,browser-signed-in-tabs}.test.ts`, `desktop/test/host-guard.test.js`, `desktop/test/signedin-approval.mjs` (1440/1024/768/390, throwaway store).
 - Not built: per-site Always allow (the store's setting has no site scope).
+
+## Solid floating surfaces and a wider shortcuts dialog
+
+Owner, 2026-12-09: "these windows shouldn't be transparent else I can't read" and "widen this, the content can even be 2 columns".
+
+- **Why text bled through:** the shared floating panel (`matte-float`: menus, popovers, select lists, hover cards, drawers, dialogs in dark) filled at 86% with a blur, and the task card used `bg-muted/60`. Now `--float-panel-background` and `--float-panel-background-modal` are opaque (`surface-raised` and `surface-page`), `matte-float` has no backdrop blur, the task card uses `matte-float`, and the composer and `card-surface` fill with the new `--surface-glass-solid`.
+- **Same pattern elsewhere, fixed:** the sheet header fade, the models table sticky headers, the attachment preview file-info bar, its previous/next buttons and thumbnail strip, the carousel arrows and the sidebar bulk-action bar. Scrims (dialog and drop overlays) stay translucent on purpose.
+- **Keyboard shortcuts dialog:** up to 48rem wide (never wider than the window); from lg the groups sit in two columns of about equal height (a group never splits), below that one column.
+- Tests: `ui/apps/chat/tests/unit/floating-surface-guard.test.ts`, `desktop/test/floating-surfaces.mjs` (1440 and 390, light and dark).
