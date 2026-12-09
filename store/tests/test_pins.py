@@ -38,7 +38,7 @@ def legacy_of(table: dict[str, object]):
 
 
 def make(dirs: ChatDirs, legacy: dict[str, object] | None = None) -> PinStore:
-    return PinStore(dirs, legacy_of(legacy or {}))
+    return PinStore(dirs, legacy_of(legacy if legacy is not None else {}))
 
 
 def hand(text: str, **more: object) -> dict:
@@ -51,6 +51,11 @@ def auto(text: str, **more: object) -> dict:
 
 def active_texts(store: PinStore, conv: str = CONV) -> list[str]:
     return [p["text"] for p in store.read(conv)["pins"]]
+
+
+def raw_pin(pid: str, text: str, **more: object) -> dict:
+    """A pin line as the store writes it (for tests that plant a file by hand)."""
+    return {"rec": "pin", "id": pid, "t": 1, "status": "active", "kind": "hand", "origin": "hand", "from": "you", "text": text, "edited": False, **more}
 
 
 def lines_of(path: Path) -> list[dict]:
@@ -370,11 +375,13 @@ def test_an_oversized_file_is_not_read_into_memory_and_is_set_aside(dirs: ChatDi
 def test_a_line_with_a_wrong_shape_is_dropped_into_the_set_aside_copy_not_trusted(dirs: ChatDirs):
     dirs.chat(CONV).mkdir(parents=True)
     rows = [
-        {"rec": "pin", "id": "p1", "status": "active", "text": "fine", "kind": "hand", "from": "you", "t": 1},
-        {"rec": "pin", "id": "../../etc", "status": "active", "text": "bad id", "kind": "hand", "from": "you", "t": 1},
-        {"rec": "pin", "id": "p3", "status": "active", "text": "x" * 5000, "kind": "hand", "from": "you", "t": 1},
-        {"rec": "pin", "id": "p4", "status": "weird", "text": "bad status", "kind": "hand", "from": "you", "t": 1},
-        {"rec": "pin", "id": "p5", "status": "active", "text": "bad ref", "kind": "hand", "from": "you", "t": 1, "ref": {"url": "javascript:1", "title": "t"}},
+        raw_pin("p1", "fine"),
+        raw_pin("../../etc", "bad id"),
+        raw_pin("p3", "x" * 25_000),
+        raw_pin("p4", "bad status", status="weird"),
+        raw_pin("p5", "bad ref", ref={"url": "javascript:1", "title": "t"}),
+        raw_pin("p6", "bad origin", origin="robot"),
+        raw_pin("p7", "bad link", supersedes="nope"),
     ]
     dirs.pins_file(CONV).write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     assert active_texts(make(dirs)) == ["fine"]
@@ -382,7 +389,7 @@ def test_a_line_with_a_wrong_shape_is_dropped_into_the_set_aside_copy_not_truste
 
 def test_a_file_made_by_hand_with_more_than_the_caps_is_read_but_adding_is_refused(dirs: ChatDirs):
     dirs.chat(CONV).mkdir(parents=True)
-    rows = [{"rec": "pin", "id": f"p{i}", "status": "active", "text": f"hand {i}", "kind": "hand", "from": "you", "t": i} for i in range(1, 36)]
+    rows = [raw_pin(f"p{i}", f"hand {i}", t=i) for i in range(1, 36)]
     dirs.pins_file(CONV).write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     store = make(dirs)
     assert len(active_texts(store)) == 35  # never hide a pin
@@ -474,7 +481,7 @@ def test_a_hand_pin_added_before_the_first_read_migrates_the_old_ones_first_in_o
     assert sum(1 for r in lines_of(dirs.pins_file(CONV)) if r["rec"] == "meta") == 1
 
 
-@pytest.mark.parametrize("bad", [None, "a string", 5, {"a": 1}, [], [None, 5, ["x"], {"a": 1}, "", "   "]])
+@pytest.mark.parametrize("bad", ["a string", 5, {"a": 1}, [], [None, 5, ["x"], {"a": 1}, "", "   "]])
 def test_a_missing_or_malformed_old_field_migrates_nothing_and_is_not_an_error(dirs: ChatDirs, bad: object):
     view = make(dirs, {CONV: bad}).read(CONV)
     assert view["pins"] == [] and view["migrated"] == {"from": "pinnedFacts", "count": 0}
@@ -486,9 +493,17 @@ def test_an_old_list_longer_than_the_caps_loses_no_pin(dirs: ChatDirs):
     assert [p["text"] for p in view["pins"]] == many
 
 
+def test_a_chat_with_no_record_yet_is_not_marked_so_a_later_open_looks_again(dirs: ChatDirs):
+    legacy: dict[str, object] = {}
+    store = make(dirs, legacy)
+    assert store.read(CONV)["migrated"] is None
+    legacy[CONV] = ["pinned just before the record was saved"]
+    assert active_texts(store) == ["pinned just before the record was saved"]
+
+
 def test_a_chat_with_no_old_pins_still_gets_a_marker_so_it_is_not_looked_up_again(dirs: ChatDirs):
     calls: list[str] = []
-    store = PinStore(dirs, lambda conv: calls.append(conv) or None)
+    store = PinStore(dirs, lambda conv: calls.append(conv) or [])
     store.read(CONV)
     store.read(CONV)
     assert calls == [CONV]
@@ -655,3 +670,50 @@ def test_a_pins_file_that_is_a_link_answers_409_not_a_crash(tmp_path: Path):
         assert call(server, "/api/pins/add", {"conv": CONV, "pin": hand("x")})[0] == 409
     finally:
         server.shutdown()
+
+
+# ---------------------------------------------------------------- the numbers, and a crash between the two files
+
+
+def test_the_numbers_are_the_plans_and_the_first_three_match_the_ui_constants():
+    from chatstore import limits
+    assert (limits.PIN_MAX, limits.PIN_TEXT_CHARS, limits.PIN_TOTAL_CHARS, limits.PIN_AUTO_MAX, limits.PIN_AUTO_TOTAL_CHARS, limits.PIN_AUTO_PER_REPLY) == (30, 500, 6000, 15, 3000, 2)
+    ui = (Path(__file__).parents[2] / "ui/apps/chat/src/lib/constants/memory-limits.constants.ts").read_text(encoding="utf-8")
+    assert "PINNED_MAX_FACTS: 30" in ui and "PINNED_MAX_FACT_CHARS: 500" in ui and "PINNED_MAX_TOTAL_CHARS: 6000" in ui  # until the UI reads the numbers from the store
+
+
+def test_a_crash_between_the_older_file_and_the_main_file_leaves_the_pin_in_both_and_it_counts_once_as_active(dirs: ChatDirs, monkeypatch: pytest.MonkeyPatch):
+    store = make(dirs)
+    for i in range(PIN_AUTO_MAX):
+        store.add(CONV, auto(f"auto fact {i}"))
+    from chatstore import pins_file
+    real = pins_file.write_file
+    calls: list[str] = []
+
+    def second_write_dies(path: Path, meta: dict, rows: list[dict]) -> None:
+        calls.append(path.name)
+        if path.name == "pins.jsonl":
+            raise OSError("power cut")  # the older file was written, the main file was not
+        real(path, meta, rows)
+
+    monkeypatch.setattr(pins, "write_file", second_write_dies)
+    with pytest.raises(OSError):
+        store.add(CONV, auto("auto fact newest"))
+    monkeypatch.setattr(pins, "write_file", real)
+    assert calls == ["pins.older.jsonl", "pins.jsonl"]
+    view = make(dirs).read(CONV)
+    assert "auto fact 0" in [p["text"] for p in view["pins"]] and view["older"] == [] and len(view["pins"]) == PIN_AUTO_MAX  # no pin lost, none doubled
+    assert not [r for r in lines_of(dirs.pins_older_file(CONV)) if r["rec"] == "pin"]  # the stale copy was tidied on that read
+
+
+def test_history_is_trimmed_to_its_keep_and_ids_are_still_never_reused(dirs: ChatDirs):
+    from chatstore.limits import PIN_HISTORY_KEEP
+    store = make(dirs)
+    seen: set[str] = set()
+    for i in range(PIN_HISTORY_KEEP + 20):
+        pid = store.add(CONV, hand(f"short lived {i}"))["pin"]["id"]
+        assert pid not in seen
+        seen.add(pid)
+        store.remove(CONV, pid)
+    removed = [r for r in lines_of(dirs.pins_file(CONV)) if r["rec"] == "pin"]
+    assert len(removed) == PIN_HISTORY_KEEP and store.add(CONV, hand("next"))["pin"]["id"] not in seen

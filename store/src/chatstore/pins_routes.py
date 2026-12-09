@@ -1,0 +1,55 @@
+"""The HTTP side of pins (pins.py): GET /api/pins?conv= and POST /api/pins/{add,remove,undo} {conv, pin | id}.
+
+Each function returns (status, body). A word the person can read is the only error text: a request that is not a pin is 400, a pin that is not
+there 404, a full list or a file that cannot be used safely 409, a disk that refused 500. The writes need the page token (server.py checks it).
+"""
+
+from __future__ import annotations
+
+import json
+from urllib.parse import parse_qs
+
+from .chatdirs import BadChatId
+from .limits import PIN_BODY_MAX_BYTES
+from .pins import BadPin, NoSuchPin, PinsFull, PinsUnreadable, PinStore
+
+ACTIONS = ("add", "remove", "undo")
+MAX_BODY = PIN_BODY_MAX_BYTES
+
+
+def _run(call) -> tuple[int, dict]:
+    try:
+        return 200, call()
+    except BadChatId:
+        return 400, {"error": "That is not a chat."}
+    except BadPin as error:
+        return 400, {"error": str(error)}
+    except NoSuchPin as error:
+        return 404, {"error": str(error)}
+    except (PinsFull, PinsUnreadable) as error:
+        return 409, {"error": str(error)}
+    except OSError:
+        return 500, {"error": "The pins could not be saved."}
+
+
+def get(store: PinStore | None, query_string: str) -> tuple[int, dict]:
+    if store is None:
+        return 404, {"error": "Pins are not enabled."}
+    conv = parse_qs(query_string).get("conv", [None])[0]
+    return _run(lambda: store.read(conv))
+
+
+def post(store: PinStore | None, action: str, raw: bytes) -> tuple[int, dict]:
+    if store is None:
+        return 404, {"error": "Pins are not enabled."}
+    try:
+        body = json.loads(raw or b"{}")
+    except (ValueError, UnicodeDecodeError):
+        return 400, {"error": "The request was not readable."}
+    if not isinstance(body, dict):
+        return 400, {"error": "The request was not readable."}
+    if action == "add":
+        return _run(lambda: store.add(body.get("conv"), body.get("pin")))
+    if action == "remove":
+        return _run(lambda: store.remove(body.get("conv"), body.get("id")))
+    return _run(lambda: store.undo(body.get("conv"), body.get("id")))

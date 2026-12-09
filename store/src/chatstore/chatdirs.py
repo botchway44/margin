@@ -1,7 +1,7 @@
 """Where every chat keeps its files: ONE place that names the paths (memory v2, docs/plans/memory-v2.md section 3.1).
 
     <data>/me/                       what the model learns about the PERSON (rules.md, progress.md, notes.md, ME.md)
-    <data>/chats/<chat>/             one folder per chat: CHAT.md, rules.md, progress.md, notebook/, episodes/, and the
+    <data>/chats/<chat>/             one folder per chat: CHAT.md, rules.md, progress.md, pins.jsonl, notebook/, episodes/, and the
                                      files the model works on (they stay where they are for existing chats)
     <data>/chats/<chat>/jobs/<job>/  a scheduled job made in that chat (job.json, rules.md, progress.md, notebook/, runs/);
                                      a job with no chat lives in <data>/me/jobs/<job>/ (jobfolders.py keeps them)
@@ -27,7 +27,8 @@ from pathlib import Path
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")  # always used with fullmatch: "$" would accept a trailing newline
 log = logging.getLogger("chatstore.chatdirs")
 # what the app itself keeps in a chat folder; anything else in there is a file the model worked on
-OWN_NAMES = frozenset({"rules.md", "progress.md", "notes.md", "notes.jsonl", "notes.history.jsonl", "CHAT.md", "notebook", "episodes", "work", "jobs", "runs", "history"})
+OWN_NAMES = frozenset({"rules.md", "progress.md", "notes.md", "notes.jsonl", "notes.history.jsonl", "CHAT.md", "notebook", "episodes", "work", "jobs", "runs", "history", "pins.jsonl", "pins.older.jsonl"})
+PIN_PREFIX = "pins."  # pins.jsonl, pins.older.jsonl, their .tmp files and pins.damaged-<time>.jsonl: written by the store only (pins.py)
 ME_FILES = ("rules.md", "progress.md")
 MOVED_NOTE = "MOVED.txt"
 JOB_ID = re.compile(r"j-[0-9a-f]{8}")
@@ -113,7 +114,7 @@ class ChatDirs:
         stay where they are; nothing is moved under a chat in use)."""
         folder = self.chat(conv)
         work = folder / "work"
-        if not work.is_dir() and folder.is_dir() and any(p.name not in OWN_NAMES for p in folder.iterdir()):
+        if not work.is_dir() and folder.is_dir() and any(p.name not in OWN_NAMES and not self.is_pin_name(p.name) for p in folder.iterdir()):
             return folder
         work.mkdir(parents=True, exist_ok=True)
         return work
@@ -169,6 +170,19 @@ class ChatDirs:
 
     def notebook_pages(self, conv: object) -> Path:
         return self.notebook_where_it_is(conv) / "pages"
+
+    @staticmethod
+    def is_pin_name(name: str) -> bool:
+        """A file name the pins store owns (pins.py): the model's file tools may read it and never write it (jobguard.py)."""
+        return name.lower().startswith(PIN_PREFIX) and len(name) > len(PIN_PREFIX)
+
+    def pins_file(self, conv: object) -> Path:
+        """The one store of a chat's pins (pins.py): one JSON line per pin, written by the store only."""
+        return self.chat(conv) / "pins.jsonl"
+
+    def pins_older_file(self, conv: object) -> Path:
+        """Pins the cap moved out of the active list (never deleted); the same line shape as pins.jsonl."""
+        return self.chat(conv) / "pins.older.jsonl"
 
     def chat_file(self, conv: object, name: str) -> Path:
         """A note file of one chat (`rules.md`, `progress.md`, `notes.md`); never moves anything."""

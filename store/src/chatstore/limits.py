@@ -1,6 +1,6 @@
 """Every size limit of the memory system, in ONE place (docs/plans/memory-v2.md section 7.1). A later measurement changes
 one number here; tests/test_limits.py has a boundary test for each. The UI side keeps its own in
-ui/apps/chat/src/lib/constants/memory-limits.constants.ts (pinned facts) and compaction.constants.ts."""
+ui/apps/chat/src/lib/constants/memory-limits.constants.ts (pinned facts: the same three numbers as PIN_* below until the UI reads pins from the store) and compaction.constants.ts."""
 
 CHARS_PER_TOKEN = 3.5  # same estimate as COMPACTION.CHARS_PER_TOKEN in the UI
 
@@ -51,3 +51,23 @@ ME_HISTORY_KEEP = 20  # copies of a replaced note kept in me/history/ per note
 NOTE_READ_MAX_BYTES = 200_000  # a note file shown on the page; a longer one is cut and says so
 WORDS_PAGE_BYTES = 20_000  # one page of the exact words of a stored part (bytes of the file; a page never ends inside a character)
 TRANSCRIPT_SERVE_BYTES = EPISODE_MAX_BYTES * 2  # the page serves at most this much of a transcript and says so when it is longer (a store-written file is never near it)
+
+# Pins (pins.py, docs/plans/pins.md): the first three are the numbers the UI used for pinned facts (memory-limits.constants.ts keeps its copy until the UI reads pins from the store)
+PIN_MAX = 30  # places
+PIN_TEXT_CHARS = 500  # one pin
+PIN_TOTAL_CHARS = 6000  # all active pins together
+PIN_AUTO_MAX = 15  # places automatic pins may take (hand pins always keep the rest)
+PIN_AUTO_TOTAL_CHARS = 3000
+PIN_AUTO_TEXT_CHARS = 200  # one automatic pin is a short line, never a paragraph
+PIN_AUTO_PER_REPLY = 2  # served to the UI and to the auto rules (P4); the store itself does not count replies
+PIN_QUOTE_CHARS = 4000  # the exact words a pin came from; a longer selection keeps its `ref` only
+PIN_KEY_CHARS = 80
+PIN_TOOL_CHARS = 80
+PIN_ID_CHARS = 80  # a message or part id in a pin's `ref`
+PIN_URL_CHARS = 2000
+PIN_TITLE_CHARS = 300
+PIN_FILE_MAX_BYTES = 1_000_000  # pins.jsonl and pins.older.jsonl: a bigger one is not read (it is set aside as damaged)
+PIN_HISTORY_KEEP = 200  # removed and replaced pins kept in pins.jsonl (so Undo and "never offered again" work); the oldest beyond this are tidied away
+PIN_OLDER_MAX = 500  # pins in the older-pins file; when it is full an automatic pin is refused rather than one deleted
+PIN_BODY_MAX_BYTES = 20_000  # one request to the pins routes
+PIN_RECORD_TEXT_CHARS = 20_000  # the most a pins.jsonl line may hold as text (an old pinned fact was capped at 500; this only bounds a damaged or forged line)

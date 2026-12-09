@@ -13,6 +13,9 @@ that may be mail), the run notebook. So, for any path in a job zone:
   episodes  the model's file tools never WRITE under `chats/<chat>/episodes/` (transcripts, ledgers, summary-tree nodes): the store writes them, and the
           tree trusts a node file once its shape is checked. Reads are allowed.
 
+  pins    the model's file tools never WRITE a chat's pin files (`pins.jsonl`, `pins.older.jsonl`, their temp and set-aside copies; ChatDirs.is_pin_name):
+          the store writes them (pins.py) and puts what they hold into the prompt as data. Reads are allowed. This holds for a run opened as a chat too.
+
 The shell is held to the write rule for every path it NAMES, but it is not fenced: a command such as `cd .. && echo > ...` reaches the
 schedule folder (docs/SECURITY.md). The approval and deleted-job files live in the schedule folder, which is in no chat's allowed list, so the
 model's FILE tools are blocked from them; that is all this guard claims.
@@ -51,11 +54,33 @@ def _below(real: str, base: Path) -> list[str] | None:
         q = parent
 
 
+def _lexical(folder: str, base: Path) -> list[str] | None:
+    try:
+        return list(Path(folder).relative_to(base).parts)
+    except ValueError:
+        return None
+
+
+def _is_pin_place(dirs: ChatDirs, own: Path | None, real: str) -> bool:
+    """Is `real` at the top of a chat's folder, where pins.py writes (including the folder of a run opened as a chat)? A file the model
+    made deeper, in `work/`, is its own."""
+    folder = os.path.dirname(real)
+    chat = _below(folder, dirs.chats) or _lexical(folder, dirs.chats)  # the disk answers first; a folder not made yet is judged by its spelling
+    if chat is not None:
+        return len(chat) == 1 or (len(chat) == 5 and chat[1].lower() == "jobs" and chat[3].lower() == "runs")
+    job = _below(folder, dirs.me)
+    if job is not None:
+        return len(job) == 4 and job[0].lower() == "jobs" and job[2].lower() == "runs"
+    return own is not None and _below(folder, own) == []
+
+
 def make_refuse(dirs: ChatDirs, parent_of: Callable[[str], str | None], conv: str) -> Callable[[str, bool, bool], bool]:
     """-> refuse(real path, is_write, is_search): True when the guard must block it. `parent_of(job id)` is the job's parent chat from jobs.json."""
     own = dirs.chat(conv) if ChatDirs.run_chat_parts(conv) is not None else None  # a run chat's own folder, inside its job
 
     def refuse(real: str, write: bool, search: bool) -> bool:
+        if write and ChatDirs.is_pin_name(os.path.basename(real)) and _is_pin_place(dirs, own, real):
+            return True
         if own is not None and _below(real, own) is not None:
             return False
         if search and _below(str(dirs.me / "jobs"), Path(real)) is not None and Path(real).is_dir():
