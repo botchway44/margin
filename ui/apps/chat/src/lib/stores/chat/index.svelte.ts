@@ -37,6 +37,7 @@ import {
 	workspaceText
 } from '#lib/services/learning-memory.ts';
 import { syncNotebook } from '#lib/services/notebook.service.ts';
+import { pinAsWeGo } from '#lib/services/pin-auto.service.ts';
 import { addPin, type PinNote,readPins, removePin, takePinDelta } from '#lib/services/pins.service.ts';
 import { logEvent } from '#lib/services/runlog.ts';
 import { describeError, reportStoreError } from '#lib/services/store-error.ts';
@@ -1383,6 +1384,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				if (settingsStore.config.notebookTools !== false && conversationsStore.activeConversation?.id === convId) {
 					void syncNotebook(convId, conversationsStore.activeMessages);
 				}
+
+				// pin as we go: the store's code rules read this turn (a stated fact or rule, a corrected value, an error code, a saved file) and the line under the reply says what they pinned
+				void pinAsWeGo(convId);
 
 				if (serverStore.isRouterMode) modelsStore.fetchRouterModels().catch(console.error);
 
