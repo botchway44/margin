@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import sourcelog
-from .autopin_rules import is_correction, is_error_code, is_hex_id, is_location, key_of, path_ok, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
+from .autopin_rules import is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
 from .chatdirs import check_id
 from .ledger import build_ledger
 from .limits import PIN_AUTO_MAX_MESSAGES, PIN_AUTO_OFF_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_ID_CHARS, PIN_QUOTE_CHARS
@@ -36,7 +36,7 @@ from .tree_facts import norm
 
 OFF_PREF = "Margin.pinAutoOffChats"  # prefs key: a JSON list of chat ids whose "pin as we go" switch is off (on is the default)
 WRITE_TOOLS = frozenset({"write_file", "edit_file"})
-PROGRAM_TOOLS = frozenset({"exec_shell_command", "background_task", "run_javascript"})  # what a program printed: a path or address in it may be pinned when the reply repeats it. Any other tool (a page, a file, a search) brings words from outside: a location from it is pinned only if the person said it too
+PROGRAM_TOOLS = frozenset({"exec_shell_command", "background_task", "run_javascript"})  # what a program printed: a FILE PATH in it may be pinned when the reply repeats it. Any other tool (a page, a file, a search) brings words from outside: a path from it is pinned only if the person said it too. An address is pinned only if the person named it, from any tool
 
 
 class PrefsLike(Protocol):
@@ -169,8 +169,10 @@ class AutoPins:
                     continue
                 if not token.startswith(("http://", "https://")) and any(token in url for url in addresses):
                     continue  # a path cut out of an address in the same result is part of that address
-                if is_location(token) and tool not in PROGRAM_TOOLS and token not in said:
-                    continue  # a location a page, a file or a search brought: only when the person named it too
+                if is_address(token) and token not in said:
+                    continue  # an address is pinned only when the person named it, whichever tool printed it (a page can print any address)
+                if is_location(token) and not is_address(token) and (tool not in PROGRAM_TOOLS and token not in said or tool in PROGRAM_TOOLS and prose_like(token, True)):
+                    continue  # a path a page, a file or a search brought: only when the person named it too; a program's own path must not read like a sentence
                 if is_hex_id(token) and not re.search(rf"commit\s+(?:[0-9a-f]+\s+)?{re.escape(token)}", answer, re.I):
                     continue  # a short hex string is a commit id only beside the word commit
                 code = not entry["ok"] and is_error_code(token) and errors < 1

@@ -58,10 +58,11 @@ def _same(text: str) -> str:
     return unicodedata.normalize("NFC", norm(text)).casefold()
 
 
-def fold_words(text: str) -> frozenset[str]:
-    """The words of a text and nothing else: punctuation, spacing, case and order are gone ("short answers, with examples!" and "Short answers with examples" are
-    the same). Used only to decide that an automatic pin the person undid (or that moved to Older pins) is the same one again."""
-    return frozenset(re.findall(r"\w+", unicodedata.normalize("NFC", text).casefold()))
+def fold_words(text: str) -> tuple[str, ...]:
+    """The words of a text in order and nothing else: punctuation, spacing and case are gone ("short answers, with examples!" and "Short answers with examples" are
+    the same; "tea over coffee" and "coffee over tea" are not). Used only to decide that an automatic pin the person undid (or that moved to Older pins) is the
+    same one again."""
+    return tuple(re.findall(r"\w+", unicodedata.normalize("NFC", text).casefold()))
 
 
 def _idnum(pin: dict) -> int:

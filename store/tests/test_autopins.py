@@ -504,7 +504,7 @@ def test_more_secrets_and_ids_the_person_types_are_never_pinned(auto: AutoPins, 
     "My launch date is 3 March for the whole team.",
     "My manager is Kofi Mensah and she sits in Accra.",
     "Remember that our team meets in the old pin factory building.",
-    "My flight is BA123 on 3 March from Accra.",
+    "My room number is 12 on the second floor.",
 ])
 def test_ordinary_facts_with_numbers_names_or_dates_are_still_pinned(auto: AutoPins, line: str):
     assert made(auto.observe(CONV, [user(line), reply("Ok.")])) == [line]

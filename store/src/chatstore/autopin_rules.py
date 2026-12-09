@@ -52,27 +52,59 @@ _PATH = re.compile(r"(?:~|\.{0,2})/[\w.\-]+(?:/[\w.\-]+)*")
 _URL = re.compile(r"https?://[\w.\-]+(?::\d+)?(?:/[\w.\-~/]*)?")  # no query string: it is where keys travel
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,60}")
 TOKEN_MAX = 80
-# what is never pinned from the person's words: a secret, or an answer to a security question (the ledger's own secret shapes are checked as well)
-_SENSITIVE = re.compile(r"(?i:\b(?:password|passwd|passcode|passphrase|secret|token|api[ _-]?key|apikey|card number|credit card|debit card|cvv|maiden name|ghana card|passport number|"
-                        r"national id|social security|account number|iban|private key|recovery (?:code|phrase)|security (?:code|answer|question))\b|\bpin (?:code|number)\b)|\bPIN\b")  # "PIN" in capitals, or "pin code"; the verb "pin" is fine
+# what is never pinned from the person's words: a secret, an identity or account number, or the answer to a security question (the ledger's own secret shapes
+# are checked as well). Words are matched in any case; the plain verb "pin" is fine, "my momo pin" and "pin code" are not.
+_SENSITIVE = re.compile(
+    r"\b(?:password|passwd|pwd|pw|passcode|passphrase|secret|token|credentials?|cvv|otp|nin|ssn|iban|bic|swift|mnemonic|combination|licen[cs]e|passport|"
+    r"api[ _-]?key|apikey|private key|card number|credit card|debit card|bank account|account (?:no|number|num)|sort code|routing number|maiden name|ghana card|"
+    r"national id|social security|tax id|seed (?:words?|phrase)|recovery (?:code|phrase)|security (?:code|answer|question|pin)|back code|pin (?:code|number)|"
+    r"(?:door|alarm|gate|safe|access|private|unlock|reset|verification|backup|secret|security|master) (?:code|key)|"
+    r"(?:my|our|the) (?:\w+ ){0,2}(?:pin|pass|key|social|login)(?: is| are|:|=))\b", re.I)
 _CARD_DIGITS = re.compile(r"\b(?:\d[ -]?){13,19}\b")
+_LONG_MIXED = re.compile(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{20,}\b")
 _ASK_ABOUT_TEXT = re.compile(r"^\W*(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:summari[sz]e|translate|proofread|rewrite|paraphrase|review|analy[sz]e|reply to|respond to|check|explain|fix|edit|improve|shorten|forward)\b", re.I)
+_GREETING = re.compile(r"^\W*(?:hi|hello|hey|dear|good (?:morning|afternoon|evening)|greetings)\b.{0,40}$", re.I)
+_SIGN_OFF = re.compile(r"^\W*(?:thanks|thank you|regards|best regards|kind regards|warm regards|best|cheers|sincerely|yours (?:truly|sincerely|faithfully))\s*(?:,\s*[\w .'-]{1,30})?[.!]?\s*$", re.I)
+_SOMEBODY_ELSE = re.compile(r"\b(?:wrote|written|said|says|sent|forwarded|emailed|texted|messaged|quoted|told me|this is from|here is what|here's what|from the)\b", re.I)
+_QUOTED_RULE = re.compile(r"[:\"\u201c\u2018]\s*(?:from now on|going forward|always|never|please|remember|i prefer|keep in mind|we decided)\b", re.I)
+_ID_TOKEN = re.compile(r"(?=[A-Za-z0-9-]*\d)[A-Za-z0-9-]{5,}|\d{4,}")
+_NOT_AN_ID = re.compile(r"\d[\d,.]*\s?(?:cedis|ghs|usd|eur|gbp|dollars|euros|%|percent|kg|km|mb|gb|ms|seconds|minutes|hours|days|weeks|months|years|people|users|items)\b|[$\u20ac\u00a3]\s?\d|"
+                        r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
 _PROSE_WORD = re.compile(r"[A-Za-z]{4,}")
 
 
+def _id_shaped(value: str) -> bool:
+    """A value that is a number or a code to quote back, not a quantity or a date: four or more digits in a row, or letters mixed with digits, and no unit,
+    currency, month or weekday beside it."""
+    return bool(_ID_TOKEN.search(value)) and not _NOT_AN_ID.search(value)
+
+
 def sensitive(text: str) -> bool:
-    """Words that are a secret or the answer to a security question, or a value the log's own redaction would hide: never pinned."""
-    return redact(text) != text or bool(_CARD_DIGITS.search(text)) or bool(_SENSITIVE.search(text))
+    """Words that are a secret, an identity or account number or the answer to a security question, or a value the log's own redaction would hide: never pinned."""
+    mine = _MY_FACT.search(text)
+    return (redact(text) != text or bool(_CARD_DIGITS.search(text)) or bool(_SENSITIVE.search(text)) or bool(_LONG_MIXED.search(text)) or "-----BEGIN" in text
+            or bool(mine and _id_shaped(mine.group(2))))
+
+
+def pasted_from_somebody(message: str, lines: list[str]) -> bool:
+    """Does this message look like somebody else's words (an email, a quote, a contract) that the person pasted? Then none of it is theirs to pin: a greeting or a
+    sign-off line, more than one paragraph, a short heading line over more text, a first line that asks about the text or ends in a colon or question mark, the
+    words "wrote", "said", "forwarded", "from the" near its start, or a rule phrase that follows a colon or an opening quote."""
+    if len(lines) > 1:
+        head = lines[0].strip()
+        if (_ASK_ABOUT_TEXT.match(head) or head.endswith((":", "?")) or any(_GREETING.match(line) for line in lines) or any(_SIGN_OFF.match(line) for line in lines[1:])
+                or (len(head) <= 25 and not head.endswith((".", "!")))):
+            return True
+    return bool(re.search(r"\n\s*\n", message.strip()) or _SOMEBODY_ELSE.search(message[:80]) or _QUOTED_RULE.search(message))
 
 
 def sentences_of(message: str) -> list[str]:
-    """The person's sentences, in order, without code blocks or quoted lines. A message over PIN_AUTO_USER_MESSAGE_CHARS is pasted text: none. A message
-    whose first line asks for something to be done to the text below it ("summarise this email", "translate the following") is that text: only the first line
-    is read, and a first line that ends in a question mark or a colon covers the lines under it the same way."""
+    """The person's own sentences, in order, without code blocks or quoted lines. A message over PIN_AUTO_USER_MESSAGE_CHARS is pasted text: none; so is a message
+    that looks like somebody else's words (see `pasted_from_somebody`)."""
     if len(message) > PIN_AUTO_USER_MESSAGE_CHARS or _FENCE in message:
         return []
     lines = [line for line in message.split("\n") if line.strip() and not line.lstrip().startswith(">")]
-    if len(lines) > 1 and (_ASK_ABOUT_TEXT.match(lines[0]) or lines[0].rstrip().endswith((":", "?"))):
+    if pasted_from_somebody(message, lines):
         return []
     return [said for part in _SENTENCES.split("\n".join(lines)) if (said := norm(part))]
 
@@ -128,9 +160,29 @@ def is_error_code(token: str) -> bool:
     return bool(_ERROR_CODE.fullmatch(token) or _ERROR_WORD.fullmatch(token))
 
 
-def prose_like(token: str) -> bool:
-    """A path or address with a part that reads like a sentence ("never-ask-before-deleting-files"): three or more real words joined in one part. Never pinned."""
-    return any(len(_PROSE_WORD.findall(part)) >= 3 for part in re.split(r"[/:?&=#]", token))
+def prose_like(token: str, strict: bool = False) -> bool:
+    """A path or address with a part that reads like a sentence ("never-ask-before-deleting-files"). In an ADDRESS two real words in one part are enough (the
+    host is not read); in a path, three, or (strict, for a path a program printed) two parts that join words with - or _."""
+    if token.startswith(("http://", "https://")):
+        path = token.split("://", 1)[1].partition("/")[2]
+        return any(len(_PROSE_WORD.findall(part)) >= 2 for part in re.split(r"[/:?&=#]", path))
+    if any(len(_PROSE_WORD.findall(part)) >= 3 for part in re.split(r"[/:?&=#]", token)):
+        return True
+    return strict and len(re.findall(r"[A-Za-z][-_][A-Za-z]", token)) >= 2
+
+
+def random_looking(token: str) -> bool:
+    """A part that is a long run of letters and digits (a capability link, a key in a path): never pinned."""
+    for part in re.split(r"[/:?&=#.]", token.split("://", 1)[-1]):
+        if len(part) >= 12 and re.search(r"\d", part) and re.search(r"[A-Za-z]", part):
+            return True
+        if len(part) >= 16 and re.fullmatch(r"[A-Za-z0-9_-]+", part) and not re.search(r"[-_]", part):
+            return True
+    return False
+
+
+def is_address(token: str) -> bool:
+    return token.startswith(("http://", "https://"))
 
 
 def is_location(token: str) -> bool:
@@ -143,7 +195,7 @@ def token_ok(token: str) -> bool:
     is a short commit id: a 32 to 40 character hex string is a key far more often than a commit (the caller also wants the word "commit" beside it)."""
     if not token or len(token) > TOKEN_MAX or not token.isascii() or "\n" in token or any(ord(c) < 32 for c in token) or redact(token) != token:
         return False
-    if is_location(token) and prose_like(token):
+    if is_location(token) and (prose_like(token) or random_looking(token)):
         return False
     if re.fullmatch(r"[0-9a-f]{7,40}", token) and len(token) > 12:
         return False
