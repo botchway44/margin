@@ -35,7 +35,6 @@
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
-    GET  /api/pins?conv= | POST /api/pins/add {conv, pin} | remove {conv, id} | undo {conv, id} | PATCH /api/pins {conv, id, text} (edit the words) | copy {from, to} (a fork gets the active pins as hand pins) (the writes need x-margin-ui)   a chat's pins (pins.py); the first GET moves the old pinnedFacts field in
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
@@ -97,6 +96,7 @@ from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
 from .jobguard import make_refuse
+from .autopins import AutoPins
 from .pins import PinStore
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
@@ -183,6 +183,7 @@ def make_server(
         return None if not found or found[0] is None else found[0].get("pinnedFacts", [])
 
     pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
+    auto_pins = AutoPins(pin_store, prefs) if pin_store is not None else None  # automatic pins from code rules (autopins.py)
 
     class Handler(BaseHTTPRequestHandler):
         def _cors(self) -> None:
@@ -274,7 +275,7 @@ def make_server(
             if parts == ["api", "memory", "node"]:
                 return self._send(*tree_routes.node_get(chat_dirs, url.query))
             if parts == ["api", "pins"]:
-                return self._send(*pins_routes.get(pin_store, url.query))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
+                return self._send(*pins_routes.get(pin_store, url.query, auto_pins))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
             if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words"):
                 return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
             if parts == ["api", "workspace"]:
@@ -1183,9 +1184,9 @@ def make_server(
 
         def _pins_post(self, action: str) -> None:
             """POST /api/pins/{add,remove,undo,copy}: how pins are added and removed (pins.py). Needs the page token."""
-            self._pins_body(lambda store, raw: pins_routes.post(store, action, raw))
+            self._pins_body(lambda store, raw: pins_routes.post(store, action, raw, auto_pins), pins_routes.max_body(action))
 
-        def _pins_body(self, route) -> None:
+        def _pins_body(self, route, limit: int = pins_routes.MAX_BODY) -> None:
             """The checks every pins write shares: the page token, JSON, a bounded body."""
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
                 return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
@@ -1195,7 +1196,7 @@ def make_server(
                 length = int(self.headers.get("content-length", 0))
             except ValueError:
                 length = -1
-            if length < 0 or length > pins_routes.MAX_BODY:
+            if length < 0 or length > limit:
                 return self._refuse_unread(413, {"error": "That pin is too big."}, length)
             self._send(*route(pin_store, self.rfile.read(length)))
 
