@@ -537,6 +537,19 @@ Code: `store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`.
 - The first real catch was the 400 "Cannot have 2 or more assistant messages at the end of the list" that a user saw in llama-server's log. The request's tail is now recorded, so the next time it happens, the log shows which kind of request built it. I have not found the cause yet, and I changed no message shaping.
 - You need to restart `run.sh` to get the copies of the server output. The app events work as soon as the store is restarted.
 
+## Connector permissions (C-127 slice 2)
+
+Plan: `docs/plans/connectors.md` section 5. Tests: `store/tests/test_connector_permissions.py`, `ui/apps/chat/tests/unit/connector-permissions.test.ts`, and the real-app spec `desktop/test/connectors-permissions.mjs` (1440, 1024, 768, 390).
+
+- A connector page has two tabs, Overview and Permissions (each its own route, so Back works). Permissions lists the tools in two groups, "Read-only tools" and "Can change things". Each group has one setting menu that sets every tool in it ("Mixed" when they differ). Each tool row has its name, one clipped line, a setting menu and a chevron to `/connectors/<id>/tools/<name>` (the full text and inputs, read-only). On a phone the tool row is one link with its setting as a small label; the setting is changed on the tool's page.
+- Three settings, always a picture and words: Blocked (ban sign), Needs approval (raised hand), Always allow (tick).
+- Defaults: reads of a server you added are Always allow; anything that can change things, or has no hints, is Needs approval; Google's tools only read, so they are Always allow. `defaults: "strict"` (for catalog or imported servers, later slices) makes everything Needs approval.
+- **Blocked** takes the tool out of the list a NEW chat sends and out of Settings > Tools (zero tokens, no extra text). A chat that already froze its list keeps it, but the call is refused with a plain sentence. The refusal reads the setting fresh from the store at call time.
+- **Needs approval** in a chat uses the card that MCP tools already had (Allow once, Deny). For these tools there is no "always" menu: "always" is the setting, changed in Connectors. **Always allow** shows no card. A connector's setting replaces the global "Ask before tools" level for its tools.
+- Scheduled jobs: a setting is a ceiling, never a grant. Blocked removes the tool from every run (the run notes "'x' is blocked in Connectors" and goes on, like a tool the server dropped) and a blocked tool cannot be added to a task. Always allow never gives a task a tool its signed approval does not hold. Settings are in no fingerprint, so they never void an approval.
+- Where the store itself refuses: `POST /api/google/tool` (403) and every job run. Chat calls to an MCP server are made by the page, not the store, so for those the page reads the store's setting right before the call. A page that cannot reach the store asks first.
+- A damaged settings file blocks every tool until you save settings again (the damaged file is copied aside and left in place, so a restart is just as strict).
+
 ## Limits, each tested
 
 Tests: `desktop/test/limits.mjs` with the real model. The store checks run against the live store.

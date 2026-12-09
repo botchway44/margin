@@ -1,14 +1,16 @@
 <script lang="ts">
 	/**
-	 * One connector: what it does, its tools, where it sends data, and how to fix or remove it. Overview only for now (Permissions and Activity
-	 * come with their own slices; a tab with nothing behind it is not shown). Mirrors the Scheduled task page: breadcrumb, title, status pill and its
-	 * button at the right, two columns from 1024 wide (one below).
+	 * One connector: what it does, its tools, where it sends data, and how to fix or remove it (Overview), and what the assistant may do with each
+	 * tool (Permissions). Each tab is its own route, so Back always works; a tab with nothing behind it (Activity) is not shown. Mirrors the Scheduled
+	 * task page: breadcrumb, title, status pill and its button at the right, two columns from 1024 wide (one below).
 	 */
-	import { afterMenu, performAction } from './connector-action.ts';
+	import { afterMenu, overviewHref, performAction, permissionsHref } from './connector-action.ts';
 	import ConnectorDialogs from './ConnectorDialogs.svelte';
 	import ConnectorTools from './ConnectorTools.svelte';
+	import PermissionsTab from './PermissionsTab.svelte';
 	import { rowStatus } from './status-shape.ts';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
+	import * as Tabs from '@ggml-org/llama-ui/ui/tabs';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
@@ -28,7 +30,7 @@
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import { onDestroy, onMount, untrack } from 'svelte';
 
-	let { id }: { id: string } = $props();
+	let { id, tab = 'overview' }: { id: string; tab?: 'overview' | 'permissions' } = $props();
 
 	const desktop = typeof window !== 'undefined' && Boolean(window.desktop?.google);
 	const entry = $derived(store.entries.find((e) => e.id === id));
@@ -76,7 +78,7 @@
 		if (!sourceId || key === askedFor) return;
 
 		askedFor = key;
-		untrack(() => void loadSource(sourceId, kind !== 'google-setup'));
+		untrack(() => void loadSource(sourceId, kind !== 'google-setup' && tab === 'overview'));
 	});
 
 	const gate = createLoadGate(() => ({ count: entry ? 1 : 0, failed: store.loadError !== '', loaded: store.loaded }));
@@ -152,6 +154,19 @@
 			<p class="text-body-sm {store.messageIsError ? 'text-destructive' : 'text-muted-foreground'}" data-testid="connectors-message">{store.message}</p>
 		{/if}
 
+		{#if entry.kind !== 'google-setup'}
+			<Tabs.Root onValueChange={(next) => void goto(next === 'permissions' ? permissionsHref(id) : overviewHref(id))} value={tab}>
+				<Tabs.List class="max-w-full overflow-x-auto max-lg:h-auto" data-testid="connector-tabs" variant="line">
+					<Tabs.Trigger class="max-lg:min-h-11" data-testid="tab-overview" value="overview">Overview</Tabs.Trigger>
+
+					<Tabs.Trigger class="max-lg:min-h-11" data-testid="tab-permissions" value="permissions">Permissions</Tabs.Trigger>
+				</Tabs.List>
+			</Tabs.Root>
+		{/if}
+
+		{#if tab === 'permissions' && entry.kind !== 'google-setup'}
+			<PermissionsTab {id} off={entry.kind === 'mcp' && !entry.enabled} />
+		{:else}
 		<div class="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(280px,2fr)]">
 			<div class="flex min-w-0 flex-col gap-6">
 				{#if entry.kind !== 'google-setup'}
@@ -176,7 +191,7 @@
 
 						{#if tools}
 							{#if tools.ok}
-								<ConnectorTools {claimed} tools={tools.tools} />
+								<ConnectorTools {claimed} permissionsHref={permissionsHref(id)} tools={tools.tools} />
 
 								{#each tools.skipped as note (note)}
 									<p class="mt-2 text-caption text-muted-foreground">{note}</p>
@@ -283,6 +298,7 @@
 				{/if}
 			</div>
 		</div>
+		{/if}
 	{/if}
 </div>
 

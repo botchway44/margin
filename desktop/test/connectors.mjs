@@ -287,7 +287,9 @@ try {
 	check('mcp detail: the tools: 9 in all, 6 only read and 3 can change things, with counts per group', (await page.getByTestId('tools-summary').innerText()).includes('9 tools: 6 only read, 3 can change things') && (await page.getByTestId('tools-reads-count').innerText()) === '6' && (await page.getByTestId('tools-changes-count').innerText()) === '3');
 	check('mcp detail: five names per group until Show all (the read-only group shows 5 of 6)', (await page.getByTestId('tools-reads').getByTestId('tool-row').count()) === 5 && (await page.getByTestId('tools-reads-all').count()) === 1 && (await page.getByTestId('tools-changes-all').count()) === 0);
 	await page.getByTestId('tools-reads-all').click();
-	check('mcp detail: Show all 6 opens the sixth tool', !!(await wait(async () => (await page.getByTestId('tools-reads').getByTestId('tool-row').count()) === 6, 3000)));
+	await page.getByTestId('permissions-tab').waitFor({ timeout: 25000 });
+	check('mcp detail: Show all 6 goes to the Permissions tab, which lists all nine tools (nothing opens inside the list)', /\/permissions$/.test(await hash()) && !!(await wait(async () => (await page.getByTestId('perm-tool').count()) === 9, 15000)));
+	await goDetail('mcp:ok1');
 	const safe = await page.getByTestId('safety-box').innerText();
 	check('mcp detail: the safety box names the host, says private data stays out of notes, and that there is no sign-in', safe.includes(`127.0.0.1:${PORTS.ok}`) && /not kept in your notebook or saved chats/.test(safe) && /No sign-in/.test(safe));
 	check('mcp detail: the status is Connected with no button, and there are no Try it chips and no Activity tab yet', (await page.getByTestId('connector-action').count()) === 0 && (await page.getByRole('tab').count()) === 0 && !/Try it|Activity/.test(await page.getByTestId('connector-detail').innerText()));

@@ -31,6 +31,7 @@ import { appStorage } from '#lib/services/app-storage.ts';
 import { STORE_URL } from '#lib/services/remote-db.ts';
 import { ToolsService } from '#lib/services/tools.service.ts';
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
+import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
@@ -38,7 +39,8 @@ import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '#lib/types/index.ts';
 import { FrozenToolLists, sortByName } from '#lib/utils/frozen-tools.ts';
-import { buildGoogleToolDefinitions } from '#lib/utils/google-tool.ts';
+import { omitBlocked } from '#lib/utils/connector-permissions.ts';
+import { buildGoogleToolDefinitions, GOOGLE_TOOLS } from '#lib/utils/google-tool.ts';
 import {
 	ApiError,
 	buildBrowserToolDefinitions,
@@ -243,7 +245,8 @@ class ToolsStore {
 		const groups: ToolGroup[] = [];
 		const byKey = new SvelteMap<string, ToolGroup>();
 
-		for (const entry of this.allTools) {
+		// a tool Blocked in Connectors is not listed here (the person manages it in Connectors); `allTools` still holds it, so a call to it is found and refused
+		for (const entry of this.allTools.filter((e) => !this.isBlocked(e.definition.function.name))) {
 			const part = entry.source === ToolSource.BROWSER ? appToolPart(entry.definition.function.name) : undefined;
 			const groupKey =
 				entry.source === ToolSource.MCP ? `mcp:${entry.serverId ?? ''}` : part ? `app:${part}` : entry.source;
@@ -360,9 +363,12 @@ class ToolsStore {
 		for (const entry of this.mcpEntries().sort((a, b) => (a.definition.function.name < b.definition.function.name ? -1 : 1))) take(entry.definition);
 		for (const def of sortByName(this.customTools)) take(def);
 
-		if (!conversationId) return result;
+		// a tool Blocked in Connectors is never offered: it costs no tokens and adds no text. A chat that already froze its list keeps it (the call is refused instead)
+		const offered = omitBlocked(result, (name) => this.isBlocked(name));
 
-		const { newToolsReady, tools } = this.frozen.resolve(conversationId, this.toolSettingsSignature(disabledTools, disabledCategories), result);
+		if (!conversationId) return offered;
+
+		const { newToolsReady, tools } = this.frozen.resolve(conversationId, this.toolSettingsSignature(disabledTools, disabledCategories), offered);
 
 		if (newToolsReady) this._chatsWithNewTools.add(conversationId);
 		else this._chatsWithNewTools.delete(conversationId);
@@ -378,6 +384,29 @@ class ToolsStore {
 	/** Permission key for a tool name, identical to the selection key */
 	getPermissionKey(toolName: string): string | null {
 		return this.findEntryByName(toolName)?.key ?? null;
+	}
+
+	/**
+	 * Which connector a tool belongs to, for the Connectors settings (a tool of an MCP server, or a Google tool), or null for every other tool.
+	 * `source` is the store's tool source id (`mcp-<server id>`, `google`); `unknown` is the class to assume for a tool the store has not listed.
+	 */
+	permissionTarget(toolName: string): { source: string; tool: string; unknown: 'reads' | 'changes' } | null {
+		const entry = this.findEntryByName(toolName);
+
+		if (!entry) return null;
+
+		if (entry.source === ToolSource.MCP && entry.serverId) return { source: `mcp-${entry.serverId}`, tool: toolName, unknown: 'changes' };
+
+		if (entry.source === ToolSource.BROWSER && (GOOGLE_TOOLS as readonly string[]).includes(toolName)) return { source: 'google', tool: toolName, unknown: 'reads' };
+
+		return null;
+	}
+
+	/** True when the settings the page holds say this tool is Blocked (what a new chat leaves out). The call itself is checked again, fresh, when it runs. */
+	isBlocked(toolName: string): boolean {
+		const target = this.permissionTarget(toolName);
+
+		return target !== null && connectorPermissions.settingHeld(target.source, target.tool, target.unknown) === 'blocked';
 	}
 
 	/** Get the display label for the server that owns a given tool */
@@ -476,6 +505,7 @@ class ToolsStore {
 		this.fetchServerTools();
 		void this.refreshGoogleAccounts();
 		void connectorsStore.refresh();
+		void connectorPermissions.refresh();
 	}
 
 	isCategoryEnabled(source: ToolSource): boolean {

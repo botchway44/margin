@@ -20,10 +20,12 @@
 		command?: string;
 		/** The call reaches outside the opened folder: say where, offer once, always for that folder, or deny. */
 		outside?: OutsideRequest;
+		/** The tool's setting in Connectors is "Needs approval": only Allow once and Deny; "always" is that setting. */
+		managed?: boolean;
 		onDecision: (decision: ToolPermissionDecision) => void;
 	}
 
-	let { command, onDecision, outside, serverLabel, toolName }: Props = $props();
+	let { command, managed = false, onDecision, outside, serverLabel, toolName }: Props = $props();
 </script>
 
 <ChatMessageActionCard icon={ShieldQuestion}>
@@ -45,6 +47,10 @@
 
 				<p class="break-all">Opened folder: <span class="font-mono">{outside.folder}</span></p>
 			</div>
+		{/if}
+
+		{#if managed}
+			<p class="mb-3 text-caption text-muted-foreground" data-testid="managed-note">Set to "Needs approval" in Connectors. Change it there to stop being asked.</p>
 		{/if}
 
 		{#if command}
@@ -76,6 +82,16 @@
 					Always allow this folder
 				</Button>
 			{/if}
+		{:else if managed}
+			<Button
+				class="max-md:min-h-11"
+				data-testid="permission-allow-once"
+				onclick={() => onDecision(ToolPermissionDecision.ONCE)}
+				size="sm"
+				variant="outline"
+			>
+				Allow once
+			</Button>
 		{:else}
 		<DropdownMenu.Root>
 			<ButtonGroup.Root>
