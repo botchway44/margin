@@ -76,7 +76,7 @@ def make_setup(base: Path, world: World, n: int, summaries: list[str]) -> Setup:
     for k in range(1, n + 1):
         start, end = world.segments[k - 1]
         ledger = save_episode(dirs, CONV, k, world.messages[start:end], summaries[k - 1], title="eval chat").get("ledger", "")
-    limit = world.window // 4 if world.window else tools.OUTPUT_MAX  # characters of one tool result: about 1k tokens at 16k, so a tool round fits the window
+    limit = world.window // 6 if world.window else tools.OUTPUT_MAX  # characters of one tool result: about 1.2k tokens at 16k, so a tool round fits the window
     return Setup(tools.ToolBox(notebook, CONV, dirs.episodes(CONV), {"other-1": "an unrelated chat about gardening and tomatoes"}, limit), dirs.episodes(CONV), ledger)
 
 

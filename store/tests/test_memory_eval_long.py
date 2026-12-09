@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from memeval import compaction as cp
+from memeval import tokens
 from memeval import report, runner, scoring
 from memeval.arms import ARMS
 from memeval.scripted import Script, ScriptedServer
@@ -19,7 +20,7 @@ from memeval.world import KINDS
 from memeval.world_long import COMPACTIONS, build_long, context_estimate, make_world
 
 SEEDS = (20261209, 20261210, 20261211)
-SUMMARIES = [" ".join(f"point{i}" for i in range(270)) for _ in range(4)]  # about 600 tokens each, as the real summaries of the first baseline
+SUMMARIES = [" ".join(f"point{i}" for i in range(250)) for _ in range(4)]  # 1,900 characters, about 450 tokens each: the length of the real summaries (240 to 320 words)
 UI_CONSTANTS = Path(__file__).resolve().parents[2] / "ui/apps/chat/src/lib/constants/compaction.constants.ts"
 WINDOWS = (16384, 32768)
 
@@ -28,8 +29,8 @@ def item_of(world, item_id):
     return next(i for i in world.items if i.id == item_id)
 
 
-def request_tokens(messages: list[dict]) -> int:
-    return cp.tokens_of(json.dumps(messages))
+def request_tokens(messages: list[dict], framed: bool = True) -> int:
+    return tokens.request_tokens(messages, framed)
 
 
 @pytest.mark.parametrize("window", WINDOWS)
@@ -51,8 +52,8 @@ def test_arm_a2_with_the_real_ledger_frame_still_fits_the_window_with_room_for_a
             setup = runner.make_setup(Path(base), world, n, SUMMARIES)
             ctx = cp.build_context(world, n, SUMMARIES, ARMS["A2"], setup.episodes, setup.ledger)
         used = request_tokens([*ctx.messages, {"role": "user", "content": world.asked(n)[0].question}]) / 16384
-        round_share = setup.toolbox.max_output / cp.CHARS_PER_TOKEN / 16384  # one tool result back, plus the answer (700 tokens), must still fit
-        assert 0.75 <= used <= 0.95 and used + round_share + 700 / 16384 < 1.1, (n, used)  # this JSON measure reads about 8% above the server's count (pilot: 0.80 here, 0.74 real)
+        round_share = setup.toolbox.max_output / tokens.CHARS_PER_TOKEN['tool'] / 16384  # one tool result back, plus the answer (700 tokens), must still fit
+        assert 0.75 <= used <= 0.95 and used + round_share + 700 / 16384 < 1.05, (n, used)
 
 
 @pytest.mark.parametrize("window", WINDOWS)
@@ -191,7 +192,7 @@ def test_the_live_messages_are_in_the_notebook_and_the_tool_output_is_cut_to_fit
     world = build_long(SEEDS[0], 16384)
     with tempfile.TemporaryDirectory() as base:
         setup = runner.make_setup(Path(base), world, 2, SUMMARIES)
-        assert setup.toolbox.max_output == 16384 // 4
+        assert setup.toolbox.max_output == 16384 // 6
         found = setup.toolbox.run("notebook_search", json.dumps({"query": "migration error"}))
         assert re.search(item_of(world, "t-error").expect, found)
         grep = setup.toolbox.run("grep_search", json.dumps({"pattern": item_of(world, "u-contact").expect, "path": str(setup.episodes)}))
@@ -214,7 +215,7 @@ def test_report_tables_carry_the_window_used_and_the_asked_count():
         traces, frame_tokens, over = runner.run_arm(server.url, world, ARMS["A0"], 2, SUMMARIES[:2])
         path = Path(work) / "results.jsonl"
         for rep in range(3):
-            report.append(path, {"type": "arm", "model": "m", "seed": SEEDS[0], "repeat": rep, "arm": "A0", "n": 2, "segments": 5, "window": 16384, "fill": 0.82,
+            report.append(path, {"type": "arm", "model": "m", "seed": SEEDS[0], "repeat": rep, "arm": "A0", "n": 2, "segments": 5, "window": 16384, "fill": 0.84,
                                  "frame_tokens": frame_tokens, "notes_over_limit": over, "traces": [report.trace_record(t) for t in traces]})
         text = report.tables(report.load(path, "m"))
         per_question = report.questions(report.load(path, "m"))
@@ -234,3 +235,24 @@ def test_stage_one_tries_a_summary_again_when_the_small_model_runs_away_and_says
     with ScriptedServer(always) as server, pytest.raises(Exception, match="ran out of tokens"):  # still a failure after three tries
         runner.stage1(world, server.url, Path(tempfile.mkdtemp()) / "x.json")
     assert len(always.requests) == runner.SUMMARY_TRIES
+
+
+def test_the_token_estimator_matches_what_the_model_counted_on_a_fixed_sample():
+    """Measured once with `llama-tokenize` and the Qwen3.5-9B file on this exact sample (120 filler turns, seed 7): the long chat is sized with
+    these constants, so they must stay within 12% of the model's own count. If the filler text changes, measure again and update the numbers."""
+    from memeval import fillers
+    messages: list[dict] = []
+
+    def add(role: str, content: str, **extra: str) -> int:
+        messages.append({"role": role, "content": content, **extra})
+        return len(messages) - 1
+
+    rng = __import__("random").Random(7)
+    for i in range(120):
+        fillers.filler_group(rng, add, f"call_{i}")
+    measured = {"assistant": 6524, "user": 1243, "tool": 9418, "calls": 3479}
+    texts = {k: "\n".join(
+        json.dumps(json.loads(m["toolCalls"])) if k == "calls" else m["content"] for m in messages
+        if (m["role"] == "tool") == (k == "tool") and ((k == "calls") == bool(m.get("toolCalls"))) and (k in ("tool", "calls") or m["role"] == k)) for k in measured}
+    for kind, real in measured.items():
+        assert abs(tokens.text_tokens(kind, texts[kind]) - real) / real < 0.12, kind

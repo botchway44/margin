@@ -12,11 +12,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import compaction as cp
+from .tokens import message_tokens, request_tokens
 from .fillers import FILLER_TOPICS, call_json, filler_group, hexid
 from .world import (BASE_TIME, CITIES, DAYS, NAMES, SURNAMES, Item, World, preference_pin)
 
 COMPACTIONS = 4
-STAND_IN_SUMMARY = " ".join(["summary"] * 330)  # about 650 tokens, what a 300 to 600 word summary costs, so the frame is sized like a real one
+KEPT_RESERVE = 4400  # the kept steps are up to 3,000 of the app's tokens (10,500 characters), 3,500 of the model's at 3 characters per token; plus a margin
+STAND_IN_SUMMARY = " ".join(["summary"] * 330)  # 2,600 characters, about 580 tokens: the real summaries were 240 to 320 words, 450 to 650 tokens (the frame was 814 / 1388 / 1827 / 2169 tokens at N=1..4)
 LEDGER_TOPICS = ["harvest", "permits", "tender", "onboarding"]  # one per stretch; filler never saves notes on these
 SUPPLIERS = ["Adwoa Traders", "Nsiah Supplies", "Gyamfi Hardware", "Poku Textiles", "Danso Foods", "Tetteh Paper"]
 CHECKS = ["cart-total", "search-index", "email-send", "profile-save", "report-export", "login-timeout", "upload-limit", "invoice-pdf"]
@@ -56,20 +58,23 @@ class Plant:
 
 
 def tokens(messages: list[dict]) -> int:
-    return sum(cp.tokens_of(m["content"] + m.get("toolCalls", "")) + 6 for m in messages)
+    """Tokens of stored messages as the chat model counts them (see tokens.py), used for the size of a stretch."""
+    return round(sum(message_tokens(cp.wire(m)) for m in messages))
 
 
 def context_estimate(world_messages: list[dict], points: list[int], applied: int, upto: int, arm_system: str = cp.SYSTEM) -> int:
     """Tokens of the request after `applied` compactions with messages[:upto] in the chat: the real context builder with a stand-in summary."""
+    system = {"role": "system", "content": arm_system}
     if applied == 0:
-        return tokens([{"content": arm_system}]) + tokens(world_messages[:upto])
+        return request_tokens([system, *(cp.wire(m) for m in world_messages[:upto])], framed=False)
     region = world_messages[: points[applied - 1]]
     notes = cp.notes_after([STAND_IN_SUMMARY] * applied, applied)
-    text = cp.frame(notes, Path("/episodes"))
-    return tokens([{"content": arm_system}, {"content": text}, *cp.kept_steps(region), *world_messages[points[applied - 1]:upto]])
+    frame = {"role": "user", "content": cp.frame(notes, Path("/episodes"))}
+    live = [*cp.kept_steps(region), *world_messages[points[applied - 1]:upto]]
+    return request_tokens([system, frame, *(cp.wire(m) for m in live)], framed=True)
 
 
-def build_long(seed: int, window: int = 16384, fill: float = 0.82, compactions: int = COMPACTIONS) -> World:
+def build_long(seed: int, window: int = 16384, fill: float = 0.84, compactions: int = COMPACTIONS) -> World:
     rng = random.Random(seed)
     ids: dict[str, str] = {}  # item id -> a value holder, filled by the events below (the Item list is made at the end)
     spec: dict[str, tuple] = {}  # item id -> (kind, question, expect, wrong, pin, segment, extra)
@@ -210,7 +215,7 @@ def build_long(seed: int, window: int = 16384, fill: float = 0.82, compactions: 
     while True:
         if k < compactions:
             spent = tokens(messages[seg_start:])
-            usable = max(1000, room - cp.KEPT_TOKENS - 900)
+            usable = max(1000, room - KEPT_RESERVE)
             due = [e for e in events if e.segment == k and id(e) not in done and spent >= e.at * usable]
             if due:
                 first = min(due, key=lambda e: e.at)
@@ -242,7 +247,7 @@ def build_long(seed: int, window: int = 16384, fill: float = 0.82, compactions: 
     return World(seed, messages, segments, built, window, fill, tuple(live_ends))
 
 
-def make_world(seed: int, window: int = 0, fill: float = 0.82, segments: int = 5) -> World:
+def make_world(seed: int, window: int = 0, fill: float = 0.84, segments: int = 5) -> World:
     """The first chat (window 0: five stretches of 16 turns) or the long chat grown for `window` tokens."""
     from .world import build
     return build_long(seed, window, fill) if window else build(seed, segments)
