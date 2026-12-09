@@ -14,6 +14,7 @@ const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipb
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
+const { pinWordsOf } = require('./pin-words');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
@@ -137,7 +138,7 @@ async function urlAllowed(raw) {
 
 // ---- the controller ----------------------------------------------------------------------------------
 
-function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, sessionFor = null } = {}) {
+function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, sessionFor = null } = {}) {
 	let win = null;
 	let bar = null;
 	const tabs = new Map(); // id -> { id, view }
@@ -359,6 +360,13 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				add({ type: 'separator' });
 			}
 			if (params.selectionText) add({ role: 'copy' });
+			// "Pin selected words" (docs/plans/pins.md, pin from the Browser): only the words the person selected, with the page's address and title. It is a
+			// press by the person, never made by the page or the model, and a hidden tab (a scheduled job's) has no menu.
+			if (params.selectionText && !hidden) {
+				const words = pinWordsOf(params.selectionText, wc.getURL(), wc.getTitle());
+
+				if (words) add({ label: 'Pin Selected Words', click: () => onPinWords(words) });
+			}
 			if (params.isEditable) add({ role: 'paste' });
 			if (params.mediaType === 'image') add({ label: 'Copy Image Address', click: () => clipboard.writeText(params.srcURL) });
 			if (menu.items.length) add({ type: 'separator' });

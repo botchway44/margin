@@ -16,8 +16,6 @@ import {
 	SYSTEM_MESSAGE_PLACEHOLDER,
 	TITLE_GENERATION
 } from '#lib/constants/index.ts';
-import { afterRecord, beforeRecord } from '#lib/utils/compaction-record.ts';
-import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import {
 	ErrorDialogType,
 	MessageRole,
@@ -39,10 +37,12 @@ import {
 	workspaceText
 } from '#lib/services/learning-memory.ts';
 import { syncNotebook } from '#lib/services/notebook.service.ts';
+import { addPin, type PinNote,readPins, removePin, takePinDelta } from '#lib/services/pins.service.ts';
 import { logEvent } from '#lib/services/runlog.ts';
 import { describeError, reportStoreError } from '#lib/services/store-error.ts';
 import { summarizeViaStore,SummaryError } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
+import { reportModelFailure } from '#lib/services/systems.service.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
@@ -67,12 +67,15 @@ import type {
 	DatabaseMessageExtra,
 	ErrorDialogState
 } from '#lib/types/index.ts';
+import { afterRecord, beforeRecord } from '#lib/utils/compaction-record.ts';
+import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { describeTransfer, filesWrittenBy, parseTransferArgument } from '#lib/utils/folder-transfer.ts';
 import {
 	appendNotes,
 	canAppendNotes,
 	canCompactMessages,
 	compactionCut,
+	compactionTokensBefore,
 	estimateMessageTokens,
 	filterByLeafNodeId,
 	findMessageById,
@@ -83,10 +86,12 @@ import {
 	isAbortError,
 	normalizeModelName,
 	observeRealTokens,
-	compactionTokensBefore,
 	preserveWithinBudget,
 	sliceAtLastCompaction,
 	tokenScale} from '#lib/utils/index.ts';
+import { memoryLinks } from '#lib/utils/memory-page.ts';
+import { isModelFailure } from '#lib/utils/model-health.ts';
+import { goto } from '#lib/utils/navigation.ts';
 import {
 	addFact,
 	listFacts,
@@ -95,9 +100,6 @@ import {
 	setPendingFacts,
 	unpinTargets
 } from '#lib/utils/pinned-facts.ts';
-import { addPin, readPins, removePin, takePinDelta, type PinNote } from '#lib/services/pins.service.ts';
-import { reportModelFailure } from '#lib/services/systems.service.ts';
-import { isModelFailure } from '#lib/utils/model-health.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 
@@ -122,6 +124,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	streamConnectionState = $state<StreamConnectionState>(StreamConnectionState.STREAMING);
 	private abortControllers = new SvelteMap<string, AbortController>();
 	private addFilesHandler: ((files: File[]) => void) | null = $state(null);
+	/** Whether the size recorded before a compaction was an estimate, until its size after is recorded (then the pair is marked approximate if either is). */
+	private compactionBeforeApproximate = new Map<string, boolean>();
 	// message flows: edit, regenerate, continue, delete
 	private flows = new ChatMessageFlows(this);
 	private isEditModeActive = $state(false);
@@ -130,6 +134,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		string,
 		{ content: string; extras?: DatabaseMessageExtra[] }
 	>();
+
 	private preEncodeAbortController: AbortController | null = null;
 
 	// server-side stream sessions: discovery, attach/replay, resume retry, remote sync
@@ -164,7 +169,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			this.abortControllers.delete(convId);
 		}
 	}
-
 	async addMessage(
 		role: MessageRole,
 		content: string,
@@ -289,6 +293,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			this.preEncodeAbortController = null;
 		}
 	}
+
 	/**
 	 * Whether the branch holds a step to summarize before the steps a
 	 * compaction preserves.
@@ -306,7 +311,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		this.clearChatStreaming(convId);
 		this.processing.setState(convId, null);
 	}
-
 	clearChatStreaming(convId: string, messageId?: string): void {
 		// session aware: a stale generation must not wipe a newer one's streaming state on the
 		// same conversation, that would drop the frozen stop identity and stop the wrong session
@@ -322,6 +326,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		this.isEditModeActive = false;
 		this.addFilesHandler = null;
 	}
+
 	clearPendingEditMessageId(): void {
 		this.pendingEditMessageId = null;
 	}
@@ -404,6 +409,15 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		const pending = this.consumePendingMessage(convId);
 
 		if (pending) await this.sendQueuedMessage(convId, pending);
+	}
+
+	/** The steps a compaction keeps as written, as the settings set them (the Context tab asks the same question to name what the next one would fold). */
+	compactionPreserve(view: DatabaseMessage[]): number {
+		return preserveWithinBudget(
+			view,
+			Number(settingsStore.config.compactionPreservedSteps),
+			Number(settingsStore.config.compactionPreservedTokens ?? COMPACTION.DEFAULT_PRESERVED_TOKENS)
+		);
 	}
 
 	consumePendingMessage(
@@ -1065,13 +1079,14 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		this.errorDialogState = state;
 	}
-
-	/** /pins */
+	/** /pins: opens this chat's Memory page (the Pins section is slice P5; until it lands the list is also shown here, so nothing is lost). */
 	async showPinnedFacts(): Promise<void> {
 		const conv = conversationsStore.activeConversation;
 
 		try {
 			const texts = conv ? (await readPins(conv.id)).pins.map((p) => p.text) : pendingFacts();
+
+			if (conv) void goto(memoryLinks.chat(conv.id));
 
 			toast.info(listFacts(texts), { duration: 12000 });
 		} catch (error) {
@@ -1086,6 +1101,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		await this.stopGenerationForChat(activeConv.id);
 	}
+
 	async stopGenerationForChat(convId: string): Promise<void> {
 		await this.savePartialResponseIfNeeded(convId);
 		// tell the server to stop the generation, not just drop the HTTP socket. without this the
@@ -1663,18 +1679,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			for (const c of this.abortControllers.values()) c.abort();
 			this.abortControllers.clear();
 		}
-	}
-
-	/** Whether the size recorded before a compaction was an estimate, until its size after is recorded (then the pair is marked approximate if either is). */
-	private compactionBeforeApproximate = new Map<string, boolean>();
-
-	/** The steps a compaction keeps as written, as the settings set them (the Context tab asks the same question to name what the next one would fold). */
-	compactionPreserve(view: DatabaseMessage[]): number {
-		return preserveWithinBudget(
-			view,
-			Number(settingsStore.config.compactionPreservedSteps),
-			Number(settingsStore.config.compactionPreservedTokens ?? COMPACTION.DEFAULT_PRESERVED_TOKENS)
-		);
 	}
 
 	/** The notes of the compaction before `node` in this branch, as written, or null. */
@@ -2331,7 +2335,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			// size of the context it left behind (timings), so the second is
 			// nested under the first instead of overwriting it.
 			const stamped = summaryTimings ? { ...timings, compaction: summaryTimings } : timings;
-
 			// the real size the compaction left (what the re-encoded prompt held), recorded beside the time and `kept`
 			const updates: Partial<DatabaseMessage> = {
 				timings: stamped,

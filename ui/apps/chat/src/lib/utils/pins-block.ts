@@ -51,6 +51,11 @@ export function cpSlice(text: string, max: number): string {
 	return out;
 }
 
+/** The text with the invisible and direction-changing characters removed (newlines and spacing stay): what a pin's exact words are kept as. */
+export function stripInvisible(text: string): string {
+	return text.replace(INVISIBLE, '');
+}
+
 /** One line of plain, visible text: spacing folded, control and direction characters gone, cut at `max` code points. */
 export function sanitizePinText(
 	text: string,

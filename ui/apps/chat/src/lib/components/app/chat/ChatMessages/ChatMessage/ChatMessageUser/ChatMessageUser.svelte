@@ -1,5 +1,4 @@
 <script lang="ts">
-	import RunParentLink from '#lib/components/app/scheduled/RunParentLink.svelte';
 	import {
 		ChatMessageActionIcons,
 		ChatMessageContextMenu,
@@ -7,6 +6,7 @@
 		ChatMessageStatistics,
 		ChatMessageUserBubble
 	} from '#lib/components/app/chat/index.ts';
+	import RunParentLink from '#lib/components/app/scheduled/RunParentLink.svelte';
 	import { ROUTES, SETTINGS_KEYS } from '#lib/constants/index.ts';
 	import { getChatMessageEditContext } from '#lib/contexts/index.ts';
 	import { ChatMessageStatisticsMode, MessageRole } from '#lib/enums/index.ts';
@@ -110,6 +110,7 @@
 			<ChatMessageUserBubble
 				attachments={message.extra}
 				content={message.content}
+				pinMsg={message.id}
 				renderMarkdown={true}
 			/>
 		</ChatMessageContextMenu>

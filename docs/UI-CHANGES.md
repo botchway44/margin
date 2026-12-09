@@ -202,7 +202,15 @@ Code: `utils/pinned-facts.ts` (what `/pin` checks), `services/pins.service.ts` (
   - `/pin` put the pin in the store, `pinnedFacts` stayed empty, the command was not sent to the model.
   - The first request's system message held the labelled, fenced pin; the second request had the SAME system message bytes and the new pin once, as a note on the new user message; the third rendered that note the same way.
   - `/unpin` was a note ("removed") and left the system message as it was; after `/compact` the system message held the pins as they are and no note was left.
-- Not covered: facts pinned in another chat are not shared. Pin from a selection, automatic pins and the Memory page list come in later slices of [pins](plans/pins.md).
+- Not covered: facts pinned in another chat are not shared. Automatic pins and the Memory page list come in later slices of [pins](plans/pins.md).
+
+**Pin by hand from the chat (slice P3).** Select words in a message, a reply or a finished tool result and a small bar with **Pin** (and its key, Shift+Cmd+K, `pin-selection` in the shortcut registry) appears by them; or press **Pin** on a whole message (its action icon, or its right-click menu on a desktop). One line under the chat says what was pinned (the pin shape and the word "Pinned"), with **Undo** and **Go to message** (scrolls to the message and outlines it). Code: `utils/selection/text-range.ts` (the ONE selection helper, reused later by Mark up), `utils/selection/pin-spec.ts` (shortening) and `pin-ref.ts` (the link back), `services/pin-hand.service.ts`, `components/app/selection/{SelectionBar,PinLine}.svelte`.
+- A part that can be pinned from is marked `data-pin-part` / `data-pin-msg` / `data-pin-from`. A selection must sit inside ONE part; across two parts shows no bar and the key says why.
+- Over 500 characters the pin keeps whole lines of the selection, verbatim and in order (lines with a code, number, path or URL first, then the first line), joined with " [...] "; the full selection stays as the pin's exact words (up to 4,000 characters). The line says "shortened to 480 of 2,300 characters".
+- **From the Browser.** The app's Browser right-click menu has **Pin Selected Words** (`desktop/browser/pin-words.js`): only the selected words, the page's address and title are sent to the chat page, and the pin is a `web` pin, labelled "seen on a web page" for the model. Never automatic. Keyboard-only people cannot reach it yet (the page is a native view with its own focus); logged as a follow-up.
+- `/pins` now also opens the chat's Memory page (the list is still shown as a message until the Pins section arrives in slice P5).
+- A touch screen's message action icons now have 44px targets (they were 24px).
+- Checks: unit `pin-hand`, client `selection-range` (real browser), desktop `pin-words.test.js`, real-app `desktop/test/pins-hand.mjs` (1440 and 390).
 
 ### Working notes the assistant keeps
 

@@ -44,7 +44,7 @@ let staleAsked = false; // the "background service is older" question is asked o
 let expectedBuild; // the build id of the store source this app ships (computed on first use)
 
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
-const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel') });
+const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel'), onPinWords: (words) => win && !win.isDestroyed() && win.webContents.send('browser:pin-words', words) });
 let storeKeeper = null; // start the chat store / the chat model when nothing answers on its port, at open and while the app runs (store-keeper.js, C-187)
 let modelKeeper = null;
 let services = null; // the control panel behind Home > Systems (desktop/services/controller.js)
