@@ -14,6 +14,9 @@ const SRC = join(import.meta.dirname, '../../src');
 const FOLDERS = 'chats|workspaces|notebooks|episodes|memory|me|schedule|trash|index|cache|migrations|logs|outputs|claude-run|sandbox';
 const BUILT = new RegExp(String.raw`\}/(?:${FOLDERS})(?:/|\x60|'|")`); // `${root}/chats/...`, `${dir}/me`
 const CONCAT = new RegExp(String.raw`['"\x60]/(?:${FOLDERS})/['"\x60]|\+\s*['"]/(?:${FOLDERS})(?:/|['"])`); // dir + '/chats/' + id
+const JOINED = new RegExp(String.raw`\b(?:join|resolve)\([^)]*,\s*['"\x60](?:${FOLDERS})['"\x60]`); // join(root, 'chats', id)
+const LISTED = new RegExp(String.raw`\[[^\]]*['"\x60](?:chats|workspaces|notebooks|episodes|migrations)['"\x60][^\]]*\]\s*\.join\(`); // [root, 'workspaces', ws].join('/')
+const HELD = new RegExp(String.raw`(?:const|let|var)\s+\w+\s*(?::\s*\w+\s*)?=\s*['"\x60](?:chats|workspaces|notebooks|episodes|migrations|claude-run)['"\x60]`); // const sub = 'chats'
 const NAMED = /['"\x60]\.(?:margin|llama-ui-lab)['"\x60]|\.(?:margin|llama-ui-lab)\//; // '.margin', '~/.margin/x'
 
 /** The lines of a source text that build or name a data-folder path (comment-only lines are not code). */
@@ -21,7 +24,7 @@ export function dataFolderPaths(text: string): string[] {
 	return text
 		.split('\n')
 		.filter((line) => !/^\s*(?:\/\/|\*|\/\*)/.test(line))
-		.filter((line) => BUILT.test(line) || CONCAT.test(line) || NAMED.test(line))
+		.filter((line) => BUILT.test(line) || CONCAT.test(line) || NAMED.test(line) || JOINED.test(line) || LISTED.test(line) || HELD.test(line))
 		.map((line) => line.trim());
 }
 
@@ -53,7 +56,11 @@ describe('the page builds no path inside the store data folder', () => {
 			'const p = `${dataDir}/workspaces/${ws}/notes.md`;',
 			"const q = dir + '/me/' + 'rules.md';",
 			'const r = `${home}/.margin/chats.db`;',
-			'allowed.push(`${root}/schedule`)'
+			'allowed.push(`${root}/schedule`)',
+			"const p = join(root, 'chats', id);",
+			"const q = [root, 'workspaces', ws].join('/');",
+			"const sub = 'chats'; const full = `${base}/${sub}`;",
+			"const dir: string = 'notebooks';"
 		];
 
 		for (const line of planted) expect(dataFolderPaths(line), line).toHaveLength(1);

@@ -18,6 +18,9 @@ that may be mail), the run notebook. So, for any path in a job zone:
           disk) and by IDENTITY (the path is the same file as one of them, os.path.samestat, so any other spelling or a hard link is caught). This holds for a run
           opened as a chat too. Other files that begin with "pins." (set-aside copies, a person's own) are not the store's live files and stay writable.
 
+  me      the model may write `me/rules.md` and `me/progress.md` and nothing else directly under `me/` (`history/`, `notes.md`, `notes.jsonl`, new files).
+          Whether those two stay writable is an owner decision (plan 4.4 lists them as the person's, edited by the model as today).
+
   workspace  a workspace's own notes (`rules.md`, `progress.md`, `notes.md`, `notes/**`) are the model's to write, for its OWN workspace (the allowed list in
           chatdirs.py reaches no other). Everything else in a workspace folder is refused a write: `workspace.json`, `folders.json`, `WORKSPACE.md` (the store
           writes them: the grants in folders.json decide what the model may use without asking), `history/` (copies the store makes before a cut) and anything
@@ -119,6 +122,12 @@ def _workspace_write_refused(dirs: ChatDirs, real: str) -> bool:
     return top != "notes"
 
 
+def _me_write_refused(mine: list[str]) -> bool:
+    """A write inside `me/` (not `me/jobs/`, handled apart): only `rules.md` and `progress.md` are the model's. `history/`, `notes.md`, `notes.jsonl`,
+    the `ME.md` view and any new file or folder are the store's (plan 4.4)."""
+    return not (len(mine) == 1 and _fold(mine[0]) in EDITABLE)
+
+
 def _is_pin_place(dirs: ChatDirs, own: Path | None, real: str) -> bool:
     """Is `real` at the top of a chat's folder, where pins.py writes (including the folder of a run opened as a chat)? A file the model
     made deeper, in `work/`, is its own."""
@@ -131,7 +140,7 @@ def _is_pin_place(dirs: ChatDirs, own: Path | None, real: str) -> bool:
         return False  # a folder above the chat folders holds no pin files
     job = _below(folder, dirs.me)
     if job is not None:
-        return len(job) == 4 and job[0].lower() == "jobs" and job[2].lower() == "runs"
+        return len(job) == 4 and _fold(job[0]) == "jobs" and _fold(job[2]) == "runs"
     return own is not None and _below(folder, own) == []
 
 
@@ -166,13 +175,15 @@ def make_refuse(dirs: ChatDirs, parent_of: Callable[[str], str | None], conv: st
         if search and _below(str(dirs.me / "jobs"), Path(real)) is not None and Path(real).is_dir():
             return True  # this search would walk into me/jobs
         mine = _below(real, dirs.me)
-        if mine is not None and mine and mine[0].lower() == "jobs":
+        if mine is not None and mine and _fold(mine[0]) == "jobs":
             tail = mine[1:]
             if write:
                 return True
             if search:  # a search walks everything under its path: only a path that is itself rules.md or progress.md is safe
-                return not (len(tail) == 2 and tail[1].lower() in EDITABLE)
-            return len(tail) > 1 and not (len(tail) == 2 and tail[1].lower() in EDITABLE)
+                return not (len(tail) == 2 and _fold(tail[1]) in EDITABLE)
+            return len(tail) > 1 and not (len(tail) == 2 and _fold(tail[1]) in EDITABLE)
+        if write and mine is not None and _me_write_refused(mine):
+            return True
         zone = _zone(dirs, real)
         if zone is not None:
             chat, tail = zone

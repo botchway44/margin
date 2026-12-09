@@ -168,14 +168,14 @@ def make_server(
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     workspace = WorkspaceFile(workspace_file) if workspace_file else None
     guard_home = home or Path.home()
-    folder_access = FolderAccess(prefs, data_root) if prefs is not None and data_root is not None else None
+    folder_access = FolderAccess(prefs, data_root, guard_home) if prefs is not None and data_root is not None else None
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
     # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
     upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), model_idle,
                         background=tree_background) if chat_dirs is not None else None
 
     def private_allowed(conv_id: str, folder: str | None) -> list[Path]:
-        """What this chat's file tools may reach inside the data folder (guardscope.py): the guard route and the page's pre-check use this one list."""
+        """What this chat's file tools may reach inside the data folder (guardscope.py): the guard route and the page's pre-check both call this (the same list for a chat with a workspace)."""
         assert data_root is not None
         old_notes = [path for p in {folder, workspace.current() if workspace else None} if p and notes_dir is not None for path in allowed_paths(notes_dir, Path(p))]
         return allowed_private(chat_dirs or ChatDirs.at(data_root), conv_id, data_root, old_notes)
@@ -1174,7 +1174,7 @@ def make_server(
             used = [f"{p['scope']}/{p['file']}" for p in pieces if p["scope"] != "frame"]
             self._send(200, {"text": text, "files": used, "parts": pieces, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
                              "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root),
-                             # what the page's pre-check of a tool call may let through inside the data folder: the one list the guard uses (guardscope.py)
+                             # what the page's pre-check of a tool call may let through inside the data folder: the list the guard uses (guardscope.py; for a chat with no workspace the guard adds the opened folder's old notes)
                              "allowed": [str(p) for p in private_allowed(conv, None)] if conv is not None and data_root is not None else [str(chat_dirs.me)],
                              "aliases": [str(p) for p in data_aliases(chat_dirs.root)]})
 
@@ -1343,7 +1343,9 @@ def make_server(
                         raise ValueError("dir is the full path of the folder to allow")
                     ws = dirs_here.workspace_of(conv_id) if isinstance(conv_id, str) and SAFE_ID.fullmatch(conv_id) else None
                     if ws is not None:  # "always allow for this project": the folder is attached to the chat's workspace at that level (folders.json)
-                        Workspaces(dirs_here).attach(ws, directory, "always")
+                        Workspaces(dirs_here, guard_home).attach(ws, directory, "always")
+                    elif isinstance(conv_id, str) and not dirs_here.is_unplaced(conv_id):
+                        raise ValueError("this chat belongs to a scheduled job and has no project to attach a folder to")
                     elif folder_access is not None:  # a chat with no workspace yet keeps the old per-opened-folder list in the settings
                         folder_access.allow(Path(folder), Path(directory))
                     else:
@@ -1363,7 +1365,7 @@ def make_server(
 
             roots = GuardRoots(data_dir=data_root, allowed_private=private_allowed(conv_id, folder), refuse=make_refuse(dirs_here, parent_of, conv_id), legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
             # what the person set to "always allow" for this chat's workspace (folders.json); a chat with no workspace yet uses the old list in the settings
-            granted = attached_always(dirs_here, conv_id, data_root) if dirs_here.workspace_of(conv_id) is not None else (folder_access.granted(Path(folder)) if folder_access else [])
+            granted = attached_always(dirs_here, conv_id, data_root, guard_home) if dirs_here.workspace_of(conv_id) is not None else ([] if not dirs_here.is_unplaced(conv_id) else folder_access.granted(Path(folder)) if folder_access else [])
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 

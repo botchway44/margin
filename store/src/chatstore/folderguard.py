@@ -228,9 +228,10 @@ class FolderAccess:
     """The older list of folders the person said "always allow" for, one per opened folder, kept in the settings. Used only for a chat that has no
     workspace yet; a chat in a workspace keeps its grants in that workspace's folders.json (workspaces.py)."""
 
-    def __init__(self, prefs: Prefs, data_dir: Path) -> None:
+    def __init__(self, prefs: Prefs, data_dir: Path, home: Path | None = None) -> None:
         self.prefs = prefs
         self.data_dir = data_dir
+        self.home = home if home is not None else Path.home()
 
     def _load(self) -> dict[str, list[str]]:
         try:
@@ -255,6 +256,10 @@ class FolderAccess:
             raise ValueError("the whole disk cannot be allowed")
         if contained(target, self.data_dir):
             raise ValueError("Margin's own data folder can never be allowed")
+        if contained(self.data_dir, target):
+            raise ValueError("a folder that holds Margin's own data folder cannot be allowed: pick the project's own folder")
+        if target == _real(self.home):
+            raise ValueError("your whole home folder cannot be allowed: pick the project's own folder")
         data = self._load()
         key = _real(folder)
         items = [i for i in data.get(key, []) if isinstance(i, str)]

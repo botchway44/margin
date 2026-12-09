@@ -191,8 +191,9 @@ def attached_workspace(base: Path, folder: Path) -> str | None:
 
 
 class Workspaces:
-    def __init__(self, dirs: ChatDirs) -> None:
+    def __init__(self, dirs: ChatDirs, home: Path | None = None) -> None:
         self.dirs = dirs
+        self.home = home if home is not None else Path.home()
 
     # ---- reading ----
 
@@ -276,6 +277,10 @@ class Workspaces:
             raise WorkspaceError("the whole disk cannot be attached")
         if inside(real, self.dirs.root) or contained(real, self.dirs.root):
             raise WorkspaceError("Margin's own data folder can never be attached")
+        if contained(self.dirs.root, real):
+            raise WorkspaceError("a folder that holds Margin's own data folder cannot be attached: pick the project's own folder")
+        if real == os.path.realpath(self.home):
+            raise WorkspaceError("your whole home folder cannot be attached: pick the project's own folder")
         with _FOLDERS_LOCK:
             current = self.folders(ws)
             for index, item in enumerate(current):

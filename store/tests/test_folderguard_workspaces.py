@@ -274,3 +274,12 @@ def test_a_me_run_chat_is_not_a_chat_with_no_workspace(world: World):
     assert world.dirs.workspace_of(run) is None and world.dirs.is_unplaced(run) is False
     assert world.dirs.is_unplaced("x-nobody") is True
     assert allowed_private(world.dirs, run, world.data, [world.data / "workspaces" / "beta" / "notes.md"]) == world.dirs.allowed_for(run)
+
+
+def test_the_home_folder_itself_is_refused_even_when_the_data_folder_is_elsewhere(world: World, tmp_path: Path):
+    from chatstore.workspaces import Workspaces
+    elsewhere_home = world.home / "outside"  # a home that does not hold the data folder
+    spaces = Workspaces(world.dirs, elsewhere_home)
+    with pytest.raises(WorkspaceError, match="home folder"):
+        spaces.attach("alpha", elsewhere_home, "always")
+    assert attached_always(world.dirs, "a1", world.data, home=world.home / "proj") == []  # proj is "home" here: a tampered entry for it grants nothing

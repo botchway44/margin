@@ -361,6 +361,12 @@ class ChatDirs:
         ws = lookup(conv) if lookup is not None else None
         return ws if isinstance(ws, str) and WORKSPACE_ID.fullmatch(ws) and ws not in RESERVED_WORKSPACES else None
 
+    def is_unplaced(self, conv: object) -> bool:
+        """True for a chat the store has no workspace for (stored before workspaces, until the migration; or no record at all). A run chat of a job
+        with no chat has the workspace `me`: it IS placed, it just has no workspace folder (`workspace_of` is None for it too)."""
+        lookup = self._ws.get("of")
+        return (lookup(check_id(conv)) if lookup is not None else None) is None
+
     def allowed_for(self, conv: object) -> list[Path]:
         """What the model's file tools may reach in the app's private folder (folderguard.py): `me/`, THIS chat's folder, and the notes of
         THIS chat's workspace (`rules.md`, `progress.md`, `notes.md`, `notes/`, `history/`, the `WORKSPACE.md` view). Not another chat, not another
