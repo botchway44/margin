@@ -1,74 +1,239 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="872" viewBox="0 0 1200 872">
-<defs><marker id="ah-terra" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#C6613F" stroke="#C6613F" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#8B887E" stroke="#8B887E" stroke-width="0.8" stroke-linejoin="round"/></marker><marker id="ah-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0.5,0.8 L9.5,5 L0.5,9.2 z" fill="#B3261E" stroke="#B3261E" stroke-width="0.8" stroke-linejoin="round"/></marker></defs>
-<rect width="1200" height="872" fill="#F0EEE6"/>
-<text x="40" y="66" font-family="Georgia, 'Times New Roman', serif" font-size="36" font-weight="400" fill="#1F1E1D" text-anchor="start">How your notes reach the prompt</text>
-<text x="40" y="96" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">The notes are plain files. They share one budget, 12% of the model's window, so they can never crowd out the chat. They are read when</text>
-<text x="40" y="118.08" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#66635B" text-anchor="start">a chat opens, not on every message.</text>
-<rect x="40" y="150" width="250" height="158.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="56" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">1 A chat opens</text>
-<text x="56" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The page asks the store: GET</text>
-<text x="56" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">/api/memory?conv=&lt;chat&gt;.</text>
-<rect x="330" y="150" width="250" height="158.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="346" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">2 The store reads</text>
-<text x="346" y="205.9" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">files</text>
-<text x="346" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">me/ first, then this chat's</text>
-<text x="346" y="246.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">folder. Order: rules.md,</text>
-<text x="346" y="266.14" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">progress.md, notes.md.</text>
-<text x="346" y="285.46" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Nothing else.</text>
-<rect x="620" y="150" width="250" height="158.78" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="636" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">3 They share the</text>
-<text x="636" y="205.9" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">budget</text>
-<text x="636" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Each folder cuts what does</text>
-<text x="636" y="246.82" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">not fit (below).</text>
-<rect x="910" y="150" width="250" height="158.78" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="926" y="182.15" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">4 System message</text>
-<text x="926" y="203.75" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">The text is held for that</text>
-<text x="926" y="223.07" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">chat, so every request starts</text>
-<text x="926" y="242.39" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">the same and the cache is</text>
-<text x="926" y="261.71" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">kept.</text>
-<path d="M290,229.39 L330,229.39" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M580,229.39 L620,229.39" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<path d="M870,229.39 L910,229.39" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-terra)"/>
-<text x="40" y="364.78" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">The budget, for a 32k window</text>
-<rect x="40" y="384.78" width="1120" height="44" rx="10" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<rect x="40" y="384.78" width="44.8" height="44" rx="10" fill="#1F1E1D"/>
-<rect x="84.8" y="384.78" width="89.6" height="44" rx="10" fill="#C6613F"/>
-<text x="186.4" y="412.78" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">the rest of the window: the chat, the frame, the tools and the answer</text>
-<text x="40" y="452.78" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#66635B" text-anchor="start">whole window = 100%</text>
-<rect x="40" y="474.78" width="360" height="115.71" rx="14" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="56" y="506.93" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">me/: one third</text>
-<text x="56" y="528.53" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">4% of the window, about 4,600 characters.</text>
-<text x="56" y="547.85" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#E4E1D6" text-anchor="start">Applies to every chat.</text>
-<rect x="420" y="474.78" width="360" height="115.71" rx="14" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="436" y="506.93" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#FFFFFF" text-anchor="start">This chat: two thirds</text>
-<text x="436" y="528.53" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">8% of the window, about 9,200 characters.</text>
-<text x="436" y="547.85" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#FBEBE3" text-anchor="start">Only this chat.</text>
-<rect x="800" y="474.78" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="816" y="506.93" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">A file over its share</text>
-<text x="816" y="528.53" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">Cut at the limit with a line telling the</text>
-<text x="816" y="547.85" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">model to tidy it now. A full copy is saved in</text>
-<text x="816" y="567.17" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">history/.</text>
-<text x="40" y="646.49" font-family="Georgia, serif" font-size="22" font-weight="400" fill="#1F1E1D" text-anchor="start">Two other limits, and when the notes are read again</text>
-<rect x="40" y="666.49" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="56" y="698.64" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Folder notes</text>
-<text x="56" y="720.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">NOTES.md of the opened folder, up to 6000</text>
-<text x="56" y="739.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">characters. Shared by chats on that folder.</text>
-<rect x="420" y="666.49" width="360" height="115.71" rx="14" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="436" y="698.64" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Pinned facts</text>
-<text x="436" y="720.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">/pin: up to 30 facts, 500 characters each,</text>
-<text x="436" y="739.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#66635B" text-anchor="start">6000 in all.</text>
-<rect x="800" y="666.49" width="360" height="115.71" rx="14" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="816" y="698.64" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="400" fill="#1F1E1D" text-anchor="start">Read again when</text>
-<text x="816" y="720.24" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">A new chat opens, and at each compaction.</text>
-<text x="816" y="739.56" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">Edit a file mid-chat and the model sees it</text>
-<text x="816" y="758.88" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F5C54" text-anchor="start">then.</text>
-<text x="40" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F1E1D" text-anchor="start">Key</text>
-<rect x="77.84" y="814.2" width="26" height="16" rx="5" fill="#1F1E1D" stroke="#1F1E1D" stroke-width="1.5"/>
-<text x="113.84" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">me/</text>
-<rect x="162.12" y="814.2" width="26" height="16" rx="5" fill="#C6613F" stroke="#C6613F" stroke-width="1.5"/>
-<text x="198.12" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">this chat</text>
-<rect x="286.96" y="814.2" width="26" height="16" rx="5" fill="#FFFFFF" stroke="#D5D0C0" stroke-width="1.5"/>
-<text x="322.96" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">a limit</text>
-<rect x="398.28" y="814.2" width="26" height="16" rx="5" fill="#E6E3D8" stroke="#8B887E" stroke-width="1.5"/>
-<text x="434.28" y="827.2" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2B2A28" text-anchor="start">when it refreshes</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="872" viewBox="0 0 1200 872">
+  <defs>
+    <clipPath id="clip0">
+      <path d="M14 0L236 0A14 14 0 0 1 250 14L250 144.78A14 14 0 0 1 236 158.78L14 158.78A14 14 0 0 1 0 144.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip1">
+      <path d="M14 0L236 0A14 14 0 0 1 250 14L250 144.78A14 14 0 0 1 236 158.78L14 158.78A14 14 0 0 1 0 144.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip2">
+      <path d="M14 0L236 0A14 14 0 0 1 250 14L250 144.78A14 14 0 0 1 236 158.78L14 158.78A14 14 0 0 1 0 144.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip3">
+      <path d="M14 0L236 0A14 14 0 0 1 250 14L250 144.78A14 14 0 0 1 236 158.78L14 158.78A14 14 0 0 1 0 144.78L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip4">
+      <path d="M10 0L1110 0A10 10 0 0 1 1120 10L1120 34A10 10 0 0 1 1110 44L10 44A10 10 0 0 1 0 34L0 10A10 10 0 0 1 10 0Z"/>
+    </clipPath>
+    <clipPath id="clip5">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip6">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip7">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip8">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip9">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip10">
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
+    </clipPath>
+    <clipPath id="clip11">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip12">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip13">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+    <clipPath id="clip14">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
+  </defs>
+  <g>
+    <rect width="1200" height="872" fill="#F0EEE6"/>
+    <g transform="translate(40, 30.94)">
+      <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">How your notes reach the prompt</tspan></text>
+    </g>
+    <g transform="translate(40, 79.42)">
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The notes are plain files. They share one budget, 12% of the model&apos;s window, so they can never crowd out the chat. They are read when</tspan><tspan x="0" y="37.44">a chat opens, not on every message.</tspan></text>
+    </g>
+    <g transform="translate(40, 150)">
+      <rect width="250" height="158.78" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L236 0A14 14 0 0 1 250 14L250 144.78A14 14 0 0 1 236 158.78L14 158.78A14 14 0 0 1 0 144.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip0)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">1  A chat opens</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The page asks the store: GET /api/</tspan><tspan x="0" y="32.76">memory?conv=&lt;chat&gt;.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(330, 150)">
+      <rect width="250" height="158.78" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L236 0A14 14 0 0 1 250 14L250 144.78A14 14 0 0 1 236 158.78L14 158.78A14 14 0 0 1 0 144.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip1)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">2  The store reads files</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">me/ first, then this chat&apos;s folder. </tspan><tspan x="0" y="32.76">Order: rules.md, progress.md, </tspan><tspan x="0" y="52.08">notes.md. Nothing else.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(620, 150)">
+      <rect width="250" height="158.78" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L236 0A14 14 0 0 1 250 14L250 144.78A14 14 0 0 1 236 158.78L14 158.78A14 14 0 0 1 0 144.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip2)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">3  They share the budget</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Each folder cuts what does not fit </tspan><tspan x="0" y="32.76">(below).</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(910, 150)">
+      <rect width="250" height="158.78" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L236 0A14 14 0 0 1 250 14L250 144.78A14 14 0 0 1 236 158.78L14 158.78A14 14 0 0 1 0 144.78L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip3)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">4  System message</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The text is held for that chat, so </tspan><tspan x="0" y="32.76">every request starts the same and </tspan><tspan x="0" y="52.08">the cache is kept.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 343.35)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">The budget, for a 32k window</tspan></text>
+    </g>
+    <g transform="translate(40, 384.78)">
+      <rect width="1120" height="44" rx="10" ry="10" fill="#FFFFFF"/>
+      <path d="M10 0L1110 0A10 10 0 0 1 1120 10L1120 34A10 10 0 0 1 1110 44L10 44A10 10 0 0 1 0 34L0 10A10 10 0 0 1 10 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip4)"/>
+    </g>
+    <g transform="translate(40, 384.78)">
+      <rect width="44.8" height="44" rx="10" ry="10" fill="#1F1E1D"/>
+    </g>
+    <g transform="translate(84.8, 384.78)">
+      <rect width="89.6" height="44" rx="10" ry="10" fill="#C6613F"/>
+    </g>
+    <g transform="translate(186.4, 398.27)">
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">the rest of the window: the chat, the frame, the tools and the answer</tspan></text>
+    </g>
+    <g transform="translate(40, 439.31)">
+      <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">whole window = 100%</tspan></text>
+    </g>
+    <g transform="translate(40, 474.78)">
+      <rect width="360" height="115.71" rx="14" ry="14" fill="#1F1E1D"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip5)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">me/: one third</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">4% of the window, about 4,600 characters. Applies </tspan><tspan x="0" y="32.76">to every chat.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(420, 474.78)">
+      <rect width="360" height="115.71" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip6)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">This chat: two thirds</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">8% of the window, about 9,200 characters. Only this </tspan><tspan x="0" y="32.76">chat.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(800, 474.78)">
+      <rect width="360" height="115.71" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">A file over its share</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Cut at the limit with a line telling the model to tidy it </tspan><tspan x="0" y="32.76">now. A full copy is saved in history/.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 625.06)">
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Two other limits, and when the notes are read again</tspan></text>
+    </g>
+    <g transform="translate(40, 666.49)">
+      <rect width="360" height="115.71" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip8)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Folder notes</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">NOTES.md of the opened folder, up to 6000 </tspan><tspan x="0" y="32.76">characters. Shared by chats on that folder.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(420, 666.49)">
+      <rect width="360" height="115.71" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip9)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Pinned facts</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">/pin: up to 30 facts, 500 characters each, 6000 in all.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(800, 666.49)">
+      <rect width="360" height="115.71" rx="14" ry="14" fill="#E6E3D8"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip10)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Read again when</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">A new chat opens, and at each compaction. Edit a </tspan><tspan x="0" y="32.76">file mid-chat and the model sees it then.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(40, 813.73)">
+      <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
+    </g>
+    <g transform="translate(77.84, 814.2)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#1F1E1D"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip11)"/>
+    </g>
+    <g transform="translate(113.84, 813.73)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">me/</tspan></text>
+    </g>
+    <g transform="translate(162.12, 814.2)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip12)"/>
+    </g>
+    <g transform="translate(198.12, 813.73)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">this chat</tspan></text>
+    </g>
+    <g transform="translate(286.96, 814.2)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#FFFFFF"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip13)"/>
+    </g>
+    <g transform="translate(322.96, 813.73)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">a limit</tspan></text>
+    </g>
+    <g transform="translate(398.28, 814.2)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip14)"/>
+    </g>
+    <g transform="translate(434.28, 813.73)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">when it refreshes</tspan></text>
+    </g>
+    <g transform="translate(294.75, 229.39)">
+      <g>
+        <path d="M0 0L32.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M32.11 0L17.11 -8.66L17.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-33.95, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(584.75, 229.39)">
+      <g>
+        <path d="M0 0L32.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M32.11 0L17.11 -8.66L17.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-33.95, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+    <g transform="translate(874.75, 229.39)">
+      <g>
+        <path d="M0 0L32.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M32.11 0L17.11 -8.66L17.11 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-33.95, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
+    </g>
+  </g>
 </svg>
