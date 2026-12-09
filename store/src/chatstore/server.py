@@ -30,9 +30,9 @@
     GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py)
     POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
     POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
-    GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
+    GET  /api/workspace                             the opened folder, a description of it, its `parts` (offsets into the text) and its git `branch`; POST {path} sets it (null clears)
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
-    GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only)
+    GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     GET  /api/pins?conv= | POST /api/pins/add {conv, pin} | remove {conv, id} | undo {conv, id} (the writes need x-margin-ui)   a chat's pins (pins.py); the first GET moves the old pinnedFacts field in
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
@@ -76,7 +76,7 @@ from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
 from .fts import MARKS
-from .memory import load_memory, write_indexes
+from .memory import load_memory_parts, write_indexes
 from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
 from .chatdirs import SAFE_ID, BadChatId, ChatDirs
@@ -107,7 +107,8 @@ from .tasks import TaskError
 from .approval import ApprovalError
 from .updates import Updates
 from .sandbox import Sandbox, SandboxError
-from .workspace import WorkspaceFile, describe
+from .gitbranch import git_branch
+from .workspace import WorkspaceFile, describe_parts
 from .worknotes import ensure as ensure_notes, folder_dir, snapshot
 from .folderguard import GRANTS_KEY, FolderAccess, GuardRoots, check as guard_check
 from .folderstate import status as folder_status
@@ -275,11 +276,14 @@ def make_server(
                 return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
             if parts == ["api", "workspace"]:
                 folder = workspace.current() if workspace else None
+                text, pieces = describe_parts(Path(folder), notes_dir) if folder else ("", [])
                 return self._send(
                     200,
                     {
                         "path": folder,
-                        "text": describe(Path(folder), notes_dir) if folder else "",
+                        "text": text,
+                        "parts": pieces,  # what the text is made of, as offsets into it (workspace.py describe_parts)
+                        "branch": git_branch(Path(folder)) if folder else None,  # read from .git/HEAD, no git process (gitbranch.py)
                         "notesDir": str(folder_dir(notes_dir, Path(folder))) if folder and notes_dir else None,
                         "recent": workspace.recent() if workspace else [],
                         "saved": workspace.saved() if workspace else None,  # the folder that was opened, even if it is gone now
@@ -1137,18 +1141,19 @@ def make_server(
             `window` is the model's window in tokens (32k when missing).
             A GET that WRITES: it moves that chat's old folders (first open), copies the old notes into me/ and refreshes ME.md/CHAT.md."""
             if chat_dirs is None:
-                return self._send(200, {"text": "", "files": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None})
+                return self._send(200, {"text": "", "files": [], "parts": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None})
             query = parse_qs(query_string)
             conv = query.get("conv", [None])[0]
             window = query.get("window", [""])[0]  # the model's window in tokens: the notes may use NOTES_SHARE of it (limits.py)
             try:
-                text, used = load_memory(chat_dirs, conv, int(window) if window.isdigit() else None)
+                text, pieces = load_memory_parts(chat_dirs, conv, int(window) if window.isdigit() else None)
                 write_indexes(chat_dirs, conv)
                 chat_folder = chat_dirs.chat(conv) if conv is not None else None
                 episodes = str(chat_dirs.episodes(conv)) if conv is not None else None  # the first time a chat is opened, its old folders move
             except BadChatId:
                 return self._send(400, {"error": "bad conversation id"})
-            self._send(200, {"text": text, "files": used, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
+            used = [f"{p['scope']}/{p['file']}" for p in pieces if p["scope"] != "frame"]
+            self._send(200, {"text": text, "files": used, "parts": pieces, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
                              "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root)})
 
         def _memory_me_note(self) -> None:

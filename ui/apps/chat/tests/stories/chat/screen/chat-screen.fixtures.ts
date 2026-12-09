@@ -28,7 +28,7 @@ const turn = (
 	...fields
 });
 
-/** A finished conversation in the export format, written to IndexedDB as the app would import it. */
+/** A finished conversation in the export format, imported into the chat store as the app would import it. */
 export const screenConversation: ExportedConversation = {
 	conv: {
 		currNode: 'a2',
@@ -175,7 +175,7 @@ export function seedNewChat(): () => void {
 	return restore;
 }
 
-/** Writes the fixture conversation to IndexedDB and opens it like the chat route does. */
+/** Imports the fixture conversation into the (in-memory) chat store and opens it like the chat route does. */
 export async function openScreenConversation(): Promise<void> {
 	await DatabaseService.deleteConversation(SCREEN_CONVERSATION_ID).catch(() => {});
 	await DatabaseService.importConversations([structuredClone(screenConversation)]);

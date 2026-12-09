@@ -9,7 +9,14 @@ cd "$HERE"
 BASE="$HERE/typecheck-baseline.txt"
 RAW="$(mktemp)"; NOW="$(mktemp)"
 trap 'rm -f "$RAW" "$NOW"' EXIT
-npx tsc -p . >"$RAW" 2>&1
+# TypeScript is a devDependency (package.json). If it is not installed, `npx tsc` prints its own message, which holds no
+# "error TS", and this script used to report "0 known errors" (C-179). Never let a missing compiler look like a clean run.
+TSC="$HERE/node_modules/.bin/tsc"
+if [ ! -x "$TSC" ]; then
+	echo "TypeScript is not installed in $HERE/node_modules: run 'npm ci' in desktop/ first. Not reporting 0 errors." >&2
+	exit 2
+fi
+"$TSC" -p . >"$RAW" 2>&1
 # tsc must have run: any output line that is neither an error nor a continuation means a config problem
 if grep -E 'error TS(5|6|18)[0-9]{3}' "$RAW" | grep -q .; then cat "$RAW" >&2; echo "tsc configuration error" >&2; exit 2; fi
 grep 'error TS' "$RAW" | sed -E 's/\([0-9]+,[0-9]+\)//' | sort >"$NOW"

@@ -54,7 +54,7 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
 
 - The UI has 0 errors. Keep it at 0.
 - The store has a few known errors in `store/.basedpyright/baseline.json`. Only a new error fails. After fixing some, shrink it with `cd store && uv run basedpyright --writebaseline`. It must never grow.
-- Desktop has known errors in `desktop/typecheck-baseline.txt` (tests are not checked). Only a new error fails. Shrink it with `bash desktop/scripts/typecheck.sh --update` after fixing some.
+- Desktop needs `npm ci` in `desktop/` first: with TypeScript missing the check fails (exit 2) rather than reporting 0 errors (C-179). It has known errors in `desktop/typecheck-baseline.txt` (tests are not checked). Only a new error fails. Shrink it with `bash desktop/scripts/typecheck.sh --update` after fixing some.
 - No escape hatches: fix the type, do not add a suppression.
 
 ## Test-only switches

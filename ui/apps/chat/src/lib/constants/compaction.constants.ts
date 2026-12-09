@@ -4,7 +4,8 @@ import { CONVERSATION_ID_SEPARATOR } from './stream.constants';
 const SUMMARY_PLACEHOLDER = '{{SUMMARY}}';
 
 export const COMPACTION = {
-	// Compact by itself before a message is sent once the chat would use this share of the window.
+	// The DEFAULT share of the window at which a chat compacts by itself. The person's choice (60/70/80 or Off) is the
+	// compactionAuto + compactionAutoAt settings, read through utils/compaction-setting.ts; this is what they hold until chosen.
 	AUTO_THRESHOLD: 0.7,
 	// Rough sizes for the cap: real counts come from the server, this only decides what to keep.
 	CHARS_PER_TOKEN: 3.5,

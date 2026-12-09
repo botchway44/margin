@@ -14,6 +14,7 @@ export const SETTINGS_KEYS = {
 	BACKEND_SAMPLING: 'backend_sampling',
 	BROWSER_TOOLS: 'browserTools',
 	COMPACTION_AUTO: 'compactionAuto',
+	COMPACTION_AUTO_AT: 'compactionAutoAt',
 	COMPACTION_MERGE_WITH_CLAUDE: 'compactionMergeWithClaude',
 	COMPACTION_PRESERVED_STEPS: 'compactionPreservedSteps',
 	COMPACTION_PRESERVED_TOKENS: 'compactionPreservedTokens',

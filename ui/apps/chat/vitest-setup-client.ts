@@ -1,9 +1,11 @@
 /// <reference types="@vitest/browser/matchers" />
 /// <reference types="@vitest/browser/providers/playwright" />
 
+import './tests/client/helpers/store-redirect.ts'; // first: it must wrap fetch before any module asks the store at load
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
 import { beforeEach, vi } from 'vitest';
 
+// Requests for the chat store go to a throwaway store, never :8124 (tests/client/helpers/store-redirect.ts).
 // Mock fetch for API calls during client tests.
 // In test environment there is no backend server, so we intercept
 // the specific endpoints the app uses and return valid mock data.

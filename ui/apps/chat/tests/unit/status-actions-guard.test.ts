@@ -28,8 +28,8 @@ describe('the shared status-and-actions card layout', () => {
 		expect(places).toEqual(['connectors/ConnectorAccounts.svelte', 'signins/SignInsList.svelte', 'systems/SystemsPanel.svelte', 'systems/SystemsWatcherRow.svelte']);
 	});
 
-	it('has ONE status dot (StatusDot), drawn by the shared pill (StatusActions, and the chip of a HomeRow that asks for a shape, like Connectors), Home\'s compact Systems row, the model activity chart header and the run status, and nowhere else', () => {
-		expect(using('<StatusDot')).toEqual(['home/HomeRow.svelte', 'home/HomeSystemsRow.svelte', 'home/ModelActivityChart.svelte', 'misc/StatusActions.svelte', 'scheduled/RunStatus.svelte']);
+	it('has ONE status dot (StatusDot), drawn by the shared pill (StatusActions, and the chip of a HomeRow that asks for a shape, like Connectors), Home\'s compact Systems row, the model activity chart header, the run status and the Context tab\'s status line, and nowhere else', () => {
+		expect(using('<StatusDot')).toEqual(['context/ContextView.svelte', 'home/HomeRow.svelte', 'home/HomeSystemsRow.svelte', 'home/ModelActivityChart.svelte', 'misc/StatusActions.svelte', 'scheduled/RunStatus.svelte']);
 		expect(using('data-testid="status-dot"')).toEqual(['misc/StatusDot.svelte']);
 	});
 

@@ -55,13 +55,14 @@ export enum HtmlInputType {
 }
 
 /**
- * Alert level that drives the context gauge dial color.
+ * How full the context is, which drives the gauge dial. COMPACTING is the chat compacting by itself before the next message (a
+ * dashed ring); CRITICAL is the request being trimmed (red, with a filled centre). Never amber: colour AND shape.
  */
 export enum ColorLevel {
+	COMPACTING = 'compacting',
 	CRITICAL = 'critical',
 	NEUTRAL = 'neutral',
-	OK = 'ok',
-	WARNING = 'warning'
+	OK = 'ok'
 }
 
 /**

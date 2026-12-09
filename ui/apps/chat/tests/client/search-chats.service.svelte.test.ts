@@ -1,4 +1,4 @@
-// IndexedDB side of search_chats: loading, the current-chat filter and the readonly transaction.
+// Store side of search_chats: loading, the current-chat filter and the read-only views. These run against the throwaway store (tests/client/helpers).
 // Matching and formatting are covered by tests/unit/search-chats.test.ts.
 
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
@@ -101,13 +101,15 @@ describe('search_chats service', () => {
 		const reply = await SearchChatsService.executeTool({ order_timestamp: 'esc' });
 
 		expect(reply.isError).toBe(true);
-		expect(reply.content).toBe('Error: order_timestamp must be one of: asc, desc');
+		// the error line comes first, then the how-to-use text the tool appends to every parameter error
+		expect(reply.content.split('\n')[0]).toBe('Error: order_timestamp must be one of: asc, desc');
+		expect(reply.content).toContain('How to use search_chats');
 	});
 
 	it('reads through a transaction that refuses writes', async () => {
 		await expect(
 			DatabaseService.readOnly(({ messages }) => messages.delete('paris-m0'))
-		).rejects.toThrow();
+		).rejects.toThrow(/ReadOnlyError/);
 		expect(await DatabaseService.getConversationMessages('paris')).toHaveLength(4);
 	});
 });

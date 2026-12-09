@@ -11,9 +11,10 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import ChatFormContextGauge from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/ChatFormContextGauge.svelte';
 	import ContextGaugeDrawer from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/ContextGaugeDrawer.svelte';
-	import { gaugePopupClose } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
+	import { gaugePopup, gaugePopupClose } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
 	import { deviceStore } from '#lib/stores/index.ts';
-	import { userEvent, within } from 'storybook/test';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 	const { Story } = defineMeta({
 		component: ChatFormContextGauge,
@@ -25,10 +26,16 @@
 
 	const N_CTX = 32768;
 
+	// the open state is module-wide (the drawer's and the side panel's), so both are closed around each story
+	function resetOpen() {
+		gaugePopupClose();
+		sidePanel.close();
+	}
+
 	// the open state is module-wide, so close it around each story
 	function seedUsage(promptTokens: number) {
 		return () => {
-			gaugePopupClose();
+			resetOpen();
 
 			const restore = seedStores({
 				activeConversation: conversation,
@@ -43,14 +50,14 @@
 			});
 
 			return () => {
-				gaugePopupClose();
+				resetOpen();
 				restore();
 			};
 		};
 	}
 
 	function seedModelNotLoaded() {
-		gaugePopupClose();
+		resetOpen();
 
 		const restore = seedStores({
 			activeConversation: conversation,
@@ -63,20 +70,20 @@
 		});
 
 		return () => {
-			gaugePopupClose();
+			resetOpen();
 			restore();
 		};
 	}
 
-	// the popover renders in a portal, so it is looked up on the whole page
-	async function openPopup({ canvasElement }: { canvasElement: HTMLElement }) {
+	// a click on the gauge opens the side panel on its Context tab (the panel itself is not part of this story)
+	async function openContext({ canvasElement }: { canvasElement: HTMLElement }) {
 		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Context usage' }));
-		await within(document.body).findByRole('dialog');
+		// a phone opens the drawer, anything wider the side panel's Context tab
+		await waitFor(() => expect((sidePanel.isOpen && sidePanel.tab === 'context') || gaugePopup.open).toBe(true));
 	}
 </script>
 
 {#snippet frame()}
-	<!-- room above the form for the popover -->
 	<form class="relative mt-96 flex w-80 justify-end rounded-3xl border p-3">
 		<ChatFormContextGauge />
 
@@ -87,7 +94,7 @@
 	</form>
 {/snippet}
 
-<Story asChild beforeEach={seedUsage(6000)} name="Default" play={openPopup}>
+<Story asChild beforeEach={seedUsage(6000)} name="Default" play={openContext}>
 	{@render frame()}
 </Story>
 
@@ -95,18 +102,18 @@
 	{@render frame()}
 </Story>
 
-<Story asChild beforeEach={seedUsage(27500)} name="Warning" play={openPopup}>
+<Story asChild beforeEach={seedUsage(27500)} name="WillCompact" play={openContext}>
 	{@render frame()}
 </Story>
 
-<Story asChild beforeEach={seedUsage(31500)} name="Critical" play={openPopup}>
+<Story asChild beforeEach={seedUsage(31500)} name="Critical" play={openContext}>
 	{@render frame()}
 </Story>
 
-<Story asChild beforeEach={seedUsage(36000)} name="OverLimit" play={openPopup}>
+<Story asChild beforeEach={seedUsage(36000)} name="OverLimit" play={openContext}>
 	{@render frame()}
 </Story>
 
-<Story asChild beforeEach={seedModelNotLoaded} name="ModelNotLoaded" play={openPopup}>
+<Story asChild beforeEach={seedModelNotLoaded} name="ModelNotLoaded" play={openContext}>
 	{@render frame()}
 </Story>

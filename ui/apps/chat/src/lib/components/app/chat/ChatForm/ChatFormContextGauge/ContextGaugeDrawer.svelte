@@ -1,20 +1,22 @@
 <script lang="ts">
-	import ContextGaugePanel from './ContextGaugePanel.svelte';
+	import ContextView from '#lib/components/app/context/ContextView.svelte';
 	import { gaugePopup } from './gauge-popup.svelte';
 	import * as Drawer from '@ggml-org/llama-ui/ui/drawer';
 </script>
 
-<!-- a phone shows the context panel in a drawer from the screen's bottom; wider screens use the gauge's popover -->
+<!-- a phone shows the context view in a drawer from the screen's bottom; wider screens open the side panel's Context tab -->
 <Drawer.Root bind:open={gaugePopup.open}>
 	<Drawer.Content>
 		<Drawer.Header>
 			<Drawer.Title>Context</Drawer.Title>
 
 			<Drawer.Description class="sr-only">
-				Context window usage of the model the chat runs
+				What is in the next prompt, and how full the context window is
 			</Drawer.Description>
 		</Drawer.Header>
 
-		<ContextGaugePanel inDrawer />
+		<div class="max-h-[70dvh] overflow-y-auto" data-testid="context-drawer">
+			<ContextView inDrawer />
+		</div>
 	</Drawer.Content>
 </Drawer.Root>

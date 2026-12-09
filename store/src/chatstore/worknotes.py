@@ -81,6 +81,9 @@ def snapshot(directory: Path, label: str) -> Path | None:
     return target
 
 
+TOO_LONG_MARK = "[NOTES.md is too long"  # starts the line that says the notes were cut (workspace.py reads it to mark the part `cut`)
+
+
 def prompt_block(base: Path, folder: Path) -> str:
     """The notes as text for the system message (empty if the folder has none yet)."""
     directory = ensure(base, folder)
@@ -90,7 +93,7 @@ def prompt_block(base: Path, folder: Path) -> str:
         copy = snapshot(directory, "too-long")
         shown = text[:MAX_PROMPT_CHARS]
         saved = f" A full copy is in {copy}." if copy else " A full copy is in notes/history/."
-        parts += [shown, "", f"[NOTES.md is too long ({len(text)} characters): only the first {MAX_PROMPT_CHARS} are shown. "
+        parts += [shown, "", f"{TOO_LONG_MARK} ({len(text)} characters): only the first {MAX_PROMPT_CHARS} are shown. "
                   f"Tidy it now: move finished items into topic files and leave one-line pointers.{saved}]"]
     else:
         parts.append(text)

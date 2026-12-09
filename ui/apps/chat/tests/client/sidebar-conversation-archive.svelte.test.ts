@@ -59,13 +59,14 @@ async function rowOf(convId: string): Promise<HTMLElement> {
 }
 
 /**
- * Open a row's "more actions" dropdown. Its trigger renders with the hover, and the pointer
+ * Open a row's "more actions" dropdown (the row also holds a pin button, so the trigger is found by its name, not as the first button). Its trigger renders with the hover, and the pointer
  * never lands on a sidebar row in the tester's frame, so the hover is dispatched by hand -
  * as is the click, since a menu opened this way is not under the pointer.
  */
 async function openRowDropdown(convId: string): Promise<void> {
 	const row = await rowOf(convId);
-	const trigger = () => row.querySelector<HTMLElement>('.actions button');
+	const trigger = () =>
+		Array.from(row.querySelectorAll<HTMLElement>('.actions button')).find((button) => button.textContent?.trim() === TRIGGER_NAME);
 
 	row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
 

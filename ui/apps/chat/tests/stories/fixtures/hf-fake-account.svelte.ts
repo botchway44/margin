@@ -18,7 +18,7 @@ export class FakeAccount {
 	isSigningInWithHf = $state(false);
 	lastDataset = $state<string | null>(null);
 	loadDatasets = async () => {};
-	newDatasetStart = `${FAKE_OWNER}/llama-chat-traces`;
+	newDatasetStart = `${FAKE_OWNER}/margin-chat-traces`;
 	oauthError = $state<string | null>(null);
 	/** Repo IDs the Hub turns down. */
 	refused = new SvelteSet<string>();

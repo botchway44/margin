@@ -19,6 +19,8 @@ interface ChatMemory {
 	memoryDir: string | null;
 	/** This chat's own folder (chats/<chat>), where its own rules and progress are. */
 	chatDir: string | null;
+	/** The files the text is made of, as `me/rules.md` (the store's `parts`, without the intro). */
+	files: string[];
 }
 
 /** The held notes: key '' is me/ alone, any other key is a chat id. */
@@ -29,6 +31,8 @@ let principles = '';
 let folderText = '';
 let folderPath: string | null = null;
 let folderNotesDir: string | null = null;
+let folderBranch: string | null = null;
+let folderGuides: string[] = [];
 
 /** Reads the opened folder's description (map, project notes, the assistant's working notes). */
 async function loadWorkspace(): Promise<void> {
@@ -39,7 +43,9 @@ async function loadWorkspace(): Promise<void> {
 		if (!response.ok) return;
 
 		const body = (await response.json()) as {
+			branch?: string | null;
 			notesDir?: string | null;
+			parts?: Array<{ file?: unknown; path?: unknown }>;
 			path?: string | null;
 			text?: string;
 		};
@@ -47,6 +53,11 @@ async function loadWorkspace(): Promise<void> {
 		folderNotesDir = typeof body.notesDir === 'string' ? body.notesDir : null;
 		folderText = typeof body.text === 'string' ? body.text : '';
 		folderPath = typeof body.path === 'string' ? body.path : null;
+		folderBranch = typeof body.branch === 'string' ? body.branch : null;
+		// the project files the description took in (AGENTS.md, CLAUDE.md, README.md): a part that came from a file has a path
+		folderGuides = (body.parts ?? [])
+			.filter((part) => typeof part.path === 'string' && typeof part.file === 'string')
+			.map((part) => String(part.file));
 	} catch {
 		/* keep what we had */
 	}
@@ -101,12 +112,16 @@ async function fetchChatMemory(convId: string | undefined): Promise<void> {
 		memoryDir?: string | null;
 		chatDir?: string | null;
 		dataDir?: string | null;
+		parts?: Array<{ file?: unknown; scope?: unknown }>;
 	};
 
 	memories.set(convId ?? '', {
 		text: typeof body.text === 'string' ? body.text : '',
 		memoryDir: typeof body.memoryDir === 'string' ? body.memoryDir : null,
-		chatDir: typeof body.chatDir === 'string' ? body.chatDir : null
+		chatDir: typeof body.chatDir === 'string' ? body.chatDir : null,
+		files: (body.parts ?? [])
+			.filter((part) => typeof part.scope === 'string' && part.scope !== 'frame' && typeof part.file === 'string')
+			.map((part) => `${String(part.scope)}/${String(part.file)}`)
 	});
 
 	if (convId) setEpisodesDir(convId, typeof body.episodesDir === 'string' ? body.episodesDir : null);
@@ -176,4 +191,19 @@ export function learningMemoryDir(convId?: string): string | null {
 /** This chat's own folder (chats/<chat>: its rules.md and progress.md), or null until it is loaded. */
 export function learningChatDir(convId: string): string | null {
 	return memories.get(convId)?.chatDir ?? null;
+}
+
+/** The notes files this chat's prompt holds, as `me/rules.md`, `chat/progress.md` (names only). */
+export function learningMemoryFiles(convId?: string): string[] {
+	return (convId ? memories.get(convId) : undefined)?.files ?? memories.get('')?.files ?? [];
+}
+
+/** The opened folder's git branch (read by the store from .git/HEAD), or null. */
+export function workspaceBranch(): string | null {
+	return folderBranch;
+}
+
+/** The project files (AGENTS.md, CLAUDE.md, README.md) the folder description took in, by name. */
+export function workspaceGuideFiles(): string[] {
+	return folderGuides;
 }

@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// learning-memory only reads serverStore.contextSize (0 = no model loaded, so no ?window= on the routes below). The real store pulls in the props service, the API client and
+// the whole enum/util barrels, which made the FIRST dynamic import cold-transform for 5s+ under load (C-177).
+vi.mock('#lib/stores/llama-server.svelte.ts', () => ({ serverStore: { contextSize: 0 } }));
+
 function fakeStore(routes: Record<string, () => Response>) {
 	vi.stubGlobal(
 		'fetch',
@@ -24,8 +28,9 @@ async function freshModule() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+// the first test imports the module's whole store graph cold (about 8 s on this Mac), which is over vitest's 5 s default
 describe('opened folder', () => {
-	it('is loaded next to the learning notes', async () => {
+	it('is loaded next to the learning notes', { timeout: 30_000 }, async () => {
 		fakeStore({
 			'/api/memory': json({ text: 'RULES' }),
 			'/api/workspace': json({ path: '/Users/me/project', text: 'MAP OF PROJECT' })

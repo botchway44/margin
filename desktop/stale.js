@@ -74,7 +74,10 @@ function restartFailureText(why) {
 	return `Margin could not restart its background service: ${why}.\n\nTo do it by hand, open Terminal in the Margin folder and run ./run.sh (stop the old one first with Ctrl+C, or quit it from Activity Monitor).`;
 }
 
-/** The question asked when the store is older than the app. Restart is the default (Return); chats are never touched. */
+/**
+ * The question asked when the store is older than the app. Restart is the default (Return); chats are never touched.
+ * @returns {import('electron').MessageBoxOptions}
+ */
 function staleDialogOptions() {
 	return {
 		type: 'question',

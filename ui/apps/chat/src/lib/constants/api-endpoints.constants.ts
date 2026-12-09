@@ -14,6 +14,12 @@ export const API_CHAT = {
 	CONTROL: './v1/chat/completions/control'
 };
 
+// the model server's own tokenizer, and the chat template that turns messages and tools into the prompt text
+export const API_TOKENIZE = {
+	APPLY_TEMPLATE: './apply-template',
+	TOKENIZE: './tokenize'
+};
+
 // slot introspection, requires the --slots flag on the server
 export const API_SLOTS = {
 	LIST: './slots'

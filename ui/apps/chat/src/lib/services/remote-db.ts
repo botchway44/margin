@@ -115,6 +115,8 @@ class Collection<T extends Doc> {
 	}
 
 	async delete(): Promise<number> {
+		this.table.assertWritable();
+
 		if (this.bulkDelete) {
 			await this.bulkDelete();
 			return 0;
@@ -128,6 +130,8 @@ class Collection<T extends Doc> {
 	modify(change: (row: T) => void): Promise<number>;
 	modify(change: Partial<T>): Promise<number>;
 	async modify(change: ((row: T) => void) | Partial<T>): Promise<number> {
+		this.table.assertWritable();
+
 		const rows = await this.load();
 		for (const row of rows) {
 			if (typeof change === 'function') change(row);
@@ -150,6 +154,7 @@ class WhereClause<T extends Doc> {
 			this.table,
 			() => post<T[]>(this.table.name, 'query', body),
 			async () => {
+				this.table.assertWritable();
 				await post(this.table.name, 'delete-where', body);
 			}
 		);
@@ -177,7 +182,19 @@ class WhereClause<T extends Doc> {
 }
 
 export class Table<T extends Doc> {
-	constructor(readonly name: string) {}
+	constructor(
+		readonly name: string,
+		private readonly writable = true
+	) {}
+
+	/** The same table with every write refused: what DatabaseService.readOnly hands out (Dexie's 'r' transaction did this). */
+	readOnly(): Table<T> {
+		return new Table<T>(this.name, false);
+	}
+
+	assertWritable(): void {
+		if (!this.writable) throw new Error(`ReadOnlyError: ${this.name} cannot be written in a read-only transaction`);
+	}
 
 	async get(id: string): Promise<T | undefined> {
 		return (await this.bulkGet([id]))[0];
@@ -190,25 +207,30 @@ export class Table<T extends Doc> {
 	}
 
 	async add(doc: T): Promise<string> {
+		this.assertWritable();
 		await post(this.name, 'add', { docs: [doc] });
 		return doc.id;
 	}
 
 	async bulkAdd(docs: T[]): Promise<void> {
+		this.assertWritable();
 		if (docs.length) await post(this.name, 'add', { docs });
 	}
 
 	async put(doc: T): Promise<string> {
+		this.assertWritable();
 		await post(this.name, 'put', { docs: [doc] });
 		return doc.id;
 	}
 
 	async bulkPut(docs: T[]): Promise<void> {
+		this.assertWritable();
 		if (docs.length) await post(this.name, 'put', { docs });
 	}
 
 	/** Merge fields into an existing row. A value of undefined removes the field, like Dexie. Returns 1 if the row existed. */
 	async update(id: string, changes: Partial<T>): Promise<number> {
+		this.assertWritable();
 		const row = await this.get(id);
 		if (!row) return 0;
 		for (const [key, value] of Object.entries(changes)) {
@@ -220,10 +242,12 @@ export class Table<T extends Doc> {
 	}
 
 	async delete(id: string): Promise<void> {
+		this.assertWritable();
 		await post(this.name, 'delete', { ids: [id] });
 	}
 
 	async bulkDelete(ids: string[]): Promise<void> {
+		this.assertWritable();
 		if (ids.length) await post(this.name, 'delete', { ids });
 	}
 

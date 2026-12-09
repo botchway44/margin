@@ -1,4 +1,5 @@
 import { buildInfoPlugin } from './scripts/vite-plugin-build-info.ts';
+import { throwawayStoreProxy } from './tests/client/helpers/store-proxy-plugin.ts';
 import { llamaUiPlugin } from './scripts/vite-plugin-llama-ui.ts';
 import { nerdamerPlugin } from './scripts/vite-plugin-nerdamer.ts';
 import { pwaManifestPlugin } from './scripts/vite-plugin-pwa-manifest.ts';
@@ -165,6 +166,8 @@ export default defineConfig(({ command, mode }) => {
 				'/models': toServer(),
 				'/props': toServer(),
 				'/slots': toServer(),
+				'/tokenize': toServer(),
+				'/apply-template': toServer(),
 				'/tools': toServer(),
 				// ws: realtime transcription (/v1/realtime) is a WebSocket
 				'/v1': toServer(true)
@@ -175,8 +178,12 @@ export default defineConfig(({ command, mode }) => {
 			projects: [
 				{
 					extends: './vite.config.ts',
+					// same-origin path to the throwaway store (vitest-setup-client.ts rewrites the store URL to it)
+					plugins: [throwawayStoreProxy()],
 					test: {
 						browser: browserBaseConfig,
+						// a real store on a free port with a temp data dir, so the DB-backed tests never reach :8124
+						globalSetup: ['./tests/client/helpers/throwaway-store.ts'],
 						include: ['tests/client/**/*.svelte.{test,spec}.{js,ts}'],
 						name: 'client',
 						setupFiles: ['./vitest-setup-client.ts']
@@ -197,9 +204,12 @@ export default defineConfig(({ command, mode }) => {
 					plugins: [
 						storybookTest({
 							storybookScript: 'pnpm run storybook --no-open'
-						})
+						}),
+						// :8124 is out of reach for stories: store requests go to /__store, which answers 503 unless a throwaway store runs (C-183)
+						throwawayStoreProxy()
 					],
 					test: {
+						setupFiles: ['./tests/client/helpers/store-redirect.ts'],
 						browser: { ...browserBaseConfig, instances: [{ browser: 'chromium', headless: true }] },
 						// Llama UI's stories, shown in this Storybook too, are tested by the library itself (ui/lib/ui)
 						exclude: ['../../lib/ui/tests/**'],

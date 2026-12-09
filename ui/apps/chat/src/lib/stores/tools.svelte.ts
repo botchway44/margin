@@ -532,6 +532,11 @@ class ToolsStore {
 		return !this._disabledTools.has(key);
 	}
 
+	/** The tool list this chat sends: its frozen list, or what would be offered today before its first request. Looks only; freezes nothing. */
+	listedFor(conversationId?: string): OpenAIToolDefinition[] {
+		return (conversationId ? this.frozen.peek(conversationId) : null) ?? this.getEnabledToolsForLLM();
+	}
+
 	/** The tool names this chat offers: its frozen list, or today's built-in tools before its first request. */
 	offeredNames(conversationId?: string): ReadonlySet<string> {
 		return (conversationId ? this.frozen.offeredNames(conversationId) : null) ?? new Set(this.browserTools.map((t) => t.function.name));
