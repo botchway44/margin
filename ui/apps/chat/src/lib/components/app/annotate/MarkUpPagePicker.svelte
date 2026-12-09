@@ -24,7 +24,7 @@
 
 <div
 	aria-label="Which pages to send"
-	class="absolute inset-0 z-20 flex items-end justify-center bg-background/80 sm:items-center"
+	class="absolute inset-0 z-20 flex items-end justify-center bg-muted sm:items-center"
 	data-testid="markup-picker"
 	role="dialog"
 >
