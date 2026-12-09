@@ -1,14 +1,13 @@
 <script lang="ts">
-	import { appStorage } from '#lib/services/app-storage.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { RefreshCw } from '@lucide/svelte';
 	import {
 		SettingsChatDesktopSidebar,
 		SettingsChatFields,
 		SettingsChatImportExportTab,
+		SettingsChatMobileHeader,
 		SettingsChatSandboxTab,
 		SettingsChatSummariesTab,
-		SettingsChatMobileHeader,
 		SettingsChatToolsTab,
 		SettingsChatVoiceTab,
 		SettingsHuggingFaceAccount,
@@ -23,6 +22,7 @@
 		SETTINGS_SECTION_SLUGS,
 		settingsChatSections
 	} from '#lib/constants/index.ts';
+	import { appStorage } from '#lib/services/app-storage.ts';
 	import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
 	import { deviceStore, modelsStore, serverStore, settingsStore } from '#lib/stores/index.ts';
 	import { settingsDraft } from '#lib/stores/settings-draft.svelte.ts';
@@ -135,6 +135,8 @@
 	}
 
 	function handleThemeChange(newTheme: string) {
+		// saved the moment it is picked, like every autosaved setting; the settings store's saveConfig applies the
+		// colour mode (one source for theme)
 		void settingsSave.change(SETTINGS_KEYS.THEME, newTheme);
 		showSaved();
 	}
