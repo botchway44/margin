@@ -2153,11 +2153,16 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 						)
 					),
 				summary
-			).then(async (ledger) => {
-				// The tool actions the store listed by code: kept on the node, shown to the model after the summary.
-				if (ledger) {
-					writeNode({ ledger });
-					await DatabaseService.updateMessage(node.id, { ledger });
+			).then(async ({ ledger, manifest }) => {
+				// The tool actions the store listed by code and the manifest of the stored notes: kept on the node, shown to the model after the summary.
+				if (ledger || manifest) {
+					const saved: Partial<DatabaseMessage> = {
+						...(ledger ? { ledger } : {}),
+						...(manifest ? { manifest } : {})
+					};
+
+					writeNode(saved);
+					await DatabaseService.updateMessage(node.id, saved);
 				}
 
 				await refreshWorkspace();

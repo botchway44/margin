@@ -171,6 +171,8 @@ export interface DatabaseMessage {
 	kept?: number;
 	/** On a compaction node: the newest lines of the actions ledger the store built from the tool calls it folded (store ledger.py), shown to the model after the summary */
 	ledger?: string;
+	/** On a compaction node: one line per stored note (the summary tree), with `{dir}` where the notes folder goes, built by the store (memory_tree.py); read by the model instead of the old hint */
+	manifest?: string;
 	children: string[];
 	extra?: DatabaseMessageExtra[];
 	timings?: ChatMessageTimings;

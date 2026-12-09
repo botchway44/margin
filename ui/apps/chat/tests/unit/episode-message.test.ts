@@ -23,14 +23,19 @@ describe('the ledger the store sends back', () => {
 		});
 	});
 
+	it('resolves with the manifest the store built too', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ ledger: '', manifest: 'Earlier parts...\n  n1  Title' }), ok: true }));
+		expect(await saveEpisode('c', 't', 1, [], 's')).toEqual({ ledger: '', manifest: 'Earlier parts...\n  n1  Title' });
+	});
+
 	it('resolves with the ledger text, and with nothing when the save fails (a stubbed fetch, never the real store)', async () => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ ledger: '1. read_file a -> ok: a, 1 lines' }), ok: true }));
-		expect(await saveEpisode('c', 't', 1, [], 's')).toBe('1. read_file a -> ok: a, 1 lines');
+		expect(await saveEpisode('c', 't', 1, [], 's')).toEqual({ ledger: '1. read_file a -> ok: a, 1 lines', manifest: '' });
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({}), ok: true }));
-		expect(await saveEpisode('c', 't', 1, [], 's')).toBe('');
+		expect(await saveEpisode('c', 't', 1, [], 's')).toEqual({ ledger: '', manifest: '' });
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }));
-		expect(await saveEpisode('c', 't', 1, [], 's')).toBe('');
+		expect(await saveEpisode('c', 't', 1, [], 's')).toEqual({ ledger: '', manifest: '' });
 		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
-		expect(await saveEpisode('c', 't', 1, [], 's')).toBe('');
+		expect(await saveEpisode('c', 't', 1, [], 's')).toEqual({ ledger: '', manifest: '' });
 	});
 });

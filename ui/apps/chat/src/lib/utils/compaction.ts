@@ -14,15 +14,34 @@ export function episodesHint(convId: string): string {
 }
 
 /**
- * The ledger lines the frame adds after the summary: the newest lines that fit in the frame budget (oldest dropped first),
- * under their heading. Empty when the node has none, so a chat without tools keeps the old frame exactly.
+ * What the model reads after the summary to find the stored notes: the manifest the store built (one line per note, the folder put in
+ * where it says `{dir}`), or the old hint for a compaction saved before the manifest existed. The folder is looked up at every request, not
+ * kept in the text, so a chat folder that moved does not leave a wrong path on a stored node. Empty when the folder is not known.
  */
-export function ledgerSection(ledger: string | undefined): string {
+export function manifestSection(manifest: string | undefined, convId: string): string {
+	const text = (manifest ?? '').trim();
+
+	if (!text) return episodesHint(convId);
+
+	const dir = episodesDir(convId);
+
+	return dir ? `\n\n${text.split('{dir}').join(dir)}` : '';
+}
+
+/**
+ * The ledger lines the frame adds after the summary: the newest lines that fit in the frame budget (oldest dropped first),
+ * under their heading. Empty when the node has none, so a chat without tools keeps the old frame exactly. `reserved` is what the
+ * manifest already takes of the same budget.
+ */
+export function ledgerSection(ledger: string | undefined, reserved = 0): string {
 	const lines = (ledger ?? '').split('\n').filter((line) => line.trim().length > 0);
 
 	if (lines.length === 0) return '';
 
-	const room = COMPACTION.MEMORY_FRAME_MAX_TOKENS * COMPACTION.CHARS_PER_TOKEN - COMPACTION.LEDGER_INTRO.length;
+	const room =
+		COMPACTION.MEMORY_FRAME_MAX_TOKENS * COMPACTION.CHARS_PER_TOKEN -
+		COMPACTION.LEDGER_INTRO.length -
+		reserved;
 	const kept: string[] = [];
 	let used = 0;
 
@@ -95,6 +114,7 @@ export function sliceAtLastCompaction(messages: DatabaseMessage[]): DatabaseMess
 	// would wrap the summary in its own intro.
 	const framePrefix = COMPACTION.CONTEXT_TEMPLATE.split(COMPACTION.SUMMARY_PLACEHOLDER)[0];
 	const alreadyFramed = compactionNode.content.startsWith(framePrefix);
+	const manifest = manifestSection(compactionNode.manifest, compactionNode.convId);
 	const framedNode: DatabaseMessage = alreadyFramed
 		? compactionNode
 		: {
@@ -106,8 +126,8 @@ export function sliceAtLastCompaction(messages: DatabaseMessage[]): DatabaseMess
 						COMPACTION.SUMMARY_PLACEHOLDER,
 						() => compactionNode.content
 					) +
-					ledgerSection(compactionNode.ledger) +
-					episodesHint(compactionNode.convId)
+					ledgerSection(compactionNode.ledger, manifest.length) +
+					manifest
 			};
 	const steps = before.filter((m) => !isPrefix(m) && m.type !== MessageType.COMPACTION);
 	const starts = stepStarts(steps);

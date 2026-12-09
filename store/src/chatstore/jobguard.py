@@ -10,6 +10,9 @@ that may be mail), the run notebook. So, for any path in a job zone:
   read    in a chat's own jobs, allowed. Under `me/jobs/`, only `rules.md` and `progress.md`: run records, job.json and notebooks are refused,
           and so is a search from a folder that would walk through them (`me/` itself).
 
+  episodes  the model's file tools never WRITE under `chats/<chat>/episodes/` (transcripts, ledgers, summary-tree nodes): the store writes them, and the
+          tree trusts a node file once its shape is checked. Reads are allowed.
+
 The shell is held to the write rule for every path it NAMES, but it is not fenced: a command such as `cd .. && echo > ...` reaches the
 schedule folder (docs/SECURITY.md). The approval and deleted-job files live in the schedule folder, which is in no chat's allowed list, so the
 model's FILE tools are blocked from them; that is all this guard claims.
@@ -66,6 +69,8 @@ def make_refuse(dirs: ChatDirs, parent_of: Callable[[str], str | None], conv: st
                 return not (len(tail) == 2 and tail[1].lower() in EDITABLE)
             return len(tail) > 1 and not (len(tail) == 2 and tail[1].lower() in EDITABLE)
         theirs = _below(real, dirs.chats)
+        if write and theirs is not None and len(theirs) >= 2 and theirs[1].lower() == "episodes":
+            return True  # the saved episodes, ledgers and summary-tree nodes are written by the store only: a forged node would be trusted
         if theirs is not None and len(theirs) >= 2 and theirs[1].lower() == "jobs":
             tail = theirs[2:]
             if not write:

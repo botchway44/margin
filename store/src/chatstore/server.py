@@ -33,6 +33,7 @@
     GET  /api/workspace                             the opened folder and a description of it; POST {path} sets it (null clears)
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only)
+    GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -87,7 +88,10 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes
+from . import catchup_routes, tree_routes
+from .memory_tree import record_episode
+from .node_writer import NodeWriter, local_of, make_writer
+from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
 from .jobguard import make_refuse
 from .schedule import JobError, Scheduler
@@ -147,6 +151,8 @@ def make_server(
     gate: ModelGate | None = None,
     health: HealthChecker | None = None,
     permissions: ConnectorPermissions | None = None,
+    node_writer: NodeWriter | None = None,
+    tree_background: bool = True,
 ) -> ThreadingHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -156,6 +162,9 @@ def make_server(
     guard_home = home or Path.home()
     folder_access = FolderAccess(prefs, data_root) if prefs is not None and data_root is not None else None
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
+    # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
+    upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), model_idle,
+                        background=tree_background) if chat_dirs is not None else None
 
     class Handler(BaseHTTPRequestHandler):
         def _cors(self) -> None:
@@ -242,6 +251,10 @@ def make_server(
                 return self._send(200, {"principles": CHAT_PRINCIPLES})
             if parts == ["api", "memory"]:
                 return self._memory_get(url.query)
+            if parts == ["api", "memory", "tree"]:
+                return self._send(*tree_routes.tree_get(chat_dirs, url.query, upgrader))
+            if parts == ["api", "memory", "node"]:
+                return self._send(*tree_routes.node_get(chat_dirs, url.query))
             if parts == ["api", "workspace"]:
                 folder = workspace.current() if workspace else None
                 return self._send(
@@ -476,6 +489,8 @@ def make_server(
                 return self._tools_suggest()
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts == ["api", "memory", "backfill"]:
+                return self._memory_backfill()
             if parts == ["api", "memory", "migrate"]:
                 return self._memory_migrate()
             if parts in (["api", "watcher", "install"], ["api", "watcher", "remove"]):
@@ -1114,6 +1129,12 @@ def make_server(
             self._send(200, {"text": text, "files": used, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
                              "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root)})
 
+        def _memory_backfill(self) -> None:
+            """A node for every compaction that has none (no model), then the model pass in the background. Safe to repeat."""
+            body = self._json_body()
+            if body is not None:
+                self._send(*tree_routes.backfill(chat_dirs, upgrader, body))
+
         def _memory_migrate(self) -> None:
             """Move one chat's old folders into its chat folder (also done by the first open). Safe to repeat."""
             body = self._json_body()
@@ -1186,6 +1207,14 @@ def make_server(
                 )
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
+            try:
+                tree = record_episode(chat_dirs, str(body["convId"]), body["index"], messages, str(body.get("summary", "")))  # the node and the manifest, made by code now
+            except OSError as error:  # the episode is saved; a tree that could not be written must not fail the compaction (the next save or open makes it)
+                sourcelog.write("memory-tree", "tree.failed", conv=str(body["convId"]), error=type(error).__name__)
+                tree = {"manifest": "", "pending": False}
+            paths["manifest"] = tree["manifest"]
+            if tree["pending"] and upgrader is not None:
+                upgrader.submit(str(body["convId"]))  # the model's pass: later, in the background, when the chat model is idle
             if notes_dir is not None and workspace is not None and (current := workspace.current()):
                 # Keep a copy of the working notes as they were at this compaction.
                 snapshot(folder_dir(notes_dir, Path(current)), f"episode-{body['index']:02d}")

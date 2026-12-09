@@ -145,22 +145,34 @@ def copy_outputs(entries: list[LedgerEntry], folder: Path) -> None:
         (target / f"{match.group(1)}.txt").write_text(text, encoding="utf-8")
 
 
+def _read_entries(path: Path) -> list[LedgerEntry]:
+    """The entries in one ledger-NN.jsonl. A damaged line is skipped."""
+    found: list[LedgerEntry] = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and isinstance(row.get("n"), int) and isinstance(row.get("tool"), str):
+            found.append({"n": row["n"], "t": _as_int(row.get("t")), "tool": row["tool"], "args": _as_str(row.get("args")), "ok": row.get("ok") is not False,
+                          "digest": _as_str(row.get("digest")), "facts": [f for f in row.get("facts", []) if isinstance(f, str)] if isinstance(row.get("facts"), list) else [],
+                          "out": _as_str(row.get("out")), "msg": _as_str(row.get("msg")), "private": row.get("private") is True})
+    return found
+
+
+def entries_of(folder: Path, index: int) -> list[LedgerEntry]:
+    """The entries of ONE compaction (ledger-NN.jsonl), or none when it has no ledger."""
+    path = folder / f"ledger-{index:02d}.jsonl"
+    return _read_entries(path) if path.is_file() and not path.is_symlink() else []
+
+
 def previous_entries(folder: Path, before: int) -> list[LedgerEntry]:
     """The entries of the earlier compactions (ledger-NN.jsonl with NN below `before`), oldest first. A damaged line is skipped."""
     found: list[LedgerEntry] = []
     for path in sorted(folder.glob("ledger-*.jsonl")):
         match = re.fullmatch(r"ledger-(\d{2,4})\.jsonl", path.name)
-        if not match or int(match.group(1)) >= before:
-            continue
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(row, dict) and isinstance(row.get("n"), int) and isinstance(row.get("tool"), str):
-                found.append({"n": row["n"], "t": _as_int(row.get("t")), "tool": row["tool"], "args": _as_str(row.get("args")), "ok": row.get("ok") is not False,
-                              "digest": _as_str(row.get("digest")), "facts": [f for f in row.get("facts", []) if isinstance(f, str)] if isinstance(row.get("facts"), list) else [],
-                              "out": _as_str(row.get("out")), "msg": _as_str(row.get("msg")), "private": row.get("private") is True})
+        if match and int(match.group(1)) < before:
+            found += _read_entries(path)
     return found
 
 

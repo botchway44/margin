@@ -25,3 +25,21 @@ OUTPUT_MAX_AGE_SECONDS = 30 * 24 * 3600  # unreferenced outputs
 OUTPUT_POOL_MAX_BYTES = 500 * 1024 * 1024  # the whole pool
 OUTPUT_COPY_MAX_BYTES = 1_000_000  # an output a ledger line points at is copied into the chat's folder up to this size
 OUTPUT_COPY_CHAT_MAX_BYTES = 100_000_000  # copies per chat
+
+# The summary tree (tree_nodes.py, tree_render.py, memory_tree.py): one note per compaction, a manifest the model reads after one
+NODE_MAX_CHARS = 12_000  # one node or group page (about 3.4k tokens), whatever the length of the episode
+NODE_FACTS = 12  # facts and decisions in one node
+NODE_FACT_TEXT_CHARS = 200
+NODE_FACT_QUOTE_CHARS = 240
+NODE_QUOTE_MIN_CHARS = 20  # a shorter "quote" proves nothing
+NODE_TITLE_CHARS = 60
+NODE_COVERS_CHARS = 140
+NODE_ANSWERS = 4
+NODE_ANSWER_CHARS = 60
+MANIFEST_MAX_LINES = 24  # lines in the manifest; past this the oldest leaves are folded into groups
+MANIFEST_LINE_CHARS = 130  # keeps 24 lines and the instructions under 1.2k tokens even with a long folder path in them
+MANIFEST_MAX_TOKENS = 1200
+GROUP_SIZE = 8  # leaves in one group
+GROUP_KEEP_LEAVES = 8  # the newest leaves are never grouped
+NODE_INPUT_CHARS = 60_000  # how much transcript the small model reads for one node pass (head and tail when longer)
+NODE_MODEL_TRIES = 3  # a node whose model pass failed is tried again at idle this many times, then left code-made

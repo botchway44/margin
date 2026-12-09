@@ -140,6 +140,25 @@ class ChatDirs:
         old = self.legacy_episodes / check_id(conv) if self.legacy_episodes else None
         return old if old is not None and old.is_dir() and not old.is_symlink() else self.chat(conv) / "episodes"
 
+    @staticmethod
+    def node_name(index: int, ext: str = "md") -> str:
+        """`node-03.md` / `node-03.json`: the note of compaction 3 (the summary tree, memory_tree.py)."""
+        return f"node-{index:02d}.{ext}"
+
+    @staticmethod
+    def group_name(number: int, ext: str = "md") -> str:
+        return f"group-{number:02d}.{ext}"
+
+    def node_file(self, conv: object, index: int, ext: str = "md") -> Path:
+        return self.episodes(conv) / self.node_name(index, ext)
+
+    def group_file(self, conv: object, number: int, ext: str = "md") -> Path:
+        return self.episodes(conv) / self.group_name(number, ext)
+
+    def tree_file(self, conv: object) -> Path:
+        """tree.json: the ids, titles, parents, times and the manifest of one chat. Derived: memory_tree.rebuild makes it again from the node files."""
+        return self.episodes(conv) / "tree.json"
+
     def legacy_roots(self) -> list[Path]:
         return [p for p in (self.legacy_notebooks, self.legacy_episodes, self.legacy_memory) if p is not None]
 

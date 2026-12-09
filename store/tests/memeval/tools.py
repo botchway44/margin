@@ -30,12 +30,38 @@ DEFINITIONS = [
 NAMES = tuple(d["function"]["name"] for d in DEFINITIONS)
 
 
-class ToolBox:
-    """One conversation's tools. `episodes` is the folder holding this chat's episode files; reads outside it are refused."""
+NOTE_FILE = re.compile(r"(?:^|/)episodes/(?:node|group)-\d{2,4}\.md$")
+EXACT_FILE = re.compile(r"(?:^|/)episodes(?:/(?:episode|ledger)-\d{2,4}\.[\w.]+)?/?$")
+NOTES_PER_QUESTION, EXACT_PER_QUESTION = 2, 1  # the app's budget (ui .../utils/memory-budget.ts, COMPACTION.MEMORY_BUDGET)
+BUDGET_REFUSED = "Memory budget used for this question: answer from what you have, or say it is not in your notes and ask."
 
-    def __init__(self, notebook: Notebook, conv: str, episodes: Path, other_chats: dict[str, str] | None = None) -> None:
+
+class ToolBox:
+    """One conversation's tools. `episodes` is the folder holding this chat's episode files; reads outside it are refused.
+    `budget` (arm A3) mirrors the app: at most 2 notes opened and 1 exact-words lookup per question (`begin_question` starts a new one)."""
+
+    def __init__(self, notebook: Notebook, conv: str, episodes: Path, other_chats: dict[str, str] | None = None, budget: bool = False) -> None:
         self.notebook, self.conv, self.episodes = notebook, conv, episodes.resolve()
         self.other_chats = other_chats or {}
+        self.budget, self.used = budget, {"note": 0, "exact": 0}
+        self.refused = 0
+
+    def begin_question(self) -> None:
+        self.used, self.refused = {"note": 0, "exact": 0}, 0
+
+    def _over_budget(self, name: str, args: dict[str, str]) -> bool:
+        if not self.budget or name not in ("read_file", "grep_search"):
+            return False
+        found = self._inside(args.get("path", ""))
+        path = str(found).replace("\\", "/") if found is not None else ""
+        kind = "note" if NOTE_FILE.search(path) else "exact" if EXACT_FILE.search(path) else ""
+        if not kind:
+            return False
+        if self.used[kind] >= (NOTES_PER_QUESTION if kind == "note" else EXACT_PER_QUESTION):
+            self.refused += 1
+            return True
+        self.used[kind] += 1
+        return False
 
     def run(self, name: str, arguments: str) -> str:
         try:
@@ -44,7 +70,8 @@ class ToolBox:
             return "Error: the arguments were not valid JSON."
         if not isinstance(args, dict):
             return "Error: the arguments must be an object."
-        text = self._dispatch(name, {k: str(v) for k, v in args.items()})
+        arguments = {k: str(v) for k, v in args.items()}
+        text = BUDGET_REFUSED if self._over_budget(name, arguments) else self._dispatch(name, arguments)
         return text if len(text) <= OUTPUT_MAX else text[:OUTPUT_MAX] + "\n[output cut]"
 
     def _dispatch(self, name: str, args: dict[str, str]) -> str:

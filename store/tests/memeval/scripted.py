@@ -68,7 +68,7 @@ class ScriptedServer:
         self.last = flat
         message: dict = {"role": "assistant", "content": ""}
         last = messages[-1]
-        if last["role"] == "user" and str(last["content"]).startswith("Summarize this conversation"):
+        if last["role"] == "user" and str(last["content"]).startswith(("Summarize this conversation", "You write a short note about one part")):  # a summary, or a summary-tree node
             message["content"] = self.script.summary
         elif body.get("max_tokens") == 1:
             message["content"] = "x"

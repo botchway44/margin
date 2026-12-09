@@ -68,10 +68,10 @@ def notes_after(summaries: list[str], n: int) -> str:
     return NOTES_SEPARATOR.join(s.strip() for s in summaries[:n])
 
 
-def ledger_section(ledger: str) -> str:
-    """The newest ledger lines that fit the frame budget, under their heading (the UI's `ledgerSection`)."""
+def ledger_section(ledger: str, reserved: int = 0) -> str:
+    """The newest ledger lines that fit the frame budget (less what the manifest takes), under their heading (the UI's `ledgerSection`)."""
     lines = [line for line in ledger.split("\n") if line.strip()]
-    room = MEMORY_FRAME_MAX_TOKENS * CHARS_PER_TOKEN - len(LEDGER_INTRO)
+    room = MEMORY_FRAME_MAX_TOKENS * CHARS_PER_TOKEN - len(LEDGER_INTRO) - reserved
     kept: list[str] = []
     used = 0
     for line in reversed(lines):
@@ -82,8 +82,12 @@ def ledger_section(ledger: str) -> str:
     return f"\n\n{LEDGER_INTRO}\n" + "\n".join(kept) if kept else ""
 
 
-def frame(notes: str, episodes_dir: Path, ledger: str | None = None) -> str:
-    """The framed node. `ledger` None is the frame before slice 1 (A0, A1); a string is the new one: summary, ledger lines, hint."""
+def frame(notes: str, episodes_dir: Path, ledger: str | None = None, manifest: str | None = None) -> str:
+    """The framed node. `ledger` None is the frame before slice 1 (A0, A1); a string is the new one: summary, ledger lines, hint.
+    `manifest` (A3) is the store's manifest text, which replaces the hint, with the folder put in where it says {dir} (the UI's `manifestSection`)."""
+    if manifest:
+        shown = "\n\n" + manifest.strip().replace("{dir}", str(episodes_dir))
+        return CONTEXT_TEMPLATE.replace(SUMMARY_PLACEHOLDER, notes) + (ledger_section(ledger or "", len(shown)) if ledger else "") + shown
     hint = (EPISODES_HINT_BEFORE_LEDGER if ledger is None else EPISODES_HINT).replace("{dir}", str(episodes_dir))
     return CONTEXT_TEMPLATE.replace(SUMMARY_PLACEHOLDER, notes) + (ledger_section(ledger) if ledger else "") + hint
 
@@ -101,12 +105,12 @@ def system_message(arm: Arm, world: World) -> str:
     return SYSTEM + "\n\nPinned facts (the user wants these kept word for word):\n" + "\n".join(f"{i}. {item.pin}" for i, item in enumerate(world.items, 1))
 
 
-def build_context(world: World, n: int, summaries: list[str], arm: Arm, episodes_dir: Path, ledger: str = "") -> Context:
-    """`ledger` is the tail the store returns from `save_episode`; only an arm with the ledger switch on uses it."""
-    """The request base after n compactions: compaction k folded segment k-1 (the chat is segments 0..n-1 when it happens)."""
+def build_context(world: World, n: int, summaries: list[str], arm: Arm, episodes_dir: Path, ledger: str = "", manifest: str = "") -> Context:
+    """The request base after n compactions: compaction k folded segment k-1 (the chat is segments 0..n-1 when it happens).
+    `ledger` is the tail the store returns from `save_episode` and `manifest` what it returns from `record_episode`; only an arm with the switch on uses them."""
     region = world.messages[: world.segments[n - 1][1]]
     notes = notes_after(summaries, n)
-    text = frame(notes, episodes_dir, ledger if arm.ledger else None)
+    text = frame(notes, episodes_dir, ledger if arm.ledger else None, manifest if arm.tree else None)
     messages = [{"role": "system", "content": system_message(arm, world)}, {"role": "user", "content": text}, *(wire(m) for m in kept_steps(region))]
     return Context(messages, tokens_of(text), tokens_of(notes) > MAX_NOTES_TOKENS)
 

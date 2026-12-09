@@ -88,7 +88,7 @@ The check is `desktop/test/notebook-model.mjs` (6/6).
 `store/tests/memory_eval.py` (with `store/tests/memeval/`) measures what the model recovers after 1 to 4 compactions. It is not part of the normal tests; its scoring is checked offline by `store/tests/test_memory_eval_offline.py` (a scripted server, no model).
 
 - **The chat.** Fixed seeds, 5 stretches of 16 turns, ten planted items in the first stretch: 4 things the user said, 3 facts only a tool result holds (`sandbox_run`), 2 facts that were corrected later (the old value is a wrong answer) and 1 preference ("call me Kofi, three bullets").
-- **What the model has after a compaction (the arms).** A0 is today: the framed summary (notes appended, as the app does), the episodes hint, the last steps kept as written, and the file, notebook and `search_chats` tools. A1 adds pins for the planted facts (the upper bound for pins). A2 adds the actions ledger and runs once slice 1 has merged.
+- **What the model has after a compaction (the arms).** A0 is today: the framed summary (notes appended, as the app does), the episodes hint (A0 and A1; A2 and A3 have the ledger, A3 the manifest), the last steps kept as written, and the file, notebook and `search_chats` tools. A1 adds pins for the planted facts (the upper bound for pins). A2 adds the actions ledger (slice 1). A3 adds the summary tree (slice 4): a node per compaction, the manifest in place of the hint, and the budget of 2 notes and 1 exact-words lookup per question; stage 1 also has the small model write the nodes (`--arms A0,A1,A2,A3`). The A3 row is below (one seed, one repeat); the long chat and 3 seeds are still to run.
 - **Two stages, one model at a time, throwaway ports.** The small summary model writes the summaries; then the chat model answers from the stored contexts, with the tools served in process. It never uses ports 8123 or 8124.
 - **Scored by code.** Each answer is recovered, wrong (a stale or invented value) or unknown ("I do not have it"). It also counts tool calls, hops (model turns that asked for tools), tokens per question and the size of the frame. Medians over 3 seeds x 3 repeats.
 - **Re-read after a compaction (C-131).** `--reread` fills the server's cache with the chat as it was before the compaction, then counts the tokens the server encodes for the next question with the pre-encode skipped, and again with the new context sent first (what `triggerCompactionPreEncode` does).
@@ -148,3 +148,20 @@ uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.
 ```
 
 Not measured here: a model that thinks (`--thinking`), real 27k-token chats, other summary writers, and A3.
+
+### Arm A3, the summary tree (slice 4, 2026-12-09): one seed, one repeat
+
+Same setup as the baseline (gemma-4-E4B wrote the summaries and the nodes, Qwen3.5-9B answered, thinking off), but **1 seed (20261209) x 1 repeat**, as agreed for the slice 4 pull request. A single run ranged 0 to 9 of 10 in PR #75, so read this as "it runs and does not break anything", not as a ranking. The long, harder chat (`feat/memory-eval-long`) is where arm A3 gets its real row.
+
+| arm | N | recovered /10 | user | tool | corrected | wrong | unknown | hops med (max) | tokens/question | frame tokens |
+|---|---|---|---|---|---|---|---|---|---|---|
+| A0 | 1 / 2 / 3 / 4 | 9 / 9 / 8 / 8 | 4/4 each | 3, 3, 2, 2 of 3 | 2/2 each | 0 | 1, 1, 2, 2 | 0.5 (2) / 0 (4) / 0.5 (1) / 0.5 (1) | 2610 / 2108 / 3668 / 4284 | 598 / 1267 / 1724 / 2240 |
+| A2 | 1 / 2 / 3 / 4 | 7 / 7 / 9 / 9 | 3, 3, 4, 4 of 4 | 3/3 each | 1, 1, 2, 2 of 2 | 2, 2, 0, 0 | 1 each | 0 (5) / 0 (3) / 0 (3) / 0 (2) | 1920 / 2332 / 2654 / 3078 | 794 / 1463 / 1920 / 2435 |
+| A3 | 1 / 2 / 3 / 4 | 6 / 9 / 8 / 8 | 3, 4, 4, 4 of 4 | 2, 3, 2, 2 of 3 | 1, 2, 2, 2 of 2 | 2, 0, 1, 0 | 2, 1, 1, 2 | 0 (2) / 0 (2) / 0 (6) / 0 (2) | 2057 / 2512 / 2865 / 3306 | 898 / 1586 / 2062 / 2596 |
+
+What it says:
+
+- **Every fact the small model proposed for a node had its quote in the transcript** (8 of 8, 4 of 4, 3 of 3, 2 of 2 on this chat): the check did not have to drop anything here. It is covered by tests that plant a fabricated fact, an invented number and a too-short quote.
+- **A3 is not better than A0 or A2 on this chat.** Across N=1 to 4 the arms score 8 to 9 (A0), 7 to 9 (A2) and 6 to 9 (A3), inside the 0-to-9 spread one run can show. A3 is lowest at N=1 (6 of 10: one user fact and one corrected fact were answered wrongly, and one tool fact, the config value, was missed); at N=2 it is 9, at N=3 and 4 it is 8. Nothing here shows the tree helping, and one run cannot show it hurting. Its frame is 104 to 161 tokens larger than A2's (the manifest replaces a 120-token hint and adds one line per note).
+- **Hops stayed at 2 or fewer in 39 of 40 questions.** One question at N=3 (the config value) made six `read_file` calls and ended by writing a tool call as text: the budget refused the extra calls as designed and the small model kept asking. That is the chaining the plan names (section 5.5); option B (`notebook_read` taking `n3`) would not stop it because the executor already enforces the budget. Left as a finding for the harder chat; not fixed by adding a tool.
+- **Not measured here:** the long chat (notes past 5,000 tokens, where "facts fade" and a tree should help), three seeds, thinking on.
