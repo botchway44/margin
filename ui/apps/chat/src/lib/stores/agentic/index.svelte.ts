@@ -122,7 +122,7 @@ import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
 import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
 import { putPermissions } from '#lib/services/connector-permissions.service.ts';
 import { describeError } from '#lib/services/store-error.ts';
-import { approvedNote, decideSignedIn, SIGNED_IN_REJECTED, SIGNED_IN_SOURCE, type SignedInDecision, signedInUse } from '#lib/utils/signed-in-access.ts';
+import { alwaysChange, approvedNote, argsOfCall, decideSignedIn, groupOfKind, SIGNED_IN_REJECTED, SIGNED_IN_SOURCE, type SignedInDecision, signedInUse, UNREADABLE_ARGS } from '#lib/utils/signed-in-access.ts';
 import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -557,13 +557,15 @@ class AgenticStore {
 	 * browser or on an MCP server. Throws when the call fails.
 	 */
 	private async dispatchTool(params: {
+		/** the site the person approved for a signed-in browser call: the desktop refuses the call if the page is on another site by then */
+		approvedHost?: string;
 		callbacks: AgenticFlowCallbacks;
 		context: ToolContext;
 		conversationId: string;
 		effectiveModel: string;
 		toolCall: ToolCall;
 	}): Promise<ToolExecutionResult> {
-		const { callbacks, context, conversationId, effectiveModel, toolCall } = params;
+		const { approvedHost, callbacks, context, conversationId, effectiveModel, toolCall } = params;
 		const { signal } = context;
 		const toolName = toolCall.function.name;
 		const toolSource = toolsStore.getToolSource(toolName);
@@ -680,7 +682,7 @@ class AgenticStore {
 			}
 
 			if ((BROWSER_TOOLS as readonly string[]).includes(toolName)) {
-				return executeBrowserTool(toolName as BrowserToolName, args, conversationId, signal);
+				return executeBrowserTool(toolName as BrowserToolName, args, conversationId, signal, approvedHost);
 			}
 
 			if (SANDBOX_MACHINE_TOOLS.includes(toolName)) {
@@ -984,12 +986,19 @@ class AgenticStore {
 		const connectorTarget = toolsStore.permissionTarget(toolName);
 		// The signed-in browser (a page opened with where="app", or an app-N tab) has the same three settings, under its own source; a rejection
 		// ends its use for the rest of this run.
-		const signedInArgs = !connectorTarget && (BROWSER_TOOLS as readonly string[]).includes(toolName) ? this.parseToolArguments(toolCall.function.arguments) : null;
-		const signedIn = signedInArgs ? signedInUse(toolName, signedInArgs, await appTabUrl(signedInArgs.tab, context.signal)) : null;
+		const isBrowserTool = !connectorTarget && (BROWSER_TOOLS as readonly string[]).includes(toolName);
+		const signedInArgs = isBrowserTool ? argsOfCall(toolCall.function.arguments) : {};
+
+		// a browser call whose arguments cannot be read is refused here (it would otherwise skip the gate below)
+		if (isBrowserTool && signedInArgs === null) {
+			return { content: UNREADABLE_ARGS, details: [], durationMs: 0, isError: true, parts: [] };
+		}
+
+		const signedIn = isBrowserTool ? signedInUse(toolName, signedInArgs, await appTabUrl(signedInArgs?.tab, context.signal)) : null;
 		const signedInCall: SignedInDecision | null = signedIn
 			? this.signedInRejected.has(conversationId)
 				? { action: 'refuse', message: SIGNED_IN_REJECTED }
-				: decideSignedIn(await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, 'changes', context.signal))
+				: decideSignedIn(await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, groupOfKind(signedIn.kind), context.signal), signedIn.kind)
 			: null;
 		const connectorCall: CallDecision | null = connectorTarget
 			? decideCall(await connectorPermissions.check(connectorTarget.source, connectorTarget.tool, connectorTarget.unknown, context.signal), toolName)
@@ -1038,7 +1047,7 @@ class AgenticStore {
 				logEvent(
 					permission === ToolPermissionDecision.DENY ? 'tool.signed_in_rejected' : permission === ToolPermissionDecision.ALWAYS ? 'tool.signed_in_always' : 'tool.signed_in_once',
 					conversationId,
-					{ act: signedIn.act, host: signedIn.host, tool: toolName }
+					{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
 				);
 
 				if (permission === ToolPermissionDecision.DENY) {
@@ -1053,7 +1062,12 @@ class AgenticStore {
 
 					// the store keeps the setting; if it refuses, this call still runs because the person said yes to it
 					try {
-						await putPermissions(SIGNED_IN_SOURCE, { groups: { changes: 'allow' } }, context.signal);
+						// only what the card said it covers: reading for a read card, opening and acting for the others (running code has no such button)
+						const covers = alwaysChange(signedIn.kind);
+
+						if (!covers) throw new Error('Running code is asked every time.');
+
+						await putPermissions(SIGNED_IN_SOURCE, { groups: covers }, context.signal);
 						void connectorPermissions.refresh();
 					} catch (error) {
 						toast.warning(`Allowed this time only. ${describeError(error)}`);
@@ -1107,6 +1121,7 @@ class AgenticStore {
 				permission === ToolPermissionDecision.DENY
 					? { content: 'Tool execution was denied by the user.', isError: true }
 					: await this.dispatchTool({
+							approvedHost: signedIn ? signedIn.host : undefined,
 							callbacks,
 							context,
 							conversationId,

@@ -16,8 +16,8 @@ comes from the tool's class (`reads`: it only looks; `changes`: anything else, a
 A setting is a CEILING, never a grant. It only ever removes a tool or asks first; it can never give a scheduled task a tool that the
 task's own signed approval does not hold, and it is not part of any fingerprint.
 
-A file that cannot be read is copied aside and every tool is treated as Blocked until the person saves settings again (the save
-replaces it): a damaged file must never quietly allow what was blocked. The damaged file stays where it is, so a restart is just as strict.
+A file that cannot be read is copied aside and every tool is treated as Blocked until the person chooses to start again (`reset`): a damaged
+file must never quietly allow what was blocked, and no change is written over it (it would drop every other connector's settings). The damaged file stays where it is, so a restart is just as strict.
 """
 
 from __future__ import annotations
@@ -43,6 +43,9 @@ MAX_CONNECTORS = 200
 TOOL_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 SOURCE_ID = re.compile(r"^[A-Za-z0-9_-]{1,70}$")
 READ_LABELS = ("yes", "claimed")  # toolsources/base.py: Margin's own reading code, or a server that says it only reads
+
+
+DAMAGED_REFUSAL = "The permissions file could not be read, so nothing was changed (a change would have erased every other connector's settings). A copy of it was kept. Choose Start again to clear it, then set each connector up again."
 
 
 class PermissionsError(ValueError):
@@ -112,6 +115,23 @@ class ConnectorPermissions:
         self.clock = clock
         self._lock = threading.Lock()
         self._damaged = False
+        self._strict: set[str] = set()  # sources whose default is "everything asks", even with no entry yet (a connector declares it)
+        self._reads: dict[str, frozenset[str]] = {}  # tools a connector declares as `reads` for PERMISSIONS ONLY (its tool labels, and so every signature, are untouched)
+
+    def declare(self, source_id: str, reads: Collection[str] = (), strict: bool = False) -> None:
+        """What a connector says about itself, set once when the store starts: which of its tools count as `reads` here, and whether it starts strict."""
+        if reads:
+            self._reads[source_id] = frozenset(reads)
+        if strict:
+            self._strict.add(source_id)
+
+    def label(self, source_id: str, tool: str, read_label: str) -> str:
+        """The read label the permission model uses for a tool: a declared read counts as one, anything else keeps its own label."""
+        return "yes" if tool in self._reads.get(source_id, frozenset()) else read_label
+
+    def _entry(self, entries: dict[str, Entry], source_id: str) -> Entry:
+        found = entries.get(source_id)
+        return found if found is not None else Entry(STRICT if source_id in self._strict else ADDED)
 
     # ---- reading and writing the file ---------------------------------------------------------
 
@@ -160,13 +180,14 @@ class ConnectorPermissions:
 
     def get(self, source_id: str) -> Entry:
         with self._lock:
-            return self._read().get(source_id, Entry())
+            return self._entry(self._read(), source_id)
 
     def all(self) -> tuple[dict[str, Entry], bool]:
         """Every stored connector, and whether the file was damaged (then every tool is Blocked)."""
         with self._lock:
             entries = self._read()
-            return entries, self._damaged
+            damaged = self._damaged
+            return ({**{sid: Entry(STRICT) for sid in self._strict}, **entries} if not damaged else entries), damaged
 
     def setting(self, source_id: str, tool: str, read_label: str) -> str:
         """The setting in force for one tool. Never raises; a damaged file answers Blocked for everything."""
@@ -174,8 +195,8 @@ class ConnectorPermissions:
             entries = self._read()
             if self._damaged:
                 return BLOCKED
-            entry = entries.get(source_id, Entry())
-        return effective(entry, tool, read_label)
+            entry = self._entry(entries, source_id)
+        return effective(entry, tool, self.label(source_id, tool, read_label))
 
     def is_blocked(self, source_id: str, tool: str, read_label: str) -> bool:
         return self.setting(source_id, tool, read_label) == BLOCKED
@@ -187,13 +208,16 @@ class ConnectorPermissions:
         nothing is written unless every part is valid. A group setting applies to every tool of the group: it replaces their own entries."""
         if not SOURCE_ID.match(source_id):
             raise PermissionsError("That connector has no settings.")
+        known = {n: self.label(source_id, n, lab) for n, lab in known.items()}
         new_groups = _check_groups(groups)
         new_tools = _check_tools(tools)
         if not new_groups and not new_tools:
             raise PermissionsError("Say which group or tools to change, and to what.")
         with self._lock:
             entries = self._read()
-            entry = entries.get(source_id, Entry())
+            if self._damaged:  # never write a file that holds only this change: every other connector's settings would be lost without a word
+                raise PermissionsError(DAMAGED_REFUSAL)
+            entry = self._entry(entries, source_id)
             unknown = [n for n in new_tools if n not in known and n not in entry.tools]
             if unknown:
                 raise PermissionsError(f"This connector has no tool called '{unknown[0][:60]}'.")
@@ -214,14 +238,14 @@ class ConnectorPermissions:
         """Keep the class each tool has now (from a listing), when it changed. Never writes over a damaged file: that would end the fail-closed state."""
         if not SOURCE_ID.match(source_id) or not labels or len(labels) > MAX_TOOLS_PER_CONNECTOR:
             return
-        known = _known_of(labels)
+        known = _known_of({n: self.label(source_id, n, lab) for n, lab in labels.items()})
         if not known:
             return
         with self._lock:
             entries = self._read()
             if self._damaged:
                 return
-            entry = entries.get(source_id, Entry())
+            entry = self._entry(entries, source_id)
             if entry.known == known:
                 return
             try:
@@ -235,8 +259,16 @@ class ConnectorPermissions:
             raise PermissionsError("defaults is 'added' or 'strict'")
         with self._lock:
             entries = self._read()
-            entry = entries.get(source_id, Entry())
+            if self._damaged:
+                raise PermissionsError(DAMAGED_REFUSAL)
+            entry = self._entry(entries, source_id)
             self._write({**entries, source_id: Entry(defaults, entry.groups, entry.tools, entry.known)})
+
+    def reset(self) -> None:
+        """The person chose to start the settings again after the file was damaged: an empty file replaces it. The copy kept aside stays."""
+        with self._lock:
+            self._read()  # makes sure the damaged file has been copied aside first
+            self._write({})
 
 
 def _known_of(labels: dict[str, str]) -> dict[str, str]:

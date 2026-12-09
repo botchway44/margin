@@ -9,7 +9,7 @@
 	import { ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
 	import type { OutsideRequest } from '#lib/types/agentic.js';
-	import { signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
+	import { alwaysLabel, signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
 		toolName: string;
@@ -23,7 +23,7 @@
 		outside?: OutsideRequest;
 		/** The tool's setting in Connectors is "Needs approval": only Allow once and Deny; "always" is that setting. */
 		managed?: boolean;
-		/** The call uses the person's signed-in browser: one line saying what it can do, then Allow once, Always allow (every site) or Reject. */
+		/** The call uses the person's signed-in browser: one line saying what it can do, then Allow once, an Always allow that says what it covers (none for running code) and Reject. */
 		signedIn?: SignedInUse;
 		onDecision: (decision: ToolPermissionDecision) => void;
 	}
@@ -99,15 +99,17 @@
 				Allow once
 			</Button>
 
-			<Button
-				class="max-md:min-h-11"
-				data-testid="signedin-always"
-				onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}
-				size="sm"
-				variant="outline"
-			>
-				Always allow (all sites)
-			</Button>
+			{#if alwaysLabel(signedIn.kind)}
+				<Button
+					class="max-md:min-h-11"
+					data-testid="signedin-always"
+					onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}
+					size="sm"
+					variant="outline"
+				>
+					{alwaysLabel(signedIn.kind)}
+				</Button>
+			{/if}
 		{:else if managed}
 			<Button
 				class="max-md:min-h-11"

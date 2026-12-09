@@ -75,7 +75,9 @@ export async function executeBrowserTool(
 	toolName: BrowserToolName,
 	args: Record<string, unknown>,
 	conversationId: string | null,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	/** the site the person approved for a signed-in call: the desktop refuses the call when the page is on another site, and for an open when the page ends up on one */
+	approvedHost?: string
 ): Promise<ToolExecutionResult> {
 	const built = toRequest(toolName, args);
 
@@ -85,7 +87,7 @@ export async function executeBrowserTool(
 		// Listing tabs asks the background browser always, and the person's own pages (the signed-in browser) only under Always allow: a list is
 		// a way to read them, so it follows the same setting. Under Needs approval or Blocked the desktop is not even asked.
 		if (toolName === 'browser_tabs') {
-			const setting = await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, 'changes', signal);
+			const setting = await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, 'reads', signal);
 			const bg = await runBackground(built.request, signal).catch(() => ({ tabs: [] }) as Reply);
 			const app = setting === 'allow' ? await runApp(built.request, signal).catch(() => ({ tabs: [] }) as Reply) : ({ tabs: [] } as Reply);
 			const shown = visibleTabs(app.tabs ?? [], setting);
@@ -100,7 +102,7 @@ export async function executeBrowserTool(
 		}
 
 		const where = built.where as BrowserWhere;
-		const reply = where === 'app' ? await runApp(built.request, signal) : await runBackground(built.request, signal);
+		const reply = where === 'app' ? await runApp(approvedHost === undefined ? built.request : { ...built.request, expectHost: approvedHost }, signal) : await runBackground(built.request, signal);
 
 		logEvent('browser.action', conversationId, { action: toolName, ok: reply.ok === true, where });
 		if (!reply.ok) return { content: `Browser error: ${reply.error ?? 'unknown'}`, isError: true };

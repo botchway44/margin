@@ -585,7 +585,7 @@ Plan: `docs/plans/connectors.md` section 5. Tests: `store/tests/test_connector_p
 - **Needs approval** in a chat uses the card that MCP tools already had (Allow once, Reject). For these tools there is no "always" menu: "always" is the setting, changed in Connectors. **Always allow** shows no card. A connector's setting replaces the global "Ask before tools" level for its tools.
 - Scheduled jobs: a setting is a ceiling, never a grant. Blocked removes the tool from every run (the run notes "'x' is blocked in Connectors" and goes on, like a tool the server dropped) and a blocked tool cannot be added to a task. Always allow never gives a task a tool its signed approval does not hold. Settings are in no fingerprint, so they never void an approval.
 - Where the store itself refuses: `POST /api/google/tool` (403) and every job run. Chat calls to an MCP server are made by the page, not the store, so for those the page reads the store's setting right before the call. A page that cannot reach the store asks first.
-- A damaged settings file blocks every tool until you save settings again (the damaged file is copied aside and left in place, so a restart is just as strict).
+- A damaged settings file blocks every tool, and no change is written over it (the damaged file is copied aside and left in place, so a restart is just as strict). "Start again" on the page clears it, after a confirmation.
 
 ## Limits, each tested
 
@@ -613,11 +613,17 @@ Tests: `desktop/test/limits.mjs` with the real model. The store checks run again
 
 ### Signed-in browser: the same three answers as every tool (C-137, 2026-12-09)
 
-- When the model opens a page in YOUR signed-in browser (`browser_open` with `where="app"`) or works on an `app-N` tab, a chat shows one card with one short line ("Read <site>, where you are signed in, as you." or "Click and type on <site> as you, where you are signed in.") and three answers: **Allow once**, **Always allow (all sites)** and **Reject**. Reading is only snapshot and screenshot; everything else counts as acting.
-- It is one setting for the whole signed-in browser, never per site: **Blocked / Needs approval / Always allow**, default Needs approval, kept by the store in `connector-permissions.json` under `signed_in_browser`, shown and changed at the top of Browser sign-ins ("Assistant access"). "Always allow (all sites)" on the card saves exactly that setting and touches no other connector.
-- **Reject** tells the model it was refused, and nothing of the browser is read; the same run is not asked again. Blocked refuses with no card. `browser_tabs` lists your own pages only under Always allow; otherwise the desktop is not even asked.
-- The result starts with a line saying what was approved ("allowed once", "always allowed", or "in your settings"), so the chat shows it.
-- Jobs: unchanged. A job still needs the signed-in browser in its own Access tab; the setting is a ceiling (Blocked is refused in jobs, the store enforces it) and never a grant.
+- When the model uses YOUR signed-in browser (`browser_open` with `where="app"`, or any `app-N` tab), a chat shows one card with one short line naming the site and what it can do, and three answers: **Allow once**, an **Always allow** that says what it covers, and **Reject**. There are four kinds of call, each with its own line:
+  - **Read** (snapshot, screenshot): "Read <site>, where you are signed in, as you." Always allow reading saves ONLY the reading level.
+  - **Open**: "Open <site> as you, where you are signed in." A signed-in GET can sign you out or confirm something, so it is not a read. Always allow acting as you.
+  - **Act** (click, type, choose, press, scroll, back, close): "Click and type on <site> as you, where you are signed in." Always allow acting as you (it also allows reading).
+  - **Run code** (`browser_eval`): "Run code on <site> as you; it can read and send anything you can." It has NO Always allow button and asks every time, whatever the levels say.
+- Two levels, each Blocked / Needs approval / Always allow, default Needs approval for both (the usual "reads are allowed" default does not apply to this connector), kept by the store in `connector-permissions.json` under `signed_in_browser` and shown at the top of Browser sign-ins ("Assistant access": Reading, Acting as you). Each covers every site; there is no per-site scope.
+- The site named on the card is bound to the call: the chat sends it, and the desktop browser refuses (and says why, handing back nothing) when the tab is on another site by the time the call runs, when a read finds the page moved while it was read, or when an open was redirected to another site (the tab is closed). A leading "www." is ignored.
+- **Reject** tells the model it was refused and nothing was read; the same run is not asked again. Blocked refuses with no card. `browser_tabs` lists your own pages only under Always allow for reading; otherwise the desktop is not even asked. A call whose arguments cannot be read (JSON null, a list, broken text) is refused.
+- The tool result starts with a line saying what was approved ("allowed once", "always allowed", or "in your settings").
+- Jobs: unchanged. A job still needs the signed-in browser in its own Access tab, and uses it without asking when it has it there; the levels are ceilings (Blocked is refused in jobs, the store enforces it) and never a grant.
+- A damaged permissions file: every tool stays Blocked, and a change to ONE connector is no longer written over it (that erased every other connector's settings). The page says so, the store keeps a copy, and "Start again" (a confirmation, sent alone) is the only way to clear it.
 - The shared card's third button is now **Reject** everywhere (it was Deny).
-- Tests: `store/tests/test_signed_in_permission.py`, `ui/apps/chat/tests/unit/{signed-in-access,browser-signed-in-tabs}.test.ts`, `desktop/test/signedin-approval.mjs` (48 checks, 1440/1024/768/390, throwaway store).
-- Per-site "Always allow" is not built: the store's setting has no site scope. Logged on the board.
+- Tests: `store/tests/test_signed_in_permission.py`, `ui/apps/chat/tests/unit/{signed-in-access,signed-in-flow,browser-signed-in-tabs}.test.ts`, `desktop/test/host-guard.test.js`, `desktop/test/signedin-approval.mjs` (1440/1024/768/390, throwaway store).
+- Not built: per-site Always allow (the store's setting has no site scope).

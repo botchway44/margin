@@ -24,6 +24,11 @@ SRC = "signed_in_browser"
 PATH = f"/api/connectors/{SRC}/permissions"
 
 
+def declare(perms, registry):
+    for connector in registry.all():  # what server.py does once at start
+        perms.declare(connector.id, connector.permission_reads, connector.strict_default)
+
+
 class Headless:
     def __init__(self):
         self.requests = []
@@ -36,7 +41,9 @@ class Headless:
 @pytest.fixture
 def served(tmp_path):
     perms = ConnectorPermissions(tmp_path / "connector-permissions.json")
-    catalog = ToolCatalog([BuiltInSources(default_registry(signed_in=SignedInBrowser()))], permissions=perms)
+    registry = default_registry(signed_in=SignedInBrowser())
+    declare(perms, registry)
+    catalog = ToolCatalog([BuiltInSources(registry)], permissions=perms)
 
     class Sched:  # only the catalog is needed by the permission routes
         pass
@@ -67,7 +74,11 @@ def test_the_signed_in_browser_has_a_setting_that_starts_at_needs_approval(serve
     status, body = send("GET", PATH)
     assert status == 200 and body["sourceId"] == SRC
     assert body["groups"]["changes"]["setting"] == ASK  # it can click and type as the person: never Always allow until they say so
-    assert body["tools"] and all(t["setting"] == ASK and t["group"] == "changes" for t in body["tools"])
+    assert body["groups"]["reads"]["setting"] == ASK  # reading as the person asks too: the usual "reads are allowed" default does not apply here
+    assert body["tools"] and all(t["setting"] == ASK for t in body["tools"])
+    groups = {t["name"]: t["group"] for t in body["tools"]}
+    assert groups["browser_snapshot"] == "reads" and all(g == "changes" for n, g in groups.items() if n != "browser_snapshot")
+    assert send("GET", "/api/connectors/permissions")[1]["connectors"][SRC]["defaults"] == "strict"  # the page and chats read the same default
 
 
 def test_always_allow_is_kept_for_the_signed_in_browser_only(served):
@@ -76,7 +87,7 @@ def test_always_allow_is_kept_for_the_signed_in_browser_only(served):
     perms.update("mcp-aaaaaa", other, tools={"do_thing": BLOCKED})
     before = perms.get("mcp-aaaaaa")
     status, body = send("PUT", PATH, {"groups": {"changes": ALLOW}})
-    assert status == 200 and body["groups"]["changes"]["setting"] == ALLOW and all(t["setting"] == ALLOW for t in body["tools"])
+    assert status == 200 and body["groups"]["changes"]["setting"] == ALLOW and body["groups"]["reads"]["setting"] == ASK  # acting is allowed; reading was not asked for
     assert perms.get("mcp-aaaaaa") == before  # nothing else moved
     assert perms.get("google").groups == {} and perms.get("web").groups == {}
     assert perms.setting(SRC, "browser_click", "no") == ALLOW and perms.setting("mcp-aaaaaa", "do_thing", "no") == BLOCKED
@@ -144,3 +155,67 @@ def test_needs_approval_still_lets_an_approved_job_run(tmp_path):
         assert result.status == "ok" and headless.requests == [] and [r["action"] for r in desktop.seen][:1] == ["open"]
     finally:
         desktop.stop.set()
+
+
+def test_reading_and_acting_are_separate_levels(served):
+    perms, _catalog, send = served
+    status, body = send("PUT", PATH, {"groups": {"reads": ALLOW}})
+    assert status == 200 and body["groups"]["reads"]["setting"] == ALLOW and body["groups"]["changes"]["setting"] == ASK
+    assert perms.setting(SRC, "browser_snapshot", "no") == ALLOW
+    for acting in ("browser_open", "browser_click", "browser_type", "browser_eval", "browser_close"):
+        assert perms.setting(SRC, acting, "no") == ASK  # a reading "Always allow" never covers opening, clicking or running code
+    assert perms.setting(SRC, "browser_screenshot", "no") == ASK  # the store does not list it: asks until the chat says it is a read
+
+
+def test_declaring_reads_never_changes_a_tools_own_label_or_a_jobs_signature(tmp_path):
+    from chatstore.schedule import fingerprint
+    from chatstore.toolsources.base import READ_NO
+
+    perms = ConnectorPermissions(tmp_path / "p.json")
+    registry = default_registry(signed_in=SignedInBrowser())
+    before = BuiltInSources(registry)()
+    snap = next(s for s in before if s.id == SRC).catalog(5).tools
+    declare(perms, registry)
+    after = next(s for s in BuiltInSources(registry)() if s.id == SRC).catalog(5).tools
+    assert [(t.name, t.read_only, t.hash) for t in snap] == [(t.name, t.read_only, t.hash) for t in after]
+    assert all(t.read_only == READ_NO for t in after)  # still "can change things" for unattended-run rules and signatures
+    assert fingerprint({"id": "j", "name": "n", "prompt": "p", "schedule": "every 1h", "access": [{"connector": SRC}]})
+
+
+def test_a_blocked_reading_level_refuses_a_snapshot_in_a_job_and_acting_stays_as_set(tmp_path):
+    bridge = SignedInBrowser()
+    desktop = FakeDesktop(bridge)
+    perms = ConnectorPermissions(tmp_path / "p.json")
+    declare(perms, default_registry(signed_in=bridge))
+    perms.update(SRC, {"browser_snapshot": "no", "browser_open": "no"}, groups={"reads": BLOCKED})
+    try:
+        _result, model, _headless = run_job(perms, [{"connector": SRC}], tmp_path, [call("browser_open", {"url": "x.test"}, "a")], bridge)
+        offered = {t["function"]["name"] for t in model.requests[0]["tools"]}
+        assert "browser_snapshot" not in offered and "browser_open" in offered
+    finally:
+        desktop.stop.set()
+
+
+def test_a_damaged_file_is_never_overwritten_by_a_change_to_one_connector(served):
+    perms, _catalog, send = served
+    perms.update("mcp-aaaaaa", {"get_thing": "yes", "do_thing": "no"}, tools={"do_thing": BLOCKED})  # another connector's Blocked tool
+    path = perms.path
+    good = path.read_text()
+    path.write_text(good[: len(good) // 2])  # torn
+    damaged = path.read_text()
+    status, body = send("PUT", PATH, {"groups": {"changes": ALLOW}})
+    assert status == 400 and "nothing was changed" in body["error"]
+    assert path.read_text() == damaged and perms.damaged  # not replaced by a file holding only the signed-in browser
+    assert any(p.name.startswith("connector-permissions.damaged-") for p in path.parent.iterdir())  # the copy is kept
+    status, body = send("GET", PATH)
+    assert body["damaged"] is True and body["damagedText"] and all(t["setting"] == BLOCKED for t in body["tools"])
+    assert send("PUT", PATH, {"reset": True, "groups": {"changes": ALLOW}})[0] == 400  # reset is sent alone
+    status, body = send("PUT", PATH, {"reset": True})
+    assert status == 200 and body["damaged"] is False and body["groups"]["changes"]["setting"] == ASK
+    assert send("PUT", PATH, {"groups": {"changes": ALLOW}})[0] == 200  # saving works again
+
+
+def test_reset_is_refused_when_the_file_is_fine(served):
+    perms, _catalog, send = served
+    perms.update("mcp-aaaaaa", {"do_thing": "no"}, tools={"do_thing": BLOCKED})
+    assert send("PUT", PATH, {"reset": True})[0] == 400 and perms.get("mcp-aaaaaa").tools == {"do_thing": BLOCKED}

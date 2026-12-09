@@ -44,6 +44,8 @@ export async function getToolFull(connectorId: string, name: string, signal?: Ab
 export interface PermissionChange {
 	groups?: Partial<Record<PermissionGroup, PermissionSetting>>;
 	tools?: Record<string, PermissionSetting>;
+	/** start again after a damaged settings file: sent alone, only on the person's click */
+	reset?: boolean;
 }
 
 /** Saves a change; the store answers with the new state of the connector. */
