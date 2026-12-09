@@ -156,12 +156,14 @@ export function diffPins(
 	before: readonly BlockPin[],
 	after: readonly BlockPin[]
 ): { added: BlockPin[]; removed: BlockPin[] } {
-	const had = new Set(before.map((p) => p.id));
-	const has = new Set(after.map((p) => p.id));
+	// a pin whose words were edited is the old words removed and the new ones added: the held block still has the old ones
+	const key = (p: BlockPin) => `${p.id}\u0000${p.text}`;
+	const had = new Set(before.map(key));
+	const has = new Set(after.map(key));
 
 	return {
-		added: after.filter((p) => !had.has(p.id)),
-		removed: before.filter((p) => !has.has(p.id))
+		added: after.filter((p) => !had.has(key(p))),
+		removed: before.filter((p) => !has.has(key(p)))
 	};
 }
 

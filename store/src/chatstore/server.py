@@ -35,7 +35,7 @@
     GET  /api/defaults                              the built-in default principles text (one source: principles.py)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
-    GET  /api/pins?conv= | POST /api/pins/add {conv, pin} | remove {conv, id} | undo {conv, id} | copy {from, to} (a fork gets the active pins as hand pins) (the writes need x-margin-ui)   a chat's pins (pins.py); the first GET moves the old pinnedFacts field in
+    GET  /api/pins?conv= | POST /api/pins/add {conv, pin} | remove {conv, id} | undo {conv, id} | PATCH /api/pins {conv, id, text} (edit the words) | copy {from, to} (a fork gets the active pins as hand pins) (the writes need x-margin-ui)   a chat's pins (pins.py); the first GET moves the old pinnedFacts field in
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
@@ -188,7 +188,7 @@ def make_server(
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
             data = json.dumps(body).encode()
@@ -429,6 +429,14 @@ def make_server(
                 except ValueError as error:
                     return self._send(400, {"error": str(error)})
             self._send(404, {"error": "not found"})
+
+        def do_PATCH(self) -> None:
+            """PATCH /api/pins: edit the words of one pin (pins.py). Needs the page token."""
+            if not self._own_name():
+                return
+            if urlparse(self.path).path.strip("/").split("/") != ["api", "pins"]:
+                return self._send(404, {"error": "not found"})
+            self._pins_body(pins_routes.patch)
 
         def do_PUT(self) -> None:
             """PUT /api/connectors/<id>/permissions: what the assistant may do with a connector's tools. Needs the page token."""
@@ -1172,7 +1180,11 @@ def make_server(
             self._send(*memory_page_routes.save_me_note(chat_dirs, self.rfile.read(length)))
 
         def _pins_post(self, action: str) -> None:
-            """POST /api/pins/{add,remove,undo}: the only way pins change (pins.py). Needs the page token."""
+            """POST /api/pins/{add,remove,undo,copy}: how pins are added and removed (pins.py). Needs the page token."""
+            self._pins_body(lambda store, raw: pins_routes.post(store, action, raw))
+
+        def _pins_body(self, route) -> None:
+            """The checks every pins write shares: the page token, JSON, a bounded body."""
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
                 return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -1183,7 +1195,7 @@ def make_server(
                 length = -1
             if length < 0 or length > pins_routes.MAX_BODY:
                 return self._refuse_unread(413, {"error": "That pin is too big."}, length)
-            self._send(*pins_routes.post(pin_store, action, self.rfile.read(length)))
+            self._send(*route(pin_store, self.rfile.read(length)))
 
         def _memory_backfill(self) -> None:
             """A node for every compaction that has none (no model), then the model pass in the background. Safe to repeat."""

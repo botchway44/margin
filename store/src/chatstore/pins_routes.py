@@ -1,4 +1,4 @@
-"""The HTTP side of pins (pins.py): GET /api/pins?conv= and POST /api/pins/{add,remove,undo} {conv, pin | id}.
+"""The HTTP side of pins (pins.py): GET /api/pins?conv=, POST /api/pins/{add,remove,undo} {conv, pin | id} and PATCH /api/pins {conv, id, text} (edit the words).
 
 Each function returns (status, body). A pin added over HTTP is always a hand pin: its kind and origin are fixed here, never taken from the request. A word the person can read is the only error text: a request that is not a pin is 400, a pin that is not
 there 404, a full list or a file that cannot be used safely 409, a disk that refused 500. The writes need the page token (server.py checks it).
@@ -58,3 +58,16 @@ def post(store: PinStore | None, action: str, raw: bytes) -> tuple[int, dict]:
     if action == "remove":
         return _run(lambda: store.remove(body.get("conv"), body.get("id")))
     return _run(lambda: store.undo(body.get("conv"), body.get("id")))
+
+
+def patch(store: PinStore | None, raw: bytes) -> tuple[int, dict]:
+    """PATCH /api/pins {conv, id, text}: change the words of one pin (the pin's own page). Needs the page token (server.py checks it)."""
+    if store is None:
+        return 404, {"error": "Pins are not enabled."}
+    try:
+        body = json.loads(raw or b"{}")
+    except (ValueError, UnicodeDecodeError):
+        return 400, {"error": "The request was not readable."}
+    if not isinstance(body, dict):
+        return 400, {"error": "The request was not readable."}
+    return _run(lambda: store.edit(body.get("conv"), body.get("id"), body.get("text")))

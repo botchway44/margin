@@ -8,7 +8,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 
 ## Pictures
 
-Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned and are not built: live notes are replaced by automatic pins ([pins](plans/pins.md)); the pins store (`chats/<chat>/pins.jsonl`, slice P1) is built, the automatic rules are not. The pins block from the store and the pin change on the next message (P2) are built. The tree of summaries (slice 4), job folders (3c) and the Memory page (slice 5) are built and drawn as built. Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)); the Context tab picture is in `docs/diagrams/runtime.fig`.
+Six pictures, then the full table. Solid boxes are built and merged. Dashed boxes are planned and are not built: live notes are replaced by automatic pins ([pins](plans/pins.md)); the pins store (`chats/<chat>/pins.jsonl`, slice P1) is built, the automatic rules are not. The pins block from the store and the pin change on the next message (P2) are built, and so is managing pins on the Memory page (P5: list, pin page, edit, older pins, `PATCH /api/pins`). The tree of summaries (slice 4), job folders (3c) and the Memory page (slice 5) are built and drawn as built. Every picture is an OpenPencil page in `docs/diagrams/memory.fig` (see [Diagram sources](diagrams/README.md)); the Context tab picture is in `docs/diagrams/runtime.fig`.
 
 ### A. What Margin remembers
 
@@ -16,7 +16,7 @@ Six pictures, then the full table. Solid boxes are built and merged. Dashed boxe
 
 Look at who writes each column. Only the middle column can be wrong, because a model wrote it. The dashed boxes vanish when the page reloads.
 
-Where in the code: `UI/utils/compaction.ts`, `STORE/{notebook,episodes,ledger,digest,summarize,worknotes,memory,consolidate}.py`, `UI/utils/pinned-facts.ts` (`/pin` checks), `UI/services/pins.service.ts` (the store client and the held pins block), `UI/utils/pins-block.ts` (the block and the `pinDelta` text), `UI/utils/midrun-compaction.ts`, `UI/utils/context-fit.ts`, `UI/utils/frozen-tools.ts`.
+Where in the code: `UI/utils/compaction.ts`, `STORE/{notebook,episodes,ledger,digest,summarize,worknotes,memory,consolidate}.py`, `UI/utils/pinned-facts.ts` (`/pin` checks), `UI/services/pins.service.ts` (the store client and the held pins block), `UI/utils/pins-block.ts` (the block and the `pinDelta` text), `UI/services/pins-page.service.ts` and `UI/components/app/memory/{MemoryPin,MemoryPinEdit,MemoryOlderPins}.svelte` (the Memory page's pins), `UI/utils/midrun-compaction.ts`, `UI/utils/context-fit.ts`, `UI/utils/frozen-tools.ts`.
 
 ### B. One compaction, step by step
 
