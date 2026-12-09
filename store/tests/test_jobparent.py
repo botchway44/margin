@@ -1,4 +1,4 @@
-"""A scheduled job knows the chat that made it; a run chat links back; deleting the chat keeps the job."""
+"""A scheduled job knows the chat that made it; a run chat links back; deleting the chat keeps the job (it moves to me/jobs)."""
 
 import json
 import threading
@@ -113,7 +113,7 @@ def test_deleting_the_chat_keeps_its_jobs(tmp_path: Path) -> None:
         assert call(base, "/api/conversations/delete", {"ids": [CHAT]})[0] == 200
         listed = call(base, "/api/schedule")[1]["jobs"]
         assert [j["id"] for j in listed] == [job["id"]]
-        assert listed[0]["parent"] == CHAT and listed[0]["parentTitle"] is None  # the link says "chat deleted"
+        assert listed[0]["parent"] is None and listed[0]["parentTitle"] is None  # the job keeps running and loses only the link (it moves to me/jobs, slice 3c)
     finally:
         server.shutdown()
 

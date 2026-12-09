@@ -3,7 +3,8 @@
 // Then at 1440, 1024, 768 and 390: the job page links to chat A, chat A shows "Scheduled from this chat (1)", the run chat links back,
 // no horizontal overflow, tap targets >= 44px at 390. In the run chat the person asks a question and the request the model receives
 // holds the job (id, instructions) and the chat that made it, and an ordinary chat's request holds neither. Last: chat A is deleted ->
-// the job is still there and its link says "a chat that was deleted". Screenshots of the CHAT AREA only: assets/screenshots/job-chat-link-*.png
+// the job is still there, moved to me/jobs with no link to the chat (slice 3c). Then jobs.json is deleted: the Scheduled page offers to restore the jobs
+// from their folders, and after the click they are back with their approval. Screenshots of the CHAT AREA only: assets/screenshots/job-chat-link-*.png
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -144,17 +145,42 @@ try {
 	check('7: an ordinary chat request holds no job block', Boolean(plain) && !plain.system.includes('This chat is one run of a scheduled job') && !plain.system.includes(job.id));
 	await page.waitForTimeout(2500);
 
-	// deleting chat A keeps the job; its link says the chat is gone
+	// the job's folder is inside chat A, and describes itself (state)
+	const inChat = path.join(DATA, 'chats', chatA.id, 'jobs', job.id, 'job.json');
+	check('7b: the job lives inside its chat\'s folder with its own job.json (state)', fs.existsSync(inChat) && JSON.parse(fs.readFileSync(inChat, 'utf8')).parent === chatA.id);
+
+	// deleting chat A keeps the job: it moves to me/jobs and loses only the link
 	await post('/api/conversations/delete', { ids: [chatA.id] });
-	check('8: the job survives the delete (state)', (await get('/api/schedule')).jobs.some((j) => j.id === job.id));
+	const kept = (await get('/api/schedule')).jobs.find((j) => j.id === job.id);
+	check('8: the job survives the delete, with no parent (state)', Boolean(kept) && kept.parent === null);
+	check('8a: its folder moved to me/jobs and left the chat (state)', fs.existsSync(path.join(DATA, 'me', 'jobs', job.id, 'job.json')) && !fs.existsSync(path.join(DATA, 'chats', chatA.id, 'jobs', job.id)));
 	for (const width of [1440, 390]) {
 		await setViewport(app, page, width, 900);
 		await go(`#/scheduled/${job.id}`);
-		const gone = page.getByTestId('parent-chat');
-		await gone.waitFor({ timeout: 20000 });
-		check(`8b@${width}: the link says the chat was deleted and is not a link (state)`, (await gone.getAttribute('data-parent-state')) === 'deleted' && (await page.getByTestId('parent-chat-link').count()) === 0);
+		await page.getByRole('heading', { name: 'Daily words' }).first().waitFor({ timeout: 20000 });
+		check(`8b@${width}: the job page shows no chat link any more (state)`, (await page.getByTestId('parent-chat').count()) === 0 && (await page.getByTestId('parent-chat-link').count()) === 0);
 		check(`8c@${width}: no horizontal overflow`, await noOverflow());
-		if (width === 1440) await shot('job-chat-link-deleted-1440.png');
+	}
+
+	// jobs.json is lost: the Scheduled page offers to restore the jobs from their folders
+	const before = (await get('/api/schedule')).jobs.map((j) => ({ id: j.id, approved: j.approved, parent: j.parent })).sort((x, y) => x.id.localeCompare(y.id));
+	fs.rmSync(path.join(DATA, 'schedule', 'jobs.json'));
+	for (const width of [1440, 1024, 768, 390]) {
+		await setViewport(app, page, width, 900);
+		await go('#/scheduled');
+		const offer = page.getByTestId('scheduled-restore');
+		await offer.waitFor({ timeout: 20000 });
+		check(`9@${width}: the empty list offers a restore and counts the folders (state)`, Number(await offer.getAttribute('data-count')) === before.length && (await page.getByTestId('scheduled-empty').count()) === 0);
+		check(`9b@${width}: no horizontal overflow`, await noOverflow());
+		if (width === 390) check('9c@390: the Restore button is a tap target of at least 44px', (await page.getByTestId('scheduled-restore-button').boundingBox()).height >= 44);
+		if (width === 1440 || width === 390) await shot(`job-folders-restore-${width}.png`);
+		if (width !== 390) continue;
+		await page.getByTestId('scheduled-restore-button').click();
+		await page.locator('[data-testid=scheduled-card]').first().waitFor({ timeout: 20000 }).catch(async (error) => { console.log('restore page said:', (await page.locator('body').innerText()).slice(0, 600)); throw error; });
+		const after = (await get('/api/schedule')).jobs.map((j) => ({ id: j.id, approved: j.approved, parent: j.parent })).sort((x, y) => x.id.localeCompare(y.id));
+		check('9d: the same jobs are back with the same parents and approval (state)', JSON.stringify(after) === JSON.stringify(before));
+		check('9e: the offer is gone once the jobs are back (state)', (await page.getByTestId('scheduled-restore').count()) === 0);
+		check('9f@390: no horizontal overflow after restoring', await noOverflow());
 	}
 } catch (error) {
 	console.log('FAIL', error);

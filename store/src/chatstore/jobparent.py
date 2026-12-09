@@ -3,8 +3,8 @@
 A job made by the model's schedule_create tool inside a chat stores that chat's id as `parent`. A job made any other way (a task,
 a built-in job, a job from before this field) has `parent: None`. The id is checked here, at the edge, before it is stored: it must
 have the shape of a chat id (never a path) AND be a chat the store really holds. It is only ever a label to read and a link to follow:
-nothing builds a file path from it. Deleting the chat never deletes the job (the store has no link from a chat to its jobs); the job
-then shows "chat deleted".
+a file path is built from it only by chatdirs.py, after the same plain-id check. Deleting the chat never deletes the job: the store moves it
+to me/jobs and clears this link (Scheduler.detach_chats; jobfolders.py). A job whose chat vanished some other way still shows "chat deleted".
 """
 
 from __future__ import annotations

@@ -12,8 +12,8 @@
     PUT  /api/connectors/<id>/permissions {groups?, tools?}   Blocked, Needs approval or Always allow; needs x-margin-ui
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
     GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, and `parentTitle`, null once that chat is deleted;
-                          ?parent= keeps only that chat's jobs) and what their runs did; POST /api/schedule/
-                          create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
+                          ?parent= keeps only that chat's jobs; `recoverable` counts job folders that have no entry when the list is empty) and what their runs did; POST /api/schedule/
+                          create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
@@ -88,6 +88,8 @@ from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, C
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
 from . import catchup_routes
+from .jobfolders import JobFolders, migrate
+from .jobguard import make_refuse
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
 from .jobparent import check_parent, parent_title
@@ -511,6 +513,8 @@ def make_server(
                     return self._send(200, {"ok": True})
                 if action == "delete":
                     store.delete(table, body["ids"])
+                    if table == "conversations" and scheduler is not None:
+                        scheduler.detach_chats(body["ids"])  # a deleted chat keeps its scheduled jobs: they move to me/jobs (jobfolders.py)
                     return self._send(200, {"ok": True})
                 if action == "query":
                     return self._send(
@@ -518,6 +522,8 @@ def make_server(
                     )
                 if action == "delete-where":
                     n = store.delete_where(table, body["field"], body["op"], body["value"])
+                    if table == "conversations" and scheduler is not None:
+                        scheduler.detach_missing_chats(store)
                     return self._send(200, {"deleted": n})
                 return self._send(404, {"error": f"unknown action: {action}"})
             except Conflict as error:
@@ -592,7 +598,10 @@ def make_server(
                     for ok in [scheduler.is_approved(j)]
                     if not query.get("parent") or j.get("parent") == query["parent"][0]  # ?parent=<chat id>: only the jobs that chat made
                 ]
-                return self._send(200, {"jobs": jobs, "now": scheduler.clock()})
+                # `recoverable`: job folders with a usable job.json that have no entry (jobs.json lost); the page offers a rebuild. Counted only
+                # when nothing is listed, so a busy list never scans every chat folder.
+                lost = scheduler.book.folders.recoverable(set()) if not jobs and scheduler.book.folders is not None else 0
+                return self._send(200, {"jobs": jobs, "now": scheduler.clock(), "recoverable": lost})
             if what == "runs":
                 try:
                     job_id = query.get("job", [""])[0]
@@ -955,6 +964,10 @@ def make_server(
                     return self._send(200, {"public": scheduler.approver.register(body.get("public"), body.get("signature"))})
                 if action == "run-chat":
                     return self._send(200, open_run(store, scheduler.book, body.get("job"), body.get("run")))
+                if action == "rebuild":  # restore the jobs that have a folder but no entry in jobs.json (never overwrites; names what it skipped)
+                    if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                        return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+                    return self._send(200, scheduler.rebuild(lambda chat: store.get_many("conversations", [chat])[0] is not None))
                 job_id = str(body["id"])
                 if action == "update":
                     return self._send(200, {"job": scheduler.update(job_id, body.get("name"), body.get("prompt"), body.get("schedule"), body.get("enabled"), body.get("report"), body.get("access"), body, body.get("tools"), body.get("instances"))})
@@ -1230,7 +1243,15 @@ def make_server(
             allowed = (chat_dirs or ChatDirs.at(data_root)).allowed_for(conv_id)
             if notes_dir is not None:
                 allowed += [folder_dir(notes_dir, Path(p)) for p in {folder, workspace.current() if workspace else None} if p]
-            roots = GuardRoots(data_dir=data_root, allowed_private=allowed, legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
+            dirs_here = chat_dirs or ChatDirs.at(data_root)
+
+            def parent_of(job_id: str) -> str | None:  # from jobs.json, which only the store writes: never from a file the model can edit
+                try:
+                    return scheduler.book.get(job_id).get("parent") if scheduler is not None else None
+                except JobError:
+                    return None
+
+            roots = GuardRoots(data_dir=data_root, allowed_private=allowed, refuse=make_refuse(dirs_here, parent_of, conv_id), legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
             granted = folder_access.granted(Path(folder)) if folder_access else []
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
@@ -1404,6 +1425,7 @@ def main() -> None:
     pool.archive_globs = dirs.output_globs()  # the copies a ledger line points at (ledger.py) outlive the pool's cleanup
     configure_outputs(pool)
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
+    sourcelog.configure(Path(args.log_dir))  # the sandbox, scheduler, browser, tools, summaries and updates write their own logs here (sourcelog.py)
     scheduler = None
     bridge = SignedInBrowser()
     prefs_book = Prefs(Path(args.prefs_file))
@@ -1433,12 +1455,20 @@ def main() -> None:
         from .catchup import CATCHUP_KIND, CatchupTools
 
         catchup_tools = CatchupTools()  # the built-in 'Catch me up' job's own tools, given to that job only
-        scheduler = Scheduler(JobBook(home, connectors), AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}),
+        job_book = JobBook(home, connectors, JobFolders(dirs))  # every job keeps a folder that describes itself (jobfolders.py)
+        dirs.bind_jobs(lambda job_id: job_book.get(job_id).get("parent"))  # so a run chat's folder can be named inside its job
+        chats_db = Store(args.db)
+        try:
+            migrate(job_book, chats_db)  # one time, safe to repeat: nest each job in its chat (or me/jobs) and move its run files, hashes checked
+        except (OSError, ValueError) as error:  # the old layout keeps working (runs_path reads it), so a failed move must never stop the store
+            sourcelog.write("scheduler", "jobs.migrate_failed", error=type(error).__name__)
+        finally:
+            chats_db.close()
+        scheduler = Scheduler(job_book, AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}),
                               Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
         scheduler.model_state = lambda: gate.health.check()["state"]
         scheduler.start()
-    sourcelog.configure(Path(args.log_dir))  # the sandbox, scheduler, browser, tools, summaries and updates write their own logs here (sourcelog.py)
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")
     activity.start()
