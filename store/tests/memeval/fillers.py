@@ -8,7 +8,7 @@ import json
 import random
 from collections.abc import Callable
 
-from .world import DAYS, FRAMES, NAMES, TOPICS
+from .world import DAYS, FILLER_ANSWER_PREFIX, FRAMES, NAMES, TOPICS
 
 Add = Callable[..., int]  # add(role, content, **extra) -> message index
 # people and towns of the filler are never the planted ones (the same shape, a different value), so a filler can never be a right answer
@@ -41,7 +41,7 @@ def hexid(rng: random.Random) -> str:
 def chat_turn(rng: random.Random, add: Add) -> None:
     a, b, c = rng.sample(TOPICS, 3)
     add("user", rng.choice(FRAMES).format(a=a, b=b, c=c))
-    add("assistant", f"A short general answer about the {a} and the {b}. " + words(rng, 50, 120))
+    add("assistant", f"{FILLER_ANSWER_PREFIX} {a} and the {b}. " + words(rng, 50, 120))
 
 
 def _test_run(rng: random.Random) -> tuple[str, str, str, str]:

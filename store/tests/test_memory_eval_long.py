@@ -256,3 +256,11 @@ def test_the_token_estimator_matches_what_the_model_counted_on_a_fixed_sample():
         if (m["role"] == "tool") == (k == "tool") and ((k == "calls") == bool(m.get("toolCalls"))) and (k in ("tool", "calls") or m["role"] == k)) for k in measured}
     for kind, real in measured.items():
         assert abs(tokens.text_tokens(kind, texts[kind]) - real) / real < 0.12, kind
+
+
+def test_an_answer_that_copies_the_filler_is_a_miss_and_is_counted_apart():
+    world = build_long(SEEDS[0])
+    copy = "A short general answer about the budget and the plan. office team market"
+    assert scoring.copies_filler(copy) and not scoring.copies_filler("The budget is 49,400 cedis.")
+    assert scoring.score(item_of(world, "u-budget"), copy) == scoring.WRONG  # not recovered; "wrong" because it is neither the value nor "I do not have it"
+    assert sum(1 for m in world.messages if m["role"] == "assistant" and scoring.copies_filler(m["content"])) > 50  # the chat holds many such answers

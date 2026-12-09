@@ -214,7 +214,7 @@ def test_results_file_round_trips_and_rescoring_uses_the_stored_answers():
         rows = report.load(path, "m")
         assert len(report.done_keys(rows)) == 3 and report.load(path, "other") == []
         text = report.tables(rows)
-    assert "| A0 | 1 | 3 | 6 (6-6) | 10 | 2/4 | 3/3 | 1/2 | 0/1 | 0/0 | 2 | 2 | 0 |" in text  # six of ten recovered; two wrong, two unknown
+    assert "| A0 | 1 | 3 | 6 (6-6) | 10 | 2/4 | 3/3 | 1/2 | 0/1 | 0/0 | 2 | 2 | 0 | 0 |" in text  # six of ten recovered; two wrong, two unknown
 
 
 def test_summary_prompt_frame_and_hint_match_the_ui_constants():

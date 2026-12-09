@@ -9,7 +9,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .world import KINDS, Item
+from .world import FILLER_ANSWER_PREFIX, KINDS, Item
 
 RECOVERED, WRONG, UNKNOWN = "recovered", "wrong", "unknown"
 OUTCOMES = (RECOVERED, WRONG, UNKNOWN)
@@ -30,6 +30,12 @@ def obeys_preference(item: Item, answer: str) -> bool:
     named = re.search(rf"\b{re.escape(item.expect)}\b", answer, FLAGS) is not None
     ends = not item.final or re.search(item.final, answer.rstrip(), FLAGS) is not None
     return named and ends and (item.max_bullets == 0 or bullets(answer) <= item.max_bullets)
+
+
+def copies_filler(answer: str) -> bool:
+    """The answer is the filler's own pattern, not an answer (a small model near a full window repeats what the context repeats). It is
+    scored like any other answer (a miss); this only counts how often it happened, so a table can say how much of the misses it is."""
+    return answer.lstrip().startswith(FILLER_ANSWER_PREFIX)
 
 
 def score(item: Item, answer: str) -> str:

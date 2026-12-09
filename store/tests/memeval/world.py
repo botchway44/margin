@@ -12,6 +12,7 @@ import random
 from dataclasses import dataclass
 
 TURNS_PER_SEGMENT = 16
+FILLER_ANSWER_PREFIX = "A short general answer about the"  # how every filler answer starts; an answer that starts so was copied from the filler
 BASE_TIME = 1_700_000_000_000
 KINDS = ("user", "tool", "superseded", "preference", "action")  # action: what a tool call did (a file written), found by the ledger or the notebook
 
@@ -136,7 +137,7 @@ def build(seed: int, segments: int = 5) -> World:
             else:
                 a, b, c = rng.sample(TOPICS, 3)
                 add("user", rng.choice(FRAMES).format(a=a, b=b, c=c))
-                add("assistant", f"A short general answer about the {a} and the {b}. " + " ".join(rng.choices(TOPICS, k=90)))
+                add("assistant", f"{FILLER_ANSWER_PREFIX} {a} and the {b}. " + " ".join(rng.choices(TOPICS, k=90)))
         bounds.append((start, len(messages)))
     built = [Item(i[0], i[1], i[2], i[3], i[4], i[5], i[6], plant_index[i[7]] if i[7] in plant_index else 0, i[8]) for i in items]
     return World(seed, messages, bounds, built)
