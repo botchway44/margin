@@ -16,7 +16,7 @@ type TextContent = {
 let pdfjsModule: Promise<typeof import('pdfjs-dist')> | undefined;
 
 // pdf.js and its worker are files of their own, so the app loads them only when it opens a PDF
-function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
+export function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
 	pdfjsModule ??= import('pdfjs-dist').then((pdfjs) => {
 		pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 

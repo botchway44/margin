@@ -34,3 +34,15 @@ export const ANNOTATE_KIND_LABEL = {
 	pen: 'pen',
 	text: 'text'
 } as const;
+
+/** A PDF send ticks at most this many pages by default (about 7k tokens worst case). */
+export const ANNOTATE_PDF_DEFAULT_PAGES = 4;
+
+/** About what one marked-up page costs the model, from the measured 1,280 tokens per megapixel at the 1.3 MP cap (docs/PERFORMANCE.md). */
+export const ANNOTATE_TOKENS_PER_PAGE = 1650;
+
+/** The size of a Note's reading area on a PDF page, in pixels of the 108 dpi picture. */
+export const ANNOTATE_NOTE_SQUARE_PX = 24;
+
+/** Zoom steps in the Mark up view of a paged file (1 = the page fits the room). */
+export const ANNOTATE_ZOOM_STEPS = [1, 1.5, 2, 3] as const;

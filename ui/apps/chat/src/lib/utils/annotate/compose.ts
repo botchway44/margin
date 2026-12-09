@@ -38,6 +38,8 @@ export interface ComposeInput {
 	marks: Mark[];
 	/** false when the model cannot see pictures: the marks go as words only */
 	withPicture: boolean;
+	/** a file with pages: each mark says which page it is on */
+	paged?: boolean;
 	/** words the person had selected on the page when they froze it: copied from a page, so quoted as data */
 	selected?: string;
 }
@@ -76,12 +78,18 @@ export function composeMessage(input: ComposeInput): string {
 
 	for (const { mark, n } of list) {
 		if (mark.kind === 'text') {
-			lines.push(`Text on the picture: ${mark.note.trim() || '(empty)'}`);
+			lines.push(
+				`Text on ${input.paged ? `page ${mark.page}` : 'the picture'}: ${mark.note.trim() || '(empty)'}`
+			);
 
 			continue;
 		}
 
-		lines.push(`Mark ${n} (${ANNOTATE_KIND_LABEL[mark.kind]}): ${mark.note.trim() || '(no note)'}`);
+		const what = input.paged
+			? `${ANNOTATE_KIND_LABEL[mark.kind]}, page ${mark.page}`
+			: ANNOTATE_KIND_LABEL[mark.kind];
+
+		lines.push(`Mark ${n} (${what}): ${mark.note.trim() || '(no note)'}`);
 		const covered = mark.covered ? neutralise(mark.covered, ANNOTATE_MAX_COVERED) : '';
 
 		if (covered) {
