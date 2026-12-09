@@ -69,7 +69,7 @@ def context_estimate(world_messages: list[dict], points: list[int], applied: int
     return tokens([{"content": arm_system}, {"content": text}, *cp.kept_steps(region), *world_messages[points[applied - 1]:upto]])
 
 
-def build_long(seed: int, window: int = 16384, fill: float = 0.75, compactions: int = COMPACTIONS) -> World:
+def build_long(seed: int, window: int = 16384, fill: float = 0.82, compactions: int = COMPACTIONS) -> World:
     rng = random.Random(seed)
     ids: dict[str, str] = {}  # item id -> a value holder, filled by the events below (the Item list is made at the end)
     spec: dict[str, tuple] = {}  # item id -> (kind, question, expect, wrong, pin, segment, extra)
@@ -242,7 +242,7 @@ def build_long(seed: int, window: int = 16384, fill: float = 0.75, compactions: 
     return World(seed, messages, segments, built, window, fill, tuple(live_ends))
 
 
-def make_world(seed: int, window: int = 0, fill: float = 0.75, segments: int = 5) -> World:
+def make_world(seed: int, window: int = 0, fill: float = 0.82, segments: int = 5) -> World:
     """The first chat (window 0: five stretches of 16 turns) or the long chat grown for `window` tokens."""
     from .world import build
     return build_long(seed, window, fill) if window else build(seed, segments)

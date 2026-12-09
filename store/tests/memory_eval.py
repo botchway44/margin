@@ -9,7 +9,7 @@ answers the ten questions per arm and N, and appends one line per run to <work>/
 Wrap the whole command in `~/.margin-tools/heavy.sh`. Never uses ports 8123 or 8124. Plant, scoring and arms: tests/memeval/.
 
 The harder chat (harness v2, plan section 12.0): add `--window 16384` (`--window 32768` for the real model's window) and the chat is grown
-to `--fill` (default 0.75) of that window with filler tool steps, items in every stretch and distractors; compactions fire by the real
+to `--fill` (default 0.82) of that window with filler tool steps, items in every stretch and distractors; compactions fire by the real
 70% rule. Both stages then use that window as `-c`. Without `--window` the small first chat runs, as in the 2026-12-09 baseline.
 """
 
@@ -76,7 +76,7 @@ def main() -> None:
     p.add_argument("--chat-model", help="stage 2: the chat model (Qwen3.5-9B .gguf)")
     p.add_argument("--model-label", default="chat", help="name stored with each result and used in the report")
     p.add_argument("--window", type=int, default=0, help="the long chat for this context window in tokens (16384, 32768); 0: the small first chat")
-    p.add_argument("--fill", type=float, default=0.75, help="with --window: the share of the window the live context holds when the question comes")
+    p.add_argument("--fill", type=float, default=0.82, help="with --window: the share of the window the live context holds when the question comes")
     p.add_argument("--seeds", type=int, default=3)
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--ns", default="1,2,3,4", help="numbers of compactions")

@@ -44,6 +44,17 @@ def test_the_chat_reaches_the_target_share_of_the_window_at_every_n(window, seed
     assert len(world.messages) > 150 and sum(1 for m in world.messages if m["role"] == "tool") > 60  # many filler tool steps
 
 
+def test_arm_a2_with_the_real_ledger_frame_still_fits_the_window_with_room_for_a_tool_round():
+    world = build_long(SEEDS[0], 16384)
+    for n in (1, 4):
+        with tempfile.TemporaryDirectory() as base:
+            setup = runner.make_setup(Path(base), world, n, SUMMARIES)
+            ctx = cp.build_context(world, n, SUMMARIES, ARMS["A2"], setup.episodes, setup.ledger)
+        used = request_tokens([*ctx.messages, {"role": "user", "content": world.asked(n)[0].question}]) / 16384
+        round_share = setup.toolbox.max_output / cp.CHARS_PER_TOKEN / 16384  # one tool result back, plus the answer (700 tokens), must still fit
+        assert 0.75 <= used <= 0.95 and used + round_share + 700 / 16384 < 1.1, (n, used)  # this JSON measure reads about 8% above the server's count (pilot: 0.80 here, 0.74 real)
+
+
 @pytest.mark.parametrize("window", WINDOWS)
 def test_compactions_fire_by_the_real_rule_four_times(window):
     world = build_long(SEEDS[0], window)
@@ -203,7 +214,7 @@ def test_report_tables_carry_the_window_used_and_the_asked_count():
         traces, frame_tokens, over = runner.run_arm(server.url, world, ARMS["A0"], 2, SUMMARIES[:2])
         path = Path(work) / "results.jsonl"
         for rep in range(3):
-            report.append(path, {"type": "arm", "model": "m", "seed": SEEDS[0], "repeat": rep, "arm": "A0", "n": 2, "segments": 5, "window": 16384, "fill": 0.75,
+            report.append(path, {"type": "arm", "model": "m", "seed": SEEDS[0], "repeat": rep, "arm": "A0", "n": 2, "segments": 5, "window": 16384, "fill": 0.82,
                                  "frame_tokens": frame_tokens, "notes_over_limit": over, "traces": [report.trace_record(t) for t in traces]})
         text = report.tables(report.load(path, "m"))
     assert "window used" in text.splitlines()[0] and "| A0 | 2 | 3 | 21 (21-21) | 21 |" in text and re.search(r"\| \d\d% \|\n?$", text.splitlines()[2])
