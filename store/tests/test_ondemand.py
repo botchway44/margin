@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from chatstore.db import Store
-from chatstore.ondemand import OnDemandServer
+from chatstore.ondemand import OnDemandServer, summary_server_args
 from chatstore.server import make_server
 from chatstore.summarize import SummaryUnavailable
 
@@ -236,3 +236,16 @@ def test_the_sweep_never_touches_a_process_that_is_not_an_orphan_or_not_the_serv
         assert sweep_orphan(tmp_path / "missing", fake[0]) is None
     finally:
         sleeper.kill()
+
+
+def test_summary_model_stays_on_the_gpu_by_default_and_the_layers_are_an_option():
+    def layers(env):
+        args = summary_server_args(env)
+        return args[args.index("-ngl") + 1]
+
+    # Measured (docs/plans/gpu-offload.md): a 3.2k-token page summary takes 14 s on the GPU and 150 s on the CPU.
+    assert layers({}) == "99"
+    assert layers({"MARGIN_SUMMARY_GPU_LAYERS": "0"}) == "0"
+    assert layers({"MARGIN_SUMMARY_GPU_LAYERS": "nonsense"}) == "99"  # a bad value never breaks summaries
+    assert layers({"MARGIN_SUMMARY_GPU_LAYERS": "-3"}) == "99"
+    assert summary_server_args({})[:4] == ("-c", "32768", "-np", "1")

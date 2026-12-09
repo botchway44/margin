@@ -9,6 +9,7 @@ import type { DatabaseConversation, DatabaseMessage } from '#lib/types/database.
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import {
 	parseSearchChatsParams,
+	searchChatErrorText,
 	searchChats,
 	SearchChatsError,
 	type SearchChatsTimeRange
@@ -81,7 +82,7 @@ export class SearchChatsService {
 			return { content, isError: false };
 		} catch (err) {
 			if (err instanceof SearchChatsError)
-				return { content: `Error: ${err.message}`, isError: true };
+				return { content: searchChatErrorText(err.message), isError: true };
 
 			throw err;
 		}

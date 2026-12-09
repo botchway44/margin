@@ -54,3 +54,9 @@ Measured on the real model (Qwen4-35B-A3B Q4_K_M with the MTP drafter, one slot,
 | `--n-cpu-moe 40` (experts on the CPU) | 232 | 37 |
 
 There is no `--n-cpu-moe`. Apple Silicon has one shared memory, so putting experts on the CPU saves no space and only moves the work to a slower unit (4x slower reading, 40% slower writing). The small summary model (`ondemand.py`) has its own flags; they are handled in a later step of the plan.
+
+## Summary model: GPU by default, CPU as an option
+
+The small summary model (gemma-4-E4B, loaded on demand) runs with all layers on the GPU (`-ngl 99`). Measured on 2026-12-08 (throwaway servers, same model and flags): a page summary of 3.2k tokens and a 300-token answer took 13.6 s on the GPU (prompt 2.7 s, 27.6 tokens/s) and 150 s on the CPU (prompt 20.6 s, about 2.3 tokens/s). A 12.9k-token page took 20.6 s on the GPU. The CPU is far over the 30 s bar, so it stays on the GPU.
+
+For a machine whose GPU memory is short, set `MARGIN_SUMMARY_GPU_LAYERS=0` in the environment of the chat store (a whole number, 0 = CPU). A bad value is ignored and falls back to 99. It takes effect the next time the summary model loads.

@@ -13,6 +13,7 @@ import {
 	SEARCH_CHATS_EXCERPT_LEAD_RATIO,
 	SEARCH_CHATS_EXCERPT_RECENTER_RATIO,
 	SEARCH_CHATS_FIELD_SEPARATOR,
+	SEARCH_CHATS_HELP,
 	SEARCH_CHATS_ID_MAX_CHARS,
 	SEARCH_CHATS_LIMIT_CHATS_DEFAULT,
 	SEARCH_CHATS_LIMIT_CHATS_MAX,
@@ -35,6 +36,11 @@ export class SearchChatsError extends Error {
 		super(message);
 		this.name = 'SearchChatsError';
 	}
+}
+
+/** What the model reads when the tool fails: the message, then the full usage (kept out of the tool definition to keep every request short). */
+export function searchChatErrorText(message: string): string {
+	return `Error: ${message}\n${SEARCH_CHATS_HELP}`;
 }
 
 export interface SearchChatsParams {
