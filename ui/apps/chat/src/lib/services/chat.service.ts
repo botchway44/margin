@@ -66,7 +66,7 @@ import {
 } from '#lib/utils/media-content-parts.ts';
 import { pinnedFactsBlock } from '#lib/utils/pinned-facts.ts';
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
-import { scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
+import { RUN_JOB_BLOCK_START, scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
 
 /** How stored messages are shaped for the model a request goes to. */
@@ -133,7 +133,8 @@ export function withLearningNotes(
 		first?.role === MessageRole.SYSTEM &&
 		typeof first.content === 'string' &&
 		first.content.trim() !== '' &&
-		!first.content.startsWith(fallback);
+		!first.content.startsWith(fallback) &&
+		!first.content.startsWith(RUN_JOB_BLOCK_START); // a run chat's job note is the store's, so the default principles still go first
 	const notes = [own ? '' : fallback, learning, workspaceText(), google, pinned, jobConnectors]
 		.filter(Boolean)
 		.join('\n\n');

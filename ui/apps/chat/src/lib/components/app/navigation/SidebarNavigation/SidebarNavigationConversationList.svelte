@@ -285,6 +285,7 @@
 				{onSelectAllToggle}
 				{pinStateIsMixed}
 				selectedCount={selectedIds.size}
+				selectedIds={[...selectedIds]}
 				someSelectedPinned={allSelectedArePinned}
 				{someVisibleSelected}
 				{visibleCount}

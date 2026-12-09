@@ -11,10 +11,11 @@
     GET  /api/connectors/permissions | /api/connectors/<id>/permissions | /api/connectors/<id>/tools/<name>   what the assistant may do with each connector's tools (connectors/permissions.py)
     PUT  /api/connectors/<id>/permissions {groups?, tools?}   Blocked, Needs approval or Always allow; needs x-margin-ui
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
-    GET  /api/schedule | /api/schedule/runs?job=ID    scheduled jobs and what their runs did; POST /api/schedule/
-                          create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it)
+    GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, and `parentTitle`, null once that chat is deleted;
+                          ?parent= keeps only that chat's jobs) and what their runs did; POST /api/schedule/
+                          create|update|approve|run|stop|delete  (schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
-    POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue (runchat.py; idempotent, 404 for an unknown job or run)
+    POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=   ranked word search over every chat, a page of hits with snippets (fts.py)
@@ -86,6 +87,7 @@ from .keychain import Keychain, KeychainError, default_keychain
 from . import catchup_routes
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
+from .jobparent import check_parent, parent_title
 from .runchat import NotFound, open_run
 from .taskchat import open_task_chat
 from .approval import ApprovalError
@@ -563,9 +565,11 @@ def make_server(
             running = set(scheduler.running())
             if what == "":
                 jobs = [
-                    {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3)}
+                    {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3),
+                     "parent": j.get("parent"), "parentTitle": parent_title(store, j)}
                     for j in scheduler.book.list()
                     for ok in [scheduler.is_approved(j)]
+                    if not query.get("parent") or j.get("parent") == query["parent"][0]  # ?parent=<chat id>: only the jobs that chat made
                 ]
                 return self._send(200, {"jobs": jobs, "now": scheduler.clock()})
             if what == "runs":
@@ -896,7 +900,7 @@ def make_server(
                 if action == "create":
                     task_id = body.get("task")
                     if task_id is None:
-                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), access=body.get("access"), legacy=body, tools=body.get("tools"), instances=body.get("instances"))})
+                        return self._send(200, {"job": scheduler.create(body.get("name"), body.get("prompt"), body.get("schedule"), body.get("report"), access=body.get("access"), legacy=body, tools=body.get("tools"), instances=body.get("instances"), parent=check_parent(store, body.get("parent")))})
                     # a task scheduled to be done later: one run (its report comes back as the task's review note)
                     if scheduler.tasks is None:
                         raise JobError("tasks are not enabled")

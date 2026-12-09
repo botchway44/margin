@@ -46,7 +46,7 @@ export async function executeScheduleTool(
 
 	if (blocked) return { content: blocked, isError: true };
 
-	const built = toScheduleRequest(toolName, args);
+	const built = toScheduleRequest(toolName, args, conversationId);
 
 	if ('error' in built) return { content: built.error, isError: true };
 
@@ -55,7 +55,7 @@ export async function executeScheduleTool(
 
 		logEvent('schedule.tool', conversationId, { action: toolName });
 
-		return { content: formatScheduleReply(toolName, reply, connectorsStore.list), isError: false };
+		return { content: formatScheduleReply(toolName, reply, connectorsStore.list, conversationId), isError: false };
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
@@ -65,6 +65,18 @@ export async function executeScheduleTool(
 
 // ---- the panel ----
 export const listJobs = async () => ((await ask('GET', '/api/schedule')).jobs ?? []) as (JobRow & { lastRuns?: RunRow[] })[];
+/** The jobs one chat made (the store filters by the job's parent). */
+export const jobsOfChat = async (chatId: string) => ((await ask('GET', `/api/schedule?parent=${encodeURIComponent(chatId)}`)).jobs ?? []) as JobRow[];
+/** How many jobs the given chats made: a delete confirmation says they are kept. 0 when the store cannot be asked. */
+export async function jobsMadeBy(chatIds: string[]): Promise<number> {
+	const wanted = new Set(chatIds);
+
+	try {
+		return (await listJobs()).filter((job) => job.parent && wanted.has(job.parent)).length;
+	} catch {
+		return 0;
+	}
+}
 export const jobRuns = async (id: string) => ((await ask('GET', `/api/schedule/runs?job=${encodeURIComponent(id)}&limit=10&full=1`)).runs ?? []) as RunRow[];
 /** What the desktop app answers to an approval. keyChanged: this computer's approval key differs from the one the store knows, and `error` says so in plain words. */
 export interface ApproveOutcome {
