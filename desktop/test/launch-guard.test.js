@@ -86,8 +86,7 @@ test('no spec talks to the live ports', () => {
 	const dirs = [__dirname, path.join(__dirname, 'support')];
 	const specs = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.mjs')).map((f) => path.join(d, f)));
 	// only whole-line comments are dropped ('http://...' contains //, so a trailing-comment strip would hide the very urls we look for)
-	const LIVE_ONLY = ['connectors.mjs']; // written against the live store and its Google client; helpers/launch.mjs refuses it, run-all skips it (owner decision pending)
-	const bad = specs.filter((f) => !LIVE_ONLY.includes(path.basename(f))).filter((f) => /127(\.|\\\.)0(\.|\\\.)0(\.|\\\.)1:812[34]\b|localhost:812[34]\b/.test(fs.readFileSync(f, 'utf8').replace(/^\s*\/\/.*$/gm, ''))).map((f) => path.relative(__dirname, f));
+	const bad = specs.filter((f) => /127(\.|\\\.)0(\.|\\\.)0(\.|\\\.)1:812[34]\b|localhost:812[34]\b/.test(fs.readFileSync(f, 'utf8').replace(/^\s*\/\/.*$/gm, ''))).map((f) => path.relative(__dirname, f));
 
 	assert.deepEqual(bad, [], 'use the throwaway stack (helpers/stack.mjs): UI / STORE');
 });

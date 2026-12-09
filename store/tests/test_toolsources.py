@@ -138,7 +138,7 @@ def test_a_made_up_source_shows_up_in_the_catalog_and_both_routes(tmp_path):
         by_id = {s["id"]: s for s in listing["sources"]}
         assert {"web", "sandbox", "signed_in_browser", "google", "memory", "tickets"} == set(by_id)
         assert by_id["tickets"] == {"id": "tickets", "label": "Ticket desk", "origin": "desk.test", "kind": "other", "description": "Reads the open tickets.",
-                                    "hasInstances": False, "instances": [], "unattended": True, "setupNeeded": None, "toolCount": None, "hasSecret": False}
+                                    "hasInstances": False, "instances": [], "unattended": True, "setupNeeded": None, "toolCount": None, "hasSecret": False, "privateData": True}
         assert "tools" not in by_id["tickets"]  # the list stays small
         status, tools = send("/api/tool-sources/tickets/tools")
         assert status == 200 and tools["ok"] is True

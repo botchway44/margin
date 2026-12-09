@@ -40,7 +40,7 @@ export function connectorsUsed(steps: RunRow['steps'], connectors: ConnectorInfo
 }
 
 export interface RailData {
-	rows: { key: string; label: string; update: boolean; current: boolean; failed: boolean }[];
+	rows: { key: string; label: string; update: boolean; current: boolean; status: string }[];
 	outputs: { name: string; url?: string; path?: string }[];
 	connectors: { id: string; label: string }[];
 }
@@ -56,9 +56,9 @@ export function railData(runs: RunRow[], job: Pick<JobRow, 'report'>, openRun: s
 			.sort((a, b) => b.started - a.started)
 			.map((run) => ({
 				current: runKey(run) === openRun,
-				failed: run.status !== 'ok' && run.status !== 'stopped',
 				key: runKey(run),
 				label: runLabel(run),
+				status: run.status,
 				update: producedUpdate(run, job)
 			}))
 	};

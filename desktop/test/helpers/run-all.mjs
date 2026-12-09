@@ -42,7 +42,6 @@ export const SKIP = {
 	'worknotes.mjs': NEEDS_MODEL,
 	'summarizer-settings.mjs': 'runs the real Claude CLI (spends Claude usage) and needs the small local summary model downloaded',
 	'sandbox-settings.mjs': 'needs the sandbox machine (docker / Lima); the throwaway store runs with --no-sandbox',
-	'connectors.mjs': 'written against the LIVE store (:8124) and its Google client; the launcher refuses it by design (owner decision: port to a throwaway store or delete)'
 };
 
 /** Specs that legitimately take longer than the default limit (seconds). */

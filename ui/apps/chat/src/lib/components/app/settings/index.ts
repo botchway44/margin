@@ -41,6 +41,11 @@ export { default as SettingsGroup } from './SettingsGroup.svelte';
 export { default as SettingsHuggingFaceAccount } from './SettingsHuggingFaceAccount.svelte';
 
 /**
+ * A row that opens the Browser sign-ins page (desktop app only).
+ */
+export { default as SettingsSignInsLink } from './SettingsSignInsLink.svelte';
+
+/**
  * Sticky footer with the save button for settings panel, shown only when
  * there are unsaved changes. Save commits form state to config store.
  */
@@ -58,7 +63,6 @@ export { default as SettingsResetButton } from './SettingsResetButton.svelte';
  */
 export { default as SettingsChatImportExportTab } from './SettingsChat/SettingsChatImportExportTab.svelte';
 export { default as SettingsChatSandboxTab } from './SettingsChat/SettingsChatSandboxTab.svelte';
-export { default as SettingsChatConnectorsTab } from './SettingsChat/SettingsChatConnectorsTab.svelte';
 export { default as SettingsChatSummariesTab } from './SettingsChat/SettingsChatSummariesTab.svelte';
 
 /**

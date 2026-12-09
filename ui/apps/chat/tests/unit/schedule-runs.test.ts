@@ -38,7 +38,7 @@ describe('rail data', () => {
 
 		expect(data.rows.map((r) => r.key)).toEqual(['300000', '200000', '100000']);
 		expect(data.rows.map((r) => r.current)).toEqual([true, false, false]);
-		expect(data.rows.map((r) => r.failed)).toEqual([false, true, false]);
+		expect(data.rows.map((r) => r.status)).toEqual(['ok', 'error', 'ok']);
 		expect(data.rows[1].update).toBe(false);
 		expect(data.outputs).toEqual([{ name: 'brief.md', path: '/x/brief.md' }]);
 		expect(data.connectors.map((c) => c.id)).toEqual(['notes', 'web']);

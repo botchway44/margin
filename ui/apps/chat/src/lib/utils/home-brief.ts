@@ -7,6 +7,7 @@ import type { TaskRow } from './task-tool.ts';
 import type { CatchupState, CatchupTopic } from '#lib/services/catchup.service.ts';
 import type { SystemsState } from '#lib/services/systems.service.ts';
 import type { UpdateItem } from '#lib/services/updates.service.ts';
+import { DOWN_HOME, FAILING_HOME, modelHealthOf } from './model-health.ts';
 
 /** Margin does not know the person's name from any real data, so the greeting is a time of day only. */
 export const greetingFor = (hour: number): string => (hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening');
@@ -184,6 +185,8 @@ export interface CatchupNotice {
 	text: string;
 	/** the run whose own chat explains it (failed only) */
 	runId: string | null;
+	/** failed because of the model, which answers again: offer "Try again" (it runs what the person already approved) */
+	retry?: boolean;
 }
 
 /** The one line under the headline when Catch me up needs the person or did not work. Null when all is well. */
@@ -192,7 +195,7 @@ export function catchupNotice(catchup: CatchupState | null): CatchupNotice | nul
 
 	if (catchup.status === 'waiting') return { kind: 'waiting', runId: null, text: 'Catch me up is waiting for your OK' };
 
-	if (catchup.status === 'failed') return { kind: 'failed', runId: catchup.runId, text: catchup.reason || 'The last check did not work.' };
+	if (catchup.status === 'failed') return { kind: 'failed', retry: catchup.retry === true ? true : undefined, runId: catchup.runId, text: catchup.reason || 'The last check did not work.' };
 
 	if (catchup.status === 'paused') return { kind: 'paused', runId: null, text: catchup.reason || 'Catch me up is paused.' };
 
@@ -216,13 +219,15 @@ export interface SystemsHealth {
 export function systemsHealth(systems: SystemsState | null): SystemsHealth {
 	if (!systems) return { attention: [], parts: [] };
 
+	const model = modelHealthOf(systems.model);
 	const parts = [
-		{ label: systems.model.running ? 'Model running' : 'Model stopped', ok: systems.model.running },
+		{ label: model === 'ok' ? 'Model running' : model === 'failing' ? 'Model running but failing' : model === 'loading' ? 'Model loading' : 'Model stopped', ok: model === 'ok' },
 		{ label: systems.store.running ? 'Store running' : 'Store stopped', ok: systems.store.running }
 	];
 	const attention: string[] = [];
 
-	if (!systems.model.running) attention.push('The chat model is stopped, so chats cannot answer.');
+	if (model === 'failing') attention.push(FAILING_HOME);
+	else if (model === 'down') attention.push(DOWN_HOME);
 
 	if (!systems.store.running) attention.push('The chat store is stopped, so chats, tasks and settings are not saved.');
 

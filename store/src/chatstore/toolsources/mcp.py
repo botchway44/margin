@@ -20,7 +20,8 @@ from ..connectors.base import ToolReply
 from .base import READ_CLAIMED, READ_NO, CanonicalError, Catalog, ToolInfo, ToolSource, canonical_json, text_basis
 from .mcp_client import CONNECT_SECONDS, McpClient, McpError, Resolver, system_resolver
 
-CONFIG_KEY = "LlamaUi.config"
+CONFIG_KEY = "Margin.config"  # what the app writes now
+OLD_CONFIG_KEY = "LlamaUi.config"  # what it wrote before it was renamed: still read when the new one has no server list
 SERVER_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 TOOL_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 MAX_TOOLS = 200
@@ -37,6 +38,7 @@ class McpServer:
     name: str
     url: str
     headers: dict[str, str] = field(default_factory=dict, repr=False)  # never printed, never stored in a job
+    enabled: bool = True
 
 
 def _plain(text: str) -> str:
@@ -53,18 +55,22 @@ def _headers(raw: object) -> dict[str, str]:
     return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(data, dict) else {}
 
 
-def parse_servers(prefs: dict[str, str]) -> list[McpServer]:
-    """The enabled servers in the settings the app keeps. Anything unreadable gives nothing; it never raises."""
+def parse_servers(prefs: dict[str, str], include_off: bool = False) -> list[McpServer]:
+    """The enabled servers in the settings the app keeps (every server, with `enabled` set, when `include_off`). Anything unreadable gives nothing; it never raises."""
     try:
-        config = json.loads(prefs.get(CONFIG_KEY, ""))
-        raw = config.get("mcpServers") if isinstance(config, dict) else None
+        raw = None
+        for key in (CONFIG_KEY, OLD_CONFIG_KEY):
+            config = json.loads(prefs.get(key, "") or "null")
+            raw = config.get("mcpServers") if isinstance(config, dict) else None
+            if raw is not None:
+                break
         entries = json.loads(raw) if isinstance(raw, str) else raw
     except (json.JSONDecodeError, TypeError):
         return []
     found: list[McpServer] = []
     seen: set[str] = set()
     for entry in entries if isinstance(entries, list) else []:
-        if not isinstance(entry, dict) or not entry.get("enabled"):
+        if not isinstance(entry, dict) or not (entry.get("enabled") or include_off):
             continue
         server_id, url = entry.get("id"), entry.get("url")
         if not (isinstance(server_id, str) and SERVER_ID.match(server_id) and isinstance(url, str)) or server_id in seen:
@@ -74,7 +80,7 @@ def parse_servers(prefs: dict[str, str]) -> list[McpServer]:
             continue
         name = next((_plain(v) for v in (entry.get("displayName"), entry.get("name")) if isinstance(v, str) and _plain(v)), parts.hostname)
         seen.add(server_id)
-        found.append(McpServer(server_id, name[:MAX_LABEL], url.strip(), _headers(entry.get("headers"))))
+        found.append(McpServer(server_id, name[:MAX_LABEL], url.strip(), _headers(entry.get("headers")), bool(entry.get("enabled"))))
     return found
 
 

@@ -289,10 +289,9 @@ try {
 		await shot('systems', theme);
 		await size(1440, 900);
 
-		await go('#/settings', theme);
-		await page.getByText('Connectors', { exact: true }).first().click();
-		await need('connectors', 'connectors-tab');
-		await need('connectors', 'google-client-row');
+		await go('#/connectors', theme);
+		await need('connectors', 'connectors-page');
+		await need('connectors', 'connector-row');
 		await page.waitForTimeout(1500);
 		await shot('connectors', theme);
 

@@ -27,7 +27,7 @@ export async function runNow(job: JobRow): Promise<ActionResult> {
 	try {
 		await runJob(job.id);
 
-		return { isError: false, message: 'Started. The run shows in its history when it finishes.', reload: true };
+		return { isError: false, message: 'Started. It shows in the history now, and updates by itself when it finishes.', reload: true };
 	} catch (error) {
 		return failed(error);
 	}

@@ -16,6 +16,10 @@ export const URL_PARAMS = {
  * (`#/models` with the hash router); URLs with ids come from RouterService.
  */
 export const ROUTES = {
+	/** Connectors: what the assistant can call as tools (Google accounts, MCP servers). */
+	CONNECTORS: '/connectors',
+	/** One connector: what it does, its tools, how safe it is, how to fix or remove it. */
+	CONNECTOR: '/connectors/[id]',
 	/** A conversation. */
 	CHAT: '/(chat)/chat/[id]',
 	/** Home: what is going on (tasks, updates, chats, systems). */
@@ -30,6 +34,8 @@ export const ROUTES = {
 	SEARCH: '/search',
 	/** One task: its full text, and the buttons to answer, close or send it back. */
 	TASK: '/tasks/[id]',
+	/** Browser sign-ins: the sites signed in to in the Browser tab, and signing out of them. */
+	SIGNINS: '/signins',
 	/** Systems: the control panel for the model, store, sandbox, traces, search and approvals. */
 	SYSTEMS: '/systems',
 	/** Updates: what scheduled tasks found or finished; a row opens the chat of its run. */

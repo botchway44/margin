@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { describeError } from '#lib/services/store-error.ts';
 	/** The Updates page: what scheduled tasks found or finished, newest first. A click opens the chat of the run that made it. */
+	import RunStatus from '#lib/components/app/scheduled/RunStatus.svelte';
+	import { updateKindRunStatus } from '#lib/utils/run-status.ts';
 	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
@@ -29,10 +31,6 @@
 	const items = $derived(sortUpdates(updatesStore.items));
 	// the store counts every unread update, not only the pages loaded
 	const unread = $derived(updatesStore.unread);
-
-	const FAILURE_LABEL: Partial<Record<UpdateItem['kind'], string>> = { missed: 'Missed', problem: 'Failed', skipped: 'Not run' };
-
-	const FAILURE_HINT: Partial<Record<UpdateItem['kind'], string>> = { missed: 'The task was due while Margin was closed.', problem: 'The run stopped with an error. Open it to see why.', skipped: 'The task was due but did not start.' };
 
 
 	const gate = createLoadGate(() => ({ count: items.length, failed: updatesStore.failed, loaded: updatesStore.loaded }));
@@ -117,8 +115,10 @@
 	{:else}
 		<ul class="flex flex-col">
 			{#each items as item (item.id)}
-				<li class="flex items-start gap-1 border-b border-border" data-read={item.read} data-testid="update-row">
-					<button class="flex min-w-0 flex-1 items-start gap-3 text-left {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS}" data-testid="update-open" onclick={() => open(item)} type="button">
+				<li class="border-b border-border" data-read={item.read} data-testid="update-row">
+					<!-- the fill is on this box, so it covers the row AND its menu key (it used to stop at the key) -->
+					<div class="flex items-start gap-1 {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS} focus-within:bg-muted/60" data-testid="update-fill">
+					<button class="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none" data-testid="update-open" onclick={() => open(item)} type="button">
 						<span aria-label={item.read ? 'Read' : 'Unread'} class="mt-2 size-2 shrink-0 rounded-full {item.read ? 'bg-transparent' : 'bg-primary'}" data-testid="update-dot"></span>
 
 						<span class="min-w-0 flex-1">
@@ -126,7 +126,7 @@
 								<span class="text-body {item.read ? '' : 'font-medium'} break-words">{item.title}</span>
 
 								{#if isFailure(item)}
-									<Hint class="rounded-full bg-destructive/10 px-2 py-0.5 text-caption text-destructive" testid="update-failed" text={FAILURE_HINT[item.kind] ?? 'This run did not finish.'}>{FAILURE_LABEL[item.kind]}</Hint>
+									<RunStatus status={updateKindRunStatus(item.kind)} testid="update-failed" />
 								{/if}
 
 								{#if item.urgent}
@@ -145,7 +145,7 @@
 					</button>
 
 					<DropdownMenu.Root>
-						<DropdownMenu.Trigger aria-label="Actions for {item.title}" class="mt-1 flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="update-menu">
+						<DropdownMenu.Trigger aria-label="Actions for {item.title}" class="-mt-1 flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="update-menu">
 							<DotsThreeIcon size={20} weight="bold" />
 						</DropdownMenu.Trigger>
 
@@ -157,6 +157,7 @@
 							<DropdownMenu.Item disabled={busy} onclick={() => afterMenu(() => clearUpdates([item.id]), () => updatesStore.drop([item.id]))}>Dismiss</DropdownMenu.Item>
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
+					</div>
 				</li>
 			{/each}
 		</ul>

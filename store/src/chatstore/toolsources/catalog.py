@@ -83,7 +83,7 @@ class ToolCatalog:
         """The sources, without their tools and without connecting to anything."""
         return [{"id": s.id, "label": s.label, "origin": s.origin, "kind": s.kind, "description": s.description,
                  "hasInstances": s.has_instances, "instances": [a.to_json() for a in s.instances()] if s.has_instances else [],
-                 "unattended": s.unattended, "setupNeeded": s.setup_needed(), "toolCount": self.count(s), "hasSecret": s.has_secret}
+                 "unattended": s.unattended, "setupNeeded": s.setup_needed(), "toolCount": self.count(s), "hasSecret": s.has_secret, "privateData": s.private_data}
                 for s in self.sources()]
 
     def tools_payload(self, source_id: str) -> dict | None:

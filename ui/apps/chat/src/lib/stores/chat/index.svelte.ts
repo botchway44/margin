@@ -92,6 +92,8 @@ import {
 	setPendingFacts,
 	setPinnedFacts
 } from '#lib/utils/pinned-facts.ts';
+import { reportModelFailure } from '#lib/services/systems.service.ts';
+import { isModelFailure } from '#lib/utils/model-health.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 
@@ -1032,6 +1034,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	showErrorDialog(state: ErrorDialogState | null): void {
+		// a model that is alive but cannot answer: tell the store at once, so Systems and Home say so too (model_health.py)
+		if (state && !state.contextInfo && isModelFailure(state.message)) reportModelFailure(state.message);
+
 		this.errorDialogState = state;
 	}
 

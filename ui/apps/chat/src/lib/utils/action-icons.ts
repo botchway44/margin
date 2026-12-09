@@ -38,6 +38,8 @@ export const ACTION_ICONS: Readonly<Record<string, ActionIcon>> = {
 	restart: ArrowClockwiseIcon,
 	retry: ArrowClockwiseIcon,
 	'run now': PlayIcon,
+	'sign out': SignOutIcon,
+	'sign out of everything': SignOutIcon,
 	start: PlayIcon,
 	stop: StopIcon,
 	'try again': ArrowClockwiseIcon,

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Badge } from '@ggml-org/llama-ui/ui/badge';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
-	import { ChevronDown, ChevronRight } from '@lucide/svelte';
+	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
 
 	interface Tool {
 		name: string;
@@ -19,17 +19,9 @@
 </script>
 
 <Collapsible.Root bind:open={isExpanded}>
-	<Collapsible.Trigger
-		class="flex w-full items-center gap-1 text-caption text-muted-foreground hover:text-foreground"
-	>
-		{#if isExpanded}
-			<ChevronDown class="size-icon-sm" />
-		{:else}
-			<ChevronRight class="size-icon-sm" />
-		{/if}
-
+	<DisclosureTrigger class="text-caption text-muted-foreground hover:text-foreground">
 		<span>{toolsCount} tools available · Show details</span>
-	</Collapsible.Trigger>
+	</DisclosureTrigger>
 
 	<Collapsible.Content>
 		<div class="mt-2 max-h-64 space-y-3 overflow-y-auto">

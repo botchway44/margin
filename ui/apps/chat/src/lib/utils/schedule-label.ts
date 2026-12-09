@@ -141,7 +141,7 @@ export function jobStatusText(
 
 	if (!job.approved) return 'Waiting for your approval';
 
-	if (job.pausedByFailure) return 'Paused after repeated failures';
+	if (job.pausedByFailure) return 'Paused after repeated failures. Turn it back on to try again.';
 
 	if (!job.enabled) return 'Paused';
 

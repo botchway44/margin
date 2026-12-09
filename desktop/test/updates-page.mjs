@@ -90,6 +90,12 @@ try {
 		check(`1d@${width}: the preview is clamped to two lines`, await rows.nth(2).locator('.line-clamp-2').evaluate((e) => e.clientHeight < e.scrollHeight));
 		check(`1e@${width}: no horizontal overflow`, await noOverflow());
 		check(`1f@${width}: tap targets on the row and its menu are at least 44px`, await rows.first().evaluate((e) => [...e.querySelectorAll('[data-testid=update-open],[data-testid=update-menu]')].every((b) => b.getBoundingClientRect().height >= 44 && (b.getBoundingClientRect().width >= 44 || b.dataset.testid === 'update-open'))));
+		if (width >= 768) {
+			// the hover fill covers the whole row, its menu key included (it used to stop short of the key)
+			const fill = async (testid) => { await rows.first().getByTestId(testid).hover(); await page.waitForTimeout(250); return rows.first().getByTestId('update-fill').evaluate((f) => { const m = f.querySelector('[data-testid=update-menu]').getBoundingClientRect(); const r = f.getBoundingClientRect(); const bg = getComputedStyle(f).backgroundColor; return { visible: bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent', covers: r.right >= m.right && r.left <= f.querySelector('[data-testid=update-open]').getBoundingClientRect().left }; }); };
+			for (const key of ['update-open', 'update-menu']) { const f = await fill(key); check(`1g@${width}: hovering ${key} fills the whole row including the menu key (${JSON.stringify(f)})`, f.visible && f.covers); }
+			await page.mouse.move(2, 2);
+		}
 	}
 
 	await size(1440, 900);
