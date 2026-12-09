@@ -28,7 +28,7 @@
 
 <!-- top right: the unread count (while there is something to read) and the side panel's switch. Pinned to the
      far right of the window strip always; the panel sits below the strip (SidePanel clears it where there is none) -->
-<div class="fixed right-3 top-(--topbar-centre) -translate-y-1/2 z-40 flex items-center gap-2" data-testid="top-right-keys">
+<div class="fixed right-3 top-(--topbar-centre) -translate-y-1/2 z-40 flex items-center gap-2 no-drag" data-testid="top-right-keys">
 	{#if updatesStore.unread > 0}
 		<button
 			aria-label="{updatesStore.unread} unread updates from scheduled tasks"
@@ -48,3 +48,11 @@
 		</button>
 	{/if}
 </div>
+
+<style>
+	/* sits over the desktop title strip, which is a window-drag area: without this, a real click on the bell or the
+	   panel key is taken as the start of a window drag and does nothing (Electron only; harmless in a browser) */
+	.no-drag {
+		-webkit-app-region: no-drag;
+	}
+</style>
