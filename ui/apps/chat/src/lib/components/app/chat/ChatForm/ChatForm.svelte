@@ -13,6 +13,7 @@
 		ChatFormInput,
 		ChatFormInputFileInputInvisible,
 		ChatFormMcpResourcesList,
+		ChatFormNewToolsNotice,
 		ChatFormPickers,
 		ChatFormSystemMessageAttachment,
 		ChatFormSystemMessageChip,
@@ -217,9 +218,9 @@
 		onCompact: () => chatStore.compactConversation(),
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => chatStore.showPinnedFacts(),
+		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
 		onTransfer: (mode: 'move' | 'copy', argument: string) => void chatStore.transferFolder(mode, argument),
 		onUnpin: (argument: string) => void chatStore.unpinFact(argument),
-		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
 		openModelSelector: () => chatFormActionsRef?.openModelSelector(),
 		// TODO: no typed pickers with an on-screen keyboard for now: each mobile browser moves
 		// the page its own way as it opens, so a list by the form can not stay clear of the
@@ -1024,6 +1025,8 @@
 		{#if showBackgroundTasks}
 			<ChatFormBackgroundTasks />
 		{/if}
+
+		<ChatFormNewToolsNotice />
 	</div>
 </form>
 

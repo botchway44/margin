@@ -60,3 +60,15 @@ describe('the hint in a request', () => {
 		expect(withLearningNotes(out, '', hint)).toBe(out);
 	});
 });
+
+describe('the order of the notes in a request', () => {
+	const chat = [{ role: MessageRole.USER, content: 'hi' }] as ApiChatMessageData[];
+
+	it('puts the connected-sources line before the pinned facts, and the volatile connector list last', () => {
+		const out = String(withLearningNotes(chat, 'PINNED-FACTS', 'CONNECTED-LINE', 'CONNECTOR-LIST')[0].content);
+
+		expect(out.indexOf('CONNECTED-LINE')).toBeGreaterThan(-1);
+		expect(out.indexOf('CONNECTED-LINE')).toBeLessThan(out.indexOf('PINNED-FACTS'));
+		expect(out.indexOf('PINNED-FACTS')).toBeLessThan(out.indexOf('CONNECTOR-LIST'));
+	});
+});

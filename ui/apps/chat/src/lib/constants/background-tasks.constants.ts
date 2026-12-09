@@ -35,3 +35,6 @@ export const BACKGROUND_TASK_DETACH_FAILED = 'Could not move the command to the 
 /** The chip's label: how many tasks the conversation runs */
 export const BACKGROUND_TASKS_RUNNING_LABEL = (count: number): string =>
 	`${count} background ${count === 1 ? 'task' : 'tasks'}`;
+
+/** Under the chat form when tools arrived after the chat's tool list was frozen (a frozen list keeps the server's prompt cache valid) */
+export const NEW_TOOLS_READY_LABEL = 'New tools are ready in a new chat';
