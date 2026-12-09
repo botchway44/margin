@@ -3,6 +3,11 @@
     ~/.margin/schedule/jobs.json            the jobs (0600)
     ~/.margin/schedule/runs/<job>/<t>.json   what each run did (the last KEEP_RUNS per job)
 
+A job's record also holds `parent`: the id of the chat that made it (the model's schedule_create tool, called in that chat), or None for a job
+made from a task, a built-in job, or a job from before the field existed. It is a label and a link, never part of the fingerprint (changing
+it needs no new approval) and never used to build a path. jobparent.py checks it at the edge and can backfill old jobs. Deleting the chat
+never deletes the job.
+
 THE RULES, because nobody is watching a run:
   * A job the model creates (or whose prompt or schedule it changes) does NOT run until the person approves
     it on the Scheduled page. Approval is the one thing the model cannot do from a tool.
@@ -299,7 +304,8 @@ class Scheduler:
             raise JobError(str(error)) from error
 
     def create(self, name: object, prompt: object, schedule: object, report: object = None, task: str | None = None, access: object = None,
-               legacy: dict | None = None, tools: object = None, instances: object = None) -> dict:
+               legacy: dict | None = None, tools: object = None, instances: object = None, parent: str | None = None) -> dict:
+        """`parent` is the id of the chat that made the job, already checked (jobparent.check_parent); None for a job made any other way."""
         label, prompt = self._check_text(name, prompt)
         if tools is not None and (access is not None or self._old_fields(legacy)):
             raise JobError("give either access or tools, not both")
@@ -323,6 +329,7 @@ class Scheduler:
             "report": mode,
             **({"tools": record} if record is not None else {"access": grants}),
             "task": task,
+            "parent": parent,
             "pausedByFailure": False,
             "created": now,
             "nextRun": None,

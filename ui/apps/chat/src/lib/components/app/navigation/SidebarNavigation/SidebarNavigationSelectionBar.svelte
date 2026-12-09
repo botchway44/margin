@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { jobsMadeBy } from '#lib/services/schedule.service.ts';
+	import { jobsKeptText } from '#lib/utils/jobs-kept.ts';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import { Archive, Download, Pin, PinOff, Trash2, X } from '@lucide/svelte';
 	import {
@@ -11,6 +13,8 @@
 	interface Props {
 		class?: string;
 		selectedCount: number;
+		/** Which chats are selected: the delete confirmation says when they made scheduled jobs (kept). */
+		selectedIds: string[];
 		visibleCount: number;
 		allVisibleSelected: boolean;
 		someVisibleSelected: boolean;
@@ -35,12 +39,22 @@
 		onSelectAllToggle,
 		pinStateIsMixed,
 		selectedCount,
+		selectedIds,
 		someSelectedPinned,
 		someVisibleSelected,
 		visibleCount
 	}: Props = $props();
 
 	let showDeleteDialog = $state(false);
+	let jobsKept = $state(0);
+
+	$effect(() => {
+		const ids = selectedIds;
+
+		jobsKept = 0;
+
+		if (showDeleteDialog && ids.length > 0) void jobsMadeBy(ids).then((count) => { if (selectedIds === ids) jobsKept = count; });
+	});
 	let showArchiveDialog = $state(false);
 
 	function handleDeleteClick() {
@@ -191,7 +205,7 @@
 		? ''
 		: 's'} and {selectedCount === 1
 		? 'its'
-		: 'their'} messages will be permanently removed, including any forks."
+		: 'their'} messages will be permanently removed, including any forks.{jobsKeptText(jobsKept, selectedCount)}"
 	icon={Trash2}
 	onCancel={handleDeleteCancel}
 	onConfirm={handleDeleteConfirm}

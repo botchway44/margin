@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ChatForm } from '#lib/components/app/index.ts';
+	import ChatJobsLine from '#lib/components/app/scheduled/ChatJobsLine.svelte';
 	import LiveRunRefresh from '#lib/components/app/chat/LiveRunRefresh.svelte';
 	import TaskRunCard from '#lib/components/app/tasks/TaskRunCard.svelte';
 	import { SETTINGS_KEYS, SYSTEM_MESSAGE_PLACEHOLDER } from '#lib/constants/index.ts';
@@ -218,7 +219,7 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <div bind:this={formWrapperEl} class="chat-screen-form-wrapper">
-	{#if page.params.id}<LiveRunRefresh /><TaskRunCard />{/if}
+	{#if page.params.id}<LiveRunRefresh /><TaskRunCard /><ChatJobsLine />{/if}
 
 	<ChatForm
 		bind:this={chatFormRef}

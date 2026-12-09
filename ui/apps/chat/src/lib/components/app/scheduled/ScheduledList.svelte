@@ -34,7 +34,9 @@
 	/** loading -> loaded | empty | error: first load only, the skeleton held a moment, 15 s into the error */
 	const gate = createLoadGate(() => ({ count: jobs?.length ?? 0, failed: loadError !== '', loaded: jobs !== null }));
 	const view = $derived(gate.view);
-	const shown = $derived((jobs ?? []).filter((job) => job.name.toLowerCase().includes(search.trim().toLowerCase())));
+	// opened from a chat's "Scheduled from this chat" line: only the jobs that chat made
+	const fromChat = typeof location !== 'undefined' ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('chat') : null;
+	const shown = $derived((jobs ?? []).filter((job) => job.name.toLowerCase().includes(search.trim().toLowerCase()) && (!fromChat || job.parent === fromChat)));
 
 	async function load() {
 		try {
@@ -109,7 +111,7 @@
 	{:else}
 		<div class="flex w-full flex-col" data-testid="scheduled-list">
 			{#each shown as job (job.id)}
-				<HomeRow data={{ 'data-job': job.id }} icon={ClockIcon} onopen={() => open(job)} status={rowStatus(job)} subtitle={`${scheduleText(job.schedule)} · ${jobDescription(job.prompt)}`} testid="scheduled-card" title={job.name}>
+				<HomeRow data={{ 'data-job': job.id, 'data-parent': job.parent ?? '' }} icon={ClockIcon} onopen={() => open(job)} status={rowStatus(job)} subtitle={`${scheduleText(job.schedule)}${job.parent ? ` · From ${job.parentTitle || 'a chat that was deleted'}` : ''} · ${jobDescription(job.prompt)}`} testid="scheduled-card" title={job.name}>
 					{#snippet trailing()}
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger aria-label="Actions for {job.name}" class="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="scheduled-menu">
