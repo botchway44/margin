@@ -33,7 +33,7 @@ describe('HfShareDialog datasets', () => {
 
 		await expect
 			.element(page.getByLabelText('New dataset name'))
-			.toHaveValue('me/llama-chat-traces');
+			.toHaveValue('me/margin-chat-traces');
 		await expect.element(page.getByText('Create a dataset')).toBeVisible();
 	});
 

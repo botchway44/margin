@@ -40,7 +40,8 @@ function install() {
 
 		focus() {}
 
-		setPosition() {
+		// whatever position the app asks for, the window stays off screen
+		setPosition(_x, _y, _animate) {
 			super.setPosition(OFF, OFF);
 		}
 
@@ -80,8 +81,8 @@ function install() {
 	const quiet = new Proxy(electron, { get: (target, key) => (key in replaced ? replaced[key] : target[key]) });
 	const load = Module._load;
 
-	Module._load = function (request, ...rest) {
-		return request === 'electron' ? quiet : load.call(this, request, ...rest);
+	Module._load = function (request, parent, isMain) {
+		return request === 'electron' ? quiet : load.call(this, request, parent, isMain);
 	};
 }
 

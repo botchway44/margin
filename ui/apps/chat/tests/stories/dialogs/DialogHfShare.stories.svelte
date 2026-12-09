@@ -15,7 +15,7 @@
 </script>
 
 <Story
-	args={{ account: fakeAccountWith('agent-traces', 'llama-chat-traces') }}
+	args={{ account: fakeAccountWith('agent-traces', 'margin-chat-traces') }}
 	name="DatasetsToAddTo"
 />
 

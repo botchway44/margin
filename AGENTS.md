@@ -26,8 +26,9 @@ Read this file first. `CLAUDE.md` points here. Where a rule has a story behind i
 - Use data shaped like the REAL data, not hand-made records. (A route "worked" in tests and failed on real run files.)
 - Commands:
   - UI: `cd ui/apps/chat && npx vitest run --project=unit` and `npx svelte-kit sync && npx svelte-check` (0 errors; keep it 0)
+  - UI browser tests (not in CI, about 1 to 2 minutes each, a headed Chrome): `~/.margin-tools/heavy.sh npx vitest run --project=client` starts a throwaway chat store (temp folder, memory keychain, no schedule, fake launchctl) and `--project=ui` runs the stories. Both send every request meant for `:8124` to that throwaway store, or answer 503 when none runs, so a test cannot reach your live store. A full `client` run sometimes closes the browser (it does on clean main too): run it in groups of about 20 files.
   - Store: `cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py`
-  - Desktop: `cd desktop && node --test test/*.test.js`
+  - Desktop: `cd desktop && node --test test/*.test.js` (`npm ci` there first: the type check fails, not passes, without TypeScript)
   - Types: `scripts/typecheck.sh` (store and desktop have baselines that must not grow)
   - Use `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`.
 - Report numbers honestly. Say what was NOT verified. Never fake or paraphrase a tool result.

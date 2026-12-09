@@ -48,7 +48,8 @@
       "!scripts/**",
       "!node_modules/.cache/**",
       "!tsconfig.json",
-      "!typecheck-baseline.txt"
+      "!typecheck-baseline.txt",
+      "!types/**"
     ],
     "extraResources": [
       {

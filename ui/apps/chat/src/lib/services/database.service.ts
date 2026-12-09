@@ -701,13 +701,18 @@ export class DatabaseService {
 		);
 	}
 
-	/** Run `fn` in a readonly transaction over all tables. `fn` must await only Dexie calls, else the transaction commits early */
+	/** Run `fn` over read-only views of all tables: any write rejects. */
 	static async readOnly<T>(
 		fn: (tables: Pick<LlamaUiDatabase, keyof typeof IDXDB_TABLES>) => Promise<T>
 	): Promise<T> {
-		return db.transaction('r', [db[IDXDB_TABLES.conversations], db[IDXDB_TABLES.messages]], () =>
-			fn(db)
-		);
+		// views that refuse writes: the search_chats tool reads through this, and a model must not be able to change a chat
+		const views = {
+			[IDXDB_TABLES.conversations]: db[IDXDB_TABLES.conversations].readOnly(),
+			[IDXDB_TABLES.groups]: db[IDXDB_TABLES.groups].readOnly(),
+			[IDXDB_TABLES.messages]: db[IDXDB_TABLES.messages].readOnly()
+		};
+
+		return db.transaction('r', [db[IDXDB_TABLES.conversations], db[IDXDB_TABLES.messages]], () => fn(views));
 	}
 
 	/**

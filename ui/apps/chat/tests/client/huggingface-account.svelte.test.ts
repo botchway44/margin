@@ -265,11 +265,11 @@ describe('the Hugging Face account of Llama Chat', () => {
 			await huggingFace.signIn('hf_good');
 			await vi.waitFor(() => expect(huggingFace.datasets).toHaveLength(3));
 
-			expect(huggingFace.newDatasetStart).toBe(`${owner}/llama-chat-traces`);
+			expect(huggingFace.newDatasetStart).toBe(`${owner}/margin-chat-traces`);
 
 			huggingFace.datasets = [
 				...huggingFace.datasets,
-				{ id: `${owner}/llama-chat-traces`, isPrivate: false }
+				{ id: `${owner}/margin-chat-traces`, isPrivate: false }
 			];
 
 			expect(huggingFace.newDatasetStart).toBe(`${owner}/`);

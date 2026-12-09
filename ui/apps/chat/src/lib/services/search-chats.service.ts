@@ -1,7 +1,7 @@
 /**
  * SearchChatsService - executor for the search_chats browser tool
  *
- * Reads conversations and messages in readonly transactions; matching and formatting live in utils/search-chats.
+ * Reads conversations and messages through read-only table views (DatabaseService.readOnly: every write rejects); matching and formatting live in utils/search-chats.
  */
 
 import { DatabaseService } from './database.service';
