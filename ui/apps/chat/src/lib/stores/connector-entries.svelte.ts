@@ -7,7 +7,7 @@
 import { getConnectorHealth } from '#lib/services/connectors.service.ts';
 import { disconnectGoogle, getGoogleClient, listGoogleAccounts, removeGoogleClient, uploadGoogleClient } from '#lib/services/google.service.ts';
 import { describeError } from '#lib/services/store-error.ts';
-import { buildEntries, type ConnectorEntry, type ConnectorHealth, type McpServerLike } from '#lib/utils/connector-entries.ts';
+import { accountHealth, buildEntries, type ConnectorEntry, type ConnectorHealth, entryHealth, type McpServerLike } from '#lib/utils/connector-entries.ts';
 import type { GoogleAccountRow, GoogleClientInfo, GooglePermission } from '#lib/utils/google-tool.ts';
 import { parseMcpServerSettings } from '#lib/utils/mcp.ts';
 import { removeServerEntry, setServerEnabled } from '#lib/utils/mcp-servers-edit.ts';
@@ -56,6 +56,16 @@ class ConnectorEntriesStore {
 
 	healthOf(id: string): ConnectorHealth | undefined {
 		return this.health.find((h) => h.id === id);
+	}
+
+	/** The health of a service: a server's own, or Google's worst account (or "Not connected"). */
+	healthOfEntry(entry: ConnectorEntry): ConnectorHealth | undefined {
+		return entryHealth(entry, this.health);
+	}
+
+	/** The account whose sign-in the service's Reconnect button should open: the first one that expired, else the first. */
+	reconnectTarget(): GoogleAccountRow | undefined {
+		return this.accounts.find((a) => accountHealth(a.email, this.health)?.status === 'sign_in_expired') ?? this.accounts[0];
 	}
 
 	say(text: string, isError = false): void {
