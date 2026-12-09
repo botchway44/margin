@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .chatdirs import ChatDirs
+from .chatdirs import JOB_ID, ChatDirs
+from .jobfolders import JobFolders
 
 FILES = ("rules.md", "progress.md", "notes.md")
 MAX_CHARS_PER_FILE = 8000
@@ -54,6 +55,25 @@ def _read(folder: Path, label: str) -> list[tuple[str, str]]:
     return found
 
 
+def _job_parts(dirs: ChatDirs, job_id: str) -> list[tuple[str, str]]:
+    """The parent chat's and the job's own rules.md and progress.md (never the parent's notes, notebook or episodes)."""
+    folders = JobFolders(dirs)
+    found = folders.find(job_id)
+    if found is None:
+        return []
+    parts: list[tuple[str, str]] = []
+    try:
+        parent = folders.parent_of(folders.read(found))
+    except (ValueError, OSError):
+        parent = None
+    sources = ([("parent", dirs.chats / parent)] if parent is not None else []) + [("job", found)]
+    for label, folder in sources:
+        for name in ("rules.md", "progress.md"):
+            if text := folders.read_note(folder / name):
+                parts.append((f"{label}/{name}", text))
+    return parts
+
+
 def load_memory(dirs: ChatDirs, conv: str | None = None) -> tuple[str, list[str]]:
     """-> (text for the system message, labels of the files used: `me/rules.md`, `chat/progress.md`). Empty if none exist.
     `me/` first, then the one chat named. The old `memory/` notes are copied into `me/` the first time."""
@@ -62,6 +82,9 @@ def load_memory(dirs: ChatDirs, conv: str | None = None) -> tuple[str, list[str]
     chat_dir = dirs.chat(conv) if conv is not None else None
     if chat_dir is not None:
         parts += _read(chat_dir, "chat")
+    run = ChatDirs.run_chat_parts(conv)
+    if run is not None:  # a run opened as a chat also knows its job's rules and progress, and those of the chat that made the job
+        parts += _job_parts(dirs, run[0])
     if not parts:
         return "", []
     used = [label for label, _ in parts]
@@ -72,13 +95,14 @@ def load_memory(dirs: ChatDirs, conv: str | None = None) -> tuple[str, list[str]
 MADE_BY_CODE = "<!-- Margin writes this index and keeps it current. Edits are overwritten. -->"
 
 
-def folder_index(title: str, folder: Path, parts: dict[str, str]) -> str:
+def folder_index(title: str, folder: Path, parts: dict[str, str], extra: list[str] | None = None) -> str:
     """CHAT.md / ME.md: a short index built by code that says what is in a folder and how to open it. Never loaded into a
     prompt by itself; it is the entry when the model or the person looks at the folder."""
     lines = [MADE_BY_CODE, f"# {title}", "", f"This folder: {folder}", "", "What is here (open a file with your file tools; the big parts are never loaded until asked):", ""]
     for name, what in parts.items():
         if (folder / name).exists():
             lines.append(f"- {name}: {what}")
+    lines += extra or []
     text = "\n".join(lines) + "\n"
     return text if len(text) <= INDEX_MAX_CHARS else text[: INDEX_MAX_CHARS - 1] + "\n"
 
@@ -89,6 +113,7 @@ CHAT_PARTS = {
     "notes.md": "notes kept for this chat",
     "notebook": "every message of this chat, page by page (index.md lists the pages)",
     "episodes": "what each compaction folded, word for word, with the tool actions",
+    "jobs": "scheduled jobs made in this chat, one folder each (job.json, rules.md, progress.md, notebook, runs)",
 }
 ME_PARTS = {
     "rules.md": "how to work with this person, in every chat",
@@ -97,16 +122,44 @@ ME_PARTS = {
 }
 
 
+MAX_JOB_LINES = 8
+
+
+def job_lines(dirs: ChatDirs, conv: str) -> list[str]:
+    """One line per scheduled job made in this chat (name, schedule, last status, folder), at most MAX_JOB_LINES. Read from each job.json;
+    a damaged one is left out. Only for the chat's own folder: another chat's jobs are never listed here."""
+    folders = JobFolders(dirs)
+    found: list[tuple[Path, dict]] = []
+    for folder in sorted((dirs.chat(conv) / "jobs").glob("j-*")):
+        record = _job_record(folders, folder) if JOB_ID.fullmatch(folder.name) and folder.is_dir() and not folder.is_symlink() else None
+        if record is not None:
+            found.append((folder, record))
+    lines = ["", "Scheduled jobs made in this chat:"] if found else []
+    for folder, record in found[:MAX_JOB_LINES]:
+        name = " ".join(str(record.get("name", "")).split())[:40]
+        lines.append(f"- {name} ({record.get('schedule')}; last run: {record.get('lastStatus') or 'none yet'}): jobs/{folder.name}/")
+    if len(found) > MAX_JOB_LINES:
+        lines.append(f"- and {len(found) - MAX_JOB_LINES} more in jobs/")
+    return lines
+
+
+def _job_record(folders: JobFolders, folder: Path) -> dict | None:
+    try:
+        return folders.read(folder)
+    except (ValueError, OSError):
+        return None
+
+
 def write_indexes(dirs: ChatDirs, conv: str | None) -> None:
     """Keep ME.md and CHAT.md current in the folders that exist (a read never makes a folder), and only when the text
     changed, so a read never rewrites a file for nothing."""
-    targets = [(dirs.me, "ME.md", "What I know about you", ME_PARTS)]
+    targets: list[tuple[Path, str, str, dict[str, str], list[str]]] = [(dirs.me, "ME.md", "What I know about you", ME_PARTS, [])]
     if conv is not None:
-        targets.append((dirs.chat(conv), "CHAT.md", "This chat", CHAT_PARTS))
-    for folder, name, title, parts in targets:
+        targets.append((dirs.chat(conv), "CHAT.md", "This chat", CHAT_PARTS, job_lines(dirs, conv)))
+    for folder, name, title, parts, extra in targets:
         if not folder.is_dir():
             continue
-        text = folder_index(title, folder, parts)
+        text = folder_index(title, folder, parts, extra)
         path = folder / name
         if path.exists():
             current = path.read_text(encoding="utf-8")

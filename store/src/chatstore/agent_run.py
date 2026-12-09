@@ -51,6 +51,7 @@ The job is called "{name}". It is now {now}.
 You cannot reach the person's own files or screen. Never type a password or secret.
 {access}
 {principles}
+{folder}
 If the job's own instructions differ from this, follow the job's own instructions.
 
 Do the job. If this job is to watch for something, call notify_me ONLY when you really see it (with the details); otherwise stay quiet and just report in your final reply. Mark it urgent when it needs attention soon.
@@ -274,7 +275,10 @@ class AgentRunner:
         shown = [c for c, _g in active if not c.tool_names() or any(owners.get(n) is c for n in c.tool_names())]
         notes = [f"The tool {b['tool']} from {b['label']} is blocked, so you cannot use it. Say so in your report if you needed it." for b in state.get("blocked", [])]
         access_text = "\n".join([text for c, g in active if c in shown if (text := c.prompt(g, job))] + notes + (run_tools.prompts if run_tools is not None else []) + ([own.prompt(job)] if own is not None and own.prompt(job) else []))
-        messages = [{"role": "system", "content": SYSTEM.format(name=job["name"], now=datetime.now().strftime("%A %Y-%m-%d %H:%M"), access=access_text, principles=JOB_PRINCIPLES)},
+        raw_context = job.get("context")
+        folder = raw_context.get("folder") if isinstance(raw_context, dict) else None
+        context_text = folder if isinstance(folder, str) else ""  # the job's and its parent chat's rules and progress, and what earlier runs did (jobfolders.py)
+        messages = [{"role": "system", "content": SYSTEM.format(name=job["name"], now=datetime.now().strftime("%A %Y-%m-%d %H:%M"), access=access_text, principles=JOB_PRINCIPLES, folder=context_text)},
                     {"role": "user", "content": job["prompt"]}]
         steps: list[dict] = []
         recent: list[str] = []

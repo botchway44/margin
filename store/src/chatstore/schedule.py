@@ -1,12 +1,18 @@
 """Scheduled jobs: a prompt, a schedule, and a model that runs the prompt on its own when the time comes.
 
     ~/.margin/schedule/jobs.json            the jobs (0600)
-    ~/.margin/schedule/runs/<job>/<t>.json   what each run did (the last KEEP_RUNS per job)
+    <job folder>/runs/<t>.json              what each run did (the last KEEP_RUNS per job); schedule/runs/<job>/ only for a job not yet moved
 
 A job's record also holds `parent`: the id of the chat that made it (the model's schedule_create tool, called in that chat), or None for a job
 made from a task, a built-in job, or a job from before the field existed. It is a label and a link, never part of the fingerprint (changing
-it needs no new approval) and never used to build a path. jobparent.py checks it at the edge and can backfill old jobs. Deleting the chat
-never deletes the job.
+it needs no new approval). jobparent.py checks it at the edge and can backfill old jobs. It names the job's folder only after it passes the
+plain-id check (chatdirs.SAFE_ID); anything else counts as no parent. Deleting the chat never deletes the job: the job moves to `me/jobs/`
+and loses only this link (`Scheduler.detach_chats`).
+
+Each job also has a folder that describes itself (jobfolders.py): `chats/<parent>/jobs/<job>/` or `me/jobs/<job>/`, holding `job.json` (this
+record, written by `JobBook.save`), the run records, and the job's own rules, progress and notebook. `jobs.json` is the live list; the folders
+are the durable copy that `Scheduler.rebuild` restores it from (a restored job keeps its stored approval: it counts only while its signature
+still verifies, so a hand-edited job.json comes back unapproved).
 
 THE RULES, because nobody is watching a run:
   * A job the model creates (or whose prompt or schedule it changes) does NOT run until the person approves
@@ -31,6 +37,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import sourcelog, traces
 from .approval import Approver
@@ -42,7 +49,12 @@ from .toolsources.catalog import ToolCatalog
 from .toolsources.runtime import WHAT
 from .toolsources.jobtools import ToolsError, build_record, fingerprint_v2, is_v2, migrate_job, record_ok
 from .updates import Updates
+from .jobrecord import check_record
 from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
+
+if TYPE_CHECKING:
+    from .db import Store
+    from .jobfolders import JobFolders
 
 MAX_JOBS = 20
 MAX_ALERTS = 3
@@ -55,7 +67,7 @@ FAILURES_TO_PAUSE = 3
 TICK_SECONDS = 15
 MANUAL_GAP_SECONDS = 60
 REPORT_MODES = ("always", "when_noticed", "never")  # when_noticed: only if the run told you something or failed
-JOB_ID = re.compile(r"^j-[0-9a-f]{8}$")
+JOB_ID = re.compile(r"^j-[0-9a-f]{8}\Z")
 
 
 class JobError(ValueError):
@@ -101,11 +113,12 @@ def run_key(started: float) -> str:
 
 
 class JobBook:
-    def __init__(self, home: Path, registry: Registry | None = None) -> None:
+    def __init__(self, home: Path, registry: Registry | None = None, folders: JobFolders | None = None) -> None:
         self.registry = registry or DEFAULT_REGISTRY
         self.home = home
         self.file = home / "jobs.json"
-        self.runs_dir = home / "runs"
+        self.runs_dir = home / "runs"  # where runs were kept before job folders (runs_path says where they are now)
+        self.folders = folders  # the job folders (jobfolders.py); without them the book behaves as it did before
         self._lock = threading.RLock()
 
     def _read(self) -> list[dict]:
@@ -151,6 +164,8 @@ class JobBook:
             jobs.append(job)
             jobs.sort(key=lambda j: j.get("created", 0))
             self._write(jobs)
+            if self.folders is not None:
+                self.folders.write(job)  # the same code path writes the job's own copy, so it is current after every change
 
     def update(self, job_id: str, **fields: object) -> dict:
         with self._lock:
@@ -165,14 +180,86 @@ class JobBook:
             self._write([j for j in self._read() if j["id"] != job_id])
             for connector in self.registry.all():
                 connector.forget(job_id, self.home)
+            if self.folders is not None:
+                self.folders.remove(job_id)  # job.json goes with the folder: a rebuild cannot bring a deleted job back
             folder = self.runs_dir / job_id
-            if folder.is_dir():
+            if folder.is_symlink():
+                folder.unlink()
+            elif folder.is_dir():
                 for f in folder.glob("*.json"):
                     f.unlink(missing_ok=True)
                 folder.rmdir()
 
+    def runs_path(self, job_id: str, make: bool = False) -> Path:
+        """The folder this job's run records are in: `runs/` inside its job folder, or the old `schedule/runs/<job>/` for a job that
+        has not been moved yet (or an unknown one). `make` creates (and if needed moves) the job folder; reading never does."""
+        legacy = self.runs_dir / job_id
+        if self.folders is None:
+            return legacy
+        try:
+            job = self.get(job_id)
+        except JobError:
+            return legacy
+        if make:
+            folder = self.folders.folder(job)
+            nested = (folder / "runs") if folder is not None else legacy
+        else:
+            nested = self.folders.where(job) / "runs"
+        if not nested.is_dir() and legacy.is_dir() and not legacy.is_symlink():
+            return legacy  # runs the move has not reached yet are still read where they are
+        return nested
+
+    def _restorable(self, folder: Path, kinds: set[str], seen: set[str], validate: Callable[[dict], None] | None) -> dict | str:
+        """The record to restore from this job folder, or the plain reason it cannot be."""
+        if self.folders is None:
+            return "job folders are not enabled"
+        try:
+            record = self.folders.read(folder)
+            reason = check_record(record, folder.name)
+            if reason is not None:
+                return reason
+            if folder.name in seen:
+                return "the same job is in two folders"
+            if record.get("system") and record["system"] in kinds:
+                return "this built-in task already exists"
+            if validate is not None:
+                validate(record)
+            return migrate_job(record, self.registry)
+        except (ValueError, KeyError, TypeError, ConnectorError, ToolsError, ScheduleError) as error:
+            return f"it is not a usable job record ({error})"
+
+    def rebuild(self, validate: Callable[[dict], None] | None = None) -> dict:
+        """Put back the jobs that have a job folder but no entry in jobs.json (jobs.json lost or damaged). Never overwrites an entry
+        that exists, skips (and names) a job.json that is damaged or not a usable record, and keeps the folder's place as the truth
+        about the parent. The approval is restored exactly as stored: whether it still counts is decided by its signature, later.
+        `validate(record)` may raise ValueError (or ScheduleError) to refuse one. -> {restored: [{id, parent, name}], kept: [id], skipped: [{path, reason}]}"""
+        if self.folders is None:
+            raise JobError("job folders are not enabled in this store")
+        restored: list[dict] = []
+        kept: list[str] = []
+        skipped: list[dict] = []
+        with self._lock:
+            have = {j["id"]: j for j in self._read()}
+            kinds = {j["system"] for j in have.values() if j.get("system")}
+            seen: set[str] = set()
+            for folder, place in self.folders.scan():
+                if folder.name in have:
+                    if (folder / "job.json").is_file():
+                        kept.append(folder.name)
+                    continue
+                found = self._restorable(folder, kinds, seen, validate)
+                if isinstance(found, str):
+                    skipped.append({"path": f"{place or 'me'}/jobs/{folder.name}/job.json", "reason": found})
+                    continue
+                seen.add(folder.name)
+                restored.append({**found, "parent": place})  # the folder says where it belongs
+            for record in restored:
+                self.save(record)
+        sourcelog.write("scheduler", "jobs.rebuilt", restored=len(restored), kept=len(kept), skipped=len(skipped))
+        return {"restored": [{"id": r["id"], "parent": r.get("parent"), "name": r["name"]} for r in restored], "kept": kept, "skipped": skipped}
+
     def add_run(self, job_id: str, record: dict) -> None:
-        folder = self.runs_dir / job_id
+        folder = self.runs_path(job_id, make=True)
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{run_key(record['started'])}.json"
         path.write_text(json.dumps(record, indent=1), encoding="utf-8")
@@ -181,7 +268,7 @@ class JobBook:
             old.unlink(missing_ok=True)
 
     def runs(self, job_id: str, limit: int = 10, full: bool = False) -> list[dict]:
-        folder = self.runs_dir / job_id
+        folder = self.runs_path(job_id)
         out: list[dict] = []
         for path in sorted(folder.glob("*.json"), reverse=True)[:limit] if folder.is_dir() else []:
             try:
@@ -196,7 +283,7 @@ class JobBook:
 
     def runs_page(self, job_id: str, limit: int, before: str | None, full: bool = False) -> dict:
         """Runs newest first, `limit` at a time. `before` is the nextCursor of the page before (a run's file name)."""
-        folder = self.runs_dir / job_id
+        folder = self.runs_path(job_id)
         names = sorted((p.stem for p in folder.glob("*.json")), reverse=True) if folder.is_dir() else []
         if before:
             last = decode_cursor(before)[0]
@@ -421,6 +508,42 @@ class Scheduler:
             raise JobError("this one-time job's moment has passed: change its schedule")
         return armed
 
+    def rebuild(self) -> dict:
+        """Restore the jobs whose folders exist but whose entry in jobs.json is gone (jobs.json lost or damaged); see JobBook.rebuild.
+        Each restored job is reported with `approved`: whether its stored approval still counts (its signature verifies for exactly
+        this text). An approved, enabled one is armed again from now; one that does not count is never armed."""
+        def usable(record: dict) -> None:
+            parse_schedule(record["schedule"], self.clock(), stored=True)  # a schedule that cannot be read would stop the clock for every job
+
+        report = self.book.rebuild(usable)
+        for item in report["restored"]:
+            job = self.book.get(item["id"])
+            item["approved"] = self.is_approved(job)
+            if job["enabled"]:
+                self._arm(job)
+        return report
+
+    def detach_chats(self, chat_ids: object) -> list[str]:
+        """The chats were deleted: their jobs keep running and move to `me/jobs/`, losing only the link to the chat. -> the job ids moved."""
+        if not isinstance(chat_ids, list):
+            return []
+        gone = {c for c in chat_ids if isinstance(c, str)}
+        moved: list[str] = []
+        with self.book._lock:
+            for job in self.book.list():
+                if job.get("parent") in gone:
+                    self.book.update(job["id"], parent=None)  # not part of the fingerprint: the approval stands
+                    moved.append(job["id"])
+        if moved:
+            sourcelog.write("scheduler", "jobs.detached", jobs=len(moved))
+        return moved
+
+    def detach_missing_chats(self, store: Store) -> list[str]:
+        """After a delete that named no ids: detach the jobs whose chat the store no longer holds."""
+        parents = sorted({p for j in self.book.list() if isinstance(p := j.get("parent"), str)})
+        held = store.get_many("conversations", parents) if parents else []
+        return self.detach_chats([p for p, chat in zip(parents, held) if chat is None])
+
     def ensure_system_jobs(self) -> None:
         """The built-in jobs exist (made if missing). Called at start and before the Catch-me-up routes answer."""
         ensure_job(self)
@@ -530,7 +653,7 @@ class Scheduler:
         order is: interrupted runs are marked, then missed runs are caught up (tick). Returns how many runs were marked."""
         marked = 0
         for job in self.book.list():
-            folder = self.book.runs_dir / job["id"]
+            folder = self.book.runs_path(job["id"])
             for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
                 try:
                     record = json.loads(path.read_text(encoding="utf-8"))
@@ -571,8 +694,9 @@ class Scheduler:
         """What a run may be told about the job's past (a connector decides whether to use it): where the job's files are, and the
         last run that finished with a report."""
         previous = next((r for r in self.book.runs(job_id, 10) if r.get("status") == "ok" and str(r.get("answer", "")).strip()), None)
+        folder = self.book.folders.prompt_block(self.book.get(job_id)) if self.book.folders is not None else ""
         return {"home": str(self.book.home), "previous": {"answer": previous["answer"], "started": previous.get("started")} if previous else None,
-                "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
+                "folder": folder, "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
 
     def _progress(self, job_id: str, started: float, trigger: str, steps: list[dict]) -> None:
         """The steps done so far, written onto the still-running record so the run's chat can show them while it works. The finished
@@ -631,6 +755,8 @@ class Scheduler:
                           "answer": _clip(result.answer, 8000), "error": _clip(result.error, 1000), "steps": steps,
                           **({"unavailable": result.unavailable[:20]} if result.unavailable else {}), **({"toolChanges": result.tool_changes[:50]} if result.tool_changes else {})}
                 self.book.add_run(job_id, record)
+                if self.book.folders is not None:
+                    self.book.folders.note_run(job, record)  # the job's notebook: what this run did, for the next one
                 sourcelog.write("scheduler", "run.finish", job=job_id, name=job["name"], trigger=trigger, status=result.status, seconds=finished - started,
                                 steps=len(result.steps), alerts=len(result.alerts), handovers=len(result.handovers), error=result.error if result.status != "ok" else "")
                 run_id = run_key(started)

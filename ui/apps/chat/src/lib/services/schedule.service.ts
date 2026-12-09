@@ -65,6 +65,24 @@ export async function executeScheduleTool(
 
 // ---- the panel ----
 export const listJobs = async () => ((await ask('GET', '/api/schedule')).jobs ?? []) as (JobRow & { lastRuns?: RunRow[] })[];
+/** The jobs, and how many more could be restored from their folders (jobs.json lost; the store counts them only when the list is empty). */
+export async function listJobsOrRecoverable(): Promise<{ jobs: (JobRow & { lastRuns?: RunRow[] })[]; recoverable: number }> {
+	const answer = await ask('GET', '/api/schedule');
+
+	return { jobs: (answer.jobs ?? []) as (JobRow & { lastRuns?: RunRow[] })[], recoverable: Number(answer.recoverable ?? 0) };
+}
+
+export interface RebuildOutcome {
+	restored: { id: string; name: string; approved: boolean }[];
+	skipped: { path: string; reason: string }[];
+}
+
+/** Put back the jobs that have a folder but no entry in the list. The store never overwrites a listed job and names what it skipped. */
+export async function rebuildJobs(): Promise<RebuildOutcome> {
+	const answer = await ask('POST', '/api/schedule/rebuild', {});
+
+	return { restored: (answer.restored ?? []) as RebuildOutcome['restored'], skipped: (answer.skipped ?? []) as RebuildOutcome['skipped'] };
+}
 /** The jobs one chat made (the store filters by the job's parent). */
 export const jobsOfChat = async (chatId: string) => ((await ask('GET', `/api/schedule?parent=${encodeURIComponent(chatId)}`)).jobs ?? []) as JobRow[];
 /** How many jobs the given chats made: a delete confirmation says they are kept. 0 when the store cannot be asked. */

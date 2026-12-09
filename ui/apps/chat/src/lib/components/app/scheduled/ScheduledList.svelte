@@ -8,7 +8,7 @@
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { listJobs } from '#lib/services/schedule.service.ts';
+	import { listJobsOrRecoverable, rebuildJobs } from '#lib/services/schedule.service.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -21,6 +21,7 @@
 	import { onDestroy, onMount } from 'svelte';
 
 	let jobs = $state<JobRow[] | null>(null);
+	let recoverable = $state(0);
 	let loadError = $state('');
 	let note = $state('');
 	let noteIsError = $state(false);
@@ -40,7 +41,10 @@
 
 	async function load() {
 		try {
-			jobs = await listJobs();
+			const answer = await listJobsOrRecoverable();
+
+			jobs = answer.jobs;
+			recoverable = answer.recoverable;
 			loadError = '';
 		} catch (error) {
 			loadError = describeError(error);
@@ -80,6 +84,25 @@
 		return job.nextRun ? { hint, text: 'Active', tone: 'good' as const } : { hint, text: 'Finished' };
 	}
 
+	/** jobs.json was lost but the job folders are there: put the jobs back. A job keeps the approval it had; one whose text was edited by hand needs approving again. */
+	async function restore() {
+		busy = true;
+
+		try {
+			const outcome = await rebuildJobs();
+			const skipped = outcome.skipped.map((item) => `${item.path} (${item.reason})`);
+
+			note = `Restored ${outcome.restored.length} scheduled ${outcome.restored.length === 1 ? 'task' : 'tasks'}.${skipped.length ? ` Skipped: ${skipped.join('; ')}.` : ''}`;
+			noteIsError = skipped.length > 0 && outcome.restored.length === 0;
+			await load();
+		} catch (error) {
+			note = `Could not restore: ${describeError(error)}`;
+			noteIsError = true;
+		}
+
+		busy = false;
+	}
+
 	const open = (job: JobRow) => goto(`${resolve(ROUTES.SCHEDULED)}/${job.id}`);
 </script>
 
@@ -105,7 +128,15 @@
 	{:else if view === 'loading'}
 		<div aria-busy="true" data-testid="scheduled-loading"><SkeletonRows count={3} gapClass="gap-0" rowClass="h-[7.06rem] rounded-none border-b border-border max-md:h-[8.81rem]" /></div>
 	{:else if view === 'empty'}
-		<p class="text-body-sm text-muted-foreground" data-testid="scheduled-empty">No scheduled tasks yet. Ask the model in a chat to set one up.</p>
+		{#if recoverable > 0}
+			<div class="flex flex-col items-start gap-3" data-count={recoverable} data-testid="scheduled-restore">
+				<p class="text-body-sm text-muted-foreground">The list is empty, but {recoverable === 1 ? '1 scheduled task was' : `${recoverable} scheduled tasks were`} found in {recoverable === 1 ? 'its' : 'their'} folder{recoverable === 1 ? '' : 's'}. Restoring brings {recoverable === 1 ? 'it' : 'them'} back with the approval {recoverable === 1 ? 'it' : 'they'} had.</p>
+
+				<Button class="max-md:min-h-11" data-testid="scheduled-restore-button" disabled={busy} onclick={restore}>Restore {recoverable === 1 ? 'it' : 'them'}</Button>
+			</div>
+		{:else}
+			<p class="text-body-sm text-muted-foreground" data-testid="scheduled-empty">No scheduled tasks yet. Ask the model in a chat to set one up.</p>
+		{/if}
 	{:else if shown.length === 0}
 		<p class="text-body-sm text-muted-foreground">Nothing matches "{search}".</p>
 	{:else}
