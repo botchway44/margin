@@ -1,12 +1,13 @@
 // C-119: a model that is ALIVE but cannot answer must not look healthy. REAL Electron app against a THROWAWAY store (:8241), page server and FAKE
 // llama-server (:8242, one server: it serves the built page like llama-server does AND answers /health, /slots, /v1/chat/completions) and a temp profile.
 // The window is kept off every display (desktop/test-mode.js via MARGIN_TEST_OFFSCREEN). Build the UI with the throwaway store first:
-//   (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8241 npm run build)
 // The fake is ALIVE (/health 200) but every completion is HTTP 500 "Compute error". At 1440, 1024, 768 and 390 the Systems page must show a RED
 // "Running but failing" (not green "Running"), the reason sentence and a Restart button; Home's Systems line says so too; the activity chart says so.
 // Then the fake starts answering: the page flips to green "Running" at every width. No horizontal overflow, 44px targets on touch widths.
 // The Restart button is only looked at, never pressed: pressing it would stop the fake's port.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -15,7 +16,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8241');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'model-health-e2e-'));
 const shots = process.env.SHOTS_DIR || path.join(tmp, 'shots');
 fs.mkdirSync(shots, { recursive: true });
@@ -53,7 +54,7 @@ const store = spawn('uv', ['run', '-q', 'chatstore', '--port', '8241', '--db', p
 await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => false));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_TEST_OFFSCREEN: '1' } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
 	await page.emulateMedia({ colorScheme: 'dark' });

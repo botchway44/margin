@@ -4,14 +4,14 @@
 //   (case B, a chat already far over the window, is NOT handled by recovery any more: the user gets
 //    "This chat is too long" and starts a new chat. See toolong.mjs.)
 // Real servers and real model: run.sh must be up. Deletes its own chat.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 const scenario = process.argv[2] || 'A';
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const post = (p, body) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const id = () => crypto.randomUUID();
@@ -51,8 +51,8 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 try {
 	const page = await app.firstWindow();
 	page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.log('[page]', m.text().slice(0, 300)));
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
-	await page.goto(`http://127.0.0.1:8123/#/chat/${convId}`);
+	await page.waitForURL(UI_RE, { timeout: 60000 });
+	await page.goto(`${UI}/#/chat/${convId}`);
 	await page.reload();
 	await page.waitForTimeout(3000);
 	const box = page.getByRole('textbox');

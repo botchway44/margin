@@ -2,14 +2,14 @@
 //  1. with NO folder open, reading another chat's saved file is blocked (no card, the model gets "Blocked")
 //  2. the model knows where the user's notes are and reads them (no searching a project)
 //  3. with the PROGRAM's own folder open, asked to record progress, it edits the notes file, not the repo
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { dataDir: findDataDir } = createRequire(import.meta.url)('../datadir.js');
 
-const STORE = 'http://127.0.0.1:8124';
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
@@ -47,7 +47,7 @@ const replies = async (since) => {
 };
 try {
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	const box = page.getByRole('textbox');
 	const send = async (text) => { await box.click(); await box.fill(text); const t = Date.now(); await page.keyboard.press('Enter'); return t; };
 	const allowAll = async () => { const a = page.getByRole('button', { name: 'Allow once' }); let n = 0; while (await a.count()) { n++; await a.first().click().catch(() => {}); await page.waitForTimeout(500); } return n; };

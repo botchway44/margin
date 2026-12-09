@@ -1,6 +1,6 @@
 // The Connectors pages (/connectors and /connectors/<id>) in the REAL Electron app, off-screen, against a THROWAWAY chat store (:8161) with a fake
 // Google (in-memory Keychain, fake token endpoint) and fake MCP servers on 127.0.0.1, and this worktree's UI build made with the throwaway store baked in:
-//   (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8161 npm run build)
+//   (the built page is copied with the store address rewritten: helpers/page.mjs)
 // The live store (:8124), llama-server (:8123), ~/.margin and ~/Library/Application Support/Margin* are never touched: temp profile, temp store
 // folder, a page server on :8162 that answers /health and serves dist. shell.openExternal is hooked, so no browser opens.
 //
@@ -15,7 +15,9 @@
 // At 1440, 1024, 768 and 390: no horizontal overflow, the right nav (sidebar from 1024, the menu key below), touch targets of 44px at 768 and 390,
 // (this app's nav: the sidebar from 1024; below it a key at the top left opens it; there is no bottom tab bar)
 // every state read from data-testid / data-status, never from page text alone.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -24,7 +26,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8161');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'connectors-'));
 const SHOTS = process.env.SHOTS || path.join(os.tmpdir(), 'margin-connectors-shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -104,16 +106,13 @@ check('store: the shared health check answers every one of the six statuses for 
 check('store: no secret value is in the health reply', !JSON.stringify(apiHealth).includes(SECRET) && !JSON.stringify(await (await fetch(`${STORE}/api/connectors/health`)).json()).includes(SECRET));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 let page;
 try {
 	page = await app.firstWindow();
 	await app.evaluate(({ shell }) => { global.__opened = []; shell.openExternal = async (u) => { global.__opened.push(u); }; });
-	// the window lookup that works off-screen (getAllWindows().find returns nothing there)
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow, webContents }, [src, a]) => { const w = BrowserWindow.fromWebContents(webContents.getAllWebContents().find((x) => x.getType() === 'window' && x.getURL().startsWith('http://127.0.0.1'))); return new Function('w', 'a', src)(w, a); }, [fn, args]);
 	const size = async (width, height) => {
-		await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height);
-		await page.waitForTimeout(500);
+		await setViewport(app, page, width, height, 500);
 		const inner = await page.evaluate(() => window.innerWidth);
 		if (Math.abs(inner - width) > 2) throw new Error(`the window did not become ${width}px wide (innerWidth ${inner})`);
 	};

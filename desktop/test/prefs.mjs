@@ -1,13 +1,13 @@
 // Settings live in the store's file, not the browser: a change made in one app profile shows up in a brand-new
 // profile (empty browser storage), and settings a browser already had are moved into the file once.
 // Run against a throwaway store started with --prefs-file <temp> (never the real one: the move only fills an EMPTY file).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const PREFS = process.env.PREFS_FILE;
-if (!PREFS) throw new Error('set PREFS_FILE to the throwaway store\'s --prefs-file');
+const PREFS = process.env.PREFS_FILE ?? path.join(DATA, 'prefs.json'); // the stack's store keeps its prefs in its throwaway data folder
 const dir = path.resolve(import.meta.dirname, '..');
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
@@ -16,7 +16,7 @@ async function open() {
 	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 	const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 	const page = await app.firstWindow();
-	await page.waitForURL(/127\.0\.0\.1:8123/, { timeout: 60000 });
+	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.waitForTimeout(4000);
 	return { app, page };
 }

@@ -1,7 +1,9 @@
 // Fold chevrons sit at the FAR RIGHT of their header, after the title (owner, 2026-12-08), in the REAL Electron app (off screen) at 1440/1024/768/390: Home folds, the Settings > Tools groups and
 // the sidebar section headings. THROWAWAY store (:8351), page server (:8352), temp profile and data folder.
-// Build the UI first with the throwaway store:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8351 npm run build)   Env: SHOTS=<dir> takes dark element screenshots of the headers.
-import { _electron as electron } from 'playwright-core';
+// The page is served from a copy of ui/apps/chat/dist with the store address rewritten (helpers/page.mjs)   Env: SHOTS=<dir> takes dark element screenshots of the headers.
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -10,7 +12,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8351');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'disclosure-right-'));
 const STORE = 'http://127.0.0.1:8351';
 const UIPORT = 8352;
@@ -54,11 +56,10 @@ await post('/api/conversations/put', { docs: [{ id: convId, name: 'Blocks chat',
 await post('/api/messages/put', { docs: msgs });
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = async (fn, ...args) => (await app.browserWindow(page)).evaluate((w, [src, a]) => new Function('w', 'a', src)(w, a), [fn, args]);
-	const size = async (width, height) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
+	const size = async (width, height) => { await setViewport(app, page, width, height, 500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	const SHOTS = process.env.SHOTS;

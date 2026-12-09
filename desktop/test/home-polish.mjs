@@ -3,7 +3,9 @@
 // Build the UI with the throwaway store first:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8221 npm run build)
 // Seeded through the store's API (tasks, jobs, chats); updates and sandbox files are written in the shape the store keeps (no API adds them).
 // Env: SHOTS=<dir> LABEL=before|after takes screenshots (1440 and 390, dark and light); ONLY_SHOTS=1 skips the checks (for the old UI).
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { pageFor } from './helpers/page.mjs';
+import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -12,7 +14,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = path.resolve(dir, '../ui/apps/chat/dist');
+const dist = pageFor('http://127.0.0.1:8221');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'home-polish-'));
 const STORE = 'http://127.0.0.1:8221';
 const UIPORT = 8222;
@@ -83,11 +85,10 @@ const TOPICS = 4; // mail, weather, apps, backup have unread updates; the "Tasks
 const tasksNow = async () => (await (await fetch(STORE + '/api/tasks')).json()).tasks;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
-const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, MARGIN_TEST_OFFSCREEN: '1', LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
+const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });
 try {
 	const page = await app.firstWindow();
-	const mainWin = async (fn, ...args) => (await app.browserWindow(page)).evaluate((w, [src, a]) => new Function('w', 'a', src)(w, a), [fn, args]); // the page's own window (the test-mode launcher keeps it off screen)
-	const size = async (width, height = 900) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); };
+	const size = async (width, height = 900) => { await setViewport(app, page, width, height, 500); };
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 	const goHome = async () => { await page.evaluate(() => { location.hash = '#/home'; location.reload(); }); await page.waitForTimeout(2500); if (!ONLY_SHOTS) { await page.getByTestId('home-greeting').waitFor({ timeout: 20000 }); await page.getByTestId('brief-todos').waitFor({ timeout: 30000 }); } };
 	const theme = (mode) => page.evaluate((m) => document.documentElement.classList.toggle('dark', m === 'dark'), mode);

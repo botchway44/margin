@@ -2,7 +2,9 @@
 // canned llama-server: /props, /models, /tools and the model are answered in the browser, see mockServer), a temp profile and
 // a temp data folder. Nothing here touches the real store, ports 8123/8124, or the person's data.
 // The UI must be built for the store port:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:<storePort> npm run build)
-import { _electron as electron } from 'playwright-core';
+import { electron } from '../helpers/launch.mjs';
+import { pageFor } from '../helpers/page.mjs';
+import { setViewport } from '../helpers/window.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -17,8 +19,8 @@ export const wait = async (fn, ms = 20000) => { for (let t = 0; t < ms; t += 250
 
 export async function startRig({ storePort, uiPort, name }) {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
-	const dist = path.resolve(desktopDir, '../ui/apps/chat/dist');
 	const STORE = `http://127.0.0.1:${storePort}`;
+	const dist = pageFor(STORE);
 	const UI = `http://127.0.0.1:${uiPort}`;
 	const ui = http.createServer((req, res) => {
 		const pathname = new URL(req.url, 'http://x').pathname;
@@ -55,12 +57,11 @@ export async function launch(rig, extraArgs = []) {
 		env: { ...process.env, LLAMA_UI_URL: rig.UI, LLAMA_STORE_URL: rig.STORE, MARGIN_DATA_DIR: path.join(rig.tmp, 'app-data') }
 	});
 	const page = await app.firstWindow();
-	const mainWin = (fn, ...args) => app.evaluate(({ BrowserWindow }, [src, a]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://127.0.0.1')); return new Function('w', 'a', src)(w, a); }, [fn, args]);
 	await page.waitForURL(new RegExp(rig.UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	return {
 		app,
 		page,
-		size: async (width, height = 900) => { await mainWin('w.setMinimumSize(300, 300); w.setContentSize(a[0], a[1]);', width, height); await page.waitForTimeout(500); },
+		size: async (width, height = 900) => { await setViewport(app, page, width, height, 500); },
 		noOverflow: () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
 	};
 }

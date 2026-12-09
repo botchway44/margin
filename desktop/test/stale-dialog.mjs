@@ -4,7 +4,8 @@
 // (needs Accessibility; when macOS refuses, the click falls back to the keyboard: Escape = Not now, and the run says so),
 // then answers it: first "Not now" (nothing is touched), then "Restart" (only the chat store is replaced).
 // Never touches the live store or ports 8123/8124.
-import { _electron as electron } from 'playwright-core';
+import { electron } from './helpers/launch.mjs';
+import { mainWindow } from './helpers/window.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +14,7 @@ import { createRequire } from 'node:module';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const root = path.resolve(dir, '..');
-const shots = path.join(root, 'assets', 'screenshots');
+const shots = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'stale-shots-')); // set SHOTS=assets/screenshots to refresh the committed pictures
 const { sourceBuildId, STORE_SRC } = createRequire(import.meta.url)('../stale.js');
 const expected = sourceBuildId(STORE_SRC(root));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-stale-dialog-'));
@@ -49,10 +50,16 @@ const readSheet = () => osa(`tell application "System Events" to tell (first pro
 const sheetPng = async (app, name) => {
 	fs.mkdirSync(shots, { recursive: true });
 	const file = path.join(shots, name);
-	const id = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getMediaSourceId());
+	const id = await mainWindow(app)('return w.getMediaSourceId();');
 	const windowId = String(id).split(':')[1];
 
-	execFileSync('screencapture', ['-x', '-o', '-l', windowId, file]);
+	// the window is off every display in a quiet run, and macOS cannot capture a window that is on none: the picture is only a keepsake
+	// (the sheet is read through System Events below), so a failed capture is reported, not fatal
+	try {
+		execFileSync('screencapture', ['-x', '-o', '-l', windowId, file], { stdio: 'ignore' });
+	} catch {
+		return '(no picture: the window is off screen)';
+	}
 
 	return file;
 };
@@ -70,7 +77,7 @@ try {
 	ourPid = app.process().pid;
 	let page = await app.firstWindow();
 	await page.waitForURL(/127\.0\.0\.1:18123/, { timeout: 60000 });
-	await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].focus(); });
+	await mainWindow(app)('w.focus();');
 	await until(async () => !readSheet().startsWith('ERR'), 40000);
 	await sleep(800);
 	const first = await sheetPng(app, 'stale-dialog-native.png');
@@ -97,7 +104,7 @@ try {
 	ourPid = app.process().pid;
 	page = await app.firstWindow();
 	await page.waitForURL(/127\.0\.0\.1:18123/, { timeout: 60000 });
-	await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].focus(); });
+	await mainWindow(app)('w.focus();');
 	await until(async () => !readSheet().startsWith('ERR'), 40000);
 	const restartClick = readable ? osa(`tell application "System Events" to tell (first process whose unix id is ${ourPid}) to tell window 1 to tell sheet 1 to click button "Restart"`) : 'ERR skipped';
 	check('3a: after Restart the store is on the build this app ships', await until(async () => (await health(18124))?.build === expected, 90000));
@@ -110,7 +117,7 @@ try {
 	ourPid = app.process().pid;
 	page = await app.firstWindow();
 	await page.waitForURL(/127\.0\.0\.1:18123/, { timeout: 60000 });
-	await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].focus(); });
+	await mainWindow(app)('w.focus();');
 	await sleep(12000);
 	check('4a: the app sees the store as the same build (no "stale")', (await app.evaluate(() => global.__desktop.services.run('build'))).state === 'ok');
 	check('4b: no dialog appears for a store that matches the app', readSheet().startsWith('ERR'));
