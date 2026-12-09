@@ -5,13 +5,14 @@ must never change or read freely: `job.json` (the approval signature and the fie
 that may be mail), the run notebook. So, for any path in a job zone:
 
   write   refused, except `rules.md` and `progress.md` of a job whose PARENT (from jobs.json, which only the store writes) is the chat
-          the folder sits in. Nothing under `me/jobs/` is writable from a chat at all (built-in, task and detached jobs: edit them on
-          the Scheduled page). The one other exception: a run opened as a chat keeps working in its own folder (`jobs/<job>/runs/<run>/`).
+          the folder sits in. Nothing under `me/jobs/` is writable from a chat at all (built-in, task and detached jobs have no editor yet:
+          an editor for the notes of `me/jobs` is a follow-up). The one other exception: a run opened as a chat keeps working in its own folder (`jobs/<job>/runs/<run>/`).
   read    in a chat's own jobs, allowed. Under `me/jobs/`, only `rules.md` and `progress.md`: run records, job.json and notebooks are refused,
           and so is a search from a folder that would walk through them (`me/` itself).
 
-The shell is held to the write rule for every path it names. The approval and deleted-job files live in the schedule folder, which is in no
-chat's allowed list, so the guard already blocks them.
+The shell is held to the write rule for every path it NAMES, but it is not fenced: a command such as `cd .. && echo > ...` reaches the
+schedule folder (docs/SECURITY.md). The approval and deleted-job files live in the schedule folder, which is in no chat's allowed list, so the
+model's FILE tools are blocked from them; that is all this guard claims.
 """
 
 from __future__ import annotations

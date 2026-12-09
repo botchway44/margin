@@ -120,7 +120,7 @@ class JobBook:
         self.file = home / "jobs.json"
         self.runs_dir = home / "runs"  # where runs were kept before job folders (runs_path says where they are now)
         self.folders = folders  # the job folders (jobfolders.py); without them the book behaves as it did before
-        self.records = JobRecords(home)  # deleted jobs and the latest approvals, kept where a chat's model cannot reach (jobrecords.py)
+        self.records = JobRecords(home)  # deleted jobs and the latest approvals, kept in the schedule folder, protected from the model's file tools (the shell is not fenced, see docs/SECURITY.md; jobrecords.py)
         self._lock = threading.RLock()
 
     def _read(self) -> list[dict]:
@@ -179,11 +179,14 @@ class JobBook:
     def delete(self, job_id: str) -> None:
         with self._lock:
             self.get(job_id)
+            # the tombstone and the forgotten approval come FIRST: if either cannot be written the delete stops with the error and
+            # nothing else has changed (the job is still listed, its folder is there). Only then the list, then the folder; a crash in
+            # between leaves a deleted job that a rebuild refuses, never a job that could be brought back approved.
+            self.records.tombstone(job_id)  # a rebuild never brings a deleted job back, even from a perfect copy of its job.json
+            self.records.forget_approval(job_id)
             self._write([j for j in self._read() if j["id"] != job_id])
             for connector in self.registry.all():
                 connector.forget(job_id, self.home)
-            self.records.tombstone(job_id)  # a rebuild never brings a deleted job back, even from a perfect copy of its job.json
-            self.records.forget_approval(job_id)
             if self.folders is not None:
                 self.folders.remove(job_id)  # job.json goes with the folder (run chats' own folders are kept)
             folder = self.runs_dir / job_id
@@ -413,7 +416,7 @@ class Scheduler:
             upcoming = next_run(self._spec(job), self.clock())  # work out the time BEFORE saving anything
             saved = self.book.update(job_id, approved=True, approvedFingerprint=seen, approvalSig=signature, enabled=True, failures=0,
                                      pausedByFailure=False, nextRun=upcoming)
-            self.book.records.record_approval(job_id, str(seen), str(signature))  # the latest approval, kept where a chat's model cannot reach (a rebuild asks it)
+            self.book.records.record_approval(job_id, str(seen), str(signature))  # the latest approval, kept in the schedule folder, protected from the model's file tools only (a rebuild asks it)
         sourcelog.write("scheduler", "job.approved", job=job_id, name=job["name"], schedule=job["schedule"])
         return saved
 

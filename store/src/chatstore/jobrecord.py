@@ -34,10 +34,12 @@ def check_record(job: object, folder_name: str) -> str | None:
 
 
 def restorable(record: dict, parent: str | None, approval: tuple[str, str] | None, builtin: tuple[str, str], report_modes: tuple[str, ...]) -> dict:
-    """The record a rebuild puts in jobs.json: ONLY what the person's signature covers (id, name, prompt, schedule, access or tools),
-    the creation time, and safe values for everything else. The rest of a job.json is text a chat's model could have edited, so it is
-    never trusted: no task link, no next run (the scheduler works it out), a built-in kind only for the built-in job's own id, a report
-    mode only if it is a real one, and `enabled` only if it was stored as true and the job was not paused by failures.
+    """The record a rebuild puts in jobs.json: what the person's signature covers (id, name, prompt, schedule, access or tools), the
+    creation time, and safe values for everything else. Two UNSIGNED fields are still taken from job.json, each checked: `report` (only
+    a real mode, else "always") and `enabled` (only if stored as true and the job was not paused by failures), so a hand-edited
+    job.json can switch a job off or change how it reports, but never widen what it may do. Nothing else is trusted: no task link, no
+    next run (the scheduler works it out), a built-in kind only for the built-in job's own id, and the last answer is cleared (it is
+    text a chat's model could have written and the person would read it as the job's own).
     `approval` is the latest approval the store itself recorded (jobrecords.py); the stored approval counts only when it IS that one."""
     out: dict = {k: record[k] for k in ("id", "name", "prompt", "schedule", "created")}
     out.update({"tools": record["tools"]} if record.get("tools") is not None else {"access": record["access"]})
@@ -51,7 +53,7 @@ def restorable(record: dict, parent: str | None, approval: tuple[str, str] | Non
         nextRun=None,
         lastRun=record["lastRun"] if is_number(record.get("lastRun")) else None,
         lastStatus=record["lastStatus"][:40] if isinstance(record.get("lastStatus"), str) else None,
-        lastAnswer=record["lastAnswer"][:600] if isinstance(record.get("lastAnswer"), str) else "",
+        lastAnswer="",
         runs=record["runs"] if isinstance(record.get("runs"), int) and not isinstance(record.get("runs"), bool) else 0,
         failures=record["failures"] if isinstance(record.get("failures"), int) and not isinstance(record.get("failures"), bool) else 0,
         approved=False,

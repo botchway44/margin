@@ -1,4 +1,4 @@
-"""What the store keeps about jobs OUTSIDE the reach of a chat's model: deleted.json and approvals.json, in the schedule folder.
+"""What the store keeps about jobs in the schedule folder, away from a chat's job folders: deleted.json and approvals.json.
 
 A job folder (`chats/<chat>/jobs/<job>/`) can be read and, before the folder guard, written by the model working in that chat, so
 nothing a rebuild decides may rest on what is inside it alone:
@@ -8,13 +8,15 @@ nothing a rebuild decides may rest on what is inside it alone:
                   only when the folder's job.json carries exactly that one. An older, wider approval planted over a newer one
                   therefore comes back unapproved. With this file lost, every restored job comes back to be approved again.
 
-Both are written by the store only (atomic, 0600, never through a link). They are plain, not signed: the folder guard keeps the whole
-schedule folder out of the model's tools (it is inside the private data folder and in no chat's allowed list).
+Both are written by the store only (atomic, 0600, never through a link). They are plain, not signed. They are protected from the model's
+FILE tools (the schedule folder is in no chat's allowed list), but the shell is not fenced: a command can reach them with relative paths
+(see docs/SECURITY.md). Nothing here claims more than that.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -67,11 +69,25 @@ class JobRecords:
             try:
                 ids = sorted(self.deleted())
             except RecordsDamaged:
-                ids = []  # a damaged record is set aside for a person to look at, and a new one started; the rebuild refuses while it is damaged
+                # a damaged record is set aside for a person to look at, and the ids that can still be read in it are KEPT in the new
+                # one, so one bad file never makes earlier deletions restorable. If it cannot be set aside, nothing is written (the delete stops).
+                ids = self._salvage()
                 self.deleted_file.replace(self.deleted_file.with_name(f"deleted.corrupt-{int(time.time())}.json"))
             if job_id not in ids:
                 ids.append(job_id)
             self._save(self.deleted_file, {"ids": ids[-MAX_DELETED:]})
+
+    def _salvage(self) -> list[str]:
+        """The job ids still readable in a damaged deleted.json (anything shaped like a job id), oldest first."""
+        try:
+            text = self.deleted_file.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            return []
+        seen: list[str] = []
+        for found in re.findall(r"(?<![0-9A-Za-z-])j-[0-9a-f]{8}(?![0-9a-f])", text):
+            if found not in seen:
+                seen.append(found)
+        return seen
 
     # ---- the latest approval of each job --------------------------------------------------------------
 
