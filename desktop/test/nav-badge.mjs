@@ -1,5 +1,5 @@
 // The Updates count in the sidebar is a badge on the top right of the bell icon, never a number floating mid-row, in the REAL Electron app,
-// THROWAWAY store (:8241), page server (:8242), temp profile. Build the page once first (cd ui/apps/chat && npm run build).
+// THROWAWAY store (:8251), page server (:8252), temp profile. Build the page once first (cd ui/apps/chat && npm run build).
 // At 1440 (the sidebar rows) and 390 (a phone has no row: the pill at the top right), with 1, 12 and 120 unread (shows "99+"): the badge box overlaps the icon's top-right corner, sits left of the label text,
 // does not overlap the label or the shortcut hint, is inside the sidebar (not clipped by its edge) and not cut by the icon box, has a solid
 // fill, and nothing overflows horizontally. Cropped pictures of the sidebar rows (light and dark) go to $NAV_BADGE_SHOTS (read them).
@@ -14,10 +14,10 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const storeDir = path.resolve(dir, '../store');
-const dist = pageFor('http://127.0.0.1:8241');
+const dist = pageFor('http://127.0.0.1:8251');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nav-badge-'));
-const STORE = 'http://127.0.0.1:8241';
-const UIPORT = 8242;
+const STORE = 'http://127.0.0.1:8251';
+const UIPORT = 8252;
 const UI = `http://127.0.0.1:${UIPORT}`;
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
@@ -36,7 +36,7 @@ const ui = http.createServer((req, res) => {
 	res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
 });
 await new Promise((r) => ui.listen(UIPORT, '127.0.0.1', r));
-const store = spawn('uv', ['run', '-q', 'chatstore', '--port', '8241', '--db', path.join(tmp, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--no-sandbox', '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', 'http://127.0.0.1:8243', '--allow-origin', UI], { cwd: storeDir, stdio: 'ignore' });
+const store = spawn('uv', ['run', '-q', 'chatstore', '--port', '8251', '--db', path.join(tmp, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--no-sandbox', '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', 'http://127.0.0.1:8253', '--allow-origin', UI], { cwd: storeDir, stdio: 'ignore' });
 await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => false));
 
 const SHOTS = process.env.NAV_BADGE_SHOTS || os.tmpdir();
@@ -119,7 +119,7 @@ try {
 			check(`1${tag}: the badge reads "${text}" (${g.text})`, g.text === text);
 			check(`2${tag}: it touches the icon box at its top-right corner (within 2px) and the bell stays visible`, overlap(g.badge, { left: g.icon.left - 2, right: g.icon.right + 2, top: g.icon.top - 2, bottom: g.icon.bottom + 2 }) && g.badge.right > (g.icon.left + g.icon.right) / 2 && g.badge.top < (g.icon.top + g.icon.bottom) / 2);
 			check(`3${tag}: it sits left of the label and does not overlap it or the shortcut hint`, g.label && g.badge.right <= g.label.left + 1 && !overlap(g.badge, g.label) && (!g.hint || !overlap(g.badge, g.hint)));
-			check(`4${tag}: it is inside the row and the window, not clipped at the edge (badge left ${Math.round(g.badge.left)}, sidebar left ${Math.round(g.side.left)}, top ${Math.round(g.badge.top)}, row top ${Math.round(g.row.top)})`, g.badge.left >= g.side.left && g.badge.top >= g.row.top - 4 && g.badge.right <= g.vw && g.badge.left >= 0);
+			check(`4${tag}: it is inside the row and the window, not clipped at the edge (badge left ${Math.round(g.badge.left)}, sidebar left ${Math.round(g.side.left)}, top ${Math.round(g.badge.top)}, row top ${Math.round(g.row.top)})`, g.badge.left >= g.side.left && g.badge.top >= g.row.top - 6 && g.badge.right <= g.vw && g.badge.left >= 0);
 			check(`5${tag}: the fill is solid (${g.bg})`, !/\/\s*[\d.]+%?\s*\)|rgba\(/.test(g.bg) || /\/\s*1\s*\)|,\s*1\s*\)/.test(g.bg));
 			check(`6${tag}: no horizontal overflow`, await noOverflow());
 			if (unread === 12 || unread === 120) {

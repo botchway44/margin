@@ -118,13 +118,13 @@
 				>
 					<span class="flex min-w-0 items-center gap-2 px-0.5 max-md:gap-3.5">
 						<!-- the unread count rides on the icon as a badge (top right of it), not as a third flex child that floated mid-row -->
-						<!-- the badge rises from the icon's top-right corner and the icon keeps room for it, so the bell stays visible and the label is not covered -->
-						<span class="relative inline-flex {item.action === SidebarAction.UPDATES && updatesStore.unread > 0 ? 'pr-1.5' : ''}">
+						<!-- the badge rises from the icon's top-right corner; it ends 6px past the icon, inside the 8px gap to the label, so labels stay aligned and nothing is covered -->
+						<span class="relative inline-flex">
 							{@render itemIcon(item.icon)}
 
 							{#if item.action === SidebarAction.UPDATES && updatesStore.unread > 0}
 								<CountBadge
-									class="pointer-events-none absolute -top-3.5 -right-1.5 h-3.5 min-w-3.5 px-1 text-[0.5625rem] leading-none ring-2 ring-background"
+									class="pointer-events-none absolute -top-3.5 -right-1.5 h-4 min-w-4 px-1 text-caption-sm leading-none ring-2 ring-background"
 									count={updatesStore.unread}
 									data-testid="updates-badge"
 									label="{updatesStore.unread} unread"
