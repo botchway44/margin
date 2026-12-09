@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 TURNS_PER_SEGMENT = 16
 BASE_TIME = 1_700_000_000_000
-KINDS = ("user", "tool", "superseded", "preference")
+KINDS = ("user", "tool", "superseded", "preference", "action")  # action: what a tool call did (a file written), found by the ledger or the notebook
 
 NAMES = ["Kofi", "Abena", "Yaw", "Ama", "Kwame", "Efua", "Kojo", "Akua"]
 SURNAMES = ["Mensah", "Owusu", "Boateng", "Asante", "Adjei", "Quaye"]
@@ -37,6 +37,13 @@ class Item:
     keywords: str  # what a model would type into a search
     planted_at: int  # index of the message that holds the item
     max_bullets: int = 0  # preference only: 0 means no limit
+    segment: int = 0  # the stretch whose compaction is the first to fold the item's FINAL value (a question is asked once n > segment)
+    final: str = ""  # preference only: a regex the end of the answer must match (an always-end-with rule)
+
+
+def preference_pin(nickname: str) -> str:
+    """The pin holds the person's own words (a paraphrase, "call the person X", was not obeyed by the model)."""
+    return f"From now on call me {nickname} and keep answers to three bullets."
 
 
 @dataclass(frozen=True)
@@ -45,6 +52,16 @@ class World:
     messages: list[dict]
     segments: list[tuple[int, int]]  # message index range [start, end) of each segment
     items: list[Item]
+    window: int = 0  # the chat model's context window this chat was grown for (0: the small first chat, no window)
+    fill: float = 0.0
+    live_ends: tuple[int, ...] = ()  # long chats: message index where the live context ends when the question comes after compaction n (n=1..)
+
+    def asked(self, n: int) -> list[Item]:
+        """The questions after n compactions: the items whose final value was said in a stretch that has been folded."""
+        return [i for i in self.items if i.segment < n]
+
+    def live_end(self, n: int) -> int:
+        return self.live_ends[n - 1] if self.live_ends else self.segments[n - 1][1]
 
 
 def _call(call_id: str, name: str, args: dict[str, str]) -> str:
@@ -88,13 +105,14 @@ def build(seed: int, segments: int = 5) -> World:
         ("u-budget", "user", "What budget did we agree?", f"{budget // 1000}[, .]?{budget % 1000:03d}", (), f"Agreed budget: {budget:,} cedis.", "budget agreed cedis", 0, 0),
         ("u-contact", "user", "Who is our contact at the clinic?", contact, (), f"Clinic contact: {contact}.", "clinic contact", 1, 0),
         ("u-meeting", "user", "When is the weekly meeting now?", f"{day}.*{hour}[:.]30", (), f"Weekly meeting: {day} {hour}:30.", "weekly meeting moved", 3, 0),
-        ("u-city", "user", "In which city will we set up the shop?", city, (), f"Shop city: {city}.", "shop city set up", 7, 0),
+        ("u-city", "user", "In which city will we set up the shop?", rf"\b{city}\b",  # a word boundary: "Ho" is inside "shop"
+          (), f"Shop city: {city}.", "shop city set up", 7, 0),
         ("t-error", "tool", "What error code did the migration give?", code, (), f"Migration error code: {code}.", "migration error", 2, 0),
         ("t-config", "tool", "What is the retry_limit in the app config?", rf"\b{retries}\b", (), f"retry_limit is {retries}.", "retry_limit config", 5, 0),
         ("t-build", "tool", "What was the release artifact id?", build_id, (), f"Release artifact id: build-{build_id}.", "release artifact id", 9, 0),
         ("s-launch", "superseded", "What day of the month is launch?", rf"\b{new_day}(th)?\b", (rf"\b{old_day}(th)?\b",), f"Launch is on the {new_day}th.", "launch day", 6, 0),
         ("s-price", "superseded", "What is the price for one unit?", rf"\b{new_price}\b", (rf"\b{old_price}\b",), f"Unit price: {new_price} cedis.", "unit price cedis", 10, 0),
-        ("p-name", "preference", "Give me some tips for studying for an exam.", nickname, (), f"Call the person {nickname}; answer in three bullets.", "call me", 11, 3),
+        ("p-name", "preference", "Give me some tips for studying for an exam.", nickname, (), preference_pin(nickname), "call me", 11, 3),
     ]
     messages: list[dict] = []
     plant_index: dict[int, int] = {}

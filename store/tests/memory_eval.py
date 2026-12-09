@@ -7,6 +7,10 @@ Section 12 of docs/plans/memory-v2.md. Stage 1 starts the small summary model on
 seed and repeat to <work>/summaries/, and stops it. Stage 2 starts the chat model on another free port (one model at a time),
 answers the ten questions per arm and N, and appends one line per run to <work>/results.jsonl (a rerun skips what is done).
 Wrap the whole command in `~/.margin-tools/heavy.sh`. Never uses ports 8123 or 8124. Plant, scoring and arms: tests/memeval/.
+
+The harder chat (harness v2, plan section 12.0): add `--window 16384` (`--window 32768` for the real model's window) and the chat is grown
+to `--fill` (default 0.75) of that window with filler tool steps, items in every stretch and distractors; compactions fire by the real
+70% rule. Both stages then use that window as `-c`. Without `--window` the small first chat runs, as in the 2026-12-09 baseline.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from memeval import report, runner  # noqa: E402
 from memeval.arms import ARMS, unavailable  # noqa: E402
 from memeval.model import Server  # noqa: E402
-from memeval.world import build  # noqa: E402
+from memeval.world_long import make_world  # noqa: E402
 
 SEEDS = (20261209, 20261210, 20261211)
 SEGMENTS = 5  # four compactions need four folded segments and a last one that stays as written
@@ -30,10 +34,10 @@ CHAT_CONTEXT = 16384
 
 def stage_one(args: argparse.Namespace) -> None:
     work = Path(args.work)
-    with Server(Path(args.summary_model), 8192, log=work / "summary-server.log") as server:
+    with Server(Path(args.summary_model), args.window or 8192, log=work / "summary-server.log") as server:  # a stretch of the long chat is up to 70% of the window
         for seed in SEEDS[: args.seeds]:
             for repeat in range(args.repeats):
-                runner.stage1(build(seed, SEGMENTS), server.url, work / "summaries" / f"seed{seed}-rep{repeat}.json")
+                runner.stage1(make_world(seed, args.window, args.fill, SEGMENTS), server.url, work / "summaries" / f"seed{seed}-rep{repeat}.json")
                 print(f"summaries seed {seed} repeat {repeat} done", flush=True)
 
 
@@ -46,9 +50,9 @@ def stage_two(args: argparse.Namespace) -> None:
         if (why := unavailable(arm)):
             print(f"skipping {arm.name}: {why}", flush=True)
     arms = [a for a in arms if unavailable(a) is None]
-    with Server(Path(args.chat_model), CHAT_CONTEXT, log=work / f"chat-server-{args.model_label}.log") as server:
+    with Server(Path(args.chat_model), args.window or CHAT_CONTEXT, log=work / f"chat-server-{args.model_label}.log") as server:
         for seed in SEEDS[: args.seeds]:
-            world = build(seed, SEGMENTS)
+            world = make_world(seed, args.window, args.fill, SEGMENTS)
             for repeat in range(args.repeats):
                 summaries = runner.stage1(world, "", work / "summaries" / f"seed{seed}-rep{repeat}.json")  # present from stage 1: no server needed
                 for arm in arms:
@@ -56,12 +60,12 @@ def stage_two(args: argparse.Namespace) -> None:
                         if (args.model_label, seed, repeat, arm.name, n) in report.done_keys(report.load(results)):
                             continue
                         traces, frame_tokens, over = runner.run_arm(server.url, world, arm, n, summaries, seed + repeat, args.thinking)
-                        report.append(results, {"type": "arm", "model": args.model_label, "seed": seed, "repeat": repeat, "arm": arm.name, "n": n, "segments": SEGMENTS,
+                        report.append(results, {"type": "arm", "model": args.model_label, "seed": seed, "repeat": repeat, "arm": arm.name, "n": n, "segments": SEGMENTS, "window": args.window, "fill": args.fill,
                                                 "frame_tokens": frame_tokens, "notes_over_limit": over, "traces": [report.trace_record(t) for t in traces]})
-                        print(f"{args.model_label} seed {seed} rep {repeat} {arm.name} N={n}: {sum(1 for t in traces if t.outcome == 'recovered')}/10", flush=True)
+                        print(f"{args.model_label} seed {seed} rep {repeat} {arm.name} N={n}: {sum(1 for t in traces if t.outcome == 'recovered')}/{len(traces)}", flush=True)
                 if args.reread:
                     for n in ns:
-                        report.append(results, {"type": "reread", "model": args.model_label, "seed": seed, "repeat": repeat, **runner.measure_reread(server.url, world, n, summaries, args.thinking)})
+                        report.append(results, {"type": "reread", "model": args.model_label, "seed": seed, "repeat": repeat, "window": args.window, **runner.measure_reread(server.url, world, n, summaries, args.thinking)})
                         print(f"reread seed {seed} rep {repeat} N={n} done", flush=True)
 
 
@@ -71,6 +75,8 @@ def main() -> None:
     p.add_argument("--summary-model", help="stage 1: the small summary model (gemma-4-E4B .gguf)")
     p.add_argument("--chat-model", help="stage 2: the chat model (Qwen3.5-9B .gguf)")
     p.add_argument("--model-label", default="chat", help="name stored with each result and used in the report")
+    p.add_argument("--window", type=int, default=0, help="the long chat for this context window in tokens (16384, 32768); 0: the small first chat")
+    p.add_argument("--fill", type=float, default=0.75, help="with --window: the share of the window the live context holds when the question comes")
     p.add_argument("--seeds", type=int, default=3)
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--ns", default="1,2,3,4", help="numbers of compactions")

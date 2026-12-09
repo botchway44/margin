@@ -16,7 +16,7 @@ from chatstore.summarize import summarize
 
 from . import tools
 from .arms import ARMS, Arm
-from .compaction import build_context, raw_context, tokens_of
+from .compaction import SYSTEM, build_context, raw_context, tokens_of, wire
 from .model import ModelError, Reply, complete
 from .scoring import Trace
 from .world import Item, World
@@ -57,7 +57,7 @@ class Setup:
 
 
 def make_setup(base: Path, world: World, n: int, summaries: list[str]) -> Setup:
-    region = world.messages[: world.segments[n - 1][1]]
+    region = world.messages[: world.live_end(n)]  # the notebook holds the live messages too (the app writes it as the chat goes)
     dirs = ChatDirs.at(base)  # the folder layout of memory v2 slice 3a: chats/<chat>/{notebook,episodes}
     notebook = Notebook(dirs)
     for i in range(0, len(region), 100):  # a sync takes at most 200 messages
@@ -67,14 +67,15 @@ def make_setup(base: Path, world: World, n: int, summaries: list[str]) -> Setup:
     for k in range(1, n + 1):
         start, end = world.segments[k - 1]
         ledger = save_episode(dirs, CONV, k, world.messages[start:end], summaries[k - 1], title="eval chat").get("ledger", "")
-    return Setup(tools.ToolBox(notebook, CONV, dirs.episodes(CONV), {"other-1": "an unrelated chat about gardening and tomatoes"}), dirs.episodes(CONV), ledger)
+    limit = world.window // 4 if world.window else tools.OUTPUT_MAX  # characters of one tool result: about 1k tokens at 16k, so a tool round fits the window
+    return Setup(tools.ToolBox(notebook, CONV, dirs.episodes(CONV), {"other-1": "an unrelated chat about gardening and tomatoes"}, limit), dirs.episodes(CONV), ledger)
 
 
 def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed: int | None = None, thinking: bool = False) -> Trace:
     """One question, asked on its own against the stored context; the tool loop runs until an answer (the last round has no tools)."""
     messages = [*context, {"role": "user", "content": item.question}]
     names: list[str] = []
-    prompt = completion = rounds = 0
+    prompt = completion = rounds = first = 0
     answer = ""
     for turn in range(MAX_ROUNDS + 1):
         try:
@@ -82,6 +83,7 @@ def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed:
         except ModelError:
             break  # an overflowing or refused request: no answer
         prompt, completion = prompt + reply.prompt_tokens, completion + reply.completion_tokens
+        first = first or reply.prompt_tokens
         if not reply.tool_calls:
             answer = reply.text
             break
@@ -90,7 +92,7 @@ def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed:
         for call in reply.tool_calls:
             names.append(call.name)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": toolbox.run(call.name, call.arguments)})
-    return Trace(item, answer, tuple(names), rounds, prompt, completion)
+    return Trace(item, answer, tuple(names), rounds, prompt, completion, first)
 
 
 def run_arm(url: str, world: World, arm: Arm, n: int, summaries: list[str], seed: int | None = None, thinking: bool = False) -> tuple[list[Trace], int, bool]:
@@ -98,7 +100,19 @@ def run_arm(url: str, world: World, arm: Arm, n: int, summaries: list[str], seed
     with tempfile.TemporaryDirectory(prefix="memeval-") as base:
         setup = make_setup(Path(base), world, n, summaries)
         ctx = build_context(world, n, summaries, arm, setup.episodes, setup.ledger)
-        return [ask(url, ctx.messages, setup.toolbox, item, seed, thinking) for item in world.items], ctx.frame_tokens, ctx.notes_over_limit
+        return [ask(url, ctx.messages, setup.toolbox, item, seed, thinking) for item in world.asked(n)], ctx.frame_tokens, ctx.notes_over_limit
+
+
+def chat_before(world: World, n: int, summaries: list[str], episodes: Path) -> list[dict]:
+    """The request as it stood just before compaction n (the server's cache holds this). The first chat: the chat so far, cut on the
+    left to 9,000 tokens. A long chat: the previous compaction's context plus everything said since, as the app would have sent it."""
+    if not world.window:
+        system = build_context(world, n, summaries, ARMS["A0"], episodes).messages[0]
+        return [system, *raw_context(world, n)]
+    end = world.segments[n - 1][1]
+    if n == 1:
+        return [{"role": "system", "content": SYSTEM}, *(wire(m) for m in world.messages[:end])]
+    return build_context(world, n - 1, summaries, ARMS["A0"], episodes, live_end=end).messages
 
 
 def measure_reread(url: str, world: World, n: int, summaries: list[str], thinking: bool = False) -> dict[str, int]:
@@ -108,9 +122,9 @@ def measure_reread(url: str, world: World, n: int, summaries: list[str], thinkin
     Done: the new context (framed summary + kept steps, no question) was sent first, as `triggerCompactionPreEncode` does."""
     with tempfile.TemporaryDirectory(prefix="memeval-") as base:
         setup = make_setup(Path(base), world, n, summaries)
-        ctx = build_context(world, n, summaries, ARMS["A0"], setup.episodes)
-        question = [*ctx.messages, {"role": "user", "content": world.items[0].question}]
-        before = [{"role": "system", "content": ctx.messages[0]["content"]}, *raw_context(world, n)]
+        ctx = build_context(world, n, summaries, ARMS["A0"], setup.episodes, live_end=world.segments[n - 1][1])  # right after the compaction: no live messages yet
+        question = [*ctx.messages, {"role": "user", "content": world.asked(n)[0].question}]
+        before = chat_before(world, n, summaries, setup.episodes)
 
         def encoded(messages: list[dict]) -> Reply:
             return complete(url, messages, tools.DEFINITIONS, max_tokens=1, thinking=thinking)

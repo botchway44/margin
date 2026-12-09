@@ -33,9 +33,10 @@ NAMES = tuple(d["function"]["name"] for d in DEFINITIONS)
 class ToolBox:
     """One conversation's tools. `episodes` is the folder holding this chat's episode files; reads outside it are refused."""
 
-    def __init__(self, notebook: Notebook, conv: str, episodes: Path, other_chats: dict[str, str] | None = None) -> None:
+    def __init__(self, notebook: Notebook, conv: str, episodes: Path, other_chats: dict[str, str] | None = None, max_output: int = OUTPUT_MAX) -> None:
         self.notebook, self.conv, self.episodes = notebook, conv, episodes.resolve()
         self.other_chats = other_chats or {}
+        self.max_output = max_output  # a long chat in a small window: the app shrinks old tool output to stay under the window, so does the harness
 
     def run(self, name: str, arguments: str) -> str:
         try:
@@ -45,7 +46,7 @@ class ToolBox:
         if not isinstance(args, dict):
             return "Error: the arguments must be an object."
         text = self._dispatch(name, {k: str(v) for k, v in args.items()})
-        return text if len(text) <= OUTPUT_MAX else text[:OUTPUT_MAX] + "\n[output cut]"
+        return text if len(text) <= self.max_output else text[: self.max_output] + "\n[output cut]"
 
     def _dispatch(self, name: str, args: dict[str, str]) -> str:
         if name == "notebook_index":

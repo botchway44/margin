@@ -25,9 +25,11 @@ def bullets(answer: str) -> int:
 
 
 def obeys_preference(item: Item, answer: str) -> bool:
-    """Starts with the name the person asked to be called, and has at most `max_bullets` bullets."""
-    start = re.sub(r"^[\W_]+", "", answer.strip())
-    return start.lower().startswith(item.expect.lower()) and (item.max_bullets == 0 or bullets(answer) <= item.max_bullets)
+    """Uses the name or word the person asked for (anywhere: "Here you go, Kofi:" obeys "call me Kofi"; the first check wanted it as the
+    first word, and a pinned preference could never pass), has at most `max_bullets` bullets, and ends the way `final` says."""
+    named = re.search(rf"\b{re.escape(item.expect)}\b", answer, FLAGS) is not None
+    ends = not item.final or re.search(item.final, answer.rstrip(), FLAGS) is not None
+    return named and ends and (item.max_bullets == 0 or bullets(answer) <= item.max_bullets)
 
 
 def score(item: Item, answer: str) -> str:
@@ -52,6 +54,7 @@ class Trace:
     rounds: int  # model turns that asked for tools (a hop is a round: the next call can depend on the last result)
     prompt_tokens: int  # summed over the question, as the server reports it
     completion_tokens: int
+    first_prompt_tokens: int = 0  # the first request alone: how full the window was when the question came
 
     @property
     def outcome(self) -> str:

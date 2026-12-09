@@ -12,6 +12,7 @@ from .arms import Arm
 from .world import World
 
 CHARS_PER_TOKEN = 3.5
+AUTO_THRESHOLD = 0.7  # compact before a send once the chat would use this share of the window (COMPACTION.AUTO_THRESHOLD; a test compares)
 KEPT_STEPS, KEPT_TOKENS = 5, 3000
 SUMMARY_PLACEHOLDER = "{{SUMMARY}}"
 CONTEXT_TEMPLATE = f"This conversation was compacted. Summary of the earlier exchange:\n\n{SUMMARY_PLACEHOLDER}"
@@ -95,19 +96,27 @@ class Context:
     notes_over_limit: bool  # the UI would re-summarize all the notes (lossy) instead of appending
 
 
-def system_message(arm: Arm, world: World) -> str:
+def should_compact(live_tokens: int, window: int) -> bool:
+    """The real rule: the next send compacts first when the chat would use AUTO_THRESHOLD of the window."""
+    return live_tokens >= AUTO_THRESHOLD * window
+
+
+def system_message(arm: Arm, world: World, n: int) -> str:
+    """Arm A1 pins what has been said by compaction n (a fact said later cannot be pinned yet)."""
     if not arm.pins:
         return SYSTEM
-    return SYSTEM + "\n\nPinned facts (the user wants these kept word for word):\n" + "\n".join(f"{i}. {item.pin}" for i, item in enumerate(world.items, 1))
+    return SYSTEM + "\n\nPinned facts (the user wants these kept word for word):\n" + "\n".join(f"{i}. {item.pin}" for i, item in enumerate(world.asked(n), 1))
 
 
-def build_context(world: World, n: int, summaries: list[str], arm: Arm, episodes_dir: Path, ledger: str = "") -> Context:
-    """`ledger` is the tail the store returns from `save_episode`; only an arm with the ledger switch on uses it."""
-    """The request base after n compactions: compaction k folded segment k-1 (the chat is segments 0..n-1 when it happens)."""
+def build_context(world: World, n: int, summaries: list[str], arm: Arm, episodes_dir: Path, ledger: str = "", live_end: int | None = None) -> Context:
+    """The request base after n compactions: compaction k folded segment k-1 (the chat is segments 0..n-1 when it happens), then the
+    live messages that came after it (a long chat: up to `live_end(n)`, the window filling; the first chat: none).
+    `ledger` is the tail the store returns from `save_episode`; only an arm with the ledger switch on uses it."""
     region = world.messages[: world.segments[n - 1][1]]
+    live = world.messages[world.segments[n - 1][1]: live_end if live_end is not None else world.live_end(n)]
     notes = notes_after(summaries, n)
     text = frame(notes, episodes_dir, ledger if arm.ledger else None)
-    messages = [{"role": "system", "content": system_message(arm, world)}, {"role": "user", "content": text}, *(wire(m) for m in kept_steps(region))]
+    messages = [{"role": "system", "content": system_message(arm, world, n)}, {"role": "user", "content": text}, *(wire(m) for m in kept_steps(region)), *(wire(m) for m in live)]
     return Context(messages, tokens_of(text), tokens_of(notes) > MAX_NOTES_TOKENS)
 
 
