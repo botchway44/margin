@@ -664,3 +664,13 @@ def test_saving_over_http_needs_the_page_token(tmp_path: Path):
         assert post({"x-margin-ui": token})[0] == 200
     finally:
         server.shutdown()
+
+
+def test_a_deleted_chat_that_kept_nothing_is_not_listed_but_one_that_kept_something_is(tmp_path: Path):
+    d = dirs_of(tmp_path)
+    write(d.chat("gone-empty") / "work" / "scratch.txt", "x")  # a folder with nothing remembered, and no chat any more
+    write(d.chat("gone-note") / "rules.md", "Keep this.\n")  # deleted, but a note is still held
+    write(d.chat("alive-empty") / "work" / "scratch.txt", "x")  # a real chat with nothing stored yet
+    page = memory_page.chats(d, lambda ids: {c: "Alive" for c in ids if c == "alive-empty"}, None, MEMORY_PAGE_SIZE)
+    ids = {r["id"] for r in page["items"]}
+    assert ids == {"gone-note", "alive-empty"} and page["total"] == 2
