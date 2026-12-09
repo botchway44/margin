@@ -155,7 +155,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
 |---|---|---|
 | rules, progress | one global pair, loaded once per page | per chat folder, plus the global `me/` pair; loaded when a chat opens |
 | notebook, episodes | `notebooks/<chat>`, `episodes/<chat>` | inside the chat folder |
-| scheduled job record | `schedule/runs/<job>/*.json` only; the job record has no chat link (`schedule.py:316-338`) | a job folder inside its chat (`chats/<chat>/jobs/<job>/`), with rules, progress, notebook of earlier runs; a `parent` field on the job record |
+| scheduled job record | `schedule/runs/<job>/*.json` only; the job record has no chat link today (`schedule.py:316-338`): a bug fixed first by memory-v2 slice 0 | a job folder inside its chat (`chats/<chat>/jobs/<job>/`), with rules, progress, notebook of earlier runs; a `parent` field on the job record |
 | tool-call memory | dropped by the summary writer | actions ledger built by code, in `episodes/` |
 | old summaries | one flat notes text plus a hint | tree of nodes plus a manifest |
 | limits | see the table in section 2 | proposed in memory-v2 section 7.1 |
