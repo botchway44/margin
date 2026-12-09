@@ -98,15 +98,15 @@ Three layers of recall, each cheaper than the next level down:
       episodes/                    only if a run was long enough to compact
       work/                        files the job makes (versioned)
       runs/<run>/                  one folder per run: the run record and the run chat's own folder (notebook/, episodes/, notes)
-  workspaces/<folder>-<hash>/      UNCHANGED: notes for an opened project folder (NOTES.md), shared by chats on it
+  workspaces/<folder>-<hash>/      REPLACED by workspaces/<ws>/ (docs/plans/workspaces.md): every chat lives in a workspace, chats/<chat>/ moves inside it, and the folder notes become the workspace's notes
   index/                           UNCHANGED in kind: derived search.sqlite files; may be deleted and rebuilt from the folders
 ```
 
 | Rule | Why |
 |---|---|
-| **Load by chat, never by page.** The prompt gets `me/` plus `chats/<this chat>/` and nothing else. Before 3a the notes were fetched once per page and shared by every chat; now (built in 3a) they are fetched when a chat opens and replaced when another opens (`GET /api/memory?conv=`). | the owner: "I can't load a file that has the saved complexity info for chats I don't need" |
+| **Load by chat, never by page.** (Superseded by [workspaces](workspaces.md) section 5: the prompt gets `me/`, this chat's workspace notes and this chat, never another chat or workspace.) The prompt gets `me/` plus `chats/<this chat>/` and nothing else. Before 3a the notes were fetched once per page and shared by every chat; now (built in 3a) they are fetched when a chat opens and replaced when another opens (`GET /api/memory?conv=`). | the owner: "I can't load a file that has the saved complexity info for chats I don't need" |
 | **The folder index is the entry.** `CHAT.md` / `ME.md` are short, built by code, and say what each part holds and how to open it. Big parts (notebook, episodes) are never loaded until asked. | on-demand, like a book |
-| **The model's file tools reach only `me/` and the current chat's folder.** The folder guard's allowed list is already per chat (`STORE/server.py:1119-1127`); it becomes exactly those two. | one chat cannot read another's folder |
+| **The model's file tools reach only `me/` and the current chat's folder.** (Superseded by [workspaces](workspaces.md) section 6.1: also this workspace's notes and its attached folders.) The folder guard's allowed list is already per chat (`STORE/server.py:1119-1127`); it becomes exactly those two. | one chat cannot read another's folder |
 | **Search stays global and derived.** `search_chats` still searches every other chat's messages in `chats.db`, which the move did not touch. `notebook_search` searches one chat through `index/notebook.sqlite` and returns that chat's `index/episodes.sqlite` hits; only the files moved. The indexes are rebuilt from the folders. | cross-chat lookup is a tool call the person triggers, not a prompt load |
 | **A job folder works like a chat folder, and lives inside its chat** (section 3.2). The same rules, progress and notes files; its notebook is what the earlier runs did, loaded at the start of the next run, and the run's ledger is built from its record by the same code as a chat's. | owner: "a job is in a chat ... multiple jobs can even be in the same chat"; schedules "so it knows what it has been doing previously" |
 
@@ -327,7 +327,7 @@ All three apply to **new chats only** (the list is frozen per chat). Older chats
 | the person, every chat | `memory/rules.md`, `memory/progress.md` (by hand, one set) | the global folder `me/` (section 3.1), same shape as a chat folder, so the model knows more about the person and how to work with them. `me/` holds how-to-work-with-me rules, the person's level per subject, and approved notes. |
 | one chat | pins, summary notes, notebook, episodes, work files in separate places | `chats/<chat>/` with its own `rules.md`, `progress.md`, `notes.md` |
 | one scheduled job | run records only, no link to a chat | `chats/<chat>/jobs/<job>/` (several per chat); chat-less jobs in `me/jobs/<job>/` (section 3.2) |
-| one opened project folder | `workspaces/<folder>/NOTES.md` | unchanged |
+| one opened project folder | `workspaces/<folder>/NOTES.md` | replaced: the workspace's own notes, folder-only items in `notes/<folder>.md` ([workspaces](workspaces.md)) |
 
 A new chat starts from `me/` only, and only while the setting **"Use what you know about me"** is on (default on; the person can turn it off per chat). Its own `progress.md` and `rules.md` start empty (a template, like `worknotes.TEMPLATE`): the model learns the chat's own level from the chat, with no question asked at creation. Owner: "it knows nothing about you, so it learns from the chat but at least knows your global info". Two ways facts flow up into `me/` are in section 6.7.
 
@@ -438,7 +438,7 @@ All the new caps are constants in one place per side (`COMPACTION` in the UI, on
 
 The target tree is in section 3.1 (and drawn in `ARCHITECTURE-MEMORY.md`). New files inside `chats/<chat>/episodes/`, by compaction number: `ledger-03.jsonl` and `.md`, `node-03.json` and `.md`, `group-01.json` and `.md`, `tree.json` (ids, titles, parents, times, cached manifest) and `outputs/<id>.txt` (copies of saved public outputs the ledger points at). The transcript and summary files are unchanged in name.
 
-The folder guard allows the model's file tools on exactly two places: `me/` and `chats/<this chat>/` (built in 3a; it used to list `chats/<chat>` and `episodes/<chat>` plus the global memory files, `STORE/server.py:1119-1127`). Other chats' folders are refused.
+The folder guard allows the model's file tools on exactly two places: `me/` and `chats/<this chat>/` (target changed by [workspaces](workspaces.md) section 6.1: plus this workspace's notes and attached folders; built in 3a; it used to list `chats/<chat>` and `episodes/<chat>` plus the global memory files, `STORE/server.py:1119-1127`). Other chats' folders are refused.
 
 ### 8.2 Routes (store)
 
@@ -647,6 +647,8 @@ Order matters: each slice is a small PR from `main`, RED test first, with a numb
 | 7d | **Versioned work files** | `STORE/versions.py`, the file-write path for managed folders, Memory "Files" screen | write the same file three times: three versions, latest unchanged name, older ones readable; 51st version archives, nothing deleted; old root files untouched | model opens version 1 of a file in the harness; no write ever loses content (property test) |
 | 8 | **Persist mid-run state and stubs** | `UI/utils/midrun-compaction.ts`, `UI/utils/context-fit.ts`, conversation record | reload test: state saved, page reloaded, next call reuses the summary (no new summary request) and the same stubs; stale `lastMessageId` drops the state | after a reload mid-run, zero extra summary calls and the request prefix equals the pre-reload one (byte compare) |
 | 9 | **Decision only: refresh tool list at compaction** | none until measured | none | a measured number: extra re-read at a compaction with a refreshed list, and how often a chat has new tools; then build or close |
+
+**Workspaces (2026-12-09):** slices 4 to 9 are built against [workspaces](workspaces.md): every path through `ChatDirs`, the Memory page (slice 5) organised by project, a "Keep for this project" step in promotion (slice 7). Its section 8 lists the change per slice.
 
 **Slice 0 ships first, alone** (it is a bug fix the owner asked for and nothing in memory v2 is needed for it). Then slices 1 and 2 (one builder each, or one then the other); slice 3a (folders) must land before slices 3c and 4 because nodes and jobs live in the chat folder. Slices 7b to 7d follow slice 7 in any order. Slice 3c (job folders) follows slices 0 and 3a. Slice 8 can run beside slice 4 (different files). The rest in order.
 
