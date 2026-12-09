@@ -7,6 +7,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 Sections:
 
 - [Where chats live](#where-chats-live)
+- [Settings save themselves](#settings-save-themselves)
 - [Compaction](#compaction)
 - [Memory and notes](#memory-and-notes)
 - [Tools, approval and safety](#tools-approval-and-safety)
@@ -33,6 +34,17 @@ Sections:
 - The first launch copies the browser's old settings into the file (only into an empty file) and removes them from the browser.
 - The Hugging Face sign-in is kept there too.
 - Real-app check (`desktop/test/prefs.mjs`, 7/7): a change lands in the file, a brand-new profile shows it, old browser settings move once, and a file that has settings is never overwritten.
+
+## Settings save themselves
+
+Settings used to wait for a "Save settings" button floating at the bottom right, far from the control you changed (2026-12-09: "how do i even know we need to change that"). Now:
+
+- **Most settings save the moment you change them**: checkboxes, selects, the theme, numbers and the other text boxes (a number or text box is saved when you leave it with Tab, Enter or a click elsewhere, never mid-typing).
+- **A small status says so** (`SettingsSaveStatus`, one component at the top of the pane, and above the bottom edge in the phone sheet): a green check and "Saved" that goes away by itself. If the settings file did not take the change it says which setting failed and why, with Retry (red alert icon, so colour and shape).
+- **Four settings keep an explicit Save**, because a half-typed value would break something: API key (every request uses it), system message (sent at the start of every chat), custom JSON (invalid until the last bracket) and custom CSS (restyles the page you are editing). Typing in one marks it "Edited" and shows a bar stuck to the bottom of the pane, only while something is unsaved: "Unsaved changes", the names of the settings, Discard and Save (`SettingsUnsavedBar`).
+- **Nothing is lost silently.** The unsaved edit lives in `stores/settings-draft.svelte.ts`, so leaving Settings and coming back shows the edit and the bar still waiting. Closing the Settings dialog with an unsaved edit asks: Save, Discard or Keep editing.
+- **One mechanism**: `utils/settings-save.ts` checks a value (numbers in range, custom JSON valid, Discover with the hub) for the dialog, the page and the phone sheet alike; `stores/settings-autosave.svelte.ts` saves and reports; `app-storage.ts` says whether the file really took the write (`settled`, `retryFailed`).
+- Real-app check (`desktop/test/settings-autosave.mjs`, 94/94 at 1440, 1024, 768 and 390): saved state shown and gone by itself, value in the settings file and after a reload, the bar and Edited mark appear only for an explicit setting, Discard puts the old value back, an edit survives leaving and returning, Save writes it, nothing covers the bar and its buttons are 44px tall on touch widths.
 
 ## Compaction
 
