@@ -68,3 +68,24 @@ The small model thinks before it writes. llama-server returns that thinking in `
 We tried deriving the limit from the input size (a quarter of it, between 4096 and 8192). The measurements (`store/tests/summary_eval.py`, real model) showed no gain in how often the summary finished, and fact survival was worse at 30 and 40 turn pairs, so the limit stays fixed.
 
 A reply that is cut off or empty is retried ONCE on the small model with a stricter "be brief" instruction. Only after that does the store answer 502 and the chat page may use the chat model. The log says which path ran (`summary path=small-ok`, `small-retry` or `fallback`, with running counts), and `/api/summarize` returns it as `path`.
+
+## What a picture costs (Mark up, measured 2026-12-09)
+
+Mark up sends a marked-up picture in the chat message. The app used to guess 1,000 tokens per picture (`TOKENS_PER_IMAGE`, which drives compaction). I measured it.
+
+How: a throwaway `llama-server` on port 8561 (not the live model, not `~/.margin`), the vision file loaded, one user message with a picture, `prompt_tokens` read from the usage block with the text-only cost (23 tokens) taken off, `cache_prompt` off, three runs, last one timed. Script: the measurement is repeatable with any model that has an `mmproj*.gguf`.
+
+Model: **Qwen2.5-VL-3B Q4_K_M with its Q8_0 mmproj, NOT the Qwen4 35B model.** The big model needs about 33 GB and two other `llama-server` processes were already holding memory, so I used the small one the plan names as the fallback. The Qwen4 number is not measured. The vision encoder is what sets the count, so treat 1,280 per megapixel as the 3B number.
+
+| Picture | Megapixels | Tokens for the picture | Tokens per megapixel | Time to read it (this Mac, 3B) |
+|---|---|---|---|---|
+| 640 x 400 | 0.256 | 324 | 1,266 | 0.67 s |
+| 1280 x 800 | 1.024 | 1,336 | 1,305 | 2.55 s |
+| 1441 x 901 (the cap) | 1.298 | 1,634 | 1,259 | 2.99 s |
+| 1568 x 980 | 1.537 | 1,962 | 1,277 | 3.91 s |
+
+What it means:
+
+- About **1,280 tokens per megapixel**, linear in the area. The old 1,000 guess was low for anything over 0.8 MP. `TOKENS_PER_IMAGE` is now 1,300.
+- A marked-up picture is capped at 1.3 MP and 1,568 px on its longest side (`constants/annotate.constants.ts`), so it costs **at most about 1,650 tokens** and about **3 seconds** of reading on this Mac with the 3B model.
+- A bigger model reads slower per token. Time for the Qwen4 35B model is not measured.

@@ -55,5 +55,7 @@ export const COMPACTION = {
 	// bare conversation id can never reattach it as a chat turn.
 	STREAM_ID_PREFIX: `compact${CONVERSATION_ID_SEPARATOR}`,
 	SUMMARY_PLACEHOLDER,
-	TOKENS_PER_IMAGE: 1000
+	// Measured 2026-12-09 (docs/PERFORMANCE.md, "What a picture costs"): about 1,280 tokens per megapixel, so a 1 MP picture is about 1,300.
+	// Was a guess of 1000. A marked-up picture is capped at 1.3 MP (about 1,650).
+	TOKENS_PER_IMAGE: 1300
 } as const;

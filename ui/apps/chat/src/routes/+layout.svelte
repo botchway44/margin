@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
+	import MarkUpHost from '#lib/components/app/annotate/MarkUpHost.svelte';
 	import FolderGoneDialog from '#lib/components/app/folder/FolderGoneDialog.svelte';
 	import {
 		DialogConfirmation,
@@ -460,6 +461,8 @@
 />
 
 <Tooltip.Provider delayDuration={TOOLTIP_DELAY_DURATION}>
+	<MarkUpHost />
+
 	{#if hasTitlebar}
 		<TitleBar />
 	{/if}

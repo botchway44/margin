@@ -1,3 +1,4 @@
+import { COMPACTION } from '#lib/constants/compaction.constants.ts';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
 import { estimateMessageTokens, preserveWithinBudget } from '#lib/utils/index.ts';
@@ -23,10 +24,13 @@ const K = 3500;
 describe('estimateMessageTokens', () => {
 	it('counts text, attachment text, and a fixed size per image', () => {
 		expect(estimateMessageTokens(msg('a', MessageRole.USER, K))).toBe(1000);
-		const pdf = { type: 'PDF', name: 'a.pdf', content: 'y'.repeat(K * 2) };
+		const pdf = { content: 'y'.repeat(K * 2), name: 'a.pdf', type: 'PDF' };
+
 		expect(estimateMessageTokens(msg('b', MessageRole.USER, 0, [pdf]))).toBe(2000);
-		const image = { type: 'IMAGE', name: 'p.png', base64Url: 'data:image/png;base64,AAAA' };
-		expect(estimateMessageTokens(msg('c', MessageRole.USER, 0, [image]))).toBe(1000);
+		const image = { base64Url: 'data:image/png;base64,AAAA', name: 'p.png', type: 'IMAGE' };
+
+		expect(estimateMessageTokens(msg('c', MessageRole.USER, 0, [image]))).toBe(COMPACTION.TOKENS_PER_IMAGE);
+		expect(COMPACTION.TOKENS_PER_IMAGE).toBe(1300); // measured, docs/PERFORMANCE.md
 	});
 });
 
@@ -48,6 +52,7 @@ describe('preserveWithinBudget', () => {
 		const small = Array.from({ length: 6 }, (_, i) =>
 			msg(`s${i}`, i % 2 === 0 ? MessageRole.USER : MessageRole.ASSISTANT, 350)
 		);
+
 		expect(preserveWithinBudget(small, 10, 3000)).toBe(6);
 		expect(preserveWithinBudget(small, 4, 3000)).toBe(4); // the step cap still applies
 	});
@@ -64,6 +69,7 @@ describe('preserveWithinBudget', () => {
 			msg('t1', MessageRole.TOOL, 2 * K),
 			msg('t2', MessageRole.TOOL, 2 * K)
 		];
+
 		// The assistant step with its two tool results is ~4100 tokens: over a 3000 budget as a whole.
 		expect(preserveWithinBudget(view, 10, 3000)).toBe(0);
 		expect(preserveWithinBudget(view, 10, 4500)).toBe(2);

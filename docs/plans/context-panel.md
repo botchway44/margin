@@ -106,7 +106,7 @@ Each is a plain list: label + one short line + tokens. A row with its own page e
 | Each text part (system prompt, notes, folder, pins, connector lines, summary, each message) | `POST /tokenize {content}` on the model server, one call per part, cached by a hash of the text | exact for that text | none |
 | Tools | `POST /apply-template` with and without `tools`, tokenize both, take the difference (C2 must check that this llama-server build accepts `tools` there) | exact if supported | else tokenize the JSON, label "about" |
 | Formatting | (tokenize of `/apply-template` for the whole request) minus the sum of the parts | exact | none |
-| Images | 1000 each (`TOKENS_PER_IMAGE`) | estimate | "about" |
+| Images | 1300 each (`TOKENS_PER_IMAGE`, measured: about 1,280 per megapixel) | estimate | "about" |
 | Model not loaded, or `/tokenize` fails | 3.5 chars per token x `tokenScale()` | estimate | every row shows "about" and a line "Rough counts: the model is not loaded" |
 | Per-file memory sizes | store returns chars per file; UI tokenizes the file's text slice from the same response | exact | none |
 
