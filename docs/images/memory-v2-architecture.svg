@@ -72,7 +72,6 @@
 <rect x="960" y="712" width="686" height="92" class="job"/><text x="974" y="738" class="t" style="font-weight:700">Scheduled consolidation job (runs on its own)</text><text x="974" y="760" class="s">reads only the active chats' notes and progress, writes general context into me/,</text><text x="974" y="778" class="s">shows what it changed, Undo. Example: "I love Spanish and want to speak it regularly".</text>
 <path class="ln" d="M1473 712 L1473 690"/>
 <rect x="620" y="712" width="300" height="92" class="box"/><text x="634" y="738" class="t" style="font-weight:700">New chat</text><text x="634" y="760" class="s">starts from me/ only; learns its own</text><text x="634" y="778" class="s">level from the chat. No question asked.</text>
-<path class="dl" d="M470 360 C 470 350, 620 770, 618 760"/>
 
 <!-- BOTTOM: eval -->
 <rect x="620" y="840" width="1026" height="116" class="box"/>

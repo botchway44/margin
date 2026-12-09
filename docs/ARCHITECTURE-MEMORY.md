@@ -113,6 +113,10 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The s
 
 ## 4. Target architecture (planned: [memory-v2](plans/memory-v2.md), not built yet)
 
+![Memory v2 target architecture: folders, prompt, compaction tree, live notes](images/memory-v2-architecture.png)
+
+Source: `images/memory-v2-architecture.svg` (edit it, then `rsvg-convert -w 1700 images/memory-v2-architecture.svg -o images/memory-v2-architecture.png`).
+
 The unit is the **folder**. One folder per chat, one per scheduled job, and one global folder for what the model learns about the person. All have the same shape. A prompt gets the global folder plus the current chat's folder, never another chat's.
 
 ```
