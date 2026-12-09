@@ -368,6 +368,8 @@ Order: W1, then W2 (both HIGH, one builder each, one after the other), then W3 a
 
 ## 12. Open questions (each with a recommendation and a cheaper default)
 
+**Owner answers (2026-12-09).** Q1: `me/` is the one. Q2: merge groups into projects. Q3: `search_chats` searches only its own project's chats. Q4: yes, one sandbox disk per project (disk space, not RAM: one container, a different folder mounted per project). **Q5: attaching a folder and allowing it are two separate things.** Attaching makes it a working folder of the project and gives no access by itself. Access has three levels: *ask each time* (default), *allow once* (this chat or run only; does NOT attach), *always allow for this project* (attaches the folder and remembers the grant). The project's Folders list lets the person change a folder's level or attach one by hand; removing a folder revokes its grant. Scheduled jobs get only folders set to *always allow*, never a one-time grant. This replaces the Q5 recommendation below (D18, section 6.1 and the migration step that turns old grants into attached folders follow it: old "always allow" grants become attached folders at level *always*). Q6 is still open.
+
 | # | Question | Recommendation | Cheaper default |
 |---|---|---|---|
 | Q1 | Your global notes: since 3a the app reads `me/rules.md` and `me/progress.md`, but `~/.margin/memory/` still links to `CS329Z/notes/*.md`, which you may still edit. Which is the one you edit? | `me/` is the one. The cleanup removes the `memory/` links; Margin never writes into the CS329Z repo. If you want the notes in git, a later "export my notes" button copies `me/` out | the same, and Margin tells you once on the Memory page that the CS329Z files are no longer read |
