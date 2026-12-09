@@ -1,17 +1,17 @@
-"""Where every chat keeps its files: ONE place that names the paths (memory v2, docs/plans/memory-v2.md section 3.1).
+"""Where everything in the data folder lives: ONE module names the paths (docs/plans/workspaces.md section 4.3, memory-v2 section 3.1).
 
-    <data>/me/                       what the model learns about the PERSON (rules.md, progress.md, notes.md, ME.md)
-    <data>/chats/<chat>/             one folder per chat: CHAT.md, rules.md, progress.md, pins.jsonl, notebook/, episodes/, and the
-                                     files the model works on (they stay where they are for existing chats)
-    <data>/chats/<chat>/jobs/<job>/  a scheduled job made in that chat (job.json, rules.md, progress.md, notebook/, runs/);
-                                     a job with no chat lives in <data>/me/jobs/<job>/ (jobfolders.py keeps them)
-    .../jobs/<job>/runs/<run>/       the folder of a run opened as a chat (`sched-<job>-<run>`), beside <run>.json
-    <data>/index/                    derived search files; may be deleted and rebuilt from the folders
+    <data>/me/                                   what the model learns about the PERSON (rules.md, progress.md, notes.md, ME.md)
+    <data>/workspaces/<ws>/                      one workspace: workspace.json, folders.json, WORKSPACE.md, and (a project) notes.md, notes/, history/
+    <data>/workspaces/<ws>/chats/<chat>/         one folder per chat: CHAT.md, rules.md, progress.md, pins.jsonl, notebook/, episodes/, work/
+    .../chats/<chat>/jobs/<job>/                 a scheduled job made in that chat (job.json, rules.md, progress.md, notebook/, runs/);
+                                                 a job with no chat lives in <data>/me/jobs/<job>/ (jobfolders.py keeps them)
+    .../jobs/<job>/runs/<run>/                   the folder of a run opened as a chat (`sched-<job>-<run>`), beside <run>.json
+    <data>/schedule/  <data>/index/  <data>/cache/  <data>/trash/  <data>/logs/  <data>/migrations/
 
-A prompt loads `me/` and the ONE chat's folder, never another chat's. The folders used to be spread out
-(`notebooks/<chat>`, `episodes/<chat>`, `memory/`); `migrate_chat` moves ONE chat's folders by rename the first time the
-chat is opened (nothing is copied or rewritten, a link is left at the old path) and `ensure_me` copies the old notes.
-Both are safe to run again.
+Every chat belongs to one workspace (`workspaceId` on its conversation). The resolver is told how to look that up (`bind_workspaces`).
+Until a chat's data has been moved by `workspaces_migrate.py` it is found where it is: `chats/<chat>` (and the memory-v2 places
+`notebooks/<chat>`, `episodes/<chat>`, `memory/`, which `migrate_chat` and `ensure_me` still move by rename). Nothing is ever moved under a
+chat in use, and a link left at an old path is never mistaken for a folder in use. Both moves are safe to run again.
 """
 
 from __future__ import annotations
@@ -33,11 +33,25 @@ PIN_NAMES = frozenset({"pins.jsonl", "pins.older.jsonl"})  # the two files only 
 ME_FILES = ("rules.md", "progress.md")
 MOVED_NOTE = "MOVED.txt"
 JOB_ID = re.compile(r"j-[0-9a-f]{8}")
+WORKSPACE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")  # a slug: always used with fullmatch
+RESERVED_WORKSPACES = frozenset({"me", "index", "cache", "trash"})  # `me` is also the workspaceId of a run chat whose job lives in me/jobs/
 RUN_CHAT = re.compile(r"sched-(j-[0-9a-f]{8})-([A-Za-z0-9_-]{1,80})")  # the id runchat.py gives a run opened as a chat
 
 
 class BadChatId(ValueError):
     pass
+
+
+def check_workspace(ws: object) -> str:
+    """A workspace id that is safe to turn into a path: a slug, never a path. (`me` and the other reserved names are refused: `me` is a workspaceId but has no workspace folder.)"""
+    if not isinstance(ws, str) or not WORKSPACE_ID.fullmatch(ws) or ws in RESERVED_WORKSPACES:
+        raise BadChatId("bad workspace id")
+    return ws
+
+
+def real_dir(path: Path) -> bool:
+    """A folder that is really there: a link left behind by a move does not count."""
+    return path.is_dir() and not path.is_symlink()
 
 
 def check_id(conv: object) -> str:
@@ -56,6 +70,7 @@ class ChatDirs:
     legacy_memory: Path | None = None
     _moved: set[str] = field(default_factory=set, compare=False, repr=False)
     _jobs: dict[str, Callable[[str], str | None]] = field(default_factory=dict, compare=False, repr=False)
+    _ws: dict[str, Callable[[str], str | None]] = field(default_factory=dict, compare=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, compare=False, repr=False)
 
     @classmethod
@@ -71,20 +86,84 @@ class ChatDirs:
         """Tell the resolver how to find a job's parent chat (the job book knows it), so a run chat's folder can be named."""
         self._jobs["parent"] = parent_of
 
+    def bind_workspaces(self, workspace_of: Callable[[str], str | None]) -> None:
+        """Tell the resolver how to find a chat's workspace (its conversation's `workspaceId`; None when it has none yet)."""
+        self._ws["of"] = workspace_of
+
+    # --- the data folder's own places (nothing else builds these) ---
+
+    @property
+    def workspaces(self) -> Path:
+        return self.root / "workspaces"
+
+    @property
+    def cache(self) -> Path:
+        return self.root / "cache"
+
+    @property
+    def trash(self) -> Path:
+        return self.root / "trash"
+
+    @property
+    def logs(self) -> Path:
+        return self.root / "logs"
+
+    @property
+    def schedule(self) -> Path:
+        return self.root / "schedule"
+
+    @property
+    def migrations(self) -> Path:
+        """The migration's own record (plan, journal, report, the database backup)."""
+        return self.root / "migrations" / "workspaces-v1"
+
+    def outputs(self) -> Path:
+        """The pool of saved whole tool outputs: a cache. An old `outputs/` that is still there stays the pool until the cleanup moves it."""
+        old = self.root / "outputs"
+        return old if real_dir(old) and not (self.cache / "outputs").exists() else self.cache / "outputs"
+
+    def claude_run(self) -> Path:
+        """The folder the claude/codex CLIs run in (a cache)."""
+        old = self.root / "claude-run"
+        return old if real_dir(old) and not (self.cache / "claude-run").exists() else self.cache / "claude-run"
+
+    @staticmethod
+    def outputs_in(episodes_dir: Path) -> Path:
+        """The saved copies of tool outputs a chat's ledger points at, inside its episodes folder."""
+        return episodes_dir / "outputs"
+
+    def workspace(self, ws: object) -> Path:
+        return self.workspaces / check_workspace(ws)
+
+    def chat_in(self, ws: object, conv: object) -> Path:
+        """Where a chat's folder belongs in a workspace. Makes nothing and looks at nothing."""
+        return self.workspace(ws) / "chats" / check_id(conv)
+
+    def workspace_chats(self, ws: object) -> Path:
+        return self.workspace(ws) / "chats"
+
     def job(self, job_id: object, parent: object = None) -> Path:
         """The folder of a job: inside its chat's folder, or `me/jobs/` for a job with no chat. A parent that is not a plain id
         (never a path) counts as no parent."""
         if not isinstance(job_id, str) or not JOB_ID.fullmatch(job_id):
             raise BadChatId("bad job id")
         if isinstance(parent, str) and SAFE_ID.fullmatch(parent):
-            return self.chats / parent / "jobs" / job_id
+            return self._home(parent) / "jobs" / job_id
         return self.me / "jobs" / job_id
 
     def job_roots(self) -> list[Path]:
-        """Every `jobs/` folder that can hold job folders: one per chat, and `me/jobs/`."""
+        """Every `jobs/` folder that can hold job folders: one per chat (in a workspace, or still at the old place), one per workspace, and `me/jobs/`."""
         roots = [self.me / "jobs"]
         if self.chats.is_dir():
-            roots += [p / "jobs" for p in sorted(self.chats.iterdir()) if SAFE_ID.fullmatch(p.name) and p.is_dir() and not p.is_symlink() and (p / "jobs").is_dir()]
+            roots += [p / "jobs" for p in sorted(self.chats.iterdir()) if SAFE_ID.fullmatch(p.name) and real_dir(p) and (p / "jobs").is_dir()]
+        if self.workspaces.is_dir():
+            for space in sorted(self.workspaces.iterdir()):
+                if not WORKSPACE_ID.fullmatch(space.name) or not real_dir(space):
+                    continue
+                if (space / "jobs").is_dir():
+                    roots.append(space / "jobs")
+                if (space / "chats").is_dir():
+                    roots += [p / "jobs" for p in sorted((space / "chats").iterdir()) if SAFE_ID.fullmatch(p.name) and real_dir(p) and (p / "jobs").is_dir()]
         return roots
 
     @staticmethod
@@ -93,20 +172,30 @@ class ChatDirs:
         found = RUN_CHAT.fullmatch(conv) if isinstance(conv, str) else None
         return (found.group(1), found.group(2)) if found else None
 
+    def _home(self, conv: str) -> Path:
+        """A chat's folder in its workspace, or at the old `chats/<chat>` while its data has not been moved. A run opened as a chat is
+        not looked up here (it lives inside its job)."""
+        plain = self.chats / conv
+        lookup = self._ws.get("of")
+        ws = lookup(conv) if lookup is not None else None
+        if ws is None or not WORKSPACE_ID.fullmatch(ws) or ws in RESERVED_WORKSPACES:  # `me` and the other reserved names are not workspace folders
+            return plain
+        placed = self.chat_in(ws, conv)
+        return placed if placed.exists() or not real_dir(plain) else plain
+
     def chat(self, conv: object) -> Path:
         """A chat's folder. A run opened as a chat has its folder inside its job (`jobs/<job>/runs/<run>/`), unless the old place
         already holds one (then that stays: nothing is moved under a chat in use) or the job is not known."""
         conv = check_id(conv)
-        plain = self.chats / conv
         parts = self.run_chat_parts(conv)
         lookup = self._jobs.get("parent")
-        if parts is None or lookup is None or plain.exists() or (self.legacy_notebooks is not None and (self.legacy_notebooks / conv).exists()) \
-                or (self.legacy_episodes is not None and (self.legacy_episodes / conv).exists()):
-            return plain
+        in_use = real_dir(self.chats / conv) or any(legacy is not None and real_dir(legacy / conv) for legacy in (self.legacy_notebooks, self.legacy_episodes))
+        if parts is None or lookup is None or in_use:
+            return self._home(conv) if parts is None else self.chats / conv
         try:
             parent = lookup(parts[0])
         except (LookupError, ValueError):  # an unknown job means the plain path
-            return plain
+            return self.chats / conv
         return self.job(parts[0], parent) / "runs" / parts[1]
 
     def work(self, conv: object) -> Path:
@@ -140,7 +229,11 @@ class ChatDirs:
         """The chat's episodes folder wherever it is now, WITHOUT moving anything (a search across every chat must not
         migrate every chat)."""
         old = self.legacy_episodes / check_id(conv) if self.legacy_episodes else None
-        return old if old is not None and old.is_dir() and not old.is_symlink() else self.chat(conv) / "episodes"
+        return old if old is not None and old.is_dir() and not old.is_symlink() else self.chat_episodes(conv)
+
+    def chat_episodes(self, conv: object) -> Path:
+        """`<chat>/episodes` where it belongs, without moving or checking anything."""
+        return self.chat(conv) / "episodes"
 
     @staticmethod
     def node_name(index: int, ext: str = "md") -> str:
@@ -220,12 +313,23 @@ class ChatDirs:
         """The copies of a note the editor replaced (`me/history/`), so a save never loses the text it overwrote."""
         return self.me / "history"
 
+    def workspace_chat_folders(self) -> list[Path]:
+        """Every chat folder inside a workspace (`workspaces/*/chats/*`), not following links."""
+        found: list[Path] = []
+        if self.workspaces.is_dir():
+            for space in sorted(self.workspaces.iterdir()):
+                chats = space / "chats"
+                if WORKSPACE_ID.fullmatch(space.name) and real_dir(space) and chats.is_dir():
+                    found += [p for p in sorted(chats.iterdir()) if SAFE_ID.fullmatch(p.name) and real_dir(p)]
+        return found
+
     def chat_ids(self) -> list[str]:
         """Every chat that has a folder of its own, in either layout (a run opened as a chat belongs to its job, not here)."""
         ids: set[str] = set()
         for root in (self.chats, self.legacy_notebooks, self.legacy_episodes):
             if root is not None and root.is_dir():
                 ids |= {p.name for p in root.iterdir() if SAFE_ID.fullmatch(p.name) and p.is_dir() and not RUN_CHAT.fullmatch(p.name)}
+        ids |= {p.name for p in self.workspace_chat_folders() if not RUN_CHAT.fullmatch(p.name)}
         return sorted(ids)
 
     def legacy_roots(self) -> list[Path]:
@@ -235,13 +339,14 @@ class ChatDirs:
         ids: set[str] = set()
         if self.chats.is_dir():
             ids |= {p.name for p in self.chats.iterdir() if SAFE_ID.fullmatch(p.name) and (p / "episodes").is_dir()}
+        ids |= {p.name for p in self.workspace_chat_folders() if (p / "episodes").is_dir()}
         if self.legacy_episodes is not None and self.legacy_episodes.is_dir():
             ids |= {p.name for p in self.legacy_episodes.iterdir() if SAFE_ID.fullmatch(p.name) and p.is_dir()}
         return sorted(ids)
 
     def output_globs(self) -> list[tuple[Path, str]]:
         """Where copies of saved tool outputs live (ledger.py): (folder, glob) pairs, new place first."""
-        found = [(self.chats, "*/episodes/outputs")]
+        found = [(self.chats, "*/episodes/outputs"), (self.workspaces, "*/chats/*/episodes/outputs")]
         if self.legacy_episodes is not None:
             found.append((self.legacy_episodes, "*/outputs"))
         return found

@@ -1,21 +1,27 @@
 <script lang="ts">
 	/**
-	 * One chat's memory: what is remembered in it (rows that open a plain text page) and its stored parts, oldest first (rows that open the part).
+	 * One chat's memory: its pins first (rows that open the pin's page, and one row for the older pins), what is remembered in it (rows that open a plain text
+	 * page) and its stored parts, oldest first (rows that open the part).
 	 * Nothing expands here and nothing is edited here: the Memory page shows what exists, and only your own notes have an editor.
 	 */
 	import MemoryFrame from './MemoryFrame.svelte';
 	import MemorySection from './MemorySection.svelte';
+	import PinAutoIcon from './PinAutoIcon.svelte';
+	import PinHandIcon from './PinHandIcon.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { getChat, type MemoryPart } from '#lib/services/memory-page.service.ts';
+	import { readPinsPage } from '#lib/services/pins-page.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 	import { createMemoryLoad } from '#lib/utils/memory-load.svelte.ts';
 	import { chatTitle, localPage, memoryLinks, partLine } from '#lib/utils/memory-page.ts';
+	import { olderPinsLine, pinCountLine, pinSourceLine } from '#lib/utils/memory-pins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
+	import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon';
 	import FilesIcon from 'phosphor-svelte/lib/FilesIcon';
 	import NotebookIcon from 'phosphor-svelte/lib/NotebookIcon';
 	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
@@ -24,6 +30,8 @@
 	let { id }: { id: string } = $props();
 
 	const chat = createMemoryLoad(() => getChat(id));
+	// the pins come from the store's own pins read, so the count here is the count the prompt block and the Context row say
+	const pins = createMemoryLoad(() => readPinsPage(id));
 	// a long history is shown a page at a time, like every long list
 	const parts = new InfiniteList<MemoryPart>(
 		async (cursor) => localPage(chat.data?.parts ?? [], cursor),
@@ -31,6 +39,7 @@
 	);
 
 	onMount(async () => {
+		void pins.load();
 		await chat.load();
 		await parts.loadFirst();
 	});
@@ -76,6 +85,50 @@
 			/>
 		</div>
 	{:else}
+		<MemorySection
+			testid="memory-pins"
+			title={pins.data
+				? `Pins (${pinCountLine(pins.data.counts.active, pins.data.counts.max)})`
+				: 'Pins'}
+		>
+			{#if pins.view === 'error'}
+				<LoadError onretry={() => pins.retry()} testid="memory-pins-load" what="the pins" />
+			{:else if pins.data}
+				{#each pins.data.pins as pin (pin.id)}
+					<HomeRow
+						data={{ 'data-kind': pin.kind, 'data-pin': pin.id }}
+						icon={pin.kind === 'hand' ? PinHandIcon : PinAutoIcon}
+						onopen={() => goto(memoryLinks.pin(id, pin.id))}
+						subtitle={pinSourceLine(pin)}
+						testid="memory-pin-row"
+						title={pin.text}
+					/>
+				{:else}
+					<p class="py-2 text-body-sm text-muted-foreground" data-testid="memory-pins-empty">
+						Nothing is pinned in this chat yet. Type /pin and the words to pin something.
+					</p>
+				{/each}
+
+				{#if pins.data.counts.older > 0}
+					<HomeRow
+						icon={ArchiveIcon}
+						onopen={() => goto(memoryLinks.olderPins(id))}
+						subtitle="Moved out to make room"
+						testid="memory-older-pins-row"
+						title={olderPinsLine(pins.data.counts.older)}
+					/>
+				{/if}
+			{:else}
+				<div aria-busy="true" data-testid="memory-pins-loading">
+					<SkeletonRows
+						count={2}
+						gapClass="gap-0"
+						rowClass="h-[4.5rem] rounded-none border-b border-border"
+					/>
+				</div>
+			{/if}
+		</MemorySection>
+
 		<MemorySection testid="memory-remembered" title="Remembered in this chat">
 			{#each chat.data.remembered as note (note.key)}
 				<HomeRow

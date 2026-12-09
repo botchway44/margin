@@ -4,7 +4,7 @@ Status: plan only, no app code. Written 2026-12-09.
 
 Owner request (2026-12-09), verbatim: "can we build something that can let me see whats in the context like this [Claude desktop's side panel 'Context': a stacked colour bar '26% used 103.1K / 400K', 'Auto-compact at Auto (400K)' picker, then rows with colour square, name, tokens, percent: Messages, MCP tools, System tools, System prompt, Skills, MCP server instructions, Custom agents, Autocompact buffer, Free space, deferred tools, expandable lists (MCP tools 32, etc.), 'Compacted Nov 29'; also above it an Environment block: folder, branch, Instructions, Memory] so on the side bar like this too if it makes sense. i know llama has one already but i want us to extend and add more of the details. like what is using from the memory tree or memory everything you think useful i can get".
 
-**Build status: C1 and C2 built (PR #113). C3 (Memory screen: scope rows, files, read budget, nodes opened) and C4 ("Last compacted" with before and after tokens, "Next to drop") built (PR for `feat/context-c3`). Not built: the Pins row (pins P2, other builder; the place is `PINS_ROW_SLOT` in `ContextView.svelte`), and the screens for Messages, Tools, System prompt, Folder description and Summary of earlier (3.2). Formatting follows section 4 (template of the whole next request).**
+**Build status: C1 and C2 built (PR #113). C3 (Memory screen: scope rows, files, read budget, nodes opened) and C4 ("Last compacted" with before and after tokens, "Next to drop") built (PR for `feat/context-c3`). The Pins row is built (pins P2 and P5: the prompt's own row, named Pins, with the store's "N of 30"; one tap opens the chat's Memory page, where the pins are). Not built: the screens for Messages, Tools, System prompt, Folder description and Summary of earlier (3.2). Formatting follows section 4 (template of the whole next request).**
 
 ## 1. In one paragraph
 
@@ -49,7 +49,7 @@ Rule 22 / KI-78 applies: the first screen is a list of labels with one short lin
 |  [] System prompt          1.1K   3%        >  |
 |  [] Memory notes           2.3K   7%        >  |
 |  [] Folder description     1.9K   6%        >  |
-|  [] Pinned facts            120  <1%           |
+|  [] Pins  3 of 30           120  <1%        > |
 |  [] Connected accounts      80   <1%           |
 |  [] Tools (31)             4.0K  12%        >  |
 |  [] Summary of earlier     1.4K   4%        >  |
@@ -106,7 +106,7 @@ Each is a plain list: label + one short line + tokens. A row with its own page e
 | Each text part (system prompt, notes, folder, pins, connector lines, summary, each message) | `POST /tokenize {content}` on the model server, one call per part, cached by a hash of the text | exact for that text | none |
 | Tools | `POST /apply-template` with and without `tools`, tokenize both, take the difference (C2 must check that this llama-server build accepts `tools` there) | exact if supported | else tokenize the JSON, label "about" |
 | Formatting | (tokenize of `/apply-template` for the whole request) minus the sum of the parts | exact | none |
-| Images | 1000 each (`TOKENS_PER_IMAGE`) | estimate | "about" |
+| Images | 1300 each (`TOKENS_PER_IMAGE`, measured: about 1,280 per megapixel) | estimate | "about" |
 | Model not loaded, or `/tokenize` fails | 3.5 chars per token x `tokenScale()` | estimate | every row shows "about" and a line "Rough counts: the model is not loaded" |
 | Per-file memory sizes | store returns chars per file; UI tokenizes the file's text slice from the same response | exact | none |
 

@@ -63,6 +63,8 @@ function withFakeModel(publicPort, realPort) {
 					const props = JSON.parse(text || '{}');
 
 					props.default_generation_settings = { ...props.default_generation_settings, n_ctx: FAKE_CONTEXT };
+					// the scripted model can see pictures (a spec that sends a marked-up picture needs it); the router with no model reports none
+					props.modalities = { ...props.modalities, vision: true };
 					res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(props));
 				});
 			}).on('error', () => res.writeHead(502).end());

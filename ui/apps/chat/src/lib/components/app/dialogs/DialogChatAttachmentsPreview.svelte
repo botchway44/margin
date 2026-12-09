@@ -28,6 +28,11 @@
 	$effect(() => {
 		if (!open) return;
 
+		// the Mark up button closes the viewer before it takes the window
+		const closeNow = () => (open = false);
+
+		document.addEventListener('chat-attachments-close', closeNow);
+
 		function handleKeyDown(event: KeyboardEvent) {
 			const target = event.target as HTMLElement;
 
@@ -60,7 +65,10 @@
 
 		document.addEventListener('keydown', handleKeyDown);
 
-		return () => document.removeEventListener('keydown', handleKeyDown);
+		return () => {
+			document.removeEventListener('keydown', handleKeyDown);
+			document.removeEventListener('chat-attachments-close', closeNow);
+		};
 	});
 </script>
 

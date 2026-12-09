@@ -23,7 +23,7 @@ A job made by the model in a chat remembers that chat (`parent` in its record). 
 
 ### A job's folder
 
-Each job keeps a folder named by its id, inside the chat that made it (`~/.margin/chats/<chat>/jobs/<job>/`) or, for a job with no chat (the built-in task, a task job, a job whose chat was deleted), in `~/.margin/me/jobs/<job>/`:
+Each job keeps a folder named by its id, inside the chat that made it (`<the chat's folder>/jobs/<job>/`, which is `~/.margin/workspaces/<workspace>/chats/<chat>/jobs/<job>/`) or, for a job with no chat (the built-in task, a task job, a job whose chat was deleted), in `~/.margin/me/jobs/<job>/`:
 
 | File | What it is |
 |---|---|

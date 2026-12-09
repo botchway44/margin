@@ -1,6 +1,6 @@
 """What the model's file tools may NOT do inside the two places the folder guard lets them into (`me/` and the chat's folder).
 
-Scheduled jobs keep their folders there (`chats/<chat>/jobs/<job>/`, `me/jobs/<job>/`), and a job folder holds things a chat's model
+Scheduled jobs keep their folders there (`<chat folder>/jobs/<job>/`, `me/jobs/<job>/`), and a job folder holds things a chat's model
 must never change or read freely: `job.json` (the approval signature and the fields a rebuild restores), the run records (tool results
 that may be mail), the run notebook. So, for any path in a job zone:
 
@@ -10,7 +10,7 @@ that may be mail), the run notebook. So, for any path in a job zone:
   read    in a chat's own jobs, allowed. Under `me/jobs/`, only `rules.md` and `progress.md`: run records, job.json and notebooks are refused,
           and so is a search from a folder that would walk through them (`me/` itself).
 
-  episodes  the model's file tools never WRITE under `chats/<chat>/episodes/` (transcripts, ledgers, summary-tree nodes): the store writes them, and the
+  episodes  the model's file tools never WRITE under `<chat folder>/episodes/` (transcripts, ledgers, summary-tree nodes): the store writes them, and the
           tree trusts a node file once its shape is checked. Reads are allowed.
 
   pins    the model's file tools never WRITE a chat's two pin files, `pins.jsonl` and `pins.older.jsonl` (the store writes them, pins.py, and puts what they

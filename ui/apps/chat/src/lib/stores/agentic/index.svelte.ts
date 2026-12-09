@@ -522,12 +522,14 @@ class AgenticStore {
 
 		const aliases = ['.margin', '.llama-ui-lab'].map((name) => root.replace(/[^/]+$/, name)).filter((alias) => alias !== root);
 		const memory = learningMemoryDir(conversationId);
+		const ownFolder = learningChatDir(conversationId); // where the store keeps this chat's folder now: inside its workspace (docs/plans/workspaces.md)
 		const notes = workspaceNotesDir();
 		const folder = await this.cwdFor(conversationId);
 
 		return blockedPrivatePaths(toolCall.function.name, toolCall.function.arguments, {
 			allowed: [
-				`${root}/chats/${conversationId}`, // this chat's own folder
+				`${root}/chats/${conversationId}`, // this chat's own folder where it has not been moved yet
+				...(ownFolder ? [ownFolder] : []), // and where the store says it is
 				...(notes ? [notes] : []),
 				...(memory ? [memory] : []) // me/
 			],

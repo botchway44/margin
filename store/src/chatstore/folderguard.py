@@ -49,7 +49,7 @@ class GuardRoots:
     allowed_private: list[Path] = field(default_factory=list)  # the bits of it THIS chat may use
     inside: list[Path] = field(default_factory=list)  # other places that count as inside the folder (the assistant's notes)
     refuse: Callable[[str, bool, bool], bool] | None = None  # (real path, is a write, is a search) -> True: refused even inside an allowed folder (jobguard.py: job folders)
-    legacy: list[Path] = field(default_factory=list)  # where the notes, notebooks and episodes were before chats/<chat>/ and me/: refused by name, even through the link left there
+    legacy: list[Path] = field(default_factory=list)  # where the notes, notebooks and episodes were before the chat folders and me/ (chats/<chat>/ at the top, workspaces/<ws>/chats/<chat>/ now): refused by name, even through the link left there
 
 
 def _real(path: str | Path) -> str:

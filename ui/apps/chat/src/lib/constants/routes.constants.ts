@@ -38,6 +38,12 @@ export const ROUTES = {
 	MEMORY_NODE: '/memory/chat/[id]/node/[nid]',
 	/** The exact words of one stored part, a page at a time. */
 	MEMORY_WORDS: '/memory/chat/[id]/node/[nid]/words',
+	/** One pin of a chat: its words, where it came from, Edit and Remove. */
+	MEMORY_PIN: '/memory/chat/[id]/pin/[pid]',
+	/** The one editor of a pin's words. */
+	MEMORY_PIN_EDIT: '/memory/chat/[id]/pin/[pid]/edit',
+	/** The pins the cap moved out of a chat's list. */
+	MEMORY_OLDER_PINS: '/memory/chat/[id]/older',
 	/** One thing remembered in a chat, as plain text. */
 	MEMORY_NOTE: '/memory/chat/[id]/note/[key]',
 	/** Models manager. */

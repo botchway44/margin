@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** One file the assistant made, shown in full: a picture as itself, text as text (nothing in it can run). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { type ArtifactRow, artifactUrl } from '#lib/services/home.service.ts';
@@ -67,6 +68,10 @@
 
 			<div class="truncate text-caption text-muted-foreground">{file.path} · {size(file.size)}</div>
 		</div>
+
+		{#if file.kind === 'image'}
+			<MarkUpButton image={{ kindLabel: 'a file in Margin', name: file.name, source: file.path, url: artifactUrl(file.path) }} variant="ghost" />
+		{/if}
 
 		<Button aria-label="Open the file in a new window" onclick={() => window.open(artifactUrl(file.path), '_blank', 'noopener')} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
 	</div>
