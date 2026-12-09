@@ -193,7 +193,7 @@ Code: `stampEstimatedSize` in `stores/chat`.
 Code: `utils/pinned-facts.ts`. Commands: `/pin`, `/pins`, `/unpin <number|all>`. The facts are stored on the conversation as `pinnedFacts`.
 
 - A fact you pin goes into the **system message of every request** of that chat. So no compaction can summarize it away (the system message is not part of what is compacted).
-- You can pin up to 20 facts of 500 characters each.
+- You can pin up to 30 facts of 500 characters each, 6,000 characters in all. `/pins` and the "Pinned" message show how full they are ("21 of 30, 4.1k of 6k characters"). Limits: `constants/memory-limits.constants.ts`.
 - A fact pinned in a new chat before its first message is given to the chat when it is created.
 - This replaces the idea of re-inserting facts after each compaction. The facts are never removed.
 - Real-app check (`desktop/test/pins.mjs`, real model):
@@ -224,10 +224,10 @@ Code: `store/src/chatstore/worknotes.py`.
 Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
 - Every compaction also saves what it summarized as plain files in `~/.margin/chats/<conversation id>/episodes/` (it was `~/.margin/episodes/<conversation id>/`; moved by rename the first time the chat is opened):
-  - `episode-NN.transcript.md`: the messages word for word, with attachments' text included, and one line for every tool call the model made (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's arguments hidden). Each message is capped at 20,000 characters.
+  - `episode-NN.transcript.md`: the messages word for word, with attachments' text included, and one line for every tool call the model made (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's arguments hidden). Each message is capped at 100,000 characters and one transcript file at 5 MB; the search index reads the first 60,000 characters of each. Limits: `store/src/chatstore/limits.py`.
   - `episode-NN.summary.md`.
   - `ledger-NN.jsonl` and `ledger-NN.md`: the actions ledger, one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes, paths and addresses, and the `output_read` id when the whole result was saved). Built by code from the real calls and results, never by a model. A private tool shows its name only. The built-in file and shell tools (`read_file`, `exec_shell_command` and the rest of `chat_tools.py`) are public: their lines show arguments and a digest.
-  - `outputs/<id>.txt`: a copy of each public saved result a ledger line points at (up to 200 KB), so the pointer still works after the 7-day cleanup of `~/.margin/outputs/`. `output_read` falls back to it.
+  - `outputs/<id>.txt`: a copy of each public saved result a ledger line points at (up to 1 MB, 100 MB per chat), so the pointer still works after the 30-day cleanup of `~/.margin/outputs/`. `output_read` falls back to it.
 - After the summary the model reads the newest ledger lines (at most 20 lines and about 800 tokens, newest last; they are stored on the compaction node as `ledger`), so a tool fact the small summary writer left out is still in front of it. A chat with no tool calls gets the same frame as before.
 - The summary the model reads ends with a note. It says where those files are, and tells the model to search them with `grep_search` / `read_file` before saying it does not know.
 - Checked with the real model (`desktop/test/episodes.mjs`): the small model's summary left out the planted secret word. The model then searched the transcript file and answered correctly.

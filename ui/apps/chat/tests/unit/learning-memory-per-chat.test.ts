@@ -28,6 +28,18 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe('the notes budget', () => {
+	it('tells the store how big the window is, so it can allow 12% of it', async () => {
+		const { serverStore } = await import('#lib/stores/llama-server.svelte.ts');
+		const m = await import('#lib/services/learning-memory.ts');
+
+		vi.spyOn(serverStore, 'contextSize', 'get').mockReturnValue(32768);
+		await m.ensureLearningMemory('A');
+
+		expect(urls.find((u) => u.includes('conv=A'))).toContain('window=32768');
+	});
+});
+
 describe('notes per chat', () => {
 	it('two chats get different notes, and never a byte of the other', async () => {
 		const m = await import('#lib/services/learning-memory.ts');

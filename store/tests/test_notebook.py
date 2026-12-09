@@ -58,8 +58,9 @@ def test_refuses_bad_chat_ids(tmp_path: Path, conv: object) -> None:
 
 def test_a_missing_page_and_a_long_message(tmp_path: Path) -> None:
     nb = Notebook(ChatDirs.at(tmp_path))
-    nb.sync("c-1", [{"id": "x", "role": "user", "content": "y" * 30_000}])
-    assert "more characters not kept" in nb.page("c-1", 1)
+    nb.sync("c-1", [{"id": "x", "role": "user", "content": "y" * 100_001}])
+    assert "page cut at 60000 characters" in nb.page("c-1", 1)  # the log keeps 100,000 (limits.MESSAGE_CHARS); one page read returns 60,000
+    assert "more characters not kept" in (tmp_path / "chats" / "c-1" / "notebook" / "log.jsonl").read_text()
     with pytest.raises(NotebookError):
         nb.page("c-1", 7)
 
@@ -200,13 +201,13 @@ def test_resume_is_built_from_the_log_without_a_model(tmp_path: Path) -> None:
     assert "empty" in nb.resume("c-1")
     nb.sync("c-1", _turns(*[(f"request number {i} " + "long " * 100, f"answer {i}") for i in range(10)]) + msgs()[3:])
     text = nb.resume("c-1", [{"status": "todo", "title": "Write the report", "note": ""}, {"status": "done", "title": "OLDTASK"}, {"status": "input", "title": "Which year?", "note": "need it"}])
-    assert len(text) <= 3000
+    assert len(text) <= 6000
     assert text.count("- (page") == 3 and "request number 9" in text and "(page 7) request number 6" not in text
     assert "sandbox_run x1" in text and "Two files" in text
     assert "[todo] Write the report" in text and "[input] Which year?" in text and "OLDTASK" not in text
     assert text.count("\n11 |") + text.count("\n4 |") >= 1 and "notebook_read" in text
     assert len([l for l in text.splitlines() if l[:2].strip().isdigit() and " | " in l]) == 8
-    assert len(nb.resume("c-1", [{"status": "todo", "title": "t" * 100}] * 50)) <= 3000
+    assert len(nb.resume("c-1", [{"status": "todo", "title": "t" * 100}] * 50)) <= 6000
 
 
 def test_private_chats_keep_the_order_but_not_the_words(tmp_path: Path) -> None:

@@ -3,9 +3,8 @@ answer, the open tasks, and the tail of the index. Meant to be read first after 
 
 from __future__ import annotations
 
+from .limits import RESUME_ANSWER_CHARS as ANSWER_CHARS, RESUME_MAX_CHARS as MAX_CHARS
 from .toolcalls import tool_names
-
-MAX_CHARS = 3000
 
 
 def _clip(text: str, limit: int) -> str:
@@ -35,7 +34,7 @@ def build_resume(entries: list[dict], index: str, open_tasks: list[dict]) -> str
     parts = [f"Where we were ({pages} pages in the notebook):", "", "The person's last requests, oldest first:"]
     parts += [f"- (page {e['page']}) {_clip(e['text'], 300) or '(kept private)'}" for e in last3] or ["- (none)"]
     parts += ["", "Tools used since: " + (", ".join(f"{n} x{c}" for n, c in sorted(counts.items())) or "none")]
-    parts += ["", "Your last answer (page %d): %s" % (answer["page"], _clip(answer["text"], 600)) if answer else "Your last answer: none yet"]
+    parts += ["", "Your last answer (page %d): %s" % (answer["page"], _clip(answer["text"], ANSWER_CHARS)) if answer else "Your last answer: none yet"]
     if tasks:
         parts += ["", "Open tasks:"] + [f"- [{t['status']}] {_clip(str(t.get('title', '')), 100)}" + (f" ({_clip(str(t['note']), 100)})" if t.get("note") else "") for t in tasks[:8]]
     parts += ["", "The last pages (page | when | asked | tools). Open one with notebook_read:"] + [_clip(line, 160) for line in tail]

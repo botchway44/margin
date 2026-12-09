@@ -32,7 +32,7 @@ It works without a model, unless noted.
   - It never summarizes the latest page, or a page of a private chat.
   - It runs only when llama-server's `/slots` shows the chat model is idle (`--agent-url`). It stops at the first failure.
   - The app calls it after each sync, without waiting. It runs in the request's own thread, not in a separate background thread.
-- **Resume**: `GET /api/notebook?conv=&what=resume` and the tool `notebook_resume` return "where we were" (at most 3000 characters). It has:
+- **Resume**: `GET /api/notebook?conv=&what=resume` and the tool `notebook_resume` return "where we were" (at most 6,000 characters; the last answer up to 1,500; `limits.py`). It has:
   - the last 3 requests;
   - the tools used since;
   - the last answer;

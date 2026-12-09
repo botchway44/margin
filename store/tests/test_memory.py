@@ -5,7 +5,7 @@ from pathlib import Path
 
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
-from chatstore.memory import INTRO, MAX_CHARS_PER_FILE, load_memory
+from chatstore.memory import INTRO, budget_chars, load_memory
 from chatstore.server import make_server
 
 
@@ -33,10 +33,11 @@ def test_nothing_is_sent_when_there_are_no_notes(tmp_path: Path):
 
 
 def test_a_big_file_is_cut_with_a_marker(tmp_path: Path):
-    (me(tmp_path) / "rules.md").write_text("x" * (MAX_CHARS_PER_FILE * 3))
+    cap = budget_chars(None)[0]
+    (me(tmp_path) / "rules.md").write_text("x" * (cap * 3))
     text, _ = load_memory(ChatDirs.at(tmp_path))
-    assert "cut off at" in text
-    assert len(text) < MAX_CHARS_PER_FILE + 1000
+    assert "too long for the notes budget" in text and "Tidy it now" in text
+    assert len(text) < cap + 2000
 
 
 def test_the_text_is_identical_between_calls(tmp_path: Path):

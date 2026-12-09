@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TypedDict
 
 from .digest import outputs
+from .limits import OUTPUT_COPY_CHAT_MAX_BYTES, OUTPUT_COPY_MAX_BYTES
 from .ledger_digest import digest_of, facts_of, failed, parse_args, short_args
 from .toolcalls import parse_tool_calls
 
@@ -120,8 +121,8 @@ def tail_text(entries: list[LedgerEntry]) -> str:
 
 # ---------------------------------------------------------------- files beside the episode
 
-COPY_MAX_BYTES = 200_000  # a public output up to this size is copied into the chat's folder
-COPY_FOLDER_MAX_BYTES = 100_000_000
+COPY_MAX_BYTES = OUTPUT_COPY_MAX_BYTES  # a public output up to this size is copied into the chat's folder (limits.py)
+COPY_FOLDER_MAX_BYTES = OUTPUT_COPY_CHAT_MAX_BYTES
 
 
 def _folder_size(folder: Path) -> int:
@@ -129,7 +130,7 @@ def _folder_size(folder: Path) -> int:
 
 
 def copy_outputs(entries: list[LedgerEntry], folder: Path) -> None:
-    """Copy the public outputs the entries point at into <folder>/outputs/<id>.txt, so a pointer outlives the 7-day cleanup. Private
+    """Copy the public outputs the entries point at into <folder>/outputs/<id>.txt, so a pointer outlives the 30-day cleanup. Private
     entries have no pointer; an output over COPY_MAX_BYTES, or past the folder's cap, is left where it is."""
     target = folder / "outputs"
     for entry in entries:
