@@ -6,7 +6,7 @@ import { buildSearchChatsToolDefinition, SEARCH_CHATS_HELP } from '#lib/constant
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { DatabaseConversation, DatabaseMessage } from '#lib/types/database.js';
 import { formatLocalIso } from '#lib/utils/formatters.ts';
-import { parseSearchChatsParams, searchChatErrorText, searchChats, SearchChatsError } from '#lib/utils/search-chats.ts';
+import { parseSearchChatsParams, patternWords, searchChatErrorText, searchChats, SearchChatsError, type SearchChatsHit } from '#lib/utils/search-chats.ts';
 import { describe, expect, it } from 'vitest';
 
 type Turn = [role: 'user' | 'assistant' | 'tool', content: string];
@@ -91,6 +91,7 @@ addChat('current', 'this chat', 5000, [['user', 'find the chat where I talk abou
 
 const loads: (string[] | null)[] = [];
 const loader = {
+	find,
 	async messages(ids: string[] | null, range?: { from?: number; to?: number }) {
 		loads.push(ids);
 
@@ -112,6 +113,31 @@ const loader = {
 	}
 };
 
+/** Stand-in for the store's word search (python: tests/test_fts.py covers the real one): every word, user and assistant text, titles, no tool output. */
+const finds: { words: string; ids: string[] | null }[] = [];
+
+async function find(words: string, ids: string[] | null, range?: { from?: number; to?: number }): Promise<SearchChatsHit[]> {
+	finds.push({ words, ids });
+
+	const parts = words.toLowerCase().split(' ').filter(Boolean);
+	const all = (text: string) => parts.every((w) => text.toLowerCase().includes(w));
+	const hits: SearchChatsHit[] = [];
+
+	for (const m of messages) {
+		if ((m.role !== 'user' && m.role !== 'assistant') || m.type !== 'text' || (ids && !ids.includes(m.convId))) continue;
+
+		if (range?.from !== undefined && m.timestamp < range.from) continue;
+
+		if (range?.to !== undefined && m.timestamp >= range.to) continue;
+
+		if (all(m.content)) hits.push({ convId: m.convId, id: m.id, kind: 'message', score: 1 });
+	}
+
+	for (const c of conversations) if ((!ids || ids.includes(c.id)) && all(c.name ?? '')) hits.push({ convId: c.id, id: c.id, kind: 'chat', score: 2 });
+
+	return hits;
+}
+
 async function search(args: Record<string, unknown>, current = 'current') {
 	const params = parseSearchChatsParams(args);
 	const candidates = params.byConvIds
@@ -129,7 +155,7 @@ describe('search_chats: finding chats', () => {
 			message_selection: 'latest'
 		});
 
-		expect(out).toContain('1 chat(s) matching ["%paris%"] (newest first, showing 1-1 of 1)');
+		expect(out).toContain('1 chat(s) matching ["%paris%"] (best match first, showing 1-1 of 1)');
 		expect(out).toContain(`## Chat 1: "let's think about paris"`);
 		expect(out).toContain(`#5 user | ${at(3004)}: how much is a metro ticket?`);
 		expect(out).toContain('#6 assistant');
@@ -165,9 +191,41 @@ describe('search_chats: finding chats', () => {
 		expect(await search({ by_matches: ['versailles'] })).toContain('0 chat(s) matching');
 	});
 
-	it('supports _ wildcards and plain words as "contains"', async () => {
-		expect(await search({ by_matches: ['m_tro'] })).toContain('conv_id: paris');
+	it('searches by words, any case, and treats old % and _ wildcards as spaces', async () => {
 		expect(await search({ by_matches: 'SOFIA' })).toContain('conv_id: bulgaria');
+		expect(patternWords('%eiffel%tower_')).toBe('eiffel tower');
+		expect(await search({ by_matches: ['%eiffel%tower%'] })).toContain('conv_id: paris');
+	});
+
+	it('asks the store once per entry and never reads every message (no scan in the page)', async () => {
+		loads.length = 0;
+		finds.length = 0;
+		await search({ by_matches: ['metro', 'sofia'] });
+		expect(finds.map((f) => f.words)).toEqual(['metro', 'sofia']);
+		expect(loads.every((ids) => ids !== null && ids.length <= 2)).toBe(true);
+		expect(loads).toEqual([['paris', 'bulgaria']]);
+	});
+
+	it('puts the chat with the better match first, whatever its date', async () => {
+		const spy = loader.find;
+
+		loader.find = async (words, ids, range) => (await spy(words, ids, range)).map((h) => (h.convId === 'bulgaria' ? { ...h, score: 99 } : h));
+
+		const out = await search({ by_matches: ['paris', 'sofia'], limit_messages: 0 });
+
+		loader.find = spy;
+		expect(out.indexOf('conv_id: bulgaria')).toBeLessThan(out.indexOf('conv_id: paris'));
+		expect(out).toContain('best match first');
+	});
+
+	it('a store that cannot be reached is a store error, not a scan', async () => {
+		const spy = loader.find;
+
+		loader.find = async () => {
+			throw new Error('offline');
+		};
+		await expect(search({ by_matches: ['paris'] })).rejects.toThrow('offline');
+		loader.find = spy;
 	});
 
 	it('moves the excerpt of a long message to the match', async () => {
@@ -398,10 +456,10 @@ describe('search_chats text diet (C-113 PR 7)', () => {
 	});
 
 	it('the long how-to and the examples live in the help that every error carries', () => {
-		for (const must of ['%paris%', 'message_selection', 'AND within a message', '2026-11-10T14:30', 'what did we talk about yesterday'])
+		for (const must of ['by_matches=["paris"', 'message_selection', 'all its words', '2026-11-10T14:30', 'what did we talk about yesterday'])
 			expect(SEARCH_CHATS_HELP).toContain(must);
 
-		expect(JSON.stringify(buildSearchChatsToolDefinition())).not.toContain('%paris%');
+		expect(JSON.stringify(buildSearchChatsToolDefinition())).not.toContain('eiffel tower');
 
 		const reply = searchChatErrorText('limit_chats must be an integer from 1 to 1000');
 
