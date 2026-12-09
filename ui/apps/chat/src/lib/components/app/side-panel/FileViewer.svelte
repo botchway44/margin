@@ -2,6 +2,7 @@
 	/** One file the assistant made, shown in full: a picture as itself, text as text (nothing in it can run). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
+	import TextMark from '#lib/components/app/annotate/TextMark.svelte';
 	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
@@ -111,7 +112,7 @@
 		{:else if failed}
 			<div class="p-3"><LoadError back={false} onretry={() => read(file.path)} testid="file" what="this file" /></div>
 		{:else if text !== null}
-			<pre class="p-3 font-mono text-caption leading-relaxed whitespace-pre-wrap">{text}</pre>
+			<TextMark name={file.name} path={file.path} {text} />
 		{:else}
 			<p class="p-3 text-body-sm text-muted-foreground">This file is too big or not text. Use the button at the top right to open it.</p>
 		{/if}

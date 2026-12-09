@@ -46,6 +46,7 @@ export const SHORTCUTS: ShortcutDef[] = [
 
 	{ group: 'Chat', id: 'pin-chat', keys: ['shift', 'cmd', 'p'], label: 'Pin or unpin this chat', scope: 'chat' },
 	{ group: 'Chat', id: 'pin-selection', keys: ['shift', 'cmd', 'k'], label: 'Pin the selected words', scope: 'chat' },
+	{ group: 'Chat', id: 'note-selection', keys: ['shift', 'cmd', 'n'], label: 'Add a note on the selected words of a file', scope: 'global' },
 	{ group: 'Chat', id: 'edit-chat', keys: ['shift', 'cmd', 'e'], label: 'Rename this chat', scope: 'chat' },
 	{ group: 'Chat', id: 'export-chat', keys: ['shift', 'cmd', 's'], label: 'Export this chat', scope: 'chat' },
 	{ group: 'Chat', id: 'delete-chat', keys: ['shift', 'cmd', 'd'], label: 'Delete this chat', scope: 'chat' },

@@ -1,6 +1,6 @@
 // The ONE selection helper in a real browser (docs/plans/pins.md section 4): a selection must sit inside ONE part; across two parts it is refused; hostile page
 // text in a part is only ever words to quote.
-import { rangeFromSelection } from '#lib/utils/selection/text-range.ts';
+import { noteRangeFromSelection, rangeFromSelection } from '#lib/utils/selection/text-range.ts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 let root: HTMLDivElement;
@@ -127,5 +127,48 @@ describe('rangeFromSelection', () => {
 		const result = rangeFromSelection(select(user.firstChild!, 0, user.firstChild!, user.textContent.length));
 
 		expect(result.ok && result.range.quoted).toBe('pay the bill');
+	});
+});
+
+describe('noteRangeFromSelection (Mark up, text files)', () => {
+	const file = (text: string) => {
+		const el = document.createElement('pre');
+
+		el.setAttribute('data-note-part', 'notes/plan.md');
+		el.innerHTML = text.split('\n').map((l) => `<span>${l}\n</span>`).join('');
+		root.append(el);
+
+		return el;
+	};
+
+	it('gives the words and the offsets inside the file text, and the file as the part', () => {
+		const el = file('alpha beta\ngamma delta');
+		const first = el.children[0].firstChild!;
+		const last = el.children[1].firstChild!;
+		const result = noteRangeFromSelection(select(first, 6, last, 5));
+
+		expect(result.ok).toBe(true);
+
+		if (!result.ok) return;
+
+		expect(result.range).toMatchObject({ file: 'notes/plan.md', quoted: 'beta\ngamma' });
+		expect(el.textContent!.slice(result.range.start, result.range.end)).toBe('beta\ngamma');
+	});
+
+	it('refuses a selection that leaves the file, says outside for a chat message part, empty for nothing', () => {
+		const el = file('alpha beta');
+		const outside = document.createElement('p');
+
+		outside.textContent = 'chrome text';
+		root.append(outside);
+
+		expect(noteRangeFromSelection(select(el.children[0].firstChild!, 2, outside.firstChild!, 4))).toEqual({ ok: false, reason: 'two-parts' });
+
+		const msg = part('body', 'you', 'a message');
+
+		expect(noteRangeFromSelection(select(msg.firstChild!, 0, msg.firstChild!, 4))).toEqual({ ok: false, reason: 'outside' });
+		expect(noteRangeFromSelection(null)).toEqual({ ok: false, reason: 'empty' });
+		// and the pin helper does not take a file's words
+		expect(rangeFromSelection(select(el.children[0].firstChild!, 0, el.children[0].firstChild!, 4))).toEqual({ ok: false, reason: 'outside' });
 	});
 });

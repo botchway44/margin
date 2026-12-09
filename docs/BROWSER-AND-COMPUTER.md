@@ -12,7 +12,7 @@ The model can use three things. Each one starts only when needed, and each one i
 |---|---|---|---|
 | **Hidden browser** (`browser_*`, `where="background"`) | Chromium in a container next to the sandbox. It uses the same internal network and the same egress proxy (public sites only, private addresses are refused). | Reading pages, scraping, forms, anything nobody needs to watch. | `browser/headless_daemon.py`, `store/src/chatstore/browser.py`, `POST /api/browser/run` |
 | **Visible browser** (`browser_*`, `where="app"`) | A native macOS window of the desktop app. It has the system title bar, a frosted background, tabs, an address bar, a ⌘T/⌘W/⌘L/⌘[ menu, a right-click menu and swipe to go back. The Dock icon bounces and you get a notification when it needs you. | Things you should see or join, such as logging in or a CAPTCHA. **Take over** hands the window to you. | `desktop/browser/` |
-| **Computer control** (`computer_*`, off by default) | A small Swift helper app, `LlamaComputer`. It holds the macOS Accessibility and Screen Recording permissions. | Opening and using Word, Notes, Finder and similar apps. | `desktop/computer/` |
+| **Computer control** (`computer_*`, off by default) | A small Swift helper app, `Margin Computer`. It holds the macOS Accessibility and Screen Recording permissions. | Opening and using Word, Notes, Finder and similar apps. | `desktop/computer/` |
 
 ## The picture: two browsers, one way out
 
@@ -69,9 +69,10 @@ Where in the code: `desktop/computer/controller.js` (the seven steps are listed 
 
 1. Turn on "Let the model control this Mac" in Settings.
 2. Choose **Computer > Set Up Permissions…**.
-3. Switch on `LlamaComputer` under Accessibility and under Screen Recording.
+3. In each of Accessibility and Screen Recording, press the plus button, press Cmd+Shift+G, type `~/.margin`, add `MarginComputer.app` and switch on `Margin Computer`.
+4. If the list still has an older entry from before the rename (the helper's first name, `Llama` + `Computer`), select it and press the minus button. The old `~/.margin` app is left in place; Margin never deletes it.
 
-The helper is built by `desktop/computer/helper/build.sh` (it needs Xcode's `swiftc`). It is built into `~/.margin/LlamaComputer.app`. It is rebuilt only when its source changes, because a rebuild makes macOS ask for permission again.
+The helper is built by `desktop/computer/helper/build.sh` (it needs Xcode's `swiftc`). It is built into `~/.margin/MarginComputer.app`. It is rebuilt only when its source changes, because a rebuild makes macOS ask for permission again.
 
 ## What is tested, and what is not
 

@@ -48,14 +48,19 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
 	'two-parts': 'That selection runs across two parts. Select inside one message or one tool result.'
 };
 
+/** What the person is told when a selection in a file cannot take a note. */
+export const NOTE_REFUSAL_TEXT: Record<Refusal, string> = {
+	empty: 'Select some words first.',
+	outside: 'Select words inside the file to add a note.',
+	'two-parts': 'That selection runs outside the file. Select inside the file text.'
+};
+
 const elementOf = (node: Node | null): Element | null =>
 	node === null
 		? null
 		: node.nodeType === Node.ELEMENT_NODE
 			? (node as Element)
 			: node.parentElement;
-const partOf = (node: Node | null): Element | null =>
-	elementOf(node)?.closest(PIN_PART_SELECTOR) ?? null;
 
 /** The part's identity from its attributes; null when a part is marked badly (then nothing is pinned from it). */
 export function partInfo(element: Element): PartInfo | null {
@@ -78,24 +83,31 @@ function onlySpacing(doc: Document, from: [Node, number], to: [Node, number]): b
 	return gap.toString().trim() === '';
 }
 
-/** The selection as a pinnable range, or why not. `doc` is the page (the default is the one this runs in). */
-export function rangeFromSelection(
+/** What every part kind shares: the exact words, where they sit in the part's text, where they are on screen. */
+interface Clamped {
+	element: Element;
+	quoted: string;
+	start: number;
+	end: number;
+	rect: PinRange['rect'];
+}
+
+/** The selection cut back to ONE part found by `selector` (the shared rule for pins and for notes on a file), or why not. */
+function clampToPart(
 	selection: Selection | null,
-	doc: Document = document
-): RangeResult {
+	doc: Document,
+	selector: string,
+	usable: (element: Element) => boolean
+): { ok: true; found: Clamped } | { ok: false; reason: Refusal } {
 	if (!selection || selection.rangeCount === 0 || selection.isCollapsed)
 		return { ok: false, reason: 'empty' };
 
 	const range = selection.getRangeAt(0);
-	const first = partOf(range.startContainer);
-	const last = partOf(range.endContainer);
+	const first = elementOf(range.startContainer)?.closest(selector) ?? null;
+	const last = elementOf(range.endContainer)?.closest(selector) ?? null;
 	const element = first ?? last;
 
-	if (!element) return { ok: false, reason: 'outside' };
-
-	const info = partInfo(element);
-
-	if (!info) return { ok: false, reason: 'outside' };
+	if (!element || !usable(element)) return { ok: false, reason: 'outside' };
 
 	// the part's own edges: a selection that spills over an edge by spacing only is cut back to the part, anything else is two parts
 	const inside = doc.createRange();
@@ -146,13 +158,58 @@ export function rangeFromSelection(
 	const box = clamped.getBoundingClientRect();
 
 	return {
-		ok: true,
-		range: {
-			...info,
+		found: {
+			element,
 			end: start + raw.trim().length,
 			quoted,
 			rect: { bottom: box.bottom, left: box.left, right: box.right, top: box.top },
 			start
-		}
+		},
+		ok: true
 	};
+}
+
+/** The selection as a pinnable range, or why not. `doc` is the page (the default is the one this runs in). */
+export function rangeFromSelection(
+	selection: Selection | null,
+	doc: Document = document
+): RangeResult {
+	const result = clampToPart(selection, doc, PIN_PART_SELECTOR, (element) => partInfo(element) !== null);
+
+	if (!result.ok) return result;
+
+	const { element, end, quoted, rect, start } = result.found;
+	const info = partInfo(element);
+
+	return info ? { ok: true, range: { ...info, end, quoted, rect, start } } : { ok: false, reason: 'outside' };
+}
+
+/**
+ * A text, markdown or code file's own text is marked with `data-note-part="<path>"` (Mark up, annotate.md 5.4). Pins never read these parts and notes
+ * never read a message's parts, so the two actions cannot take each other's words.
+ */
+export const NOTE_PART_SELECTOR = '[data-note-part]';
+
+export interface NoteRange {
+	/** the file's path, from the part */
+	file: string;
+	quoted: string;
+	start: number;
+	end: number;
+	rect: PinRange['rect'];
+}
+
+export type NoteRangeResult = { ok: true; range: NoteRange } | { ok: false; reason: Refusal };
+
+export function noteRangeFromSelection(
+	selection: Selection | null,
+	doc: Document = document
+): NoteRangeResult {
+	const result = clampToPart(selection, doc, NOTE_PART_SELECTOR, (el) => Boolean(el.getAttribute('data-note-part')));
+
+	if (!result.ok) return result;
+
+	const { element, ...rest } = result.found;
+
+	return { ok: true, range: { ...rest, file: element.getAttribute('data-note-part') ?? '' } };
 }

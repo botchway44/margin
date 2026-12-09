@@ -15,7 +15,7 @@ if (process.env.MARGIN_COMPUTER_TEST !== '1') {
 }
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'computer-test-'));
-process.env.LLAMA_COMPUTER_DIR = home;
+process.env.MARGIN_COMPUTER_DIR = home;
 const require = createRequire(import.meta.url);
 const { createHelper } = require('../computer/helper-client.js');
 const { DENIED_BUNDLES } = require('../computer/policy.js');
@@ -38,7 +38,7 @@ try {
 	await helper.start();
 	const sock = path.join(home, 'computer.sock');
 
-	check('the helper app was built with its own identity', fs.existsSync(path.join(home, 'LlamaComputer.app/Contents/MacOS/LlamaComputer')) && fs.readFileSync(path.join(home, 'LlamaComputer.app/Contents/Info.plist'), 'utf8').includes('com.llamaui.computer'));
+	check('the helper app was built with its own identity', fs.existsSync(path.join(home, 'MarginComputer.app/Contents/MacOS/MarginComputer')) && fs.readFileSync(path.join(home, 'MarginComputer.app/Contents/Info.plist'), 'utf8').includes('app.margin.computer'));
 	check('the socket is private to this user (0600)', (fs.statSync(sock).mode & 0o777) === 0o600);
 	check('the token is not left on disk once the helper has it (another program of this user cannot read it)', !fs.existsSync(path.join(home, 'computer.token')));
 

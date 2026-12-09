@@ -1,4 +1,4 @@
-// Starts LlamaComputer (the Swift helper), and talks to it over its Unix socket: one JSON line out, one back.
+// Starts Margin Computer (the Swift helper), and talks to it over its Unix socket: one JSON line out, one back.
 // The helper is built once by helper/build.sh into ~/.margin/ and is only rebuilt when its source changes
 // (a rebuild would make macOS ask for the permissions again).
 const { execFile, spawn } = require('node:child_process');
@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { dataDir } = require('../datadir');
 
-const HOME = process.env.LLAMA_COMPUTER_DIR || dataDir();
+const HOME = process.env.MARGIN_COMPUTER_DIR || dataDir();
 const BUILD = path.join(__dirname, 'helper', 'build.sh');
 
 function createHelper({ allowPeers = [process.execPath], allowPid = process.pid, deny = [], denyPrefixes = [], onLog = () => {} } = {}) {
@@ -21,7 +21,7 @@ function createHelper({ allowPeers = [process.execPath], allowPid = process.pid,
 
 	function build() {
 		return new Promise((resolve, reject) => {
-			execFile('bash', [BUILD], { env: { ...process.env, LLAMA_COMPUTER_DIR: HOME }, timeout: 300_000 }, (error, stdout, stderr) => {
+			execFile('bash', [BUILD], { env: { ...process.env, MARGIN_COMPUTER_DIR: HOME }, timeout: 300_000 }, (error, stdout, stderr) => {
 				if (error) reject(new Error(`could not build the computer-control helper (is Xcode's swiftc installed?): ${String(stderr || error.message).split('\n').slice(-3).join(' ')}`));
 				else resolve(stdout.trim().split('\n').pop());
 			});
@@ -72,9 +72,9 @@ function createHelper({ allowPeers = [process.execPath], allowPid = process.pid,
 			fs.mkdirSync(HOME, { recursive: true });
 			token = crypto.randomBytes(24).toString('hex');
 			fs.writeFileSync(tokenFile, token, { mode: 0o600 });
-			const exe = path.join(app, 'Contents', 'MacOS', 'LlamaComputer');
+			const exe = path.join(app, 'Contents', 'MacOS', 'MarginComputer');
 			// The helper's own copy of the process, not `open`: we need its pid to stop it, and it still has its own
-			// bundle identity (com.llamaui.computer), which is what macOS gives the permissions to.
+			// bundle identity (app.margin.computer), which is what macOS gives the permissions to.
 			// `open -g -a` makes macOS treat it as responsible for itself instead of Terminal (see README).
 			child = spawn('open', ['-g', '-n', '-W', '-a', app, '--args', '--socket', socketPath, '--token-file', tokenFile, ...allowPeers.flatMap((p) => ['--allow-peer', p]), '--allow-pid', String(allowPid), ...extraDeny.flatMap((b) => ['--deny', b]), ...denyPrefixes.flatMap((b) => ['--deny-prefix', b])], { stdio: 'ignore' });
 			child.on('exit', () => (child = null));

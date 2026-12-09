@@ -84,14 +84,15 @@
 
 		<div class="flex min-w-0 flex-1 flex-col">
 			<div class="flex items-center gap-1 border-b border-border px-2 py-1.5">
-				{#each tabs as t (t.id)}
-					{@const Icon = t.icon}
-					<button aria-selected={sidePanel.tab === t.id} data-testid="side-tab-{t.id}" title="{t.label}  {shortcutText('panel-' + t.id)}" class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-body-sm {sidePanel.tab === t.id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={() => sidePanel.show(t.id, t.id === 'files' ? null : sidePanel.file)} role="tab" type="button">
-						<Icon size={16} />{t.label}
-					</button>
-				{/each}
-
-				<span class="flex-1"></span>
+				<!-- the tabs scroll sideways when the panel is narrow (wheel, trackpad or touch); the active tab is brought into view -->
+				<div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="side-tabs" role="tablist">
+					{#each tabs as t (t.id)}
+						{@const Icon = t.icon}
+						<button aria-selected={sidePanel.tab === t.id} data-testid="side-tab-{t.id}" title="{t.label}  {shortcutText('panel-' + t.id)}" class="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-body-sm {sidePanel.tab === t.id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={(event) => { sidePanel.show(t.id, t.id === 'files' ? null : sidePanel.file); event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }} role="tab" type="button">
+							<Icon size={16} />{t.label}
+						</button>
+					{/each}
+				</div>
 
 				{#if sidePanel.tab === 'browser' && hasLive}
 					<button class="rounded-md px-2 py-1 text-caption text-muted-foreground hover:text-foreground" data-testid="browser-mode" onclick={() => (hiddenMode = !hiddenMode)} title="The hidden browser is the one scheduled jobs use" type="button">{hiddenMode ? 'Live browser' : 'Hidden browser'}</button>
