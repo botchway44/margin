@@ -341,3 +341,82 @@ def test_the_command_line_needs_a_data_folder_and_defaults_to_a_dry_run(fx: Fixt
     assert main(["--data-dir", str(fx.root), "--apply", "--confirm", plan_id]) == 0
     assert main(["--data-dir", str(fx.root), "--rollback"]) == 0
     assert tree_hash(fx.root) == before
+
+
+# ---- more edges ---------------------------------------------------------------------------------------------------------------------
+
+def test_a_chat_that_already_has_a_workspace_is_moved_into_it(fx: Fixture):
+    from chatstore.workspaces import Workspaces
+
+    Workspaces(ChatDirs.at(fx.root)).create("c-55555555", "Chat", project=False)
+    db = sqlite3.connect(fx.root / "chats.db")
+    db.execute("UPDATE docs SET data = json_set(data, '$.workspaceId', 'c-55555555') WHERE tbl='conversations' AND id=?", (PLAIN,))
+    db.commit()
+    db.close()
+    plan = dry_run(fx.root)
+    assert plan.assign[PLAIN] == "c-55555555" and "c-55555555" not in {w.id for w in plan.workspaces}  # nothing is made twice
+    apply(fx.root, confirm=plan.plan_id)
+    assert (fx.root / "workspaces" / "c-55555555" / "chats" / PLAIN / "notebook" / "log.jsonl").is_file()
+
+
+def test_saved_permissions_become_attached_folders_of_their_project(fx: Fixture):
+    extra = fx.outside.parent / "datasets"
+    extra.mkdir()
+    (fx.root / "prefs.json").write_text(json.dumps({"Margin.folderAccess": json.dumps({str(fx.outside): [str(extra)]})}), encoding="utf-8")
+    run_apply(fx)
+    folders = json.loads((fx.root / "workspaces" / "cs329z" / "folders.json").read_text())["folders"]
+    assert [(f["label"], f["access"]) for f in folders] == [("CS329Z", "always"), ("datasets", "always")]
+    assert (fx.root / "prefs.json").read_text().count("folderAccess") == 1  # the setting itself is not touched (the cleanup is W7)
+
+
+def test_old_folder_notes_that_match_no_folder_stay_and_are_listed(fx: Fixture):
+    (fx.root / "workspace.json").write_text(json.dumps({"recent": []}), encoding="utf-8")  # nothing says which folder the notes are for
+    plan = dry_run(fx.root)
+    assert "llama-ui-lab" not in {w.id for w in plan.workspaces}
+    assert any(p.startswith("workspaces/llama-ui-lab-") for p in plan.legacy)
+    plan_with_folder = build_plan(fx.root, extra_folders=[fx.notes_folder])  # the person can name it
+    assert "llama-ui-lab" in {w.id for w in plan_with_folder.workspaces}
+
+
+def test_a_half_done_apply_blocks_a_new_dry_run_and_a_missing_plan_is_refused(fx: Fixture):
+    plan = dry_run(fx.root)
+    with pytest.raises(SimulatedCrash):
+        apply(fx.root, confirm=plan.plan_id, crash_after_line=3)
+    with pytest.raises(Refused, match="not finished"):
+        dry_run(fx.root)  # it would replace the plan the half-done apply is following
+    (fx.root / "migrations" / "workspaces-v1" / "plan.json").unlink()
+    with pytest.raises(Refused, match="plan"):
+        apply(fx.root)
+
+
+def test_a_crashed_rename_is_finished_from_the_disk_not_repeated(fx: Fixture):
+    """Crash after the action and before its done line: the rerun sees the folder already at its new place."""
+    plan = dry_run(fx.root)
+    with pytest.raises(SimulatedCrash):
+        apply(fx.root, confirm=plan.plan_id, crash_after_action=2)
+    lines = [json.loads(line) for line in (fx.root / "migrations" / "workspaces-v1" / "journal.jsonl").read_text().splitlines()]
+    last = lines[-1]
+    assert last["t"] == "intent"  # begun, acted on, not recorded
+    finished = apply(fx.root)
+    assert finished.ok and finished.resumed
+    done = [json.loads(line) for line in (fx.root / "migrations" / "workspaces-v1" / "journal.jsonl").read_text().splitlines()]
+    assert [r["outcome"] for r in done if r.get("op") == last["op"] and r["t"] == "done"] == ["already"]
+
+
+def test_a_file_that_changes_in_the_move_is_reported_not_trusted(fx: Fixture, monkeypatch: pytest.MonkeyPatch):
+    """A positive control for the hash check: if bytes differ after the move, the result says so and is not ok."""
+    from chatstore import workspaces_migrate as wm
+
+    real = wm.do_rename
+
+    def damaging(root: Path, op):
+        outcome = real(root, op)
+        target = root / op.dst / "rules.md"
+        if op.dst.endswith(f"chats/{CS_ONE}") and target.is_file():
+            target.write_text("changed in the move\n", encoding="utf-8")
+        return outcome
+
+    monkeypatch.setattr(wm, "do_rename", damaging)
+    result = run_apply(fx)
+    assert not result.ok and any(m.endswith(f"chats/{CS_ONE}/rules.md") for m in result.missing)
+    assert result.verified_files >= 10  # the rest still checked clean

@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -210,8 +211,11 @@ class Workspaces:
         """Write a workspace's records under exactly this id. Refuses a bad or reserved id and one that already exists."""
         if not WORKSPACE_ID.fullmatch(slug) or slug in RESERVED_WORKSPACES:
             raise WorkspaceError(f"{slug!r} cannot be a workspace id")
-        if self._taken(slug):
-            raise WorkspaceError(f"workspace {slug} already exists")
+        self.dirs.workspaces.mkdir(parents=True, exist_ok=True)
+        try:
+            os.mkdir(self.dirs.workspace(slug))  # the claim: only one caller can make the folder, so two chats can never share a workspace by accident
+        except FileExistsError:
+            raise WorkspaceError(f"workspace {slug} already exists") from None
         self.write_records(Workspace(slug, name, project, created), build_folders([str(f) for f in folders or []], created, access) if folders else [])
         return slug
 
@@ -227,27 +231,15 @@ class Workspaces:
         return self.create(slug, name.strip() or slug, True, [str(f) for f in folders or []], created)
 
     def create_implicit(self, conv: str, created: int | None = None) -> str:
-        slug = self.unique_slug(implicit_slug(check_id(conv)))
-        return self.create(slug, "Chat", False, None, created)
-
-    # ---- the chat's workspace ----
-
-    def of_chat(self, store: Store) -> Callable[[str], str | None]:
-        """The lookup `ChatDirs.bind_workspaces` wants: a chat's `workspaceId` from its conversation. Remembered once found (it never changes
-        by saving; a move is its own step and calls `forget`)."""
-        known: dict[str, str] = {}
-
-        def lookup(conv: str) -> str | None:
-            if conv in known:
-                return known[conv]
-            found = store.get_many("conversations", [conv])[0]
-            ws = found.get("workspaceId") if found else None
-            if isinstance(ws, str):
-                known[conv] = ws
-                return ws
-            return None
-
-        return lookup
+        """The implicit workspace of a new chat. Two chats made at the same moment whose ids start alike may pick the same name: the one that loses
+        looks again (the name is taken by then)."""
+        for _ in range(8):
+            slug = self.unique_slug(implicit_slug(check_id(conv)))
+            try:
+                return self.create(slug, "Chat", False, None, created)
+            except WorkspaceError:
+                continue
+        raise WorkspaceError("could not find a free workspace name")
 
 
 def inside(path: str, root: Path) -> bool:
@@ -273,6 +265,31 @@ class ConversationRules:
 
     def __init__(self, store: Store, spaces: Workspaces, parent_of: Callable[[str], str | None] | None = None) -> None:
         self.store, self.spaces, self.parent_of = store, spaces, parent_of
+        self._known: dict[str, str] = {}
+        self._lock = threading.Lock()
+
+    def workspace_of(self, conv: str) -> str | None:
+        """The lookup `ChatDirs.bind_workspaces` wants: a chat's `workspaceId`, read from its conversation and remembered until the store
+        writes or deletes that conversation (`changed`)."""
+        with self._lock:
+            if conv in self._known:
+                return self._known[conv]
+        found = self.store.get_many("conversations", [conv])[0]
+        ws = found.get("workspaceId") if found else None
+        if isinstance(ws, str):
+            with self._lock:
+                self._known[conv] = ws
+            return ws
+        return None
+
+    def changed(self, ids: list[str] | None) -> None:
+        """The store wrote or deleted these conversations (None: any of them): forget what was remembered about them."""
+        with self._lock:
+            if ids is None:
+                self._known.clear()
+            else:
+                for conv in ids:
+                    self._known.pop(conv, None)
 
     def workspace_for_new(self, doc: dict) -> str:
         conv = check_id(doc.get("id"))

@@ -208,7 +208,7 @@ Code: `utils/pinned-facts.ts` (what `/pin` checks), `services/pins.service.ts` (
 
 Code: `store/src/chatstore/worknotes.py`.
 
-- Each opened folder gets `~/.margin/workspaces/<name>-<hash>/`. It holds `NOTES.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers), `notes/history/`, `notes/` and `work/`.
+- Each opened folder gets `~/.margin/workspaces/<name>-<hash>/`. It holds `NOTES.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers), `notes/history/`, `notes/` and `work/`. After the one-time workspaces migration (W1) that folder is renamed to the workspace that has the opened folder attached (`~/.margin/workspaces/<workspace>/`), `NOTES.md` is `notes.md` (same bytes), `notes/history/` is `history/`, and a `work/` that held files is `notes/old-work/`; the model may then reach only the notes files, never the chats that sit beside them (`worknotes.allowed_paths`).
 - It lives outside the repo (nothing is added to a project) and outside the chat (compaction cannot touch it). Chats on the same folder share it.
 - `NOTES.md` is loaded into every chat on that folder. It is capped at 6,000 characters, and added after the project README limit, so a huge README cannot push it out.
 - The model is told to keep it up to date with its file tools, and to move finished items into topic files.
@@ -240,7 +240,7 @@ Code: `store/src/chatstore/episodes.py` and `services/episodes.ts`.
 
 Code: `services/learning-memory.ts`, and `withLearningNotes` in `services/chat.service.ts`.
 
-- The store serves two folders at `/api/memory?conv=<chat id>`: `~/.margin/me/` (what the model knows about you: `rules.md`, `progress.md`, `notes.md`, for every chat) and `~/.margin/chats/<chat id>/` (the same file names, true of this chat only: a maths chat and a science chat keep their own level). Another chat's folder is never read. Without a chat id only `me/` is served.
+- The store serves two folders at `/api/memory?conv=<chat id>`: `~/.margin/me/` (what the model knows about you: `rules.md`, `progress.md`, `notes.md`, for every chat) and `~/.margin/workspaces/<workspace>/chats/<chat id>/` (`chats/<chat id>/` until the chat is moved; the same file names, true of this chat only: a maths chat and a science chat keep their own level). Another chat's folder is never read. Without a chat id only `me/` is served.
 - The old `~/.margin/memory/rules.md` and `progress.md` were copied into `me/` once. The old files stay in `memory/` as a backup, with a `MOVED.txt` that says where the live copy is.
 - They go at the start of the system message, with identical text on every request of that chat (the page fetches them when the chat opens and holds them), so the server cache stays valid. Opening another chat uses that chat's own text. A new chat and a compaction read the files again.
 - The toggle is "Load my learning notes".
@@ -479,7 +479,7 @@ Real-app check (`desktop/test/move.mjs`, with the page's store calls redirected 
 Code: `/api/chatfolder`, `services/chat-folder.ts`, and `cwdFor` in `stores/agentic`.
 
 - The old problem: a chat with no folder chosen ran its file tools in the folder llama-server was started from (`llama-ui-lab`, the program's own source). So even the lecture chat kept exploring it.
-- Now a new chat gets `~/.margin/chats/<chat id>/work` recorded as its working folder (inside the chat's own folder, but apart from its notebook, episodes and notes, so files the model makes are never read as notes), so the first message tells the model. A chat that already exists uses it at tool time. A chat that already worked directly in `~/.margin/chats/<chat id>` (before memory v2) keeps that folder; its files are not moved.
+- Now a new chat gets its folder's `work/` (`~/.margin/workspaces/<workspace>/chats/<chat id>/work`) as its working folder; the store never saves a `cwd` inside its own data folder, an empty `cwd` means this folder (workspaces W1), so it is no longer recorded in the conversation as its working folder (inside the chat's own folder, but apart from its notebook, episodes and notes, so files the model makes are never read as notes), so the first message tells the model. A chat that already exists uses it at tool time. A chat that already worked directly in its chat folder (before memory v2) keeps that folder; its files move with the folder.
 - A folder chosen on purpose (picker, `/cwd`, Open Folder) wins.
 - The desktop app now starts with no folder open unless you pass one. A folder remembered from last time was silently becoming every chat's folder.
 

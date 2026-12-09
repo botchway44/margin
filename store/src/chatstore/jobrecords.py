@@ -1,6 +1,6 @@
 """What the store keeps about jobs in the schedule folder, away from a chat's job folders: deleted.json and approvals.json.
 
-A job folder (`chats/<chat>/jobs/<job>/`) can be read and, before the folder guard, written by the model working in that chat, so
+A job folder (`<chat folder>/jobs/<job>/`, ChatDirs.job) can be read and, before the folder guard, written by the model working in that chat, so
 nothing a rebuild decides may rest on what is inside it alone:
 
   deleted.json    the ids of jobs the person deleted. A rebuild never brings one back, however perfect its job.json looks.

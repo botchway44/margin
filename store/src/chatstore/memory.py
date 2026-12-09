@@ -3,7 +3,7 @@
 Two folders are read, and only these two (docs/plans/memory-v2.md section 3.1):
 
     me/                  what the model knows about the PERSON, for every chat: rules.md, progress.md, notes.md
-    chats/<chat>/        what holds for THIS chat only (its level, its tone): rules.md, progress.md, notes.md
+    <chat folder>/       what holds for THIS chat only (its level, its tone): rules.md, progress.md, notes.md
 
 Another chat's folder is never read, so a student learning maths and one learning science each get their own level.
 They are plain files, so they can be edited by hand and kept in git. Only the files named below are read, in this order,

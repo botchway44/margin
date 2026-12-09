@@ -1,6 +1,7 @@
 """Job folders: every scheduled job keeps a folder that describes itself (memory v2 slice 3c, docs/plans/memory-v2.md 3.2 and 3.3).
 
-    <data>/chats/<chat>/jobs/<job>/     a job made in that chat           (the folder name is the job id)
+    <chat folder>/jobs/<job>/           a job made in that chat           (the folder name is the job id; the chat folder is
+                                        <data>/workspaces/<ws>/chats/<chat>/, or <data>/chats/<chat>/ until it is moved)
     <data>/me/jobs/<job>/               a job with no chat (built-in, from a task, or its chat's jobs kept after the chat was deleted)
         job.json                        the job's own record, written by the same code that saves jobs.json (0600)
         rules.md  progress.md           how this job should behave; where it is (the person's or the model's own notes)

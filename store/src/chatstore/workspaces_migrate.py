@@ -301,7 +301,10 @@ def _apply_locked(root: Path, confirm: str | None, extra: Sequence[Path], crash_
     finished = any(r.get("t") == "finish" for r in lines)
     result = ApplyResult()
     if started and not finished:
-        plan = plan_from_json(json.loads((record / "plan.json").read_text(encoding="utf-8")))  # finish exactly what was begun
+        try:  # finish exactly what was begun
+            plan = plan_from_json(json.loads((record / "plan.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError) as error:
+            raise Refused(f"an apply was started but its plan cannot be read ({type(error).__name__}): nothing was changed. Put plan.json back, or use --rollback") from None
         result.resumed = True
     else:
         plan = build_plan(root, extra)

@@ -8,14 +8,14 @@ shortened WITHOUT losing the rest.
     `[full text: output_read id=...]`. The tool `output_read(id, offset, length)` returns any piece.
 
 Where outputs live, and what is private (decided here, tested in tests/test_digest.py):
-  * A public output (the web, Margin's own tools, the built-in file and shell tools) is written to <data dir>/outputs/<id>.txt. The data dir is the store's own
+  * A public output (the web, Margin's own tools, the built-in file and shell tools) is written to the pool, `ChatDirs.outputs()` (<data dir>/cache/outputs/<id>.txt; the old <data dir>/outputs/ while it is still there). The data dir is the store's own
     (`datadir.data_dir()`: ~/.margin, or MARGIN_DATA_DIR for a throwaway instance; the store points it at its --db folder).
   * A PRIVATE output (a linked account, the signed-in browser or an outside tool: privacy.is_private) is never written to disk. It is kept in this
     process's memory only, bounded, and is gone when the store restarts (output_read then says so). The model could read all of
     it before, inside the one reply; nothing private is now stored anywhere it was not.
   * An id is 24 random URL-safe characters. output_read checks it against ^[A-Za-z0-9_-]{16,64}$ before any file is touched, so
     "../x", "a/b", NUL bytes and the like never reach the disk.
-  * A public output that a ledger line points at (ledger.py) is also copied to <episodes>/<chat>/outputs/<id>.txt, and `load` falls
+  * A public output that a ledger line points at (ledger.py) is also copied to <the chat's folder>/episodes/outputs/<id>.txt (`ChatDirs.outputs_in`), and `load` falls
     back to that copy, so the pointer outlives the cleanup below. Cleanup never touches those copies.
   * Cleanup: files older than MAX_AGE_SECONDS (30 days) go, then the oldest go until the folder is under MAX_BYTES (500 MB). It runs
     when the store starts and after every CLEAN_EVERY saves. Nothing else ever deletes them.
@@ -128,7 +128,7 @@ _current: OutputStore | None = None
 
 
 def configure(store: OutputStore | None) -> None:
-    """The store calls this once with its own folder. None forgets it (the next use opens <data dir>/outputs)."""
+    """The store calls this once with its own folder. None forgets it (the next use opens the pool, `ChatDirs.outputs()`)."""
     global _current
     _current = store
 

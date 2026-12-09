@@ -52,6 +52,9 @@ class ConversationRules(Protocol):
 
     def prepare(self, docs: list[dict], stored: dict[str, dict]) -> list[dict]: ...
 
+    def changed(self, ids: list[str] | None) -> None:
+        """These conversations were written or deleted (None: any of them was): forget anything remembered about them."""
+
 
 class Store:
     def __init__(self, path: str) -> None:
@@ -75,6 +78,10 @@ class Store:
         ids = [self._doc_id(d) for d in docs]
         stored = {d["id"]: d for d in self.get_many("conversations", ids) if d}
         return self._rules.prepare(docs, stored)
+
+    def _changed(self, table: str, ids: list[str] | None) -> None:
+        if table == "conversations" and self._rules is not None:
+            self._rules.changed(ids)
 
     def _check(self, table: str, field: str | None = None) -> None:
         if table not in TABLES:
@@ -197,6 +204,7 @@ class Store:
                 "INSERT OR REPLACE INTO docs (tbl, id, data) VALUES (?, ?, ?)",
                 [(table, self._doc_id(d), json.dumps(d)) for d in docs],
             )
+        self._changed(table, [self._doc_id(d) for d in docs])
 
     def add(self, table: str, docs: list[dict]) -> None:
         """Insert only. If any id exists, nothing is written and Conflict is raised."""
@@ -214,11 +222,13 @@ class Store:
                     )
                 except sqlite3.IntegrityError as error:
                     raise Conflict(self._doc_id(d)) from error
+        self._changed(table, [self._doc_id(d) for d in docs])
 
     def delete(self, table: str, ids: list[str]) -> None:
         self._check(table)
         with self._lock, self._db:
             self._db.executemany("DELETE FROM docs WHERE tbl = ? AND id = ?", [(table, i) for i in ids])
+        self._changed(table, list(ids))
 
     def _where(self, table: str, field: str, op: str, value: object) -> tuple[str, list[object]]:
         self._check(table, field)
@@ -253,7 +263,9 @@ class Store:
     def delete_where(self, table: str, field: str, op: str, value: object) -> int:
         where, params = self._where(table, field, op, value)
         with self._lock, self._db:
-            return self._db.execute(f"DELETE FROM docs WHERE tbl = ? AND {where}", (table, *params)).rowcount
+            deleted = self._db.execute(f"DELETE FROM docs WHERE tbl = ? AND {where}", (table, *params)).rowcount
+        self._changed(table, None)
+        return deleted
 
     def close(self) -> None:
         self._db.close()

@@ -20,8 +20,9 @@ def rig(tmp_path: Path) -> tuple[Store, ChatDirs, Workspaces]:
     dirs = ChatDirs.at(tmp_path)
     spaces = Workspaces(dirs)
     store = Store(str(tmp_path / "chats.db"))
-    store.bind_rules(ConversationRules(store, spaces))
-    dirs.bind_workspaces(spaces.of_chat(store))
+    rules = ConversationRules(store, spaces)
+    store.bind_rules(rules)
+    dirs.bind_workspaces(rules.workspace_of)
     return store, dirs, spaces
 
 
@@ -254,3 +255,69 @@ def test_the_old_folder_notes_still_work_before_the_migration(tmp_path: Path):
     directory = worknotes.ensure(base, folder)
     assert (directory / "NOTES.md").is_file() and directory == worknotes.legacy_folder_dir(base, folder)
     assert worknotes.allowed_paths(base, folder) == [directory]
+
+
+# ---- through the server (how the page makes a chat) ---------------------------------------------------------------------------
+
+def test_the_page_makes_a_chat_over_http_and_its_folder_is_in_its_workspace(tmp_path: Path):
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from chatstore.server import make_server
+
+    store, dirs, _ = rig(tmp_path)
+    server = make_server(store, chat_dirs=dirs)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def post(path: str, body: dict) -> dict:
+        req = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=json.dumps(body).encode(), headers={"content-type": "application/json"})
+        with urllib.request.urlopen(req) as r:
+            return json.load(r)
+
+    try:
+        post("/api/conversations/add", {"docs": [{"id": CHAT, "name": "x", "lastModified": 1}]})
+        stored = post("/api/conversations/get", {"ids": [CHAT]})[0]
+        assert stored["workspaceId"] == "c-9ad6d2a6"
+        # the page then asks for the chat's own folder and saves it as the cwd: the folder is in the workspace, and the cwd is not kept
+        folder = post("/api/chatfolder", {"convId": CHAT})["path"]
+        assert Path(folder) == (tmp_path / "workspaces" / "c-9ad6d2a6" / "chats" / CHAT / "work").resolve()
+        post("/api/conversations/put", {"docs": [{**stored, "cwd": folder, "name": "renamed"}]})
+        again = post("/api/conversations/get", {"ids": [CHAT]})[0]
+        assert "cwd" not in again and again["name"] == "renamed" and again["workspaceId"] == "c-9ad6d2a6"
+        with pytest.raises(urllib.error.HTTPError) as e:  # a workspace that does not exist is a bad request, nothing is stored
+            post("/api/conversations/add", {"docs": [{"id": OTHER, "workspaceId": "nowhere", "lastModified": 1}]})
+        assert e.value.code == 400 and post("/api/conversations/get", {"ids": [OTHER]}) == [None]
+    finally:
+        server.shutdown()
+
+
+def test_ids_that_start_alike_made_at_the_same_moment_all_get_a_workspace(tmp_path: Path):
+    import threading
+
+    store, _, _ = rig(tmp_path)
+    errors: list[BaseException] = []
+
+    def make(n: int) -> None:
+        try:
+            store.add("conversations", [{"id": f"9ad6d2a6-{n:04d}", "lastModified": n}])
+        except BaseException as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=make, args=(n,)) for n in range(12)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert errors == []
+    assert len({d["workspaceId"] for d in store.all("conversations")}) == 12
+
+
+def test_the_remembered_workspace_is_dropped_when_a_chat_is_deleted_or_replaced(tmp_path: Path):
+    store, dirs, spaces = rig(tmp_path)
+    other = spaces.create_project("Other")
+    store.add("conversations", [{"id": CHAT, "lastModified": 1}])
+    assert dirs.chat(CHAT).parts[-3] == "c-9ad6d2a6"  # looked up, and remembered
+    store.delete("conversations", [CHAT])
+    store.add("conversations", [{"id": CHAT, "workspaceId": other, "lastModified": 2}])  # the same id made again, in another workspace
+    assert dirs.chat(CHAT).parts[-3] == other
+    store.delete_where("conversations", "id", "eq", CHAT)
+    assert dirs.chat(CHAT) == tmp_path / "chats" / CHAT  # gone: the old place, not a stale workspace

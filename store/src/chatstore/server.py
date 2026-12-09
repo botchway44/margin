@@ -37,7 +37,7 @@
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     GET  /api/pins?conv= | POST /api/pins/add {conv, pin} | remove {conv, id} | undo {conv, id} | copy {from, to} (a fork gets the active pins as hand pins) (the writes need x-margin-ui)   a chat's pins (pins.py); the first GET moves the old pinnedFacts field in
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
-    POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into chats/<chat>/ (the first open does it too)
+    POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
     POST /api/<table>/put     {"docs": [...]}                    insert or replace
@@ -589,7 +589,7 @@ def make_server(
                 self._send(400, {"error": str(error)})
 
         def _chat_folder(self) -> None:
-            """A folder of its own for one chat, to work in when nothing else was chosen for it: chats/<chat>/work/ (an older chat keeps its folder)."""
+            """A folder of its own for one chat, to work in when nothing else was chosen for it: <chat folder>/work/ (ChatDirs.work; an older chat keeps its folder)."""
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if chat_dirs is None:
@@ -1514,8 +1514,9 @@ def main() -> None:
     chat_store = Store(args.db)
     job_parent: list[Callable[[str], str | None]] = []  # filled when the schedule is on: the chat a job was made in (a run chat is placed by it)
     spaces = Workspaces(dirs)
-    chat_store.bind_rules(ConversationRules(chat_store, spaces, parent_of=lambda job: job_parent[0](job) if job_parent else None))
-    dirs.bind_workspaces(spaces.of_chat(chat_store))  # a chat's folder is found through its conversation's workspaceId
+    rules = ConversationRules(chat_store, spaces, parent_of=lambda job: job_parent[0](job) if job_parent else None)
+    chat_store.bind_rules(rules)
+    dirs.bind_workspaces(rules.workspace_of)  # a chat's folder is found through its conversation's workspaceId
     pool = OutputStore(dirs.outputs())  # saved whole results of long tool calls (digest.py)
     pool.archive_globs = dirs.output_globs()  # the copies a ledger line points at (ledger.py) outlive the pool's cleanup
     configure_outputs(pool)
