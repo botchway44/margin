@@ -6,6 +6,7 @@
  * state; consumed by conversationsStore, groupsStore and the chat flows.
  */
 
+import { messageForFork } from '#lib/utils/fork-message.ts';
 import { IDXDB_TABLES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { McpServerOverride } from '#lib/types/database.js';
@@ -478,14 +479,11 @@ export class DatabaseService {
 						.filter((childId: string) => idMap.has(childId))
 						.map((childId: string) => idMap.get(childId)!);
 
-					return {
-						...msg,
-						children: newChildren,
-						convId: newConvId,
-						extra: options.includeAttachments ? msg.extra : undefined,
-						id: newId,
-						parent: newParent
-					};
+					return messageForFork(
+						msg,
+						{ children: newChildren, convId: newConvId, id: newId, parent: newParent },
+						options.includeAttachments
+					);
 				});
 				const lastClonedMessage = clonedMessages[clonedMessages.length - 1];
 				const newConv: DatabaseConversation = {

@@ -968,15 +968,6 @@ class AgenticStore {
 			};
 		}
 
-		// The stored notes (the summary tree) may be read only so much per question: the third note, or a second exact-words lookup, is refused.
-		const overBudget = this.memoryBudgets.get(conversationId)?.charge(toolName, toolCall.function.arguments);
-
-		if (overBudget) {
-			logEvent('memory.budget_used', conversationId, { tool: toolName });
-
-			return { content: overBudget, details: [], durationMs: 0, isError: true, parts: [] };
-		}
-
 		// The store looks where the call really leads (links, .., ~, case) and whether the folder is still there.
 		const guard = await this.guardCall(conversationId, toolCall);
 
@@ -993,6 +984,15 @@ class AgenticStore {
 				isError: true,
 				parts: []
 			};
+		}
+
+		// The stored notes (the summary tree) may be read only so much per question, counted only for a call the guard let through: the third note, or a second exact-words lookup, is refused.
+		const overBudget = this.memoryBudgets.get(conversationId)?.charge(toolName, toolCall.function.arguments);
+
+		if (overBudget) {
+			logEvent('memory.budget_used', conversationId, { tool: toolName });
+
+			return { content: overBudget, details: [], durationMs: 0, isError: true, parts: [] };
 		}
 
 		// A connector's tool (an MCP server's, or a Google one) follows its own setting in Connectors, read fresh from the store now: Blocked is
@@ -1159,6 +1159,8 @@ class AgenticStore {
 		const { attachments, cleanedResult } = this.extractBase64Attachments(`${approved}${execution.content}`);
 
 		this.loopGuards.get(conversationId)?.record(toolName, toolCall.function.arguments, cleanedResult);
+
+		if (execution.isError) this.memoryBudgets.get(conversationId)?.refund(toolName, toolCall.function.arguments);
 
 		return {
 			content: cleanedResult,

@@ -1,6 +1,6 @@
 """The model pass of the summary tree runs in the background, one node at a time, and only when the chat model is idle (like the
 notebook's page summaries): a compaction never waits for it, and the small model never competes with the chat for memory.
-A pass that cannot run now (the model is busy, no writer is set up) is tried again; a node whose pass failed NODE_MODEL_TRIES times stays code-made."""
+A pass that cannot run now (the model is busy, or nothing says it is idle) (the model is busy, no writer is set up) is tried again; a node whose pass failed NODE_MODEL_TRIES times stays code-made."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ class Upgrader:
         try:
             waited = 0.0
             for index in pending(self.dirs, conv):
-                while self.model_idle is not None and not self.model_idle():
+                while self.model_idle is None or not self.model_idle():  # no way to tell counts as busy (the notebook does the same): never compete with the chat
                     if waited >= MAX_WAIT_SECONDS:
                         return  # a later compaction or the next open of the chat asks again
                     self.sleep(WAIT_SECONDS)

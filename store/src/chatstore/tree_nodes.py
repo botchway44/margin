@@ -16,11 +16,8 @@ from pathlib import Path
 from .chatdirs import ChatDirs
 from .ledger import LedgerEntry, entries_of, format_line
 from .limits import NODE_ANSWER_CHARS, NODE_ANSWERS, NODE_COVERS_CHARS, NODE_INPUT_CHARS, NODE_TITLE_CHARS
-from .tree_facts import DECISION_KINDS_FOR_COUNT, Fact, merge, norm, parse_reply, sections, tool_facts, user_facts, verify
+from .tree_facts import STOP, DECISION_KINDS_FOR_COUNT, Fact, merge, norm, parse_reply, sections, tool_facts, user_facts, verify
 
-STOP = frozenset("""about above after again also because been before being between both could does doing down during each from have here into just like make more most much
-only other over same should some such than that their them then there these they this those through under very were what when where which while will with would your you the and for are was can
-not but has had its our out use used using""".split())
 WORDS = re.compile(r"[A-Za-z][A-Za-z0-9_-]{3,}")
 
 PROMPT = ("You write a short note about one part of a conversation, for an assistant that no longer has it. Return ONLY a JSON object, nothing else:\n"

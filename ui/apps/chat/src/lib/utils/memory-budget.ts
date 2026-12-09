@@ -5,7 +5,7 @@
  * say it does not know, so a model that keeps opening files cannot spend the whole window on them.
  *
  * The model opens a note with the file tool it already has (`read_file`), so this reads the path in the call: only files in an `episodes`
- * folder count, and every other read is untouched. A fresh budget is made for every run, which is every new message from the person.
+ * folder count, and every other read is untouched. A fresh budget is made at the start of every run (the agent loop that one send of a message starts), so every new message from the person starts again; tool rounds inside one run share it. The call is counted only when it is allowed to run: the caller asks AFTER the folder guard, so a call the guard denies does not spend it.
  */
 import { COMPACTION } from '#lib/constants/index.ts';
 import { BuiltInTool } from '#lib/enums/index.ts';
@@ -14,6 +14,20 @@ export type MemoryReadKind = 'note' | 'exact';
 
 const NOTE_FILE = /(?:^|\/)episodes\/(?:node|group)-\d{2,4}\.md$/;
 const EXACT_FILE = /(?:^|\/)episodes(?:\/(?:episode|ledger)-\d{2,4}\.[\w.]+)?\/?$/;
+
+/** The path with `//`, `/./` and `..` resolved, so `episodes/./node-01.md` and `episodes//x/../node-01.md` count as the file they are. */
+export function normalizePath(path: string): string {
+	const out: string[] = [];
+
+	for (const part of path.replaceAll('\\', '/').split('/')) {
+		if (part === '' || part === '.') continue;
+
+		if (part === '..') out.pop();
+		else out.push(part);
+	}
+
+	return `${path.startsWith('/') ? '/' : ''}${out.join('/')}`;
+}
 
 /** What a tool call reads of the stored notes, or null when it does not touch them. */
 export function memoryReadKind(toolName: string, argsJson: string): MemoryReadKind | null {
@@ -24,7 +38,7 @@ export function memoryReadKind(toolName: string, argsJson: string): MemoryReadKi
 	try {
 		const args: Record<string, string> = JSON.parse(argsJson || '{}');
 
-		path = typeof args.path === 'string' ? args.path.replaceAll('\\', '/') : '';
+		path = typeof args.path === 'string' ? normalizePath(args.path) : '';
 	} catch {
 		return null;
 	}
@@ -37,6 +51,14 @@ export function memoryReadKind(toolName: string, argsJson: string): MemoryReadKi
 export class MemoryBudget {
 	private notes = 0;
 	private exact = 0;
+
+	/** Give back what a call spent when it failed (a missing file, a refused read): only a read that gave text counts as an open. */
+	refund(toolName: string, argsJson: string): void {
+		const kind = memoryReadKind(toolName, argsJson);
+
+		if (kind === 'note') this.notes = Math.max(0, this.notes - 1);
+		else if (kind === 'exact') this.exact = Math.max(0, this.exact - 1);
+	}
 
 	/** Ask before running a call: null to run it (it is counted), or the text to give the model instead. */
 	charge(toolName: string, argsJson: string): string | null {

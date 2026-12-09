@@ -26,10 +26,17 @@ HEADER = re.compile(r"^## (user|assistant|tool|system|unknown)$")
 CALL = re.compile(r"^## assistant: called (\S+) ?(.*)$")
 _WS = re.compile(r"\s+")
 _NUMBER = re.compile(r"\d[\d,.]*\d|\d")
+_CONTENT = re.compile(r"[A-Za-z][A-Za-z'-]{2,}")
+SUPPORT = 0.6  # the share of a fact's content words that must be in its quote
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 _DECISION = re.compile(r"\b(we decided|we agreed|decided to|agreed to|we will use|we'll use|going with|let's use|let's go with|instead of)\b", re.I)
 _RULE = re.compile(r"\b(from now on|always|never|must|must not|i prefer|please don't|do not|don't ever)\b", re.I)
 _UNIT = re.compile(r"\d[\d,.]*\s?(cedis|ghs|usd|eur|gbp|dollars|euros|%|percent|kg|km|mb|gb|ms|seconds|minutes|hours|days|weeks|months|years|people|users|items)\b|[$€£]\s?\d", re.I)
+
+
+STOP = frozenset("""about above after again also because been before being between both could does doing down during each from have here into just like make more most much
+only other over same should some such than that their them then there these they this those through under very were what when where which while will with would your you the and for are was can
+not but has had its our out use used using""".split())
 
 
 class Fact(TypedDict):
@@ -123,6 +130,23 @@ def tool_facts(entries: list[LedgerEntry], parts: list[tuple[str, str]], limit: 
     return found
 
 
+def _stem(word: str) -> str:
+    word = word.lower()
+    for tail in ("ing", "ed", "es", "s"):
+        if word.endswith(tail) and len(word) - len(tail) >= 3:
+            return word[: -len(tail)]
+    return word
+
+
+def supported(text: str, quote: str) -> bool:
+    """At least SUPPORT of the fact's content words (no stop words, light stemming) are in the quote."""
+    words = {_stem(w) for w in _CONTENT.findall(text) if w.lower() not in STOP}
+    if not words:
+        return True
+    have = {_stem(w) for w in _CONTENT.findall(quote)}
+    return sum(1 for w in words if w in have or any(h.startswith(w) or w.startswith(h) and len(h) >= 4 for h in have)) / len(words) >= SUPPORT
+
+
 def verify(raw: object, parts: list[tuple[str, str]], whole: str) -> Fact | None:
     """A fact a model wrote, or None when it cannot be kept. `whole` is the normalized transcript."""
     if not isinstance(raw, dict):
@@ -135,8 +159,10 @@ def verify(raw: object, parts: list[tuple[str, str]], whole: str) -> Fact | None
         return None
     if len(quote) > NODE_FACT_QUOTE_CHARS:
         quote = _cut(quote, NODE_FACT_QUOTE_CHARS)  # a prefix of a real quote is still a real quote
-    if any(number not in quote for number in _NUMBER.findall(text)):
-        return None  # a number the quote does not hold is an invention
+    if any(not re.search(rf"(?<![\w.,]){re.escape(number)}(?![\w]|[.,]\d)", quote) for number in _NUMBER.findall(text)):
+        return None  # a number the quote does not hold as a whole number is an invention
+    if not supported(text, quote):
+        return None  # a statement the quote does not say: a real quote under an invented claim
     src = source_of(quote, parts)
     if src is None:
         return None  # found in the whole transcript only across two parts: not one person's words

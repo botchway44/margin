@@ -12,7 +12,7 @@ GROUP_KEEP_LEAVES stay leaves. Group ids are stable: g1 is always the first GROU
 Everything but node-NN.json and the episode files can be deleted and made again (`rebuild`). `ensure` is the one routine that keeps the folder
 whole: it makes a node for every episode that has none (an episode saved before the tree existed, or a node file that was deleted), makes a
 page again where one is missing, sets the groups and writes tree.json LAST, so a crash half way leaves nothing that looks finished and
-the next call finishes it. It never writes an episode file: the originals stay byte for byte as they were.
+the next call finishes it. It never writes an episode file, so what the STORE wrote stays byte for byte as it was. (The model's file tools are refused writes under `episodes/` by jobguard.py; a shell command is not fenced, so a node file is still checked before it is used: `_usable`.)
 
 A node is made by code first (tree_nodes.code_node) and never waits for a model. `upgrade` adds what the writer made, with every quote checked.
 """
@@ -27,7 +27,7 @@ from pathlib import Path
 from . import sourcelog
 from .chatdirs import ChatDirs, check_id
 from .ledger import entries_of
-from .limits import GROUP_KEEP_LEAVES, GROUP_SIZE, MANIFEST_MAX_LINES, NODE_MODEL_TRIES
+from .limits import GROUP_KEEP_LEAVES, GROUP_SIZE, MANIFEST_MAX_LINES, NODE_COVERS_CHARS, NODE_MODEL_TRIES, NODE_TITLE_CHARS
 from .node_writer import NodeWriter
 from .safefile import write_private
 from .tree_nodes import PROMPT, code_node, model_input, read_transcript, with_model
@@ -75,6 +75,7 @@ def _usable(data: object, index: int) -> bool:
     if data.get("parent") is not None and not (isinstance(data["parent"], str) and NODE_ID.fullmatch(data["parent"])):
         return False
     texts = all(isinstance(data.get(k), str) for k in ("title", "covers", "transcript", "summary", "ledger", "writer"))
+    texts = texts and len(data["title"]) <= NODE_TITLE_CHARS + 1 and len(data["covers"]) <= NODE_COVERS_CHARS + 1 and len(data["writer"]) <= 40
     numbers = all(isinstance(data.get(k), int) and not isinstance(data.get(k), bool) for k in ("from", "to", "messages", "decisions", "actions", "tries"))
     facts = isinstance(data.get("facts"), list) and all(isinstance(f, dict) and all(isinstance(f.get(k), str) for k in ("kind", "text", "quote", "src")) for f in data["facts"])
     answers = isinstance(data.get("answers"), list) and all(isinstance(a, str) for a in data["answers"])
