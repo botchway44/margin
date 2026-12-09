@@ -126,7 +126,8 @@ def open_run(store: Store, book: JobBook, job_id: object, run_id: object) -> dic
             store.put("messages", messages)
             store.put("conversations", [conv])  # last, so a half-written chat is never listed
             return {"conversationId": conv_id, "created": True}
-        shown = existing.get("scheduledRun") if isinstance(existing.get("scheduledRun"), dict) else {}
+        raw = existing.get("scheduledRun")
+        shown = raw if isinstance(raw, dict) else {}
         if all(shown.get(k) == conv["scheduledRun"][k] for k in ("status", "steps")):
             return {"conversationId": conv_id, "created": False}
         # the run moved on (a step finished, or it ended): rebuild it. The ids are fixed, so the rebuilt rows REPLACE the old ones.

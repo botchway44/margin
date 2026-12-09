@@ -79,7 +79,7 @@ try {
 			if (width <= 768) check(`failing@${width}: Restart is at least 44px tall`, (await restart.boundingBox()).height >= 44);
 			check(`failing@${width}: the activity chart says so too`, /Running but failing/.test(await q('model-activity').innerText()));
 		} else {
-			check(`ok@${width}: the activity chart is no longer red`, !/Running but failing/.test(await q('model-activity').innerText()));
+			check(`ok@${width}: the activity chart is no longer red (it polls every 2 s)`, Boolean(await wait(async () => !/Running but failing/.test(await q('model-activity').innerText()), 10000)));
 		}
 		check(`${want}@${width}: no horizontal overflow on Systems`, await noOverflow());
 		await page.screenshot({ path: path.join(shots, `systems-${want}-${width}.png`) });
