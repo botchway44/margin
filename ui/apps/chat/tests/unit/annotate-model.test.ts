@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
 import {
 	addMark,
 	commit,
 	deleteMark,
+	type Mark,
 	MAX_MARKS,
 	MAX_NOTE,
 	moveMark,
@@ -11,13 +11,32 @@ import {
 	redo,
 	setNote,
 	simplifyPen,
-	undo,
-	type Mark
+	undo
 } from '#lib/utils/annotate/model.ts';
+import { describe, expect, it } from 'vitest';
 
-const note = (id: string, x = 0.5, y = 0.5): Mark => ({ at: { x, y }, id, kind: 'note', note: '', page: 1 });
-const text = (id: string): Mark => ({ at: { x: 0.1, y: 0.1 }, id, kind: 'text', note: 'hello', page: 1 });
-const box = (id: string): Mark => ({ a: { x: 0.2, y: 0.2 }, b: { x: 0.4, y: 0.4 }, id, kind: 'box', note: '', page: 1 });
+const note = (id: string, x = 0.5, y = 0.5): Mark => ({
+	at: { x, y },
+	id,
+	kind: 'note',
+	note: '',
+	page: 1
+});
+const text = (id: string): Mark => ({
+	at: { x: 0.1, y: 0.1 },
+	id,
+	kind: 'text',
+	note: 'hello',
+	page: 1
+});
+const box = (id: string): Mark => ({
+	a: { x: 0.2, y: 0.2 },
+	b: { x: 0.4, y: 0.4 },
+	id,
+	kind: 'box',
+	note: '',
+	page: 1
+});
 
 describe('mark-up model: add, number, delete', () => {
 	it('numbers marks 1, 2, 3 in the order they were made; a text mark has no number', () => {
@@ -117,7 +136,10 @@ describe('mark-up model: undo and redo', () => {
 
 describe('mark-up model: pen', () => {
 	it('simplifies a long stroke to at most 200 points and keeps the ends', () => {
-		const points = Array.from({ length: 1000 }, (_, i) => ({ x: i / 999, y: Math.sin(i / 50) / 4 + 0.5 }));
+		const points = Array.from({ length: 1000 }, (_, i) => ({
+			x: i / 999,
+			y: Math.sin(i / 50) / 4 + 0.5
+		}));
 		const out = simplifyPen(points, 200);
 
 		expect(out.length).toBeLessThanOrEqual(200);
@@ -126,7 +148,11 @@ describe('mark-up model: pen', () => {
 	});
 
 	it('leaves a short stroke alone', () => {
-		const points = [{ x: 0, y: 0 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }];
+		const points = [
+			{ x: 0, y: 0 },
+			{ x: 0.5, y: 0.5 },
+			{ x: 1, y: 1 }
+		];
 
 		expect(simplifyPen(points, 200)).toEqual(points);
 	});

@@ -16,10 +16,18 @@ async function whitePicture(width: number, height: number): Promise<Blob> {
 	ctx.fillStyle = '#ffffff';
 	ctx.fillRect(0, 0, width, height);
 
-	return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png'));
+	return new Promise((resolve, reject) =>
+		canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png')
+	);
 }
 
-async function pixels(png: Blob): Promise<{ at: (fx: number, fy: number) => [number, number, number, number]; width: number; height: number }> {
+async function pixels(
+	png: Blob
+): Promise<{
+	at: (fx: number, fy: number) => [number, number, number, number];
+	width: number;
+	height: number;
+}> {
 	const bitmap = await createImageBitmap(png);
 	const canvas = document.createElement('canvas');
 
@@ -33,7 +41,12 @@ async function pixels(png: Blob): Promise<{ at: (fx: number, fy: number) => [num
 
 	return {
 		at: (fx, fy) => {
-			const d = ctx.getImageData(Math.round(fx * (bitmap.width - 1)), Math.round(fy * (bitmap.height - 1)), 1, 1).data;
+			const d = ctx.getImageData(
+				Math.round(fx * (bitmap.width - 1)),
+				Math.round(fy * (bitmap.height - 1)),
+				1,
+				1
+			).data;
 
 			return [d[0], d[1], d[2], d[3]];
 		},
@@ -43,9 +56,22 @@ async function pixels(png: Blob): Promise<{ at: (fx: number, fy: number) => [num
 }
 
 const isWhite = (p: number[]) => p[0] > 245 && p[1] > 245 && p[2] > 245;
-
-const box: Mark = { a: { x: 0.25, y: 0.25 }, b: { x: 0.75, y: 0.75 }, id: 'b', kind: 'box', note: '', page: 1 };
-const hi: Mark = { a: { x: 0.1, y: 0.8 }, b: { x: 0.9, y: 0.95 }, id: 'h', kind: 'highlight', note: '', page: 1 };
+const box: Mark = {
+	a: { x: 0.25, y: 0.25 },
+	b: { x: 0.75, y: 0.75 },
+	id: 'b',
+	kind: 'box',
+	note: '',
+	page: 1
+};
+const hi: Mark = {
+	a: { x: 0.1, y: 0.8 },
+	b: { x: 0.9, y: 0.95 },
+	id: 'h',
+	kind: 'highlight',
+	note: '',
+	page: 1
+};
 const pin: Mark = { at: { x: 0.5, y: 0.1 }, id: 'n', kind: 'note', note: '', page: 1 };
 
 describe('flatten: marks burned into the picture at known fractions', () => {
@@ -68,10 +94,10 @@ describe('flatten: marks burned into the picture at known fractions', () => {
 		expect(isWhite(p.at(0.5, 0.4))).toBe(true);
 	});
 
-	it('burns a numbered badge at a note, and a different mark shows no badge there', async () => {
+	it('burns a numbered badge at a note (sampled beside its white digit), and a different mark shows no badge there', async () => {
 		const withBadge = await pixels((await flattenMarks(await whitePicture(800, 600), [pin])).png);
 
-		expect(isWhite(withBadge.at(0.5, 0.1))).toBe(false);
+		expect(isWhite(withBadge.at(0.5 - 12 / 799, 0.1))).toBe(false);
 		expect(isWhite(withBadge.at(0.5, 0.6))).toBe(true);
 	});
 
@@ -95,7 +121,9 @@ describe('flatten: marks burned into the picture at known fractions', () => {
 
 	it('only marks of the asked page are drawn', async () => {
 		const other: Mark = { ...box, id: 'o', page: 2 };
-		const p = await pixels((await flattenMarks(await whitePicture(400, 300), [other], { page: 1 })).png);
+		const p = await pixels(
+			(await flattenMarks(await whitePicture(400, 300), [other], { page: 1 })).png
+		);
 
 		expect(isWhite(p.at(0.25, 0.5))).toBe(true);
 	});
