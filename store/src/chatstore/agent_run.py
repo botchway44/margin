@@ -21,12 +21,14 @@ from datetime import datetime
 from typing import Protocol
 
 from .connectors import Connector, ConnectorError, Registry, default_registry
+from .connectors.permissions import ConnectorPermissions
 from .digest import clip_with_ref, output_read
 from .model_gate import ModelCancelled, ModelGate, ModelServerError, ModelUnreachable
 from .sandbox import SandboxError
 from .principles import JOB_PRINCIPLES
 from .privacy import is_private
 from .schedule import RunResult
+from .toolsources.base import READ_NO, READ_YES
 from .toolsources.catalog import ToolCatalog
 from .toolsources.jobtools import is_v2
 from .toolsources.runtime import RunTools, prepare_run
@@ -89,11 +91,12 @@ class AgentRunner:
     def __init__(self, model_url: str, sandbox: object | None = None, headless: object | None = None,
                  clock: Callable[[], float] = time.monotonic, max_steps: int = MAX_STEPS, max_seconds: float = MAX_SECONDS,
                  sleep: Callable[[float], None] = time.sleep, connectors: Registry | None = None, catalog: ToolCatalog | None = None,
-                 system_tools: dict[str, SystemTools] | None = None, gate: ModelGate | None = None, **services: object) -> None:
+                 system_tools: dict[str, SystemTools] | None = None, gate: ModelGate | None = None, permissions: ConnectorPermissions | None = None, **services: object) -> None:
         """`connectors` is what a job may be given (connectors/). Without it, the standard ones are built from the services given.
         `catalog` is the live tool catalog that a job's `tools` are checked against at the start of every run."""
         self.sleep = sleep
         self.catalog = catalog
+        self.permissions = permissions or (catalog.permissions if catalog is not None else None)  # what the person blocked in Connectors: a ceiling for every run
         self.system_tools = system_tools or {}  # a built-in job's own tools, by its `system` kind (catchup.py): only that job is given them
         self.connectors = connectors or default_registry(sandbox=sandbox, headless=headless, **services)
         self.model_url = model_url.rstrip("/")
@@ -112,6 +115,16 @@ class AgentRunner:
                 owners[name] = connector
         return active, owners
 
+    def blocked(self, connector: Connector, name: str) -> bool:
+        """Is this tool of a connector Blocked in Connectors? (Never true without a settings file.)"""
+        return self.permissions is not None and self.permissions.is_blocked(connector.id, name, READ_YES if connector.read_only else READ_NO)
+
+    def blocked_notes(self, access: list[dict]) -> list[dict]:
+        """The tools of this job's connectors that are Blocked, as `unavailable` entries: the run goes on without them and says so."""
+        active, owners = self.plan(access)
+        return [{"source": c.id, "label": c.label, "tool": name, "reason": f"'{name}' is blocked in Connectors"}
+                for c, _g in active for name in c.tool_names() if owners.get(name) is c and self.blocked(c, name)]
+
     def tools(self, access: list[dict] | None = None) -> list[dict]:
         """The tool list for a job with this access: the core tools plus each active connector's, each name once."""
         active, owners = self.plan(access if access is not None else self.connectors.defaults())
@@ -120,7 +133,7 @@ class AgentRunner:
         for connector, _grant in active:
             for tool in connector.tools():
                 name = tool["function"]["name"]
-                if owners.get(name) is connector and name not in seen:
+                if owners.get(name) is connector and name not in seen and not self.blocked(connector, name):
                     seen.add(name)
                     out.append(tool)
         return out
@@ -195,6 +208,8 @@ class AgentRunner:
                         by = [c.label for c in self.connectors.all() if connector.id in c.excludes and any(g["connector"] == c.id for g in state.get("access", []))]
                         return f"Not available: this job has {', '.join(by)} access, which switches off {connector.label}.", False
                 return f"Unknown tool: {name}", False
+            if self.blocked(owner, name):  # also refused if the model names a tool it was never offered
+                return f"'{name}' is blocked in Connectors, so it cannot be used.", False
             grant = next(g for c, g in active if c is owner)
             state["owners"] = {*state.get("owners", ()), owner.id}
             try:
@@ -221,13 +236,15 @@ class AgentRunner:
                        "access": [] if v2 else self.connectors.grants_of(job),
                        "run_tools": prepare_run(job, self.catalog, context.get("reportToolChanges")) if v2 else None,
                        "system_tools": self.system_tools.get(str(job.get("system")))}
+        state["blocked"] = self.blocked_notes(state["access"])
         try:
             result = self._loop(job, should_stop, state)
             result.alerts = state.get("alerts", [])
             result.handovers = state.get("handovers", [])
             result.system = state.get("system", {})
+            result.unavailable = state.get("blocked", [])
             if state["run_tools"] is not None:
-                result.unavailable = state["run_tools"].unavailable
+                result.unavailable = [*state["run_tools"].unavailable, *result.unavailable]
                 result.tool_changes = state["run_tools"].changes
             return result
         finally:
@@ -247,7 +264,8 @@ class AgentRunner:
         own: SystemTools | None = state["system_tools"]
         tools = self.tools(state["access"]) + (run_tools.tools if run_tools is not None else []) + (own.tools() if own is not None else [])
         shown = [c for c, _g in active if not c.tool_names() or any(owners.get(n) is c for n in c.tool_names())]
-        access_text = "\n".join([text for c, g in active if c in shown if (text := c.prompt(g, job))] + (run_tools.prompts if run_tools is not None else []) + ([own.prompt(job)] if own is not None and own.prompt(job) else []))
+        notes = [f"The tool {b['tool']} from {b['label']} is blocked, so you cannot use it. Say so in your report if you needed it." for b in state.get("blocked", [])]
+        access_text = "\n".join([text for c, g in active if c in shown if (text := c.prompt(g, job))] + notes + (run_tools.prompts if run_tools is not None else []) + ([own.prompt(job)] if own is not None and own.prompt(job) else []))
         messages = [{"role": "system", "content": SYSTEM.format(name=job["name"], now=datetime.now().strftime("%A %Y-%m-%d %H:%M"), access=access_text, principles=JOB_PRINCIPLES)},
                     {"role": "user", "content": job["prompt"]}]
         steps: list[dict] = []

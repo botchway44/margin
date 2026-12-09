@@ -36,3 +36,10 @@ export function performAction(entry: ConnectorEntry, action: ConnectorAction): v
 
 	void openConnector(entry); // Set up for Google and Details: the connector's own page says what to do
 }
+
+const connectorBase = (id: string): string => `${resolve(ROUTES.CONNECTORS)}/${connectorSlug(id)}`;
+
+/** The links of a connector's own pages: Overview, Permissions, and one tool's page. Every one is a navigation, so Back always works. */
+export const overviewHref = (id: string): string => connectorBase(id);
+export const permissionsHref = (id: string): string => `${connectorBase(id)}/permissions`;
+export const toolHref = (id: string, tool: string): string => `${connectorBase(id)}/tools/${encodeURIComponent(tool)}`;

@@ -69,6 +69,7 @@ import { executeWebTool } from '#lib/services/web.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
+import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
@@ -118,6 +119,7 @@ import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
 import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
+import { decideCall } from '#lib/utils/connector-permissions.ts';
 import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -971,13 +973,31 @@ class AgenticStore {
 			};
 		}
 
-		// How much to ask is a setting (see tool-approval.ts). Only server and browser tools are covered:
-		// a tool from an MCP server keeps its own prompt.
+		// A connector's tool (an MCP server's, or a Google one) follows its own setting in Connectors, read fresh from the store now: Blocked is
+		// refused (even when this chat froze its list before the block), Needs approval asks every time, Always allow does not ask.
+		const connectorTarget = toolsStore.permissionTarget(toolName);
+		const connectorCall = connectorTarget
+			? decideCall(await connectorPermissions.check(connectorTarget.source, connectorTarget.tool, connectorTarget.unknown, context.signal), toolName)
+			: null;
+
+		if (connectorCall?.action === 'refuse') {
+			logEvent('tool.connector_blocked', conversationId, { tool: toolName });
+
+			return { content: connectorCall.message, details: [], durationMs: 0, isError: true, parts: [] };
+		}
+
+		// How much to ask is a setting (see tool-approval.ts). Server and browser tools are covered; a connector's tool follows its own setting above.
 		const outside = guard.outside;
 		const covered = toolsStore.getToolSource(toolName) !== ToolSource.MCP;
-		const plan = covered
-			? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
-			: 'normal';
+		const plan = connectorCall
+			? outside
+				? 'outside-card'
+				: connectorCall.action === 'run'
+					? 'auto'
+					: 'normal'
+			: covered
+				? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
+				: 'normal';
 
 		let permission: ToolPermissionDecision;
 
@@ -993,7 +1013,8 @@ class AgenticStore {
 				serverLabel,
 				toolCall.id,
 				context.signal,
-				plan === 'outside-card' ? (outside ?? undefined) : undefined
+				plan === 'outside-card' ? (outside ?? undefined) : undefined,
+				connectorCall?.action === 'ask'
 			);
 
 			if (plan === 'outside-card' && outside) {
