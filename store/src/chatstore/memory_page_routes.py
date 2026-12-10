@@ -10,7 +10,7 @@ import json
 from collections.abc import Callable
 from urllib.parse import parse_qs
 
-from . import memory_page
+from . import files_page, memory_page
 from .chatdirs import ChatDirs
 from .limits import MEMORY_PAGE_SIZE
 
@@ -48,6 +48,12 @@ def get(dirs: ChatDirs | None, names: Names, route: str, query_string: str) -> t
             return 200, _named(names, _first(query, "conv"), memory_page.part(dirs, _first(query, "conv"), _first(query, "id")))
         if route == "words":
             return 200, _named(names, _first(query, "conv"), memory_page.words(dirs, _first(query, "conv"), _first(query, "id"), _number(_first(query, "offset"), 0)))
+        if route == "files":
+            return 200, _named(names, _first(query, "conv"), files_page.files(dirs, _first(query, "conv")))
+        if route == "file":
+            return 200, _named(names, _first(query, "conv"), files_page.file(dirs, _first(query, "conv"), _first(query, "path")))
+        if route == "version":
+            return 200, _named(names, _first(query, "conv"), files_page.version(dirs, _first(query, "conv"), _first(query, "path"), _first(query, "n")))
     except memory_page.BadRequest as error:
         return 400, {"error": str(error)}
     except memory_page.NotFound as error:

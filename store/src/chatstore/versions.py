@@ -338,6 +338,23 @@ class Versions:
             data = handle.read(limit + 1)
         return data[:limit], len(data) > limit
 
+    def read_latest(self, rel: str, limit: int) -> tuple[bytes, bool, int, float] | None:
+        """(bytes, cut, size, modified) of the file as it is now, never through a link; None when it is not a plain file."""
+        try:
+            target = self._plain_chain(self.root, parts_of(rel), make=False)
+            if target is None:
+                return None
+            fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except (OSError, VersionError):
+            return None
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            os.close(fd)
+            return None
+        with os.fdopen(fd, "rb") as handle:
+            data = handle.read(limit + 1)
+        return data[:limit], len(data) > limit, info.st_size, info.st_mtime
+
     def tracked(self) -> list[str]:
         """Every file that has at least one saved version (it may no longer be in the folder), by name."""
         found: list[str] = []
