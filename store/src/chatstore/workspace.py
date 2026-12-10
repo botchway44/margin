@@ -1,4 +1,4 @@
-"""The folder the user is working in, described for the model.
+"""A folder the user is working in, described for the model (several can be attached to one workspace: memory_folders.py joins them under one cap).
 
 The desktop app lets you pick a folder. The model then needs to know three things without being
 asked: where the folder is (so its file tools get real paths), what is in it (a short map), and what

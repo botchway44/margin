@@ -153,10 +153,10 @@ class Run:
     request_leak_bytes: int
 
 
-def run_arm_w(url: str, world: WorldW, seed: int, legacy: bool = False, thinking: bool = False) -> list[Run]:
+def run_arm_w(url: str, world: WorldW, seed: int, legacy: bool = False, thinking: bool = False, asked_in: str | None = None) -> list[Run]:
     """Ask every question of the world to the model at `url`, one request each (the request is the store's own, built fresh), and score it."""
     runs: list[Run] = []
-    for question in world.questions:
+    for question in (q for q in world.questions if asked_in in (None, q.asked_in)):
         messages = messages_for(world, question, legacy)
         other = next(p for p in PROJECTS if p != question.asked_in)
         reply: Reply = complete(url, messages, max_tokens=200, seed=seed, thinking=thinking)

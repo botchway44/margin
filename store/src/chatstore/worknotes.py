@@ -9,7 +9,7 @@
         notes.md  history/  notes/                      the same notes, in the workspace's own folder (workspaces.find_by_folder)
 
 It lives outside the repo (nothing is added to a project, nothing ends up in a commit) and outside
-the chat (compaction cannot touch it). Chats opened on the same folder share it.
+the chat (compaction cannot touch it). Since W3 these notes are NO LONGER loaded into any prompt by folder (that was app-wide, so two projects on one folder shared them): a project's `notes.md` and `notes/<folder>.md` are loaded by memory.py into the chats of that project only. This module still writes the template and the compaction snapshot until W5 retires it.
 
 NOTES.md goes into the prompt up to a size cap. If it is longer, a full copy is saved first, only the
 start is shown and the model is told to tidy it: move finished items to topic files, leave pointers.

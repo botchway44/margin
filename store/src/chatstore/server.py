@@ -1154,7 +1154,7 @@ def make_server(
             self._send(200, providers.describe())
 
         def _memory_get(self, query_string: str) -> None:
-            """The notes for one chat (`?conv=`): me/ plus that chat's folder, nothing of any other chat. Without `conv`, me/ only.
+            """The notes for one chat (`?conv=`): me/, that chat's own workspace (a project only) and its folder, plus the description of the folders attached to that workspace; nothing of any other chat or workspace. Without `conv`, me/ only.
             `window` is the model's window in tokens (32k when missing).
             A GET that WRITES: it moves that chat's old folders (first open), copies the old notes into me/ and refreshes ME.md/CHAT.md."""
             if chat_dirs is None:

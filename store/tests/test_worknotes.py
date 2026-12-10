@@ -82,7 +82,7 @@ def _http(server, path, body=None):
         return json.load(r)
 
 
-def test_over_http_the_workspace_text_carries_the_notes_and_a_compaction_snapshots_them(tmp_path: Path):
+def test_over_http_the_old_notes_are_not_loaded_app_wide_and_a_compaction_snapshots_them(tmp_path: Path):
     root = project(tmp_path)
     server = make_server(Store(":memory:"), workspace_file=tmp_path / "w.json", chat_dirs=ChatDirs.at(tmp_path / "eps"), notes_dir=tmp_path / "ws")
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -90,7 +90,7 @@ def test_over_http_the_workspace_text_carries_the_notes_and_a_compaction_snapsho
         _http(server, "/api/workspace", {"path": str(root)})
         d = folder_dir(tmp_path / "ws", root)
         (d / "NOTES.md").write_text("deploy: make ship-it")
-        assert "deploy: make ship-it" in _http(server, "/api/workspace")["text"]
+        assert "deploy: make ship-it" not in json.dumps(_http(server, "/api/memory?conv=c1"))  # the old per-folder NOTES.md is no longer loaded into any chat (W3; W5 retires it)
         _http(server, "/api/episodes", {"convId": "c1", "index": 1, "messages": [], "summary": "s"})
         copies = list((d / "notes" / "history").glob("NOTES-*-episode-01.md"))
         assert len(copies) == 1 and copies[0].read_text() == "deploy: make ship-it"

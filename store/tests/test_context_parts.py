@@ -160,13 +160,17 @@ def test_workspace_over_http_has_parts_and_branch(tmp_path: Path):
     root = project(tmp_path / "p")
     (root / ".git").mkdir()
     (root / ".git" / "HEAD").write_text("ref: refs/heads/feature/context\n")
-    server, base = served(tmp_path, workspace_file=tmp_path / "ws.json")
+    store = Store(":memory:")
+    store.put("conversations", [{"id": "c1", "name": "c", "lastModified": 1, "cwd": str(root)}])  # the chat's own folder: described to THAT chat only
+    server = make_server(store, chat_dirs=ChatDirs.at(tmp_path / "data"), home=tmp_path / "home")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
     try:
-        req = urllib.request.Request(f"{base}/api/workspace", data=json.dumps({"path": str(root)}).encode(), headers={"content-type": "application/json"})
-        urllib.request.urlopen(req).read()
-        body = get(f"{base}/api/workspace")
-        assert body["branch"] == "feature/context"
-        assert_exact_cover(body["text"], body["parts"])
+        body = get(f"{base}/api/memory?conv=c1")
+        folder = body["folders"][0]
+        assert folder["branch"] == "feature/context" and folder["guides"]
+        assert_exact_cover(body["folderText"], [{"start": f["start"], "end": f["end"]} for f in body["folders"]])
+        assert get(f"{base}/api/memory?conv=c2")["folderText"] == ""
     finally:
         server.shutdown()
 
