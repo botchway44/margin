@@ -501,3 +501,49 @@ def test_create_route_rejects_a_chat_id_that_is_not_text(rig: Rig):
     code, _ = workspace_routes.post(rig.ops, "create", b'{"name":"x","conv":123}')
     assert code == 400
     assert rig.ops.listing() == []
+
+
+def test_removing_the_last_folder_drops_its_grant_before_rewriting_the_views(rig: Rig, monkeypatch):
+    ws = rig.chat(A)
+    f = rig.folder("Thing")
+    rig.spaces.attach(ws, f, "always")
+    grant = rig.dirs.workspace(ws) / "folders.json"
+    assert grant.exists()
+
+    def stop(self, record, folders):
+        raise OSError("stopped")
+
+    monkeypatch.setattr(type(rig.spaces), "write_records", stop)
+    with pytest.raises(OSError):
+        rig.ops.detach(ws, str(f))
+    assert not grant.exists()  # the access is gone even though the stop came before the views were rewritten
+
+
+def test_a_delete_run_again_after_a_stop_reuses_the_workspace_it_already_made(rig: Rig, monkeypatch):
+    ws = rig.chat(A)
+    rig.ops.promote(ws, "Proj")
+    rig.chat(B)
+    rig.ops.move(B, ws)
+    real = WorkspaceOps.move
+    made: list[str] = []
+
+    def stop(self, conv, to):
+        made.append(to)
+        raise OSError("stopped between making the workspace and recording the move")
+
+    monkeypatch.setattr(WorkspaceOps, "move", stop)
+    with pytest.raises(OSError):
+        rig.ops.delete(ws)
+    monkeypatch.setattr(WorkspaceOps, "move", real)
+    # the failed run tidied its empty workspace away, so make the stop the other kind: the workspace is still there
+    leftover = rig.spaces.create_implicit(B, 1)
+    before = set(rig.spaces.ids())
+    moved: list[str] = []
+
+    def spy(self, conv, to):
+        moved.append(to)
+        return real(self, conv, to)
+
+    monkeypatch.setattr(WorkspaceOps, "move", spy)
+    rig.ops.delete(ws)
+    assert leftover in moved and len(set(rig.spaces.ids()) - before) == 1  # one new workspace (A's); B reused the leftover

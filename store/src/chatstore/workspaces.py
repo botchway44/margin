@@ -309,9 +309,10 @@ class Workspaces:
             gone = next((f for f in current if os.path.realpath(f.path) == want or f.path == str(folder)), None)
             if gone is None:
                 raise WorkspaceError("that folder is not attached to this project")
-            self.write_records(record, [f for f in current if f is not gone])
-            if not [f for f in current if f is not gone]:
-                (self.dirs.workspace(ws) / "folders.json").unlink(missing_ok=True)
+            left = [f for f in current if f is not gone]
+            if not left:
+                (self.dirs.workspace(ws) / "folders.json").unlink(missing_ok=True)  # first: a stop after this never leaves the grant on disk with the view saying "none"
+            self.write_records(record, left)
         note = self.dirs.workspace(ws) / "notes" / f"{gone.label}.md"
         if note.is_file() and not note.is_symlink():
             history = self.dirs.workspace(ws) / "history"

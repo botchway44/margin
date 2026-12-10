@@ -23,7 +23,7 @@ from .chatdirs import RUN_CHAT, SAFE_ID, WORKSPACE_ID, ChatDirs, real_dir
 from .db import Store
 from .workspace_folders import FolderOps
 from .workspace_reads import ReadOps, is_plain_chat
-from .workspaces import ME, ConversationRules, WorkspaceError, Workspaces, name_taken, seconds
+from .workspaces import ME, ConversationRules, implicit_slug, WorkspaceError, Workspaces, name_taken, seconds
 
 class WorkspaceOps(ReadOps, FolderOps):
     def __init__(self, store: Store, spaces: Workspaces, rules: ConversationRules, dirs: ChatDirs) -> None:
@@ -113,12 +113,21 @@ class WorkspaceOps(ReadOps, FolderOps):
             if not record.project and len(self._chats(current)) <= 1:
                 raise WorkspaceError("this is the only chat of its folder: removing it would leave a project with no chat. To stop using the folder, remove it from the project instead")
             doc = self.store.get_many("conversations", [conv])[0]
-            fresh = self.spaces.create_implicit(conv, seconds(doc.get("lastModified")) if doc else None)
+            fresh = self._fresh(conv, seconds(doc.get("lastModified")) if doc else None)
             try:
                 return self.move(conv, fresh)
             except BaseException:
                 self._tidy(fresh)
                 raise
+
+    def _fresh(self, conv: str, created: int | None) -> str:
+        """A workspace for a chat that is leaving a project: one a stopped earlier try already made for it (still empty), or a new one."""
+        base = implicit_slug(conv)
+        for ws in self.spaces.ids():
+            record = self.spaces.read(ws)
+            if (ws == base or ws.startswith(base + "-")) and record is not None and not record.project and record.name == "Chat" and self._holds_nothing(ws):
+                return ws
+        return self.spaces.create_implicit(conv, created)
 
     def _journal_path(self) -> Path:
         return self.dirs.moves_journal
@@ -264,7 +273,7 @@ class WorkspaceOps(ReadOps, FolderOps):
                 raise WorkspaceError("this project still holds a task's chat or chat folders that are not in the chat list: nothing was deleted")
             kept = 0
             for doc in chats:
-                fresh = self.spaces.create_implicit(doc["id"], seconds(doc.get("lastModified")))
+                fresh = self._fresh(doc["id"], seconds(doc.get("lastModified")))
                 try:
                     self.move(doc["id"], fresh)
                 except BaseException:
