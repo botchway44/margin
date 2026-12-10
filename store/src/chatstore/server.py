@@ -17,7 +17,7 @@
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
-    GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
+    GET  /api/model/activity?window=&points=&end=   the chat model's speed and context use: the last window, or the window ending at `end` (unix seconds, up to 30 days back) (model_activity.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/rebuild {conv} (a short or lost log is rebuilt from chats.db; sync and every read do it too) | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
@@ -323,11 +323,7 @@ def make_server(
             if parts == ["api", "model", "activity"]:  # the chat model's speed and context use over time (model_activity.py)
                 if activity is None:
                     return self._send(404, {"error": "not recorded"})
-                query = parse_qs(url.query)
-                try:
-                    return self._send(200, activity.series(float(query.get("window", ["120"])[0]), int(query.get("points", ["240"])[0])))
-                except ValueError:
-                    return self._send(400, {"error": "window and points are numbers"})
+                return self._send(*activity.answer(url.query))
             if parts == ["api", "notebook"]:
                 return self._notebook_get(url.query)
             if parts == ["api", "prefs"]:

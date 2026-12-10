@@ -85,14 +85,14 @@ def test_a_torn_last_line_and_junk_do_not_break_loading(tmp_path: Path) -> None:
     assert len(third.samples) == 2 * FLUSH_EVERY  # the torn bytes did not swallow the next line
 
 
-def test_old_samples_are_dropped_on_load_and_the_file_is_bounded(tmp_path: Path) -> None:
+def test_samples_past_30_days_are_dropped_on_load_and_the_file_is_bounded(tmp_path: Path) -> None:
     clock = Clock()
     first = make(tmp_path, clock)
     run(first, clock, 10)
     first.flush()
-    clock.t += 25 * 3600
+    clock.t += 31 * 24 * 3600  # past the 30 days kept
     second = make(tmp_path, clock)
-    assert len(second.samples) == 0
+    assert len(second.samples) == 0 and second.minutes == []
     assert (tmp_path / "model-activity.log").read_text() == ""
 
 
