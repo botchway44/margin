@@ -104,7 +104,6 @@ def test_social_label_is_masked() -> None:
 
 def test_space_value_label_is_masked() -> None:
     """Labels followed by space and value containing digit should be masked."""
-    assert mask_sensitive("passport number GHA-123456789-0") == "passport number GHA-[hidden]"
     assert mask_sensitive("ssn 123-45-6789") == "ssn [hidden]"
 
 
@@ -191,3 +190,51 @@ def test_non_sensitive_glued_forms_unchanged() -> None:
            "Use es2015 and ISO8601 and sha256 and abc123 and v1234 and http2000"
     assert mask_sensitive("Build id build4821 failed") == "Build id build4821 failed"
     assert mask_sensitive("Run in node20 with python3123x") == "Run in node20 with python3123x"
+
+
+def test_card_number_all_digits_hidden() -> None:
+    """Card number must lose ALL digits, not just last four."""
+    assert mask_sensitive("card number is 4111 1111 1111 1111") == "card number is [hidden]"
+    assert mask_sensitive("my card number: 4111-1111-1111-1111") == "my card number: [hidden]"
+    assert mask_sensitive("card 4111 1111 1111 1111") == "card [hidden]"
+
+
+def test_multi_word_value_after_label() -> None:
+    """After label with separator, hide up to 6 words until comma/semicolon/period+space."""
+    assert mask_sensitive("my password is correct horse battery staple, always run tests") == \
+           "my password is [hidden], always run tests"
+    assert mask_sensitive("passphrase: correct horse battery staple") == \
+           "passphrase: [hidden]"
+
+
+def test_label_without_separator_unchanged() -> None:
+    """Label followed by plain word with no separator stays untouched."""
+    assert mask_sensitive("password reset tests") == "password reset tests"
+    assert mask_sensitive("the password manager is slow") == "the password manager is slow"
+
+
+def test_passport_number_hides_whole_token() -> None:
+    """Passport number hides the WHOLE token including GHA- prefix."""
+    assert mask_sensitive("passport number GHA-123456789-0") == "passport number [hidden]"
+
+
+def test_must_stay_unchanged() -> None:
+    """These must remain unchanged."""
+    assert mask_sensitive("Always run the password reset tests") == "Always run the password reset tests"
+    assert mask_sensitive("Use pin 13 for the LED") == "Use pin 13 for the LED"
+    assert mask_sensitive("Use es2015 and ISO8601") == "Use es2015 and ISO8601"
+    assert mask_sensitive("my PIN entry screen needs 6 digits") == "my PIN entry screen needs 6 digits"
+
+
+def test_two_secrets_multi_word_value_stops_at_next_label() -> None:
+    """Multi-word value must stop before next sensitive label so both are masked."""
+    text = "My password is hunter2 and my pin is 1234."
+    result = mask_sensitive(text)
+    assert result.count(MASK) == 2
+
+
+def test_passphrase_multi_word_stops_at_pin_label() -> None:
+    """Multi-word passphrase value must stop before 'pin' label."""
+    text = "my passphrase is correct horse battery staple, my pin is 1234"
+    result = mask_sensitive(text)
+    assert result.count(MASK) == 2

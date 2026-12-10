@@ -38,6 +38,24 @@ _DOB_RE = re.compile(
 # Card-like digit runs: 13-19 digits with optional spaces or dashes
 _CARD_RE = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 
+# Card number label followed by value (to hide all digits after label)
+_CARD_LABEL_RE = re.compile(
+    rf"\b(?:card number|card)\b{_SEP_REQUIRED}\s*((?:\d[ -]?){12,18}\d)\b",
+    re.IGNORECASE
+)
+
+# Multi-word value pattern: up to 6 tokens for non-DOB labels
+# Value ends at comma, semicolon, period+space, or end of string
+# Also stops before any word that is itself a sensitive label
+_STOP_BEFORE_LABELS = r"pin|ssn|dob|tin|cvv|passcode|password|pwd|passport|nhis|social|national id|ghana card|tax id|account number|card number|iban|routing number|sort code|date of birth|birthday|passphrase|secret word|code word"
+_MULTI_WORD_VALUE = rf"((?:[^\s,;]+(?:\s+(?!{_STOP_BEFORE_LABELS}\b)[^\s,;]+){{0,5}}))"
+
+# Main label-value pattern with required separator and multi-word support
+_LABEL_MULTI_WORD_RE = re.compile(
+    rf"\b(?:{_LABELS})\b{_SEP_REQUIRED}{_MULTI_WORD_VALUE}",
+    re.IGNORECASE
+)
+
 # Long mixed alphanumeric tokens (20+ chars, at least one digit and one letter)
 _MIXED_RE = re.compile(r"\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}\b")
 
@@ -60,6 +78,12 @@ _SPACE_VALUE_LABELS = (
 # For passport/ghana card/national id, allow an optional LETTERS- prefix (e.g., GHA-123456789-0)
 _SPACE_VALUE_RE = re.compile(
     rf"\b(?:{_SPACE_VALUE_LABELS})\b\s+((?:(?:[A-Za-z]+-)?)((?=[^\s]*\d)[^\s,;]+))",
+    re.IGNORECASE
+)
+
+# Pattern for passport/ghana card with LETTERS- prefix to hide whole token
+_PASSPORT_PREFIX_RE = re.compile(
+    rf"\b(?:passport(?: number)?|ghana card(?: number)?|national id)\b\s+([A-Za-z]+-[^\s,;]+)",
     re.IGNORECASE
 )
 
@@ -91,8 +115,24 @@ def mask_sensitive(text: str) -> str:
     text = _LABEL_VALUE_RE.sub(replace_label_value, text)
     text = _DOB_RE.sub(replace_label_value, text)
 
+    # Rule 1b: multi-word values after labels (up to 6 words)
+    def replace_multi_word(m: re.Match) -> str:
+        full = m.group(0)
+        label_part = full[:m.start(1) - m.start(0)]
+        return label_part + MASK
+
+    text = _LABEL_MULTI_WORD_RE.sub(replace_multi_word, text)
+
     # Rule 2: card-like digit runs
     text = _CARD_RE.sub(MASK, text)
+
+    # Rule 2b: card number label followed by value (hide all digits)
+    def replace_card_label(m: re.Match) -> str:
+        full = m.group(0)
+        label_part = full[:m.start(1) - m.start(0)]
+        return label_part + MASK
+
+    text = _CARD_LABEL_RE.sub(replace_card_label, text)
 
     # Rule 3a: long mixed tokens
     text = _MIXED_RE.sub(MASK, text)
@@ -114,6 +154,14 @@ def mask_sensitive(text: str) -> str:
         return label_part + MASK
 
     text = _SPACE_VALUE_RE.sub(replace_space_value, text)
+
+    # Rule 6b: passport/ghana card with LETTERS- prefix to hide whole token
+    def replace_passport_prefix(m: re.Match) -> str:
+        full = m.group(0)
+        label_part = full[:m.start(1) - m.start(0)]
+        return label_part + MASK
+
+    text = _PASSPORT_PREFIX_RE.sub(replace_passport_prefix, text)
 
     # Rule 7: glued forms (letters directly followed by 3+ digits)
     def replace_glued(m: re.Match) -> str:
