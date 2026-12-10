@@ -8,6 +8,8 @@ read (the person has seen it) and notified (a notification was sent, so it is no
 
 Optional per-item fields: handled ("done" or "opened"), handledAt (timestamp), and laterUntil (timestamp). A missing field means not handled.
 
+Routes (updates_routes.py): GET /api/updates/needs?limit=N (open urgent items, newest first, and the total) and POST /api/updates/<id>/handle {how, until?}.
+
 The desktop app polls GET /api/updates and sends the native notification and Dock badge itself. When it has not
 polled for ACTIVE_SECONDS (the app is closed), the store sends a plain macOS notification instead.
 """
