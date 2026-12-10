@@ -34,6 +34,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import link_scan
+from .link_scan import contained as contained
 from .prefs import Prefs
 
 FILE_TOOLS = {"read_file", "write_file", "edit_file", "file_glob_search", "grep_search", "read_media"}
@@ -62,29 +64,6 @@ class GuardRoots:
 
 def _real(path: str | Path) -> str:
     return os.path.realpath(path)
-
-
-def contained(path: str | Path, root: str | Path) -> bool:
-    """Is `path` the same place as `root`, or under it, once links and `..` are followed (and case, where the disk ignores it)?"""
-    p, r = _real(path), _real(root)
-    if p == r or p.startswith(r.rstrip("/") + "/"):
-        return True
-    try:
-        root_stat = os.stat(r)
-    except OSError:
-        return False
-    # another spelling of the same place (a case-insensitive disk): ask the disk, from the nearest part of the path that exists
-    q = p
-    while True:
-        try:
-            if os.path.samestat(os.stat(q), root_stat):
-                return True
-        except OSError:
-            pass
-        parent = os.path.dirname(q)
-        if parent == q:
-            return False
-        q = parent
 
 
 def _fold(name: str) -> str:
@@ -193,6 +172,7 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
     unresolved: list[str] = []
     ask: list[dict[str, str]] = []
     remember = not shell
+    walked: list[str] = []  # folders a search tool will walk: scanned for links below (C-207)
     for raw in raw_paths:
         real = _resolve(raw, folder, home) if raw != "?" else None
         if real is None:
@@ -213,16 +193,34 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
         elif in_private and roots.refuse is not None and roots.refuse(real, writes, search):
             blocked.append(real)  # a job's own files inside an allowed folder (jobguard.py)
         elif in_private or contained(real, folder) or any(contained(real, r) for r in roots.inside):
+            walked += [real] if search else []
             continue
         elif not shell and any(contained(real, g) for g in granted):
+            walked += [real] if search else []
             continue
         else:
             where = _folder_of(real)
             remember = remember and where != "/"
             if not any(item["path"] == real for item in ask):
                 ask.append({"path": real, "dir": where})
+    if search and not any(isinstance(args.get(k), str) and str(args[k]).strip() for k in PATH_KEYS):
+        walked.append(_real(folder))  # a search with no path starts in the opened folder
+    link_reason = ""
+    for real in walked:
+        links = link_scan.links_leaving(Path(real), inside=[folder, *roots.inside, *granted], data_dir=roots.data_dir, allowed_private=roots.allowed_private)
+        if isinstance(links, link_scan.Unchecked):
+            blocked.append(real)  # the folder could not be checked fully: never let an unchecked folder through
+            link_reason = "too many files to check. Pick a smaller folder." if links.reason == "too_many" else "a folder inside it could not be read. Pick another folder."
+            continue
+        for f in links:
+            if f.private or (f.in_data and roots.refuse is not None and roots.refuse(f.leads_to, False, True)):
+                blocked.append(real)  # a link into private data, or into a part of it the job guard keeps out of searches (me/jobs)
+                link_reason = "a link inside that folder leads into Margin's private data."
+            elif not f.in_data and not any(item["path"] == f.leads_to for item in ask):
+                ask.append({"path": f.leads_to, "dir": _folder_of(f.leads_to)})
     if blocked:
-        return {"verdict": "blocked", "paths": [], "blocked": sorted(set(blocked)), "canRemember": False}
+        got: dict[str, object] = {"verdict": "blocked", "paths": [], "blocked": sorted(set(blocked)), "canRemember": False}
+        return {**got, "reason": link_reason} if link_reason else got
     if unresolved:
         return {"verdict": "blocked", "paths": [], "blocked": sorted(set(unresolved)), "canRemember": False, "reason": "that path could not be worked out to a real place, so the file was not written. Use a plain path inside your working folder."}
     if ask:
