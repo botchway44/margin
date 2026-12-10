@@ -119,6 +119,11 @@ class ChatDirs:
         """The migration's own record (plan, journal, report, the database backup)."""
         return self.root / "migrations" / "workspaces-v1"
 
+    @property
+    def moves_journal(self) -> Path:
+        """The journal of chats moved between workspaces (workspace_ops.py): an intent line, then a done line."""
+        return self.root / "migrations" / "moves.jsonl"
+
     def outputs(self) -> Path:
         """The pool of saved whole tool outputs: a cache. An old `outputs/` that is still there stays the pool until the cleanup moves it."""
         old = self.root / "outputs"

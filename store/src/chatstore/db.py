@@ -73,6 +73,10 @@ class Store:
         self._rules: ConversationRules | None = None
         self._writer = threading.Lock()  # not reentrant, and not the connection's lock: read, prepare and write of a conversation are one step
 
+    @property
+    def rules(self) -> ConversationRules | None:
+        return self._rules
+
     def bind_rules(self, rules: ConversationRules | None) -> None:
         """Run `rules` on every conversation this store writes from now on (put and add), so no way of making a chat can skip them."""
         self._rules = rules

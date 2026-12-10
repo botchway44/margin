@@ -25,7 +25,6 @@ from .folderstate import status as folder_status
 from .workspaces import ME, AttachedFolder, ConversationRules, Workspace, WorkspaceError, Workspaces, name_taken, seconds
 
 PROBLEMS = {"missing": "Folder missing", "notfolder": "Folder missing", "unreadable": "Folder cannot be read"}
-MOVES = "moves.jsonl"
 
 
 def is_plain_chat(conv: object) -> bool:
@@ -92,6 +91,12 @@ class WorkspaceOps:
         return {"id": record.id, "name": self.display_name(record, chats, folders), "project": record.project, "visible": self.visible(record, chats, folders),
                 "created": record.created, "chats": rows, "folders": shown}
 
+    def with_folder(self, path: str, except_ws: str) -> list[dict]:
+        """The projects (other than `except_ws`) that have this folder attached, for the attach screen's "Also attached to ..." line."""
+        if not path.startswith("/"):
+            return []
+        return self._elsewhere(except_ws).get(os.path.realpath(path), [])
+
     def _elsewhere(self, ws: str) -> dict[str, list[dict]]:
         """For each folder attached somewhere else, the other projects that have it: {real path: [{id, name}]}."""
         found: dict[str, list[dict]] = {}
@@ -156,7 +161,7 @@ class WorkspaceOps:
             return {"id": conv, "to": to, "cwdReset": reset}
 
     def _journal_path(self) -> Path:
-        return self.dirs.root / "migrations" / MOVES
+        return self.dirs.moves_journal
 
     def _journal(self, entry: dict) -> None:
         path = self._journal_path()

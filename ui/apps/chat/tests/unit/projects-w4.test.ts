@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { findShortcut } from '#lib/constants/shortcut-registry.ts';
+import { ROUTES } from '#lib/constants/routes.constants.ts';
+import { SIDEBAR_ACTIONS_ITEMS } from '#lib/constants/ui.constants.ts';
+import { SidebarAction } from '#lib/enums/ui.enums.ts';
+import { agoText, deleteWords, projectInitial, projectLine } from '#lib/utils/project-label.ts';
+
+/** Workspaces W4: the Projects pages' words and entry points (docs/plans/workspaces.md section 7). */
+describe('the words of a project', () => {
+	it('says chats and folders as a person counts them, and leaves a zero out', () => {
+		expect(projectLine(4, 2)).toBe('4 chats · 2 folders');
+		expect(projectLine(1, 1)).toBe('1 chat · 1 folder');
+		expect(projectLine(0, 3)).toBe('3 folders');
+		expect(projectLine(2, 0)).toBe('2 chats');
+		expect(projectLine(0, 0)).toBe('No chats yet');
+	});
+
+	it('shows the first letter or digit as the tile, upper case', () => {
+		expect(projectInitial('cs329z')).toBe('C');
+		expect(projectInitial('  Spanish class')).toBe('S');
+		expect(projectInitial('«ñandú»')).toBe('Ñ');
+		expect(projectInitial('7 steps')).toBe('7');
+		expect(projectInitial('???')).toBe('·');
+	});
+
+	it('says when something last changed', () => {
+		const now = 1_700_000_000_000;
+
+		expect(agoText(0, now)).toBe('no activity yet');
+		expect(agoText(now - 30_000, now)).toBe('just now');
+		expect(agoText(now - 10 * 60_000, now)).toBe('10 min ago');
+		expect(agoText(now - 5 * 3_600_000, now)).toBe('5 h ago');
+		expect(agoText(now - 3 * 86_400_000, now)).toBe('3 days ago');
+	});
+});
+
+describe('what deleting a project says it does', () => {
+	it('keeps the chats, trashes the project, and never touches the folders', () => {
+		const words = deleteWords(3, 2);
+
+		expect(words).toContain('Its 3 chats stay as separate chats');
+		expect(words).toContain('trash folder');
+		expect(words).toContain('Your 2 folders on this Mac are not touched');
+		expect(deleteWords(1, 1)).toContain('Its chat stays as a separate chat');
+		expect(deleteWords(1, 1)).toContain('Your folder on this Mac is not touched');
+		expect(deleteWords(0, 0)).toContain('It has no chats');
+		expect(deleteWords(0, 0)).not.toContain('Your');
+	});
+
+	it('promises nothing the store does not do (no automatic 30 day clean-up exists)', () => {
+		expect(deleteWords(2, 1)).not.toMatch(/30 days|automatically|permanently/i);
+	});
+});
+
+describe('the way in', () => {
+	it('has a go-projects shortcut that opens the Projects row, on a key nothing else uses', () => {
+		const entry = findShortcut('go-projects');
+
+		expect(entry.destination).toBe(SidebarAction.PROJECTS);
+		expect(entry.keys).toEqual(['cmd', '8']);
+		expect(SIDEBAR_ACTIONS_ITEMS.some((item) => item.action === SidebarAction.PROJECTS && item.tooltip === 'Projects')).toBe(true);
+	});
+
+	it('has the two routes', () => {
+		expect(ROUTES.PROJECTS).toBe('/projects');
+		expect(ROUTES.PROJECT).toBe('/projects/[id]');
+	});
+});

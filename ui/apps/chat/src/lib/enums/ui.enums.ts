@@ -20,7 +20,8 @@ export enum SidebarAction {
 	SETTINGS = 'settings',
 	UPDATES = 'updates',
 	SYSTEMS = 'systems',
-	MEMORY = 'memory'
+	MEMORY = 'memory',
+	PROJECTS = 'projects'
 }
 
 /** Kind of a sidebar conversation section, which can be dragged into another order. */

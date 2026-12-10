@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SidebarNavigationProjects from './SidebarNavigationProjects.svelte';
+	import ProjectMakeDialog from '#lib/components/app/projects/ProjectMakeDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { PanelLeftClose, PanelLeftOpen, Search, Settings, SquarePen } from '@lucide/svelte';
 	import {
@@ -577,6 +579,10 @@
 				navigateBehind(() => goto(resolve(ROUTES.MEMORY)));
 
 				break;
+			case SidebarAction.PROJECTS:
+				navigateBehind(() => goto(resolve(ROUTES.PROJECTS)));
+
+				break;
 			case SidebarAction.NEW_CHAT:
 				navigateBehind(() => conversationsStore.openNewChat({ inNewTab: true }));
 
@@ -609,6 +615,7 @@
 			onShortcut('go-updates', () => handleSidebarAction(SidebarAction.UPDATES)),
 			onShortcut('go-systems', () => handleSidebarAction(SidebarAction.SYSTEMS)),
 			onShortcut('go-memory', () => handleSidebarAction(SidebarAction.MEMORY)),
+			onShortcut('go-projects', () => handleSidebarAction(SidebarAction.PROJECTS)),
 			onShortcut('open-models', () => handleSidebarAction(SidebarAction.MANAGE_MODELS)),
 			onShortcut('open-settings', () => handleSidebarAction(SidebarAction.SETTINGS)),
 			onShortcut('toggle-sidebar', () => toggleExpandedMode())
@@ -739,6 +746,8 @@
 				<div
 					class="flex min-h-0 flex-1 flex-col overflow-y-auto opacity-(--sidebar-fade) max-md:pb-6 max-md:mask-[linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]"
 				>
+					<SidebarNavigationProjects class="px-2" onNavigate={navigateBehind} />
+
 					<SidebarNavigationConversationList
 						{allSelectedArePinned}
 						allVisibleSelected={visibleSelectionStats.visibleCount > 0 &&
@@ -866,6 +875,8 @@
 <DialogDiscoverModels bind:open={uiStore.discoverModelsOpen} />
 
 <DialogGroup />
+
+<ProjectMakeDialog />
 
 <DialogGroupPicker />
 

@@ -5,6 +5,7 @@
 		ArchiveRestore,
 		Download,
 		FolderInput,
+		FolderPlus,
 		ListChecks,
 		PanelTopOpen,
 		Pencil,
@@ -25,6 +26,7 @@
 	import {
 		conversationsStore,
 		groupsStore,
+		projectsStore,
 		settingsStore,
 		tabsStore,
 		uiStore
@@ -115,6 +117,10 @@
 			onclick: run(() => uiStore.openConversationRename(conversation.id)),
 			shortcut: isActive ? SHORTCUT_EDIT_CONVERSATION : undefined
 		},
+		// a chat that is only its own workspace can become a project; one already in a project is moved with "Move to project"
+		...(conversation.workspaceId && !projectsStore.of(conversation)
+			? [{ icon: FolderPlus, label: 'Make this a project', onclick: run(() => (projectsStore.makingFor = conversation.id)) }]
+			: []),
 		// the picker stands in for the submenu where a phone's menu shows no flyouts
 		{
 			icon: FolderInput,

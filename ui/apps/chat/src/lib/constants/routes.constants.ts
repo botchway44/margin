@@ -48,6 +48,10 @@ export const ROUTES = {
 	MEMORY_NOTE: '/memory/chat/[id]/note/[key]',
 	/** Models manager. */
 	MODELS: '/models',
+	/** Projects: the workspaces with a folder, a name or two chats. */
+	PROJECTS: '/projects',
+	/** One project: its chats and its folders. */
+	PROJECT: '/projects/[id]',
 	/** Scheduled tasks: the jobs the assistant runs on a schedule. */
 	SCHEDULED: '/scheduled',
 	/** One scheduled job and its runs. */

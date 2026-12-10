@@ -316,7 +316,8 @@
 			id: conversation.id,
 			lastModified: conversation.lastModified,
 			name: conversation.name,
-			pinned: conversation.pinned
+			pinned: conversation.pinned,
+			workspaceId: conversation.workspaceId
 		}}
 		{depth}
 		isActive={currentChatId === conversation.id}
