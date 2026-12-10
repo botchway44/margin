@@ -1654,7 +1654,8 @@ def main() -> None:
             sourcelog.write("scheduler", "jobs.migrate_failed", error=type(error).__name__)
         finally:
             chats_db.close()
-        from .me_consolidate import MeConsolidation, chat_allowed, owner_words, pin_texts
+        from .me_consolidate import MeConsolidation, chat_allowed
+        from .me_owner import owner_words, pin_texts
         from .me_job import RoutingRunner
 
         owner_said = owner_words(lambda conv: chat_store.query("messages", "convId", "eq", conv), pin_texts(dirs))

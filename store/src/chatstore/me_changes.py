@@ -10,8 +10,8 @@ Every write to it, by a run or by accepting a proposal, goes through `Changes.co
      sha-256 of the file before and after, the writer and whether the words left this computer.
 
 Undo puts the `.before` bytes back, byte for byte, but only while the file is still exactly what the run wrote (its sha-256): a note the person or the model changed since
-is not silently lost, Undo says so instead. A file that did not exist before is removed again. A proposal is a line that contradicts something already in `me/`: it is never
-written by the run. The person decides: "use it" writes it as a new, undoable change (and replaces the old line only when that line is in notes.md), "keep mine" remembers
+is not silently lost, Undo says so instead. A file that did not exist before is removed again. A proposal is a line the run does not write on its own: one that contradicts something
+already in `me/`, one from a project, one only the chat's notes vouch for, one that goes beyond the person's own words, or one like a line they refused or removed. It is never written by the run. The person decides: "use it" writes it as a new, undoable change (and replaces the old line only when that line is in notes.md), "keep mine" remembers
 the refusal so the same line is not offered again.
 """
 
@@ -26,15 +26,15 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from . import sourcelog
 from .chatdirs import ChatDirs
-from .limits import CONSOLIDATE_DECLINE_DAYS, CONSOLIDATE_KEEP_RUNS, ME_NOTE_MAX_CHARS, NOTE_READ_MAX_BYTES, VERSION_MAX_BYTES
+from .limits import CONSOLIDATE_KEEP_RUNS, ME_NOTE_MAX_CHARS, NOTE_READ_MAX_BYTES, VERSION_MAX_BYTES
+from .me_declined import FOLDER, DeclinedLines
 from .memory_files import BadRequest, Conflict, NotFound, _raw
 from .memory_notes import _lock, _plain_folder
-from .pins import fold_words
 from .safefile import write_private
 from .versions import Versions, VersionError
 
-FOLDER = "consolidate"
 TARGET = "notes.md"
 RUN = re.compile(r"[0-9]{10,16}")
 PROPOSAL = re.compile(r"p[0-9]{1,3}")
@@ -73,14 +73,10 @@ def line_of(text: str) -> str:
     return re.sub(r"^[\s>*#+-]+", "", text).strip()
 
 
-class Changes:
+class Changes(DeclinedLines):
     def __init__(self, dirs: ChatDirs, clock: Callable[[], float] = time.time) -> None:
         self.dirs = dirs
         self.clock = clock
-
-    @property
-    def folder(self) -> Path:
-        return self.dirs.me_history() / FOLDER
 
     @property
     def target(self) -> Path:
@@ -117,36 +113,6 @@ class Changes:
         except OSError:
             return []
         return [r for name in names if (r := self.record(name)) is not None]
-
-    @property
-    def declined_file(self) -> Path:
-        return self.folder / "declined.json"
-
-    def _declined_all(self) -> list[dict]:
-        try:
-            data = json.loads(self.declined_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
-        return [d for d in data if isinstance(d, dict) and isinstance(d.get("words"), str)] if isinstance(data, list) else []
-
-    def decline(self, text: str, why: str) -> None:
-        """Remember a line the person refused ("keep" on a proposal: for good) or took back (Undo, Remove: for CONSOLIDATE_DECLINE_DAYS days, so a good line that had to
-        go with a bad run is offered again later). Kept apart from the change records, so tidying old records never makes a refusal forgotten."""
-        words = " ".join(fold_words(text))
-        if not words:
-            return
-        _plain_folder(self.dirs, self.dirs.me_history(), "the folder of old copies")
-        _plain_folder(self.dirs, self.folder, "the folder of consolidation records")
-        self.dirs.me_history().mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.folder.mkdir(mode=0o700, exist_ok=True)
-        with _lock(self.declined_file):
-            kept = [d for d in self._declined_all() if d["words"] != words] + [{"words": words, "why": why, "at": self.clock()}]
-            write_private(self.declined_file, json.dumps(kept[-500:]).encode("utf-8"))
-
-    def declined(self) -> set[tuple[str, ...]]:
-        """The lines (as folded words) not to offer now: refused for good, or taken back less than CONSOLIDATE_DECLINE_DAYS days ago."""
-        now = self.clock()
-        return {tuple(d["words"].split()) for d in self._declined_all() if d.get("why") == "kept" or now - float(d.get("at") or 0) < CONSOLIDATE_DECLINE_DAYS * 86400}
 
     def pending(self) -> list[tuple[str, dict]]:
         """(run, proposal) of every proposal still waiting for the person, newest first, from runs that were not undone."""
@@ -268,6 +234,7 @@ class Changes:
         for item in record.get("added", []):
             if isinstance(item.get("text"), str):
                 self.decline(item["text"], "undone")
+        sourcelog.write("scheduler", "consolidate.undo", run=record["run"], lines=len(record.get("added", [])))
         return record
 
     # ---- the lines of me/notes.md, and taking one out
@@ -309,6 +276,7 @@ class Changes:
         if record is None:
             raise NotFound("that line is gone")
         self.decline(gone[0], "removed")
+        sourcelog.write("scheduler", "consolidate.remove", run=record["run"])
         return record
 
     def resolve(self, run: object, pid: object, action: object) -> dict:
@@ -319,6 +287,7 @@ class Changes:
             raise NotFound("that proposal is gone")
         if action not in ("use", "keep"):
             raise BadRequest("the answer must be use or keep")
+        old: str | None = None
         with _record_lock(run):
             record = self.record(run)
             if record is None:
@@ -348,6 +317,7 @@ class Changes:
                 proposal["status"] = "kept"
                 self.decline(proposal["text"], "kept")
             self._save(record)
+            sourcelog.write("scheduler", "consolidate.answer", run=record["run"], proposal=pid, answer=action, replaced=bool(action == "use" and old))
         return record
 
 

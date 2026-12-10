@@ -29,7 +29,8 @@ from chatstore.approval import approve_message
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.me_changes import TARGET, Changes
-from chatstore.me_consolidate import INPUT_FILES, MeConsolidation, chat_allowed, owner_words, parse_lines, pin_texts, read_plain
+from chatstore.me_consolidate import INPUT_FILES, MeConsolidation, chat_allowed, parse_lines, read_plain
+from chatstore.me_owner import owner_words, pin_texts
 from chatstore.me_job import CONSOLIDATE_JOB_ID, CONSOLIDATE_KIND, RoutingRunner
 from chatstore.node_writer import NodeWriter
 from chatstore.schedule import JobBook, RunResult, Scheduler

@@ -147,6 +147,13 @@ def supported(text: str, quote: str) -> bool:
     return sum(1 for w in words if w in have or any(h.startswith(w) or w.startswith(h) and len(h) >= 4 for h in have)) / len(words) >= SUPPORT
 
 
+def fully_supported(text: str, quote: str) -> bool:
+    """EVERY content word of the text is in the quote (the strict form of `supported`): used where a line is written on the strength of the person's own words alone."""
+    words = {_stem(w) for w in _CONTENT.findall(text) if w.lower() not in STOP}
+    have = {_stem(w) for w in _CONTENT.findall(quote)}
+    return all(w in have or any(h.startswith(w) or (w.startswith(h) and len(h) >= 4) for h in have) for w in words)
+
+
 def verify(raw: object, parts: list[tuple[str, str]], whole: str) -> Fact | None:
     """A fact a model wrote, or None when it cannot be kept. `whole` is the normalized transcript."""
     if not isinstance(raw, dict):

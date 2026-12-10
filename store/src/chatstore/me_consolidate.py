@@ -6,12 +6,16 @@ level per subject, how they like to work. Nothing about it is a surprise:
   reads      ONLY `notes.md` and `progress.md` of each ACTIVE chat (used in the last CONSOLIDATE_ACTIVE_DAYS days, not a private chat, not one whose "learn from this chat" switch
              is off, not a run chat or a task chat). Never the notebook, the episodes, tool output, the chat's rules.md, its work files, or any other file: the code opens exactly two
              named files per chat (`read_plain`), and the test records every open to prove it. It sends the writer no file name, no chat id and nothing from me/ (what is already in me/
-             is compared by code, so an outside writer never receives it).
+             is compared by code, so an outside writer never receives it). Besides those two files the job reads, by code only and never sent to any writer, the person's OWN words in that chat
+             (the text of their messages, and their active or older pins files: me_owner.py) to check whose words a quote is.
   per scope  one writer call per SCOPE and never two scopes in one call: the loose chats (implicit workspaces: one scope, `me`) and each PROJECT on its own. What the writer may
              answer is a line about the PERSON; where each line came from (scope and chat) is kept with it.
   writes     lines the model proposes are DATA: each must carry a quote that is really in that chat's text (tree_facts.verify, the same test a summary fact passes), must not
              turn the quote around (negations match), must not look like a secret or an identity or account number, and (for an outside writer) not about health. A line
-             already in me/ is skipped. A line that is about the same topic as something in me/ but says something else is PROPOSED, never written: the person decides.
+             already in me/ is skipped. A line is WRITTEN only when it is the person's own words: its quote is in
+             their own messages or pins AND every meaningful word of the line is in that quote (me_sort.py). Every other line is PROPOSED, never written, and the person
+             accepts or declines it: a line from a project, one only the chat's notes vouch for, one that says more than the quote, one about the same topic as something in
+             me/ but saying something else, and one like a line they declined, removed or undid (even reworded). Undo, Remove and every answer are logged (scheduler.log).
   writer     the one the person chose in the summary-writer settings (node_writer.make_writer): the small local model unless they chose another. An outside writer needs
              allowExternal, read again at the moment of the call (pin_observer.writer_allowed), and its name is always in the record and on the pages ("left this computer");
              before it the lines that look like a secret or are about health are removed.
@@ -23,28 +27,27 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 
 from . import sourcelog
 from .autopin_rules import health_related, key_tokens, sensitive
 from .autopins import OFF_PREF
 from .chatdirs import BadChatId, ChatDirs
-from .limits import (CONSOLIDATE_ACTIVE_DAYS, CONSOLIDATE_CHAT_CHARS, CONSOLIDATE_LINE_CHARS, CONSOLIDATE_MAX_ADDED, CONSOLIDATE_MAX_CHATS, CONSOLIDATE_MAX_PROPOSED,
+from .limits import (CONSOLIDATE_ACTIVE_DAYS, CONSOLIDATE_CHAT_CHARS, CONSOLIDATE_LINE_CHARS, CONSOLIDATE_MAX_CHATS,
                      CONSOLIDATE_RUN_SECONDS, CONSOLIDATE_SECONDS, CONSOLIDATE_WAIT_SECONDS, NOTE_READ_MAX_BYTES)
-from .me_changes import TARGET, Changes, Full, Refused, line_of
+from .me_changes import TARGET, Changes, Full, Refused
+from .me_sort import Budget, Candidate, Sorted, existing_lines, sort_candidates
 from .memory_files import _raw
 from .memory_scopes import placement
 from .node_writer import NodeWriter
 from .notebook import PRIVATE_PREF
 from .pin_observer import _FENCE, _no_duplicates, writer_allowed
-from .pins import _negations, fold_words
-from .pins_file import PinsUnreadable, read_file
+from .pins import _negations
 from .providers import PROVIDERS, Providers
 from .sourcelog import redact
-from .tree_facts import STOP, norm, verify
+from .tree_facts import fully_supported, norm, verify
 
 INPUT_FILES = ("notes.md", "progress.md")  # the only two files of a chat this module opens
 ME_FILES = ("rules.md", "progress.md", "notes.md")  # what is already in me/, compared by code and never sent to a writer
@@ -81,22 +84,6 @@ class ChatText:
     text: str  # what the writer is shown of this chat, after filtering
 
 
-@dataclass
-class Candidate:
-    text: str
-    quote: str
-    key: str
-    chat: str
-    scope: str
-    own: bool = False  # the quote is in the person's own messages (or pins) of that chat: the only way a line is written without asking
-
-
-@dataclass
-class Sorted:
-    add: list[Candidate] = field(default_factory=list)
-    propose: list[tuple[Candidate, dict | None, str]] = field(default_factory=list)  # (line, the existing line it clashes with or None, why)
-
-
 def read_plain(dirs: ChatDirs, conv: str, name: str) -> str | None:
     """One named file of one chat, as text: a plain file (never a link) whose real place is inside that chat's own folder, read without following a link, at most
     NOTE_READ_MAX_BYTES, decoded as UTF-8 (a bad byte becomes a replacement mark). Anything else is None. This is the ONLY way this module opens a chat's file, and `name` is one of INPUT_FILES."""
@@ -129,46 +116,6 @@ def chat_allowed(prefs: Callable[[], dict[str, str]]) -> Callable[[str], bool]:
         return isinstance(private, list) and isinstance(off, list) and conv not in private and conv not in off
 
     return allowed
-
-
-def pin_texts(dirs: ChatDirs) -> Callable[[str], list[str]]:
-    """conv -> the text of the chat's pins (active and older), read without changing anything (the pins store itself would tidy a file it opens)."""
-
-    def texts(conv: str) -> list[str]:
-        out: list[str] = []
-        try:
-            for path in (dirs.pins_file(conv), dirs.pins_older_file(conv)):
-                loaded = read_file(path)
-                out += [p["text"] for p in (loaded.pins if loaded is not None and not loaded.damaged else []) if isinstance(p.get("text"), str)]
-        except (PinsUnreadable, OSError, BadChatId):
-            pass
-        return out
-
-    return texts
-
-
-def owner_words(messages: Callable[[str], list[dict]], pins: Callable[[str], list[str]]) -> Callable[[str], list[str]]:
-    """conv -> the person's OWN words in that chat: the text of their messages (role user) and the text of the chat's pins. A line may be written into me/ without asking only
-    when its quote is in these. The notes files are NOT among them (the chat's model writes those, and me/notes.md is read by every chat), and neither is a tool result or
-    anything an assistant said."""
-
-    def words(conv: str) -> list[str]:
-        found: list[str] = []
-        try:
-            for doc in messages(conv):
-                if doc.get("role") != "user":
-                    continue
-                content = doc.get("content")
-                if isinstance(content, str):
-                    found.append(content)
-                elif isinstance(content, list):
-                    found += [str(part.get("text", "")) for part in content if isinstance(part, dict) and part.get("type") == "text"]
-            found += pins(conv)
-        except (OSError, ValueError, KeyError):
-            return found
-        return found
-
-    return words
 
 
 def filtered(text: str) -> str:
@@ -222,6 +169,12 @@ def parse_lines(output: object) -> list[dict] | None:
     return lines if len(lines) == len(found["lines"]) else None
 
 
+def in_own_words(text: str, quote: str, said: list[str]) -> bool:
+    """May this line be written without asking? Its quote is in the person's OWN words (messages or pins) AND every meaningful word of the line is in that quote: a line
+    that says more than the quote does (a verified quote with an invented claim beside it) is only ever a proposal."""
+    return any(quote.casefold() in norm(one).casefold() for one in said) and fully_supported(text, quote)
+
+
 def verified(raw: dict, chats: dict[str, ChatText], scope: str, owner: Callable[[str], list[str]]) -> Candidate | None:
     """One writer line as a candidate, or None: its quote must be in the text of the chat it names, and everything it says must hold up against that quote. `own` says
     whether the quote is also in the person's OWN words in that chat (their messages or pins; the notes are written by the chat's model, so they prove nothing)."""
@@ -235,72 +188,8 @@ def verified(raw: dict, chats: dict[str, ChatText], scope: str, owner: Callable[
     quote = norm(raw["quote"])
     if _negations(text) != _negations(quote) or sensitive(text) or redact(text) != text or health_related(text):
         return None
-    mine = scope == "me" and any(quote.casefold() in norm(said).casefold() for said in owner(chat.conv))
+    mine = scope == "me" and in_own_words(text, quote, owner(chat.conv))
     return Candidate(text, quote, key, chat.conv, scope, mine)
-
-
-def _same_word(a: str, b: str) -> bool:
-    return a == b or (len(a) >= 4 and len(b) >= 4 and (a.startswith(b) or b.startswith(a)))
-
-
-def about_topic(key: str, line: str) -> bool:
-    """Is this existing line about the same topic as the key (every word of the topic is a word of the line, or its start)?"""
-    topic = key_tokens(key.replace("-", " "))
-    words = fold_words(line)
-    return bool(topic) and all(any(_same_word(t, w) for w in words) for t in topic)
-
-
-def existing_lines(texts: dict[str, str]) -> list[tuple[str, str]]:
-    return [(name, line) for name, text in texts.items() for row in text.split("\n") if (line := line_of(row))]
-
-
-def content_words(text: str) -> frozenset[str]:
-    """The words that carry the meaning of a line: four letters or more, not a filler word or a number, cut to their first five letters so "learn", "learns" and
-    "learning" are one word."""
-    return frozenset(w[:5] for w in fold_words(text) if len(w) >= 4 and w not in STOP and not w.isdigit())
-
-
-def overlapping(cand: Candidate, line: str) -> bool:
-    """Do this existing line and the candidate talk about the same thing (two or more meaningful words in common) without being the same sentence? Decided by words, not
-    by the writer's topic key, so a writer that names the topic differently still cannot slip a clash past."""
-    return len(content_words(cand.text + " " + cand.quote) & content_words(line)) >= 2
-
-
-@dataclass
-class Budget:
-    """What one RUN may still add and propose, across every scope (the caps are per run, not per scope)."""
-
-    add: int = CONSOLIDATE_MAX_ADDED
-    propose: int = CONSOLIDATE_MAX_PROPOSED
-
-
-def sort_candidates(found: list[Candidate], existing: list[tuple[str, str]], declined: set[tuple[str, ...]], budget: Budget | None = None) -> Sorted:
-    """Skip what is already in me/ or was refused. Add only a line that is the person's own words, in a loose chat, and about nothing already in me/. PROPOSE every other
-    one, so the person decides: a line from a project, a line only the notes (written by the chat's model) vouch for, and a line that overlaps something already in me/."""
-    budget = budget or Budget()
-    out = Sorted()
-    seen_topics: list[str] = []
-    for cand in found:
-        words = fold_words(cand.text)
-        if not words or words in declined or any(c.text.casefold() == cand.text.casefold() for c in out.add) or any(c.text.casefold() == cand.text.casefold() for c, _, _ in out.propose):
-            continue
-        joined = " ".join(words)
-        if any(joined in " ".join(fold_words(line)) for _, line in existing):
-            continue  # already there
-        clash = next(((name, line) for name, line in existing if about_topic(cand.key, line) or overlapping(cand, line)), None)
-        if clash is not None or not cand.own:
-            if budget.propose > 0:
-                budget.propose -= 1
-                why = "differs" if clash is not None else ("project" if cand.scope != "me" else "notes")
-                out.propose.append((cand, {"file": clash[0], "line": clash[1]} if clash is not None else None, why))
-            continue
-        if any(key_tokens(cand.key.replace("-", " ")) == key_tokens(k.replace("-", " ")) for k in seen_topics):
-            continue  # two new lines about one topic in one run: the first stays, the other is not guessed at
-        if budget.add > 0:
-            budget.add -= 1
-            out.add.append(cand)
-            seen_topics.append(cand.key)
-    return out
 
 
 class MeConsolidation:
@@ -366,7 +255,7 @@ class MeConsolidation:
         for name in ME_FILES:
             found = _raw(self.dirs, self.dirs.me_file(name), NOTE_READ_MAX_BYTES)
             texts[name] = found[0].decode("utf-8", "replace") if found else ""
-        declined = self.changes.declined()
+        declined, refused = self.changes.declined(), self.changes.ever_declined()
         sorted_all = Sorted()
         budget = Budget()
         failed = asked = 0
@@ -387,7 +276,7 @@ class MeConsolidation:
             if found is None:
                 failed += 1
                 continue
-            part = sort_candidates(found, existing_lines(texts), declined, budget)
+            part = sort_candidates(found, existing_lines(texts), declined, budget, refused)
             for cand in part.add:
                 texts[TARGET] += "\n- " + cand.text  # the next scope compares against what this one is adding
             sorted_all.add += part.add
@@ -396,11 +285,23 @@ class MeConsolidation:
             return Outcome("busy", error="the writer did not answer: it will try again next time")
         return self._finish(sorted_all, writer, label, external, groups, late)
 
+    def _recheck(self, result: Sorted) -> Sorted:
+        """Defence in depth, at the last step before the file is written: each line about to be added is checked AGAIN against the person's own words, read fresh. One that
+        no longer passes (a message deleted since, a pin removed) is only a proposal."""
+        keep = Sorted(propose=list(result.propose))
+        for cand in result.add:
+            if cand.scope == "me" and in_own_words(cand.text, cand.quote, self.owner_text(cand.chat)):
+                keep.add.append(cand)
+            else:
+                keep.propose.append((replace(cand, own=False), None, "notes"))
+        return keep
+
     def _finish(self, result: Sorted, writer: NodeWriter, label: str, external: bool, groups: dict[str, list[ChatText]], late: bool = False) -> Outcome:
         scopes = [{"scope": "me" if scope == "me" else "project", "chats": len(chats)} for scope, chats in groups.items()]
+        result = self._recheck(result)
         who = f"{label}, which sends your notes outside this computer" if external else f"{label}, on this computer"
-        added = [{"id": f"a{i + 1}", "text": c.text, "quote": c.quote, "chat": c.chat, "scope": c.scope} for i, c in enumerate(result.add)]
-        proposals = [{"id": f"p{i + 1}", "text": c.text, "quote": c.quote, "chat": c.chat, "scope": c.scope, "against": against, "why": why, "status": "pending"}
+        added = [{"id": f"a{i + 1}", "text": c.text, "quote": c.quote, "chat": c.chat, "scope": c.scope, "own": True} for i, c in enumerate(result.add)]
+        proposals = [{"id": f"p{i + 1}", "text": c.text, "quote": c.quote, "chat": c.chat, "scope": c.scope, "own": c.own, "against": against, "why": why, "status": "pending"}
                      for i, (c, against, why) in enumerate(result.propose)]
         meta = {"added": added, "proposals": proposals, "writer": writer.name, "writerLabel": label, "external": external, "scopes": scopes}
 
@@ -415,7 +316,7 @@ class MeConsolidation:
             record = self.changes.commit(edit, meta, "run") if added else (self.changes.note(meta, "run") if proposals else None)
         except Full:
             full = True  # nothing was written: the lines wait as proposals, and the person is told to make room
-            kept = [{**p, "id": f"p{i + 1}"} for i, p in enumerate([*proposals, *({"text": a["text"], "quote": a["quote"], "chat": a["chat"], "scope": a["scope"], "against": None, "why": "full", "status": "pending"} for a in added)])]
+            kept = [{**p, "id": f"p{i + 1}"} for i, p in enumerate([*proposals, *({"text": a["text"], "quote": a["quote"], "chat": a["chat"], "scope": a["scope"], "own": True, "against": None, "why": "full", "status": "pending"} for a in added)])]
             record = self.changes.note({**meta, "added": [], "proposals": kept, "full": True}, "run")
             added, proposals = [], kept
         except Refused as error:

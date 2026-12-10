@@ -15,7 +15,8 @@ import pytest
 
 from chatstore.limits import CONSOLIDATE_MAX_ADDED, CONSOLIDATE_MAX_PROPOSED, ME_NOTE_MAX_CHARS
 from chatstore.me_changes import Changes, Full, line_id
-from chatstore.me_consolidate import Candidate, filtered, read_plain, sort_candidates
+from chatstore.me_consolidate import filtered, read_plain
+from chatstore.me_sort import Candidate, sort_candidates
 from chatstore.memory_files import BadRequest, Conflict, NotFound
 from chatstore.pins import PinStore
 from test_me_consolidate import NOW, A_GOAL, World, Writer, approve, build, line, served, spanish  # noqa: F401  (`served` is a fixture)
@@ -89,7 +90,7 @@ def test_a_clash_is_found_by_words_whatever_topic_the_writer_names(world: World)
 def test_caps_are_per_run_across_scopes():
     found = [Candidate(f"Likes to practise {t} every week.", f"I like to practise {t} every week", t, "c", "me", True) for t in ("piano", "chess", "violin", "running", "cooking", "painting", "diving", "rowing")]
     first = sort_candidates(found[:4], [], set())
-    from chatstore.me_consolidate import Budget
+    from chatstore.me_sort import Budget
 
     budget = Budget()
     one = sort_candidates(found[:4], [], set(), budget)
