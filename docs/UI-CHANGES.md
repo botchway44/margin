@@ -546,6 +546,7 @@ Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. An
 | Keys | What |
 |---|---|
 | Cmd+1 .. Cmd+7 | Home, Scheduled, Updates, Systems, Connectors, Browser sign-ins, Memory (the sidebar's order) |
+| Cmd+8 | Projects (`go-projects`; the plan said Cmd+7, which Memory already holds) |
 | Shift+Cmd+O, Cmd+K, Shift+Cmd+M, Cmd+, | New chat, Search, Models, Settings |
 | Cmd+[ , Cmd+] | Back, Forward |
 | Shift+Cmd+P | Pin or unpin this chat |
@@ -560,6 +561,18 @@ Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. An
 Why these keys: the places in the sidebar are Cmd plus a digit (free in Electron and macOS); chat actions are Shift+Cmd+letter; the side panel is Option+Cmd. Nothing the desktop menu (`desktop/main.js`: Cmd+O, T, W, L, Shift+B, R, T, Esc) or macOS (Cmd+H, M, Q, R) owns. Keys are matched by their physical code, and they are in-page handlers, never menu accelerators, so a key cannot fire twice. Hints show at rest on sidebar rows where there is a pointer (not on a phone), and in every menu item.
 
 **Pinning (root cause of "I cannot pin").** Pinning worked: the row menu's Pin wrote `pinned` to the store, it survived a reload, and a Pinned section existed. It was not findable and not reliable: (1) Pin lived only in the row's `...` menu, which shows on hover; there was no pin on the row, no key, and no pin in search results; (2) the section listed a pinned chat by its own age, so a chat pinned today but old sat deep in Pinned, behind Show more (6 rows), and looked like it had not been pinned. Now: a pin on the row (hover), the row menu, Shift+Cmd+P, a pin in every search result, a Pinned section that lists every pinned chat (never behind Show more), the newest pin first (`pinnedAt`), and a Pinned chats fold on Home. A chat on a phone is pinned from the hold menu. Tests: `pin-order.test.ts`, `pin-store.test.ts`, `desktop/test/shortcuts-pins.mjs` (1440, 1024, 768, 390).
+
+## Projects (workspaces W4a, 2026-12-09)
+
+**A project is a workspace the person can see.** Plan: `docs/plans/workspaces.md` sections 6 and 7. The store decides what is visible from its facts (`workspace_ops.py`): the workspace was named, it has an attached folder, or it holds two or more chats. A chat alone is shown exactly as before.
+
+- **Projects** (`/projects`, sidebar row Projects, Cmd+8): one row per project (a tile with its initial, the name, "4 chats · 2 folders · 5 min ago", and one red status with a dot when a folder is gone). **New project** asks one question, the name. Empty: "No projects yet."
+- **A project's page** (`/projects/<id>`): name and one line, two tabs (Chats, Folders), and a menu with **Rename** and **Delete the project**. A chat row opens the chat. The Folders tab lists each attached folder with its level in words ("Asks each time" or "Always allowed"); attaching and changing a level are W4b.
+- **Make this a project** (a chat's menu, on a chat that is not in a project yet): one question, the name. The chat stays where it is. Its workspace keeps its id; only the name and the project mark are written.
+- **Delete the project** keeps its chats: each becomes its own chat in a new workspace, with every file where it was (the store moves the chat's folder by rename, writes an intent line to `migrations/moves.jsonl` first, and finishes any move that was cut off when it starts). The project's notes, folder list and history go to `trash/<date>/`, which Margin does not empty. Attached folders are never touched. The dialog says all of that in words. A project that still holds scheduled tasks is refused (W6 moves those).
+- **Sidebar and Home:** a Projects section above the chats (up to five, then "All projects") and a Projects fold on Home (up to three); a chat in a project shows its tile before its title. Both show only when there is a project.
+- **Store routes** (`workspace_routes.py`; the POSTs need the page token): `GET /api/workspaces`, `/one?id=`, `/of?conv=`, `/with-folder?path=&except=`; `POST /api/workspaces/create|promote|move|delete|attach|detach`.
+- Checks: `store/tests/test_workspace_ops.py`, `test_workspace_routes.py`, `ui/apps/chat/tests/unit/projects-w4.test.ts`, real-app `desktop/test/projects.mjs` (1440, 1024, 768, 390).
 
 ## Memory page (memory v2 slice 5, 2026-12-09)
 

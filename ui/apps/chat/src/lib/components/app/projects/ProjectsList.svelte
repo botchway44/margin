@@ -59,7 +59,7 @@
 	<div class="flex items-center justify-between gap-3">
 		<h1 class="font-serif text-display font-normal tracking-tight">Projects</h1>
 
-		<Button class="max-md:min-h-11" data-testid="projects-new" onclick={() => ((nameError = ''), (naming = true))} size="sm">New project</Button>
+		<Button class="max-lg:min-h-11" data-testid="projects-new" onclick={() => ((nameError = ''), (naming = true))} size="sm">New project</Button>
 	</div>
 
 	{#if view === 'error'}

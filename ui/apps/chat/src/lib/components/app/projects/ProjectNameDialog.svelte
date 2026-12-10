@@ -64,15 +64,15 @@
 			<div class="flex flex-col gap-2">
 				<Label for="project-name">Name</Label>
 
-				<Input bind:ref={input} bind:value={name} autocomplete="off" class="max-md:min-h-11" data-testid="project-name-input" id="project-name" maxlength={PROJECT_NAME_MAX_LENGTH} placeholder="e.g. Spanish class" />
+				<Input bind:ref={input} bind:value={name} autocomplete="off" class="max-lg:min-h-11" data-testid="project-name-input" id="project-name" maxlength={PROJECT_NAME_MAX_LENGTH} placeholder="e.g. Spanish class" />
 
 				{#if error}<p class="text-body-sm text-destructive" data-testid="project-name-error" role="alert">{error}</p>{/if}
 			</div>
 
 			<AlertDialog.Footer>
-				<AlertDialog.Cancel class="max-md:min-h-11" type="button">Cancel</AlertDialog.Cancel>
+				<AlertDialog.Cancel class="max-lg:min-h-11" type="button">Cancel</AlertDialog.Cancel>
 
-				<Button class="max-md:min-h-11" data-testid="project-name-confirm" disabled={!canSave} type="submit">{confirmText}</Button>
+				<Button class="max-lg:min-h-11" data-testid="project-name-confirm" disabled={!canSave} type="submit">{confirmText}</Button>
 			</AlertDialog.Footer>
 		</form>
 	</AlertDialog.Content>

@@ -87,7 +87,7 @@
 
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pb-12 pt-(--page-top) md:px-8 md:pt-8" data-testid="project-page">
 	<nav class="flex items-center gap-1 text-body-sm text-muted-foreground">
-		<a class="inline-flex min-h-11 items-center hover:text-foreground md:min-h-0" href={resolve(ROUTES.PROJECTS)} onclick={(event) => { event.preventDefault(); void goto(resolve(ROUTES.PROJECTS)); }}>Projects</a>
+		<a class="inline-flex min-h-11 items-center hover:text-foreground lg:min-h-0" href={resolve(ROUTES.PROJECTS)} onclick={(event) => { event.preventDefault(); void goto(resolve(ROUTES.PROJECTS)); }}>Projects</a>
 
 		<span aria-hidden="true"> / </span>
 	</nav>
@@ -125,7 +125,7 @@
 
 		<div class="flex gap-1 border-b border-border" role="tablist">
 			{#each tabs as item (item.id)}
-				<button aria-selected={tab === item.id} class="min-h-11 border-b-2 px-3 text-body-sm md:min-h-9 {tab === item.id ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}" data-testid="project-tab-{item.id}" onclick={() => (tab = item.id)} role="tab" type="button">{item.label}</button>
+				<button aria-selected={tab === item.id} class="min-h-11 border-b-2 px-3 text-body-sm lg:min-h-9 {tab === item.id ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}" data-testid="project-tab-{item.id}" onclick={() => (tab = item.id)} role="tab" type="button">{item.label}</button>
 			{/each}
 		</div>
 

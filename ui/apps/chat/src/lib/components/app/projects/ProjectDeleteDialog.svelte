@@ -29,9 +29,9 @@
 		{#if error}<p class="text-body-sm text-destructive" role="alert">{error}</p>{/if}
 
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel class="max-md:min-h-11" onclick={onCancel}>Cancel</AlertDialog.Cancel>
+			<AlertDialog.Cancel class="max-lg:min-h-11" onclick={onCancel}>Cancel</AlertDialog.Cancel>
 
-			<Button class="max-md:min-h-11" data-testid="project-delete-confirm" disabled={busy} onclick={onConfirm} variant="destructive">Delete the project</Button>
+			<Button class="max-lg:min-h-11" data-testid="project-delete-confirm" disabled={busy} onclick={onConfirm} variant="destructive">Delete the project</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
