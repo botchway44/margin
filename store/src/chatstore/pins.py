@@ -328,14 +328,9 @@ class PinStore:
         base = {"movedToOlder": [], "supersededIds": [], "differsFrom": None}
         if same is not None:
             return {**base, "outcome": "duplicate", "pin": public(same)}
-        if not auto:
-            lifted = pin_marks.lift(state.blocked, text, key) | pin_marks.lift(state.blocked, text, key_of(text), key_only=True)  # pinned by hand: the person wants it
-            state.dirty = state.dirty or lifted
-        elif state.is_blocked(text, key, spec["quote"]):
-            if correction and key and pin_marks.lift(state.blocked, text, key, key_only=True):
-                state.dirty = True  # a new value said for that topic: the tombstone has done its work
-            if state.is_blocked(text, key, spec["quote"]):
-                return {**base, "outcome": "undone-before", "pin": None}
+        blocked, lift_key = pin_marks.verdict(state.blocked, text, key, spec["quote"], correction) if auto else (False, False)
+        if blocked:
+            return {**base, "outcome": "undone-before", "pin": None}
         old = [p for p in state.active() if key and p["key"] and _same(p["key"]) == _same(key)]
         differs = next((p["id"] for p in old if auto and p["kind"] == "hand"), None)  # an automatic pin never replaces the person's own
         old = [p for p in old if not (auto and p["kind"] == "hand")]
@@ -344,7 +339,11 @@ class PinStore:
                "edited": False, "legacy": False}
         for p in old:
             p["status"], p["supersededBy"] = "superseded", pin["id"]
-        moved = _make_room(state, spec["kind"], len(text), None)
+        moved = _make_room(state, spec["kind"], len(text), None)  # may refuse (PinsFull): nothing above has changed what is saved, and the tombstones are lifted only after it
+        if not auto:
+            state.dirty = pin_marks.lift(state.blocked, text, key) | pin_marks.lift(state.blocked, text, key_of(text), key_only=True) | state.dirty  # pinned by hand: the person wants it
+        elif lift_key:
+            state.dirty = pin_marks.lift(state.blocked, text, key, key_only=True) | state.dirty  # a new value said for that topic: the tombstone has done its work
         state.pins.append(pin)
         return {"outcome": "added", "pin": public(pin), "movedToOlder": moved, "supersededIds": [p["id"] for p in old], "differsFrom": differs}
 

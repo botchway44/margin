@@ -578,7 +578,7 @@ def test_s2_health_words_are_recognised():
     assert not health_related(LINE)
 
 
-def test_s2_a_health_sentence_is_not_sent_to_an_outside_writer_but_the_local_one_still_reads_it(rig: Rig, tmp_path: Path):
+def test_s2_a_health_sentence_is_sent_to_no_writer_outside_or_local(rig: Rig, tmp_path: Path):
     medical = "I take sertraline every morning for my depression and the lease ends in April."
     script, marker = fake_cli(tmp_path, "claude", {})
     rig.providers.binaries = {"claude": str(script)}
@@ -588,7 +588,7 @@ def test_s2_a_health_sentence_is_not_sent_to_an_outside_writer_but_the_local_one
     (tmp_path / "summarizer.json").unlink()
     rig.small.content = "{}"
     watch(rig, medical, mid="m-user-2", rid="m-asst-2")
-    assert len(rig.small.requests) == 1  # the local model still reads it (owner decision pending: see the PR)
+    assert len(rig.small.requests) == 0  # C-202 review: sending health text to the local model too is pointless, so nothing is sent to it either
 
 
 # ---- S3: one observer call in flight per process, and the timeout reaches the writer

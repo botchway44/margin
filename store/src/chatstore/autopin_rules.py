@@ -236,7 +236,11 @@ def tool_text(token: str, tool: str, failed: bool) -> str:
 _HEALTH = re.compile(
     r"\b(?:medication|medicine|medicines|diagnos\w*|prescri\w*|doctor|physician|nurse|therap\w*|psychiatr\w*|psycholog\w*|depress\w*|anxiety|anxious|bipolar|schizo\w*|"
     r"mental health|cancer|tumou?r|chemo\w*|hiv|aids|diabet\w*|insulin|asthma|epilep\w*|pregnan\w*|surgery|illness|disease|disorder|symptoms?|"
-    r"hospital|clinic|sertraline|antidepressants?|sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab)\b", re.I)
+    r"hospital|clinic|sertraline|antidepressants?|sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab|"
+    r"metformin|adderall|lexapro|prozac|zoloft|ritalin|xanax|valium|lisinopril|atorvastatin|statins?|amlodipine|omeprazole|warfarin|levothyroxine|ibuprofen|"
+    r"blood (?:pressure|type|group|sugar|test)|cholesterol|hypertens\w*|arthritis|migraines?|adhd|autis\w*|ptsd|ocd|eczema|sickle|inhaler|dialysis|"
+    r"heart (?:disease|condition|attack)|thyroid|vaccin\w*|menopaus\w*|contracepti\w*|\d+ ?mg|"
+    r"i(?:'m| am) on (?:medication|meds|treatment))\b", re.I)
 
 
 def health_related(sentence: str) -> bool:

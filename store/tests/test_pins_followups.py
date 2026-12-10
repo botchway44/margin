@@ -12,7 +12,7 @@ import pytest
 
 import chatstore.pins as pins_module
 from chatstore.autopin_deny import denied, personal_fact
-from chatstore.autopins import AutoPins
+from chatstore.autopins import AutoPins, _msg_key
 from chatstore.chat_locks import ChatLocks
 from chatstore.chatdirs import ChatDirs
 from chatstore.pin_observer import PinObserver, Proposal
@@ -24,8 +24,8 @@ OTHER = "1b2c3d4e-aaaa-bbbb-cccc-0123456789ab"
 BUDGET = "My budget is 48,500 cedis."
 
 
-def user(text: str, mid: str | None = "u1") -> dict:
-    return {"id": mid, "role": "user", "content": text, "timestamp": 1} if mid else {"role": "user", "content": text, "timestamp": 1}
+def user(text: str, mid: str | None = "u1", ts: int = 1) -> dict:
+    return {"id": mid, "role": "user", "content": text, "timestamp": ts} if mid else {"role": "user", "content": text, "timestamp": ts}
 
 
 def reply(text: str = "Ok.", mid: str | None = "a1") -> dict:
@@ -78,6 +78,37 @@ def test_a_correction_for_the_undone_topic_is_pinned_and_lifts_the_block(rig: Ri
     out = rig.auto.observe(CONV, [user("Actually, my budget is now 52,000 cedis.", "u2"), reply("Ok.", "a2")])
     assert made(out) == ["Actually, my budget is now 52,000 cedis."]
     assert rig.pins.blocked_keys(CONV) == set()
+
+
+def test_a_correction_that_repeats_the_undone_value_does_not_lift_the_block(rig: Rig):
+    first = rig.auto.observe(CONV, [user(BUDGET), reply()])
+    rig.pins.remove(CONV, first["made"][0]["pin"]["id"])
+    for n, lead in enumerate(["Actually, ", "No, ", "Sorry, correction: "]):
+        out = rig.auto.observe(CONV, [user(lead + BUDGET[0].lower() + BUDGET[1:], f"u{n + 2}"), reply("Ok.", f"a{n + 2}")])
+        assert out["made"] == [], lead
+    assert rig.pins.blocked_keys(CONV) == {"budget"}
+
+
+def test_a_correction_with_no_room_does_not_lift_the_block(rig: Rig):
+    first = rig.auto.observe(CONV, [user(BUDGET), reply()])
+    rig.pins.remove(CONV, first["made"][0]["pin"]["id"])
+    for n in range(30):
+        rig.pins.add(CONV, {"text": f"A pin the person made by hand number {n}", "kind": "hand"})
+    out = rig.auto.observe(CONV, [user("Actually, my budget is now 52,000 cedis.", "u2"), reply("Ok.", "a2")])
+    assert out["made"] == [] and rig.pins.blocked_keys(CONV) == {"budget"}
+
+
+def test_one_bad_tombstone_drops_only_itself(rig: Rig, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(pins_module, "PIN_HISTORY_KEEP", 0)  # only the tombstone remembers the undo
+    first = rig.auto.observe(CONV, [user(BUDGET), reply()])
+    rig.pins.remove(CONV, first["made"][0]["pin"]["id"])
+    path = rig.dirs.pins_file(CONV)
+    lines = path.read_text().split("\n")
+    meta = json.loads(lines[0])
+    meta["blocked"].append({"key": 7, "w": "nope", "q": None})
+    path.write_text("\n".join([json.dumps(meta), *lines[1:]]))
+    rig.start()
+    assert rig.pins.blocked_keys(CONV) == {"budget"} and rig.pins.read(CONV)["pins"] == []
 
 
 def test_pinning_the_topic_by_hand_lifts_the_block(rig: Rig):
@@ -171,11 +202,18 @@ def test_the_saved_count_does_not_touch_another_reply(rig: Rig):
 
 # ---------------------------------------------------------------- (4) turns with no message ids
 
+# The app sends ONLY the latest turn (the person's message and what follows it), so the person's message is always first in the list.
+
 def test_two_turns_without_ids_are_both_observed(rig: Rig):
-    one = [user("I prefer short answers with examples.", None), reply("Ok.", None)]
-    assert made(rig.auto.observe(CONV, one)) == ["I prefer short answers with examples."]
-    two = [*one, user("My budget is 48,500 cedis.", None), reply("Noted.", None)]
-    assert made(rig.auto.observe(CONV, two)) == [BUDGET]
+    assert made(rig.auto.observe(CONV, [user("I prefer short answers with examples.", None, 1), reply("Ok.", None)])) == ["I prefer short answers with examples."]
+    assert made(rig.auto.observe(CONV, [user("My budget is 48,500 cedis.", None, 2), reply("Noted.", None)])) == [BUDGET]
+
+
+def test_two_id_less_turns_with_the_same_words_and_reply_are_told_apart_by_their_time(rig: Rig):
+    one, two = [user("I prefer short answers with examples.", None, 1), reply("Ok.", None)], [user("I prefer short answers with examples.", None, 999), reply("Ok.", None)]
+    assert _msg_key(one[0]) != _msg_key(two[0])
+    rig.auto.observe(CONV, one)
+    assert rig.auto.observe(CONV, two)["skipped"] != "seen"
 
 
 def test_the_same_turn_without_ids_is_still_read_once(rig: Rig):
@@ -186,10 +224,12 @@ def test_the_same_turn_without_ids_is_still_read_once(rig: Rig):
     assert rig.auto.observe(CONV, turn)["made"] == []  # a restart reads it again, and the saved duplicate check keeps it one pin
 
 
-def test_two_chats_without_ids_do_not_share_a_budget(rig: Rig):
+def test_two_id_less_turns_do_not_share_one_budget(rig: Rig):
     text = "I prefer short answers with examples. Always send the report to finance first."
-    assert len(made(rig.auto.observe(CONV, [user(text, None), reply("Ok.", None)]))) == 2
-    assert len(made(rig.auto.observe(OTHER, [user(text, None), reply("Ok.", None)]))) == 2
+    assert len(made(rig.auto.observe(CONV, [user(text, None, 1), reply("Ok.", None)]))) == 2
+    rig.pins.add(CONV, {"text": "Another automatic pin", "kind": "auto", "origin": "auto-rule", "from": "you"}, reply=_msg_key(user(text, None, 1)))
+    later = [user("I prefer long answers without examples. Never use the metric system.", None, 2), reply("Ok.", None)]
+    assert len(made(rig.auto.observe(CONV, later))) == 2  # a new turn has its own budget
 
 
 # ---------------------------------------------------------------- (5) one lock per chat

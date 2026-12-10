@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import sourcelog
-from .autopin_deny import denied, personal_fact
+from .autopin_deny import denied
 from .autopin_rules import asks, asks_about_text, health_related, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
 from .chat_locks import ChatLocks
 from .chatdirs import check_id
@@ -76,20 +76,21 @@ def _ref(msg: object) -> dict | None:
     return clean_ref({"msg": msg})
 
 
-def _msg_key(message: dict, index: int) -> str:
-    """A stable name for one message: its id, or (a message that has none) a hash of its words plus its place in the chat, so two id-less turns never share a mark."""
+def _msg_key(message: dict) -> str:
+    """A stable name for one message: its id, or (a message that has none) a hash of its words and its timestamp. The app sends only the latest turn, so the
+    person's message is always first in the list: a place in the list would tell no two turns apart, the time does."""
     mid = message.get("id")
     if isinstance(mid, str) and mid:
         return mid
-    body = f"{message.get('role')}\n{_text_of(message.get('content'))}"
-    return f"h{hashlib.sha1(body.encode()).hexdigest()[:16]}@{index}"
+    body = f"{message.get('role')}\n{message.get('timestamp')}\n{_text_of(message.get('content'))}"
+    return f"h{hashlib.sha1(body.encode()).hexdigest()[:20]}"
 
 
 def _turn(messages: list[dict]) -> tuple[list[dict], list[str]]:
     """The latest turn: the person's last real message and everything after it, and the stable key of each message in it. A turn longer than PIN_AUTO_MAX_MESSAGES
     keeps the person's message and the NEWEST messages (the reply is at the end, and a token is only pinned when the reply repeats it)."""
     last = max((i for i, m in enumerate(messages) if m.get("role") == "user" and not m.get("synthetic")), default=-1)
-    rows = [(m, _msg_key(m, i)) for i, m in enumerate(messages) if i >= last] if last >= 0 else []
+    rows = [(m, _msg_key(m)) for i, m in enumerate(messages) if i >= last] if last >= 0 else []
     rows = rows if len(rows) <= PIN_AUTO_MAX_MESSAGES else [rows[0], *rows[-(PIN_AUTO_MAX_MESSAGES - 1):]]
     return [m for m, _ in rows], [k for _, k in rows]
 
@@ -295,7 +296,7 @@ class AutoPins:
             return None
         body = _text_of(next((m for m in turn if m.get("role") == "user"), {}).get("content"))
         said = sentences_of(body)
-        sentences = [] if any(asks_about_text(s) for s in said) else [s for s in said if not sensitive(s) and not personal_fact(s) and not asks(s)]
+        sentences = [] if any(asks_about_text(s) for s in said) else [s for s in said if not sensitive(s) and not denied(s) and not asks(s)]
         if len(" ".join(sentences).split()) < PIN_OBSERVER_MIN_WORDS:
             return None
         with self._lock:
