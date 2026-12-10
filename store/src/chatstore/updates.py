@@ -66,12 +66,21 @@ class Updates:
         self.file.parent.mkdir(parents=True, exist_ok=True)
         temp = self.file.with_suffix(".tmp")
         kept = list(reversed(needs_you.trim(list(reversed(items)), MAX_ITEMS, self.clock())))
-        with open(temp, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps(kept, indent=1))
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temp, 0o600)
-        os.replace(temp, self.file)
+        try:
+            with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as handle:
+                os.fchmod(handle.fileno(), 0o600)  # an old temp file left by a crash keeps its mode, so set it before any write
+                handle.write(json.dumps(kept, indent=1))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp, self.file)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+        folder = os.open(self.file.parent, os.O_RDONLY)
+        try:
+            os.fsync(folder)
+        finally:
+            os.close(folder)
 
     def desktop_active(self) -> bool:
         return self.clock() - self._last_poll < ACTIVE_SECONDS
@@ -125,7 +134,11 @@ class Updates:
         return len(items) - len(keep)
 
     def handle(self, update_id: str, how: str, until: float | None = None) -> dict | None:
-        """Mark an update as done, opened, or later. Returns the updated item or None if not found."""
+        """Mark an update as done, opened, or later. Returns the updated item, or None when there is no such update or the
+        size limit dropped it in this same write. Raises ValueError (a plain sentence) when the answer cannot be taken."""
+        problem = needs_you.check_handle(how, until, self.clock())
+        if problem:
+            raise ValueError(problem)
         with self._lock:
             items = self._read()
             item = next((i for i in items if i.get("id") == update_id), None)
@@ -139,7 +152,7 @@ class Updates:
                 item["laterUntil"] = until
             self._write(items)
             sourcelog.write("updates", "handled", id=update_id, how=how)
-            return item
+            return item if any(i["id"] == update_id for i in self._read()) else None
 
     def needs(self, limit: int = 3) -> dict:
         """Return the open urgent items (newest first) with a total count."""

@@ -2,8 +2,9 @@
 
 import json
 import os
-import time
+import stat
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -167,19 +168,138 @@ def test_compatibility_old_items_without_handled_fields(tmp_path: Path) -> None:
     assert result["items"][0]["id"] == "u-11111111"
 
 
-def test_mark_everything_keeps_urgent_open_and_later_until(tmp_path: Path) -> None:
+def test_mark_everything_keeps_later_until_and_hides_it(tmp_path: Path) -> None:
     clock = FakeClock()
     u = Updates(tmp_path / "updates.json", clock=clock)
     item = u.add("j1", "Job", "Urgent", "Body", urgent=True)
     later_time = clock.now + 3600
     u.handle(item["id"], "later", until=later_time)
-    # Mark everything as read
     u.mark(everything=True, read=True)
-    # The item should still be open (read is not handled)
-    result = u.needs()
-    assert result["total"] == 0  # laterUntil is in the future
-    # Check the item still has laterUntil
+    assert u.needs()["total"] == 0  # still on Later
     items = u.list()["items"]
-    assert len(items) == 1
-    assert items[0]["laterUntil"] == later_time
-    assert items[0]["read"] is True
+    assert items[0]["laterUntil"] == later_time and items[0]["read"] is True
+    clock.advance(3601)
+    assert u.needs()["total"] == 1  # read is not handled: it comes back
+
+
+def test_mark_everything_keeps_urgent_open(tmp_path: Path) -> None:
+    u = Updates(tmp_path / "updates.json", clock=FakeClock())
+    item = u.add("j1", "Job", "Urgent", "Body", urgent=True)
+    u.mark(everything=True, read=True)
+    result = u.needs()
+    assert result["total"] == 1 and result["items"][0]["id"] == item["id"]
+    assert result["items"][0]["read"] is True
+
+
+def test_clear_keeps_handled_and_later_fields(tmp_path: Path) -> None:
+    clock = FakeClock()
+    u = Updates(tmp_path / "updates.json", clock=clock)
+    a = u.add("j1", "Job", "A", "Body", urgent=True)
+    b = u.add("j1", "Job", "B", "Body", urgent=True)
+    c = u.add("j1", "Job", "C", "Body", urgent=True)
+    u.handle(a["id"], "done")
+    u.handle(b["id"], "later", until=clock.now + 3600)
+    assert u.clear(ids=[c["id"]]) == 1
+    by_id = {i["id"]: i for i in u.list()["items"]}
+    assert by_id[a["id"]]["handled"] == "done" and "handledAt" in by_id[a["id"]]
+    assert by_id[b["id"]]["laterUntil"] == clock.now + 3600
+
+
+def test_overflow_keeps_newest_normals_and_oldest_first_order(tmp_path: Path) -> None:
+    clock = FakeClock()
+    u = Updates(tmp_path / "updates.json", clock=clock)
+    for i in range(205):
+        u.add("j1", "Job", f"Normal {i}", "Body")
+        clock.advance(1)
+    titles = [i["title"] for i in json.loads((tmp_path / "updates.json").read_text())]
+    assert len(titles) == 200
+    assert titles[-1] == "Normal 204"
+    assert "Normal 0" not in titles and "Normal 4" not in titles and titles[0] == "Normal 5"
+    assert titles == [f"Normal {n}" for n in range(5, 205)]
+
+
+def test_urgent_on_later_survives_overflow(tmp_path: Path) -> None:
+    clock = FakeClock()
+    u = Updates(tmp_path / "updates.json", clock=clock)
+    item = u.add("j1", "Job", "Urgent", "Body", urgent=True)
+    u.handle(item["id"], "later", until=clock.now + 3600)
+    for i in range(205):
+        clock.advance(1)
+        u.add("j1", "Job", f"Normal {i}", "Body")
+    assert item["id"] in {i["id"] for i in u.list(limit=300)["items"]}
+
+
+@pytest.mark.parametrize("how,until", [("snooze", None), ("later", None), ("later", float("nan")), ("later", float("inf")),
+                                       ("later", 999.0), ("later", 1000.0 + 8 * 86400), ("done", 2000.0)])
+def test_handle_refuses_bad_answers_and_writes_nothing(tmp_path: Path, how: str, until: float | None) -> None:
+    file = tmp_path / "updates.json"
+    u = Updates(file, clock=FakeClock())
+    item = u.add("j1", "Job", "Urgent", "Body", urgent=True)
+    before = file.read_text()
+    with pytest.raises(ValueError):
+        u.handle(item["id"], how, until=until)
+    assert file.read_text() == before
+    assert "handled" not in u.list()["items"][0] and "laterUntil" not in u.list()["items"][0]
+
+
+def test_handle_refusal_message_is_plain(tmp_path: Path) -> None:
+    u = Updates(tmp_path / "updates.json", clock=FakeClock())
+    item = u.add("j1", "Job", "Urgent", "Body", urgent=True)
+    with pytest.raises(ValueError, match="Later needs a time in the next 7 days."):
+        u.handle(item["id"], "later", until=None)
+
+
+def test_handle_returns_none_when_write_trimmed_item_away(tmp_path: Path) -> None:
+    """A non-urgent item that is answered can be the one the size limit drops; then there is no item to return."""
+    clock = FakeClock()
+    u = Updates(tmp_path / "updates.json", clock=clock)
+    old = u.add("j1", "Job", "Old", "Body")
+    for i in range(205):
+        clock.advance(1)
+        u.add("j1", "Job", f"Normal {i}", "Body")
+    assert old["id"] not in {i["id"] for i in u.list(limit=300)["items"]}
+    assert u.handle(old["id"], "done") is None
+
+
+def test_write_failure_leaves_no_temp_file_and_old_data(tmp_path: Path) -> None:
+    file = tmp_path / "updates.json"
+    u = Updates(file, clock=FakeClock())
+    u.add("j1", "Job", "First", "Body")
+    before = file.read_text()
+    with mock.patch("chatstore.updates.os.fsync", side_effect=OSError("disk full")):
+        with pytest.raises(OSError):
+            u.add("j1", "Job", "Second", "Body")
+    assert file.read_text() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["updates.json"]
+
+
+def test_temp_file_is_private_before_replace(tmp_path: Path) -> None:
+    file = tmp_path / "updates.json"
+    u = Updates(file, clock=FakeClock())
+    modes: list[int] = []
+    real = os.replace
+
+    def spy(src: str | Path, dst: str | Path) -> None:
+        modes.append(os.stat(src).st_mode & 0o777)
+        real(src, dst)
+
+    with mock.patch("chatstore.updates.os.replace", side_effect=spy):
+        u.add("j1", "Job", "Task", "Body")
+    assert modes == [0o600]
+
+
+def test_temp_file_is_private_while_being_written(tmp_path: Path) -> None:
+    file = tmp_path / "updates.json"
+    u = Updates(file, clock=FakeClock())
+    seen: list[int] = []
+    real = os.fsync
+
+    def spy(fd: int) -> None:
+        info = os.fstat(fd)
+        if stat.S_ISREG(info.st_mode):  # the folder sync is not the temp file
+            seen.append(info.st_mode & 0o777)
+        real(fd)
+
+    with mock.patch("chatstore.updates.os.fsync", side_effect=spy):
+        u.add("j1", "Job", "Task", "Body")
+    assert seen and all(m == 0o600 for m in seen)

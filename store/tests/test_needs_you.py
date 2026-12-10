@@ -81,6 +81,17 @@ def test_trim_keeps_open_urgent_and_order() -> None:
     assert kept == items[:200]
 
 
+def test_check_handle_later_not_a_number_or_infinite() -> None:
+    assert check_handle("later", float("nan"), NOW) == "Later needs a time in the next 7 days."
+    assert check_handle("later", float("inf"), NOW) == "Later needs a time in the next 7 days."
+
+
+def test_trim_protects_urgent_item_waiting_on_later() -> None:
+    items = [make(title=f"t{i}", urgent=False) for i in range(200)] + [make(title="later", laterUntil=NOW + 3600)]
+    kept = trim(items, 200, NOW)
+    assert items[-1] in kept and len(kept) == 200
+
+
 def test_trim_over_keep_open_max() -> None:
     items = [make(title=f"open{i}") for i in range(60)]
     kept = trim(items, 10, NOW)

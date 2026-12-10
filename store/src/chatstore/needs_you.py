@@ -2,9 +2,12 @@
 
 An update is OPEN when it is urgent, not handled, not latered past now, and its title does not already have a card in
 "For you" (SKIP_PREFIXES). check_handle turns a person's answer (Done / Opened / Later) into a plain sentence when it
-cannot be taken. trim keeps the list small without ever dropping an open urgent item, up to KEEP_OPEN_MAX of them."""
+cannot be taken. trim keeps the list small without ever dropping an urgent item that is not handled (even one waiting on
+Later), up to KEEP_OPEN_MAX of them."""
 
 from __future__ import annotations
+
+import math
 
 SKIP_PREFIXES = ("Needs your input:", "Ready for your review:")  # these tasks already have a card in "For you"
 HOW = ("done", "opened", "later")
@@ -28,7 +31,7 @@ def check_handle(how: object, until: object, now: float) -> str | None:
     if how not in HOW:
         return "That is not something you can do to an update."
     if how == "later":
-        if not isinstance(until, (int, float)) or isinstance(until, bool) or until <= now or until > now + MAX_LATER_SECONDS:
+        if not isinstance(until, (int, float)) or isinstance(until, bool) or not math.isfinite(until) or until <= now or until > now + MAX_LATER_SECONDS:
             return "Later needs a time in the next 7 days."
     elif until is not None:
         return "Only Later takes a time."
@@ -36,9 +39,10 @@ def check_handle(how: object, until: object, now: float) -> str | None:
 
 
 def trim(items: list[dict], limit: int, now: float) -> list[dict]:
-    """At most `limit` items (newest first, original order kept). Open urgent items are kept first, newest KEEP_OPEN_MAX of them,
-    even past `limit`; the room that is left goes to the newest other items, so the oldest of those are dropped first."""
-    keep = {index for index, item in enumerate(items) if is_open(item, now)}
+    """At most `limit` items (newest first, original order kept). Urgent items that are not handled are kept first, newest
+    KEEP_OPEN_MAX of them, even past `limit` and even while on Later; the room that is left goes to the newest other items,
+    so the oldest of those are dropped first."""
+    keep = {index for index, item in enumerate(items) if is_open(item, now) or is_open(item, math.inf)}
     keep = set(sorted(keep)[:KEEP_OPEN_MAX])
     room = limit - len(keep)
     for index in range(len(items)):
