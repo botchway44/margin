@@ -220,7 +220,8 @@
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => void chatStore.showPinnedFacts(),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
-		onTransfer: (mode: 'move' | 'copy', argument: string) => void chatStore.transferFolder(mode, argument),
+		onTransfer: (mode: 'move' | 'copy', argument: string) =>
+			void chatStore.transferFolder(mode, argument),
 		onUnpin: (argument: string) => void chatStore.unpinFact(argument),
 		openModelSelector: () => chatFormActionsRef?.openModelSelector(),
 		// TODO: no typed pickers with an on-screen keyboard for now: each mobile browser moves

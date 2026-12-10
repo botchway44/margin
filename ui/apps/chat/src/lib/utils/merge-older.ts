@@ -23,7 +23,12 @@ export function mergeOlder<T extends HasId>(current: T[], older: T[]): T[] {
 /**
  * Returns true only when hasMore is true, not loading, and scrollTop <= threshold.
  */
-export function shouldLoadMore(scrollTop: number, threshold: number, hasMore: boolean, loading: boolean): boolean {
+export function shouldLoadMore(
+	scrollTop: number,
+	threshold: number,
+	hasMore: boolean,
+	loading: boolean
+): boolean {
 	return hasMore && !loading && scrollTop <= threshold;
 }
 
@@ -31,6 +36,10 @@ export function shouldLoadMore(scrollTop: number, threshold: number, hasMore: bo
  * Returns the scrollTop that keeps the same message in view after older rows
  * were added above. Never returns a negative value.
  */
-export function keepScrollAfterPrepend(heightBefore: number, heightAfter: number, scrollTopBefore: number): number {
+export function keepScrollAfterPrepend(
+	heightBefore: number,
+	heightAfter: number,
+	scrollTopBefore: number
+): number {
 	return Math.max(0, scrollTopBefore + (heightAfter - heightBefore));
 }

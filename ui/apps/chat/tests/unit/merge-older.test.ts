@@ -1,16 +1,23 @@
+import { keepScrollAfterPrepend,mergeOlder, shouldLoadMore } from '#lib/utils/merge-older.ts';
 import { describe, expect, it } from 'vitest';
-import { mergeOlder, shouldLoadMore, keepScrollAfterPrepend } from '#lib/utils/merge-older.ts';
 
 describe('mergeOlder', () => {
 	it('returns older messages followed by current ones, oldest first', () => {
 		const current = [{ id: '3' }, { id: '4' }];
 		const older = [{ id: '1' }, { id: '2' }];
-		expect(mergeOlder(current, older)).toEqual([{ id: '1' }, { id: '2' }, { id: '3' }, { id: '4' }]);
+
+		expect(mergeOlder(current, older)).toEqual([
+			{ id: '1' },
+			{ id: '2' },
+			{ id: '3' },
+			{ id: '4' }
+		]);
 	});
 
 	it('removes duplicates keeping the current copy', () => {
 		const current = [{ id: '2', text: 'current' }];
 		const older = [{ id: '1' }, { id: '2', text: 'older' }];
+
 		expect(mergeOlder(current, older)).toEqual([{ id: '1' }, { id: '2', text: 'current' }]);
 	});
 
@@ -25,6 +32,7 @@ describe('mergeOlder', () => {
 		const older = [{ id: '1' }, { id: '2' }];
 		const currentCopy = [...current];
 		const olderCopy = [...older];
+
 		mergeOlder(current, older);
 		expect(current).toEqual(currentCopy);
 		expect(older).toEqual(olderCopy);

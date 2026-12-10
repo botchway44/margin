@@ -21,21 +21,29 @@ function mk(prefix: string, n: number, parent: string | null): DatabaseMessage {
 }
 
 // branch A: a0..a149; branch B forks after a120: a0..a120, b121..b200
-const branchA: DatabaseMessage[] = Array.from({ length: 150 }, (_, i) => mk('a', i, i ? `a${i - 1}` : null));
+const branchA: DatabaseMessage[] = Array.from({ length: 150 }, (_, i) =>
+	mk('a', i, i ? `a${i - 1}` : null)
+);
 const branchB: DatabaseMessage[] = [
 	...branchA.slice(0, 121),
 	...Array.from({ length: 80 }, (_, k) => mk('b', 121 + k, k ? `b${120 + k}` : 'a120'))
 ];
 
-function server(path: () => DatabaseMessage[], gate: { older: (() => void) | null; hold: boolean }): PathFetcher {
+function server(
+	path: () => DatabaseMessage[],
+	gate: { older: (() => void) | null; hold: boolean }
+): PathFetcher {
 	return async (_conv, request: PathRequest) => {
 		const current = path();
 
 		if (request.cursor && gate.hold) await new Promise<void>((resolve) => (gate.older = resolve));
 
-		const end = request.cursor ? current.findIndex((m) => m.id === request.cursor) + 1 : current.length;
+		const end = request.cursor
+			? current.findIndex((m) => m.id === request.cursor) + 1
+			: current.length;
 
-		if (request.cursor && end === 0) throw new StoreError(400, 'that page marker is not for this chat');
+		if (request.cursor && end === 0)
+			throw new StoreError(400, 'that page marker is not for this chat');
 
 		let start = Math.max(0, end - (request.limit ?? 50));
 
@@ -64,7 +72,10 @@ describe('a branch switch while an older page is on its way', () => {
 		let branch = branchA;
 
 		const gate = { hold: true, older: null as (() => void) | null };
-		const paging = new ChatPaging({ get: () => held, set: (next) => (held = next) }, server(() => branch, gate));
+		const paging = new ChatPaging(
+			{ get: () => held, set: (next) => (held = next) },
+			server(() => branch, gate)
+		);
 
 		gate.hold = false;
 		await paging.open('c');
@@ -80,7 +91,8 @@ describe('a branch switch while an older page is on its way', () => {
 		gate.older?.(); // the stale page lands now
 		await older;
 
-		for (let i = 1; i < held.length; i++) expect(held[i].parent, `chain broken at ${i}`).toBe(held[i - 1].id);
+		for (let i = 1; i < held.length; i++)
+			expect(held[i].parent, `chain broken at ${i}`).toBe(held[i - 1].id);
 
 		expect(held.at(-1)?.id).toBe('b200');
 		expect(paging.loadingOlder).toBe(false);
@@ -90,7 +102,10 @@ describe('a branch switch while an older page is on its way', () => {
 		let held: DatabaseMessage[] = [];
 
 		const gate = { hold: false, older: null as (() => void) | null };
-		const paging = new ChatPaging({ get: () => held, set: (next) => (held = next) }, server(() => branchA, gate));
+		const paging = new ChatPaging(
+			{ get: () => held, set: (next) => (held = next) },
+			server(() => branchA, gate)
+		);
 
 		await paging.open('c');
 		gate.hold = true;
@@ -114,7 +129,10 @@ describe('a cursor whose message is gone', () => {
 		let branch = branchA;
 
 		const gate = { hold: false, older: null as (() => void) | null };
-		const paging = new ChatPaging({ get: () => held, set: (next) => (held = next) }, server(() => branch, gate));
+		const paging = new ChatPaging(
+			{ get: () => held, set: (next) => (held = next) },
+			server(() => branch, gate)
+		);
 
 		await paging.open('c');
 		branch = branchA.slice(0, 90).concat(branchA.slice(111)); // a90..a110 were deleted: the cursor a99 is gone

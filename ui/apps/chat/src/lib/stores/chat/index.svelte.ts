@@ -857,7 +857,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			if (systemIndex !== -1) conversationsStore.activeMessages.splice(systemIndex, 1);
 
-			if (conversationsStore.paging.system?.id === messageId) conversationsStore.paging.system = null;
+			if (conversationsStore.paging.system?.id === messageId)
+				conversationsStore.paging.system = null;
 
 			conversationsStore.updateConversationTimestamp();
 
@@ -1963,7 +1964,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			0
 		);
 
-		return (await this.estimateBranchTokens(content.length + attached, path)) > contextSize * autoAt;
+		return (
+			(await this.estimateBranchTokens(content.length + attached, path)) > contextSize * autoAt
+		);
 	}
 
 	/**

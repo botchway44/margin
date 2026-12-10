@@ -50,7 +50,10 @@ const fetcher: PathFetcher = async (_conv, request) => {
 		items: path.slice(start, end),
 		leaf: path[end - 1].id,
 		nextCursor: start > 0 ? path[start - 1].id : null,
-		siblings: start <= 100 && 100 < end ? { [path[100].id]: { currentIndex: 0, siblingIds: ['x', 'y'], total: 2 } } : {},
+		siblings:
+			start <= 100 && 100 < end
+				? { [path[100].id]: { currentIndex: 0, siblingIds: ['x', 'y'], total: 2 } }
+				: {},
 		system: request.cursor ? null : message(900, { id: 'sys', role: 'system', type: 'system' })
 	} satisfies PathPage;
 };
@@ -129,11 +132,14 @@ describe('scrolling up', () => {
 
 	it('keeps what is held and offers a retry when a page fails', async () => {
 		await paging.open('c1');
-		const broken = new ChatPaging({ get: () => held, set: (next) => (held = next) }, async (c, r) => {
-			if (r.cursor) throw new Error('store down');
+		const broken = new ChatPaging(
+			{ get: () => held, set: (next) => (held = next) },
+			async (c, r) => {
+				if (r.cursor) throw new Error('store down');
 
-			return fetcher(c, r);
-		});
+				return fetcher(c, r);
+			}
+		);
 
 		await broken.open('c1');
 		await broken.loadOlder();
@@ -151,6 +157,18 @@ describe('scrolling up', () => {
 
 		expect(held[0].id).toBe('sys');
 		expect(held[1].id).toBe(path[130].id);
+	});
+
+	it('a system prompt in the window is never the stretch a reload or a sibling refresh reads through', async () => {
+		await paging.open('c1');
+		held = [message(900, { id: 'sys', role: 'system', type: 'system' }), ...held];
+		requests.length = 0;
+		await paging.reload();
+		await paging.refreshSiblings();
+
+		expect(requests).toHaveLength(2);
+		expect(requests[0].through).toBe(path[180].id);
+		expect(requests.some((r) => r.through === 'sys')).toBe(false);
 	});
 
 	it('keeps sibling info for messages in every page it loaded', async () => {

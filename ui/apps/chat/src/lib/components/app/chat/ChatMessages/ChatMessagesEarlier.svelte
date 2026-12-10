@@ -64,14 +64,21 @@
 
 {#if paging.hasOlder || paging.loadingOlder || paging.error}
 	<!-- one fixed height whether it holds the button or the skeleton, so the messages under it never move when a page starts to come -->
-	<div bind:this={top} class="mx-auto mt-4 flex h-20 w-full max-w-3xl flex-col justify-center gap-1" data-testid="chat-earlier">
+	<div
+		bind:this={top}
+		class="mx-auto mt-4 flex h-20 w-full max-w-3xl flex-col justify-center gap-1"
+		data-testid="chat-earlier"
+	>
 		{#if paging.loadingOlder}
 			<div aria-busy="true" data-testid="chat-earlier-loading">
 				<SkeletonText lineClass="h-4" lines={3} />
 			</div>
 		{:else}
 			{#if paging.error}
-				<p class="px-2 text-center text-caption text-muted-foreground" data-testid="chat-earlier-error">
+				<p
+					class="px-2 text-center text-caption text-muted-foreground"
+					data-testid="chat-earlier-error"
+				>
 					Could not load earlier messages: {paging.error}
 				</p>
 			{/if}

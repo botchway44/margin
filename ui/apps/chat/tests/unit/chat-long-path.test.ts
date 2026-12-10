@@ -7,7 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = new FakeChatDb();
 
 vi.mock('#lib/services/database.service.ts', () => ({
-	DatabaseService: new Proxy({}, { get: (_t, name: string) => (db.service as Record<string, unknown>)[name] })
+	DatabaseService: new Proxy(
+		{},
+		{ get: (_t, name: string) => (db.service as Record<string, unknown>)[name] }
+	)
 }));
 vi.mock('#lib/services/chat-path.service.ts', () => ({
 	CHAT_PAGE_SIZE: 50,
@@ -98,20 +101,31 @@ describe('the whole branch, not the window', () => {
 		db.seed(120, { compactionAt: 30, system: true });
 		await open();
 
-		const summarize = vi.spyOn(chatStore as unknown as { summarizeIntoNode: () => Promise<void> }, 'summarizeIntoNode').mockResolvedValue();
+		const summarize = vi
+			.spyOn(
+				chatStore as unknown as { summarizeIntoNode: () => Promise<void> },
+				'summarizeIntoNode'
+			)
+			.mockResolvedValue();
 
 		await chatStore.compactConversation();
 
 		expect(summarize).toHaveBeenCalledOnce();
 
-		const [convId, node, source] = summarize.mock.calls[0] as unknown as [string, DatabaseMessage, DatabaseMessage[]];
+		const [convId, node, source] = summarize.mock.calls[0] as unknown as [
+			string,
+			DatabaseMessage,
+			DatabaseMessage[]
+		];
 
 		expect(source.some((m) => m.type === 'compaction')).toBe(true); // the last summary is above the window and still the start
 		expect(source.some((m) => m.id === 'm0005')).toBe(false); // what it already summarized is not summarized again
 		expect(source.length).toBeGreaterThan(80);
 
 		// the new node is the leaf; the notes it starts from are the earlier summary, which is above the window too
-		const access = chatStore as unknown as { startingNotes(id: string, n: DatabaseMessage): Promise<string | null> };
+		const access = chatStore as unknown as {
+			startingNotes(id: string, n: DatabaseMessage): Promise<string | null>;
+		};
 
 		expect(await access.startingNotes(convId, node)).toBe('SUMMARY of everything before');
 	});
@@ -123,7 +137,9 @@ describe('the whole branch, not the window', () => {
 		await chatStore.addSystemPrompt();
 
 		const root = db.messages.get('root');
-		const prompt = [...db.messages.values()].find((m) => m.role === 'system' && m.type === 'system');
+		const prompt = [...db.messages.values()].find(
+			(m) => m.role === 'system' && m.type === 'system'
+		);
 
 		expect(prompt).toBeDefined();
 		expect(root?.children).toEqual([prompt?.id]);

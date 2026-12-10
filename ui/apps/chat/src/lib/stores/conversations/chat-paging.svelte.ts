@@ -6,7 +6,12 @@
  * Two loads at once share one request; an answer that arrives after the chat changed (or after a reload) is thrown away.
  * The window itself is the store's `activeMessages`; this class only reads and writes it through `window`.
  */
-import { CHAT_PAGE_SIZE, type PathFetcher, type PathPage, type PathSiblings } from '#lib/services/chat-path.service.ts';
+import {
+	CHAT_PAGE_SIZE,
+	type PathFetcher,
+	type PathPage,
+	type PathSiblings
+} from '#lib/services/chat-path.service.ts';
 import { StoreError } from '#lib/services/store-error.ts';
 import { mergeOlder } from '#lib/utils/merge-older.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -108,7 +113,11 @@ export class ChatPaging {
 			this.loadingOlder = true;
 
 			try {
-				const page = await this.fetchPage(convId, { cursor, limit: CHAT_PAGE_SIZE, through: messageId });
+				const page = await this.fetchPage(convId, {
+					cursor,
+					limit: CHAT_PAGE_SIZE,
+					through: messageId
+				});
 
 				if (generation !== this.generation) return;
 
@@ -158,7 +167,8 @@ export class ChatPaging {
 		this.supersede();
 
 		const generation = this.generation;
-		const oldest = this.window.get().find((m) => m.type !== 'root')?.id ?? null;
+		const oldest =
+			this.window.get().find((m) => m.type !== 'root' && m.role !== 'system')?.id ?? null;
 
 		try {
 			const page = await this.fetchPage(convId, { limit: CHAT_PAGE_SIZE, through: oldest });
@@ -186,13 +196,18 @@ export class ChatPaging {
 
 		const held = this.window.get();
 		// `fresh`: a switch to another branch lands at that branch's end, so only the newest page is read
-		const oldest = fresh ? null : (held.find((m) => m.type !== 'root')?.id ?? null);
+		const oldest = fresh
+			? null
+			: (held.find((m) => m.type !== 'root' && m.role !== 'system')?.id ?? null);
 		const generation = this.generation;
 
 		let page: PathPage;
 
 		try {
-			page = await this.fetchPage(convId, { limit: Math.min(Math.max(held.length, CHAT_PAGE_SIZE), RELOAD_LIMIT), through: oldest });
+			page = await this.fetchPage(convId, {
+				limit: Math.min(Math.max(held.length, CHAT_PAGE_SIZE), RELOAD_LIMIT),
+				through: oldest
+			});
 		} catch {
 			page = await this.fetchPage(convId, { limit: CHAT_PAGE_SIZE });
 		}
@@ -236,7 +251,10 @@ export class ChatPaging {
 			const merged = mergeOlder(this.window.get(), page.items);
 
 			// the system prompt is held at the top when it was added to the window; an older page must not land above it
-			this.window.set([...merged.filter((m) => m.role === 'system'), ...merged.filter((m) => m.role !== 'system')]);
+			this.window.set([
+				...merged.filter((m) => m.role === 'system'),
+				...merged.filter((m) => m.role !== 'system')
+			]);
 		}
 
 		for (const [id, info] of Object.entries(page.siblings)) this.siblings.set(id, info);

@@ -34,7 +34,8 @@
 	const ranOnSchedule = $derived(
 		Boolean(conversationsStore.activeConversation?.scheduledRun) &&
 			!conversationsStore.paging.hasOlder && // the window holds the chat's first message only once nothing is above it
-			conversationsStore.activeMessages.find((item) => item.role === MessageRole.USER)?.id === message.id
+			conversationsStore.activeMessages.find((item) => item.role === MessageRole.USER)?.id ===
+				message.id
 	);
 
 	// Get contexts
@@ -92,7 +93,10 @@
 		<ChatMessageEditForm />
 	{:else}
 		{#if ranOnSchedule}
-			<span class="flex items-center gap-1 text-caption text-muted-foreground" data-testid="ran-on-schedule">
+			<span
+				class="flex items-center gap-1 text-caption text-muted-foreground"
+				data-testid="ran-on-schedule"
+			>
 				<ClockIcon size={12} />
 
 				Ran on schedule
@@ -100,11 +104,21 @@
 				{#if deviceStore.isMobile && conversationsStore.activeConversation?.scheduledRun}
 					{@const jobId = conversationsStore.activeConversation.scheduledRun.job}
 
-					<a class="inline-flex min-h-11 items-center underline underline-offset-2" data-testid="runs-link" href="{resolve(ROUTES.SCHEDULED)}/{jobId}" onclick={(event) => { event.preventDefault(); goto(`${resolve(ROUTES.SCHEDULED)}/${jobId}`); }}>See all runs</a>
+					<a
+						class="inline-flex min-h-11 items-center underline underline-offset-2"
+						data-testid="runs-link"
+						href="{resolve(ROUTES.SCHEDULED)}/{jobId}"
+						onclick={(event) => {
+							event.preventDefault();
+							goto(`${resolve(ROUTES.SCHEDULED)}/${jobId}`);
+						}}>See all runs</a
+					>
 				{/if}
 			</span>
 
-			{#if conversationsStore.activeConversation?.scheduledRun}<RunParentLink job={conversationsStore.activeConversation.scheduledRun.job} />{/if}
+			{#if conversationsStore.activeConversation?.scheduledRun}<RunParentLink
+					job={conversationsStore.activeConversation.scheduledRun.job}
+				/>{/if}
 		{/if}
 
 		<ChatMessageContextMenu disabled={!message.timestamp} role={MessageRole.USER}>

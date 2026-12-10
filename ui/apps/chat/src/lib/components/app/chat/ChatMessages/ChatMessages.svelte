@@ -110,7 +110,12 @@
 		const found = conversationsStore.paging.siblingsOf(msg.id);
 
 		return found
-			? { currentIndex: found.currentIndex, message: msg, siblingIds: found.siblingIds, totalSiblings: found.total }
+			? {
+					currentIndex: found.currentIndex,
+					message: msg,
+					siblingIds: found.siblingIds,
+					totalSiblings: found.total
+				}
 			: { currentIndex: 0, message: msg, siblingIds: [msg.id], totalSiblings: 1 };
 	}
 

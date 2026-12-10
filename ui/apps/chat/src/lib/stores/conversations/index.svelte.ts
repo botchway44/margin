@@ -100,7 +100,11 @@ class ConversationsStore implements ConversationsPreferencesHost {
 
 	/** The chat's system prompt: in the window, or held apart when it sits above the window. */
 	get systemMessage(): DatabaseMessage | undefined {
-		return this.activeMessages.find((m) => m.role === MessageRole.SYSTEM) ?? this.paging.system ?? undefined;
+		return (
+			this.activeMessages.find((m) => m.role === MessageRole.SYSTEM) ??
+			this.paging.system ??
+			undefined
+		);
 	}
 
 	set conversations(next: DatabaseConversation[]) {
@@ -126,7 +130,9 @@ class ConversationsStore implements ConversationsPreferencesHost {
 
 		const live = new Map(held.map((m) => [m.id, m] as const));
 
-		return filterByLeafNodeId(all, leaf, false).map((m) => live.get(m.id) ?? m) as DatabaseMessage[];
+		return filterByLeafNodeId(all, leaf, false).map(
+			(m) => live.get(m.id) ?? m
+		) as DatabaseMessage[];
 	}
 
 	/**
@@ -587,7 +593,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		}
 	}
 
-		/**
+	/**
 	 * Gets ALL messages of a conversation, every branch. For ACTIONS that need the whole tree (send, regenerate, edit, delete, compaction,
 	 * branch switch, export, share) and never for what is drawn: the screen holds a window of the branch (`paging`, C-106).
 	 * @param convId - The conversation ID

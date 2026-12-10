@@ -18,7 +18,9 @@ export function scrollerOf(from: Element, isMobile: boolean): HTMLElement {
 		if (area) return area;
 	}
 
-	return document.scrollingElement instanceof HTMLElement ? document.scrollingElement : document.documentElement;
+	return document.scrollingElement instanceof HTMLElement
+		? document.scrollingElement
+		: document.documentElement;
 }
 
 /** How far an anchor has moved from where it should be, and the new scroll position that undoes it. */
@@ -31,7 +33,11 @@ export function scrollFix(anchorTop: number, wantedTop: number, scrollTop: numbe
  * `anchor` is the first row that was there. Returns a function that stops holding early (also stops by itself on the person's own
  * wheel, touch, key or pointer, and after HOLD_MS).
  */
-export async function keepPlaceWhile(from: Element, isMobile: boolean, add: () => Promise<void>): Promise<void> {
+export async function keepPlaceWhile(
+	from: Element,
+	isMobile: boolean,
+	add: () => Promise<void>
+): Promise<void> {
 	const scroller = scrollerOf(from, isMobile);
 	const anchor = from.nextElementSibling;
 
@@ -50,7 +56,8 @@ export async function keepPlaceWhile(from: Element, isMobile: boolean, add: () =
 	const hold = () => {
 		const top = anchor.getBoundingClientRect().top;
 
-		if (Math.abs(top - wantedTop) > 0.5) scroller.scrollTop = scrollFix(top, wantedTop, scroller.scrollTop);
+		if (Math.abs(top - wantedTop) > 0.5)
+			scroller.scrollTop = scrollFix(top, wantedTop, scroller.scrollTop);
 	};
 
 	hold();

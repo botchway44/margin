@@ -28,7 +28,15 @@
 		onDecision: (decision: ToolPermissionDecision) => void;
 	}
 
-	let { command, managed = false, onDecision, outside, serverLabel, signedIn, toolName }: Props = $props();
+	let {
+		command,
+		managed = false,
+		onDecision,
+		outside,
+		serverLabel,
+		signedIn,
+		toolName
+	}: Props = $props();
 </script>
 
 <ChatMessageActionCard icon={ShieldQuestion}>
@@ -55,11 +63,16 @@
 				<p class="break-all">Opened folder: <span class="font-mono">{outside.folder}</span></p>
 			</div>
 
-			<p class="mb-3 text-caption text-muted-foreground" data-testid="outside-levels">Allow once is for this call only and attaches nothing. Always allow attaches the folder to this chat's project and remembers it.</p>
+			<p class="mb-3 text-caption text-muted-foreground" data-testid="outside-levels">
+				Allow once is for this call only and attaches nothing. Always allow attaches the folder to
+				this chat's project and remembers it.
+			</p>
 		{/if}
 
 		{#if managed && !signedIn}
-			<p class="mb-3 text-caption text-muted-foreground" data-testid="managed-note">Set to "Needs approval" in Connectors. Change it there to stop being asked.</p>
+			<p class="mb-3 text-caption text-muted-foreground" data-testid="managed-note">
+				Set to "Needs approval" in Connectors. Change it there to stop being asked.
+			</p>
 		{/if}
 
 		{#if command}
@@ -124,49 +137,53 @@
 				Allow once
 			</Button>
 		{:else}
-		<DropdownMenu.Root>
-			<ButtonGroup.Root>
-				<Button onclick={() => onDecision(ToolPermissionDecision.ONCE)} size="sm" variant="outline">
-					Allow once
-				</Button>
+			<DropdownMenu.Root>
+				<ButtonGroup.Root>
+					<Button
+						onclick={() => onDecision(ToolPermissionDecision.ONCE)}
+						size="sm"
+						variant="outline"
+					>
+						Allow once
+					</Button>
 
-				<ButtonGroup.Separator />
+					<ButtonGroup.Separator />
 
-				<DropdownMenu.Trigger
-					aria-label="More allow options"
-					class={cn(
-						buttonVariants({ size: 'sm', variant: 'outline' }),
-						'inline-flex cursor-pointer items-center !px-2'
-					)}
-				>
-					<ChevronDown class="size-icon-sm" />
-				</DropdownMenu.Trigger>
-			</ButtonGroup.Root>
+					<DropdownMenu.Trigger
+						aria-label="More allow options"
+						class={cn(
+							buttonVariants({ size: 'sm', variant: 'outline' }),
+							'inline-flex cursor-pointer items-center !px-2'
+						)}
+					>
+						<ChevronDown class="size-icon-sm" />
+					</DropdownMenu.Trigger>
+				</ButtonGroup.Root>
 
-			<DropdownMenu.Content align="start" class="min-w-32">
-				<DropdownMenu.Item onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}>
-					Always allow <pre>{toolName}</pre>
-					tool
-				</DropdownMenu.Item>
-
-				{#if serverLabel}
-					<DropdownMenu.Item onclick={() => onDecision(ToolPermissionDecision.ALWAYS_SERVER)}>
-						Always allow all tools from {serverLabel}
+				<DropdownMenu.Content align="start" class="min-w-32">
+					<DropdownMenu.Item onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}>
+						Always allow <pre>{toolName}</pre>
+						tool
 					</DropdownMenu.Item>
-				{:else}
-					{@const source = toolsStore.getToolSource(toolName)}
-					{@const providerName =
-						source === ToolSource.SERVER
-							? TOOL_SERVER_LABELS[ToolSource.SERVER]
-							: source === ToolSource.CUSTOM
-								? TOOL_SERVER_LABELS[ToolSource.CUSTOM]
-								: 'MCP Tools'}
-					<DropdownMenu.Item onclick={() => onDecision(ToolPermissionDecision.ALWAYS_SERVER)}>
-						Approve all tools from {providerName}
-					</DropdownMenu.Item>
-				{/if}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
+
+					{#if serverLabel}
+						<DropdownMenu.Item onclick={() => onDecision(ToolPermissionDecision.ALWAYS_SERVER)}>
+							Always allow all tools from {serverLabel}
+						</DropdownMenu.Item>
+					{:else}
+						{@const source = toolsStore.getToolSource(toolName)}
+						{@const providerName =
+							source === ToolSource.SERVER
+								? TOOL_SERVER_LABELS[ToolSource.SERVER]
+								: source === ToolSource.CUSTOM
+									? TOOL_SERVER_LABELS[ToolSource.CUSTOM]
+									: 'MCP Tools'}
+						<DropdownMenu.Item onclick={() => onDecision(ToolPermissionDecision.ALWAYS_SERVER)}>
+							Approve all tools from {providerName}
+						</DropdownMenu.Item>
+					{/if}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
 		{/if}
 
 		<!-- outside the folder, Deny is the default: it has the focus, so Enter or Space refuses -->
