@@ -208,14 +208,15 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
     link_reason = ""
     for real in walked:
         links = link_scan.links_leaving(Path(real), inside=[folder, *roots.inside, *granted], data_dir=roots.data_dir, allowed_private=roots.allowed_private)
-        if links is None:
+        if isinstance(links, link_scan.Unchecked):
             blocked.append(real)  # the folder could not be checked fully: never let an unchecked folder through
-            link_reason = "too many files to check, or a folder that could not be read; pick a smaller folder."
-        elif any(f.private for f in links):
-            blocked.append(real)
-            link_reason = "a link inside that folder leads into Margin's private data."
-        for f in links or []:
-            if not f.private and not any(item["path"] == f.leads_to for item in ask):
+            link_reason = "too many files to check. Pick a smaller folder." if links.reason == "too_many" else "a folder inside it could not be read. Pick another folder."
+            continue
+        for f in links:
+            if f.private or (f.in_data and roots.refuse is not None and roots.refuse(f.leads_to, False, True)):
+                blocked.append(real)  # a link into private data, or into a part of it the job guard keeps out of searches (me/jobs)
+                link_reason = "a link inside that folder leads into Margin's private data."
+            elif not f.in_data and not any(item["path"] == f.leads_to for item in ask):
                 ask.append({"path": f.leads_to, "dir": _folder_of(f.leads_to)})
     if blocked:
         got: dict[str, object] = {"verdict": "blocked", "paths": [], "blocked": sorted(set(blocked)), "canRemember": False}

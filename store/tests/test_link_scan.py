@@ -33,6 +33,12 @@ def scan(world, **kw):
     return links_leaving(world["proj"], inside=[], data_dir=world["data"], allowed_private=world["roots"].allowed_private, **kw)
 
 
+def findings(world, **kw) -> list[link_scan.LinkFinding]:
+    got = scan(world, **kw)
+    assert isinstance(got, list)
+    return got
+
+
 def test_plain_folder_is_allowed_and_fast(world):
     t = time.monotonic()
     assert scan(world) == []
@@ -57,7 +63,8 @@ def test_link_to_another_chat_blocks(world):
 
 def test_link_to_this_chats_own_folder_is_fine(world):
     (world["proj"] / "mine").symlink_to(world["data"] / "chats" / "c1")
-    assert scan(world) == []
+    found = scan(world)
+    assert isinstance(found, list) and [(f.private, f.in_data) for f in found] == [(False, True)]
     assert run(world)["verdict"] == "allow"
 
 
@@ -99,7 +106,7 @@ def test_missing_target_is_ignored_unless_it_points_into_the_data_folder(world):
 def test_limit_refuses(world):
     for i in range(30):
         (world["proj"] / f"f{i}").write_text("x")
-    assert scan(world, limit=10) is None
+    assert isinstance(scan(world, limit=10), link_scan.Unchecked)
     assert scan(world, limit=1000) == []
 
 
@@ -115,7 +122,7 @@ def test_too_deep_refuses(world):
     for _ in range(link_scan.MAX_DEPTH + 2):
         d = d / "d"
     d.mkdir(parents=True)
-    assert scan(world) is None
+    assert isinstance(scan(world), link_scan.Unchecked)
 
 
 def test_symlink_loop_terminates(world):
@@ -130,7 +137,7 @@ def test_unreadable_folder_refuses(world):
     locked.mkdir()
     locked.chmod(0)
     try:
-        assert scan(world) is None
+        assert isinstance(scan(world), link_scan.Unchecked)
         assert run(world)["verdict"] == "blocked"
     finally:
         locked.chmod(0o755)
@@ -179,8 +186,8 @@ def test_mis_cased_link_to_the_data_folder_blocks(world):
         pytest.skip("this disk tells upper and lower case apart")
     (world["proj"] / "a").symlink_to(shouting / "chats.db")
     (world["proj"] / "b").symlink_to(shouting)
-    found = scan(world)
-    assert found is not None and sorted(f.private for f in found) == [True, True]
+    found = findings(world)
+    assert sorted(f.private for f in found) == [True, True]
     assert run(world)["verdict"] == "blocked"
 
 
@@ -197,14 +204,14 @@ def test_differently_normalised_spelling_of_the_data_folder_blocks(tmp_path):
         pytest.skip("this disk tells the two spellings apart")
     (proj / "L").symlink_to(nfd)
     found = links_leaving(proj, inside=[], data_dir=data, allowed_private=[])
-    assert found is not None and [f.private for f in found] == [True]
+    assert isinstance(found, list) and [f.private for f in found] == [True]
 
 
 def test_hard_link_to_a_private_file_blocks(world):
     sub = world["proj"] / "src" / "deep"
     os.link(world["data"] / "chats.db", sub / "h")
-    found = scan(world)
-    assert found is not None and [f.private for f in found] == [True]
+    found = findings(world)
+    assert [f.private for f in found] == [True]
     assert run(world)["verdict"] == "blocked"
 
 
@@ -216,4 +223,49 @@ def test_ordinary_hard_links_are_fine(world):
 def test_refusal_says_why_in_plain_words(world, monkeypatch):
     monkeypatch.setattr(link_scan, "LIMIT", 1)
     (world["proj"] / "x").write_text("x")
-    assert "pick a smaller folder" in str(run(world)["reason"])
+    assert run(world)["reason"] == "too many files to check. Pick a smaller folder."
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores permissions")
+def test_unreadable_says_so(world):
+    locked = world["proj"] / "locked"
+    locked.mkdir()
+    locked.chmod(0)
+    try:
+        assert run(world)["reason"] == "a folder inside it could not be read. Pick another folder."
+    finally:
+        locked.chmod(0o755)
+
+
+@pytest.fixture
+def jobs_world(tmp_path: Path):
+    """The real job guard (jobguard.make_refuse) over a store with a finished job's run records under me/jobs."""
+    from chatstore.chatdirs import ChatDirs
+    from chatstore.jobguard import make_refuse
+
+    data = tmp_path / ".margin"
+    dirs = ChatDirs.at(data)
+    (data / "me" / "jobs" / "j1" / "runs").mkdir(parents=True)
+    (data / "me" / "jobs" / "j1" / "runs" / "r1.json").write_text("mail")
+    (data / "me" / "rules.md").write_text("r")
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    roots = GuardRoots(data_dir=data, allowed_private=[data / "me", dirs.chat("c1")], refuse=make_refuse(dirs, lambda job: None, "c1"))
+    return {"data": data, "proj": proj, "roots": roots, "home": tmp_path}
+
+
+def jobs_run(w, path: Path | None = None):
+    args: dict[str, object] = {"path": str(path or w["proj"]), "pattern": "x"}
+    return check("grep_search", args, folder=w["proj"], home=w["home"], roots=w["roots"], granted=[])["verdict"]
+
+
+@pytest.mark.parametrize("target", ["me/jobs/j1/runs", "me", "me/jobs"])
+def test_a_link_to_the_job_records_blocks_even_though_me_is_allowed(jobs_world, target):
+    assert jobs_run(jobs_world, jobs_world["data"] / target) == "blocked"  # control: searching it directly is refused
+    (jobs_world["proj"] / "j").symlink_to(jobs_world["data"] / target)
+    assert jobs_run(jobs_world) == "blocked"
+
+
+def test_a_link_to_a_safe_part_of_me_is_fine(jobs_world):
+    (jobs_world["proj"] / "r").symlink_to(jobs_world["data"] / "me" / "rules.md")
+    assert jobs_run(jobs_world) == "allow"

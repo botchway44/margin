@@ -5,7 +5,7 @@ link inside it (made by the person, by a cloned project, or by the shell one cal
 (the database, another chat's notes, the settings). This module walks the folder BEFORE the search and reports every link that leaves it.
 
 How it walks: with `os.scandir`, one folder at a time, and it never follows a link and never opens a file, so a link loop, a named pipe
-or a device file cannot hang it. If it cannot be sure (too many entries, too deep, a folder it may not read) it answers `None`, and the
+or a device file cannot hang it. If it cannot be sure (too many entries, too deep, a folder it may not read) it answers `Unchecked`, and the
 caller refuses. It never lets an unchecked folder through.
 
 A link whose target does not exist is ignored (the search cannot read it), unless the place it names is inside the private folder, where
@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from typing import Literal
 from pathlib import Path
 
 LIMIT = 20_000  # entries looked at before giving up
@@ -42,6 +43,14 @@ class LinkFinding:
     link: str
     leads_to: str
     private: bool  # leads into the private folder (or to a folder holding it), outside what this chat may use
+    in_data: bool = False  # leads to a place inside the private folder that this chat may use (me/, its own folder): the caller still applies jobguard's rule to it
+
+
+@dataclass(frozen=True)
+class Unchecked:
+    """The walk could not finish, so nothing can be said about the folder: the caller must refuse it."""
+
+    reason: Literal["too_many", "unreadable"]
 
 
 def contained(path: str | Path, root: str | Path) -> bool:
@@ -88,10 +97,10 @@ def links_leaving(
     data_dir: Path,
     allowed_private: list[Path],
     limit: int | None = None,
-) -> list[LinkFinding] | None:
+) -> list[LinkFinding] | Unchecked:
     """Every link under `start` that leads outside `start` and `inside`, or into the private folder.
 
-    Returns `None` when the walk could not finish (limit reached, too deep, unreadable folder): the caller must refuse then.
+    Returns `Unchecked` when the walk could not finish (limit reached or too deep: `too_many`; unreadable folder: `unreadable`): the caller must refuse then.
     `data_dir` and `allowed_private` are the private folder and the parts of it this chat may use; names for the private folder
     that are themselves links (`~/.llama-ui-lab`) are followed by the real-path step.
     """
@@ -109,23 +118,24 @@ def links_leaving(
     while stack:
         folder, depth = stack.pop()
         if depth > MAX_DEPTH:
-            return None
+            return Unchecked("too_many")
         try:
             with os.scandir(folder) as it:
                 entries = list(it)
         except OSError:
-            return None
+            return Unchecked("unreadable")
         for entry in entries:
             seen += 1
             if seen > cap:
-                return None
+                return Unchecked("too_many")
             try:
                 if entry.is_symlink():
                     target = os.path.realpath(entry.path)
                     private = (contained(target, data) and not any(contained(target, a) for a in allowed)) or contained(data, target)
-                    if private or not any(contained(target, h) for h in homes):
-                        if private or os.path.lexists(target):
-                            found.append(LinkFinding(link=entry.path, leads_to=target, private=private))
+                    in_data = not private and contained(target, data)
+                    if private or in_data or not any(contained(target, h) for h in homes):
+                        if private or in_data or os.path.lexists(target):
+                            found.append(LinkFinding(link=entry.path, leads_to=target, private=private, in_data=in_data))
                 elif entry.is_dir(follow_symlinks=False):
                     stack.append((entry.path, depth + 1))
                 elif hard and entry.is_file(follow_symlinks=False):
@@ -133,5 +143,5 @@ def links_leaving(
                     if st.st_nlink > 1 and (own := hard.get((st.st_dev, st.st_ino))) is not None:
                         found.append(LinkFinding(link=entry.path, leads_to=own, private=True))
             except OSError:
-                return None
+                return Unchecked("unreadable")
     return found
