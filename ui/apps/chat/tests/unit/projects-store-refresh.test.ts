@@ -19,10 +19,14 @@ describe('projectsStore.refresh', () => {
 	it('does not hand back a list that was read before the change: a call during a read waits for it and reads again', async () => {
 		const first = projectsStore.refresh();
 		const second = projectsStore.refresh(); // the change happened after the first read began
+		let secondDone = false;
+
+		void second.then(() => (secondDone = true));
 
 		lists[0]([row('old')]);
 		await first;
 		await vi.waitFor(() => expect(lists).toHaveLength(2));
+		expect(secondDone).toBe(false); // it must not report done on the old read
 		lists[1]([row('new')]);
 		await second;
 
