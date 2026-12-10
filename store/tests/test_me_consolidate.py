@@ -29,7 +29,7 @@ from chatstore.approval import approve_message
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.me_changes import TARGET, Changes
-from chatstore.me_consolidate import INPUT_FILES, MeConsolidation, chat_allowed, parse_lines, read_plain
+from chatstore.me_consolidate import INPUT_FILES, MeConsolidation, chat_allowed, owner_words, parse_lines, pin_texts, read_plain
 from chatstore.me_job import CONSOLIDATE_JOB_ID, CONSOLIDATE_KIND, RoutingRunner
 from chatstore.node_writer import NodeWriter
 from chatstore.schedule import JobBook, RunResult, Scheduler
@@ -68,7 +68,8 @@ class World:
             folder.mkdir(parents=True)
             self.spaces.create(name, name.capitalize(), True, [str(folder)], access="always")
 
-    def chat(self, conv: str, notes: str = "", progress: str = "", project: str | None = None, age_days: float = 1, **extra: object) -> str:
+    def chat(self, conv: str, notes: str = "", progress: str = "", project: str | None = None, age_days: float = 1, said: bool = True, **extra: object) -> str:
+        """`said`: the person typed what the notes hold (a user message with the same words), so a line from it is theirs; False: only the notes say it."""
         doc: dict[str, object] = {"id": conv, "name": conv, "lastModified": int((NOW - age_days * DAY) * 1000), **extra}
         if project:
             doc["workspaceId"] = project
@@ -79,7 +80,16 @@ class World:
             (folder / "notes.md").write_text(notes, encoding="utf-8")
         if progress:
             (folder / "progress.md").write_text(progress, encoding="utf-8")
+        if said and (notes or progress):
+            self.say(conv, notes + "\n" + progress)
         return conv
+
+    def say(self, conv: str, text: str, role: str = "user") -> None:
+        self.store.put("messages", [{"id": f"m{len(self.store.query('messages', 'convId', 'eq', conv)) + 1}-{conv}", "convId": conv, "role": role, "type": "text", "timestamp": 1, "parent": None, "content": text}])
+
+    def owner(self, conv: str) -> list[str]:
+        return owner_words(lambda c: self.store.query("messages", "convId", "eq", c), pin_texts(self.dirs))(conv)
+
 
     def plant_other(self, conv: str, marker: str) -> None:
         """Everything else a chat folder holds, each file carrying a marker the consolidation must never read."""
@@ -129,7 +139,7 @@ def pick(request: dict, *needles: str) -> dict[str, str]:
 
 
 def build(world: World, writer: Writer, idle: Callable[[], bool] = lambda: True, providers: object = None, ok: Callable[[str], bool] = lambda c: True, **kw: object) -> MeConsolidation:
-    return MeConsolidation(world.dirs, world.conversations, idle, lambda: writer.node(), providers, ok, clock=lambda: NOW, sleep=lambda s: None, **kw)  # type: ignore[arg-type]
+    return MeConsolidation(world.dirs, world.conversations, idle, lambda: writer.node(), providers, ok, world.owner, clock=lambda: NOW, sleep=lambda s: None, **kw)  # type: ignore[arg-type]
 
 
 @pytest.fixture
@@ -190,9 +200,9 @@ def test_the_writer_is_shown_only_notes_and_progress_of_active_chats_and_nothing
     chat_folders = [str(world.dirs.chat(c)) for c in ("c-a", "c-b", "c-old")]
     inside = [p for p in opens.paths if any(p.startswith(f + "/") for f in chat_folders)]
     names = {Path(p).name for p in inside}
-    assert names <= set(INPUT_FILES), names  # of a chat's folder only notes.md and progress.md were ever opened
+    assert names <= set(INPUT_FILES) | {"pins.jsonl", "pins.older.jsonl"}, names  # notes.md and progress.md go to the writer; the pins are opened only by code, to see what the person said themselves
     assert not any("old" in Path(p).parent.name for p in inside)  # the chat not used for 30 days was not opened at all
-    for forbidden in ("notebook", "episodes", "work", "pins.jsonl", "rules.md", "CHAT.md", "other.txt"):
+    for forbidden in ("notebook", "episodes", "work", "rules.md", "CHAT.md", "other.txt"):
         assert not any(forbidden in Path(p).relative_to(f).parts or Path(p).name == forbidden for p in inside for f in chat_folders if p.startswith(f + "/")), forbidden
 
 
@@ -426,7 +436,7 @@ def test_undo_refuses_a_damaged_saved_copy(world: World):
 def test_a_line_whose_run_was_undone_is_not_added_again(world: World):
     world.chat("c-a", notes=A_GOAL)
     first = build(world, Writer(spanish)).run().record
-    Changes(world.dirs).undo(first["run"])
+    Changes(world.dirs, lambda: NOW).undo(first["run"])
     again = build(world, Writer(spanish)).run()
     assert again.record is None and not (world.dirs.me / "notes.md").exists()
 
@@ -510,7 +520,7 @@ def test_an_outside_writer_is_labelled_and_never_sees_secrets_or_health_lines(wo
     assert "diabetes" not in outside.text and token not in outside.text and "Spanish" in outside.text
     local = Writer(spanish)
     build(world, local).run()
-    assert "diabetes" in local.text and token not in local.text  # the local model keeps health lines; a secret-shaped line goes to nobody
+    assert "diabetes" not in local.text and token not in local.text  # health lines stay out of me/ for ANY writer; a secret-shaped line goes to nobody
 
 
 # ---- 6: idle gate ----------------------------------------------------------------------------------------------------------------------------------------------------

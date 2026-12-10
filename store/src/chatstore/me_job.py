@@ -20,9 +20,9 @@ CONSOLIDATE_KIND = "consolidate"
 CONSOLIDATE_NAME = "Learn from my chats"
 CONSOLIDATE_SCHEDULE = "0 3 * * *"
 
-PROMPT = """Once a day, read the notes.md and progress.md of the chats you used in the last 14 days (never a private chat, and nothing else from a chat: no messages, notebook or files), and add lasting facts about you to "what Margin knows about you" (me/notes.md): a lasting goal, your level in a subject, how you like to work.
+PROMPT = """Once a day, read the notes.md and progress.md of the chats you used in the last 14 days (never a private chat, and nothing else is shown to the writer from a chat: no messages, notebook or files), and add lasting facts about you to "what Margin knows about you" (me/notes.md): a lasting goal, your level in a subject, how you like to work.
 It works one project at a time, so one project's notes are never read together with another's.
-A line that says something different from what is already in your notes is not written: it is shown to you to decide. Every change keeps the old text and has an Undo on the Memory and Scheduled pages.
+A line is written by itself only when your own words in that chat say it (checked in code, not by the model) and it is in a chat that is not part of a project. Any other line, a line from a project, and a line that says something different from what is already in your notes is not written: it is shown to you to decide. Every change keeps the old text and has an Undo on the Memory and Scheduled pages.
 It uses the writer you chose in the summary-writer settings, the small model on this computer unless you chose another. An outside writer is used only if you allowed it, and Margin always says so."""
 
 
@@ -63,4 +63,5 @@ class RoutingRunner:
         if self.consolidation is None:
             return RunResult("busy", error="the consolidation is not set up in this store")
         outcome = self.consolidation.run(should_stop)
-        return RunResult(outcome.status, answer=outcome.answer, error=outcome.error)
+        alerts = [{"title": "Learned from your chats", "message": outcome.notice, "urgent": False}] if outcome.notice else []
+        return RunResult(outcome.status, answer=outcome.answer, error=outcome.error, alerts=alerts)
