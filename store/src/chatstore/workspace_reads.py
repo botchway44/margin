@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import os
 
-from .chatdirs import RUN_CHAT, SAFE_ID, WORKSPACE_ID
+from .chatdirs import RUN_CHAT, SAFE_ID, WORKSPACE_ID, ChatDirs
 from .folderstate import status as folder_status
 from .db import Store
+from .workspace_files import project_files
 from .workspaces import ME, AttachedFolder, ConversationRules, Workspace, Workspaces
 
 PROBLEMS = {"missing": "Folder missing", "notfolder": "Folder missing", "unreadable": "Folder cannot be read"}
@@ -21,6 +22,7 @@ def is_plain_chat(conv: object) -> bool:
 class ReadOps:
     # set by WorkspaceOps.__init__
     store: Store
+    dirs: ChatDirs
     spaces: Workspaces
     rules: ConversationRules
 
@@ -75,6 +77,13 @@ class ReadOps:
         rows.sort(key=lambda r: -r["lastModified"])
         return {"id": record.id, "name": self.display_name(record, chats, folders), "project": record.project, "visible": self.visible(record, chats, folders),
                 "created": record.created, "chats": rows, "folders": shown}
+
+    def files(self, ws: str, limit: int) -> dict:
+        """Every file of this project: attached to its chats' messages and made in their work folders (workspace_files.py), newest first."""
+        record = self.spaces.read(ws) if isinstance(ws, str) and WORKSPACE_ID.fullmatch(ws) and ws != ME else None
+        if record is None:
+            raise LookupError("no such project")
+        return project_files(self.store, self.dirs, self._chats(ws), limit)
 
     def with_folder(self, path: str, except_ws: str) -> list[dict]:
         """The projects (other than `except_ws`) that have this folder attached, for the attach screen's "Also attached to ..." line."""
