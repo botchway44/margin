@@ -33,6 +33,9 @@ from . import sourcelog
 from .chatdirs import ChatDirs, check_id
 from .limits import (PIN_AUTO_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_AUTO_TOTAL_CHARS, PIN_HISTORY_KEEP, PIN_KEY_CHARS, PIN_MAX, PIN_OLDER_MAX, PIN_QUOTE_CHARS,
                      PIN_RECORD_TEXT_CHARS, PIN_TEXT_CHARS, PIN_TOOL_CHARS, PIN_TOTAL_CHARS)
+from . import pin_marks
+from .autopin_rules import key_of
+from .pin_marks import fold_words
 from .pins_file import (FROMS, KINDS, ORIGINS, PIN_ID, Loaded, PinsUnreadable, clean_ref, has_control, optional_text, public, read_file, set_aside, write_file)
 from .tree_facts import Fact, norm, verify
 
@@ -58,13 +61,6 @@ def _same(text: str) -> str:
     return unicodedata.normalize("NFC", norm(text)).casefold()
 
 
-def fold_words(text: str) -> tuple[str, ...]:
-    """The words of a text in order and nothing else: punctuation, spacing and case are gone ("short answers, with examples!" and "Short answers with examples" are
-    the same; "tea over coffee" and "coffee over tea" are not). Used only to decide that an automatic pin the person undid (or that moved to Older pins) is the
-    same one again."""
-    return tuple(re.findall(r"\w+", unicodedata.normalize("NFC", text).casefold()))
-
-
 def _idnum(pin: dict) -> int:
     return int(pin["id"][1:])
 
@@ -83,6 +79,12 @@ class _State:
         self.meta = main.meta
         self.dirty = main.damaged or older.damaged or len(self.older) != len(older.pins)
         self.moved_in = False
+        meta = main.meta or {}
+        self.blocked: list[dict] = list(meta["blocked"]) if "blocked" in meta else [pin_marks.make_mark(p["text"], p["key"], p["quote"]) for p in self.pins if p["status"] == "removed" and p["kind"] == "auto"]  # a file from before tombstones: its undone pins are the first ones
+        self.spent: dict[str, int] = dict(meta.get("spent", {}))
+
+    def is_blocked(self, text: str, key: str | None, quote: str | None = None) -> bool:
+        return any(pin_marks.matches(m, text, key, quote) for m in self.blocked)
 
     def active(self) -> list[dict]:
         return [p for p in self.pins if p["status"] == "active"]
@@ -193,6 +195,11 @@ class PinStore:
             write_file(self.dirs.pins_older_file(conv), {"rec": "meta", "v": 1, "migrated": True, "count": 0, "skipped": 0, "next": meta["next"]}, state.older)
         elif os.path.lexists(self.dirs.pins_older_file(conv)):
             write_file(self.dirs.pins_older_file(conv), {"rec": "meta", "v": 1, "migrated": True, "count": 0, "skipped": 0, "next": meta["next"]}, [])
+        meta["blocked"] = state.blocked
+        if state.spent:
+            meta["spent"] = state.spent
+        else:
+            meta.pop("spent", None)
         write_file(self.dirs.pins_file(conv), meta, kept)
         state.pins, state.meta, state.dirty = kept, meta, False
 
@@ -212,12 +219,17 @@ class PinStore:
                 self._save(conv, state)
             return self._view(state)
 
-    def add(self, conv: object, raw: object) -> dict:
+    def add(self, conv: object, raw: object, *, reply: str | None = None, correction: bool = False) -> dict:
+        """Add one pin. `reply` is the turn an automatic pin is made for (its budget is saved with the pins); `correction` says the person is correcting the
+        topic, so an undo tombstone on that topic does not stop the new value."""
         conv = check_id(conv)
         spec = _check_new(raw)
         with self._locked(conv, create=True):
             conv, state = self._open(conv, writing=True)
-            result = self._add(state, spec)
+            result = self._add(state, spec, correction)
+            if result["outcome"] == "added" and spec["kind"] == "auto" and reply:
+                pin_marks.count_spent(state.spent, reply[: pin_marks.REPLY_CHARS])
+                state.dirty = True
             if result["outcome"] == "added" or state.dirty:
                 self._save(conv, state)
                 sourcelog.write("pins", "pin.add", conv=conv, kind=spec["kind"], origin=spec["origin"], outcome=result["outcome"], moved=len(result["movedToOlder"]), superseded=len(result["supersededIds"]))
@@ -276,7 +288,21 @@ class PinStore:
         conv = check_id(conv)
         with self._locked(conv, create=False):
             _, state = self._open(conv, writing=False)
-        return _was_undone(state, text, key)
+        return state.is_blocked(text, key)
+
+    def spent_for(self, conv: object, reply: str) -> int:
+        """How many automatic pins have been made for this reply (saved with the pins: a restart, an Undo and a regenerated reply do not reset it)."""
+        conv = check_id(conv)
+        with self._locked(conv, create=False):
+            _, state = self._open(conv, writing=False)
+        return state.spent.get(reply[: pin_marks.REPLY_CHARS], 0)
+
+    def blocked_keys(self, conv: object) -> set[str]:
+        """The topic keys the person undid an automatic pin for in this chat (tombstones that still stand)."""
+        conv = check_id(conv)
+        with self._locked(conv, create=False):
+            _, state = self._open(conv, writing=False)
+        return {m["key"] for m in state.blocked if m["key"]}
 
     def undone_for(self, conv: object, msg: str) -> int:
         """How many automatic pins made from this message of the person the person has undone (a restart forgets the memory, this does not)."""
@@ -296,14 +322,20 @@ class PinStore:
         migrated = {"from": "pinnedFacts", "count": state.meta["count"], "skipped": state.meta["skipped"]} if state.meta and state.meta["migrated"] else None
         return {"pins": [public(p) for p in active], "older": [public(p) for p in older], "counts": counts, "migrated": migrated}
 
-    def _add(self, state: _State, spec: dict) -> dict:
+    def _add(self, state: _State, spec: dict, correction: bool = False) -> dict:
         auto, text, key = spec["kind"] == "auto", spec["text"], spec["key"]
         same = next((p for p in state.active() if _same(p["text"]) == _same(text)), None)
         base = {"movedToOlder": [], "supersededIds": [], "differsFrom": None}
         if same is not None:
             return {**base, "outcome": "duplicate", "pin": public(same)}
-        if auto and _was_undone(state, text, key, spec["quote"]):
-            return {**base, "outcome": "undone-before", "pin": None}
+        if not auto:
+            lifted = pin_marks.lift(state.blocked, text, key) | pin_marks.lift(state.blocked, text, key_of(text), key_only=True)  # pinned by hand: the person wants it
+            state.dirty = state.dirty or lifted
+        elif state.is_blocked(text, key, spec["quote"]):
+            if correction and key and pin_marks.lift(state.blocked, text, key, key_only=True):
+                state.dirty = True  # a new value said for that topic: the tombstone has done its work
+            if state.is_blocked(text, key, spec["quote"]):
+                return {**base, "outcome": "undone-before", "pin": None}
         old = [p for p in state.active() if key and p["key"] and _same(p["key"]) == _same(key)]
         differs = next((p["id"] for p in old if auto and p["kind"] == "hand"), None)  # an automatic pin never replaces the person's own
         old = [p for p in old if not (auto and p["kind"] == "hand")]
@@ -342,6 +374,9 @@ class PinStore:
             state.older = [p for p in state.older if p["id"] != pin["id"]]
             state.pins.append(pin)
         pin["status"] = "removed"
+        if pin["kind"] == "auto":
+            pin_marks.add_mark(state.blocked, pin_marks.make_mark(pin["text"], pin["key"], pin["quote"]))  # kept even when the history is tidied away
+            state.dirty = True
         before = state.find(pin["supersedes"]) if pin["supersedes"] else None
         if before is None or before["status"] != "superseded" or before["supersededBy"] != pin["id"]:
             return []
@@ -358,6 +393,8 @@ class PinStore:
             return []
         if pin["status"] == "superseded":
             raise BadPin("That pin was replaced by a newer one. Remove the newer pin to bring it back.")
+        if pin_marks.lift(state.blocked, pin["text"], pin["key"], pin["quote"]):
+            state.dirty = True  # put back by the person: it may be said again
         before = state.find(pin["supersedes"]) if pin["supersedes"] else None
         if before is not None and before["status"] == "active":
             before["status"], before["supersededBy"] = "superseded", pin["id"]  # first: it gives its place back (a failed restore saves nothing)
@@ -367,13 +404,6 @@ class PinStore:
             state.pins.append(pin)
         pin["status"] = "active"
         return moved
-
-
-def _was_undone(state: _State, text: str, key: str | None, quote: str | None = None) -> bool:
-    """An undone automatic pin with these words, this topic key or these exact quoted words (a model may word the same fact differently each time)."""
-    words, said = fold_words(text), fold_words(quote) if quote else None
-    return any(p["status"] == "removed" and p["kind"] == "auto" and (fold_words(p["text"]) == words or (key and p["key"] and _same(p["key"]) == _same(key))
-                                                                  or (said and p["quote"] and fold_words(p["quote"]) == said)) for p in state.pins)
 
 
 def _make_room(state: _State, kind: str, size: int, skip: str | None) -> list[str]:
