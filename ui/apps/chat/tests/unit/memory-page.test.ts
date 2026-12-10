@@ -140,6 +140,7 @@ describe('the screens keep the design rules', () => {
 		for (const name of files.filter(
 			(n) =>
 				![
+					'LearnedPage.svelte', // only the frame: the shared LearnedChanges inside it waits on the store with the gate
 					'MemoryFrame.svelte',
 					'MemorySection.svelte',
 					'PinAutoIcon.svelte',

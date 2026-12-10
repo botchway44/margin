@@ -90,6 +90,17 @@ def parse_proposal(output: object) -> dict | None:
     return {"text": text, "quote": quote, "key": key}
 
 
+def writer_allowed(writer: NodeWriter, providers: Providers | None) -> bool:
+    """A writer that sends text off this computer only when the person's saved choice is that very writer WITH allowExternal, read now (never a copy made earlier)."""
+    spec = PROVIDERS.get(writer.name)
+    if spec is None:
+        return False
+    if not spec.leaves_machine:
+        return True
+    chosen = providers.current() if providers is not None else None
+    return chosen is not None and chosen["provider"] == writer.name and chosen["allowExternal"] is True
+
+
 class PinObserver:
     def __init__(self, idle: Callable[[], bool], writer: Callable[[], NodeWriter | None], providers: Providers | None = None, *,
                  deadline_seconds: float = PIN_OBSERVER_SECONDS, wait_seconds: float = PIN_OBSERVER_WAIT_SECONDS,
@@ -112,14 +123,7 @@ class PinObserver:
         sourcelog.write("pins", "observer.skip", reason=reason)
 
     def _allowed(self, writer: NodeWriter) -> bool:
-        """A writer that sends text off this computer only when the person's saved choice is that very writer WITH allowExternal, checked now."""
-        spec = PROVIDERS.get(writer.name)
-        if spec is None:
-            return False
-        if not spec.leaves_machine:
-            return True
-        chosen = self.providers.current() if self.providers is not None else None
-        return chosen is not None and chosen["provider"] == writer.name and chosen["allowExternal"] is True
+        return writer_allowed(writer, self.providers)
 
     def _idle_in_time(self) -> bool:
         end = self.clock() + self.wait

@@ -326,7 +326,7 @@ class ChatDirs:
         return self.me / name
 
     def me_history(self) -> Path:
-        """The copies of a note the editor replaced (`me/history/`), so a save never loses the text it overwrote."""
+        """The copies of a note the editor replaced (`me/history/`), so a save never loses the text it overwrote. `me/history/consolidate/` holds the daily consolidation's records and the byte copies Undo restores (me_changes.py)."""
         return self.me / "history"
 
     def workspace_chat_folders(self) -> list[Path]:

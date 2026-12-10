@@ -13,7 +13,7 @@ from .limits import NOTE_READ_MAX_BYTES
 
 EDITABLE = ("rules", "progress")
 NOTE_FILES = {"rules": "rules.md", "progress": "progress.md", "notes": "notes.md"}
-NOTES_MD_REASON = "This file collects the notes you chose to keep for every chat. It is read only here."
+NOTES_MD_REASON = "This file holds what Margin knows about you, for every chat: lines you kept and lines learned from your chats. You cannot type in it, but you can remove a line under Learned from your chats."
 
 
 class BadRequest(ValueError):

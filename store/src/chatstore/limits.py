@@ -78,6 +78,19 @@ PIN_OBSERVER_SECONDS = 45  # a model that has not answered by then is given up o
 PIN_OBSERVER_WAIT_SECONDS = 20  # how long the observer waits for the chat model to be idle before giving up for this reply
 PIN_AUTO_OFF_MAX = 500  # chats remembered as "pin as we go: off"
 PIN_QUOTE_CHARS = 4000  # the exact words a pin came from; a longer selection keeps its `ref` only
+
+# The scheduled consolidation into me/ (me_consolidate.py, docs/plans/memory-v2.md 6.7b)
+CONSOLIDATE_ACTIVE_DAYS = 14  # a chat is "active" when it was used within this many days
+CONSOLIDATE_CHAT_CHARS = 6000  # the most of ONE chat's notes.md and progress.md (together) the writer is shown
+CONSOLIDATE_MAX_CHATS = 12  # chats read in one scope in one run (the newest)
+CONSOLIDATE_MAX_ADDED = 6  # lines one run may add to me/notes.md, and (separately) lines it may propose
+CONSOLIDATE_LINE_CHARS = 200  # one added line is a short sentence
+CONSOLIDATE_SECONDS = 120  # a writer that has not answered by then is given up on (the run is "busy", tried again next time)
+CONSOLIDATE_WAIT_SECONDS = 600  # how long a run waits for the chat model to be idle before giving up for today
+CONSOLIDATE_DECLINE_DAYS = 30  # a line the person took back (Undo, Remove) is not offered again for this long; one they refused ("keep mine") never
+CONSOLIDATE_RUN_SECONDS = 900  # the whole run (every writer call together) stops at this, the rest is tried tomorrow
+CONSOLIDATE_MAX_PROPOSED = 6  # proposals one run may leave for the person (across every scope)
+CONSOLIDATE_KEEP_RUNS = 30  # change records kept in me/history/consolidate/ (older ones, their before-copies and Undo go)
 PIN_KEY_CHARS = 80
 PIN_TOOL_CHARS = 80
 PIN_ID_CHARS = 80  # a message or part id in a pin's `ref`

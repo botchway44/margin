@@ -286,7 +286,7 @@ Skeletons through `Loadable`, solid floating surfaces, Back always works, failur
 | slice 6 (live notes v1, now pins P4) | `scope` is `chat`, `workspace` or `me`; observers write only `chat` pins; the store writes `pins.jsonl` only (the model's file tools are refused on it) |
 | slice 7 (promotion) | a ladder: **Keep for this project** (chat to workspace `notes.md`, only in a project) and **Keep for all chats** (to `me/notes.md`). Nothing moves up without a press |
 | slice 7b (chip) | unchanged: it is about the person, so it writes `me/` |
-| slice 7c (consolidation) | reads active chats' `notes.md` and `progress.md` across workspaces and writes only person-level lines into `me/`, with Undo. This is the one sanctioned path from one workspace to every other, and only for facts about the person; the leak eval (W3) counts `me/` as shared by definition |
+| slice 7c (consolidation, built) | reads active chats' `notes.md` and `progress.md` across workspaces, ONE WRITER CALL PER SCOPE (the loose chats together, each project alone: two workspaces are never in one prompt), and writes only person-level lines into `me/notes.md`, with Undo. This is the one sanctioned path from one workspace to every other, and only for facts about the person; the leak eval (W3) counts `me/` as shared by definition |
 | slice 7d (versions) | unchanged, under the chat's `work/` wherever its folder is |
 | slices 8, 9 | unchanged |
 | section 12 (eval) | adds arm W (section 10, W3) |
