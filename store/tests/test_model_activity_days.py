@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from chatstore.model_activity import KEEP_DAYS, ModelActivity, check_end
+from chatstore.model_activity import KEEP_DAYS, MAX_WINDOW, ModelActivity, check_end
 
 DAY = 86400.0
 NOW = 40 * DAY + 3600.0 * 5 + 17  # an arbitrary "now", not on a minute boundary
@@ -175,7 +175,7 @@ def test_a_25_hour_clock_change_day_fits_in_one_window(tmp_path: Path) -> None:
     act.compact()
     out = act.series(25 * 3600, points=400, end=day_start + 25 * 3600)
     assert out["window"] == 25 * 3600 and len(out["points"]) == 1
-    assert act.series(30 * 3600, points=400, end=day_start + 25 * 3600)["window"] == 25 * 3600  # never more than that
+    assert act.series(MAX_WINDOW + 3600, points=400, end=day_start + 25 * 3600)["window"] == MAX_WINDOW  # never more than the stored days (a range of days is allowed since the chart can show several days)
 
 
 def test_loading_a_full_30_days_keeps_every_row(tmp_path: Path) -> None:
