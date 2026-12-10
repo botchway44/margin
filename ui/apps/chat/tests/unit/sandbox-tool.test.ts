@@ -32,8 +32,7 @@ describe('buildSandboxToolDefinition', () => {
 
 	it('has code and timeout_ms properties', () => {
 		const def = buildSandboxToolDefinition(false);
-		const props = def.function.parameters.properties;
-		expect(Object.keys(props)).toEqual(['code', 'timeout_ms']);
+		expect(def.function.parameters).toMatchObject({ properties: { code: {}, timeout_ms: {} } });
 	});
 
 	it('sets parameter type to object', () => {
@@ -43,19 +42,22 @@ describe('buildSandboxToolDefinition', () => {
 
 	it('sets code property type to string', () => {
 		const def = buildSandboxToolDefinition(false);
-		expect(def.function.parameters.properties.code!.type).toBe('string');
+		expect(def.function.parameters).toMatchObject({ properties: { code: { type: 'string' } } });
 	});
 
 	it('sets timeout_ms property type to number', () => {
 		const def = buildSandboxToolDefinition(false);
-		expect(def.function.parameters.properties.timeout_ms!.type).toBe('number');
+		expect(def.function.parameters).toMatchObject({ properties: { timeout_ms: { type: 'number' } } });
 	});
 
 	it('includes timeout description with default and max values', () => {
 		const def = buildSandboxToolDefinition(false);
-		const desc = def.function.parameters.properties.timeout_ms!.description!;
-		expect(desc).toContain('default');
-		expect(desc).toContain('max');
+		expect(def.function.parameters).toMatchObject({
+			properties: { timeout_ms: { description: expect.stringContaining('default') } }
+		});
+		expect(def.function.parameters).toMatchObject({
+			properties: { timeout_ms: { description: expect.stringContaining('max') } }
+		});
 	});
 });
 

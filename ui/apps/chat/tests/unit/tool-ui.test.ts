@@ -21,6 +21,7 @@ describe('getToolDisplay', () => {
 	it('returns capitalized name for a non-server/browser tool with no UI entry', () => {
 		const entry: ToolEntry = {
 			source: ToolSource.CUSTOM,
+			key: 'test:tool1',
 			definition: {
 				type: 'function',
 				function: { name: 'my_tool', description: '', parameters: {} },
@@ -36,6 +37,7 @@ describe('getToolDisplay', () => {
 	it('returns capitalized name for a server tool with no UI entry', () => {
 		const entry: ToolEntry = {
 			source: ToolSource.SERVER,
+			key: 'test:tool2',
 			definition: {
 				type: 'function',
 				function: { name: 'unknown_server_tool', description: '', parameters: {} },
@@ -51,6 +53,7 @@ describe('getToolDisplay', () => {
 	it('handles a single-word name correctly', () => {
 		const entry: ToolEntry = {
 			source: ToolSource.CUSTOM,
+			key: 'test:tool3',
 			definition: {
 				type: 'function',
 				function: { name: 'search', description: '', parameters: {} },
@@ -65,6 +68,7 @@ describe('getToolDisplay', () => {
 	it('handles names with hyphens', () => {
 		const entry: ToolEntry = {
 			source: ToolSource.CUSTOM,
+			key: 'test:tool4',
 			definition: {
 				type: 'function',
 				function: { name: 'fetch-url', description: '', parameters: {} },
