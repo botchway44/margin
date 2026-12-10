@@ -21,93 +21,14 @@ from pathlib import Path
 from . import sourcelog
 from .chatdirs import RUN_CHAT, SAFE_ID, WORKSPACE_ID, ChatDirs, real_dir
 from .db import Store
-from .folderstate import status as folder_status
-from .workspaces import ME, AttachedFolder, ConversationRules, Workspace, WorkspaceError, Workspaces, name_taken, seconds
+from .workspace_folders import FolderOps
+from .workspace_reads import ReadOps, is_plain_chat
+from .workspaces import ME, ConversationRules, WorkspaceError, Workspaces, name_taken, seconds
 
-PROBLEMS = {"missing": "Folder missing", "notfolder": "Folder missing", "unreadable": "Folder cannot be read"}
-
-
-def is_plain_chat(conv: object) -> bool:
-    """A chat the person made: not a run of a scheduled job and not a task's chat (those follow their job or task)."""
-    return isinstance(conv, str) and SAFE_ID.fullmatch(conv) is not None and RUN_CHAT.fullmatch(conv) is None and not conv.startswith("task-")
-
-
-class WorkspaceOps:
+class WorkspaceOps(ReadOps, FolderOps):
     def __init__(self, store: Store, spaces: Workspaces, rules: ConversationRules, dirs: ChatDirs) -> None:
         self.store, self.spaces, self.rules, self.dirs = store, spaces, rules, dirs
         self._lock = threading.RLock()  # one move, delete or recovery at a time
-
-    # ---- reading ----
-
-    def _chats(self, ws: str) -> list[dict]:
-        return [d for d in self.store.query("conversations", "workspaceId", "eq", ws) if is_plain_chat(d.get("id"))]
-
-    def _facts(self, record: Workspace) -> tuple[list[dict], list[AttachedFolder]]:
-        return self._chats(record.id), self.spaces.folders(record.id)
-
-    @staticmethod
-    def visible(record: Workspace, chats: list[dict], folders: list[AttachedFolder]) -> bool:
-        return record.project or bool(folders) or len(chats) >= 2
-
-    @staticmethod
-    def display_name(record: Workspace, chats: list[dict], folders: list[AttachedFolder]) -> str:
-        if record.project or record.name != "Chat":
-            return record.name
-        if folders:
-            return folders[0].label
-        return str(chats[0].get("name") or "Chat") if chats else record.name
-
-    def _row(self, record: Workspace) -> dict | None:
-        chats, folders = self._facts(record)
-        if not self.visible(record, chats, folders):
-            return None
-        problem = next((PROBLEMS[s] for s in (folder_status(f.path) for f in folders) if s in PROBLEMS), None)
-        modified = max([int(c.get("lastModified") or 0) for c in chats] + [(record.created or 0) * 1000])
-        return {"id": record.id, "name": self.display_name(record, chats, folders), "project": record.project, "chats": len(chats), "folders": len(folders),
-                "problem": problem, "lastModified": modified, "created": record.created}
-
-    def listing(self) -> list[dict]:
-        """Every visible workspace, newest activity first."""
-        rows = [row for ws in self.spaces.ids() if (record := self.spaces.read(ws)) is not None and (row := self._row(record)) is not None]
-        return sorted(rows, key=lambda r: (-r["lastModified"], r["name"].lower()))
-
-    def of_chat(self, conv: str) -> dict | None:
-        """The project a chat is in (id, name), or None when its workspace is only the chat's own."""
-        ws = self.rules.workspace_of(conv)
-        record = self.spaces.read(ws) if ws and ws != ME and WORKSPACE_ID.fullmatch(ws) else None
-        row = self._row(record) if record is not None else None
-        return None if row is None or record is None else {"id": record.id, "name": row["name"], "project": record.project}
-
-    def detail(self, ws: str) -> dict:
-        record = self.spaces.read(ws) if isinstance(ws, str) and WORKSPACE_ID.fullmatch(ws) and ws != ME else None
-        if record is None:
-            raise LookupError("no such project")
-        chats, folders = self._facts(record)
-        elsewhere = self._elsewhere(ws)
-        shown = [{"path": f.path, "label": f.label, "access": f.access, "status": folder_status(f.path), "added": f.added,
-                  "alsoIn": elsewhere.get(os.path.realpath(f.path), [])} for f in folders]
-        rows = [{"id": c["id"], "name": str(c.get("name") or ""), "lastModified": int(c.get("lastModified") or 0)} for c in chats]
-        rows.sort(key=lambda r: -r["lastModified"])
-        return {"id": record.id, "name": self.display_name(record, chats, folders), "project": record.project, "visible": self.visible(record, chats, folders),
-                "created": record.created, "chats": rows, "folders": shown}
-
-    def with_folder(self, path: str, except_ws: str) -> list[dict]:
-        """The projects (other than `except_ws`) that have this folder attached, for the attach screen's "Also attached to ..." line."""
-        if not path.startswith("/"):
-            return []
-        return self._elsewhere(except_ws).get(os.path.realpath(path), [])
-
-    def _elsewhere(self, ws: str) -> dict[str, list[dict]]:
-        """For each folder attached somewhere else, the other projects that have it: {real path: [{id, name}]}."""
-        found: dict[str, list[dict]] = {}
-        for other in self.spaces.ids():
-            record = self.spaces.read(other)
-            if other == ws or record is None:
-                continue
-            chats, folders = self._facts(record)
-            for f in folders:
-                found.setdefault(os.path.realpath(f.path), []).append({"id": other, "name": self.display_name(record, chats, folders)})
-        return found
 
     # ---- making ----
 
@@ -330,24 +251,3 @@ class WorkspaceOps:
                     raise
                 kept += 1
             return {"kept": kept, "trashed": self._to_trash(ws)}
-
-    # ---- folders (Q5) ----
-
-    def attach(self, ws: str, path: str, access: str) -> AttachedFolder:
-        with self._lock:
-            return self.spaces.attach(ws, path, access)
-
-    def detach(self, ws: str, path: str) -> tuple[AttachedFolder, list[str]]:
-        """Take a folder off. Every chat of the project whose working folder was that folder goes back to its own folder (the grant went with the entry,
-        so a stored working folder must not keep the access). Returns the folder and the chats that were reset, so the open page can reload them."""
-        with self._lock:
-            gone = self.spaces.detach(ws, path)
-            real = os.path.realpath(gone.path)
-            reset: list[str] = []
-            for doc in self.store.query("conversations", "workspaceId", "eq", ws):
-                cwd = doc.get("cwd")
-                if isinstance(cwd, str) and cwd and (os.path.realpath(cwd) == real or os.path.realpath(cwd).startswith(real.rstrip("/") + "/")):
-                    self.store.put("conversations", [{k: v for k, v in doc.items() if k != "cwd"}])
-                    reset.append(str(doc["id"]))
-            return gone, reset
-
