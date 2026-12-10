@@ -9,7 +9,7 @@ pasted-text filters, the private-chat and switch checks, the per-reply and auto 
                   and it is never a quote source, so it is not sent at all.
   who writes      the writer the person chose in the summary-writer settings (node_writer.make_writer, one selector, not a second one): the small local model by default.
                   NEVER an outside writer (owner decision 2026-12-10, C-202): when the chosen writer is `claude` or `codex` (even with allowExternal ticked) the observer does
-                  not run at all and no pin text leaves this computer; the code rules and /pin still work. (me_consolidate has its own rules for outside writers.)
+                  not run at all and no pin text leaves this computer; the code rules and /pin still work. (me_consolidate follows the same rule: it never uses a writer that leaves this computer.)
   when            only while the chat model is idle (the ModelGate's `is_free`): never while it is answering, never right after the person typed. It may wait a few
                   seconds for a gap and then gives up for this reply. One call per reply, and ONE observer call in flight per process (a call that timed out has
                   its own time limit, so it ends; the next reply never stacks on it). The private-chat list, the per-chat switch and allowExternal are checked
