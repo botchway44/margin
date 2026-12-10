@@ -4,7 +4,7 @@ throwaway one, every sentence is invented and every secret-shaped value is built
   1  the writer is shown ONLY the active chats' notes.md and progress.md (a notebook, episodes, rules, work files, pins full of other text are never opened: every open() is recorded)
   2  Undo puts the previous file back byte for byte
   3  a line that contradicts me/ is PROPOSED, never written
-  4  the local writer unless another was chosen; an outside writer needs allowExternal read again at call time, its label is always kept, secrets and health lines are removed first
+  4  the local writer only: an outside writer is never called (test_me_consolidate_pins.py); secrets and health lines are removed first
   5  one writer call per scope, never two workspaces in one call
   6  nothing runs while the chat model is busy
   7  every me/ write keeps the old content through the 7d versions code
@@ -201,7 +201,7 @@ def test_the_writer_is_shown_only_notes_and_progress_of_active_chats_and_nothing
     chat_folders = [str(world.dirs.chat(c)) for c in ("c-a", "c-b", "c-old")]
     inside = [p for p in opens.paths if any(p.startswith(f + "/") for f in chat_folders)]
     names = {Path(p).name for p in inside}
-    assert names <= set(INPUT_FILES) | {"pins.jsonl", "pins.older.jsonl"}, names  # notes.md and progress.md go to the writer; the pins are opened only by code, to see what the person said themselves
+    assert names <= set(INPUT_FILES) | {"pins.jsonl", "pins.older.jsonl"}, names  # notes.md, progress.md and the active pins go to the writer; pins.older.jsonl is opened only by code, to see what the person said themselves
     assert not any("old" in Path(p).parent.name for p in inside)  # the chat not used for 30 days was not opened at all
     for forbidden in ("notebook", "episodes", "work", "rules.md", "CHAT.md", "other.txt"):
         assert not any(forbidden in Path(p).relative_to(f).parts or Path(p).name == forbidden for p in inside for f in chat_folders if p.startswith(f + "/")), forbidden
@@ -489,39 +489,13 @@ def test_the_local_writer_is_the_default_and_the_record_says_so(world: World):
     assert record["writer"] == "local-small" and record["external"] is False and "small" in record["writerLabel"].lower()
 
 
-def test_an_outside_writer_needs_allow_external_read_again_at_call_time(world: World):
-    world.chat("c-a", notes=A_GOAL)
-    refused = Writer(spanish, name="claude")
-    outcome = build(world, refused, providers=FakeProviders("claude", False)).run()
-    assert outcome.status == "error" and refused.requests == [] and "not allowed" in outcome.error
-    other = Writer(spanish, name="claude")
-    assert build(world, other, providers=FakeProviders("local-small", False)).run().status == "error" and other.requests == []  # chosen another: this writer is not the chosen one
-    # allowed when the run starts, taken away while it waits for the model to be idle
-    providers = FakeProviders("claude", True)
-    state = {"n": 0}
-
-    def idle() -> bool:
-        state["n"] += 1
-        if state["n"] == 2:
-            providers.allow = False  # between the first check and the call
-        return True
-
-    late = Writer(spanish, name="claude")
-    out = build(world, late, idle=idle, providers=providers).run()
-    assert late.requests == [] and out.status == "error"
-
-
-def test_an_outside_writer_is_labelled_and_never_sees_secrets_or_health_lines(world: World):
+def test_a_secret_or_health_line_never_reaches_any_writer(world: World):
     token = "ghp" + "_" + "Z9y8X7w6V5u4T3s2R1q0"
     health = "I take medication for my diabetes every morning, so remind me of that."
     world.chat("c-a", notes=f"{A_GOAL}\n{health}\nMy api key is {token} for the course site.")
-    outside = Writer(spanish, name="claude")
-    record = build(world, outside, providers=FakeProviders("claude", True)).run().record
-    assert record is not None and record["external"] is True and record["writer"] == "claude" and "Claude" in record["writerLabel"]
-    assert "diabetes" not in outside.text and token not in outside.text and "Spanish" in outside.text
     local = Writer(spanish)
     build(world, local).run()
-    assert "diabetes" not in local.text and token not in local.text  # health lines stay out of me/ for ANY writer; a secret-shaped line goes to nobody
+    assert "Spanish" in local.text and "diabetes" not in local.text and token not in local.text
 
 
 # ---- 6: idle gate ----------------------------------------------------------------------------------------------------------------------------------------------------
