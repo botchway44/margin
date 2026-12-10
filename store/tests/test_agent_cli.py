@@ -249,6 +249,28 @@ def test_a_run_with_memory_writes_progress_and_the_notebook_log(world, tmp_path:
     assert (memory.dirs.notebook(memory.conv) / "log.jsonl").exists()
 
 
+def test_a_run_with_memory_writes_a_log_under_runs(world, tmp_path: Path) -> None:
+    _, _, limits, make, log = world
+    memory = agent_cli.RunMemory(tmp_path / "mem", "job")
+    model = make([call("get_info"), done()])
+    run("task", Limits(limits.folder, limits.write_ok, limits.shell_ok, limits.data_dir, 6, memory=memory), log, model.url)
+    runs_folder = tmp_path / "mem" / "chats" / "cli-job" / "runs"
+    assert runs_folder.is_dir()
+    logs = list(runs_folder.iterdir())
+    assert len(logs) == 1
+    text = logs[0].read_text(encoding="utf-8")
+    assert "task" in text
+    assert "FINAL" in text
+
+
+def test_a_run_without_memory_creates_no_runs_folder(world, tmp_path: Path) -> None:
+    _, _, limits, make, log = world
+    model = make([call("get_info"), done()])
+    run("task", limits, log, model.url)
+    runs_dirs = [p for p in tmp_path.rglob("*") if p.is_dir() and p.name == "runs"]
+    assert runs_dirs == []
+
+
 def test_a_second_run_carries_the_notes_of_the_first(world, tmp_path: Path) -> None:
     _, _, limits, make, log = world
     memory = agent_cli.RunMemory(tmp_path / "mem", "job")

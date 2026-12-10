@@ -26,6 +26,7 @@ class RunMemory:
         self.conv = f"cli-{name}"
         self.notebook = Notebook(self.dirs)
         self._episode = 0
+        self._log: Path | None = None
 
     def to_app(self, messages: list[dict[str, object]]) -> list[dict[str, object]]:
         """The run's OpenAI-style messages in the shape the notebook and episodes take. Ids follow the position, so a repeat sync adds nothing."""
@@ -63,3 +64,11 @@ class RunMemory:
             return self._progress_file().read_text(encoding="utf-8")
         except OSError:
             return ""
+
+    def log_path(self) -> Path:
+        """The run's own log file, computed once per RunMemory so every call in one run returns the same path."""
+        if self._log is None:
+            folder = self.dirs.chat(self.conv) / "runs"
+            folder.mkdir(parents=True, exist_ok=True)
+            self._log = folder / (time.strftime("%Y%m%d-%H%M%S") + ".log")
+        return self._log

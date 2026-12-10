@@ -47,3 +47,12 @@ def test_progress_is_written_and_resumed(tmp_path: Path) -> None:
     memory = RunMemory(tmp_path, "t")
     memory.progress("DONE ok", "do it")
     assert "DONE ok" in memory.resume_text()
+
+
+def test_log_path_is_under_runs_and_stable(tmp_path: Path) -> None:
+    memory = RunMemory(tmp_path, "t")
+    first = memory.log_path()
+    second = memory.log_path()
+    assert first.parent == memory.dirs.chat(memory.conv) / "runs"
+    assert first.suffix == ".log"
+    assert first == second

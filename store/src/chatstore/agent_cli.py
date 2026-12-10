@@ -158,6 +158,9 @@ def _run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str
     def note(text: str) -> None:
         with open(transcript, "a", encoding="utf-8") as handle:
             handle.write(text + "\n")
+        if limits.memory:
+            with open(limits.memory.log_path(), "a", encoding="utf-8") as handle:
+                handle.write(text + "\n")
 
     note(f"# TASK ({limits.folder})\n{task}\n")
     wrote = False
