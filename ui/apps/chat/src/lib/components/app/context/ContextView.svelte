@@ -8,6 +8,7 @@
 	import ContextDropScreen from './ContextDropScreen.svelte';
 	import ContextLine from './ContextLine.svelte';
 	import ContextMemoryScreen from './ContextMemoryScreen.svelte';
+	import ContextPins from './ContextPins.svelte';
 	import ContextRow from './ContextRow.svelte';
 	import ContextGaugeDetails from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/ContextGaugeDetails.svelte';
 	import ContextGaugeLoadModel from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/ContextGaugeLoadModel.svelte';
@@ -27,9 +28,8 @@
 	import { goto } from '#lib/utils/navigation.ts';
 	import { contextStatus, formatTokens } from '#lib/utils/context-breakdown.ts';
 	import { gaugePopupClose } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
-	import { readPins } from '#lib/services/pins.service.ts';
+	import { type ContextPinsState, createContextPins } from '#lib/utils/context-pins.ts';
 	import { memoryLinks } from '#lib/utils/memory-page.ts';
-	import { pinCountLine } from '#lib/utils/memory-pins.ts';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 
@@ -52,15 +52,26 @@
 	// the point is shown from the picker (the setting), so it moves the moment it is changed, before the next count
 	const autoAtTokens = $derived(breakdown?.total != null && autoAt !== null ? Math.round(breakdown.total * autoAt) : null);
 
-	// the chat's pins, counted by the store (the same count the pins block says): read when the tab opens or the chat changes
-	let pinLine = $state<string | null>(null);
+	// the chat's pins (C-205): the Pins row folds open in place. One controller per chat; it reads when the tab opens or the chat changes, and its count
+	// (the store's own, the same the pins block says) moves live with every edit, removal and undo
+	let pinsCtl = $state<ReturnType<typeof createContextPins> | null>(null);
+	let pinsView = $state<ContextPinsState | null>(null);
 
 	$effect(() => {
 		const id = convId;
 
-		pinLine = null;
+		pinsCtl = null;
+		pinsView = null;
 
-		if (id) void readPins(id).then((view) => (pinLine = pinCountLine(view.counts.active, view.counts.max))).catch(() => (pinLine = null));
+		if (!id) return;
+
+		const ctl = createContextPins(id);
+		const off = ctl.subscribe((next) => (pinsView = next));
+
+		pinsCtl = ctl;
+		void ctl.load();
+
+		return off;
 	});
 
 	// The gauge hook's processing state follows a live reply only while it is monitoring.
@@ -109,9 +120,9 @@
 
 		void goto(href);
 	}
-	const detail = (key: string) => (key === 'memory' ? (env.notes > 0 ? `${env.notes} note ${env.notes === 1 ? 'file' : 'files'}` : 'Notes about you and this chat') : key === 'pinned' ? (pinLine ?? undefined) : undefined);
-	// the Pins row is the prompt's own row (it has the tokens) and opens the chat's Memory page, where the pins are; with no tokens counted yet the plain line stands in
-	const hasPinnedRow = $derived(breakdown?.rows.some((row) => row.key === 'pinned') ?? false);
+	const detail = (key: string) => (key === 'memory' ? (env.notes > 0 ? `${env.notes} note ${env.notes === 1 ? 'file' : 'files'}` : 'Notes about you and this chat') : undefined);
+	// the Pins row is the prompt's own row (it has the tokens); it folds open in place. With no tokens counted yet the plain line stands in
+	const pinnedRow = $derived(breakdown?.rows.find((row) => row.key === 'pinned') ?? null);
 	const openPins = () => navigate(memoryLinks.chat(convId ?? ''));
 	function handleCompact() {
 		// the drawer closes as it did, so the chat shows the compaction
@@ -210,12 +221,16 @@
 					<h3 class="px-1 pb-1 text-caption font-medium tracking-wide text-muted-foreground uppercase">In the prompt</h3>
 
 					{#each breakdown.rows as row (row.key)}
-						<ContextRow detail={detail(row.key)} onopen={row.key === 'memory' ? () => (screen = { kind: 'memory', scope: null }) : row.key === 'pinned' ? openPins : undefined} {row} />
+						{#if row.key === 'pinned' && pinsCtl && pinsView?.loaded}
+							<ContextPins controller={pinsCtl} onopenall={openPins} row={pinnedRow} state={pinsView} />
+						{:else if row.key !== 'pinned'}
+						<ContextRow detail={detail(row.key)} onopen={row.key === 'memory' ? () => (screen = { kind: 'memory', scope: null }) : undefined} {row} />
+						{/if}
 					{/each}
 				</section>
 
-				{#if pinLine && !hasPinnedRow}
-					<ContextLine label="Pins" line={pinLine} onopen={openPins} testid="context-pins" />
+				{#if pinsCtl && pinsView?.loaded && !pinnedRow}
+					<ContextPins controller={pinsCtl} onopenall={openPins} row={pinnedRow} state={pinsView} />
 				{/if}
 
 				{#if contextPanel.nextDrop}
