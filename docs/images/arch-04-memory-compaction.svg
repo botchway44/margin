@@ -147,7 +147,7 @@
         <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Where the pieces live</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">~/.margin/chats/&lt;chat&gt;/ holds notebook/, episodes/ (the summary tree), pins.jsonl </tspan><tspan x="0" y="32.76">and notes. ~/.margin/me/ holds what the model knows about you. The Memory </tspan><tspan x="0" y="52.08">page and the Context tab show them. See also the memory-v2 picture.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">The chat&apos;s folder, in its workspace (~/.margin/workspaces/&lt;id&gt;/chats/&lt;chat&gt;/), </tspan><tspan x="0" y="32.76">holds notebook/, episodes/ (the summary tree), pins.jsonl and its jobs. me/ holds </tspan><tspan x="0" y="52.08">what the model knows about you.</tspan></text>
       </g>
     </g>
     <g transform="translate(300, 231.82)">
@@ -155,11 +155,17 @@
         <path d="M0 0L0 24.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 38.11L8.66 23.11L-8.66 23.11Z" fill="#C6613F"/>
       </g>
+      <g transform="translate(-50, -30.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
     </g>
     <g transform="translate(560, 298.32)">
       <g>
         <path d="M0 0L67.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M80 0L66 -8.08L66 8.08Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-10, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(300, 328.32)">
@@ -167,23 +173,38 @@
         <path d="M0 0L0 34.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 48.11L8.66 33.11L-8.66 33.11Z" fill="#C6613F"/>
       </g>
+      <g transform="translate(-50, -25.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
     </g>
     <g transform="translate(300, 480.71)">
       <g>
         <path d="M0 0L0 24.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 38.11L8.66 23.11L-8.66 23.11Z" fill="#C6613F"/>
       </g>
+      <g transform="translate(-50, -30.95)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
     </g>
     <g transform="translate(300, 637.67)">
       <path d="M0 0L0 42" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+      <g transform="translate(-50, -29)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
     </g>
     <g transform="translate(220, 679.67)">
       <path d="M0 0L760 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+      <g transform="translate(330, -50)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
     </g>
     <g transform="translate(220, 679.67)">
       <g>
         <path d="M0 0L0 14.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(600, 679.67)">
@@ -191,11 +212,17 @@
         <path d="M0 0L0 14.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
       </g>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
     </g>
     <g transform="translate(980, 679.67)">
       <g>
         <path d="M0 0L0 14.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-50, -36)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(220, 804.06)">
@@ -203,17 +230,26 @@
         <path d="M0 0L0 43.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 56L8.08 42L-8.08 42Z" fill="#1F1E1D"/>
       </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
     </g>
     <g transform="translate(600, 808.56)">
       <g>
         <path d="M0 0L0 35.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 48.4L8.08 34.4L-8.08 34.4Z" fill="#1F1E1D"/>
       </g>
+      <g transform="translate(-50, -25.8)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
     </g>
     <g transform="translate(980, 804.06)">
       <g>
         <path d="M0 0L0 43.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 56L8.08 42L-8.08 42Z" fill="#1F1E1D"/>
+      </g>
+      <g transform="translate(-50, -22)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(583.72, 266.82)">

@@ -450,7 +450,7 @@ Built on `feat/workspaces-w3`. Tests: `store/tests/test_workspace_isolation.py` 
 
 **Differences / decisions.** The desktop menu's remembered folder moved to `GET /api/workspace/remembered` (no text, no notes) so "Open Folder" keeps working until W4; `POST /api/workspace` is unchanged. The legacy per-folder `NOTES.md` is loaded only for a chat with NO workspace yet (stored before the migration), from that chat's own `cwd` folder under the old cap (owner decision recorded in the PR); never the app-wide folder, never for a chat with a workspace. Review fixes: a guide file linked into the data folder is skipped, arm W scores whole words, a non-UTF-8 notes file is read with replacement characters, folder labels up to 80 characters, at most 12 folders described, `GET /api/workspace` and unscoped `GET /api/search/messages` remain reachable by the unfenced shell (C-166). A chat's `cwd` that no workspace attached is described to that chat (map and project files only, no notes). The page keeps its own `CHARS_PER_TOKEN` copy (D22 partly open).
 
-**Not done.** The real-model arm W run (see the PR). The level-kept metric of memory-v2 12.1 is not reproduced by arm W (it scores facts, not grades). `mem-05-notes-budget` shows the old split: the source is edited in OpenPencil, so it needs a redraw there.
+**Not done.** The real-model arm W run (see the PR). The level-kept metric of memory-v2 12.1 is not reproduced by arm W (it scores facts, not grades). `mem-05-notes-budget` was redrawn for this split on 2026-12-10.
 
 
 ## 17. Slice W4a: what was built (2026-12-09)

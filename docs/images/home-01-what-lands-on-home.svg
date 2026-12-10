@@ -62,7 +62,7 @@
       <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">How things land on Home</tspan></text>
     </g>
     <g transform="translate(40, 79.42)">
-      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">Two things put items in front of you: the Catch me up task and the task list the assistant keeps. Home shows what needs you first.</tspan></text>
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.32">Two things put items in front of you: the Catch me up task and the task list the assistant keeps. Home shows what needs you first.</tspan></text>
     </g>
     <g transform="translate(40, 138.57)">
       <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Catch me up writes topics and to-dos</tspan></text>
@@ -110,7 +110,7 @@
       </g>
     </g>
     <g transform="translate(696, 192.34)">
-      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">todo</tspan></text>
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.43">todo</tspan></text>
     </g>
     <g transform="translate(696, 215.53)">
       <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">Waiting to be done</tspan></text>
@@ -128,7 +128,7 @@
       </g>
     </g>
     <g transform="translate(696, 264.34)">
-      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">doing</tspan></text>
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.43">doing</tspan></text>
     </g>
     <g transform="translate(696, 287.53)">
       <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">The assistant is on it</tspan></text>
@@ -146,7 +146,7 @@
       </g>
     </g>
     <g transform="translate(696, 336.34)">
-      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">input</tspan></text>
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.43">input</tspan></text>
     </g>
     <g transform="translate(696, 359.53)">
       <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">It needs your answer: shown in For you</tspan></text>
@@ -162,7 +162,7 @@
       </g>
     </g>
     <g transform="translate(696, 408.34)">
-      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">review</tspan></text>
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.43">review</tspan></text>
     </g>
     <g transform="translate(696, 431.53)">
       <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">It finished and you look: shown in For you</tspan></text>
@@ -175,7 +175,7 @@
       <ellipse cx="8" cy="8" rx="8" ry="8" fill="#3E7B57"/>
     </g>
     <g transform="translate(696, 480.34)">
-      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.66">done</tspan></text>
+      <text font-family="Georgia" font-size="17" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.43">done</tspan></text>
     </g>
     <g transform="translate(696, 503.53)">
       <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">Closed, only by you</tspan></text>
@@ -200,7 +200,7 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">For you</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Needs an answer or an approval: input, review, jobs </tspan><tspan x="0" y="32.76">waiting for OK. Three show first.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Needs an answer or an approval: input, review, jobs </tspan><tspan x="0" y="32.76">waiting for OK, urgent updates. They stay until </tspan><tspan x="0" y="52.08">handled or set to Later. Up to three cards show first.</tspan></text>
       </g>
     </g>
     <g transform="translate(420, 818.39)">
@@ -274,7 +274,7 @@
     </g>
     <g transform="translate(300, 281.89)">
       <g>
-        <path d="M0 0L0 30.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 16.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 30.11L8.66 15.11L-8.66 15.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -34.95)">
@@ -283,7 +283,7 @@
     </g>
     <g transform="translate(300, 415.03)">
       <g>
-        <path d="M0 0L0 30.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 16.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 30.11L8.66 15.11L-8.66 15.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -34.95)">
@@ -292,7 +292,7 @@
     </g>
     <g transform="translate(600, 634)">
       <g>
-        <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 14.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -36)">
@@ -301,7 +301,7 @@
     </g>
     <g transform="translate(600, 762.89)">
       <g>
-        <path d="M0 0L0 52.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 39.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 52.4L8.08 38.4L-8.08 38.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-50, -23.8)">

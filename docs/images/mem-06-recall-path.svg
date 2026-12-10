@@ -94,7 +94,7 @@
       <rect width="262" height="150.6" rx="14" ry="14" fill="#FFFFFF"/>
       <path d="M14 0L248 0A14 14 0 0 1 262 14L262 136.6A14 14 0 0 1 248 150.6L14 150.6A14 14 0 0 1 0 136.6L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip5)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">chats/&lt;chat&gt;/episodes/</tspan></text>
+        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">&lt;chat folder&gt;/episodes/</tspan></text>
       </g>
       <g transform="translate(16, 37)">
         <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">node-NN.md, group-NN.md, </tspan><tspan x="0" y="32.76">transcripts, ledger. File tools open </tspan><tspan x="0" y="52.08">only this chat&apos;s folder and me/; none </tspan><tspan x="0" y="71.4">writes here.</tspan></text>
@@ -114,7 +114,7 @@
       <rect width="262" height="150.6" rx="14" ry="14" fill="#FFFFFF"/>
       <path d="M14 0L248 0A14 14 0 0 1 262 14L262 136.6A14 14 0 0 1 248 150.6L14 150.6A14 14 0 0 1 0 136.6L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">chats/&lt;chat&gt;/notebook/</tspan></text>
+        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">&lt;chat folder&gt;/notebook/</tspan></text>
       </g>
       <g transform="translate(16, 37)">
         <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">log.jsonl, pages, index.md. The word </tspan><tspan x="0" y="32.76">search is index/notebook.sqlite, </tspan><tspan x="0" y="52.08">rebuilt from the log if it falls behind.</tspan></text>
@@ -124,7 +124,7 @@
       <rect width="262" height="150.6" rx="14" ry="14" fill="#FFFFFF"/>
       <path d="M14 0L248 0A14 14 0 0 1 262 14L262 136.6A14 14 0 0 1 248 150.6L14 150.6A14 14 0 0 1 0 136.6L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip8)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">~/.margin/outputs/</tspan></text>
+        <text font-family="Georgia" font-size="16" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="15.58">~/.margin/cache/outputs/</tspan></text>
       </g>
       <g transform="translate(16, 37)">
         <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Public results, 30 days or 500 MB. A </tspan><tspan x="0" y="32.76">private result is kept in store memory </tspan><tspan x="0" y="52.08">only (64 entries).</tspan></text>
