@@ -168,7 +168,8 @@ def test_a_rebuild_is_one_pass_not_quadratic(w):
     chain(store, conv, 12000)
     start = time.time()
     assert restore(nb, store, conv)["rebuilt"] is True
-    assert time.time() - start < 6.0, "the rebuild is quadratic again"
+    # 2.5s locally, 6.1s on a loaded CI runner; a quadratic pass over 12000 entries takes minutes
+    assert time.time() - start < 20.0, "the rebuild is quadratic again"
     assert len(nb.logged_ids(conv)) == 12000
 
 
