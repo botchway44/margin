@@ -17,7 +17,7 @@ from . import limits
 from .chatdirs import OWN_NAMES, ChatDirs
 from .folderguard import PATH_KEYS, WRITE_TOOLS, _resolve
 from .jobguard import _below, _fold, _zone
-from .versions import VersionError, Versions
+from .versions import HISTORY, VersionError, Versions
 
 _OWN = frozenset(_fold(n) for n in OWN_NAMES)
 
@@ -85,3 +85,13 @@ def keep_before_write(dirs: ChatDirs, tool: str, args: dict[str, object], folder
         except OSError:
             return real, f"Margin could not keep the previous version of {rel}, so it was not changed."
     return None
+
+
+HISTORY_REASON = "the .versions folder holds the earlier versions of your files, kept by Margin. You can read them, but not change them. To go back to one, write its content to the file again."
+
+
+def history_reason(blocked: object) -> str:
+    """Plain words when a refusal was a write into a `.versions` folder (so the model is not told it is another chat's private folder)."""
+    if isinstance(blocked, list) and any(isinstance(p, str) and any(_fold(part) == HISTORY for part in p.split("/")) for p in blocked):
+        return HISTORY_REASON
+    return ""

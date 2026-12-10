@@ -51,6 +51,27 @@ export function partLine(
 	return [whenText(part.from), holds].filter(Boolean).join(' · ');
 }
 
+/** "12 KB": a file's size in the one short form the Files screens use. */
+export function sizeText(bytes: number): string {
+	if (bytes < 1000) return `${bytes} B`;
+
+	if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`;
+
+	return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+/** "3 versions" / "Only one version": the line under a work file. */
+export function fileLine(row: { saved: number; size: number; modified: number; present: boolean }): string {
+	const versions = row.saved === 0 ? 'Only one version' : count(row.saved + (row.present ? 1 : 0), 'version');
+
+	return [versions, row.present ? sizeText(row.size) : 'Deleted from the folder', whenText(row.modified)]
+		.filter(Boolean)
+		.join(' · ');
+}
+
+/** "3 files": the one line of the row that opens the Files page. */
+export const filesLine = (rows: readonly unknown[]) => count(rows.length, 'file');
+
 /** A chat that was deleted keeps its memory, so the page says so instead of showing an id. */
 export const chatTitle = (name: string | null) => name || 'A chat that was deleted';
 
@@ -70,11 +91,15 @@ export function localPage<T>(items: T[], cursor: string | null, size = MEMORY_PA
 export const memoryLinks = {
 	about: (key: string) => resolve(ROUTES.MEMORY_ABOUT, { key }),
 	chat: (id: string) => resolve(ROUTES.MEMORY_CHAT, { id }),
+	file: (id: string, path: string) => resolve(ROUTES.MEMORY_FILE, { id, path }),
+	files: (id: string) => resolve(ROUTES.MEMORY_FILES, { id }),
 	list: () => resolve(ROUTES.MEMORY),
 	node: (id: string, nid: string) => resolve(ROUTES.MEMORY_NODE, { id, nid }),
 	note: (id: string, key: NoteKey) => resolve(ROUTES.MEMORY_NOTE, { id, key }),
 	olderPins: (id: string) => resolve(ROUTES.MEMORY_OLDER_PINS, { id }),
 	pin: (id: string, pid: string) => resolve(ROUTES.MEMORY_PIN, { id, pid }),
 	pinEdit: (id: string, pid: string) => resolve(ROUTES.MEMORY_PIN_EDIT, { id, pid }),
+	version: (id: string, n: number | 'latest', path: string) =>
+		resolve(ROUTES.MEMORY_VERSION, { id, n: String(n), path }),
 	words: (id: string, nid: string) => resolve(ROUTES.MEMORY_WORDS, { id, nid })
 };

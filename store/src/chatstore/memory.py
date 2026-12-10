@@ -172,6 +172,7 @@ CHAT_PARTS = {
     "notes.md": "notes kept for this chat",
     "notebook": "every message of this chat, page by page (index.md lists the pages)",
     "episodes": "what each compaction folded, word for word, with the tool actions",
+    "work": "files you made here; each save keeps the earlier content in work/.versions/<file>/v0001, v0002 ... (read-only; the file itself is the latest)",
     "jobs": "scheduled jobs made in this chat, one folder each (job.json, rules.md, progress.md, notebook, runs)",
 }
 ME_PARTS = {

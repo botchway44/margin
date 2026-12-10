@@ -148,3 +148,58 @@ export async function saveMeNote(
 
 	return (await response.json()) as { version: string; chars: number };
 }
+
+/** One file the model made in a chat's working folder. `saved` earlier versions are kept besides the file itself (the latest). */
+export interface MemoryWorkFile {
+	path: string;
+	/** false once the file was deleted from the folder: its earlier versions are still kept */
+	present: boolean;
+	size: number;
+	modified: number;
+	saved: number;
+}
+
+export interface MemoryFiles {
+	files: MemoryWorkFile[];
+	more: boolean;
+	chatName: string | null;
+}
+
+export interface MemoryFileVersion {
+	number: number;
+	size: number;
+	time: number;
+	/** moved to archive/ after the 50th newer one; still whole */
+	archived: boolean;
+	/** the tool call that replaced it */
+	call: string;
+}
+
+export interface MemoryFilePage {
+	path: string;
+	present: boolean;
+	size: number;
+	modified: number;
+	/** the number the file itself would have as a version (one more than the newest saved) */
+	latest: number;
+	/** newest first */
+	versions: MemoryFileVersion[];
+	chatName: string | null;
+}
+
+export interface MemoryVersionPage {
+	path: string;
+	/** null: the file as it is now */
+	number: number | null;
+	text: string;
+	binary: boolean;
+	cut: boolean;
+	size: number;
+	time: number;
+	chatName: string | null;
+}
+
+export const getFiles = (conv: string) => read<MemoryFiles>('files', { conv });
+export const getFile = (conv: string, path: string) => read<MemoryFilePage>('file', { conv, path });
+export const getVersion = (conv: string, path: string, n: number | 'latest') =>
+	read<MemoryVersionPage>('version', { conv, n: String(n), path });

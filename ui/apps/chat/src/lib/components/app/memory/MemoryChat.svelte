@@ -13,16 +13,17 @@
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
-	import { getChat, type MemoryPart } from '#lib/services/memory-page.service.ts';
+	import { getChat, getFiles, type MemoryPart } from '#lib/services/memory-page.service.ts';
 	import { readPinsPage } from '#lib/services/pins-page.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 	import { createMemoryLoad } from '#lib/utils/memory-load.svelte.ts';
-	import { chatTitle, localPage, memoryLinks, partLine } from '#lib/utils/memory-page.ts';
+	import { chatTitle, filesLine, localPage, memoryLinks, partLine } from '#lib/utils/memory-page.ts';
 	import { olderPinsLine, pinCountLine, pinSourceLine } from '#lib/utils/memory-pins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon';
 	import FilesIcon from 'phosphor-svelte/lib/FilesIcon';
+	import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon';
 	import NotebookIcon from 'phosphor-svelte/lib/NotebookIcon';
 	import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon';
 	import { onMount } from 'svelte';
@@ -32,6 +33,8 @@
 	const chat = createMemoryLoad(() => getChat(id));
 	// the pins come from the store's own pins read, so the count here is the count the prompt block and the Context row say
 	const pins = createMemoryLoad(() => readPinsPage(id));
+	// the files the model made here: one row that opens the Files page, shown only when there are some (a failed read just leaves the row out)
+	const files = createMemoryLoad(() => getFiles(id));
 	// a long history is shown a page at a time, like every long list
 	const parts = new InfiniteList<MemoryPart>(
 		async (cursor) => localPage(chat.data?.parts ?? [], cursor),
@@ -40,6 +43,7 @@
 
 	onMount(async () => {
 		void pins.load();
+		void files.load();
 		await chat.load();
 		await parts.loadFirst();
 	});
@@ -145,6 +149,18 @@
 				</p>
 			{/each}
 		</MemorySection>
+
+		{#if files.data && files.data.files.length > 0}
+			<MemorySection testid="memory-work-files" title="Files the model made">
+				<HomeRow
+					icon={FileTextIcon}
+					onopen={() => goto(memoryLinks.files(id))}
+					subtitle="Each file keeps its earlier versions"
+					testid="memory-files-row"
+					title={filesLine(files.data.files)}
+				/>
+			</MemorySection>
+		{/if}
 
 		<MemorySection testid="memory-parts" title="Stored parts (oldest first)">
 			{#each parts.items as part (part.id)}

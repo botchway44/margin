@@ -96,7 +96,7 @@ from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
 from .jobguard import make_refuse
-from .version_hook import keep_before_write
+from .version_hook import history_reason, keep_before_write
 from .autopins import AutoPins
 from .pin_observer import PinObserver
 from .pins import PinStore
@@ -114,7 +114,7 @@ from .gitbranch import git_branch
 from .workspace import WorkspaceFile, describe_parts
 from .workspaces import ConversationRules, Workspaces
 from .worknotes import allowed_paths, ensure as ensure_notes, folder_dir, snapshot
-from .folderguard import GRANTS_KEY, FolderAccess, GuardRoots, check as guard_check
+from .folderguard import GRANTS_KEY, WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
@@ -1371,6 +1371,8 @@ def make_server(
             # what the person set to "always allow" for this chat's workspace (folders.json); a chat with no workspace yet uses the old list in the settings
             granted = attached_always(dirs_here, conv_id, data_root, guard_home) if dirs_here.workspace_of(conv_id) is not None else ([] if not dirs_here.is_unplaced(conv_id) else folder_access.granted(Path(folder)) if folder_access else [])
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
+            if answer["verdict"] == "blocked" and tool in WRITE_TOOLS and (why := history_reason(answer["blocked"])):
+                answer = {**answer, "reason": why}
             if answer["verdict"] == "allow":  # a write to a work file: keep what it holds now first; if that fails the write does not happen (version_hook.py)
                 call_id = body.get("toolCallId")
                 refused = keep_before_write(dirs_here, tool, args, Path(folder), guard_home, call_id if isinstance(call_id, str) else "")

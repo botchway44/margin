@@ -115,3 +115,11 @@ def test_a_chat_in_another_workspace_cannot_make_versions_in_this_chats_folder(w
     target.write_text("mine")
     answer = call(world.base, "/api/folderguard/check", {"convId": "b1", "tool": "write_file", "args": {"path": str(target), "content": "x"}, "folder": str(world.dirs.chat("b1") / "work")})
     assert answer["verdict"] != "allow" and not (target.parent / ".versions").exists()
+
+
+def test_a_refused_write_into_the_history_says_why_in_plain_words(world: World):
+    target = world.dirs.chat("a1") / "work" / "report.md"
+    write_through_guard(world, "a1", target, "a")
+    write_through_guard(world, "a1", target, "b")
+    answer = write_through_guard(world, "a1", target.parent / ".versions" / "report.md" / "v0001", "x")
+    assert answer["verdict"] == "blocked" and "earlier versions" in answer["reason"]

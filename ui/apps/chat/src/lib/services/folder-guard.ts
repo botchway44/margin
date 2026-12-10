@@ -22,6 +22,8 @@ export interface GuardAnswer {
 	/** "Always allow this folder" is offered (never for the shell, never for the whole disk). */
 	canRemember: boolean;
 	folderStatus: FolderStatus;
+	/** plain words for a refusal that is not "private" (the old content of a work file could not be kept): shown instead of the private-folder text */
+	reason: string;
 }
 
 export interface WorkspaceState {
@@ -74,6 +76,7 @@ export function parseGuardAnswer(body: object | null): GuardAnswer | null {
 		canRemember: body.canRemember === true,
 		folderStatus: asStatus(body.folderStatus),
 		paths,
+		reason: typeof body.reason === 'string' ? body.reason : '',
 		verdict
 	};
 }
@@ -91,10 +94,17 @@ export async function checkToolCall(
 	convId: string,
 	tool: string,
 	args: object,
-	folder: string
+	folder: string,
+	toolCallId = ''
 ): Promise<GuardAnswer | null> {
 	try {
-		const response = await postJson('/api/folderguard/check', { args, convId, folder, tool });
+		const response = await postJson('/api/folderguard/check', {
+			args,
+			convId,
+			folder,
+			tool,
+			toolCallId
+		});
 
 		return response.ok ? parseGuardAnswer(await response.json()) : null;
 	} catch {

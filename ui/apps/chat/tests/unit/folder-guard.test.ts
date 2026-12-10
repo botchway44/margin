@@ -18,6 +18,7 @@ describe('parseGuardAnswer', () => {
 			canRemember: true,
 			folderStatus: 'ok',
 			paths: [{ dir: '/Users/me/other', path: '/Users/me/other/s.txt' }],
+			reason: '',
 			verdict: 'ask'
 		});
 	});
