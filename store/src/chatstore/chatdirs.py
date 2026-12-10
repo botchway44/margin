@@ -133,6 +133,11 @@ class ChatDirs:
         """The journal of chats moved between workspaces (workspace_ops.py): an intent line, then a done line."""
         return self.root / "migrations" / "moves.jsonl"
 
+    @property
+    def job_detach_journal(self) -> Path:
+        """The record of chat deletes whose jobs have not all moved yet (jobmoves.py): an intent line, then a done line."""
+        return self.root / "migrations" / "job-detach.jsonl"
+
     def outputs(self) -> Path:
         """The pool of saved whole tool outputs: a cache. An old `outputs/` that is still there stays the pool until the cleanup moves it."""
         old = self.root / "outputs"
@@ -171,15 +176,15 @@ class ChatDirs:
         """Every `jobs/` folder that can hold job folders: one per chat (in a workspace, or still at the old place), one per workspace, and `me/jobs/`."""
         roots = [self.me / "jobs"]
         if self.chats.is_dir():
-            roots += [p / "jobs" for p in sorted(self.chats.iterdir()) if SAFE_ID.fullmatch(p.name) and real_dir(p) and (p / "jobs").is_dir()]
+            roots += [p / "jobs" for p in sorted(self.chats.iterdir()) if SAFE_ID.fullmatch(p.name) and real_dir(p) and real_dir(p / "jobs")]
         if self.workspaces.is_dir():
             for space in sorted(self.workspaces.iterdir()):
                 if not WORKSPACE_ID.fullmatch(space.name) or not real_dir(space):
                     continue
-                if (space / "jobs").is_dir():
+                if real_dir(space / "jobs"):
                     roots.append(space / "jobs")
                 if (space / "chats").is_dir():
-                    roots += [p / "jobs" for p in sorted((space / "chats").iterdir()) if SAFE_ID.fullmatch(p.name) and real_dir(p) and (p / "jobs").is_dir()]
+                    roots += [p / "jobs" for p in sorted((space / "chats").iterdir()) if SAFE_ID.fullmatch(p.name) and real_dir(p) and real_dir(p / "jobs")]
         return roots
 
     @staticmethod

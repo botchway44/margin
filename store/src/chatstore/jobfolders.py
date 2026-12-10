@@ -59,6 +59,11 @@ def _verified(before: dict[str, str], after: dict[str, str]) -> bool:
 class JobFolders:
     def __init__(self, dirs: ChatDirs) -> None:
         self.dirs = dirs
+        self._chat_exists: Callable[[str], bool] | None = None
+
+    def bind_chats(self, chat_exists: Callable[[str], bool]) -> None:
+        """Tell the folders how to ask the store whether a chat still exists: a job is never renamed into a chat that does not (an in-flight run's copy of the job still names its deleted chat)."""
+        self._chat_exists = chat_exists
 
     # ---- where a job's folder is ----------------------------------------------------------------
 
@@ -97,6 +102,9 @@ class JobFolders:
         found = self.find(job_id)
         if found is not None and self.parent_of(job) is None and held_by_project(self.dirs, found) is not None:
             return found  # a job kept by a project (its chat was deleted) stays there; only a project delete or the person moves it
+        parent = self.parent_of(job)
+        if found is not None and parent is not None and self._chat_exists is not None and not self._chat_exists(parent):
+            return found  # the chat is gone: the job stays where the delete put it
         if found is not None and not target.exists():
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)

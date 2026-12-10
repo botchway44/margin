@@ -27,9 +27,11 @@ class World(Rig):
         super().__init__(tmp)
         self.clock = Clock()
         self.folders = JobFolders(self.dirs)
+        self.folders.bind_chats(lambda conv: self.store.get_many("conversations", [conv])[0] is not None)
         book = JobBook(tmp / "sched", folders=self.folders)
         self.sched = Scheduler(book, runner or (lambda job, stop: RunResult("ok", answer="did it")), Updates(tmp / "u.json", clock=self.clock), clock=self.clock)
         self.sched.approver.register(ed25519.public_key(SECRET).hex())
+        self.ops.detach_jobs = lambda ids: self.sched.detach_chats(ids, self.ops.keeps_jobs)
 
     def job(self, parent: str | None, name: str = "Words") -> str:
         made = self.sched.create(name, "teach five words", "every 2h", parent=parent)

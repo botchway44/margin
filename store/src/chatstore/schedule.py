@@ -49,7 +49,7 @@ from .toolsources.catalog import ToolCatalog
 from .toolsources.runtime import WHAT
 from .toolsources.jobtools import ToolsError, build_record, fingerprint_v2, is_v2, migrate_job, record_ok
 from .updates import Updates
-from .jobmoves import move_for_deleted_chats
+from .jobmoves import move_for_deleted_chats, open_intents, record_done
 from .jobrecords import JobRecords
 from .safefile import write_private
 from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
@@ -507,10 +507,26 @@ class Scheduler:
         return ids
 
     def detach_missing_chats(self, store: Store, keeps: Callable[[str], bool] | None = None) -> list[str]:
-        """After a delete that named no ids (or a cut-off one): detach the jobs whose chat the store no longer holds."""
+        """After a delete by query (no ids named): detach the jobs whose chat the store no longer holds. Does nothing when the store holds no chat
+        at all: an empty or swapped database is not a delete, and the link would be lost for good."""
         parents = sorted({p for j in self.book.list() if isinstance(p := j.get("parent"), str)})
         held = store.get_many("conversations", parents) if parents else []
-        return self.detach_chats([p for p, chat in zip(parents, held) if chat is None], keeps)
+        missing = [p for p, chat in zip(parents, held) if chat is None]
+        return self.detach_chats(missing, keeps) if missing and store.all("conversations") else []
+
+    def finish_recorded_detaches(self, store: Store, keeps: Callable[[str], bool] | None = None) -> int:
+        """At start: finish each chat delete that was recorded (jobmoves.record_intent) and not finished. Only chats the store really no longer holds."""
+        folders = self.book.folders
+        if folders is None:
+            return 0
+        finished = 0
+        for entry_id, chats in open_intents(folders.dirs):
+            gone = [c for c, chat in zip(chats, store.get_many("conversations", chats)) if chat is None]
+            self.detach_chats(gone, keeps)
+            if not any(j.get("parent") in gone for j in self.book.list()):  # a move that failed stays recorded: the next start tries again
+                record_done(folders.dirs, entry_id)
+                finished += 1
+        return finished
 
     def ensure_system_jobs(self) -> None:
         """The built-in jobs exist (made if missing). Called at start and before the Catch-me-up routes answer."""
