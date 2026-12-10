@@ -1,5 +1,6 @@
 import { AttachmentType, ReasoningEffort, ToolSource } from '#lib/enums/index.ts';
 import type { ChatMessageTimings, ChatMessageType, ChatRole } from '#lib/types/chat.js';
+import type { MidRunRecord } from '#lib/utils/midrun-record.ts';
 
 /**
  * @deprecated Legacy per-conversation MCP server flags. MCP server enabled
@@ -35,6 +36,8 @@ export interface DatabaseConversation {
 	pinnedAt?: number;
 	/** The OLD place of /pin facts. Never written any more: the chat store holds the pins (`pins.jsonl`) and moves this list in once, on its first read. */
 	pinnedFacts?: string[];
+	/** A run's mid-run summary and its stubbed tool results, kept so a reload mid-run does not redo them (utils/midrun-record.ts). Checked on read; stale or foreign ones are ignored. */
+	midRun?: MidRunRecord;
 	/** Set on the chat a scheduled run was saved as: it shows the Runs rail and stays out of Recents. */
 	scheduledRun?: ScheduledRunRef;
 	/** Set on the chat a task was opened as (store taskchat.py): it shows that task's card above the composer. */

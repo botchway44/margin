@@ -79,6 +79,7 @@ Code: `utils/midrun-compaction.ts`, hooked in `inferenceClient` in `stores/agent
 - The cut falls between steps. The kept part never starts with a tool result, so each tool call keeps its result.
 - The newest step always stays. The system messages (notes, the pins block) stay too.
 - The summary is reapplied to every later call of the run. The start of the request stays the same, so the server cache keeps working.
+- The summary and the stubbed tool results are also saved on the chat's record (`midRun`), so a reload in the middle of a run does not summarize again when the run is continued (`utils/midrun-record.ts`, `services/midrun-persist.ts`; real-app check `desktop/test/midrun-reload.mjs`). A stale, foreign, corrupt or oversize record is ignored.
 - When the run fills the window again, the old summary and the next old part are summarized together.
 - If the summary writer is the chat model, or it fails, the request goes out as it was (the older trimming still applies).
 - Unit-tested (14 cases). One case checks that the newest step survives a tiny budget. A test found that the cut could land after the last message.
@@ -585,6 +586,7 @@ Why these keys: the places in the sidebar are Cmd plus a digit (free in Electron
 - **A chat's page** shows its "Pins" first (see Pins, slice P5), then "Remembered in this chat" (its rules, progress, notes and notebook, each a row that opens plain text) and "Stored parts (oldest first)" (each a row that opens the part). A part page shows the same text the model reads, with one key: "Open the exact words", which opens the transcript a page at a time.
 - **Your rules and progress open the one editor:** a text box, Save (off until something changes), a count against the 20,000-character limit, a copy of the old text in `me/history/`, and a plain refusal when the file changed while you were editing (the model may edit it in a chat; your own words are kept beside the new text, not thrown away). A note that is too long to edit here or not plain text is shown read-only with the reason. The save needs the page token. Leaving with unsaved words asks once, in the page.
 - **Not there yet (no stubs):** Edit, Delete and "Keep for all chats" on a note belong to automatic pins ([pins](plans/pins.md), slices P4 to P8; they replace live notes; only a pin has Edit and Remove, slice P5); Projects arrive with workspaces W4.
+- **Files the model made (slice 7d):** a chat's page has one row "Files the model made" (only when there are some) that opens `/memory/chat/<id>/files`: one row per file (name, "3 versions", size, when; a file deleted from the folder says "Deleted" and keeps its versions). A file opens its own page: "Version N" (Latest, the file itself) then each saved earlier version newest first, each with a shape and a word (Latest, Saved, Archived after the 50th newer one). A version opens as read-only text. Nothing expands in place, no edit: going back to a version is a request to the model, which can read `work/.versions/<file>/v0001`. Tests: `store/tests/test_versions.py`, `test_versions_guard.py`, `test_files_page.py`, `tests/unit/memory-files.test.ts`, `desktop/test/memory-files.mjs` (85 checks at 1440, 1024, 768, 390).
 - Code: `ui/apps/chat/src/lib/components/app/memory/`, `routes/memory/`, `services/memory-page.service.ts`, `utils/memory-page.ts`; store `memory_page.py`. Tests: `store/tests/test_memory_page.py`, `tests/unit/memory-page.test.ts`, `desktop/test/memory-page.mjs`.
 
 ## Browser sign-ins
@@ -623,6 +625,7 @@ Code: `store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`.
   - `request_failed`: the status, the server's own message, the chat, and the last messages of the request as labels such as `assistant(tool_calls:1)` or `assistant(empty)`. There is no text.
   - `compaction.auto|start|ok|failed|size_estimated`
   - `tool.blocked_private`
+  - `tool.blocked_unkept` (a file write refused because the earlier version could not be kept, or the store gave no answer)
   - `tool.outside_denied|allowed`
   - `loop.blocked|stopped`
 - It keeps metadata only. Long values are cut. Files older than 14 days are deleted.
