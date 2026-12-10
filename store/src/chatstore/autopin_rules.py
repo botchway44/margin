@@ -230,3 +230,7 @@ def tool_text(token: str, tool: str, failed: bool) -> str:
     if failed and _ERROR_CODE.fullmatch(token):
         return f"Error {token} from {tool_name(tool)}"
     return f"{token} from {tool_name(tool)}"
+
+
+def health_related(sentence: str) -> bool:
+    return False
