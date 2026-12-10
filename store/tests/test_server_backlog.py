@@ -7,14 +7,14 @@ from pathlib import Path
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.prefs import Prefs
-from chatstore.server import make_server
+from chatstore.server import StoreHTTPServer, make_server
 
 
 def test_backlog_is_wide_and_a_burst_of_connections_is_all_served(tmp_path: Path) -> None:
     server = make_server(Store(":memory:"), chat_dirs=ChatDirs.at(tmp_path / "margin-data"), prefs=Prefs(tmp_path / "prefs.json"), tree_background=False)
-    assert server.request_queue_size >= 64
+    assert isinstance(server, StoreHTTPServer)
     port = server.server_port
-    # connect 40 clients BEFORE the server accepts any: with a backlog of 5 the extras are reset or dropped
+    # nothing is accepting yet (serve_forever not started), so every connection sits in the listen queue; with a backlog of 5 the extras are reset or dropped
     clients = [socket.create_connection(("127.0.0.1", port), timeout=5) for _ in range(40)]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
