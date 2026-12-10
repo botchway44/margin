@@ -48,6 +48,28 @@ KaTeX's math fonts are listed with KaTeX in (b).
 
 ## (b) Bundled in the app
 
+### Runtime programs inside the app (`Margin.app/Contents/Resources/margin/runtime`)
+
+Staged by `desktop/scripts/stage-release.sh` from the pins in `desktop/scripts/runtime-pins.json` (exact URLs and SHA-256
+values, checked before anything is unpacked). They are separate programs Margin starts as its own processes; they run
+the chat store and the model so a Mac needs no Python, Homebrew or llama.cpp install. A copy the user installed
+themselves is preferred over these. Their full license texts ship in `runtime/licenses/`; the
+MIT and Apache-2.0 texts are also at the end of this file.
+
+| Name | Version / source | License (SPDX) | Copyright holder | Project | How Margin uses it | Attribution required |
+|---|---|---|---|---|---|---|
+| llama.cpp `llama-server` (official macOS arm64 build) and its ggml libraries | b13146 | MIT | The ggml authors (2023-2026) | https://github.com/ggml-org/llama.cpp | Runs the chat model and serves the chat page; text in `runtime/licenses/LICENSE.llama.cpp` | yes |
+| Python (python-build-standalone, 3.12, trimmed: no Tk, pip or IDLE) | 3.12.16, build 20261210 | PSF-2.0 (CNRI-Python) | Python Software Foundation and contributors; build by Astral | https://github.com/astral-sh/python-build-standalone | Runs the chat store from its source | yes |
+| OpenSSL 3 (inside that Python) | as built by python-build-standalone | Apache-2.0 | The OpenSSL Project Authors | https://www.openssl.org | TLS and hashing for the store | yes |
+| SQLite (inside that Python) | as built by python-build-standalone | public domain | D. Richard Hipp and contributors | https://sqlite.org | The chat database | no (text kept) |
+| libffi, expat | as built | MIT | Anthony Green, Red Hat and others; Expat maintainers | https://github.com/libffi/libffi, https://libexpat.github.io | Python's ctypes and XML | yes |
+| bzip2, zlib / zlib-ng, liblzma (xz), libuuid, mpdecimal, ncurses, libedit | as built | bzip2-1.0.6, Zlib, 0BSD / public domain, BSD-3-Clause, BSD-2-Clause, X11-style (MIT), BSD-3-Clause | their authors; see each text | https://sourceware.org/bzip2/, https://zlib.net, https://tukaani.org/xz/, https://www.bytereef.org/mpdecimal/, https://invisible-island.net/ncurses/, https://thrysoee.dk/editline/ | Python's compression, uuid, decimal and terminal modules (libedit is the macOS system copy) | yes |
+
+The texts of the libraries inside Python are from python-build-standalone's own `licenses/` folder (archive
+`cpython-3.12.16+20261210-aarch64-apple-darwin-pgo+lto-full.tar.zst`, SHA-256
+`5fc77f6d23a9fa75d4537c5a2ac7df610a97b0bc22e6f8e6bef2a79885de0171`), kept in `desktop/runtime-licenses/` and copied into
+`runtime/licenses/` at staging. Nothing bundled is GPL or LGPL: Python's `readline` module uses the system libedit.
+
 ### Desktop shell
 
 | Name | Version | License (SPDX) | Copyright holder | Project | How Margin uses it | Attribution required |
@@ -125,12 +147,12 @@ The store (`store/`, Python 3.12) has no third-party runtime dependencies: it us
 
 | Name | License (SPDX) | Project | How Margin uses it | Attribution required |
 |---|---|---|---|---|
-| llama.cpp `llama-server` | MIT | https://github.com/ggml-org/llama.cpp | You install it; Margin starts it to run the model | not distributed by Margin |
+| llama.cpp `llama-server` (your own build) | MIT | https://github.com/ggml-org/llama.cpp | A copy you installed or built is used first; the app carries its own only for a Mac that has none (section (b)) | not distributed here: see (b) for the bundled copy |
 | SearXNG | AGPL-3.0 | https://github.com/searxng/searxng | Optional web search: Margin runs the official `searxng/searxng` Docker image on your Mac | not distributed by Margin |
 | Arize Phoenix | Elastic License 2.0 (ELv2) | https://github.com/Arize-ai/phoenix | Optional trace viewer: Margin runs the official `arizephoenix/phoenix` image on your Mac | not distributed by Margin |
 | Playwright (Python) in `mcr.microsoft.com/playwright/python` | Apache-2.0 (image also carries Ubuntu and browser builds under their own licenses) | https://github.com/microsoft/playwright-python | The browser Margin lets the model drive runs in this container image | not distributed by Margin |
 | `python:3.12-slim` image (Python, Debian) | PSF-2.0 and Debian package licenses | https://hub.docker.com/_/python | The code sandbox runs in this image | not distributed by Margin |
-| uv | Apache-2.0 OR MIT | https://github.com/astral-sh/uv | You install it; creates the store's Python environment | not distributed by Margin |
+| uv | Apache-2.0 OR MIT | https://github.com/astral-sh/uv | Used when running from a source checkout; the packaged app uses the Python inside it (section (b)) | not distributed by Margin |
 | Docker Desktop or OrbStack | proprietary | https://orbstack.dev | You install one; runs the containers above | not distributed by Margin |
 | Hugging Face, Google (Gmail, Calendar, Drive, Contacts, Tasks) | online services, their terms | https://huggingface.co | Optional model downloads and the optional read-only Google connector | n/a |
 

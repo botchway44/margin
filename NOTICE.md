@@ -9,8 +9,10 @@ The upstream license text is kept in `ui/LICENSE.llama.cpp`. Individual folders 
 of the parts they were taken from (for example `ui/apps/chat/LICENSE`, "Copyright (c) ggml"). Those notices must be
 kept in any copy or fork.
 
-Margin does not include llama.cpp's `llama-server` program or any model. You install llama.cpp yourself (see
-`docs/INSTALL.md`); thank you to the llama.cpp project and everyone who builds and shares open models.
+The packaged Margin.app carries llama.cpp's `llama-server` (MIT, same copyright as above; text in
+`runtime/licenses/LICENSE.llama.cpp`) and a copy of Python (PSF-2.0, with the libraries listed in
+`THIRD_PARTY_NOTICES.md`), so a Mac needs neither installed. A copy you installed yourself is used first. Margin does
+not include any model. Thank you to the llama.cpp project and everyone who builds and shares open models.
 
 Margin's own icon (`ui/apps/chat/static/margin-icon.svg`) is original artwork. The Llama logo (CC BY-NC 4.0, ggml-org)
 is not used anywhere in Margin, and Margin is not made by or affiliated with Llama, ggml-org or Meta. llama.cpp is credited in text only.
