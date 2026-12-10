@@ -26,6 +26,7 @@ class NodeWriter:
     write: Callable[[list[dict], str], str]  # (messages, instruction) -> the writer's text
     name: str
     input_chars: int
+    write_within: Callable[[list[dict], str, float], str] | None = None  # the same, with a time limit in seconds (the pin observer passes its own deadline so a slow call ends)
 
 
 def local_of(summary_server: OnDemandServer | None, summary_url: str | None) -> Callable[[], AbstractContextManager[str]] | None:
@@ -43,7 +44,8 @@ def make_writer(providers: Providers | None, local: Callable[[], AbstractContext
     if providers is not None and spec is not None and spec.binary and providers.available(spec.id):
         provider, model = spec.id, chosen["model"]
         limit = int((spec.input_tokens or 24_000) * CHARS_PER_TOKEN * 0.5)  # half the window: the rest is for the instruction and the answer
-        return NodeWriter(lambda messages, instruction: providers.summarize(provider, model, messages, instruction)[0], provider, limit)
+        return NodeWriter(lambda messages, instruction: providers.summarize(provider, model, messages, instruction)[0], provider, limit,
+                          lambda messages, instruction, seconds: providers.summarize(provider, model, messages, instruction, seconds)[0])
     if local is None:
         return None
 
@@ -51,4 +53,8 @@ def make_writer(providers: Providers | None, local: Callable[[], AbstractContext
         with local() as url:
             return summarize(url, messages, instruction, max_tokens=NODE_MAX_TOKENS, timeout=300).text
 
-    return NodeWriter(write, "local-small", NODE_INPUT_CHARS)
+    def write_within(messages: list[dict], instruction: str, seconds: float) -> str:
+        with local() as url:
+            return summarize(url, messages, instruction, max_tokens=NODE_MAX_TOKENS, timeout=seconds).text
+
+    return NodeWriter(write, "local-small", NODE_INPUT_CHARS, write_within)

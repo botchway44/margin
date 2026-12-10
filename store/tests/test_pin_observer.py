@@ -131,7 +131,7 @@ def test_a_model_pin_from_the_persons_own_words_is_made_and_labelled(rig: Rig):
     out = watch(rig)
     pin = out["made"][0]["pin"]
     assert (pin["text"], pin["kind"], pin["origin"], pin["from"], pin["key"]) == (LINE, "auto", "auto-model", "you", None)  # the person's whole sentence, the code's key (B3, B4)
-    assert pin["quote"] == GOOD["quote"] and pin["ref"] == {"msg": "m-user-1"}
+    assert pin["quote"] == LINE and pin["ref"] == {"msg": "m-user-1"}  # the quote is the sentence the model's quote sits in
     assert out["external"] is None and texts(rig) == [LINE]
     assert len(rig.small.requests) == 1
 

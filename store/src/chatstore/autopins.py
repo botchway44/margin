@@ -24,16 +24,15 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import sourcelog
-from .autopin_rules import asks, asks_about_text, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
+from .autopin_rules import asks, asks_about_text, health_related, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
 from .chatdirs import check_id
 from .ledger import build_ledger
-from .limits import PIN_AUTO_MAX_MESSAGES, PIN_AUTO_OFF_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_ID_CHARS, PIN_OBSERVER_ASSISTANT_CHARS, PIN_OBSERVER_MIN_WORDS, PIN_QUOTE_CHARS
+from .limits import PIN_AUTO_MAX_MESSAGES, PIN_AUTO_OFF_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_ID_CHARS, PIN_OBSERVER_MIN_WORDS, PIN_QUOTE_CHARS
 from .notebook import PRIVATE_PREF
 from .pin_observer import PinObserver, Proposal
 from .pins import BadPin, PinsFull, PinStore, fold_words, verify_auto
 from .pins_file import clean_ref
 from .privacy import is_private
-from .sourcelog import redact
 from .tree_facts import norm
 
 OFF_PREF = "Margin.pinAutoOffChats"  # prefs key: a JSON list of chat ids whose "pin as we go" switch is off (on is the default)
@@ -219,20 +218,26 @@ class AutoPins:
             if ask is None:
                 return self._finish(conv, mark, user_id, spent, out)
         # the model observer runs OUTSIDE the lock (it may wait for a quiet moment): the rules found nothing for this reply, and this is the one call it gets
-        proposal = ask.observer.propose(*ask.question)
+        proposal, external = ask.observer.propose(ask.sentences, lambda: self._chat_ok(conv), lambda shown: [t for t in shown if not health_related(t)])
         with self._observing:
+            if proposal is not None and not self._chat_ok(conv):
+                proposal = None  # made private or switched off while the model was answering: nothing is pinned
             view = self.pins.read(conv)
             spent = self._spent(conv, user_id, view)
             cands = self._model_candidates(proposal, ask, view["pins"]) if proposal is not None and spent < PIN_AUTO_PER_REPLY else []
             out = self._add_all(conv, cands, view, spent, user_id)
-            if proposal is not None and cands:
-                out["external"] = proposal.writer if proposal.external else None
+            out["external"] = external  # whenever the person's words went to an outside writer, pin or no pin: the page says so
             return self._finish(conv, mark, user_id, spent, out)
+
+    def _chat_ok(self, conv: str) -> bool:
+        """May this chat still be read? Its switch is on and it is not on the private list (asked again at the last moment before text leaves, and before a pin is added)."""
+        return self.is_on(conv) and conv not in self._listed(PRIVATE_PREF)
 
     def _spent(self, conv: str, user_id: str, view: dict) -> int:
         from_this = sum(1 for p in [*view["pins"], *view["older"]] if p["kind"] == "auto" and (p["ref"] or {}).get("msg") == user_id)
         with self._lock:
-            return max(self._made.get((conv, user_id), 0), from_this)  # a regenerated reply to the same message adds nothing past the budget, even after an Undo
+            made = self._made.get((conv, user_id), 0)
+        return max(made, from_this + self.pins.undone_for(conv, user_id))  # a regenerated reply to the same message adds nothing past the budget, even after an Undo and a restart
 
     def _add_all(self, conv: str, cands: list[Candidate], view: dict, spent: int, user_id: str) -> dict:
         active, older = view["pins"], [fold_words(p["text"]) for p in view["older"]]
@@ -259,7 +264,7 @@ class AutoPins:
 
     def _finish(self, conv: str, mark: tuple[str, str], user_id: str, spent: int, out: dict) -> dict:
         with self._lock:
-            self._seen[conv] = mark  # recorded once the reply was read, so a failed read is tried again
+            self._seen[conv] = mark  # recorded once the reply was read, so a failed read is tried again (a slow older read finishing after a newer one overwrites this with the older mark: the newer turn is then read once more, which the budget and the duplicate check make harmless)
             self._made[(conv, user_id)] = spent + len(out["made"])
             while len(self._made) > 500:
                 del self._made[next(iter(self._made))]
@@ -270,49 +275,51 @@ class AutoPins:
 
     def _question(self, conv: str, user_id: str, turn: list[dict]) -> "Ask | None":
         """What the observer may be shown for this reply, or None when it must not be asked: no observer, asked about this message already, the person's message is
-        pasted text or too short, or there is no reply. Sentences that look like a secret are left out before anything is sent (to a local or an external model)."""
-        if self.observer is None:
+        pasted text, a task about a text or too short, or there is no reply. ONLY the person's own sentences are ever sent, and only those that are not a question and do
+        not look like a secret; the assistant's words, tool calls and tool results are never sent."""
+        if self.observer is None or not any(m.get("role") == "assistant" and not m.get("toolCalls") for m in turn):
             return None
         body = _text_of(next((m for m in turn if m.get("role") == "user"), {}).get("content"))
         said = sentences_of(body)
-        sentences = [] if any(asks_about_text(s) for s in said) else [s for s in said if not sensitive(s) and not asks(s)]  # a task about a text, a question and a secret are never shown
-        reply = _text_of_final(turn)
-        if len(" ".join(sentences).split()) < PIN_OBSERVER_MIN_WORDS or not reply:
+        sentences = [] if any(asks_about_text(s) for s in said) else [s for s in said if not sensitive(s) and not asks(s)]
+        if len(" ".join(sentences).split()) < PIN_OBSERVER_MIN_WORDS:
             return None
-        shown = "\n".join(line for line in redact(reply).split("\n") if not sensitive(line))[:PIN_OBSERVER_ASSISTANT_CHARS]
         with self._lock:
             if self._asked.get((conv, user_id)):
                 return None
             self._asked[(conv, user_id)] = True
             while len(self._asked) > 500:
                 del self._asked[next(iter(self._asked))]
-        return Ask(self.observer, (sentences, shown), sentences, shown, str(turn[0].get("id")))
+        return Ask(self.observer, sentences, user_id)
 
     def _model_candidates(self, proposal: Proposal, ask: "Ask", active: list[dict]) -> list[Candidate]:
-        """The model's answer is DATA: it becomes a pin only if it passes the check every automatic pin passes (pins.verify_auto: the quote is really in ONE of the
-        person's sentences and nowhere but the person's words, numbers and negations match) and the same filters as the rules' sentences."""
-        parts = [("user", s) for s in ask.sentences] + [("assistant", ask.reply)]
+        """The model's answer is DATA, and only its QUOTE is trusted: it must really be inside ONE of the person's sentences (pins.verify_auto, sources limited to the person).
+        The pin's words are then the person's own whole sentence, never the model's wording: the model's text is only checked (every word of it must be a word of that
+        sentence, so it cannot carry an instruction the person never wrote), and its key is ignored (a key decides what a pin replaces: the code makes it)."""
+        parts = [("user", s) for s in proposal.sent]
         whole = norm(" ".join(text for _, text in parts))
-        checked = verify_auto(proposal.raw, parts, whole, ("user",))
-        if checked is None or sensitive(checked["text"]) or sensitive(checked["quote"]) or asks(checked["text"]) or asks(checked["quote"]):
+        quote = norm(proposal.raw["quote"])
+        sentence = next((s for s in proposal.sent if quote in norm(s)), None)
+        if sentence is None or not _words(proposal.raw["text"]) <= _words(sentence):
             return []
-        key = checked["key"] or key_of(checked["text"])
+        text = sentence if len(sentence) <= PIN_AUTO_TEXT_CHARS else quote
+        checked = verify_auto({"text": text, "quote": text, "key": None}, parts, whole, ("user",))  # the pin's words are the sentence, so its quote is that sentence
+        if checked is None or checked["text"] != text or sensitive(text) or sensitive(checked["quote"]) or asks(text) or asks(checked["quote"]):
+            return []
+        key = key_of(text)
         old = next((p for p in active if key and (p["key"] or key_of(p["text"])) == key), None)
         if old is not None and old["kind"] == "auto" and old["key"]:
             key = old["key"]
         differs = [p["text"] for p in active if p["kind"] == "hand" and key and same_topic(key, p["key"] or key_of(p["text"]))]
-        return [Candidate(checked["text"], checked["quote"], "you", _ref(ask.user_id), key, differs=differs, origin=proposal.origin)]
+        return [Candidate(text, checked["quote"], "you", _ref(ask.user_id), key, differs=differs, origin=proposal.origin)]
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[\w']+", text.casefold()))
 
 
 @dataclass
 class Ask:
     observer: PinObserver
-    question: tuple[list[str], str]  # (the person's clean sentences, the assistant's redacted reply): what propose() is shown
-    sentences: list[str]
-    reply: str
+    sentences: list[str]  # the person's clean sentences: what propose() may show a writer
     user_id: str
-
-
-def _text_of_final(turn: list[dict]) -> str:
-    """The assistant's own reply: the messages that carry no tool call (the narration between tool calls and every tool result are left out)."""
-    return "\n".join(_text_of(m.get("content")) for m in turn if m.get("role") == "assistant" and not m.get("toolCalls")).strip()

@@ -59,7 +59,8 @@ _SENSITIVE = re.compile(
     r"api[ _-]?key|apikey|private key|card number|credit card|debit card|bank account|account (?:no|number|num)|sort code|routing number|maiden name|ghana card|"
     r"national id|social security|tax id|seed (?:words?|phrase)|recovery (?:code|phrase)|security (?:code|answer|question|pin)|back code|pin (?:code|number)|"
     r"(?:door|alarm|gate|safe|access|private|unlock|reset|verification|backup|secret|security|master) (?:code|key)|"
-    r"(?:my|our|the) (?:\w+ ){0,2}(?:pin|pass|key|social|login)(?: is| are|:|=))\b", re.I)
+    r"(?:my|our|the) (?:\w+ ){0,2}(?:pin|pass|key|social|login)(?: is| are|:|=)|"
+    r"wi-?fi (?:key|password|pass|code)|(?:router|network) (?:key|password|pass)|pin (?:is|are|was)|card (?:ends|ending|expires)|key (?:is|are)\b)\b", re.I)
 _CARD_DIGITS = re.compile(r"\b(?:\d[ -]?){13,19}\b")
 _LONG_MIXED = re.compile(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{20,}\b")
 _ASK_ABOUT_TEXT = re.compile(r"^\W*(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:summari[sz]e|translate|proofread|rewrite|paraphrase|review|analy[sz]e|reply to|respond to|check|explain|fix|edit|improve|shorten|forward)\b", re.I)
@@ -232,5 +233,12 @@ def tool_text(token: str, tool: str, failed: bool) -> str:
     return f"{token} from {tool_name(tool)}"
 
 
+_HEALTH = re.compile(
+    r"\b(?:medication|medicine|medicines|diagnos\w*|prescri\w*|doctor|physician|nurse|therap\w*|psychiatr\w*|psycholog\w*|depress\w*|anxiety|anxious|bipolar|schizo\w*|"
+    r"mental health|cancer|tumou?r|chemo\w*|hiv|aids|diabet\w*|insulin|asthma|epilep\w*|pregnan\w*|surgery|illness|disease|disorder|symptoms?|"
+    r"hospital|clinic|sertraline|antidepressants?|sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab)\b", re.I)
+
+
 def health_related(sentence: str) -> bool:
-    return False
+    """A sentence about the person's health. Kept from an OUTSIDE writer (claude, codex) before anything is sent; whether to keep it from the local model too is an owner decision."""
+    return bool(_HEALTH.search(sentence))

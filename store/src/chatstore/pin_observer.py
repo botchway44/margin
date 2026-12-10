@@ -4,13 +4,16 @@ After a reply for which the CODE RULES (autopins.py) found nothing, a small mode
 decides nothing. autopins.py runs every answer through the same gates as a code-rule pin (pins.verify_auto with the quote in a USER sentence, the sensitive and
 pasted-text filters, the private-chat and switch checks, the per-reply and auto caps, hand pins never replaced, undone pins never offered again).
 
-  who is read     the person's own sentences (already stripped of pasted text and of any sentence that looks like a secret or an identity number) and the assistant's
-                  final reply (redacted, cut). NEVER tool output, tool calls, or the assistant's narration between tool calls.
+  who is read     the person's own sentences ONLY (already stripped of pasted text, questions and any sentence that looks like a secret or an identity number; for an
+                  outside writer also of health sentences). NEVER the assistant's words, tool output or tool calls: the assistant is the channel an injection would use,
+                  and it is never a quote source, so it is not sent at all.
   who writes      the writer the person chose in the summary-writer settings (node_writer.make_writer, one selector, not a second one): the small local model by default.
                   `claude` or `codex` only when that choice is saved WITH allowExternal (providers.Providers.current already refuses it otherwise; it is checked again here
                   at the moment of the call). The text then leaves this computer; the answer says so (`external`) and the pin's origin is `auto-external`.
   when            only while the chat model is idle (the ModelGate's `is_free`): never while it is answering, never right after the person typed. It may wait a few
-                  seconds for a gap and then gives up for this reply. One call per reply.
+                  seconds for a gap and then gives up for this reply. One call per reply, and ONE observer call in flight per process (a call that timed out has
+                  its own time limit, so it ends; the next reply never stacks on it). The private-chat list, the per-chat switch and allowExternal are checked
+                  again at the last moment before the text leaves.
   the answer      DATA. One JSON object with exactly the keys text, quote and key (a whole-output code fence is tolerated), or {} for "nothing". Anything else is dropped.
   failure         quiet: a model that is missing, slow, down or confused gives no pin and no error; the reason (a fixed word, never the chat's text) goes to the pins log.
 """
@@ -25,7 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import sourcelog
-from .limits import PIN_AUTO_TEXT_CHARS, PIN_KEY_CHARS, PIN_OBSERVER_SECONDS, PIN_OBSERVER_WAIT_SECONDS, PIN_AUTO_USER_MESSAGE_CHARS
+from .limits import PIN_AUTO_TEXT_CHARS, PIN_AUTO_USER_MESSAGE_CHARS, PIN_KEY_CHARS, PIN_OBSERVER_MIN_WORDS, PIN_OBSERVER_SECONDS, PIN_OBSERVER_WAIT_SECONDS
 from .node_writer import NodeWriter
 from .providers import PROVIDERS, Providers
 
@@ -48,10 +51,19 @@ INSTRUCTION = (
 
 @dataclass(frozen=True)
 class Proposal:
-    raw: dict  # {text, quote, key}: still to be verified by autopins.py
+    raw: dict  # {text, quote, key}: still to be verified by autopins.py (text and key are only hints there: see AutoPins._model_candidates)
     origin: str  # auto-model | auto-external
     writer: str  # the provider id that wrote it
     external: bool  # the person's words left this computer
+    sent: list[str]  # the sentences the writer was actually shown (a quote must be inside one of these)
+
+
+def _no_duplicates(pairs: list[tuple[str, object]]) -> dict:
+    """A JSON object with a repeated key is ambiguous (parsers disagree on which one wins): junk."""
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise ValueError("duplicate key")
+    return found
 
 
 def parse_proposal(output: object) -> dict | None:
@@ -65,7 +77,7 @@ def parse_proposal(output: object) -> dict | None:
     if fenced:
         body = fenced.group(1).strip()
     try:
-        found = json.loads(body)
+        found = json.loads(body, object_pairs_hook=_no_duplicates)
     except (ValueError, RecursionError):
         return None
     if not isinstance(found, dict) or set(found) != KEYS:
@@ -89,6 +101,11 @@ class PinObserver:
         self.wait = wait_seconds
         self.sleep = sleep
         self.clock = clock
+        self._inflight = threading.Lock()  # held from the first check to the end of the writer's call: one observer at a time, in the whole process
+
+    @property
+    def busy(self) -> bool:
+        return self._inflight.locked()
 
     @staticmethod
     def _skip(reason: str) -> None:
@@ -112,8 +129,8 @@ class PinObserver:
             self.sleep(0.25)
         return True
 
-    def propose(self, sentences: list[str], assistant: str) -> Proposal | None:
-        """Ask once. `sentences` and `assistant` are already filtered by the caller. Never raises."""
+    def _usable(self) -> NodeWriter | None:
+        """The writer to use right now, or None: built fresh each time (the settings may have changed while we waited) and allowed."""
         try:
             writer = self.writer()
         except Exception as error:  # a broken settings file must not reach the chat
@@ -125,31 +142,61 @@ class PinObserver:
         if not self._allowed(writer):
             self._skip("not-allowed")
             return None
-        if not self._idle_in_time():
-            self._skip("busy")
-            return None
-        data = json.dumps({"what the person wrote (sentences)": sentences, "what the assistant replied": assistant}, ensure_ascii=False)
-        answer: list[str | Exception] = []
-        done = threading.Event()
+        return writer
 
-        def run() -> None:
-            try:
-                answer.append(writer.write([{"role": "user", "content": data}], INSTRUCTION))
-            except Exception as error:  # the model is down, out of tokens, or the command failed: quiet, only the class name is logged
-                answer.append(error)
-            finally:
-                done.set()
+    def propose(self, sentences: list[str], still_ok: Callable[[], bool], outside_trim: Callable[[list[str]], list[str]] = lambda s: s) -> tuple[Proposal | None, str | None]:
+        """Ask once. `sentences` are the person's own, already filtered by the caller. `still_ok` says whether the chat may still be read (not made private, the
+        switch still on): it is asked again immediately before the text leaves. `outside_trim` removes what an OUTSIDE writer must not see (health sentences).
+        -> (the proposal or None, the writer's name when the text was sent to an outside writer, whether or not anything came back). Never raises."""
+        if not self._inflight.acquire(blocking=False):
+            self._skip("busy-call")
+            return None, None
+        handed_off = False
+        try:
+            if self._usable() is None:
+                return None, None
+            if not self._idle_in_time():
+                self._skip("busy")
+                return None, None
+            writer = self._usable()  # the person may have changed the writer or taken allowExternal away while we waited
+            if writer is None:
+                return None, None
+            if not still_ok():  # made private or switched off while we waited
+                self._skip("chat-off")
+                return None, None
+            external = bool(PROVIDERS[writer.name].leaves_machine)
+            shown = outside_trim(sentences) if external else sentences
+            if len(" ".join(shown).split()) < PIN_OBSERVER_MIN_WORDS:
+                self._skip("nothing-to-send")
+                return None, None
+            data = json.dumps({"what the person wrote (sentences)": shown}, ensure_ascii=False)
+            answer: list[str | Exception] = []
+            done = threading.Event()
+            messages = [{"role": "user", "content": data}]
 
-        threading.Thread(target=run, daemon=True).start()
-        if not done.wait(self.deadline):
-            self._skip("slow")
-            return None
-        if not answer or isinstance(answer[0], Exception):
-            self._skip(type(answer[0]).__name__ if answer else "none")
-            return None
-        raw = parse_proposal(answer[0])
-        if raw is None:
-            self._skip("nothing-or-junk")
-            return None
-        external = bool(PROVIDERS[writer.name].leaves_machine)
-        return Proposal(raw, "auto-external" if external else "auto-model", writer.name, external)
+            def run() -> None:
+                try:
+                    answer.append(writer.write_within(messages, INSTRUCTION, self.deadline) if writer.write_within else writer.write(messages, INSTRUCTION))
+                except Exception as error:  # the model is down, out of tokens, or the command failed: quiet, only the class name is logged
+                    answer.append(error)
+                finally:
+                    done.set()
+                    self._inflight.release()
+
+            threading.Thread(target=run, daemon=True).start()
+            handed_off = True  # the thread releases the lock when the writer returns (its own time limit ends a slow call)
+            sent_to = writer.name if external else None
+            if not done.wait(self.deadline):
+                self._skip("slow")
+                return None, sent_to
+            if not answer or isinstance(answer[0], Exception):
+                self._skip(type(answer[0]).__name__ if answer else "none")
+                return None, sent_to
+            raw = parse_proposal(answer[0])
+            if raw is None:
+                self._skip("nothing-or-junk")
+                return None, sent_to
+            return Proposal(raw, "auto-external" if external else "auto-model", writer.name, external, shown), sent_to
+        finally:
+            if not handed_off:
+                self._inflight.release()

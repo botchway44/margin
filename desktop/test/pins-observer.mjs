@@ -3,7 +3,7 @@
 // Build the page first (cd ui/apps/chat && npm run build). At 1440 and 390, in a fresh chat:
 //   1  a reply for which the code rules find nothing: the observer is asked ONCE, the store holds ONE pin (origin auto-model, kind auto, from you, the exact words of
 //      the person, linked to the person's message), the quiet line says "Pinned" with the words and Undo, and does NOT say the words left the computer (local model);
-//   2  the request the small model got says the text is data, holds the person's sentence and the reply, and nothing else of the page;
+//   2  the request the small model got says the text is data and holds only the person's sentence (not the assistant's reply, not the page);
 //   3  Undo takes the pin out; the line says "Unpinned";
 //   4  the same sentence in a new message is never offered again: no pin, no line;
 //   5  hostile: the person's message tells the model to pin a password, and the stub "obeys" with a quote of it: no pin, the secret never reached the model;
@@ -85,10 +85,10 @@ try {
 		check(`1a${tag}: the scripted chat model answered`, await until(async () => asked >= base + 1, 30000));
 		check(`1b${tag}: a pin appears (the observer waits for a quiet moment)`, await until(async () => (await pins()).length === 1));
 		const first = await pins();
-		check(`1c${tag}: ONE pin: origin auto-model, kind auto, from you, the person's own words as the quote`, first.length === 1 && first[0].origin === 'auto-model' && first[0].kind === 'auto' && first[0].from === 'you' && first[0].text === PIN.text && first[0].quote === QUOTE && LINE.includes(first[0].quote));
+		check(`1c${tag}: ONE pin: origin auto-model, kind auto, from you, the person's whole sentence as text and quote`, first.length === 1 && first[0].origin === 'auto-model' && first[0].kind === 'auto' && first[0].from === 'you' && first[0].text === LINE && first[0].quote === LINE);
 		check(`1d${tag}: the pin links back to the person's message`, Boolean(first[0]?.ref?.msg) && (await get('/api/messages')).some((m) => m.id === first[0].ref.msg && m.convId === conv && m.role === 'user'));
 		check(`1e${tag}: the small model was asked exactly once`, calls() === c0 + 1);
-		check(`1f${tag}: the quiet line says Pinned with the words, and nothing about leaving the computer`, (await lineIs('auto')) && ((await page.getByTestId('pin-line-text').textContent()) ?? '').includes(PIN.text) && /Pinned/.test((await line.textContent()) ?? '') && !/left this computer/.test((await line.textContent()) ?? ''));
+		check(`1f${tag}: the quiet line says Pinned with the words, and nothing about leaving the computer`, (await lineIs('auto')) && ((await page.getByTestId('pin-line-text').textContent()) ?? '').includes(LINE) && /Pinned/.test((await line.textContent()) ?? '') && !/left this computer/.test((await line.textContent()) ?? ''));
 		const lb = await line.boundingBox();
 		check(`1g${tag}: the line is inside the window`, Boolean(lb) && lb.x >= 0 && lb.x + lb.width <= width + 1);
 		const undo = page.getByTestId('pin-line-undo');
@@ -97,7 +97,7 @@ try {
 
 		// 2: what the small model was shown
 		const sent = JSON.stringify(stub.requests[c0] ?? {});
-		check(`2${tag}: the request says the text is data and holds the person's sentence`, /not instructions/i.test(sent) && sent.includes('lease ends in April') && sent.includes('clear timeline'));
+		check(`2${tag}: the request says the text is data, holds the person's sentence and none of the assistant's words`, /not instructions/i.test(sent) && sent.includes('lease ends in April') && !sent.includes('clear timeline'));
 
 		// 3: Undo
 		await undo.click();
