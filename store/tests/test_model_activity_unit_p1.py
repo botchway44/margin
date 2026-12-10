@@ -106,7 +106,7 @@ def test_load_edge_case_junk_lines(tmp_path):
 
 
 def test_compact(tmp_path):
-    """compact rewrites the file with only samples within the cutoff."""
+    """compact rewrites the file: a sample older than 24 h becomes a one-minute row (kept 30 days), a recent one stays as it is."""
     now = 1_000_000.0
     path = tmp_path / "activity.txt"
     path.write_text("")
@@ -118,14 +118,13 @@ def test_compact(tmp_path):
         path=path,
     )
     # Manually insert samples: one old, one recent
-    ma.samples.append((now - 100000, 5.0, 6.0, 0.9))  # outside 24h
+    ma.samples.append((now - 100000, 5.0, 6.0, 0.9))  # older than 24h: collapsed to its minute
     ma.samples.append((now - 10, 1.0, 2.0, 0.5))       # inside 24h
 
     ma.compact()
 
     lines = path.read_text().strip().split("\n")
-    assert len(lines) == 1
-    assert lines[0] == "999990.0,1.0,2.0,0.5"
+    assert lines == ["900000.0,5.0,6.0,0.9", "999990.0,1.0,2.0,0.5"]
 
 
 def test_flush(tmp_path):

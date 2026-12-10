@@ -11,6 +11,7 @@
 	import SelectionBar from '#lib/components/app/selection/SelectionBar.svelte';
 	import TextMarkTray from '#lib/components/app/annotate/TextMarkTray.svelte';
 	import { page } from '$app/state';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { textNotesStore } from '#lib/stores/text-notes.svelte.ts';
 	import { composeTextMessage } from '#lib/utils/annotate/compose.ts';
 	import { deliver } from '#lib/utils/annotate/send.ts';
@@ -119,7 +120,7 @@
 			textNotesStore.set(path, []);
 			focusId = null;
 		} catch (error) {
-			toast.error(`Could not send the notes: ${error instanceof Error ? error.message : 'something went wrong'}. They are still here.`);
+			toast.error(`Could not send the notes: ${describeError(error)} They are still here.`);
 		} finally {
 			sending = false;
 		}

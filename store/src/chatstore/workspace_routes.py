@@ -2,6 +2,7 @@
 
     GET  /api/workspaces                         the visible projects, newest activity first (id, name, chats, folders, problem)
     GET  /api/workspaces/one?id=                 one project: its chats, and its folders with their level and where else each is attached
+    GET  /api/workspaces/files?id=&limit=       the project's files: attached to its chats' messages and made in their work folders (workspace_files.py); {files, total, more}
     GET  /api/workspaces/of?conv=                the project a chat is in, or null when it is only the chat's own
     GET  /api/workspaces/with-folder?path=&except=   the projects that already have this folder (the attach screen's "Also attached to ...")
     POST /api/workspaces/create {name, conv?}    a new project; with `conv` that chat moves into it
@@ -21,6 +22,7 @@ import json
 from urllib.parse import parse_qs
 
 from .chatdirs import BadChatId
+from .workspace_files import parse_limit
 from .workspace_ops import WorkspaceOps
 from .workspaces import WorkspaceError
 
@@ -41,6 +43,8 @@ def get(ops: WorkspaceOps | None, route: str, query_string: str) -> tuple[int, d
             return 200, {"workspaces": ops.listing()}
         if route == "one":
             return 200, ops.detail(_first(query, "id"))
+        if route == "files":
+            return 200, ops.files(_first(query, "id"), parse_limit(_first(query, "limit")))
         if route == "of":
             return 200, {"project": ops.of_chat(_first(query, "conv"))}
         if route == "with-folder":
@@ -49,6 +53,8 @@ def get(ops: WorkspaceOps | None, route: str, query_string: str) -> tuple[int, d
         return 404, {"error": str(error)}
     except BadChatId:
         return 400, {"error": "That is not a chat."}
+    except ValueError as error:
+        return 400, {"error": str(error)}
     return 404, {"error": "no such page"}
 
 

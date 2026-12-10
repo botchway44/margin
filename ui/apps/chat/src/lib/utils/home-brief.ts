@@ -137,14 +137,16 @@ export interface BriefPart {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The headline under the greeting, with the live numbers as emphasised words. */
-export function briefLine(todos: number, topics: number): BriefPart[] {
-	if (!todos && !topics) return [{ text: 'You are all caught up.' }];
+export function briefLine(todos: number, topics: number, needs = 0): BriefPart[] {
+	const base: BriefPart[] = !todos && !topics ? [{ text: 'You are all caught up.' }] : !topics ? [{ text: 'You have ' }, { strong: true, text: plural(todos, 'to-do', 'to-dos') }, { text: ' waiting.' }] : !todos ? [{ text: 'You have ' }, { strong: true, text: plural(topics, 'topic', 'topics') }, { text: ' to catch up on.' }] : [{ text: 'You have ' }, { strong: true, text: plural(todos, 'to-do', 'to-dos') }, { text: ' and ' }, { strong: true, text: plural(topics, 'topic', 'topics') }, { text: ' to catch up on.' }];
 
-	if (!topics) return [{ text: 'You have ' }, { strong: true, text: plural(todos, 'to-do', 'to-dos') }, { text: ' waiting.' }];
+	if (!needs) return base;
 
-	if (!todos) return [{ text: 'You have ' }, { strong: true, text: plural(topics, 'topic', 'topics') }, { text: ' to catch up on.' }];
+	const urgent: BriefPart[] = [{ strong: true, text: plural(needs, 'urgent item', 'urgent items') }, { text: needs === 1 ? ' needs you.' : ' need you.' }];
 
-	return [{ text: 'You have ' }, { strong: true, text: plural(todos, 'to-do', 'to-dos') }, { text: ' and ' }, { strong: true, text: plural(topics, 'topic', 'topics') }, { text: ' to catch up on.' }];
+	if (!todos && !topics) return urgent;
+
+	return [...urgent, { text: ' ' }, ...base];
 }
 
 /** "Updated 2 minutes ago": how old what is on screen is. Times in milliseconds. */
