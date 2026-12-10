@@ -78,7 +78,7 @@ def test_old_root_files_are_not_renamed_or_moved(tmp_path: Path):
     before = sorted(p.name for p in tmp_path.iterdir())
     v = Versions(tmp_path)
     assert v.capture("old.txt") is not None
-    assert sorted(p.name for p in tmp_path.iterdir()) == before + [".versions"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(before + [".versions"])
     assert os.stat(tmp_path / "old.txt").st_ino == inode and (tmp_path / "old.txt").read_bytes() == b"from before"
     assert v.read("old.txt", 1, 100) == (b"from before", False)
 
@@ -96,14 +96,17 @@ def test_a_folder_in_the_path_is_kept_and_a_name_that_looks_like_a_version_canno
     assert sorted(v.tracked()) == ["archive", "sub/deep/a.txt", "v0001"]
 
 
-def test_a_file_over_the_cap_keeps_its_first_part_and_says_so(root: Path):
+def test_a_file_over_the_cap_is_never_cut_the_write_is_refused_instead(root: Path):
     v = Versions(root, cap=1000)
     (root / "big.bin").write_bytes(b"a" * 5000)
-    saved = v.capture("big.bin")
-    assert saved is not None and saved.truncated and saved.size == 1000
-    info = v.listing("big.bin")[0]
-    assert info.truncated and info.original_size == 5000
-    assert v.read("big.bin", 1, 10_000) == (b"a" * 1000, False)
+    with pytest.raises(VersionError) as error:
+        v.capture("big.bin")
+    assert "too large" in str(error.value).lower()
+    assert (root / "big.bin").read_bytes() == b"a" * 5000 and not (root / ".versions").exists()
+    (root / "ok.bin").write_bytes(b"b" * 1000)  # exactly the cap is kept whole
+    saved = v.capture("ok.bin")
+    assert saved is not None and saved.size == 1000
+    assert v.read("ok.bin", 1, 10_000) == (b"b" * 1000, False)
 
 
 def test_read_serves_at_most_the_limit_and_says_it_cut(root: Path):
@@ -211,10 +214,10 @@ def test_two_writers_at_once_never_share_a_number_and_lose_nothing(root: Path):
         try:
             start.wait()
             for k in range(6):
-                (root / f"w{n}.txt").write_bytes(f"w{n}-{k}".encode())
                 Versions(root).capture(f"w{n}.txt")
-                (root / "shared.txt").write_bytes(f"s{n}-{k}".encode())  # many threads, one file: the contents race, the versions must not
+                (root / f"w{n}.txt").write_bytes(f"w{n}-{k}".encode())
                 Versions(root).capture("shared.txt")
+                (root / "shared.txt").write_bytes(f"s{n}-{k}".encode())  # many threads, one file: the contents race, the versions must not
         except BaseException as error:  # noqa: BLE001
             errors.append(error)
 
