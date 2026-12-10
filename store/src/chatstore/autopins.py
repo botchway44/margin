@@ -16,6 +16,7 @@ calls and results, the reply) to `POST /api/pins/observe`; this module decides w
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -24,7 +25,9 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import sourcelog
-from .autopin_rules import asks, asks_about_text, health_related, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
+from .autopin_deny import denied
+from .autopin_rules import asks, asks_about_text, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
+from .chat_locks import ChatLocks
 from .chatdirs import check_id
 from .ledger import build_ledger
 from .limits import PIN_AUTO_MAX_MESSAGES, PIN_AUTO_OFF_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_ID_CHARS, PIN_OBSERVER_MIN_WORDS, PIN_QUOTE_CHARS
@@ -54,6 +57,7 @@ class Candidate:
     key: str | None
     tool: str | None = None
     correction: bool = False
+    fixes: bool = False  # the sentence corrects something (even if it also states a rule): an undo tombstone on its topic does not stop it
     differs: list[str] = field(default_factory=list)
     origin: str = "auto-rule"  # auto-rule | auto-model | auto-external
 
@@ -72,12 +76,23 @@ def _ref(msg: object) -> dict | None:
     return clean_ref({"msg": msg})
 
 
-def _turn(messages: list[dict]) -> list[dict]:
-    """The latest turn: the person's last real message and everything after it. A turn longer than PIN_AUTO_MAX_MESSAGES keeps the person's message and the
-    NEWEST messages (the reply is at the end, and a token is only pinned when the reply repeats it)."""
+def _msg_key(message: dict) -> str:
+    """A stable name for one message: its id, or (a message that has none) a hash of its words and its timestamp. The app sends only the latest turn, so the
+    person's message is always first in the list: a place in the list would tell no two turns apart, the time does."""
+    mid = message.get("id")
+    if isinstance(mid, str) and mid:
+        return mid
+    body = f"{message.get('role')}\n{message.get('timestamp')}\n{_text_of(message.get('content'))}"
+    return f"h{hashlib.sha1(body.encode()).hexdigest()[:20]}"
+
+
+def _turn(messages: list[dict]) -> tuple[list[dict], list[str]]:
+    """The latest turn: the person's last real message and everything after it, and the stable key of each message in it. A turn longer than PIN_AUTO_MAX_MESSAGES
+    keeps the person's message and the NEWEST messages (the reply is at the end, and a token is only pinned when the reply repeats it)."""
     last = max((i for i, m in enumerate(messages) if m.get("role") == "user" and not m.get("synthetic")), default=-1)
-    turn = messages[last:] if last >= 0 else []
-    return turn if len(turn) <= PIN_AUTO_MAX_MESSAGES else [turn[0], *turn[-(PIN_AUTO_MAX_MESSAGES - 1):]]
+    rows = [(m, _msg_key(m)) for i, m in enumerate(messages) if i >= last] if last >= 0 else []
+    rows = rows if len(rows) <= PIN_AUTO_MAX_MESSAGES else [rows[0], *rows[-(PIN_AUTO_MAX_MESSAGES - 1):]]
+    return [m for m, _ in rows], [k for _, k in rows]
 
 
 class AutoPins:
@@ -87,7 +102,7 @@ class AutoPins:
         self.prefs = prefs
         self.private = private
         self._lock = threading.Lock()  # the switch and the small tables below
-        self._observing = threading.Lock()  # ONE reply is read at a time: the "seen" check, the budget and the adds are one step
+        self._observing = ChatLocks()  # ONE reply of a chat is read at a time (the "seen" check, the budget and the adds are one step); other chats are read at the same time
         self._off: set[str] = set()  # used when there is no prefs file
         self._good: dict[str, set[str]] = {}  # the last good value of each list in the prefs: a damaged value never turns a private chat public
         self._seen: dict[str, tuple[str, str]] = {}  # a chat -> (the person's message id, the last message id) last observed: the same reply is read once
@@ -126,7 +141,7 @@ class AutoPins:
 
     # ---- the rules
 
-    def _user_candidates(self, turn: list[dict], active: list[dict]) -> list[Candidate]:
+    def _user_candidates(self, turn: list[dict], active: list[dict], blocked: set[str]) -> list[Candidate]:
         message = next((m for m in turn if m.get("role") == "user"), None)
         if message is None:
             return []
@@ -135,12 +150,12 @@ class AutoPins:
         found: list[Candidate] = []
         for sentence in sentences_of(body):
             rule, fix = states_a_rule(sentence), is_correction(sentence)
-            if not (rule or fix) or sensitive(sentence):
+            if not (rule or fix) or sensitive(sentence) or denied(sentence):
                 continue
             key = key_of(sentence)
             old = next((p for p in active if key and (p["key"] or key_of(p["text"])) == key), None)  # replaced only on the SAME topic word for word; a looser match is only a note
-            if fix and not rule and old is None:
-                continue  # a correction of something nothing was pinned about
+            if fix and not rule and old is None and not (key and key in blocked):
+                continue  # a correction of something nothing was pinned about (or about a topic the person undid: that is the new value they mean)
             quote = sentence if len(sentence) >= 20 else whole  # a very short sentence is quoted inside its whole (short) message
             checked = verify_auto({"text": sentence, "quote": quote[:PIN_QUOTE_CHARS], "key": key}, parts, whole, ("user",))
             if checked is None or checked["text"] != sentence or len(sentence) > PIN_AUTO_TEXT_CHARS:
@@ -148,7 +163,7 @@ class AutoPins:
             if old is not None and old["kind"] == "auto" and old["key"]:
                 key = old["key"]  # the same key, so the store replaces the old pin
             differs = [p["text"] for p in active if p["kind"] == "hand" and key and same_topic(key, p["key"] or key_of(p["text"]))]
-            found.append(Candidate(sentence, checked["quote"], "you", _ref(message.get("id")), key, correction=fix and not rule, differs=differs))
+            found.append(Candidate(sentence, checked["quote"], "you", _ref(message.get("id")), key, correction=fix and not rule, fixes=fix, differs=differs))
         return found
 
     def _tool_candidates(self, turn: list[dict]) -> list[Candidate]:
@@ -200,33 +215,32 @@ class AutoPins:
             return {**none, "skipped": "off", "pins": self.pins.read(conv)}
         if conv in self._listed(PRIVATE_PREF):
             return {**none, "skipped": "private", "pins": self.pins.read(conv)}
-        turn = _turn([m for m in raw if isinstance(m, dict)])
+        turn, keys = _turn([m for m in raw if isinstance(m, dict)])
         if not any(m.get("role") == "assistant" for m in turn):
             return {**none, "skipped": "no-reply", "pins": self.pins.read(conv)}
-        mark = (str(turn[0].get("id")), str(turn[-1].get("id")))
-        user_id = str(turn[0].get("id"))
-        with self._observing:  # one reply at a time, from the "seen" check to the last add: five parallel calls on one turn make at most two pins
+        mark = (keys[0], keys[-1])
+        user_id = keys[0]
+        with self._observing.hold(conv):  # one reply at a time, from the "seen" check to the last add: five parallel calls on one turn make at most two pins
             with self._lock:
                 if self._seen.get(conv) == mark:
                     return {**none, "skipped": "seen", "pins": self.pins.read(conv)}
             view = self.pins.read(conv)
             active = view["pins"]
             spent = self._spent(conv, user_id, view)
-            cands = [*self._user_candidates(turn, active), *self._tool_candidates(turn)]
+            cands = [*self._user_candidates(turn, active, self.pins.blocked_keys(conv)), *self._tool_candidates(turn)]
             out = self._add_all(conv, cands, view, spent, user_id)
             ask = self._question(conv, user_id, turn) if not cands and spent < PIN_AUTO_PER_REPLY else None
             if ask is None:
                 return self._finish(conv, mark, user_id, spent, out)
         # the model observer runs OUTSIDE the lock (it may wait for a quiet moment): the rules found nothing for this reply, and this is the one call it gets
-        proposal, external = ask.observer.propose(ask.sentences, lambda: self._chat_ok(conv), lambda shown: [t for t in shown if not health_related(t)])
-        with self._observing:
+        proposal = ask.observer.propose(ask.sentences, lambda: self._chat_ok(conv))
+        with self._observing.hold(conv):
             if proposal is not None and not self._chat_ok(conv):
                 proposal = None  # made private or switched off while the model was answering: nothing is pinned
             view = self.pins.read(conv)
             spent = self._spent(conv, user_id, view)
             cands = self._model_candidates(proposal, ask, view["pins"]) if proposal is not None and spent < PIN_AUTO_PER_REPLY else []
             out = self._add_all(conv, cands, view, spent, user_id)
-            out["external"] = external  # whenever the person's words went to an outside writer, pin or no pin: the page says so
             return self._finish(conv, mark, user_id, spent, out)
 
     def _chat_ok(self, conv: str) -> bool:
@@ -237,7 +251,7 @@ class AutoPins:
         from_this = sum(1 for p in [*view["pins"], *view["older"]] if p["kind"] == "auto" and (p["ref"] or {}).get("msg") == user_id)
         with self._lock:
             made = self._made.get((conv, user_id), 0)
-        return max(made, from_this + self.pins.undone_for(conv, user_id))  # a regenerated reply to the same message adds nothing past the budget, even after an Undo and a restart
+        return max(made, from_this + self.pins.undone_for(conv, user_id), self.pins.spent_for(conv, user_id))  # the saved count is the one that survives a restart, an Undo and a tidied history; a regenerated reply to the same message adds nothing past the budget, even after an Undo and a restart
 
     def _add_all(self, conv: str, cands: list[Candidate], view: dict, spent: int, user_id: str) -> dict:
         active, older = view["pins"], [fold_words(p["text"]) for p in view["older"]]
@@ -249,7 +263,7 @@ class AutoPins:
                 continue  # it was pinned, then made room for a newer pin: not offered again
             spec = {"text": cand.text, "kind": "auto", "origin": cand.origin, "from": cand.source, "tool": cand.tool, "quote": cand.quote, "ref": cand.ref, "key": cand.key}
             try:
-                result = self.pins.add(conv, spec)
+                result = self.pins.add(conv, spec, reply=user_id, correction=cand.fixes or (cand.source == "you" and cand.origin == "auto-rule"))  # the person's own sentence on a topic: a new VALUE for an undone topic is let through
             except PinsFull:
                 out["full"].append(cand.text)
                 continue
@@ -281,7 +295,7 @@ class AutoPins:
             return None
         body = _text_of(next((m for m in turn if m.get("role") == "user"), {}).get("content"))
         said = sentences_of(body)
-        sentences = [] if any(asks_about_text(s) for s in said) else [s for s in said if not sensitive(s) and not asks(s)]
+        sentences = [] if any(asks_about_text(s) for s in said) else [s for s in said if not sensitive(s) and not denied(s) and not asks(s)]
         if len(" ".join(sentences).split()) < PIN_OBSERVER_MIN_WORDS:
             return None
         with self._lock:
@@ -290,7 +304,7 @@ class AutoPins:
             self._asked[(conv, user_id)] = True
             while len(self._asked) > 500:
                 del self._asked[next(iter(self._asked))]
-        return Ask(self.observer, sentences, user_id)
+        return Ask(self.observer, sentences, user_id, turn[0].get("id"))
 
     def _model_candidates(self, proposal: Proposal, ask: "Ask", active: list[dict]) -> list[Candidate]:
         """The model's answer is DATA, and only its QUOTE is trusted: it must really be inside ONE of the person's sentences (pins.verify_auto, sources limited to the person).
@@ -304,14 +318,14 @@ class AutoPins:
             return []
         text = sentence if len(sentence) <= PIN_AUTO_TEXT_CHARS else quote
         checked = verify_auto({"text": text, "quote": text, "key": None}, parts, whole, ("user",))  # the pin's words are the sentence, so its quote is that sentence
-        if checked is None or checked["text"] != text or sensitive(text) or sensitive(checked["quote"]) or asks(text) or asks(checked["quote"]):
+        if checked is None or checked["text"] != text or sensitive(text) or sensitive(checked["quote"]) or denied(text) or denied(checked["quote"]) or asks(text) or asks(checked["quote"]):
             return []
         key = key_of(text)
         old = next((p for p in active if key and (p["key"] or key_of(p["text"])) == key), None)
         if old is not None and old["kind"] == "auto" and old["key"]:
             key = old["key"]
         differs = [p["text"] for p in active if p["kind"] == "hand" and key and same_topic(key, p["key"] or key_of(p["text"]))]
-        return [Candidate(text, checked["quote"], "you", _ref(ask.user_id), key, differs=differs, origin=proposal.origin)]
+        return [Candidate(text, checked["quote"], "you", _ref(ask.msg_id), key, differs=differs, origin=proposal.origin)]
 
 
 def _words(text: str) -> set[str]:
@@ -322,4 +336,5 @@ def _words(text: str) -> set[str]:
 class Ask:
     observer: PinObserver
     sentences: list[str]  # the person's clean sentences: what propose() may show a writer
-    user_id: str
+    user_id: str  # the stable key of the person's message (its id, or a hash for a message with none)
+    msg_id: object  # the message's own id, or None: only a real id is ever a pin's link back

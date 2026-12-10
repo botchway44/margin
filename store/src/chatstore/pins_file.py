@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .limits import (PIN_FILE_MAX_BYTES, PIN_ID_CHARS, PIN_KEY_CHARS, PIN_QUOTE_CHARS, PIN_RECORD_TEXT_CHARS, PIN_TITLE_CHARS, PIN_TOOL_CHARS, PIN_URL_CHARS)
+from .pin_marks import clean_marks, clean_spent
 from .safefile import write_private
 
 PIN_ID = re.compile(r"p[0-9]{1,9}")
@@ -102,7 +103,18 @@ def clean_meta(raw: object) -> dict | None:
     count, nxt, skipped = raw.get("count", 0), raw.get("next", 1), raw.get("skipped", 0)
     if any(not isinstance(n, int) or isinstance(n, bool) or n < 0 for n in (count, nxt, skipped)) or nxt < 1 or not isinstance(raw.get("migrated"), bool):
         return None
-    return {"rec": "meta", "v": 1, "migrated": raw["migrated"], "count": count, "skipped": skipped, "next": nxt}
+    meta: dict = {"rec": "meta", "v": 1, "migrated": raw["migrated"], "count": count, "skipped": skipped, "next": nxt}
+    if "blocked" in raw:  # the undo tombstones (pin_marks.py): present once the store has written them, even when empty (an empty list is "none", not "not recorded yet")
+        marks = clean_marks(raw["blocked"])
+        if marks is None:
+            return None
+        meta["blocked"] = marks
+    if "spent" in raw:
+        spent = clean_spent(raw["spent"])
+        if spent is None:
+            return None
+        meta["spent"] = spent
+    return meta
 
 
 def public(pin: dict) -> dict:

@@ -25,6 +25,8 @@ from chatstore.providers import Providers
 
 CONV = "9ad6d2a6-aaaa-bbbb-cccc-0123456789ab"
 LINE = "We are planning the Accra office move for early spring and the lease ends in April."  # 16 words, nothing the code rules pin
+# A work-rule line for the tests that prove an outside writer (claude, codex) is never given pin text (C-202).
+WORK_LINE = "We always run the npm lint script and the pytest suite before every commit to main."
 GOOD = {"text": "The lease ends in April.", "quote": "the lease ends in April.", "key": "lease-end"}
 
 
@@ -89,7 +91,7 @@ class Rig:
 
     def make(self, deadline: float = 10.0, wait: float = 0.0, idle=None) -> PinObserver:
         local = lambda: nullcontext(self.small.url)  # noqa: E731
-        return PinObserver(idle or self.gate.is_free, lambda: make_writer(self.providers, local), self.providers, deadline_seconds=deadline, wait_seconds=wait)
+        return PinObserver(idle or self.gate.is_free, lambda: make_writer(self.providers, local), deadline_seconds=deadline, wait_seconds=wait)
 
     def close(self) -> None:
         for server in (self.chat, self.small):
@@ -351,38 +353,44 @@ def fake_cli(tmp_path: Path, name: str, answer: dict) -> tuple[Path, Path]:
     return script, marker
 
 
-def test_the_external_writer_runs_only_when_chosen_with_allow_external(rig: Rig, tmp_path: Path):
-    script, marker = fake_cli(tmp_path, "claude", GOOD)
-    rig.providers.binaries = {"claude": str(script)}
-    rig.small.content = "{}"
-    # chosen WITHOUT allowExternal (a hand-edited settings file): the saved choice is refused and the local model is used
-    (tmp_path / "summarizer.json").write_text(json.dumps({"provider": "claude", "model": "", "allowExternal": False}))
-    assert watch(rig)["made"] == [] and not marker.exists() and len(rig.small.requests) == 1
-    # chosen WITH it: Claude writes, the pin says so, and the answer carries the label
-    rig.providers.choose("claude", "", True)
-    out = watch(rig, mid="m-user-2", rid="m-asst-2")
-    pin = out["made"][0]["pin"]
-    assert marker.exists() and pin["origin"] == "auto-external" and out["external"] == "claude" and len(rig.small.requests) == 1
-
-
 def test_an_external_writer_that_the_settings_no_longer_allow_is_not_called(rig: Rig, tmp_path: Path):
     script, marker = fake_cli(tmp_path, "claude", GOOD)
     rig.providers.binaries = {"claude": str(script)}
     rig.providers.choose("claude", "", True)
     (tmp_path / "summarizer.json").write_text(json.dumps({"provider": "claude", "model": "", "allowExternal": False}))
     stale = NodeWriter(lambda messages, instruction: json.dumps(GOOD), "claude", 10_000)  # a writer built before the person un-ticked the box
-    rig.auto.observer = PinObserver(rig.gate.is_free, lambda: stale, rig.providers, wait_seconds=0.0)
+    rig.auto.observer = PinObserver(rig.gate.is_free, lambda: stale, wait_seconds=0.0)
     assert watch(rig)["made"] == [] and not marker.exists()
 
 
-def test_the_external_text_is_the_same_filtered_text(rig: Rig, tmp_path: Path):
-    script, marker = fake_cli(tmp_path, "claude", GOOD)
-    rig.providers.binaries = {"claude": str(script)}
+class RecordingOutsideWriter:
+    """Stands in for claude or codex as the person's chosen writer: records every call, so a test can prove none was made."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def writer(self) -> NodeWriter:
+        def write(messages: list[dict], instruction: str) -> str:
+            self.calls.append(json.dumps(messages))
+            return json.dumps(GOOD)
+
+        return NodeWriter(write, "claude", 10_000)
+
+
+@pytest.mark.parametrize("line", [WORK_LINE, LINE, "We always run the npm lint script and the pytest suite before every commit to main, as agreed in the sprint.",
+                                  "I take sertraline every morning for my depression and the lease ends in April.", "Keep answers short and run the tests before merging to main today."])
+def test_no_pin_text_ever_reaches_an_outside_writer(rig: Rig, tmp_path: Path, line: str):
+    """C-202, owner decision 2026-12-10: when the chosen writer is claude or codex, the pin observer does not run at all (even with allowExternal ticked)."""
+    outside = RecordingOutsideWriter()
     rig.providers.choose("claude", "", True)
-    leak = secret_shape()
-    watch(rig, f"My cloud login key is {leak} and the lease for the Accra office ends in April.")
-    sent = marker.read_text() if marker.exists() else ""
-    assert leak not in sent
+    rig.auto.observer = PinObserver(rig.gate.is_free, outside.writer, wait_seconds=0.0)
+    out = watch(rig, line)
+    assert outside.calls == [] and out["made"] == [] and out["external"] is None
+    script, marker = fake_cli(tmp_path, "claude", GOOD)  # the real command path too: the settings choose claude, the command must never run
+    rig.providers.binaries = {"claude": str(script)}
+    rig.auto.observer = rig.make()
+    watch(rig, line, mid="m-user-2", rid="m-asst-2")
+    assert not marker.exists() and len(rig.small.requests) == 0  # and the local model is not used as a fallback either
 
 
 # ---------------------------------------------------------------- quiet failure
@@ -413,7 +421,7 @@ def test_no_small_model_set_up_is_silent(tmp_path: Path):
     rig = Rig(tmp_path)
     try:
         rig.providers.local_available = False
-        rig.auto.observer = PinObserver(rig.gate.is_free, lambda: make_writer(None, None), rig.providers, wait_seconds=0.0)
+        rig.auto.observer = PinObserver(rig.gate.is_free, lambda: make_writer(None, None), wait_seconds=0.0)
         assert watch(rig)["made"] == []
     finally:
         rig.close()
@@ -526,18 +534,6 @@ def test_b4_a_model_key_cannot_replace_an_unrelated_auto_pin(rig: Rig):
     assert sorted(texts(rig)) == sorted(["Launch is 3 March.", LINE])
 
 
-# ---- B5: the assistant's words never leave; the "left your computer" label shows whenever an outside call was made
-
-def test_b5_an_outside_call_without_a_pin_still_says_it_left_the_computer(rig: Rig, tmp_path: Path):
-    script, marker = fake_cli(tmp_path, "claude", {})
-    rig.providers.binaries = {"claude": str(script)}
-    rig.providers.choose("claude", "", True)
-    out = watch(rig, answer="ASSISTANTMARKER the doctor's note is attached and the salary is 9000.")
-    sent = marker.read_text()
-    assert out["made"] == [] and out["external"] == "claude"
-    assert "ASSISTANTMARKER" not in sent and "salary" not in sent and "lease ends in April" in sent
-
-
 # ---- S1: an undone pin is not offered again after a restart, a regenerated reply or a different wording
 
 def test_s1_undo_then_restart_then_regenerate_pins_nothing(rig: Rig):
@@ -578,7 +574,7 @@ def test_s2_health_words_are_recognised():
     assert not health_related(LINE)
 
 
-def test_s2_a_health_sentence_is_not_sent_to_an_outside_writer_but_the_local_one_still_reads_it(rig: Rig, tmp_path: Path):
+def test_s2_a_health_sentence_is_sent_to_no_writer_outside_or_local(rig: Rig, tmp_path: Path):
     medical = "I take sertraline every morning for my depression and the lease ends in April."
     script, marker = fake_cli(tmp_path, "claude", {})
     rig.providers.binaries = {"claude": str(script)}
@@ -588,7 +584,7 @@ def test_s2_a_health_sentence_is_not_sent_to_an_outside_writer_but_the_local_one
     (tmp_path / "summarizer.json").unlink()
     rig.small.content = "{}"
     watch(rig, medical, mid="m-user-2", rid="m-asst-2")
-    assert len(rig.small.requests) == 1  # the local model still reads it (owner decision pending: see the PR)
+    assert len(rig.small.requests) == 0  # C-202 review: sending health text to the local model too is pointless, so nothing is sent to it either
 
 
 # ---- S3: one observer call in flight per process, and the timeout reaches the writer
@@ -602,7 +598,7 @@ def test_s3_a_timed_out_call_is_not_stacked_on_by_the_next_reply(rig: Rig):
         release.wait(5)
         return "{}"
 
-    rig.auto.observer = PinObserver(rig.gate.is_free, lambda: NodeWriter(slow, "local-small", 10_000), rig.providers, deadline_seconds=0.2, wait_seconds=0.0)
+    rig.auto.observer = PinObserver(rig.gate.is_free, lambda: NodeWriter(slow, "local-small", 10_000), deadline_seconds=0.2, wait_seconds=0.0)
     watch(rig)
     watch(rig, mid="m-user-2", rid="m-asst-2")
     release.set()
