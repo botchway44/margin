@@ -1,0 +1,181 @@
+"""Margin's agent from the command line: a local model works in ONE folder with the same tools as in the app.
+
+    python -m chatstore.agent_cli --folder <dir> --task <file> [--transcript <file>] [--max-steps 30] [--write-ok tests/,src/] [--shell-ok "uv run pytest,npx vitest"]
+
+The tool list comes from the model server (`GET /tools`) and each call runs there (`POST /tools`, header `x-tool-cwd`), the same
+way the app does it. Before every call the store's own folder guard (`folderguard.check`) judges where the paths really lead:
+nothing outside `--folder`, nothing in the store's private folder, ever. Nobody is there to answer a question, so a call the
+app would ASK about is refused here. Two more limits the app does not have: a write must land under a `--write-ok` prefix, and the
+shell runs only commands that start with a `--shell-ok` prefix. It never talks to the chat store and never makes a chat: the
+transcript file is the only record. It ends when the model replies with plain text starting DONE or STUCK, or at `--max-steps`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+from .folderguard import GuardRoots, check
+
+MODEL = "http://127.0.0.1:8123"
+TOOL_NAMES = ("read_file", "file_glob_search", "grep_search", "write_file", "edit_file", "exec_shell_command", "get_info")
+WRITING = ("write_file", "edit_file")
+RESULT_CHARS = 12_000
+SYSTEM = (
+    "You are a careful coding agent working in one folder through tools. Read the code before you write. Write small, correct code. "
+    "Run the tests and fix failures. Nobody can answer a question: choose sensibly. When you are finished and the checks pass, reply with a "
+    "final message that starts with DONE and a short summary. If you cannot finish, reply starting with STUCK and say why."
+)
+
+
+class AgentError(Exception):
+    pass
+
+
+@dataclass
+class Limits:
+    folder: Path
+    write_ok: tuple[str, ...]
+    shell_ok: tuple[str, ...]
+    data_dir: Path
+    max_steps: int = 30
+
+
+def _post(url: str, body: dict[str, object], headers: dict[str, str] | None = None, timeout: int = 900) -> dict[str, object]:
+    request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **(headers or {})})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = json.load(response)
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        raise AgentError(f"the model server did not answer ({error})") from error
+    if not isinstance(data, dict):
+        raise AgentError("the model server sent something that is not an object")
+    return data
+
+
+def tool_definitions(model: str) -> list[dict[str, object]]:
+    """The model server's tools, limited to the ones this command offers."""
+    try:
+        with urllib.request.urlopen(f"{model}/tools", timeout=30) as response:
+            listing = json.load(response)
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        raise AgentError(f"could not read the tool list ({error})") from error
+    out: list[dict[str, object]] = []
+    for item in listing if isinstance(listing, list) else []:
+        if isinstance(item, dict) and item.get("tool") in TOOL_NAMES and isinstance(item.get("definition"), dict):
+            out.append(item["definition"])
+    return out
+
+
+def refusal(tool: str, args: dict[str, object], limits: Limits) -> str:
+    """Why this call is not allowed, or '' when it may run."""
+    verdict = check(tool, args, folder=limits.folder, home=Path.home(), roots=GuardRoots(data_dir=limits.data_dir), granted=[])
+    if verdict.get("verdict") == "blocked":
+        return f"refused: the folder guard blocks this ({verdict.get('blocked')})"
+    if verdict.get("verdict") != "allow":
+        return "refused: this reaches outside the folder you were given, and nobody is here to allow it"
+    if tool in WRITING:
+        path = args.get("path")
+        if not isinstance(path, str):
+            return "refused: a write needs a path"
+        target = Path(path) if os.path.isabs(path) else limits.folder / path
+        try:
+            relative = target.resolve().relative_to(limits.folder.resolve()).as_posix()
+        except ValueError:
+            return "refused: writes stay inside the folder"
+        if not any(relative.startswith(prefix) for prefix in limits.write_ok):
+            return f"refused: you may only write under {', '.join(limits.write_ok)}"
+    if tool == "exec_shell_command":
+        command = args.get("command")
+        if not isinstance(command, str) or not any(command.strip().startswith(prefix) for prefix in limits.shell_ok):
+            return f"refused: the shell runs only commands that start with: {', '.join(limits.shell_ok)}"
+        if any(mark in command for mark in (";", "&&", "||", "|", "`", "$(", ">", "<")):
+            return "refused: one plain command at a time (no ; && || | > < or substitutions)"
+    return ""
+
+
+def run_tool(model: str, tool: str, args: dict[str, object], limits: Limits) -> str:
+    why = refusal(tool, args, limits)
+    if why:
+        return why
+    try:
+        data = _post(f"{model}/tools", {"tool": tool, "params": args}, {"x-tool-cwd": str(limits.folder)}, timeout=600)
+    except AgentError as error:
+        return f"error: {error}"
+    if "error" in data:
+        return f"error: {data['error']}"
+    text = data.get("plainText")
+    return (text if isinstance(text, str) else json.dumps(data))[:RESULT_CHARS]
+
+
+def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
+    """Work on the task. -> 'DONE ...', 'STUCK ...' or 'LIMIT'. Everything is written to the transcript."""
+    tools = tool_definitions(model)
+    if not tools:
+        raise AgentError("the model server offers none of the tools this command uses")
+    messages: list[dict[str, object]] = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": task}]
+
+    def note(text: str) -> None:
+        with open(transcript, "a", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+
+    note(f"# TASK ({limits.folder})\n{task}\n")
+    for step in range(1, limits.max_steps + 1):
+        reply = _post(f"{model}/v1/chat/completions", {"messages": messages, "tools": tools, "temperature": 0.2, "max_tokens": 4000, "stream": False, "chat_template_kwargs": {"enable_thinking": False}})
+        choices = reply.get("choices")
+        message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+        if not isinstance(message, dict):
+            raise AgentError("the model sent no message")
+        calls = message.get("tool_calls") if isinstance(message.get("tool_calls"), list) else []
+        messages.append({k: v for k, v in message.items() if k in ("role", "content", "tool_calls")})
+        if not calls:
+            final = str(message.get("content") or "").strip()
+            note(f"## step {step} FINAL\n{final}")
+            return final if final.startswith(("DONE", "STUCK")) else f"STUCK (no DONE or STUCK) {final[:200]}"
+        for call in calls:
+            function = call.get("function", {}) if isinstance(call, dict) else {}
+            name = str(function.get("name", ""))
+            try:
+                args = json.loads(function.get("arguments") or "{}")
+            except ValueError:
+                args = None
+            result = run_tool(model, name, args, limits) if isinstance(args, dict) and name in TOOL_NAMES else "refused: unknown tool or arguments that are not an object"
+            note(f"## step {step} {name} {json.dumps(args)[:240]}\n{result[:1500]}")
+            messages.append({"role": "tool", "tool_call_id": call.get("id", "") if isinstance(call, dict) else "", "content": result})
+    note("## STOPPED: step limit")
+    return "LIMIT"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="chatstore.agent_cli")
+    parser.add_argument("--folder", required=True, type=Path)
+    parser.add_argument("--task", required=True, type=Path, help="a text file with the task")
+    parser.add_argument("--transcript", type=Path, default=Path("agent-transcript.log"))
+    parser.add_argument("--max-steps", type=int, default=30)
+    parser.add_argument("--write-ok", default="tests/,src/", help="comma list of folder prefixes a write may land in")
+    parser.add_argument("--shell-ok", default="uv run --directory store ,npm --prefix ui/apps/chat exec vitest ,grep ,ls ,wc ", help="comma list of command prefixes the shell may run")
+    parser.add_argument("--data-dir", type=Path, default=Path.home() / ".margin", help="the store's private folder, always off limits")
+    parser.add_argument("--model", default=MODEL)
+    args = parser.parse_args(argv)
+    folder = args.folder.resolve()
+    if not folder.is_dir():
+        print(f"not a folder: {folder}", file=sys.stderr)
+        return 2
+    limits = Limits(folder, tuple(p for p in args.write_ok.split(",") if p), tuple(p for p in args.shell_ok.split(",") if p), args.data_dir, args.max_steps)
+    try:
+        outcome = run(args.task.read_text(encoding="utf-8"), limits, args.transcript, args.model)
+    except AgentError as error:
+        print(f"stopped: {error}", file=sys.stderr)
+        return 3
+    print(outcome[:400])
+    return 0 if outcome.startswith("DONE") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
