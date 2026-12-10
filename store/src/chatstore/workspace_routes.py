@@ -71,7 +71,9 @@ def post(ops: WorkspaceOps | None, action: str, raw: bytes) -> tuple[int, dict]:
     try:
         if action == "create":
             conv = body.get("conv")
-            ws = ops.create(_text(body, "name"), conv if isinstance(conv, str) and conv else None)
+            if conv is not None and not isinstance(conv, str):
+                return 400, {"error": "conv is a chat id"}
+            ws = ops.create(_text(body, "name"), conv or None)
             return 200, {"id": ws}
         if action == "promote":
             return 200, {"id": ops.promote(_text(body, "id"), _text(body, "name"))}
@@ -85,8 +87,8 @@ def post(ops: WorkspaceOps | None, action: str, raw: bytes) -> tuple[int, dict]:
             found = ops.attach(_text(body, "id"), _text(body, "path"), _text(body, "access"))
             return 200, {"path": found.path, "label": found.label, "access": found.access}
         if action == "detach":
-            found = ops.detach(_text(body, "id"), _text(body, "path"))
-            return 200, {"path": found.path, "label": found.label}
+            found, reset = ops.detach(_text(body, "id"), _text(body, "path"))
+            return 200, {"path": found.path, "label": found.label, "reset": reset}
     except (WorkspaceError, BadChatId) as error:
         return 400, {"error": str(error) if isinstance(error, WorkspaceError) else "That is not a chat."}
     except OSError:

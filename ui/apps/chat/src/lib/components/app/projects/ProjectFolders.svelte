@@ -12,6 +12,9 @@
 	import { describeError } from '#lib/services/store-error.ts';
 	import { attachFolder, detachFolder, type FolderAccess, type ProjectFolder, projectsWithFolder } from '#lib/services/workspaces.service.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
+	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
+	import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
+	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
 	import { accessWords, attachWords, folderLabelOf, removeWords } from '#lib/utils/project-label.ts';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import FolderSimpleIcon from 'phosphor-svelte/lib/FolderSimpleIcon';
@@ -98,10 +101,11 @@
 
 		if (current.kind === 'attach') void run(() => attachFolder(projectId, current.path, 'ask'), `${folderLabelOf(current.path)} is attached. It asks each time.`);
 		else if (current.kind === 'always') void run(() => attachFolder(projectId, current.folder.path, 'always'), `${current.folder.label} is always allowed for this project.`);
-		else void run(() => detachFolder(projectId, current.folder.path), `${current.folder.label} was removed from this project. The folder itself is untouched.`);
+		else void run(async () => { const out = await detachFolder(projectId, current.folder.path); await syncAfterProjectChange(out.reset); }, `${current.folder.label} was removed from this project. The folder itself is untouched.`);
 	}
 
-	const levelOf = (access: FolderAccess) => (access === 'always' ? { text: accessWords(access), tone: 'good' as const } : { text: accessWords(access), tone: 'quiet' as const });
+	const levelOf = (access: FolderAccess) => (access === 'always' ? { icon: CheckCircleIcon, text: accessWords(access), tone: 'good' as const } : { icon: QuestionIcon, text: accessWords(access), tone: 'quiet' as const }); // a shape as well as a colour
+	const problemOf = (status: ProjectFolder['status']) => ({ dot: 'down' as const, text: status === 'unreadable' ? 'Folder cannot be read' : 'Folder missing', tone: 'bad' as const });
 </script>
 
 <div class="flex flex-col gap-4">
@@ -114,7 +118,7 @@
 	{:else}
 		<div class="flex w-full flex-col" data-testid="project-folders">
 			{#each folders as folder (folder.path)}
-				<HomeRow data={{ 'data-path': folder.path, 'data-access': folder.access }} icon={FolderSimpleIcon} status={folder.status === 'ok' ? levelOf(folder.access) : { dot: 'down', text: 'Folder missing', tone: 'bad' }} subtitle={folder.alsoIn.length ? `${folder.path} · Also in ${folder.alsoIn.map((p) => p.name).join(', ')}` : folder.path} testid="project-folder-row" title={folder.label}>
+				<HomeRow data={{ 'data-path': folder.path, 'data-access': folder.access }} icon={FolderSimpleIcon} status={folder.status === 'ok' ? levelOf(folder.access) : problemOf(folder.status)} subtitle={folder.alsoIn.length ? `${folder.path} · Also in ${folder.alsoIn.map((p) => p.name).join(', ')}` : folder.path} testid="project-folder-row" title={folder.label}>
 					{#snippet actions()}
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger aria-label="Actions for {folder.label}" class="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="project-folder-menu">

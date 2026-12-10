@@ -7,7 +7,7 @@
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { describeError } from '#lib/services/store-error.ts';
-	import { attachFolder, createProject, listProjects, type ProjectRow, projectsWithFolder } from '#lib/services/workspaces.service.ts';
+	import { attachFolder, createProject, deleteProject, listProjects, type ProjectRow, projectsWithFolder } from '#lib/services/workspaces.service.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { folderLabelOf, projectLine } from '#lib/utils/project-label.ts';
@@ -44,9 +44,17 @@
 		error = '';
 
 		try {
-			const id = to ?? (await createProject(label)).id;
+			const made = to === null ? (await createProject(label)).id : null;
+			const id = to ?? made ?? '';
 
-			await attachFolder(id, folder, 'ask');
+			try {
+				await attachFolder(id, folder, 'ask');
+			} catch (failure) {
+				if (made) await deleteProject(made).catch(() => undefined); // a project made just now for this folder is not left empty when the folder is refused
+
+				throw failure;
+			}
+
 			await projectsStore.refresh();
 			await goto(`${resolve(ROUTES.PROJECTS)}/${id}`);
 		} catch (failure) {

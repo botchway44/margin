@@ -128,7 +128,11 @@ class WorkspaceOps:
                 self._to_trash(ws)
                 raise
             if conv is not None:
-                self.move(conv, ws)
+                try:
+                    self.move(conv, ws)
+                except BaseException:
+                    self._to_trash(ws)  # no empty project is left behind by a move that failed
+                    raise
             return ws
 
     # ---- moving (6.4) ----
@@ -167,6 +171,8 @@ class WorkspaceOps:
             record = self.spaces.read(current)
             if record is None or not self._row(record):
                 raise WorkspaceError("this chat is not in a project")
+            if not record.project and len(self._chats(current)) <= 1:
+                raise WorkspaceError("this is the only chat of its folder: removing it would leave a project with no chat. To stop using the folder, remove it from the project instead")
             doc = self.store.get_many("conversations", [conv])[0]
             fresh = self.spaces.create_implicit(conv, seconds(doc.get("lastModified")) if doc else None)
             try:
@@ -189,12 +195,17 @@ class WorkspaceOps:
     def _finish(self, conv: str, frm: str, to: str) -> bool:
         """The steps of a move, each safe to run again. Returns whether the chat's working folder was reset."""
         dst = self.dirs.chat_in(to, conv)
-        if not os.path.lexists(dst):
-            src = next((p for p in (self.dirs.chat_in(frm, conv), self.dirs.chats / conv) if real_dir(p)), None)
-            if src is not None:
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                os.rename(src, dst)
-        reset = self._rehome(conv, to, frm)
+        self.dirs.hold(conv, frm)  # a request that arrives now still sees the old place, never a half-moved one
+        try:
+            if not os.path.lexists(dst):
+                src = next((p for p in (self.dirs.chat_in(frm, conv), self.dirs.chats / conv) if real_dir(p)), None)
+                if src is not None:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(src, dst)
+            self.dirs.hold(conv, to)  # the folder is in the new place: from here on readers resolve it there, so the old one is never made again
+            reset = self._rehome(conv, to, frm)
+        finally:
+            self.dirs.release(conv)
         self._follow_runs(conv, frm, to)
         self._tidy(frm)
         return reset
@@ -280,7 +291,11 @@ class WorkspaceOps:
             for move_id, entry in open_moves.items():
                 conv, frm, to = entry.get("conv"), entry.get("from"), entry.get("to")
                 if isinstance(conv, str) and isinstance(frm, str) and isinstance(to, str) and SAFE_ID.fullmatch(conv) and self.spaces.read(to) is not None:
-                    self._finish(conv, frm, to)
+                    try:
+                        self._finish(conv, frm, to)
+                    except (OSError, ValueError, LookupError) as error:  # the intent stays without a done line: the next start tries again, and the store still starts
+                        sourcelog.write("workspaces", "move.recover_failed", conv=conv[:80], error=type(error).__name__)
+                        continue
                     sourcelog.write("workspaces", "move.recovered", conv=conv[:80], to=to)
                 self._journal({"op": "done", "id": move_id})
                 finished += 1
@@ -298,8 +313,15 @@ class WorkspaceOps:
             jobs = self.dirs.workspace(ws) / "jobs"
             if jobs.is_dir() and any(jobs.iterdir()):
                 raise WorkspaceError("this project still holds scheduled tasks: open Scheduled and delete or move them first")
+            chats = self._chats(ws)
+            listed = {d["id"] for d in chats}
+            held = self.dirs.workspace_chats(ws)
+            if (held.is_dir() and any(p.name not in listed for p in held.iterdir())) or any(
+                d.get("id") not in listed and RUN_CHAT.fullmatch(str(d.get("id"))) is None for d in self.store.query("conversations", "workspaceId", "eq", ws)
+            ):
+                raise WorkspaceError("this project still holds a task's chat or chat folders that are not in the chat list: nothing was deleted")
             kept = 0
-            for doc in self._chats(ws):
+            for doc in chats:
                 fresh = self.spaces.create_implicit(doc["id"], seconds(doc.get("lastModified")))
                 try:
                     self.move(doc["id"], fresh)
@@ -307,9 +329,6 @@ class WorkspaceOps:
                     self._tidy(fresh)
                     raise
                 kept += 1
-            leftover = self.dirs.workspace_chats(ws)
-            if leftover.is_dir() and any(leftover.iterdir()):
-                raise WorkspaceError("this project still holds chat folders that are not in the chat list: nothing was deleted")
             return {"kept": kept, "trashed": self._to_trash(ws)}
 
     # ---- folders (Q5) ----
@@ -318,7 +337,17 @@ class WorkspaceOps:
         with self._lock:
             return self.spaces.attach(ws, path, access)
 
-    def detach(self, ws: str, path: str) -> AttachedFolder:
+    def detach(self, ws: str, path: str) -> tuple[AttachedFolder, list[str]]:
+        """Take a folder off. Every chat of the project whose working folder was that folder goes back to its own folder (the grant went with the entry,
+        so a stored working folder must not keep the access). Returns the folder and the chats that were reset, so the open page can reload them."""
         with self._lock:
-            return self.spaces.detach(ws, path)
+            gone = self.spaces.detach(ws, path)
+            real = os.path.realpath(gone.path)
+            reset: list[str] = []
+            for doc in self.store.query("conversations", "workspaceId", "eq", ws):
+                cwd = doc.get("cwd")
+                if isinstance(cwd, str) and cwd and (os.path.realpath(cwd) == real or os.path.realpath(cwd).startswith(real.rstrip("/") + "/")):
+                    self.store.put("conversations", [{k: v for k, v in doc.items() if k != "cwd"}])
+                    reset.append(str(doc["id"]))
+            return gone, reset
 

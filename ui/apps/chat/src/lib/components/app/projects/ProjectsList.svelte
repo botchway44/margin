@@ -11,6 +11,7 @@
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { createProject, listProjects, type ProjectRow } from '#lib/services/workspaces.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
+	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { agoText, projectLine } from '#lib/utils/project-label.ts';
@@ -46,6 +47,7 @@
 			const made = await createProject(name);
 
 			naming = false;
+			await syncAfterProjectChange([]);
 			await goto(`${resolve(ROUTES.PROJECTS)}/${made.id}`);
 		} catch (error) {
 			nameError = describeError(error);

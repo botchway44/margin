@@ -1,0 +1,31 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const lists: Array<(rows: unknown[]) => void> = [];
+
+vi.mock('$app/env', () => ({ browser: true }));
+vi.mock('#lib/services/workspaces.service.ts', () => ({
+	listProjects: vi.fn(() => new Promise<unknown[]>((resolve) => lists.push(resolve)))
+}));
+
+const { projectsStore } = await import('#lib/stores/projects.svelte.ts');
+
+const row = (id: string) => ({ chats: 1, created: 1, folders: 0, id, lastModified: 1, name: id, problem: null, project: true });
+
+describe('projectsStore.refresh', () => {
+	beforeEach(() => {
+		lists.length = 0;
+	});
+
+	it('does not hand back a list that was read before the change: a call during a read waits for it and reads again', async () => {
+		const first = projectsStore.refresh();
+		const second = projectsStore.refresh(); // the change happened after the first read began
+
+		lists[0]([row('old')]);
+		await first;
+		await vi.waitFor(() => expect(lists).toHaveLength(2));
+		lists[1]([row('new')]);
+		await second;
+
+		expect(projectsStore.projects.map((p) => p.id)).toEqual(['new']);
+	});
+});

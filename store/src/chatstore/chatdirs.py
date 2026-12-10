@@ -73,6 +73,7 @@ class ChatDirs:
     _moved: set[str] = field(default_factory=set, compare=False, repr=False)
     _jobs: dict[str, Callable[[str], str | None]] = field(default_factory=dict, compare=False, repr=False)
     _ws: dict[str, Callable[[str], str | None]] = field(default_factory=dict, compare=False, repr=False)
+    _held: dict[str, str] = field(default_factory=dict, compare=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, compare=False, repr=False)
 
     @classmethod
@@ -91,6 +92,14 @@ class ChatDirs:
     def bind_workspaces(self, workspace_of: Callable[[str], str | None]) -> None:
         """Tell the resolver how to find a chat's workspace (its conversation's `workspaceId`; None when it has none yet)."""
         self._ws["of"] = workspace_of
+
+    def hold(self, conv: str, ws: str) -> None:
+        """While a chat is being moved, every reader resolves THIS workspace for it (the old one until its folder is renamed, then the new one), so
+        a request that arrives mid-move can never make the old folder again."""
+        self._held[conv] = ws
+
+    def release(self, conv: str) -> None:
+        self._held.pop(conv, None)
 
     # --- the data folder's own places (nothing else builds these) ---
 
@@ -184,7 +193,7 @@ class ChatDirs:
         not looked up here (it lives inside its job)."""
         plain = self.chats / conv
         lookup = self._ws.get("of")
-        ws = lookup(conv) if lookup is not None else None
+        ws = self._held.get(conv) or (lookup(conv) if lookup is not None else None)
         if ws is None or not WORKSPACE_ID.fullmatch(ws) or ws in RESERVED_WORKSPACES:  # `me` and the other reserved names are not workspace folders
             return plain
         placed = self.chat_in(ws, conv)
@@ -363,7 +372,7 @@ class ChatDirs:
         chat of a job with no chat (`me`), or the stored id is not a safe folder name."""
         conv = check_id(conv)
         lookup = self._ws.get("of")
-        ws = lookup(conv) if lookup is not None else None
+        ws = self._held.get(conv) or (lookup(conv) if lookup is not None else None)
         return ws if isinstance(ws, str) and WORKSPACE_ID.fullmatch(ws) and ws not in RESERVED_WORKSPACES else None
 
     def is_unplaced(self, conv: object) -> bool:

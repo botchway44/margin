@@ -33,7 +33,9 @@
 	import { toast } from 'svelte-sonner';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { leaveProject } from '#lib/services/workspaces.service.ts';
-	import { movedWords } from '#lib/utils/project-label.ts';
+	import { isMovableChat, movedWords } from '#lib/utils/project-label.ts';
+	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
+	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 
 	interface Props {
 		conversation: DatabaseConversation;
@@ -63,8 +65,10 @@
 	);
 
 	// a run's or a task's chat belongs to its job, so it is never moved
-	const canMove = $derived(Boolean(conversation.workspaceId) && !conversation.scheduledRun && !conversation.taskId);
+	const canMove = $derived(isMovableChat(conversation));
 	const project = $derived(projectsStore.of(conversation));
+
+	const MOVING_WHILE_REPLYING = 'This chat is replying. Move it when the reply is finished.';
 
 	// menus sit on clickable rows and tabs, so an action must not also click them
 	function run(action: () => void) {
@@ -75,10 +79,12 @@
 	}
 
 	async function leave() {
+		if (chatStore.getAllLoadingChats().includes(conversation.id)) return void toast.error(MOVING_WHILE_REPLYING);
+
 		try {
 			const out = await leaveProject(conversation.id);
 
-			await Promise.all([conversationsStore.loadConversations(), projectsStore.refresh()]);
+			await syncAfterProjectChange([conversation.id]);
 			toast.success(movedWords(null, out.cwdReset));
 		} catch (failure) {
 			toast.error(describeError(failure));
@@ -125,11 +131,11 @@
 			shortcut: isActive ? SHORTCUT_EDIT_CONVERSATION : undefined
 		},
 		// a chat that is only its own workspace can become a project; one already in a project is moved with "Move to project"
-		...(conversation.workspaceId && !projectsStore.of(conversation)
+		...(canMove && !projectsStore.of(conversation)
 			? [{ icon: FolderPlus, label: 'Make this a project', onclick: run(() => (projectsStore.makingFor = conversation.id)) }]
 			: []),
 		...(canMove
-			? [{ icon: FolderInput, label: 'Move to project', onclick: run(() => (projectsStore.movingFor = conversation.id)) }]
+			? [{ icon: FolderInput, label: 'Move to project', onclick: run(() => (chatStore.getAllLoadingChats().includes(conversation.id) ? toast.error(MOVING_WHILE_REPLYING) : (projectsStore.movingFor = conversation.id))) }]
 			: []),
 		...(canMove && project
 			? [{ icon: Unlink, label: 'Remove from project', onclick: run(() => void leave()) }]

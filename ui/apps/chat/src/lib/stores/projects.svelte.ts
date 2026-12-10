@@ -24,6 +24,8 @@ class ProjectsStore {
 
 	private inflight: Promise<void> | null = null;
 
+	private queued: Promise<void> | null = null;
+
 	get(id: string): ProjectRow | undefined {
 		return this.byId.get(id);
 	}
@@ -33,21 +35,40 @@ class ProjectsStore {
 		return conversation.workspaceId ? this.byId.get(conversation.workspaceId) : undefined;
 	}
 
-	/** Read the list again. A failure leaves the list as it was (the pages that need the answer ask the service themselves). */
+	/**
+	 * Read the list again. A failure leaves the list as it was (the pages that need the answer ask the service themselves). A call that comes while a
+	 * read is on its way waits for it and reads once more: that read began before this change and may hold the old list.
+	 */
 	refresh(): Promise<void> {
 		if (!browser) return Promise.resolve();
 
-		this.inflight ??= listProjects()
+		if (this.inflight) {
+			this.queued ??= this.inflight.then(() => {
+				this.queued = null;
+
+				return this.start();
+			});
+
+			return this.queued;
+		}
+
+		return this.start();
+	}
+
+	private start(): Promise<void> {
+		const run: Promise<void> = listProjects()
 			.then((list) => {
 				this.projects = list;
 				this.isInitialized = true;
 			})
 			.catch(() => undefined)
 			.finally(() => {
-				this.inflight = null;
+				if (this.inflight === run) this.inflight = null;
 			});
 
-		return this.inflight;
+		this.inflight = run;
+
+		return run;
 	}
 }
 

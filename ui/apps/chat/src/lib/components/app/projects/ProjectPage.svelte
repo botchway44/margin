@@ -15,6 +15,8 @@
 	import { deleteProject, getProject, promoteProject, type ProjectDetail } from '#lib/services/workspaces.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { describeError, StoreError } from '#lib/services/store-error.ts';
+	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
+	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { agoText, projectLine } from '#lib/utils/project-label.ts';
@@ -56,7 +58,7 @@
 		try {
 			await promoteProject(id, name);
 			renaming = false;
-			await load();
+			await Promise.all([load(), syncAfterProjectChange([])]); // the sidebar and the chat menus show the new name
 		} catch (error) {
 			dialogError = describeError(error);
 		}
@@ -68,9 +70,17 @@
 		busy = true;
 		dialogError = '';
 
+		if (detail?.chats.some((chat) => chatStore.getAllLoadingChats().includes(chat.id))) {
+			dialogError = 'A chat in this project is replying. Delete the project when the reply is finished.';
+			busy = false;
+
+			return;
+		}
+
 		try {
 			await deleteProject(id);
 			deleting = false;
+			await syncAfterProjectChange(); // the chats left the project: the open one is read again
 			await goto(resolve(ROUTES.PROJECTS));
 		} catch (error) {
 			dialogError = describeError(error);

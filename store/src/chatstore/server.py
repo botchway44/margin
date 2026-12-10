@@ -36,7 +36,7 @@
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/, that chat's workspace notes (a project only) and its own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text; `folderText` and `folders`: the description of the folders attached to THAT chat's workspace (memory_folders.py)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
-    GET  /api/workspaces | one?id= | of?conv= | with-folder?path= ; POST /api/workspaces/create|promote|move|delete|attach|detach   the Projects pages (workspace_routes.py); the POSTs need x-margin-ui
+    GET  /api/workspaces | one?id= | of?conv= | with-folder?path= ; POST /api/workspaces/create|promote|move|leave|delete|attach|detach   the Projects pages (workspace_routes.py); the POSTs need x-margin-ui
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -1368,6 +1368,8 @@ def make_server(
 
         def _folder_guard(self, action: str) -> None:
             """check: may this tool call run? allow: attach a folder the person said "always allow" for to the chat's workspace (folders.json)."""
+            if action == "allow" and not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})  # only a click on the permission card may add a grant
             body = self._json_body()
             if body is None:
                 return

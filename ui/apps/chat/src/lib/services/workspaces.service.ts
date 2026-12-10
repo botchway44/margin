@@ -88,4 +88,4 @@ export const leaveProject = (conv: string) => write<{ id: string; to: string; cw
 /** Delete a project and keep its chats as separate chats. */
 export const deleteProject = (id: string) => write<{ kept: number; trashed: string }>('delete', { id });
 export const attachFolder = (id: string, path: string, access: FolderAccess) => write<{ path: string; label: string; access: FolderAccess }>('attach', { access, id, path });
-export const detachFolder = (id: string, path: string) => write<{ path: string; label: string }>('detach', { id, path });
+export const detachFolder = (id: string, path: string) => write<{ path: string; label: string; reset: string[] }>('detach', { id, path });

@@ -8,6 +8,7 @@ import pytest
 
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
+from chatstore import workspace_routes
 from chatstore.workspace_ops import WorkspaceOps
 from chatstore.workspaces import ConversationRules, WorkspaceError, Workspaces
 
@@ -316,3 +317,135 @@ def test_leave_refuses_a_chat_that_is_not_in_a_project(rig: Rig):
     rig.chat(A)
     with pytest.raises(WorkspaceError):
         rig.ops.leave(A)
+
+
+# ---- review fixes (PR #144): each was a real problem, shown red first ---------------------------------------------------------------------------
+
+T = "task-0001"
+
+
+def test_detach_resets_the_working_folder_of_every_chat_that_used_it(rig: Rig):
+    ws = rig.chat(A)
+    f = rig.folder("Secret")
+    rig.spaces.attach(ws, f, "always")
+    doc = rig.store.get_many("conversations", [A])[0]
+    rig.store.put("conversations", [{**doc, "cwd": str(f)}])
+    rig.chat(B)
+    rig.ops.move(B, ws)
+    _, reset = rig.ops.detach(ws, str(f))
+    assert reset == [A]
+    assert "cwd" not in rig.store.get_many("conversations", [A])[0]
+    assert "cwd" not in rig.store.get_many("conversations", [B])[0]
+
+
+def test_detach_leaves_a_working_folder_that_is_elsewhere_alone(rig: Rig):
+    ws = rig.chat(A)
+    f, g = rig.folder("Secret"), rig.folder("Other")
+    rig.spaces.attach(ws, f, "always")
+    rig.spaces.attach(ws, g, "ask")
+    doc = rig.store.get_many("conversations", [A])[0]
+    rig.store.put("conversations", [{**doc, "cwd": str(g.resolve())}])
+    assert rig.ops.detach(ws, str(f))[1] == []
+    assert rig.store.get_many("conversations", [A])[0]["cwd"] == str(g.resolve())
+
+
+def test_a_reader_during_a_move_never_makes_the_old_folder_again(rig: Rig, monkeypatch):
+    ws = rig.chat(A)
+    other = rig.chat(B)
+    rig.ops.promote(other, "P")
+    real = WorkspaceOps._rehome
+    seen = {}
+
+    def spy(self, conv, to, frm):
+        seen["work"] = rig.dirs.work(conv)  # what a request that arrives between the rename and the database write gets
+        return real(self, conv, to, frm)
+
+    monkeypatch.setattr(WorkspaceOps, "_rehome", spy)
+    rig.ops.move(A, other)
+    assert str(seen["work"]).startswith(str(rig.dirs.workspace(other)))
+    assert not rig.dirs.workspace(ws).exists()  # the emptied implicit workspace was tidied, not recreated
+    assert rig.dirs.work(A).is_dir() and str(rig.dirs.work(A)).startswith(str(rig.dirs.workspace(other)))
+
+
+def test_the_hold_is_always_let_go(rig: Rig, monkeypatch):
+    rig.chat(A)
+    other = rig.chat(B)
+    rig.ops.promote(other, "P")
+
+    def boom(self, conv, to, frm):
+        raise OSError("disk")
+
+    monkeypatch.setattr(WorkspaceOps, "_rehome", boom)
+    with pytest.raises(OSError):
+        rig.ops.move(A, other)
+    assert rig.dirs._held == {}
+
+
+def test_a_new_project_for_a_chat_is_not_left_empty_when_the_move_fails(rig: Rig, monkeypatch):
+    rig.chat(A)
+
+    def fail(self, conv, to):
+        raise OSError("disk")
+
+    monkeypatch.setattr(WorkspaceOps, "move", fail)
+    with pytest.raises(OSError):
+        rig.ops.create("New", A)
+    assert rig.ops.listing() == []
+
+
+def test_removing_the_only_chat_of_a_folder_project_is_refused(rig: Rig):
+    ws = rig.chat(A)
+    f = rig.folder("Thing")
+    rig.spaces.attach(ws, f, "always")
+    with pytest.raises(WorkspaceError, match="only chat"):
+        rig.ops.leave(A)
+    assert rig.ws_of(A) == ws and rig.spaces.folders(ws)[0].access == "always"
+
+
+def test_removing_a_chat_from_a_named_project_that_it_empties_is_allowed(rig: Rig):
+    ws = rig.chat(A)
+    rig.ops.promote(ws, "Mine")
+    rig.ops.leave(A)
+    assert [(r["name"], r["chats"]) for r in rig.ops.listing()] == [("Mine", 0)]
+
+
+def test_delete_with_a_task_chat_folder_refuses_before_moving_any_chat(rig: Rig):
+    ws = rig.chat(A)
+    rig.ops.promote(ws, "Proj")
+    rig.chat(B)
+    rig.ops.move(B, ws)
+    rig.store.put("conversations", [{"id": T, "name": "task", "workspaceId": ws, "lastModified": 1}])
+    (rig.dirs.chat(T) / "work").mkdir(parents=True)
+    with pytest.raises(WorkspaceError, match="nothing was deleted"):
+        rig.ops.delete(ws)
+    assert rig.ws_of(A) == ws and rig.ws_of(B) == ws  # the plain chats did not move
+
+
+def test_delete_refuses_a_project_that_a_task_chat_still_points_at(rig: Rig):
+    ws = rig.chat(A)
+    rig.ops.promote(ws, "Proj")
+    rig.store.put("conversations", [{"id": T, "name": "task", "workspaceId": ws, "lastModified": 1}])
+    with pytest.raises(WorkspaceError, match="nothing was deleted"):
+        rig.ops.delete(ws)
+    assert rig.spaces.read(ws) is not None and rig.ws_of(T) == ws
+
+
+def test_a_move_that_cannot_be_finished_at_start_does_not_stop_the_store(rig: Rig, monkeypatch):
+    rig.chat(A)
+    other = rig.chat(B)
+    rig.ops.promote(other, "P")
+    rig.ops._journal({"op": "intent", "id": "m1", "conv": A, "from": rig.ws_of(A), "to": other})
+
+    def boom(self, conv, frm, to):
+        raise OSError("disk")
+
+    monkeypatch.setattr(WorkspaceOps, "_finish", boom)
+    assert rig.ops.recover() == 0  # nothing finished, nothing raised, and the intent stays for the next start
+    monkeypatch.undo()
+    assert rig.ops.recover() == 1
+
+
+def test_create_route_rejects_a_chat_id_that_is_not_text(rig: Rig):
+    code, _ = workspace_routes.post(rig.ops, "create", b'{"name":"x","conv":123}')
+    assert code == 400
+    assert rig.ops.listing() == []

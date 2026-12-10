@@ -3,7 +3,7 @@ import { findShortcut } from '#lib/constants/shortcut-registry.ts';
 import { ROUTES } from '#lib/constants/routes.constants.ts';
 import { SIDEBAR_ACTIONS_ITEMS } from '#lib/constants/ui.constants.ts';
 import { SidebarAction } from '#lib/enums/ui.enums.ts';
-import { accessWords, agoText, attachWords, deleteWords, folderLabelOf, movedWords, projectInitial, projectLine, removeWords } from '#lib/utils/project-label.ts';
+import { accessWords, agoText, attachWords, deleteWords, folderLabelOf, isMovableChat, movedWords, projectInitial, projectLine, removeWords } from '#lib/utils/project-label.ts';
 
 /** Workspaces W4: the Projects pages' words and entry points (docs/plans/workspaces.md section 7). */
 describe('the words of a project', () => {
@@ -94,7 +94,18 @@ describe('the words of a project folder (Q5: attaching is not allowing)', () => 
 describe('what a person is told after a chat moved', () => {
 	it('names the project, and says the working folder was reset only when it was', () => {
 		expect(movedWords('Spanish class', false)).toBe('Moved to Spanish class.');
-		expect(movedWords('Spanish class', true)).toContain('working folder');
+		expect(movedWords('Spanish class', true)).toBe('Moved to Spanish class. The folder it was working in is not attached there, so it now works in its own folder.');
 		expect(movedWords(null, false)).toBe('Taken out of its project.');
+	});
+});
+
+describe('which chats can be moved between projects', () => {
+	it('moves a chat the person made and no task chat or scheduled run, by one rule', () => {
+		expect(isMovableChat({ id: 'abc', workspaceId: 'w' })).toBe(true);
+		expect(isMovableChat({ id: 'abc' })).toBe(false); // not placed in a workspace yet
+		expect(isMovableChat({ id: 'task-1', workspaceId: 'w' })).toBe(false);
+		expect(isMovableChat({ id: 'abc', taskId: 't', workspaceId: 'w' })).toBe(false);
+		expect(isMovableChat({ id: 'abc', scheduledRun: { jobId: 'j' }, workspaceId: 'w' })).toBe(false);
+		expect(isMovableChat({ id: 'sched-j-1-x', workspaceId: 'w' })).toBe(false);
 	});
 });

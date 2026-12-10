@@ -156,12 +156,17 @@ try {
 		await page.getByTestId('project-folder-menu').click();
 		await page.getByTestId('project-folder-ask').click();
 		check(`4b3${at}: Ask each time needs no question and takes the access away at once (STATE: "ask")`, Boolean(await wait(async () => (await lvl()).join() === `${real}|ask`)));
+		check(`4b3b${at}: the level chip has a shape (an icon) as well as a colour`, (await page.locator('[data-testid=project-folder-row] [data-testid=row-status] svg').count()) >= 1);
+		await post('/api/conversations/put', { docs: [{ ...(await doc(A)), cwd: real }] }, false); // chat A is working in the attached folder
 		await page.getByTestId('project-folder-menu').click();
 		await page.getByTestId('project-folder-remove').click();
 		await page.getByTestId('project-folder-dialog').waitFor({ timeout: 10000 });
 		check(`4b4${at}: Remove says the folder stays on the Mac`, (await page.getByTestId('project-folder-words').innerText()).includes('stay on your Mac'));
 		await page.getByTestId('project-folder-confirm').click();
 		check(`4b5${at}: STATE: the folder is off the project, its grant is gone, and the folder on disk is untouched`, Boolean(await wait(async () => (await lvl()).length === 0)) && fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8') === 'mine');
+		check(`4b6${at}: STATE: removing the folder also reset the working folder of the chat that was using it (the grant and the cwd go together)`, !('cwd' in (await doc(A))));
+		const bare = await fetch(STORE + '/api/folderguard/allow', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ convId: A, dir: outside, folder: outside }) });
+		check(`4b7${at}: "Always allow" is refused without the page token (403) and attaches nothing`, bare.status === 403 && (await lvl()).length === 0);
 		await post('/api/workspaces/delete', { id: other });
 		await post('/api/workspaces/attach', { id: ws, path: outside, access: 'ask' });
 		await go(`#/projects/${ws}`);

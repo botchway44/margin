@@ -70,5 +70,10 @@ export function removeWords(): string {
 export function movedWords(project: string | null, cwdReset: boolean): string {
 	const where = project ? `Moved to ${project}.` : 'Taken out of its project.';
 
-	return cwdReset ? `${where} Its working folder is not in the new place, so it starts from the project's folder.` : where;
+	return cwdReset ? `${where} The folder it was working in is not attached there, so it now works in its own folder.` : where;
+}
+
+/** A chat the person can move between projects: it has a workspace and is not a task's chat or a scheduled run (the store applies the same rule, workspace_ops.py is_plain_chat). */
+export function isMovableChat(chat: { id: string; workspaceId?: string; scheduledRun?: unknown; taskId?: string }): boolean {
+	return Boolean(chat.workspaceId) && !chat.scheduledRun && !chat.taskId && !chat.id.startsWith('task-') && !chat.id.startsWith('sched-');
 }

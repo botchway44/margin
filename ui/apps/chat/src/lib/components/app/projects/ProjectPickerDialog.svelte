@@ -8,6 +8,8 @@
 	import ProjectTile from './ProjectTile.svelte';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { createProject, moveChat } from '#lib/services/workspaces.service.ts';
+	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
+	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 	import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { movedWords, projectLine } from '#lib/utils/project-label.ts';
@@ -29,8 +31,8 @@
 		error = '';
 	}
 
-	async function done(words: string) {
-		await Promise.all([conversationsStore.loadConversations(), projectsStore.refresh()]);
+	async function done(words: string, id: string) {
+		await syncAfterProjectChange([id]);
 		toast.success(words);
 		close();
 	}
@@ -38,13 +40,19 @@
 	async function pick(id: string, name: string) {
 		if (!conv || busy) return;
 
+		if (chatStore.getAllLoadingChats().includes(conv)) {
+			error = 'This chat is replying. Move it when the reply is finished.';
+
+			return;
+		}
+
 		busy = true;
 		error = '';
 
 		try {
 			const out = await moveChat(conv, id);
 
-			await done(movedWords(name, out.cwdReset));
+			await done(movedWords(name, out.cwdReset), conv);
 		} catch (failure) {
 			error = describeError(failure);
 		}
@@ -60,7 +68,7 @@
 
 		try {
 			await createProject(name, conv);
-			await done(movedWords(name, false));
+			await done(movedWords(name, false), conv);
 		} catch (failure) {
 			error = describeError(failure);
 		}
