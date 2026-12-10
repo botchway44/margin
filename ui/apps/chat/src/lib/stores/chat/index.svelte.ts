@@ -996,9 +996,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			}
 
 			// Pins that changed since the held pins block ride on this message, so the system message (and the server's cache) stays as it is.
-			const pin = await takePinDelta(currentConv.id, await conversationsStore.activePath()).catch(
-				() => null
-			);
+			// The whole branch is read ONCE here (a long chat is paged, so each read is a request): the pin delta uses it, and so does the model request below.
+			const branchBefore = await conversationsStore.activePath();
+			const pin = await takePinDelta(currentConv.id, branchBefore).catch(() => null);
 			const userMessage = await this.addMessage(
 				MessageRole.USER,
 				content,
@@ -1016,7 +1016,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			conversationsStore.addMessageToActive(assistantMessage);
 			await this.streamChatCompletion(
-				(await conversationsStore.activePath()).slice(0, -1),
+				[...branchBefore, userMessage],
 				assistantMessage,
 				undefined,
 				undefined,

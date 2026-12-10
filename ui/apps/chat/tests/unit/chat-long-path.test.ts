@@ -97,6 +97,19 @@ describe('the whole branch, not the window', () => {
 		expect(sent.some((m) => m.type === 'compaction')).toBe(true);
 	});
 
+	it('SEND: the whole branch is read once per send when nothing needs compacting, not once per step (C-243)', async () => {
+		db.seed(120, { system: true });
+		await open();
+
+		const stream = vi.spyOn(chatStore, 'streamChatCompletion').mockResolvedValue();
+		const reads = vi.spyOn(db.service, 'getConversationMessages');
+
+		await chatStore.sendMessage('one more');
+
+		expect(stream).toHaveBeenCalledOnce();
+		expect(reads.mock.calls.length).toBe(1);
+	});
+
 	it('COMPACT: the summary is made from the last summary onward and carries the earlier notes', async () => {
 		db.seed(120, { compactionAt: 30, system: true });
 		await open();
