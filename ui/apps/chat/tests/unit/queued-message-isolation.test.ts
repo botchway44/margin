@@ -13,6 +13,19 @@ vi.mock('#lib/services/database.service.ts', () => ({
 	}
 }));
 
+// a chat opens from the newest page of its branch (C-106); the page it reads is an empty chat here
+vi.mock('#lib/services/chat-path.service.ts', () => ({
+	CHAT_PAGE_SIZE: 50,
+	fetchPathPage: vi.fn(async () => ({
+		hasMore: false,
+		items: [],
+		leaf: null,
+		nextCursor: null,
+		siblings: {},
+		system: null
+	}))
+}));
+
 import { DatabaseService } from '#lib/services/database.service.ts';
 import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
