@@ -220,6 +220,22 @@ class Store:
                                    (conv, *roles)).fetchone()
         return int(row[0])
 
+    def root_message_id(self, conv: str) -> str | None:
+        """The id of a chat's root marker (type root, no parent), or None. One pass over the chat's index entries, nothing parsed but two fields."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT id FROM docs WHERE tbl = 'messages' AND json_extract(data, '$.convId') = ? AND json_extract(data, '$.type') = 'root' LIMIT 1", (conv,)
+            ).fetchone()
+        return None if row is None else str(row[0])
+
+    def newest_message_id(self, conv: str) -> str | None:
+        """The id of a chat's newest message by time (the leaf a chat without a current node falls back to), or None."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT id FROM docs WHERE tbl = 'messages' AND json_extract(data, '$.convId') = ? ORDER BY json_extract(data, '$.timestamp') DESC, id DESC LIMIT 1", (conv,)
+            ).fetchone()
+        return None if row is None else str(row[0])
+
     def messages_containing(self, role: str, text: str) -> list[dict]:
         """Messages of one role whose JSON holds `text` (a plain substring, never a pattern). For one-time lookups such as the job-parent backfill."""
         escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

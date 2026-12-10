@@ -39,6 +39,7 @@
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
     GET  /api/workspaces | one?id= | of?conv= | with-folder?path= ; POST /api/workspaces/create|promote|move|leave|delete|attach|detach   the Projects pages (workspace_routes.py); the POSTs need x-margin-ui
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
+    GET  /api/conversations/<id>/messages?limit=&cursor=&through=   a page of the chat's CURRENT branch, newest end first: {items, nextCursor, hasMore, leaf, siblings, system} (chat_path.py)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
     POST /api/<table>/put     {"docs": [...]}                    insert or replace
@@ -74,6 +75,7 @@ from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError
 from .notebook_restore import restore as restore_notebook, synced as synced_notebook
 from . import limits, webtools
 from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read
+from . import chat_path
 from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
@@ -434,6 +436,8 @@ def make_server(
                 return self._send(200, {"public": scheduler.approver.public() if scheduler else None})
             if parts[:2] == ["api", "schedule"] and len(parts) <= 3:
                 return self._schedule_get(parts[2] if len(parts) == 3 else "", parse_qs(url.query))
+            if len(parts) == 4 and parts[:2] == ["api", "conversations"] and parts[3] == "messages":  # a page of a chat's current branch (chat_path.py)
+                return self._send(*chat_path.route_get(store, parts[2], parse_qs(url.query)))
             if len(parts) == 2 and parts[0] == "api":
                 query = parse_qs(url.query)
                 try:
