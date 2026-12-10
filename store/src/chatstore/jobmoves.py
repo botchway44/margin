@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import json
 import os
-import time
+import tempfile
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 
@@ -132,7 +133,7 @@ def _journal(dirs: ChatDirs) -> Path:
 
 def record_intent(dirs: ChatDirs, chats: list[str]) -> str:
     """Write down, BEFORE the chats are deleted, which chats' jobs must be detached. Returns the id for `record_done`."""
-    entry_id = f"{time.time_ns()}"
+    entry_id = uuid.uuid4().hex
     _append(dirs, {"op": "intent", "id": entry_id, "chats": chats})
     return entry_id
 
@@ -142,10 +143,33 @@ def record_done(dirs: ChatDirs, entry_id: str) -> None:
 
 
 def _append(dirs: ChatDirs, entry: dict) -> None:
+    """One journal line, flushed to disk. A torn last line (a crash mid-write, no newline) is ended first, so it cannot swallow this entry."""
     path = _journal(dirs)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry) + "\n")
+    with open(path, "a+b") as handle:
+        size = handle.seek(0, os.SEEK_END)
+        torn = size > 0 and (handle.seek(size - 1) or handle.read(1)) != b"\n"
+        handle.seek(0, os.SEEK_END)
+        handle.write((b"\n" if torn else b"") + json.dumps(entry).encode() + b"\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def compact(dirs: ChatDirs) -> None:
+    """Rewrite the journal with only the open intents (atomic: a temp file in the same folder, then a rename), so it does not grow for ever."""
+    path = _journal(dirs)
+    if not path.is_file():
+        return
+    keep = [json.dumps({"op": "intent", "id": entry_id, "chats": chats}) + "\n" for entry_id, chats in open_intents(dirs)]
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".job-detach-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.writelines(keep)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(name, path)
+    except OSError:
+        Path(name).unlink(missing_ok=True)
 
 
 def open_intents(dirs: ChatDirs) -> list[tuple[str, list[str]]]:

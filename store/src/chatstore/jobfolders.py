@@ -77,6 +77,16 @@ class JobFolders:
         root = self.dirs.root
         return not any(p.is_symlink() for p in (path, *path.parents) if p == root or root in p.parents)
 
+    def _chat_gone(self, chat: str) -> bool:
+        """True when the store says the chat is gone, or cannot say (a locked or failing database counts as gone: the job then stays where it was found)."""
+        if self._chat_exists is None:
+            return False
+        try:
+            return not self._chat_exists(chat)
+        except Exception as error:  # the store's own errors (sqlite3) are not OSError; none may stop a run from being recorded
+            sourcelog.write("scheduler", "job.chat_check_failed", error=type(error).__name__)
+            return True
+
     def find(self, job_id: str) -> Path | None:
         """The job's folder wherever it is now (its chat's or me/jobs), or None."""
         for root in self.dirs.job_roots():
@@ -103,7 +113,7 @@ class JobFolders:
         if found is not None and self.parent_of(job) is None and held_by_project(self.dirs, found) is not None:
             return found  # a job kept by a project (its chat was deleted) stays there; only a project delete or the person moves it
         parent = self.parent_of(job)
-        if found is not None and parent is not None and self._chat_exists is not None and not self._chat_exists(parent):
+        if found is not None and parent is not None and self._chat_gone(parent):
             return found  # the chat is gone: the job stays where the delete put it
         if found is not None and not target.exists():
             try:

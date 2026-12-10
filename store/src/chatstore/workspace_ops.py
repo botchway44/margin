@@ -216,10 +216,10 @@ class WorkspaceOps(ReadOps, FolderOps):
             self._to_trash(ws)
 
     def keeps_jobs(self, ws: str) -> bool:
-        """After a chat is deleted: does this workspace still hold something (a project, an attached folder or another chat)? Then the deleted chat's
-        scheduled jobs stay in its `jobs/`; otherwise they go to `me/jobs/` (the workspace was only that chat's)."""
+        """After a chat is deleted: is this workspace STILL a project (named, an attached folder, or two or more chats left)? Then the deleted chat's
+        scheduled jobs stay in its `jobs/`; otherwise (it would be invisible and never tidied) they go to `me/jobs/`."""
         record = self.spaces.read(ws) if WORKSPACE_ID.fullmatch(ws) and ws != ME else None
-        return record is not None and (record.project or bool(self.spaces.folders(ws)) or bool(self._chats(ws)))
+        return record is not None and (record.project or bool(self.spaces.folders(ws)) or len(self._chats(ws)) >= 2)
 
     def _holds_nothing(self, ws: str) -> bool:
         """No folder, no chat of any kind pointing at it and no chat folder on disk: trashing it loses nothing."""
@@ -286,7 +286,7 @@ class WorkspaceOps(ReadOps, FolderOps):
             chats = self._chats(ws)
             listed = {d["id"] for d in chats}
             held = self.dirs.workspace_chats(ws)
-            # a folder left by a chat that was deleted is not a problem: it goes to trash with the project, whole (nothing is lost)
+            # a folder left by a chat that was deleted does not block the delete: its live jobs go to me/jobs/ below, the rest goes to trash with the project
             if (held.is_dir() and any(p.name not in listed and self.store.get_many("conversations", [p.name])[0] is not None for p in held.iterdir())) or any(
                 d.get("id") not in listed and RUN_CHAT.fullmatch(str(d.get("id"))) is None for d in self.store.query("conversations", "workspaceId", "eq", ws)
             ):

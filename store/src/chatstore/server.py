@@ -598,9 +598,9 @@ def make_server(
                     recorded = record_intent(scheduler.book.folders.dirs, [c for c in body["ids"] if isinstance(c, str)]) if table == "conversations" and scheduler is not None and scheduler.book.folders is not None else None
                     store.delete(table, body["ids"])
                     if table == "conversations" and scheduler is not None:
-                        scheduler.detach_chats(body["ids"], ops.keeps_jobs if ops is not None else None)
+                        scheduler.detach_chats(body["ids"], ops.keeps_jobs if ops is not None else None)  # a deleted chat keeps its scheduled jobs: they move to its project's jobs/, else me/jobs/ (jobmoves.py)
                         if recorded is not None and scheduler.book.folders is not None and not any(j.get("parent") in body["ids"] for j in scheduler.book.list()):
-                            record_done(scheduler.book.folders.dirs, recorded)  # a delete whose jobs could not move stays recorded; the next start finishes it  # a deleted chat keeps its scheduled jobs: they move to its project's jobs/, else me/jobs/ (jobmoves.py)
+                            record_done(scheduler.book.folders.dirs, recorded)  # a delete whose jobs could not move stays recorded; the next start finishes it
                     return self._send(200, {"ok": True})
                 if action == "query":
                     return self._send(

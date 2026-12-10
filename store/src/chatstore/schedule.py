@@ -49,7 +49,7 @@ from .toolsources.catalog import ToolCatalog
 from .toolsources.runtime import WHAT
 from .toolsources.jobtools import ToolsError, build_record, fingerprint_v2, is_v2, migrate_job, record_ok
 from .updates import Updates
-from .jobmoves import move_for_deleted_chats, open_intents, record_done
+from .jobmoves import compact, move_for_deleted_chats, open_intents, record_done
 from .jobrecords import JobRecords
 from .safefile import write_private
 from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
@@ -526,6 +526,7 @@ class Scheduler:
             if not any(j.get("parent") in gone for j in self.book.list()):  # a move that failed stays recorded: the next start tries again
                 record_done(folders.dirs, entry_id)
                 finished += 1
+        compact(folders.dirs)
         return finished
 
     def ensure_system_jobs(self) -> None:
