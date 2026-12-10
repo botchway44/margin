@@ -116,6 +116,8 @@ import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import { MemoryBudget, type MemoryUsage } from '#lib/utils/memory-budget.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
+import { chatStoreMidRun } from '#lib/services/midrun-store.ts';
+import { rememberStubs, stubbedKeysIn } from '#lib/utils/context-fit.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
 import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
@@ -218,8 +220,11 @@ class AgenticStore {
 	private loopStopped = new Set<string>();
 	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
 	private signedInRejected = new Set<string>();
+	/** The chat's saved mid-run summary and stubbed results: a reload in the middle of a run takes them back instead of redoing them (utils/midrun-record.ts). */
+	private midRunSaved = chatStoreMidRun();
 	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
 	private midRun = new MidRunCompactor({
+		onSaved: (convId, record) => this.midRunSaved.saveCompaction(convId, record),
 		enabled: () => autoCompactFraction(settingsStore.config) !== null,
 		threshold: () => autoCompactFraction(settingsStore.config) ?? COMPACTION.AUTO_THRESHOLD,
 		extraTokens: (convId) =>
@@ -749,6 +754,7 @@ class AgenticStore {
 		this.memoryBudgets.set(conversationId, new MemoryBudget());
 		this.publishMemoryUsage(conversationId);
 		this.midRun.reset(conversationId);
+		await this.takeBackSavedState(conversationId, messages);
 		this.loopStopped.delete(conversationId);
 		this.signedInRejected.delete(conversationId);
 		const events = harness.run(toAgenticMessages(messages) as Message[], harnessTools, signal, {
@@ -912,6 +918,9 @@ class AgenticStore {
 					break;
 
 				case HarnessEventType.DONE:
+					// the run finished: its summary is of no use to the next one (stubbed results stay: the prefix the server cached keeps them)
+					if (this.midRun.active(conversationId)) void this.midRunSaved.saveCompaction(conversationId, null);
+
 					onFlowComplete?.(withTotalTime(event.timings, startedAt));
 
 					break;
@@ -1242,6 +1251,19 @@ class AgenticStore {
 	 * ChatService as the harness's inference client: one streamed completion
 	 * per turn, its callbacks turned into events.
 	 */
+	/** A reload in the middle of a run: the chat's saved summary (if it still describes these messages) and stubbed results come back. Never throws. */
+	private async takeBackSavedState(conversationId: string, messages: ApiChatMessageData[]): Promise<void> {
+		const saved = await this.midRunSaved.load(conversationId);
+
+		if (!saved) return;
+
+		rememberStubs(saved.stubbed);
+
+		if (saved.compaction && this.midRun.restore(conversationId, toAgenticMessages(messages) as ApiChatMessageData[], saved.compaction)) {
+			logEvent('compaction.midrun_restored', conversationId, { replaced: saved.compaction.replaced });
+		}
+	}
+
 	private publishMemoryUsage(conversationId: string): void {
 		const budget = this.memoryBudgets.get(conversationId);
 
@@ -1299,7 +1321,14 @@ class AgenticStore {
 					signal
 				))
 					.then(
-						() => events.close(),
+						() => {
+							// the results the request stubbed are saved with the chat, so a reload stubs the same ones
+							const stubbed = stubbedKeysIn(messages as ApiChatMessageData[]);
+
+							if (stubbed.length > 0) void this.midRunSaved.saveStubs(conversationId, stubbed);
+
+							events.close();
+						},
 						(error: unknown) => events.fail(error)
 					);
 

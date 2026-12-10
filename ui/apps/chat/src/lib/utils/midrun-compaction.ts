@@ -143,6 +143,11 @@ export class MidRunCompactor {
 
 	constructor(private deps: MidRunDeps) {}
 
+	/** True when this chat has a summary in force. */
+	active(convId: string): boolean {
+		return this.states.has(convId);
+	}
+
 	/** A new run starts: forget the last one's summary. */
 	reset(convId: string): void {
 		this.states.delete(convId);
