@@ -1,0 +1,100 @@
+"""S4 `fence_run` (board C-166, docs/plans/shell-fence.md section 4, S4). Real `sandbox-exec` tests skip only when it is missing."""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+import signal
+import time
+from pathlib import Path
+
+import pytest
+from fence_world import World, build_world, command_env, fenced_scope
+
+from chatstore import fence_run
+from chatstore.fence_run import ShellResult, fence_env, run_fenced
+from chatstore.sandbox import MAX_OUTPUT_CHARS
+
+REAL = pytest.mark.skipif(not Path("/usr/bin/sandbox-exec").exists(), reason="sandbox-exec is missing")
+CACHE_KEYS = ("TMPDIR", "TMPPREFIX", "npm_config_cache", "PIP_CACHE_DIR", "UV_CACHE_DIR", "XDG_CACHE_HOME")
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> World:
+    return build_world(tmp_path)
+
+
+def _run(world: World, command: str, timeout: int = 20) -> ShellResult:
+    return run_fenced(command, fenced_scope(world), timeout=timeout, env=command_env(world))
+
+
+def test_fence_env_is_pure_and_points_caches_into_scratch(tmp_path: Path) -> None:
+    base = {"PATH": "/bin", "HOME": "/h", "TMPDIR": "/elsewhere", "KEEP": "me"}
+    before = dict(base)
+    out = fence_env(tmp_path, base)
+    assert base == before and fence_env(tmp_path, base) == out
+    assert out["KEEP"] == "me" and out["PATH"] == "/bin" and out["HOME"] == "/h"
+    for key in CACHE_KEYS:
+        assert out[key].startswith(str(tmp_path)), key
+
+
+@REAL
+def test_a_fenced_command_runs_and_reports(world: World) -> None:
+    res = _run(world, "echo hi; exit 3")
+    assert res.exit_code == 3 and res.output.strip() == "hi" and not res.timed_out and not res.fence_refused and res.seconds >= 0
+
+
+@REAL
+def test_refused_write_sets_fence_refused(world: World) -> None:
+    res = _run(world, f"echo x > {world.data}/prefs.json")
+    assert res.exit_code != 0 and res.fence_refused and "Operation not permitted" in res.output
+
+
+@REAL
+def test_the_words_alone_do_not_set_fence_refused(world: World) -> None:
+    res = _run(world, "echo Operation not permitted")
+    assert res.exit_code == 0 and not res.fence_refused
+    assert _run(world, "echo Operation not permitted; exit 2").fence_refused
+
+
+@REAL
+def test_timeout_kills_the_whole_process_group(world: World) -> None:
+    pidfile = world.work / "child.pid"
+    start = time.monotonic()
+    res = _run(world, "sleep 60 & echo $! > child.pid; wait", timeout=2)
+    assert res.timed_out and res.exit_code is None and time.monotonic() - start < 15
+    pid = int(pidfile.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    os.kill(pid, signal.SIGKILL)
+    pytest.fail("the backgrounded child outlived the timeout")
+
+
+@REAL
+def test_scratch_is_removed_afterwards(world: World) -> None:
+    res = _run(world, "echo $TMPDIR; touch $TMPDIR/f")
+    scratch = Path(res.output.strip())
+    assert scratch.is_absolute() and not scratch.exists()
+    assert world.data not in scratch.parents and str(world.home) not in str(scratch)
+
+
+@REAL
+def test_output_is_cut(world: World) -> None:
+    res = _run(world, f"python3 -c \"print('a' * {MAX_OUTPUT_CHARS * 3})\"")
+    assert len(res.output) < MAX_OUTPUT_CHARS * 2 and "characters left out" in res.output
+
+
+def test_missing_sandbox_exec_refuses_and_never_runs_unfenced(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fence_run, "SANDBOX_EXEC", str(world.root / "no-such-sandbox-exec"))
+    res = _run(world, f"echo x > {world.elsewhere}/ran.txt")
+    assert res.fence_refused and res.exit_code is None and not (world.elsewhere / "ran.txt").exists()
+
+
+def test_a_profile_error_refuses_and_never_runs_unfenced(world: World) -> None:
+    bad = dataclasses.replace(fenced_scope(world), writable=[world.elsewhere, world.home])  # holds the data folder
+    res = run_fenced(f"echo x > {world.elsewhere}/ran.txt", bad, timeout=5, env=command_env(world))
+    assert res.fence_refused and res.exit_code is None and not (world.elsewhere / "ran.txt").exists()
