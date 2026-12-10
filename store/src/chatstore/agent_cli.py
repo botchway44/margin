@@ -27,8 +27,21 @@ MODEL = "http://127.0.0.1:8123"
 TOOL_NAMES = ("read_file", "file_glob_search", "grep_search", "write_file", "edit_file", "exec_shell_command", "get_info")
 WRITING = ("write_file", "edit_file")
 RESULT_CHARS = 6_000
-KEEP_FULL = 6  # the newest tool results sent whole; older ones are shortened so a long job never outgrows the model's window
-OLD_RESULT_CHARS = 300
+WINDOW = 32_768  # the model's context window in tokens (--window)
+THRESHOLD = 0.7  # the share of the window where compaction starts, as in the app
+MIN_TO_SUMMARIZE = 2000
+SYSTEM_COUNT = 1  # the leading system messages stay as they are
+SUMMARY_NOTE = (
+    "[Summary of the earlier part of this task. The context was filling up, so those steps were replaced by this summary in this request. "
+    "Their exact text is not in this request: trust what it says, and run a tool again if you need a detail it does not give.]"
+)
+SUMMARY_PROMPT = (
+    "Summarize the first part of a task that is still in progress, so that the work can continue from your summary alone. Write plain prose addressed to the "
+    "assistant that will carry on. State only what the messages show. Include: (1) what was asked; (2) what has been done so far, step by step, with each "
+    "result; (3) every file path, command, name and number that matters, exactly as they appeared; (4) problems that came up and how they were solved; "
+    "(5) what still remains to be done. If an earlier summary is included, keep everything it says that still matters."
+)
+MAX_SAME_CALL = 2  # the same tool with the same arguments is run at most this many times; the next time it is refused with a nudge
 SYSTEM = (
     "You are a careful coding agent working in one folder through tools. Read the code before you write. Write small, correct code. "
     "Run the tests and fix failures. Nobody can answer a question: choose sensibly. When you are finished and the checks pass, reply with a "
@@ -47,6 +60,7 @@ class Limits:
     shell_ok: tuple[str, ...]
     data_dir: Path
     max_steps: int = 30
+    window: int = WINDOW
 
 
 def _post(url: str, body: dict[str, object], headers: dict[str, str] | None = None, timeout: int = 900) -> dict[str, object]:
@@ -116,17 +130,60 @@ def run_tool(model: str, tool: str, args: dict[str, object], limits: Limits) -> 
     return (text if isinstance(text, str) else json.dumps(data))[:RESULT_CHARS]
 
 
-def compact(messages: list[dict[str, object]]) -> list[dict[str, object]]:
-    """The messages to send: every tool result but the newest KEEP_FULL cut to OLD_RESULT_CHARS."""
-    tool_at = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
-    old = set(tool_at[:-KEEP_FULL] if len(tool_at) > KEEP_FULL else [])
-    out: list[dict[str, object]] = []
-    for i, message in enumerate(messages):
-        content = message.get("content")
-        if i in old and isinstance(content, str) and len(content) > OLD_RESULT_CHARS:
-            message = {**message, "content": content[:OLD_RESULT_CHARS] + "\n[older output shortened]"}
-        out.append(message)
-    return out
+def tokens(messages: list[dict[str, object]]) -> int:
+    return len(json.dumps(messages)) // 4
+
+
+def choose_cut(messages: list[dict[str, object]], start: int, window: int) -> int | None:
+    """Where to cut, as the app's mid-run compaction does: keep the newest steps within min(8000, 20% of the window) tokens, cut only between
+    steps, never start the kept part with a tool result, and only when what is replaced is worth a summary (2000 tokens). None: nothing to cut."""
+    budget = min(8000, window // 5)
+    cut = len(messages)
+    while cut > start and tokens(messages[cut - 1:]) <= budget:
+        cut -= 1
+    newest = len(messages) - 1
+    while newest > start and messages[newest].get("role") == "tool":
+        newest -= 1
+    cut = min(cut, newest)
+    while cut > start and messages[cut].get("role") == "tool":
+        cut -= 1
+    return cut if cut > start and tokens(messages[start:cut]) >= MIN_TO_SUMMARIZE else None
+
+
+class Compactor:
+    """Margin's mid-run compaction: past 70% of the window the older steps are replaced by a summary the model writes, and that summary is put
+    in on every later call. The messages themselves are never changed, so the transcript keeps everything."""
+
+    def __init__(self, model: str, window: int) -> None:
+        self.model, self.window = model, window
+        self.upto = 0  # messages[2:upto] are stood for by the summary (0 = nothing summarized yet)
+        self.summary = ""
+
+    def view(self, messages: list[dict[str, object]]) -> list[dict[str, object]]:
+        if not self.upto:
+            return messages
+        note: dict[str, object] = {"role": "user", "content": f"{SUMMARY_NOTE}\n\n{self.summary}"}
+        return [*messages[:SYSTEM_COUNT], note, *messages[self.upto:]]
+
+    def prepare(self, messages: list[dict[str, object]]) -> list[dict[str, object]]:
+        shown = self.view(messages)
+        if tokens(shown) < self.window * THRESHOLD:
+            return shown
+        cut = choose_cut(messages, max(self.upto, SYSTEM_COUNT), self.window)
+        if cut is None:
+            return shown
+        older = [m for m in messages[SYSTEM_COUNT:cut]] if not self.upto else [*self.view(messages)[SYSTEM_COUNT:SYSTEM_COUNT + 1], *messages[self.upto:cut]]
+        try:
+            reply = _post(f"{self.model}/v1/chat/completions", {"messages": [*older, {"role": "user", "content": SUMMARY_PROMPT}], "temperature": 0.2, "max_tokens": 1500, "stream": False, "chat_template_kwargs": {"enable_thinking": False}})
+            choices = reply.get("choices")
+            message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+            text = str(message.get("content") or "").strip() if isinstance(message, dict) else ""
+        except AgentError:
+            return shown  # a failed summary never fails the call
+        if not text:
+            return shown
+        self.upto, self.summary = cut, text
+        return self.view(messages)
 
 
 def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
@@ -142,10 +199,12 @@ def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
 
     note(f"# TASK ({limits.folder})\n{task}\n")
     wrote = False
+    compactor = Compactor(model, limits.window)
+    seen: dict[str, int] = {}
     for step in range(1, limits.max_steps + 1):
         if step == max(2, limits.max_steps // 3) and not wrote:
             messages.append({"role": "user", "content": f"You have used {step - 1} of {limits.max_steps} steps and written nothing. Stop searching: write the code now with write_file or edit_file, then run the tests."})
-        reply = _post(f"{model}/v1/chat/completions", {"messages": compact(messages), "tools": tools, "temperature": 0.2, "max_tokens": 4000, "stream": False, "chat_template_kwargs": {"enable_thinking": False}})
+        reply = _post(f"{model}/v1/chat/completions", {"messages": compactor.prepare(messages), "tools": tools, "temperature": 0.2, "max_tokens": 4000, "stream": False, "chat_template_kwargs": {"enable_thinking": False}})
         choices = reply.get("choices")
         message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
         if not isinstance(message, dict):
@@ -164,7 +223,14 @@ def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
             except ValueError:
                 args = None
             wrote = wrote or name in WRITING
-            result = run_tool(model, name, args, limits) if isinstance(args, dict) and name in TOOL_NAMES else "refused: unknown tool or arguments that are not an object"
+            key = f"{name} {json.dumps(args, sort_keys=True)}" if isinstance(args, dict) else ""
+            seen[key] = seen.get(key, 0) + 1
+            if key and seen[key] > MAX_SAME_CALL:
+                result = f"refused: you already ran this exact call {MAX_SAME_CALL} times. Your earlier outputs are above; use them, or write the code now."
+            elif isinstance(args, dict) and name in TOOL_NAMES:
+                result = run_tool(model, name, args, limits)
+            else:
+                result = "refused: unknown tool or arguments that are not an object"
             note(f"## step {step} {name} {json.dumps(args)[:240]}\n{result[:1500]}")
             messages.append({"role": "tool", "tool_call_id": call.get("id", "") if isinstance(call, dict) else "", "content": result})
     note("## STOPPED: step limit")
@@ -181,12 +247,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--shell-ok", default="uv run --directory store ,npm --prefix ui/apps/chat exec vitest ,grep ,ls ,wc ", help="comma list of command prefixes the shell may run")
     parser.add_argument("--data-dir", type=Path, default=Path.home() / ".margin", help="the store's private folder, always off limits")
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--window", type=int, default=WINDOW, help="the model's context window in tokens")
     args = parser.parse_args(argv)
     folder = args.folder.resolve()
     if not folder.is_dir():
         print(f"not a folder: {folder}", file=sys.stderr)
         return 2
-    limits = Limits(folder, tuple(p for p in args.write_ok.split(",") if p), tuple(p for p in args.shell_ok.split(",") if p), args.data_dir, args.max_steps)
+    limits = Limits(folder, tuple(p for p in args.write_ok.split(",") if p), tuple(p for p in args.shell_ok.split(",") if p), args.data_dir, args.max_steps, args.window)
     try:
         outcome = run(args.task.read_text(encoding="utf-8"), limits, args.transcript, args.model)
     except AgentError as error:

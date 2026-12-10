@@ -135,7 +135,7 @@ def test_the_shell_runs_only_allowed_prefixes_and_one_plain_command(world) -> No
 
 def test_the_step_limit_ends_the_run_and_says_so(world) -> None:
     _, _, limits, make, log = world
-    model = make([call("get_info")] * 10)
+    model = make([call("read_file", path="src/a.py", start_line=i) for i in range(10)])
     assert run("task", limits, log, model.url) == "LIMIT"
     assert len(model.ran) == limits.max_steps
     assert "step limit" in log.read_text()
@@ -171,16 +171,6 @@ def test_main_returns_zero_on_done_and_nonzero_otherwise(world) -> None:
     assert agent_cli.main(["--folder", str(folder / "missing"), "--task", str(task)]) == 2
 
 
-def test_older_tool_results_are_shortened_but_the_newest_stay_whole() -> None:
-    long = "x" * 2000
-    messages: list[dict[str, object]] = [{"role": "system", "content": "s"}, *({"role": "tool", "content": long} for _ in range(10))]
-    sent = agent_cli.compact(messages)
-    sizes = [len(str(m["content"])) for m in sent[1:]]
-    assert all(size < 400 for size in sizes[:-agent_cli.KEEP_FULL])
-    assert all(size == 2000 for size in sizes[-agent_cli.KEEP_FULL:])
-    assert len(str(messages[1]["content"])) == 2000  # the stored history is not changed
-
-
 def test_a_model_that_only_searches_is_told_once_to_start_writing(world) -> None:
     _, _, limits, make, log = world
     model = make([call("get_info")] * 5 + [done()])
@@ -196,11 +186,49 @@ def test_no_nudge_once_a_file_was_written(world) -> None:
     assert not any("written nothing" in str(m.get("content")) for batch in model.sent_messages for m in batch)
 
 
-def test_the_loop_sends_older_tool_results_shortened(world) -> None:
-    folder, _, limits, make, log = world
-    model = make([call("read_file", path="src/a.py")] * 10 + [done()])
-    model.result_text = "z" * 3000
-    run("task", Limits(folder, limits.write_ok, limits.shell_ok, limits.data_dir, 14), log, model.url)
-    sent = [m for m in model.sent_messages[-1] if m.get("role") == "tool"]
-    assert len(sent) == 10
-    assert sum(len(str(m["content"])) > 1000 for m in sent) == agent_cli.KEEP_FULL
+def test_the_same_call_a_third_time_is_refused_and_not_run(world) -> None:
+    _, _, limits, make, log = world
+    model = make([call("read_file", path="src/a.py")] * 4 + [done()])
+    run("task", Limits(limits.folder, limits.write_ok, limits.shell_ok, limits.data_dir, 9), log, model.url)
+    assert len(model.ran) == agent_cli.MAX_SAME_CALL
+    assert any("already ran this exact call" in str(m.get("content")) for m in model.sent_messages[-1])
+
+
+def history(steps: int, size: int = 3000) -> list[dict[str, object]]:
+    out: list[dict[str, object]] = [{"role": "system", "content": "s"}, {"role": "user", "content": "task"}]
+    for i in range(steps):
+        out.append({"role": "assistant", "content": "", "tool_calls": [{"id": str(i), "function": {"name": "read_file", "arguments": "{}"}}]})
+        out.append({"role": "tool", "tool_call_id": str(i), "content": "x" * size})
+    return out
+
+
+def test_nothing_is_summarized_below_seventy_percent(world) -> None:
+    _, _, _, make, _ = world
+    model = make([])
+    compactor = agent_cli.Compactor(model.url, 1_000_000)
+    messages = history(10)
+    assert compactor.prepare(messages) == messages and model.sent_messages == []
+
+
+def test_past_the_threshold_older_steps_become_a_summary_and_the_cut_is_between_steps(world) -> None:
+    _, _, _, make, _ = world
+    model = make([{"role": "assistant", "content": "SUMMARY TEXT"}])
+    compactor = agent_cli.Compactor(model.url, 10_000)
+    messages = history(10)
+    sent = compactor.prepare(messages)
+    assert len(model.sent_messages) == 1  # one summary call
+    assert sent[0]["role"] == "system" and "SUMMARY TEXT" in str(sent[1]["content"]) and agent_cli.SUMMARY_NOTE in str(sent[1]["content"])
+    assert sent[2]["role"] != "tool"  # the kept part never starts with a tool result
+    assert sent[2:] == messages[compactor.upto:]
+    assert len(messages) == 22  # the stored history is not changed
+    assert compactor.prepare(messages) == sent or len(model.sent_messages) == 1  # the summary is put in again without asking again
+
+
+def test_a_failed_summary_sends_the_messages_as_they_were() -> None:
+    compactor = agent_cli.Compactor("http://127.0.0.1:1", 10_000)
+    messages = history(10)
+    assert compactor.prepare(messages) == messages
+
+
+def test_choose_cut_refuses_when_too_little_would_be_replaced() -> None:
+    assert agent_cli.choose_cut(history(2, 100), 1, 10_000) is None
