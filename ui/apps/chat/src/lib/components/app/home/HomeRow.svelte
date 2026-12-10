@@ -21,6 +21,8 @@
 		subtitle?: string;
 		/** the title may take two lines and break inside a long word, instead of ending in ... (a file name: the whole name must stay readable) */
 		wrapTitle?: boolean;
+		/** the status chip shows from 768px wide up and not below (a phone gives the room to the text) */
+		statusFromMd?: boolean;
 		/** replaces `subtitle` with the caller's own one line (the caller says which part is cut when there is no room) */
 		detail?: Snippet;
 		/** the line is a reason the person must read in full (a failing part): it wraps instead of ending in ... */
@@ -44,7 +46,7 @@
 		testid?: string;
 	}
 
-	let { actions, below, data, detail, dot = false, icon: Icon, id, link, onopen, status, subtitle = '', testid, tile, title, trailing, wrap = false, wrapTitle = false }: Props = $props();
+	let { actions, below, data, detail, dot = false, icon: Icon, id, link, onopen, status, statusFromMd = false, subtitle = '', testid, tile, title, trailing, wrap = false, wrapTitle = false }: Props = $props();
 
 	const tones = {
 		attention: 'bg-primary/10 text-primary',
@@ -87,7 +89,7 @@
 			<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
 				{@render label()}
 
-				<span class="ml-auto flex shrink-0">{@render chip()}</span>
+				<span class="ml-auto shrink-0 {statusFromMd ? 'hidden md:flex' : 'flex'}">{@render chip()}</span>
 			</span>
 
 			<CaretRightIcon aria-hidden="true" class={ROW_AFFORDANCE_CLASS} data-testid="row-affordance" size={14} />
