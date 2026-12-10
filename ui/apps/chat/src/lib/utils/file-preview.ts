@@ -20,7 +20,9 @@ export function getFileTypeLabel(input: string | undefined): string {
 		if (subtype) {
 			// Handle special cases like 'vnd.ms-excel' → 'EXCEL'
 			if (subtype.includes('.')) {
-				return subtype.split('.').pop()?.toUpperCase() || 'FILE';
+				const lastPart = subtype.split('.').pop() || '';
+				const label = lastPart.startsWith('ms-') ? lastPart.slice(3) : lastPart;
+				return label.toUpperCase() || 'FILE';
 			}
 
 			return subtype.toUpperCase();

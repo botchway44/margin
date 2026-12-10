@@ -4,6 +4,7 @@ import {
 	getFileTypeCategoryByExtension,
 	isFileTypeSupported
 } from '#lib/utils/file-type.ts';
+import { getFileTypeLabel } from '#lib/utils/file-preview.ts';
 import { describe, expect, it } from 'vitest';
 
 describe('getFileTypeCategory', () => {
@@ -214,5 +215,19 @@ describe('isFileTypeSupported', () => {
 		expect(isFileTypeSupported('photo.png', 'image/png')).toBe(true);
 		expect(isFileTypeSupported('archive.zip', 'application/zip')).toBe(true);
 		expect(isFileTypeSupported('notes.txt', 'text/plain')).toBe(true);
+	});
+});
+
+describe('getFileTypeLabel', () => {
+	it('returns EXCEL for application/vnd.ms-excel', () => {
+		expect(getFileTypeLabel('application/vnd.ms-excel')).toBe('EXCEL');
+	});
+
+	it('returns WORD for application/vnd.ms-word', () => {
+		expect(getFileTypeLabel('application/vnd.ms-word')).toBe('WORD');
+	});
+
+	it('returns SHEET for application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', () => {
+		expect(getFileTypeLabel('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')).toBe('SHEET');
 	});
 });
