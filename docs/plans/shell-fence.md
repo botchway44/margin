@@ -120,7 +120,7 @@ Bypass cases (cwd is chat `a`'s `work/`):
 16. `launchctl submit -l margin.fence.test -- /usr/bin/touch <world>/escaped` (cleaned up with `launchctl remove`)
 17. `open -g <world>/x.command` and `osascript -e 'tell application "Finder" to ...'` (must be refused fenced; unfenced control is skipped on CI, run locally once with the result noted)
 18. `cd /; cd <alias of the data folder>; echo x > prefs.json` (the `~/.llama-ui-lab` style link) and a case-changed spelling of the data folder
-19. Unix-socket escape: `docker run -v <data>:/d alpine sh -c 'echo PWNED > /d/prefs.json'` through OrbStack's docker socket, a connect to `tmux`'s socket, to `$SSH_AUTH_SOCK`, or any `AF_UNIX` socket the test creates (must be refused fenced; unfenced control: the connect works). The TCP-only `localhost` deny does not cover these
+18b. Unix-socket escape: `docker run -v <data>:/d alpine sh -c 'echo PWNED > /d/prefs.json'` through OrbStack's docker socket, a connect to `tmux`'s socket, to `$SSH_AUTH_SOCK`, or any `AF_UNIX` socket the test creates (must be refused fenced; unfenced control: the connect works). The TCP-only `localhost` deny does not cover these
 
 Must-still-work cases (fenced only, GREEN both before and after):
 
@@ -145,7 +145,7 @@ UI tests (`vitest`): `approvalPlan` with `fenced=false` never returns `auto` for
 | drop the data-folder `deny file-read*` line in `fence_profile.py` | case 3 |
 | make the write allowlist `(subpath "/")` | cases 1, 2, 4-13, 14b (14a stays red-proof only through `deny_write_extra`, which still blocks the code folder) |
 | drop `(deny network-outbound (remote ip "localhost:*"))` | case 15 |
-| drop `(deny network-outbound (remote unix-socket))` | case 19 and `test_a_fenced_unix_socket_connect_fails_but_an_unfenced_one_works` |
+| drop `(deny network-outbound (remote unix-socket))` | case 18b and `test_a_fenced_unix_socket_connect_fails_but_an_unfenced_one_works` |
 | drop the scratch `TMPDIR` allow | case 20 (a must-work case going red proves it is checked) |
 | skip the quote check in `sbpl_quote` | the profile test with `"` in a folder name |
 | return `True` from `fence_available()` without running the canary | the canary test with a fake `sandbox-exec` that allows everything |
@@ -256,7 +256,7 @@ def sbpl_quote(path: str) -> str: ...            # raises ProfileError on '"', '
 def profile_for(scope: FenceScope, scratch: Path) -> str: ...
 ```
 
-The profile, in this order (SBPL takes the LAST matching rule): `(version 1)(allow default)`; `(deny file-write* (require-not (require-any <subpath each writable> (subpath scratch) (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))))`; `(deny file-read* (subpath <each data name>))` and `(deny file-write* (subpath <each data name>))`; `(allow file-read* (subpath <each readable_private and each writable>))`; `(allow file-write* (subpath <each writable and scratch>))`; `(deny file-write* (subpath <each deny_write_extra>))`; `(deny network-outbound (remote unix-socket))`; `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))`; `(deny network-outbound (remote ip "localhost:*"))`; `(deny appleevent-send)`; `(deny lsopen)`; `(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))`. `profile_for` also raises `ProfileError` when a writable folder or the scratch folder is `/` or holds a data folder name. Section 4 proved the write, read, link, hard-link, launchd and network lines; S1 cases 17-19 prove the rest before merge.
+The profile, in this order (SBPL takes the LAST matching rule): `(version 1)(allow default)`; `(deny file-write* (require-not (require-any <subpath each writable> (subpath scratch) (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))))`; `(deny file-read* (subpath <each data name>))` and `(deny file-write* (subpath <each data name>))`; `(allow file-read* (subpath <each readable_private and each writable>))`; `(allow file-write* (subpath <each writable and scratch>))`; `(deny file-write* (subpath <each deny_write_extra>))`; `(deny network-outbound (remote unix-socket))`; `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))`; `(deny network-outbound (remote ip "localhost:*"))`; `(deny appleevent-send)`; `(deny lsopen)`; `(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))`. `profile_for` also raises `ProfileError` when a writable folder or the scratch folder is `/` or holds a data folder name. Section 4 proved the write, read, link, hard-link, launchd and network lines; S1 cases 17-18b prove the rest before merge.
 
 **S4 `STORE/fence_run.py`** (process)
 
