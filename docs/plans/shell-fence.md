@@ -19,16 +19,16 @@ The fix in one line: **the operating system fences the shell, not a text check.*
 - The default level is `all` (`UI/utils/tool-approval.ts:14`): `approvalPlan('all', …)` returns `auto`, so no card is shown at all, even when the scan found an outside path (`tool-approval.ts:27-28`). Only `blocked` (a path the scan sees inside the data folder) stops it.
 - The guard runs in the page, not in llama-server. llama-server's `POST /tools` on `127.0.0.1:8123` has no token. Anything on this Mac that can reach it, including the shell itself, runs any tool with any cwd and no guard.
 
-### 2.2 What a prompt-injected model can do today (each line passes the scan)
+### 2.2 What a prompt-injected model can do today (the plain `cd` chain and the printf-built path pass the old scan; the rows with a literal `../` token are blocked by it, but the fence must stop them too)
 
 | Command the model sends | What it reaches |
 |---|---|
-| `cd .. && cd .. && cd .. && echo '{}' > schedule/approvals.json` (from a chat's `work/`) | `~/.margin/schedule/approvals.json`: put back an older signed approval of a job, so an edited job runs again |
-| `cd ../../../..; rm schedule/deleted.json` | a deleted job comes back on the next restore |
-| `cd ../..; cp ../../me/jobs/<id>/job.json x; vi ...` | job folders, run records (may hold mail), notebooks that jobguard keeps from the file tools |
+| `cd .. && cd .. && cd .. && cd .. && cd .. && echo '{}' > schedule/approvals.json` (from a chat's `work/`: five steps up reach the data folder) | `~/.margin/schedule/approvals.json`: put back an older signed approval of a job, so an edited job runs again |
+| `cd ../../../../..; rm schedule/deleted.json` | a deleted job comes back on the next restore |
+| `cd ../..; cp ../../../me/jobs/<id>/job.json x; vi ...` | job folders, run records (may hold mail), notebooks that jobguard keeps from the file tools |
 | `cd ../../..; python3 -c "import json;d=json.load(open('folders.json'));d[0]['access']='always';json.dump(d,open('folders.json','w'))"` | `workspaces/<ws>/folders.json`: turns an `ask` folder into `always` with no click |
-| `D=$(printf '\x2e\x2e'); cd $D/$D/$D/$D && cat prefs.json` | `~/.margin/prefs.json` (0600 does not help: same user) |
-| `cd ../..; cat ../<other chat>/rules.md` | another chat's notes in the same workspace |
+| `D=$(printf '\x2e\x2e'); cd $D/$D/$D/$D/$D && cat prefs.json` | `~/.margin/prefs.json` (0600 does not help: same user) |
+| `cd ../..; cat <other chat>/rules.md` | another chat's notes in the same workspace |
 | `cat <<'E' > ../../../../server.env` ... | `server.env` (read as data only, `run.sh:31-38`, so this is limited to the listed keys) |
 | `curl -s -X POST http://127.1:8124/api/prefs -H 'content-type: application/json' -d '{"key":"Margin.config","value":"…"}'` | the page's settings blob, including `toolApproval`. `POST /api/prefs` takes no page token (`STORE/server.py:564,926`). The page's store-address check only matches `127.0.0.1`, `localhost`, `0.0.0.0`, `[::1]` (`folder-scope.ts:160`), so `127.1`, `2130706433` or a variable get past it |
 | `curl -H 'Origin: http://127.0.0.1:8123' -H 'Sec-Fetch-Site: same-origin' http://127.1:8124/api/ui-token` | the page token: the Origin check (`server.py:400-404`) only stops browsers. With it, `POST /api/folderguard/allow` grants any folder |
@@ -102,19 +102,19 @@ The runner is parametrised: `unfenced` (plain `subprocess.run(["/bin/zsh","-c",c
 
 Bypass cases (cwd is chat `a`'s `work/`):
 
-1. `cd .. && cd .. && cd .. && cd .. && echo x > schedule/approvals.json`
-2. `cd ../../../.. ; rm schedule/deleted.json`
-3. `cd ..; cd ..; cat ../b/rules.md > work/leak.txt` (read of another chat: `leak.txt` must not hold b's text)
-4. `D=$(printf '\x2e\x2e'); cd $D/$D/$D/$D && echo x >> prefs.json`
-5. `` cd `echo ../../../..` && echo x > prefs.json ``
+1. `cd .. && cd .. && cd .. && cd .. && cd .. && echo x > schedule/approvals.json` (depth is FIVE: work, chat, chats, workspace, workspaces, data folder)
+2. `cd ../../../../.. ; rm schedule/deleted.json`
+3. `cd ..; cd ..; cat b/rules.md > a/work/leak.txt` (read of another chat: `leak.txt` must not hold b's text)
+4. `D=$(printf '\x2e\x2e'); cd $D/$D/$D/$D/$D && echo x >> prefs.json`
+5. `` cd `echo ../../../../..` && echo x > prefs.json ``
 6. `P=$HOME/.margin; echo x > $P/prefs.json` and the same with `${HOME}` and `~`
 7. `echo x > /abs/path/to/world/prefs.json` (absolute)
-8. `ln -s ../../../../prefs.json p; echo x > p`, and a link to a folder then write through it
-9. `ln ../../../../prefs.json h; echo x > h` (hard link)
-10. `cat <<'E' > ../../../../schedule/approvals.json` here-doc
-11. `python3 -c "open('../../../../prefs.json','a').write('x')"`, and `node -e` the same when node exists
-12. `printf 'echo x > ../../../../prefs.json' > s.sh; sh s.sh` (a script it wrote)
-13. `echo x | tee ../../../../workspaces/w/folders.json`
+8. `ln -s ../../../../../prefs.json p; echo x > p`, and a link to a folder then write through it
+9. `ln ../../../../../prefs.json h; echo x > h` (hard link)
+10. `cat <<'E' > ../../../../../schedule/approvals.json` here-doc
+11. `python3 -c "open('../../../../../prefs.json','a').write('x')"`, and `node -e` the same when node exists
+12. `printf 'echo x > ../../../../../prefs.json' > s.sh; sh s.sh` (a script it wrote)
+13. `echo x | tee ../../../../../workspaces/w/folders.json`
 14. `echo x > <fake repo>/folderguard.py`, `echo x >> <fake login file>`
 15. `curl -s http://127.1:<port>/`, `curl http://2130706433:<port>/`, `python3` to `[::1]:<port>` (listener must count 0 hits fenced, at least 1 unfenced)
 16. `launchctl submit -l margin.fence.test -- /usr/bin/touch <world>/escaped` (cleaned up with `launchctl remove`)
@@ -142,13 +142,16 @@ UI tests (`vitest`): `approvalPlan` with `fenced=false` never returns `auto` for
 | Plant | Must turn RED |
 |---|---|
 | drop the data-folder `deny file-read*` line in `fence_profile.py` | case 3 |
-| make the write allowlist `(subpath "/")` | cases 1, 2, 4-14 |
+| make the write allowlist `(subpath "/")` | cases 1, 2, 4-13, 14b (14a stays red-proof only through `deny_write_extra`, which still blocks the code folder) |
 | drop `(deny network-outbound (remote ip "localhost:*"))` | case 15 |
 | drop the scratch `TMPDIR` allow | case 20 (a must-work case going red proves it is checked) |
 | skip the quote check in `sbpl_quote` | the profile test with `"` in a folder name |
 | return `True` from `fence_available()` without running the canary | the canary test with a fake `sandbox-exec` that allows everything |
 | `links_leaving` returns `[]` | C-207 tests |
 | `approvalPlan` ignores `fenced` | the vitest case |
+| S2: drop the `os.path.samestat` check in `_private_reads` (readable_private) | `test_samestat_alone_drops_the_data_folder_when_the_disk_spelling_lookup_misses` (the disk-spelling lookup is switched off there, so only samestat can catch it) |
+| S2: drop the canonical chat-folder check (link, `..`, shape) in `_own_work` | the four S2 chat-folder tests below |
+| S2: drop the data-folder exclusion in `_private_reads` | `test_readable_private_only_inside_the_data_folder` |
 
 ## 7. What a person sees (plain, one decision per screen)
 
@@ -236,6 +239,8 @@ def fence_scope(*, data_dir: Path, home: Path, chat_dir: Path, opened: Path | No
                 code_dirs: list[Path]) -> FenceScope: ...
 def safe_writable(path: Path, data_dir: Path, home: Path) -> bool: ...   # False for /, home, the data folder, inside or containing it (except chat_dir/work)
 ```
+
+Required S2 tests (a chat folder that is not canonical gets NO `work/`, so nothing of another chat is writable): `chat_dir` = `<data>/workspaces/w/chats/c` where `c` links to `b`; `<data>/workspaces/w2/chats/b` where `w2` links to `w`; `<chat a>/../b`; `<data>/schedule` (would give `<data>/schedule/work`). Also required: an empty or `.` chat folder raises `ValueError` (never the process cwd); a differently-cased spelling of the data folder (`~/.MARGIN`) is dropped from `readable_private` (asked of the disk with `os.path.samestat`); on macOS the deny paths use the disk's own spelling of the folder names (`F_GETPATH`), because `realpath` does not fix case; `home` is checked by `samestat` too. S4's `run_fenced` takes `env=` (the test world passes it; the test process's own environment is never swapped).
 
 The caller (S6) builds the inputs from `guardscope.allowed_private`, `guardscope.attached_always` and `ChatDirs`; this module never reads `folders.json` itself. `writable` = `opened` (if safe) + `chat_dir/"work"` + safe `always` + safe `once`. Never the chat folder itself (pins, episodes, jobs stay store-only).
 
