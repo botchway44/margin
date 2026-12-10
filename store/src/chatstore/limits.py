@@ -88,6 +88,8 @@ PIN_HISTORY_KEEP = 200  # removed and replaced pins kept in pins.jsonl (so Undo 
 PIN_OLDER_MAX = 500  # pins in the older-pins file; when it is full an automatic pin is refused rather than one deleted
 PIN_BODY_MAX_BYTES = 20_000  # one request to the pins routes
 PIN_RECORD_TEXT_CHARS = 20_000  # the most a pins.jsonl line may hold as text (an old pinned fact was capped at 500; this only bounds a damaged or forged line)
+VERSION_MAX_BYTES = 50_000_000  # a work file the model is about to replace is kept whole (versions.py); a bigger one is not replaced at all (the write is refused, never cut)
+VERSION_KEEP = 50  # saved versions per file kept in place; the next one moves the oldest into archive/ (nothing is deleted)
 
 
 def served() -> dict[str, object]:

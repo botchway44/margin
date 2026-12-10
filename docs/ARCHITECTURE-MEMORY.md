@@ -201,7 +201,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
     episodes/                 transcripts, summaries, ledger-NN, node-NN, group-NN,
                               tree.json, outputs/                (was episodes/<chat>)
     runs/                     this chat's events and tool-run records
-    work/                     files the model generates; every save is a new version (.versions/)
+    work/                     files the model generates; before each write the store keeps the old content in work/.versions/<file>/vNNNN (memory-v2 7d, versions.py)
     jobs/<job>/               SEVERAL SCHEDULED JOBS PER CHAT (built, 3c)
       job.json                the job's own record, with its approval; the folder name is the job id
       rules.md progress.md    how this job behaves; where it is (a run reads these and the chat's two)

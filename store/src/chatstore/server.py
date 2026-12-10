@@ -96,6 +96,7 @@ from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
 from .jobguard import make_refuse
+from .version_hook import history_reason, keep_before_write
 from .autopins import AutoPins
 from .pin_observer import PinObserver
 from .pins import PinStore
@@ -114,7 +115,7 @@ from .memory_scopes import placement
 from .workspace import WorkspaceFile
 from .workspaces import ConversationRules, Workspaces
 from .worknotes import allowed_paths, ensure as ensure_notes, folder_dir, snapshot
-from .folderguard import GRANTS_KEY, FolderAccess, GuardRoots, check as guard_check
+from .folderguard import GRANTS_KEY, WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
@@ -270,7 +271,7 @@ def make_server(
             self._cors()
             self.end_headers()
 
-        def do_GET(self) -> None:
+        def _do_GET(self) -> None:
             if not self._own_name():
                 return
             url = urlparse(self.path)
@@ -287,7 +288,7 @@ def make_server(
                 return self._send(*tree_routes.node_get(chat_dirs, url.query))
             if parts == ["api", "pins"]:
                 return self._send(*pins_routes.get(pin_store, url.query, auto_pins))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
-            if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words"):
+            if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words", "files", "file", "version"):
                 return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
             if parts == ["api", "workspace", "remembered"]:
                 # the folder the desktop menu opened and the folders it opened before: names only, no description and no notes (what a chat is told about its folders is
@@ -442,7 +443,7 @@ def make_server(
                 return self._send(404, {"error": "not found"})
             self._pins_body(pins_routes.patch)
 
-        def do_PUT(self) -> None:
+        def _do_PUT(self) -> None:
             """PUT /api/connectors/<id>/permissions: what the assistant may do with a connector's tools. Needs the page token."""
             if not self._own_name():
                 return
@@ -465,7 +466,7 @@ def make_server(
                 return self._send(400, {"error": "send a JSON object"})
             return self._send(*permissions_routes.route_put(permissions, scheduler.catalog if scheduler else None, parts, body))
 
-        def do_POST(self) -> None:
+        def _do_POST(self) -> None:
             if not self._own_name():
                 return
             parts = urlparse(self.path).path.strip("/").split("/")
@@ -1379,6 +1380,13 @@ def make_server(
             # what the person set to "always allow" for this chat's workspace (folders.json); a chat with no workspace yet uses the old list in the settings
             granted = attached_always(dirs_here, conv_id, data_root, guard_home) if dirs_here.workspace_of(conv_id) is not None else ([] if not dirs_here.is_unplaced(conv_id) else folder_access.granted(Path(folder)) if folder_access else [])
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
+            if answer["verdict"] == "blocked" and tool in WRITE_TOOLS and (why := history_reason(answer["blocked"])):
+                answer = {**answer, "reason": why}
+            if answer["verdict"] == "allow":  # a write to a work file: keep what it holds now first; if that fails the write does not happen (version_hook.py)
+                call_id = body.get("toolCallId")
+                refused = keep_before_write(dirs_here, tool, args, Path(folder), guard_home, call_id if isinstance(call_id, str) else "")
+                if refused is not None:
+                    answer = {"verdict": "blocked", "paths": [], "blocked": [refused[0]], "canRemember": False, "reason": refused[1]}
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 
         def _set_workspace(self) -> None:
@@ -1448,6 +1456,29 @@ def make_server(
                 200,
                 {"summary": result.text, "model": result.model, "prompt_tokens": result.prompt_tokens, "wall_ms": result.wall_ms, "path": result.path},
             )
+
+        def _safely(self, run: Callable[[], None]) -> None:
+            """A handler that throws answers a JSON error (500) instead of dropping the connection: a caller that gets no answer must treat it as "no", and the page does
+            (a write is never let through on silence), but a plain answer is kinder than a reset."""
+            try:
+                run()
+            except (BrokenPipeError, ConnectionResetError):
+                raise
+            except Exception as error:  # noqa: BLE001
+                sys.stderr.write(f"store: {self.command} {self.path} failed: {type(error).__name__}\n")
+                try:
+                    self._send(500, {"error": "the store hit an unexpected problem"})
+                except OSError:
+                    pass
+
+        def do_GET(self) -> None:
+            self._safely(self._do_GET)
+
+        def do_POST(self) -> None:
+            self._safely(self._do_POST)
+
+        def do_PUT(self) -> None:
+            self._safely(self._do_PUT)
 
         def log_message(self, format: str, *args: object) -> None:
             pass

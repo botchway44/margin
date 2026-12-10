@@ -52,7 +52,8 @@ import {
 	allowFolder,
 	checkToolCall,
 	folderProblemText,
-	type FolderStatus
+	type FolderStatus,
+	unansweredWriteReason
 } from '#lib/services/folder-guard.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
@@ -156,6 +157,8 @@ import { toast } from 'svelte-sonner';
 /** What the store says about one call that touches files (see guardCall). */
 interface GuardOutcome {
 	blocked: string[];
+	/** why a refusal is not the private-folder one (the store could not keep the old content of a work file) */
+	reason: string;
 	folderGone: { folder: string; status: FolderStatus } | null;
 	outside: OutsideRequest | null;
 }
@@ -570,11 +573,21 @@ class AgenticStore {
 		});
 	}
 
-	private blockedResult(conversationId: string, toolName: string, blocked: string[]): ToolResult {
-		logEvent('tool.blocked_private', conversationId, { paths: blocked, tool: toolName });
+	private blockedResult(
+		conversationId: string,
+		toolName: string,
+		blocked: string[],
+		reason = ''
+	): ToolResult {
+		logEvent(reason ? 'tool.blocked_unkept' : 'tool.blocked_private', conversationId, {
+			paths: blocked,
+			tool: toolName
+		});
 
 		return {
-			content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`,
+			content: reason
+				? `Not written: ${reason}`
+				: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`,
 			details: [],
 			durationMs: 0,
 			isError: true,
@@ -1032,7 +1045,9 @@ class AgenticStore {
 		// The store looks where the call really leads (links, .., ~, case) and whether the folder is still there.
 		const guard = await this.guardCall(conversationId, toolCall);
 
-		if (guard.blocked.length) return this.blockedResult(conversationId, toolName, guard.blocked);
+		if (guard.blocked.length) {
+			return this.blockedResult(conversationId, toolName, guard.blocked, guard.reason);
+		}
 
 		if (guard.folderGone) {
 			logEvent('tool.folder_gone', conversationId, {
@@ -1360,7 +1375,7 @@ class AgenticStore {
 			toolsStore.getToolSource(name) === ToolSource.SERVER ||
 			name === BuiltInTool.BROWSER_READ_MEDIA;
 		const folder = judged ? await this.cwdFor(conversationId) : undefined;
-		const clear: GuardOutcome = { blocked: [], folderGone: null, outside: null };
+		const clear: GuardOutcome = { blocked: [], folderGone: null, outside: null, reason: '' };
 
 		if (!folder) return clear;
 
@@ -1372,10 +1387,12 @@ class AgenticStore {
 			/* the call itself will report unreadable arguments */
 		}
 
-		const answer = await checkToolCall(conversationId, name, args, folder);
+		const answer = await checkToolCall(conversationId, name, args, folder, toolCall.id);
 
 		if (answer) {
-			if (answer.verdict === 'blocked') return { ...clear, blocked: answer.blocked };
+			if (answer.verdict === 'blocked') {
+				return { ...clear, blocked: answer.blocked, reason: answer.reason };
+			}
 
 			if (answer.folderStatus !== 'ok' && answer.folderStatus !== 'none') {
 				return { ...clear, folderGone: { folder, status: answer.folderStatus } };
@@ -1393,6 +1410,10 @@ class AgenticStore {
 				}
 			};
 		}
+
+		const silent = unansweredWriteReason(name);
+
+		if (silent) return { ...clear, blocked: [name], reason: silent };
 
 		if (settingsStore.config.confineToFolder === false) return clear;
 

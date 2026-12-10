@@ -93,11 +93,14 @@ describe('where Memory is in the app', () => {
 			ROUTES.MEMORY,
 			ROUTES.MEMORY_ABOUT,
 			ROUTES.MEMORY_CHAT,
+			ROUTES.MEMORY_FILE,
+			ROUTES.MEMORY_FILES,
 			ROUTES.MEMORY_NODE,
 			ROUTES.MEMORY_NOTE,
 			ROUTES.MEMORY_OLDER_PINS,
 			ROUTES.MEMORY_PIN,
 			ROUTES.MEMORY_PIN_EDIT,
+			ROUTES.MEMORY_VERSION,
 			ROUTES.MEMORY_WORDS
 		]) {
 			expect(statSync(join(ROOT, 'src/routes', route, '+page.svelte')).isFile(), route).toBe(true);
@@ -116,9 +119,9 @@ describe('the screens keep the design rules', () => {
 	});
 
 	it('shows every list through the shared row and pages a long one', () => {
-		for (const name of ['MemoryList.svelte', 'MemoryChat.svelte'])
+		for (const name of ['MemoryList.svelte', 'MemoryChat.svelte', 'MemoryFiles.svelte', 'MemoryFile.svelte'])
 			expect(source(name), name).toMatch(/HomeRow/);
-		for (const name of ['MemoryList.svelte', 'MemoryChat.svelte', 'MemoryWords.svelte'])
+		for (const name of ['MemoryList.svelte', 'MemoryChat.svelte', 'MemoryWords.svelte', 'MemoryFiles.svelte', 'MemoryFile.svelte'])
 			expect(source(name), name).toMatch(/InfiniteSentinel/);
 	});
 

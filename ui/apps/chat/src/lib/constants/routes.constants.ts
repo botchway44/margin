@@ -44,6 +44,12 @@ export const ROUTES = {
 	MEMORY_PIN_EDIT: '/memory/chat/[id]/pin/[pid]/edit',
 	/** The pins the cap moved out of a chat's list. */
 	MEMORY_OLDER_PINS: '/memory/chat/[id]/older',
+	/** The files the model made in a chat's working folder. */
+	MEMORY_FILES: '/memory/chat/[id]/files',
+	/** One work file: itself (the latest) and its saved earlier versions. */
+	MEMORY_FILE: '/memory/chat/[id]/file/[...path]',
+	/** One version of a work file (or the latest), as read-only text. */
+	MEMORY_VERSION: '/memory/chat/[id]/version/[n]/[...path]',
 	/** One thing remembered in a chat, as plain text. */
 	MEMORY_NOTE: '/memory/chat/[id]/note/[key]',
 	/** Models manager. */
