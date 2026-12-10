@@ -123,7 +123,7 @@ A run starts from nothing, so a task that checks something every morning would r
 - the report of the last run that finished (up to 3000 characters), and
 - a small notes file it keeps for itself (up to 4000 characters, plain text), which it can replace with the `update_notes` tool.
 
-The notes live in `~/.margin/schedule/notes/<job>.txt` and are deleted with the job. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
+The notes live in the job's own folder as `notes.md` (see "A job's folder") and are deleted with the job. A job that kept them in the old place (`~/.margin/schedule/notes/<job>.txt`) is still read from there until its next run saves notes, which writes `notes.md` and removes the old file. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
 
 #### Logged-in sites
 
