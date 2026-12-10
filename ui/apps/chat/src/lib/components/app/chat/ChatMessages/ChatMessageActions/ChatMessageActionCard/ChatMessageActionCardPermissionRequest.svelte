@@ -53,6 +53,8 @@
 
 				<p class="break-all">Opened folder: <span class="font-mono">{outside.folder}</span></p>
 			</div>
+
+			<p class="mb-3 text-caption text-muted-foreground" data-testid="outside-levels">Allow once is for this call only and attaches nothing. Always allow attaches the folder to this chat's project and remembers it.</p>
 		{/if}
 
 		{#if managed && !signedIn}
@@ -85,7 +87,7 @@
 					size="sm"
 					variant="outline"
 				>
-					Always allow this folder
+					Always allow for this project
 				</Button>
 			{/if}
 		{:else if signedIn}

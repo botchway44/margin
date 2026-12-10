@@ -36,6 +36,7 @@
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/, that chat's workspace notes (a project only) and its own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text; `folderText` and `folders`: the description of the folders attached to THAT chat's workspace (memory_folders.py)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
+    GET  /api/workspaces | one?id= | of?conv= | with-folder?path= ; POST /api/workspaces/create|promote|move|leave|delete|attach|detach   the Projects pages (workspace_routes.py); the POSTs need x-margin-ui
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -90,7 +91,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, memory_page_routes, pins_routes, tree_routes
+from . import catchup_routes, groups_to_projects, memory_page_routes, pins_routes, tree_routes, workspace_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -113,6 +114,7 @@ from .sandbox import Sandbox, SandboxError
 from .memory_folders import chat_folders, describe_folders, legacy_folder
 from .memory_scopes import placement
 from .workspace import WorkspaceFile
+from .workspace_ops import WorkspaceOps
 from .workspaces import ConversationRules, Workspaces
 from .worknotes import allowed_paths, ensure as ensure_notes, folder_dir, snapshot
 from .folderguard import GRANTS_KEY, WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
@@ -193,6 +195,14 @@ def make_server(
         return None if not found or found[0] is None else found[0].get("pinnedFacts", [])
 
     pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
+    bound_rules = store.rules
+    ops = WorkspaceOps(store, Workspaces(chat_dirs, guard_home), bound_rules, chat_dirs) if chat_dirs is not None and isinstance(bound_rules, ConversationRules) else None
+    if ops is not None:
+        ops.recover()  # a move that was cut off is finished before the first request (workspace_ops.py)
+        try:
+            groups_to_projects.convert(store, ops)  # sidebar groups became projects (Q2): each group with chats is a project now, and the group is gone
+        except (OSError, ValueError) as error:
+            sourcelog.write("workspaces", "group.convert_failed", error=type(error).__name__)
     # the model observer for automatic pins (pin_observer.py, P7): the summary-writer choice, only while the chat model is idle; without an idle check it never runs
     observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), providers) if model_idle is not None else None
     auto_pins = AutoPins(pin_store, prefs, observer=observer) if pin_store is not None else None  # automatic pins: code rules, then the model observer (autopins.py)
@@ -290,6 +300,8 @@ def make_server(
                 return self._send(*pins_routes.get(pin_store, url.query, auto_pins))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
             if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words", "files", "file", "version"):
                 return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
+            if parts[:2] == ["api", "workspaces"] and len(parts) <= 3 and (len(parts) == 2 or parts[2] in ("one", "of", "with-folder")):
+                return self._send(*workspace_routes.get(ops, parts[2] if len(parts) == 3 else "", url.query))
             if parts == ["api", "workspace", "remembered"]:
                 # the folder the desktop menu opened and the folders it opened before: names only, no description and no notes (what a chat is told about its folders is
                 # `GET /api/memory?conv=`, per chat). W4 replaces this with "open a folder as a project".
@@ -529,6 +541,8 @@ def make_server(
                 return self._memory_backfill()
             if parts == ["api", "memory", "me-note"]:
                 return self._memory_me_note()
+            if len(parts) == 3 and parts[:2] == ["api", "workspaces"] and parts[2] in workspace_routes.ACTIONS:
+                return self._workspaces_post(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "pins"] and parts[2] in pins_routes.ACTIONS:
                 return self._pins_post(parts[2])
             if parts == ["api", "memory", "migrate"]:
@@ -1214,6 +1228,20 @@ def make_server(
                 return self._refuse_unread(413, {"error": "That note is too big."}, length)
             self._send(*memory_page_routes.save_me_note(chat_dirs, self.rfile.read(length)))
 
+        def _workspaces_post(self, action: str) -> None:
+            """POST /api/workspaces/<action>: make, move, delete, attach (workspace_ops.py). Needs the page token."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > workspace_routes.MAX_BODY:
+                return self._refuse_unread(413, {"error": "That request is too big."}, length)
+            self._send(*workspace_routes.post(ops, action, self.rfile.read(length)))
+
         def _pins_post(self, action: str) -> None:
             """POST /api/pins/{add,remove,undo,copy}: how pins are added and removed (pins.py). Needs the page token."""
             self._pins_body(lambda store, raw: pins_routes.post(store, action, raw, auto_pins), pins_routes.max_body(action))
@@ -1349,6 +1377,8 @@ def make_server(
 
         def _folder_guard(self, action: str) -> None:
             """check: may this tool call run? allow: attach a folder the person said "always allow" for to the chat's workspace (folders.json)."""
+            if action == "allow" and not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})  # only a click on the permission card may add a grant
             body = self._json_body()
             if body is None:
                 return

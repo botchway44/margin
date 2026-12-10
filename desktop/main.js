@@ -130,6 +130,16 @@ async function chooseFolder() {
 	}
 }
 
+// File > Open a Folder as a Project: pick the folder, then the page asks the ONE question (a new project named after it, or one of yours) and attaches it.
+async function openFolderAsProject() {
+	const folder = await pickFolder({ title: 'Choose a folder to open as a project' });
+
+	if (!folder || !win) return;
+
+	showWindow(win);
+	await goTo(win, `#/projects/open?folder=${encodeURIComponent(folder)}`);
+}
+
 function refresh() {
 	buildMenu();
 	if (win) win.setTitle(windowTitle(workspace));
@@ -146,7 +156,7 @@ function buildMenu() {
 			{
 				label: 'File',
 				submenu: [
-					{ label: 'Open Folder…', accelerator: 'CmdOrCtrl+O', click: () => chooseFolder() },
+					{ label: 'Open a Folder as a Project…', accelerator: 'CmdOrCtrl+O', click: () => void openFolderAsProject() },
 					{ label: 'Open Recent', submenu: recentItems },
 					{ label: 'Close Folder', enabled: Boolean(workspace), click: () => setWorkspace(null) },
 					{ type: 'separator' },
@@ -413,9 +423,10 @@ async function startUp() {
 
 // The folder picker of the chat's "working directory" box: returns the real path of the folder the person
 // clicked (the browser's own dialog tells the page only the folder's name), and changes nothing else.
-async function pickFolder() {
+async function pickFolder(options) {
+	const title = typeof options?.title === 'string' && options.title.length <= 100 ? options.title : 'Choose the working folder for this chat';
 	const result = await dialog.showOpenDialog(win ?? undefined, {
-		title: 'Choose the working folder for this chat',
+		title,
 		properties: ['openDirectory', 'createDirectory'],
 		defaultPath: workspace || os.homedir()
 	});
@@ -428,7 +439,7 @@ const fromChat = (event) => win && !win.isDestroyed() && event.sender === win.we
 
 // the folder handlers answer the chat window only, like every other handler here
 ipcMain.handle('desktop:open-folder', (event) => (fromChat(event) ? chooseFolder() : null));
-ipcMain.handle('desktop:pick-folder', (event) => (fromChat(event) ? pickFolder() : null));
+ipcMain.handle('desktop:pick-folder', (event, options) => (fromChat(event) ? pickFolder(options) : null));
 ipcMain.handle('desktop:workspace', (event) => (fromChat(event) ? workspace : null));
 const fromBar = (event) => agentBrowser.isBar(event.sender);
 

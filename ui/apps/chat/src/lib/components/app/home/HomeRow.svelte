@@ -4,6 +4,7 @@
 	 * single button (the whole row, at least 44px tall) that navigates to the thing's own page or chat: nothing opens or
 	 * expands inside the list. A row of the control panel (Systems) has no `onopen` and keeps its buttons on the right.
 	 */
+	import ProjectTile from '#lib/components/app/projects/ProjectTile.svelte';
 	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
 	import StatusDot, { type DotState } from '#lib/components/app/misc/StatusDot.svelte';
 	import Hint from '#lib/components/app/misc/Hint.svelte';
@@ -14,6 +15,8 @@
 
 	interface Props {
 		icon: Component<{ size?: number | string }>;
+		/** a project's tile: its initial in a rounded square (the same tile wherever a project is named); it takes the icon's place */
+		tile?: string;
 		title: string;
 		subtitle?: string;
 		/** the line is a reason the person must read in full (a failing part): it wraps instead of ending in ... */
@@ -37,7 +40,7 @@
 		testid?: string;
 	}
 
-	let { actions, below, data, dot = false, icon: Icon, id, link, onopen, status, subtitle = '', testid, title, trailing, wrap = false }: Props = $props();
+	let { actions, below, data, dot = false, icon: Icon, id, link, onopen, status, subtitle = '', testid, tile, title, trailing, wrap = false }: Props = $props();
 
 	const tones = {
 		attention: 'bg-primary/10 text-primary',
@@ -71,7 +74,11 @@
 	{#if onopen}
 		<div class="flex w-full min-w-0 items-center gap-1">
 		<button class="flex min-w-0 flex-1 items-center gap-3 text-left {LIST_ROW_GUTTER_CLASS} {LIST_ROW_CLASS}" data-testid="row-open" onclick={onopen} type="button">
-			<span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"><Icon size={18} /></span>
+			{#if tile}
+				<ProjectTile name={tile} />
+			{:else}
+				<span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"><Icon size={18} /></span>
+			{/if}
 
 			<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
 				{@render label()}
