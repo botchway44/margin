@@ -71,7 +71,7 @@
         <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">me/   GLOBAL: what the model knows about YOU</tspan></text>
       </g>
       <g transform="translate(18, 41.1)">
-        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="16.85">ME.md        short index (made by code)</tspan><tspan x="0" y="40.85">rules.md     how to work with you (Memory page)</tspan><tspan x="0" y="64.85">progress.md  your level and history (Memory page)</tspan><tspan x="0" y="88.85">notes.md     notes you keep for all chats (planned, P8)</tspan><tspan x="0" y="112.85">history/     Undo copies (the 20 newest)</tspan><tspan x="0" y="136.85">notebook/ episodes/ runs/   app-wide record</tspan></text>
+        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="16.85">ME.md        short index (made by code)</tspan><tspan x="0" y="40.85">rules.md     how to work with you (Memory page)</tspan><tspan x="0" y="64.85">progress.md  your level and history (Memory page)</tspan><tspan x="0" y="88.85">notes.md     general lines the daily job writes</tspan><tspan x="0" y="112.85">history/     Undo copies (the 20 newest)</tspan><tspan x="0" y="136.85">notebook/ episodes/ runs/   app-wide record</tspan></text>
       </g>
       <g transform="translate(18, 194.53)">
         <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">Loaded into every new chat (if &quot;use what you know about me&quot; is on)</tspan></text>
@@ -144,7 +144,7 @@
         <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">chats/&lt;chat&gt;/   ONE FOLDER PER CHAT</tspan></text>
       </g>
       <g transform="translate(18, 39.1)">
-        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="16.85">CHAT.md      index: what is here, how to open it</tspan><tspan x="0" y="40.85">rules.md     level, tone, format for THIS chat</tspan><tspan x="0" y="64.85">progress.md  where THIS chat is (maths, lesson 4)</tspan><tspan x="0" y="88.85">pins.jsonl   this chat&apos;s pins (built, P1 to P5, P7)</tspan><tspan x="0" y="112.85">notebook/    log, pages, index</tspan><tspan x="0" y="136.85">episodes/    transcript-NN  ledger-NN  node-NN</tspan><tspan x="0" y="160.85">             group-NN  tree.json  outputs/</tspan><tspan x="0" y="184.85">runs/ work/  planned: run records, file versions</tspan></text>
+        <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="16.85">CHAT.md      index: what is here, how to open it</tspan><tspan x="0" y="40.85">rules.md     level, tone, format for THIS chat</tspan><tspan x="0" y="64.85">progress.md  where THIS chat is (maths, lesson 4)</tspan><tspan x="0" y="88.85">pins.jsonl   this chat&apos;s pins (built, P1 to P5, P7)</tspan><tspan x="0" y="112.85">notebook/    log, pages, index</tspan><tspan x="0" y="136.85">episodes/    transcript-NN  ledger-NN  node-NN</tspan><tspan x="0" y="160.85">             group-NN  tree.json  outputs/</tspan><tspan x="0" y="184.85">runs/ work/  runs (planned); versions (built)</tspan></text>
       </g>
       <g transform="translate(18, 411.5)">
         <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="13.51">Prompt = me/ + this folder + only the jobs this chat is working with.</tspan><tspan x="0" y="33.51">A job run loads me/ + its job + the parent&apos;s rules and progress.</tspan></text>
@@ -207,7 +207,7 @@
         <text font-family="Helvetica" font-size="15" font-weight="700" fill="#222222" xml:space="preserve"><tspan x="0" y="14.4">me/  (global)</tspan></text>
       </g>
       <g transform="translate(14, 34.5)">
-        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.51">filled by the consolidation job,</tspan><tspan x="0" y="30.51">or by you: &quot;Keep for all chats&quot; (planned, P8).</tspan><tspan x="0" y="48.51">Undo copy in me/history/.</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.51">written by the daily consolidation job;</tspan><tspan x="0" y="30.51">Keep for all chats (pin): planned, P8.</tspan><tspan x="0" y="48.51">Undo copy in me/history/.</tspan></text>
       </g>
     </g>
     <g transform="translate(620, 712)">
@@ -227,7 +227,7 @@
         <text font-family="Helvetica" font-size="15" font-weight="700" fill="#222222" xml:space="preserve"><tspan x="0" y="14.4">Scheduled consolidation job (runs on its own)</tspan></text>
       </g>
       <g transform="translate(14, 34.5)">
-        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.51">reads only the active chats&apos; notes and progress, writes general context into me/,</tspan><tspan x="0" y="30.51">shows what it changed, Undo. Example: &quot;I love Spanish and want to speak it regularly&quot;.</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.51">reads only the active chats&apos; notes and progress (pins: planned, P8), writes general context into me/,</tspan><tspan x="0" y="30.51">shows what it changed, Undo. Example: &quot;I love Spanish and want to speak it regularly&quot;.</tspan></text>
       </g>
     </g>
     <g transform="translate(620, 840)">
@@ -282,7 +282,7 @@
       <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">How the model learns about you (built: pins replace live notes)</tspan></text>
     </g>
     <g transform="translate(40, 984.5)">
-      <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="14.51">Limits (built, STORE/limits.py): notes 12% of the window, pins 30 facts, resume lastAnswer 1,500, message cut 100,000 chars, outputs kept 30 days.</tspan><tspan x="0" y="36.51">Generated files (planned, slice 7d): never overwritten, each save a numbered version in work/.versions/ (50 per file, older folded into an archive file).</tspan><tspan x="0" y="58.51">Jobs (built, slices 0 and 3c): a job saves its parent chat id; run chats link back; a chat lists its jobs; each job has a folder with job.json.</tspan><tspan x="0" y="80.51">Recovery (built): the live list stays ~/.margin/schedule/jobs.json. If it is lost, a rebuild scans chats/*/jobs/*/job.json and me/jobs/*/job.json, keeping stored approvals (signed, so edited files stay unapproved).</tspan><tspan x="0" y="102.51">A deleted chat never deletes its jobs: deleting asks first and offers to move them to me/jobs/.</tspan></text>
+      <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="14.51">Limits (built, STORE/limits.py): notes 12% of the window, pins 30 facts, resume lastAnswer 1,500, message cut 100,000 chars, outputs kept 30 days.</tspan><tspan x="0" y="36.51">Generated files (built, slice 7d): never overwritten, each save a numbered version in work/.versions/ (50 per file, older folded into an archive file).</tspan><tspan x="0" y="58.51">Jobs (built, slices 0 and 3c): a job saves its parent chat id; run chats link back; a chat lists its jobs; each job has a folder with job.json.</tspan><tspan x="0" y="80.51">Recovery (built): the live list stays ~/.margin/schedule/jobs.json. If it is lost, a rebuild scans chats/*/jobs/*/job.json and me/jobs/*/job.json, keeping stored approvals (signed, so edited files stay unapproved).</tspan><tspan x="0" y="102.51">A deleted chat never deletes its jobs: deleting asks first and offers to move them to me/jobs/.</tspan></text>
     </g>
     <g transform="translate(870, 437)">
       <g>
@@ -321,7 +321,7 @@
         <text font-family="Helvetica" font-size="18" font-weight="700" fill="#222222" xml:space="preserve"><tspan x="0" y="16.86">What you can see and call (built)</tspan></text>
       </g>
       <g transform="translate(16, 42)">
-        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="13.51">Memory page (slice 5): /memory, /memory/about/[key], /memory/chat/[id], and the pages of one note, one stored part and its exact words.</tspan><tspan x="0" y="33.51">Routes: GET /api/memory/about, chats, chat, text, part, words; POST /api/memory/me-note; GET /api/memory/tree, node; POST /api/memory/backfill, migrate.</tspan><tspan x="0" y="53.51">Pins (P1 to P5): GET /api/pins?conv=, POST /api/pins/add, remove, undo; PATCH /api/pins edits one. Context tab: reads the same parts as the request, counts them with /tokenize, and its Pins row opens /memory.</tspan><tspan x="0" y="73.51">Also built: automatic pins (P4), model observer (P7), consolidation job (7c). Planned: pin ladder (P8), versioned work files (7d), mid-run state (8).</tspan></text>
+        <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="13.51">Memory page (slice 5): /memory, /memory/about/[key], /memory/chat/[id], and the pages of one note, one stored part and its exact words.</tspan><tspan x="0" y="33.51">Routes: GET /api/memory/about, chats, chat, text, part, words; POST /api/memory/me-note; GET /api/memory/tree, node; POST /api/memory/backfill, migrate.</tspan><tspan x="0" y="53.51">Pins (P1 to P5): GET /api/pins?conv=, POST /api/pins/add, remove, undo; PATCH /api/pins edits one. Context tab: reads the same parts as the request, counts them with /tokenize, and its Pins row opens /memory.</tspan><tspan x="0" y="73.51">Also built: automatic pins (P4), model observer (P7), consolidation job (7c), versioned work files (7d). Planned: pin ladder (P8), mid-run state (8).</tspan></text>
       </g>
     </g>
   </g>
