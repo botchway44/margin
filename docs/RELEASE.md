@@ -8,7 +8,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 - Node 24 (with Homebrew: `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`).
 - Network access the first time. electron-builder downloads Electron and its dmg tools.
 
-The result is unsigned (ad-hoc signed only). See the release notes for how people open it.
+The result is unsigned (ad-hoc signed only; owner decision 2026-12-08, no Apple Developer ID for now). People open it with the "Open Anyway" steps in [INSTALL.md](INSTALL.md).
 
 ## The picture: the release pipeline
 
@@ -63,16 +63,50 @@ The **release** workflow (`.github/workflows/release.yml`) runs the same script 
     (cd <output> && shasum -a 256 -c SHA256SUMS)
     node desktop/scripts/release-smoke.mjs <Margin.app>
 
-## Publish (by hand)
+## Release checklist (for the coordinator)
 
-1. Set the version in `desktop/package.json`.
-2. Tag it.
-3. Create a GitHub release.
-4. Upload the zip and the dmg.
-5. Use `RELEASE-NOTES-DRAFT.md` as the release text (it has the sha256 sums).
-6. Review the draft, then publish it. Only the owner does this.
+Do these in order. A release is blocked if any step fails. Never tag or publish before the owner says so.
+
+### A. Before building
+
+1. Check the pieces this release depends on are merged to `main`:
+   - the bundled runtime (llama-server and Python in the app; PR #179). **After PR #179** the build stages them; today `desktop/scripts/stage-release.sh` stages only run.sh, store, browser, scripts, UI, docs and licences.
+   - the model downloads (PR #178).
+   - the first-run screens (the `feature/first-run` PR).
+   If any is missing, the section 8 test below cannot pass, because the app still needs llama.cpp, uv and a model installed by hand.
+2. Set `version` in `desktop/package.json` (the file names come from it: `Margin-<version>-mac-arm64.dmg` and `.zip`).
+3. Update `RELEASE_NOTES.md` (it becomes the release text) and make sure [INSTALL.md](INSTALL.md) matches the build, including real screenshots in place of every `[SCREENSHOT: ...]` placeholder.
+
+### B. Build
+
+    export PATH=/opt/homebrew/opt/node@24/bin:$PATH
+    scripts/release.sh --out <empty folder>
+
+It stops at the first failure and prints `output: <folder>`. Needs Apple Silicon, Node 24, uv and python3. Keep the folder: it holds the dmg, zip, `SHA256SUMS` and `RELEASE-NOTES-DRAFT.md`. (`scripts/release.sh` calls `stage-release.sh` itself; `npm run dist` in `desktop/` runs the same staging without the checks.)
+
+### C. The clean-Mac test with a non-developer (after PR #178, #179 and first-run)
+
+Source: `docs/plans/zero-setup-first-run.md`, section 8. Use a **fresh macOS user account** (standard user, no Homebrew or developer tools) or a clean macOS VM restored from a snapshot before each run. Do one run on an 8 GB machine or VM and one on 16 GB or more. Copy the dmg onto it from the release folder (the real flow downloads it in Safari from a GitHub release page, so for the final check use the draft release). The observer only watches and writes things down.
+
+1. Download the dmg in Safari, open it, drag Margin to Applications, open it. Write down every macOS warning and take a screenshot of each.
+2. Follow the Open Anyway steps in INSTALL.md without help. Accept the model suggestion. Record the screen and the time to the first reply, and everything the person asked.
+3. Repeat with Wi-Fi off at the start, then switch it on. Then repeat with the disk filled until less than the model size is free.
+4. Quit during the download, reopen: it must resume.
+5. Ask one question and get an answer. Quit, reopen: it must go straight to the chat.
+
+**Pass** only if: no Terminal, no help from the observer, no mention of brew, uv or .gguf, progress always moving or clearly paused, and a reply in the chat. Any failure blocks the release.
+
+**Record** (in the release PR): macOS version and Mac model and memory for each run, free disk before, the warnings seen with screenshots, time from first open to first reply, every question the person asked, pass or fail for each of the five steps, and the bundled-llama-server result (did macOS block it while quarantined).
+
+### D. Publish (the owner says go)
+
+1. Check the files: `cd <output folder> && shasum -a 256 -c SHA256SUMS`. `SHA256SUMS` covers the `.zip` and the `.dmg` only. Publish exactly these two files and no rebuilt copy: a rebuild changes the sums.
+2. Tag only after the owner says so: `git tag v<version>` on the merged `main` commit, then push the tag. Never before.
+3. Create the GitHub release by hand (or run the **release** workflow with the tag typed in, which makes a **draft**), with the dmg, the zip and `SHA256SUMS`. Use `RELEASE-NOTES-DRAFT.md` as the text; it already holds the checksums and the unsigned note.
+4. Download the files back from the draft release page and compare their `shasum -a 256` with the text.
+5. The owner reviews the draft and publishes it. Nobody else does.
 
 ## Not done yet
 
-- An Apple Developer ID signature and notarization (needs a paid developer account).
+- An Apple Developer ID signature and notarization (needs a paid developer account; owner decision: not for now).
 - Intel (`x64`) builds.

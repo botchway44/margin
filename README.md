@@ -32,7 +32,7 @@ All screenshots use invented demo content, made by `desktop/scripts/screenshots.
 
 ## Quick start
 
-**Download a release.** Margin needs llama.cpp, a model file and uv on your Mac. The release is for macOS (Apple Silicon) only, and it is unsigned. Steps: [docs/INSTALL.md](docs/INSTALL.md). Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+**Download a release.** Margin needs llama.cpp, a model file and uv on your Mac. The release is for macOS (Apple Silicon) only, and it is unsigned, so macOS asks you to click "Open Anyway" once. Steps: [docs/INSTALL.md](docs/INSTALL.md). Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 **Run from source.**
 
