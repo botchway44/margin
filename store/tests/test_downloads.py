@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from chatstore import downloads
-from chatstore.downloads import DownloadError, Paused, check_url, fetch
+from chatstore.downloads import DownloadError, LowDisk, Paused, check_url, fetch
 
 # 3 MiB deterministic payload
 PAYLOAD = bytes((i * 7) % 251 for i in range(3 * 1024 * 1024))
@@ -194,7 +194,7 @@ def test_disk_space_checked_before_reading(server: _Server, tmp_path: Path) -> N
 def test_disk_space_checked_mid_download(
     server: _Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Free space is re-checked every interval; running out mid-download keeps the part."""
+    """Running out of space mid-download raises LowDisk, keeps the .part, and resumes when space is freed."""
     monkeypatch.setattr(downloads, "DISK_CHECK_INTERVAL", 1 << 20)
     calls: list[int] = []
 
@@ -203,11 +203,27 @@ def test_disk_space_checked_mid_download(
         return 10 * len(PAYLOAD) if len(calls) == 1 else 0
 
     dest = tmp_path / "model.bin"
-    with pytest.raises(DownloadError, match="free space"):
+    part = dest.with_name(dest.name + ".part")
+    with pytest.raises(LowDisk, match="almost out of space"):
         fetch(_url(server), dest, len(PAYLOAD), PAYLOAD_SHA, free_bytes=free, headroom=0, chunk=CHUNK)
     assert len(calls) == 2
-    part = dest.with_name(dest.name + ".part")
+    assert part.exists()
     assert 0 < part.stat().st_size < len(PAYLOAD)
+
+    # Resume with plenty of free space
+    result = fetch(_url(server), dest, len(PAYLOAD), PAYLOAD_SHA, free_bytes=lambda: 1 << 40, headroom=0, chunk=CHUNK)
+    assert result == dest
+    assert dest.read_bytes() == PAYLOAD
+    assert not part.exists()
+
+
+def test_first_disk_check_raises_download_error(server: _Server, tmp_path: Path) -> None:
+    """The pre-read disk check raises DownloadError (not LowDisk) and writes no .part."""
+    dest = tmp_path / "model.bin"
+    part = dest.with_name(dest.name + ".part")
+    with pytest.raises(DownloadError, match="free space"):
+        fetch(_url(server), dest, len(PAYLOAD), PAYLOAD_SHA, free_bytes=lambda: 0, headroom=0, chunk=CHUNK)
+    assert not part.exists()
 
 
 def test_enough_free_space_succeeds(server: _Server, tmp_path: Path) -> None:
