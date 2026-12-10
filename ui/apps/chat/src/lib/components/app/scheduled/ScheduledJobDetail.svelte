@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
+	import LearnedChanges from '#lib/components/app/memory/LearnedChanges.svelte';
 	import ParentChatLink from './ParentChatLink.svelte';
 	import InstructionsText from './InstructionsText.svelte';
 	import { approve, deny, remove, REPORT_CHOICES, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
@@ -193,7 +194,7 @@
 
 				<p class="text-body-sm text-muted-foreground" data-testid="detail-status">{jobStatusText(job, when)}</p>
 
-				<ParentChatLink class="text-body-sm text-muted-foreground" parent={job.parent} prefix="Scheduled from" title={job.parentTitle} />
+				<ParentChatLink class="text-body-sm text-muted-foreground" parent={job.parent} prefix="Scheduled from" project={job.parentProject} title={job.parentTitle} />
 			</div>
 
 			<div class="flex items-center gap-4">
@@ -224,6 +225,14 @@
 		{#if fromUpdates}<p class="text-body-sm text-muted-foreground" data-testid="from-updates-note">That run is no longer kept, so here is the task.</p>{/if}
 
 		{#if note}<p class="text-body-sm {noteIsError ? 'text-destructive' : 'text-muted-foreground'}">{note}</p>{/if}
+
+		{#if job.system === 'consolidate'}
+			<section data-testid="job-learned">
+				<h2 class="mb-2 text-title">What changed</h2>
+
+				<LearnedChanges from="scheduled" />
+			</section>
+		{/if}
 
 		<div class="grid gap-8 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 			<section data-testid="history">

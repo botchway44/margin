@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chatstore.db import Store
-from chatstore.worknotes import legacy_folder_dir
+from chatstore.workspaces_plan import legacy_folder_dir
 
 CS_ONE = "11111111-1111-4111-8111-111111111111"  # two chats on the same outside folder (CS329Z)
 CS_TWO = "22222222-2222-4222-8222-222222222222"

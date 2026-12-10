@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING
 
 from . import sourcelog, traces
 from .approval import Approver
-from .catchup import CatchupBook, after_run, ensure_job, plain_reason
+from .catchup import CATCHUP_KIND, CatchupBook, after_run, ensure_job, plain_reason
 from .connectors import ConnectorError, Registry, default_registry
 from .pager import decode_cursor, encode_cursor
 from .tasks import TaskBook
@@ -511,7 +511,10 @@ class Scheduler:
 
     def ensure_system_jobs(self) -> None:
         """The built-in jobs exist (made if missing). Called at start and before the Catch-me-up routes answer."""
+        from .me_job import ensure_job as ensure_consolidate_job  # imported here: me_job reaches the folders code, which imports this module
+
         ensure_job(self)
+        ensure_consolidate_job(self)
 
     def delete(self, job_id: str) -> None:
         if self.book.get(job_id).get("system"):
@@ -660,8 +663,9 @@ class Scheduler:
         last run that finished with a report."""
         previous = next((r for r in self.book.runs(job_id, 10) if r.get("status") == "ok" and str(r.get("answer", "")).strip()), None)
         folder = self.book.folders.prompt_block(self.book.get(job_id)) if self.book.folders is not None else ""
+        job_dir = str(self.book.folders.where(self.book.get(job_id))) if self.book.folders is not None else ""  # the job's own folder (its notes.md lives there)
         return {"home": str(self.book.home), "previous": {"answer": previous["answer"], "started": previous.get("started")} if previous else None,
-                "folder": folder, "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
+                "folder": folder, "jobDir": job_dir, "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
 
     def _progress(self, job_id: str, started: float, trigger: str, steps: list[dict]) -> None:
         """The steps done so far, written onto the still-running record so the run's chat can show them while it works. The finished
@@ -750,7 +754,7 @@ class Scheduler:
                     elif spec.kind == "at" and trigger != "manual":
                         changes.update(enabled=False, nextRun=None)  # a one-time job is finished
                     self.book.update(job_id, **changes)
-                if job.get("system"):
+                if job.get("system") == CATCHUP_KIND:  # the consolidation job (me_job.py) writes its own record while it runs
                     try:
                         after_run(self, job, run_id, result, trigger, finished)
                     except Exception as error:  # noqa: BLE001  a problem writing Home's topics must not kill the scheduler

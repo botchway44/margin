@@ -1,9 +1,9 @@
 /**
- * DatabaseService - persistence for conversations, messages and groups
+ * DatabaseService - persistence for conversations and messages
  *
- * Thin layer (see remote-db.ts: a Dexie look-alike over the local chatstore SQLite server) over the conversations/messages/groups tables: CRUD, tree
+ * Thin layer (see remote-db.ts: a Dexie look-alike over the local chatstore SQLite server) over the conversations/messages tables: CRUD, tree
  * navigation (descendants, reparenting) and cascading deletes. No reactive
- * state; consumed by conversationsStore, groupsStore and the chat flows.
+ * state; consumed by conversationsStore and the chat flows.
  */
 
 import { messageForFork } from '#lib/utils/fork-message.ts';
@@ -11,25 +11,22 @@ import { IDXDB_TABLES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { McpServerOverride } from '#lib/types/database.js';
 import type { ExportedConversation } from '#lib/types/database.js';
-import type { Group } from '#lib/types/groups.js';
 import { filterByLeafNodeId, findDescendantMessages, uuid } from '#lib/utils/index.ts';
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 import { type PageOptions, RemoteDatabase } from './remote-db.ts';
 
 type Tables = {
 	[IDXDB_TABLES.conversations]: DatabaseConversation;
-	[IDXDB_TABLES.groups]: Group;
 	[IDXDB_TABLES.messages]: DatabaseMessage;
 };
 
 /** Chats are stored by the local chatstore server (SQLite), not in the browser. See remote-db.ts. */
 const remote = new RemoteDatabase<Tables>({
 	[IDXDB_TABLES.conversations]: IDXDB_TABLES.conversations,
-	[IDXDB_TABLES.groups]: IDXDB_TABLES.groups,
 	[IDXDB_TABLES.messages]: IDXDB_TABLES.messages
 });
 
-/** Same shape the old Dexie database had: db.conversations, db.messages, db.groups, db.transaction(). */
+/** Same shape the old Dexie database had: db.conversations, db.messages, db.transaction(). */
 const db = Object.assign(remote.tables, {
 	transaction: remote.transaction.bind(remote)
 }) as RemoteDatabase<Tables>['tables'] & { transaction: RemoteDatabase<Tables>['transaction'] };
@@ -94,8 +91,8 @@ export class DatabaseService {
 
 	/**
 	 * Sets the archived state of each conversation in `ids` inside a single
-	 * transaction, filing them away or bringing them back. A chat's pin and
-	 * group are kept as they are, so restoring one puts it back where it was.
+	 * transaction, filing them away or bringing them back. A chat's pin is
+	 * kept as it is, so restoring one puts it back where it was.
 	 *
 	 * @param ids - Conversation IDs to set
 	 * @param archived - True to file them away, false to bring them back
@@ -184,17 +181,6 @@ export class DatabaseService {
 		await db[IDXDB_TABLES.conversations].add(conversation);
 
 		return conversation;
-	}
-
-	/**
-	 * Creates a new group.
-	 *
-	 * @returns The created group
-	 */
-	static async createGroup(group: Group): Promise<Group> {
-		await db[IDXDB_TABLES.groups].add(group);
-
-		return group;
 	}
 
 	/**
@@ -361,26 +347,6 @@ export class DatabaseService {
 	}
 
 	/**
-	 * Deletes a group. Its conversations stay, out of any group.
-	 *
-	 * @param id - Group ID
-	 */
-	static async deleteGroup(id: string): Promise<void> {
-		await db.transaction(
-			'rw',
-			[db[IDXDB_TABLES.groups], db[IDXDB_TABLES.conversations]],
-			async () => {
-				await db[IDXDB_TABLES.groups].delete(id);
-				await db[IDXDB_TABLES.conversations]
-					.filter((conversation) => conversation.groupId === id)
-					.modify((conversation) => {
-						delete conversation.groupId;
-					});
-			}
-		);
-	}
-
-	/**
 	 * Deletes a message and removes it from its parent's children array.
 	 *
 	 * @param messageId - ID of the message to delete
@@ -494,7 +460,6 @@ export class DatabaseService {
 						: undefined,
 					disabledTools: sourceConv.disabledTools ? [...sourceConv.disabledTools] : undefined,
 					forkedFromConversationId: sourceConvId,
-					groupId: sourceConv.groupId,
 					id: newConvId,
 					lastModified: Date.now(),
 					mcpServerOverrides: sourceConv.mcpServerOverrides
@@ -568,18 +533,6 @@ export class DatabaseService {
 	 */
 	static async getConversationsPage(options: PageOptions): Promise<Page<DatabaseConversation>> {
 		return await db[IDXDB_TABLES.conversations].page({ order: 'lastModified', ...options });
-	}
-
-	/**
-	 * Gets all groups, newest first by creation, the order new ones join the
-	 * loaded list in, so a rename does not move a group on the next load.
-	 *
-	 * @returns Array of groups
-	 */
-	static async getAllGroups(): Promise<Group[]> {
-		const groups = await db[IDXDB_TABLES.groups].toArray();
-
-		return groups.sort((a, b) => b.createdAt - a.createdAt);
 	}
 
 	/**
@@ -670,7 +623,7 @@ export class DatabaseService {
 
 		return await db.transaction(
 			'rw',
-			[db[IDXDB_TABLES.conversations], db[IDXDB_TABLES.groups], db[IDXDB_TABLES.messages]],
+			[db[IDXDB_TABLES.conversations], db[IDXDB_TABLES.messages]],
 			async () => {
 				for (const item of data) {
 					const { messages } = item;
@@ -683,10 +636,6 @@ export class DatabaseService {
 					}
 
 					const conv = { ...item.conv };
-					const groupId = await DatabaseService.importGroup(item);
-
-					if (groupId) conv.groupId = groupId;
-					else delete conv.groupId;
 
 					await db[IDXDB_TABLES.conversations].add(conv);
 					for (const msg of messages) {
@@ -703,41 +652,15 @@ export class DatabaseService {
 
 	/** Run `fn` over read-only views of all tables: any write rejects. */
 	static async readOnly<T>(
-		fn: (tables: Pick<LlamaUiDatabase, keyof typeof IDXDB_TABLES>) => Promise<T>
+		fn: (tables: Pick<LlamaUiDatabase, 'conversations' | 'messages'>) => Promise<T>
 	): Promise<T> {
 		// views that refuse writes: the search_chats tool reads through this, and a model must not be able to change a chat
 		const views = {
 			[IDXDB_TABLES.conversations]: db[IDXDB_TABLES.conversations].readOnly(),
-			[IDXDB_TABLES.groups]: db[IDXDB_TABLES.groups].readOnly(),
 			[IDXDB_TABLES.messages]: db[IDXDB_TABLES.messages].readOnly()
 		};
 
 		return db.transaction('r', [db[IDXDB_TABLES.conversations], db[IDXDB_TABLES.messages]], () => fn(views));
-	}
-
-	/**
-	 * Puts conversations into a group, or out of any group when `groupId` is null.
-	 * A conversation that joins a group is unpinned and no longer archived, since a
-	 * group section shows neither.
-	 *
-	 * @param ids - Conversation IDs
-	 * @param groupId - Target group, null to take them out of their group
-	 */
-	static async setConversationsGroup(ids: string[], groupId: string | null): Promise<void> {
-		await db[IDXDB_TABLES.conversations]
-			.where('id')
-			.anyOf(ids)
-			.modify((conversation) => {
-				if (groupId) {
-					conversation.groupId = groupId;
-
-					if (conversation.pinned) conversation.pinned = false;
-
-					if (conversation.archived) conversation.archived = false;
-				} else {
-					delete conversation.groupId;
-				}
-			});
 	}
 
 	/**
@@ -790,17 +713,6 @@ export class DatabaseService {
 	}
 
 	/**
-	 * Updates a group. `updatedAt` is never stamped implicitly; pass it in
-	 * `updates` to bump the group in recency ordering.
-	 *
-	 * @param id - Group ID
-	 * @param updates - Partial group data to update
-	 */
-	static async updateGroup(id: string, updates: Partial<Omit<Group, 'id'>>): Promise<void> {
-		await db[IDXDB_TABLES.groups].update(id, updates);
-	}
-
-	/**
 	 * Updates a message.
 	 *
 	 * @param id - Message ID
@@ -825,38 +737,6 @@ export class DatabaseService {
 		await db[IDXDB_TABLES.messages].update(parentId, {
 			children: [...parent.children, childId]
 		});
-	}
-
-	/**
-	 * Finds the group an imported conversation goes into: the group of the same
-	 * id, else one of the same name, else a new one named after the file's. A
-	 * conversation whose group the file does not carry keeps it only if it exists.
-	 * Runs inside the import transaction.
-	 *
-	 * @returns The group id, or undefined for none
-	 */
-	private static async importGroup(item: ExportedConversation): Promise<string | undefined> {
-		const groups = db[IDXDB_TABLES.groups];
-
-		if (!item.group) {
-			const { groupId } = item.conv;
-
-			return groupId && (await groups.get(groupId)) ? groupId : undefined;
-		}
-
-		const { id, name } = item.group;
-
-		if (await groups.get(id)) return id;
-
-		const sameName = await groups.where('name').equals(name).first();
-
-		if (sameName) return sameName.id;
-
-		const now = Date.now();
-
-		await groups.add({ createdAt: now, id, name, updatedAt: now });
-
-		return id;
 	}
 
 	/**

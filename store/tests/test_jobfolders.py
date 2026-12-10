@@ -228,11 +228,12 @@ def test_a_built_in_job_is_not_duplicated_by_a_rebuild(tmp_path: Path) -> None:
     sched, dirs, _ = rig(tmp_path)
     sched.ensure_system_jobs()
     ids = [j["id"] for j in sched.book.list()]
-    assert len(ids) == 1 and (dirs.me / "jobs" / ids[0] / "job.json").is_file()
+    assert len(ids) == 2 and all((dirs.me / "jobs" / i / "job.json").is_file() for i in ids)  # the two built-in jobs: Catch me up and Learn from my chats
     sched.book.file.unlink()
-    sched.ensure_system_jobs()  # a start finds no jobs.json and makes the built-in again
+    sched.ensure_system_jobs()  # a start finds no jobs.json and makes the built-ins again
     sched.rebuild()
-    assert [j.get("system") for j in sched.book.list()].count("catchup") == 1
+    kinds = [j.get("system") for j in sched.book.list()]
+    assert kinds.count("catchup") == 1 and kinds.count("consolidate") == 1
 
 
 def test_a_rebuild_with_nothing_to_restore_changes_nothing(tmp_path: Path) -> None:

@@ -33,7 +33,7 @@ def check_record(job: object, folder_name: str) -> str | None:
     return None
 
 
-def restorable(record: dict, parent: str | None, approval: tuple[str, str] | None, builtin: tuple[str, str], report_modes: tuple[str, ...]) -> dict:
+def restorable(record: dict, parent: str | None, approval: tuple[str, str] | None, builtin: tuple[tuple[str, str], ...], report_modes: tuple[str, ...]) -> dict:
     """The record a rebuild puts in jobs.json: what the person's signature covers (id, name, prompt, schedule, access or tools), the
     creation time, and safe values for everything else. Two UNSIGNED fields are still taken from job.json, each checked: `report` (only
     a real mode, else "always") and `enabled` (only if stored as true and the job was not paused by failures), so a hand-edited
@@ -58,8 +58,8 @@ def restorable(record: dict, parent: str | None, approval: tuple[str, str] | Non
         failures=record["failures"] if isinstance(record.get("failures"), int) and not isinstance(record.get("failures"), bool) else 0,
         approved=False,
     )
-    if record["id"] == builtin[0] and record.get("system") == builtin[1]:
-        out["system"] = builtin[1]
+    if (record["id"], record.get("system")) in builtin:
+        out["system"] = record["system"]
     if approval is not None and record.get("approvedFingerprint") == approval[0] and record.get("approvalSig") == approval[1]:
         out.update(approved=True, approvedFingerprint=approval[0], approvalSig=approval[1])
     return out

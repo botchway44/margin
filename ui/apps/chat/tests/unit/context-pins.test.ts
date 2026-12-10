@@ -11,7 +11,7 @@ const rec = (more: Partial<PinRecord> = {}): PinRecord => ({
 function fake(initial: PinRecord[]) {
 	let pins = initial;
 	const calls: string[] = [];
-	const page = (): PinsPage => ({ counts: { active: pins.length, max: 30, older: 0 }, older: [], pins });
+	const page = (): PinsPage => ({ counts: { active: pins.length, max: 30, older: 0 }, ladder: { kept: {}, project: false }, older: [], pins });
 	let editError: Error | null = null;
 	const deps: ContextPinsDeps = {
 		edit: async (_c, id, text) => { calls.push(`edit ${id}`); if (editError) throw editError; pins = pins.map((p) => (p.id === id ? { ...p, text, edited: true } : p)); },

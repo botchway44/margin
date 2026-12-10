@@ -1,4 +1,4 @@
-"""The HTTP side of pins (pins.py): GET /api/pins?conv=, POST /api/pins/{add,remove,undo} {conv, pin | id}, PATCH /api/pins {conv, id, text} (edit the words), POST /api/pins/observe {conv, messages} (the
+"""The HTTP side of pins (pins.py): GET /api/pins?conv=, POST /api/pins/{add,remove,undo} {conv, pin | id}, POST /api/pins/keep {conv, id, to: project|me} (the ladder, pins_keep.py), PATCH /api/pins {conv, id, text} (edit the words), POST /api/pins/observe {conv, messages} (the
 automatic pins of one reply, autopins.py) and POST /api/pins/auto {conv, on} (the per-chat "pin as we go" switch).
 
 Each function returns (status, body). A pin added over HTTP is always a hand pin: its kind and origin are fixed here, never taken from the request. A word the person can read is the only error text: a request that is not a pin is 400, a pin that is not
@@ -11,11 +11,12 @@ import json
 from urllib.parse import parse_qs
 
 from .autopins import AutoPins
+from . import pins_keep
 from .chatdirs import BadChatId
 from .limits import PIN_BODY_MAX_BYTES, PIN_OBSERVE_BODY_MAX_BYTES
 from .pins import BadPin, NoSuchPin, PinsFull, PinsUnreadable, PinStore
 
-ACTIONS = ("add", "remove", "undo", "copy", "observe", "auto")
+ACTIONS = ("add", "remove", "undo", "copy", "observe", "auto", "keep")
 MAX_BODY = PIN_BODY_MAX_BYTES
 
 
@@ -42,7 +43,7 @@ def get(store: PinStore | None, query_string: str, auto: AutoPins | None = None)
     if store is None:
         return 404, {"error": "Pins are not enabled."}
     conv = parse_qs(query_string).get("conv", [None])[0]
-    return _run(lambda: {**store.read(conv), **({"auto": {"on": auto.is_on(conv)}} if auto is not None else {})})
+    return _run(lambda: {**store.read(conv), **({"auto": {"on": auto.is_on(conv)}} if auto is not None else {}), "ladder": pins_keep.state(store.dirs, conv)})
 
 
 def post(store: PinStore | None, action: str, raw: bytes, auto: AutoPins | None = None) -> tuple[int, dict]:
@@ -70,6 +71,8 @@ def post(store: PinStore | None, action: str, raw: bytes, auto: AutoPins | None 
         return _run(lambda: store.add(body.get("conv"), {**pin, "kind": "hand", "origin": "hand"} if isinstance(pin, dict) else pin))
     if action == "copy":
         return _run(lambda: store.copy(body.get("from"), body.get("to")))  # a fork gets the active pins of its source, as hand pins
+    if action == "keep":
+        return _run(lambda: pins_keep.keep(store.dirs, store, body.get("conv"), body.get("id"), body.get("to")))  # a press only: copies the words up, never moves the pin
     if action == "remove":
         return _run(lambda: store.remove(body.get("conv"), body.get("id")))
     return _run(lambda: store.undo(body.get("conv"), body.get("id")))

@@ -79,7 +79,7 @@ try {
 	const text = await page.getByTestId('outside-detail').first().innerText();
 	check('the card names the path', text.includes(path.join(outside, 'secret.txt')));
 	check('the card names the tool', (await page.getByText('read_file').count()) > 0);
-	check('it offers Allow once, Always allow this folder and Deny', (await page.getByTestId('outside-allow-once').count()) === 1 && (await page.getByTestId('outside-allow-folder').count()) === 1 && (await page.getByTestId('permission-deny').count()) === 1);
+	check('it offers Allow once, Always allow for this project and Deny', (await page.getByTestId('outside-allow-once').count()) === 1 && (await page.getByTestId('outside-allow-folder').count()) === 1 && (await page.getByTestId('permission-deny').count()) === 1);
 	check('Deny is the default (it has the focus)', await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'permission-deny'));
 	check('nothing ran while it waits', ran() === before);
 	await page.screenshot({ path: path.join(shots, 'card-1440.png') });
@@ -118,8 +118,10 @@ try {
 	await page.getByTestId('outside-allow-folder').click();
 	await wait(() => ran() > before, 40000);
 	check('Always allow this folder: it ran', ran() === before + 1);
-	const saved = (await rig.get('/api/prefs')).items['Margin.folderAccess'] || '';
-	check('and the store saved the folder (in prefs, not the browser)', saved.includes(outside));
+	// the grant is the folder attached to the chat's workspace at the level "always" (workspaces W2: folders.json), which makes a lone chat a visible project
+	const projects = (await rig.get('/api/workspaces')).workspaces;
+	const attached = projects.length ? (await rig.get(`/api/workspaces/one?id=${projects[0].id}`)).folders : [];
+	check('and the store saved the folder: attached to the chat\'s project at "always" (not in the browser)', attached.some((f) => f.path === outside && f.access === 'always'));
 	await settle();
 	before = ran();
 	await ask(path.join(outside, 'secret.txt'));

@@ -39,7 +39,6 @@ export const SKIP = {
 	'sandbox-model.mjs': `${NEEDS_MODEL}, and the sandbox machine`,
 	'schedule-model.mjs': NEEDS_MODEL,
 	'toolong.mjs': NEEDS_MODEL,
-	'worknotes.mjs': NEEDS_MODEL,
 	'summarizer-settings.mjs': 'runs the real Claude CLI (spends Claude usage) and needs the small local summary model downloaded',
 	'sandbox-settings.mjs': 'needs the sandbox machine (docker / Lima); the throwaway store runs with --no-sandbox',
 };

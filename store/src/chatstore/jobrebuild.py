@@ -18,6 +18,7 @@ from collections.abc import Callable
 
 from . import sourcelog
 from .catchup import CATCHUP_JOB_ID, CATCHUP_KIND
+from .me_job import CONSOLIDATE_JOB_ID, CONSOLIDATE_KIND
 from .connectors import ConnectorError
 from .cron import ScheduleError
 from .jobrecord import check_record, restorable
@@ -37,7 +38,7 @@ def _usable(book: JobBook, folder, place: str | None, kinds: set[str], validate:
         if validate is not None:
             validate(record)
         parent = place if place is None or chat_exists is None or chat_exists(place) else None
-        clean = restorable(record, parent, book.records.approval(folder.name), (CATCHUP_JOB_ID, CATCHUP_KIND), REPORT_MODES)
+        clean = restorable(record, parent, book.records.approval(folder.name), ((CATCHUP_JOB_ID, CATCHUP_KIND), (CONSOLIDATE_JOB_ID, CONSOLIDATE_KIND)), REPORT_MODES)
         if clean.get("system") and clean["system"] in kinds:
             return "this built-in task already exists"
         return migrate_job(clean, book.registry)

@@ -21,6 +21,10 @@ A job made by the model in a chat remembers that chat (`parent` in its record). 
 - Jobs made from a task, the built-in job, and jobs made before this existed have no parent. `python -m chatstore.jobparent --db <chats.db> --schedule-dir <dir>` lists the old jobs whose chat it can find (the `schedule_create` result holding the job id; it never guesses); add `--apply` to fill them in.
 - It is not part of what you approve: changing it needs no new approval.
 
+### "Learn from my chats" (the built-in consolidation, memory v2 slice 7c)
+
+A second built-in job, next to "Catch me up": daily at 03:00, it exists from the first start, cannot be deleted or reworded, and runs only after you approve it. It has no model tool loop and reads no account, site or connector. Once a day it reads the `notes.md` and `progress.md` of the chats you used in the last 14 days (never a private chat, and nothing else of a chat) and adds lasting facts about **you** (a goal, your level in a subject, how you like to work) to `~/.margin/me/notes.md`, one project at a time. A line is written without asking only when it IS your words: one whole statement (not a question or a quoted line) of your own messages or hand-written pins in that chat (case and end punctuation aside; text you paste into a message counts as yours). Every other line (one the writer put in its own words, one from a project, one only the chat's notes vouch for, one that differs from what is already in your notes, one like a line you declined or removed) is shown to you to decide. A line you declined, removed or undid does not come back in other words; you can also **Remove** any single line. It uses the writer you chose in the summary-writer settings (the small model on this computer unless you chose another; an outside writer only with your allowance, and the pages always say your notes left this computer). The job's page shows **What changed** with an **Undo**, the same as Memory, "Learned from your chats". Undo puts the file back byte for byte while nobody has edited it since. Details: [memory v2](plans/memory-v2.md), "Slice 7c as built".
+
 ### A job's folder
 
 Each job keeps a folder named by its id, inside the chat that made it (`<the chat's folder>/jobs/<job>/`, which is `~/.margin/workspaces/<workspace>/chats/<chat>/jobs/<job>/`) or, for a job with no chat (the built-in task, a task job, a job whose chat was deleted), in `~/.margin/me/jobs/<job>/`:
@@ -28,7 +32,7 @@ Each job keeps a folder named by its id, inside the chat that made it (`<the cha
 | File | What it is |
 |---|---|
 | `job.json` | the job's own record: the same fields as its entry in `jobs.json`, including the approval it was given. Written (mode 0600) by the same code that saves `jobs.json`, so it is current after every change |
-| `rules.md`, `progress.md` | how this job should behave and where it is. A run reads them, after the same two files of the chat that made it (the job's win where they differ). A run never reads that chat's notes, notebook or other jobs |
+| `rules.md`, `progress.md` | how this job should behave and where it is. A run reads them after the same two files of the project the chat that made it is in, and after the chat's own (the job's win where they differ, then the chat's, then the project's). A run never reads that chat's notes, notebook or other jobs |
 | `notebook/runs.jsonl` | one line per finished run (when, how it ended, the tools it used, what it reported). The next run is told the last five, marked as data, so it knows what the earlier runs did |
 | `runs/<time>.json` | the run records (the last 30), as they were in `schedule/runs/<job>/` before |
 
@@ -123,7 +127,7 @@ A run starts from nothing, so a task that checks something every morning would r
 - the report of the last run that finished (up to 3000 characters), and
 - a small notes file it keeps for itself (up to 4000 characters, plain text), which it can replace with the `update_notes` tool.
 
-The notes live in `~/.margin/schedule/notes/<job>.txt` and are deleted with the job. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
+The notes live in the job's own folder as `notes.md` (see "A job's folder") and are deleted with the job. A job that kept them in the old place (`~/.margin/schedule/notes/<job>.txt`) is still read from there until its next run saves notes, which writes `notes.md` and removes the old file. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
 
 #### Logged-in sites
 

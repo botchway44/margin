@@ -16,7 +16,6 @@ import { FileExtensionText } from '#lib/enums/index.ts';
 import { ConversationTransferService } from '#lib/services/conversation-transfer.service.ts';
 import { RouterService } from '#lib/services/router.service.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
-import { groupsStore } from '#lib/stores/groups.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { SettingsConfigType, SettingsExportType } from '#lib/types/index.ts';
 import { createMessageCountMap } from '#lib/utils/index.ts';
@@ -285,9 +284,6 @@ export function useDropImport() {
 		try {
 			const { skipped } = await conversationsStore.importConversationsData([data]);
 
-			// an import can add the groups its chats were in
-			await groupsStore.reload();
-
 			ui.showPreview = false;
 			ui.openImported = { alreadyInLibrary: skipped.length > 0, conv: data.conv };
 			ui.showOpenImported = true;
@@ -304,8 +300,6 @@ export function useDropImport() {
 				(item) => selectedIds.has(item.conv.id)
 			);
 			const { imported, skipped } = await conversationsStore.importConversationsData(selectedData);
-
-			await groupsStore.reload();
 
 			// a conversation already in the library is left untouched, so the list shows what was written
 			if (skipped.length > 0) {
