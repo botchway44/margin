@@ -25,6 +25,7 @@ const MODEL = 8233;
 const JOB = 'j-ca7c4a00';
 const sched = path.join(tmp, 'schedule');
 const results = [];
+const DEBUG_REQS = [];
 const check = (n, ok) => (results.push(Boolean(ok)), console.log(ok ? 'ok  ' : 'FAIL', n));
 const wait = async (fn, ms = 25000) => { for (let t = 0; t < ms; t += 200) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 200)); } return null; };
 const get = async (p) => (await fetch(STORE + p)).json();
@@ -76,7 +77,7 @@ const model = http.createServer((req, res) => {
 });
 await new Promise((r) => model.listen(MODEL, '127.0.0.1', r));
 
-const store = spawn('uv', ['run', '-q', 'chatstore', '--port', '8231', '--db', path.join(tmp, 'chats.db'), '--schedule-dir', sched, '--no-sandbox', '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', `http://127.0.0.1:${MODEL}`, '--allow-origin', UI], { cwd: storeDir, stdio: 'ignore' });
+const store = spawn('uv', ['run', '-q', 'chatstore', '--port', '8231', '--db', path.join(tmp, 'chats.db'), '--schedule-dir', sched, '--no-sandbox', '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', `http://127.0.0.1:${MODEL}`, '--allow-origin', UI], { cwd: storeDir, stdio: process.env.STORE_LOG ? ['ignore', fs.openSync(process.env.STORE_LOG, 'a'), fs.openSync(process.env.STORE_LOG, 'a')] : 'ignore' });
 await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => false));
 
 // ---- seed, in the shape the store keeps: a job with one finished run, an unread update from it, a task in review from it ----
@@ -105,6 +106,7 @@ try {
 	const pillText = async () => (await q('home-updated').innerText()).trim();
 	const goHome = async () => { await page.evaluate(() => { location.hash = '#/home'; location.reload(); }); await q('home-header').waitFor({ timeout: 25000 }); await page.waitForFunction(() => !document.querySelector('[data-testid=home-brief] .animate-pulse'), null, { timeout: 25000 }); };
 	const state = async () => get('/api/catchup');
+	if (process.env.DEBUG_PAGE) { page.on('requestfailed', (r) => console.log('REQFAIL', r.method(), r.url(), r.failure()?.errorText)); page.on('response', (r) => r.status() >= 400 && console.log('RESP', r.status(), r.url())); page.on('request', (r) => r.url().includes('8231') && !r.url().includes('/health') && DEBUG_REQS.push(Date.now() + ' ' + r.method() + ' ' + r.url().replace(STORE, ''))); }
 	page.on('pageerror', (e) => process.env.DEBUG_PAGE && console.log('PAGEERR', String(e).slice(0, 300)));
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	await wait(async () => (await get('/api/schedule/approver')).public);
@@ -158,7 +160,7 @@ try {
 
 		// 5. a topic opens the thing it came from; Back returns
 		await q('topic-card').first().click();
-		await page.waitForURL(/#\/chat\//, { timeout: 20000 }).catch(async (e) => { console.log('DIAG url', page.url(), 'note', await q('home-note').innerText().catch(() => '(none)'), 'cards', await q('topic-card').count()); throw e; });
+		await page.waitForURL(/#\/chat\//, { timeout: 20000 }).catch(async (e) => { console.log('DIAG recent', DEBUG_REQS.slice(-12).join(' | ')); console.log('DIAG url', page.url(), 'note', await q('home-note').innerText().catch(() => '(none)'), 'cards', await q('topic-card').count()); throw e; });
 		check(`5@${width}: the first topic opened the chat of the run it came from`, /#\/chat\//.test(page.url()));
 		await page.goBack();
 		await q('home-header').waitFor({ timeout: 15000 });
