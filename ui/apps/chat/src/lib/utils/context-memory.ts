@@ -4,8 +4,8 @@
  * no text of a note is ever here. Counting the texts is the store's job (stores/context-panel.svelte.ts); this only arranges the numbers.
  */
 import { COMPACTION } from '#lib/constants/index.ts';
-import { memoryLinks } from '#lib/utils/memory-page.ts';
 import type { MemoryUsage } from '#lib/utils/memory-budget.ts';
+import { memoryLinks } from '#lib/utils/memory-page.ts';
 
 export type MemoryScopeKey = 'me' | 'workspace' | 'chat' | 'job' | 'tree';
 
@@ -42,14 +42,16 @@ const SCOPE_TEXT: Record<MemoryScopeKey, { label: string; line: string }> = {
 	chat: { label: 'This chat', line: 'Its rules and progress' },
 	job: { label: 'Job notes', line: 'The job and its parent chat' },
 	me: { label: 'About you', line: 'Your notes, in every chat' },
-	workspace: { label: 'This project', line: 'Its notes, shared by the chats in it' },
-	tree: { label: 'Earlier parts', line: 'The list of stored parts' }
+	tree: { label: 'Earlier parts', line: 'The list of stored parts' },
+	workspace: { label: 'This project', line: 'Its notes, shared by the chats in it' }
 };
-
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** The scope rows, in the order the prompt has them. A scope with nothing in it is left out. `manifest` is the list of stored parts a compaction left in the prompt. */
-export function memoryScopes(files: MemoryFileCount[], manifest: { exact: boolean; tokens: number } | null): MemoryScopeRow[] {
+export function memoryScopes(
+	files: MemoryFileCount[],
+	manifest: { exact: boolean; tokens: number } | null
+): MemoryScopeRow[] {
 	const groups: Array<[MemoryScopeKey, MemoryFileCount[]]> = [
 		['me', files.filter((f) => f.scope === 'me')],
 		['workspace', files.filter((f) => f.scope === 'workspace')],
@@ -63,7 +65,13 @@ export function memoryScopes(files: MemoryFileCount[], manifest: { exact: boolea
 
 		rows.push({
 			exact: group.every((f) => f.exact),
-			files: group.map((f) => ({ exact: f.exact, file: f.file, line: f.cut ? 'Cut to fit, the full copy is kept' : '', scope: f.scope, tokens: f.tokens })),
+			files: group.map((f) => ({
+				exact: f.exact,
+				file: f.file,
+				line: f.cut ? 'Cut to fit, the full copy is kept' : '',
+				scope: f.scope,
+				tokens: f.tokens
+			})),
 			key,
 			label: SCOPE_TEXT[key].label,
 			line: `${SCOPE_TEXT[key].line} (${count(group.length, 'file')})`,
@@ -71,7 +79,15 @@ export function memoryScopes(files: MemoryFileCount[], manifest: { exact: boolea
 		});
 	}
 
-	if (manifest && manifest.tokens > 0) rows.push({ exact: manifest.exact, files: [], key: 'tree', label: SCOPE_TEXT.tree.label, line: SCOPE_TEXT.tree.line, tokens: manifest.tokens });
+	if (manifest && manifest.tokens > 0)
+		rows.push({
+			exact: manifest.exact,
+			files: [],
+			key: 'tree',
+			label: SCOPE_TEXT.tree.label,
+			line: SCOPE_TEXT.tree.line,
+			tokens: manifest.tokens
+		});
 
 	return rows;
 }
@@ -79,7 +95,11 @@ export function memoryScopes(files: MemoryFileCount[], manifest: { exact: boolea
 const NOTE_KEYS = ['rules', 'progress', 'notes', 'notebook'] as const;
 
 /** The Memory page for one file, or null when it has none (a job's notes, a file the page does not know): a row without a page does not navigate. */
-export function memoryFileHref(scope: MemoryFileCount['scope'], file: string, convId: string): string | null {
+export function memoryFileHref(
+	scope: MemoryFileCount['scope'],
+	file: string,
+	convId: string
+): string | null {
 	const key = NOTE_KEYS.find((k) => file === `${k}.md`);
 
 	if (!key) return null;
@@ -102,5 +122,9 @@ export interface OpenedNodeRow {
 
 /** The stored parts the model opened this run: a name and the node page, never the text. `n3` is "Stored part 3", `g1` "Group 1". */
 export function openedNodeRows(ids: string[], convId: string): OpenedNodeRow[] {
-	return ids.map((id) => ({ href: memoryLinks.node(convId, id), id, label: id.startsWith('g') ? `Group ${id.slice(1)}` : `Stored part ${id.slice(1)}` }));
+	return ids.map((id) => ({
+		href: memoryLinks.node(convId, id),
+		id,
+		label: id.startsWith('g') ? `Group ${id.slice(1)}` : `Stored part ${id.slice(1)}`
+	}));
 }

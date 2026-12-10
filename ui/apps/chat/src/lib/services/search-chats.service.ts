@@ -104,7 +104,12 @@ function toHits(reply: unknown): SearchChatsHit[] {
 }
 
 /** Ranked word search in the store (SQLite FTS5): nothing is read into the page and nothing is scanned on the main thread */
-async function findHits(words: string, convIds: string[] | null, range: SearchChatsTimeRange | undefined, askingId: string): Promise<SearchChatsHit[]> {
+async function findHits(
+	words: string,
+	convIds: string[] | null,
+	range: SearchChatsTimeRange | undefined,
+	askingId: string
+): Promise<SearchChatsHit[]> {
 	const query = new URLSearchParams({ limit: String(FIND_LIMIT), q: words, scope: askingId });
 
 	for (const id of convIds ?? []) query.append('conv', id);
@@ -128,7 +133,8 @@ export class SearchChatsService {
 			const params = parseSearchChatsParams(args);
 
 			// no asking chat, no workspace to look in: nothing is searched (never "every chat")
-			if (!currentConversationId) return { content: 'Error: search_chats needs an open chat.', isError: true };
+			if (!currentConversationId)
+				return { content: 'Error: search_chats needs an open chat.', isError: true };
 
 			const scope = await loadWorkspaceChats(currentConversationId);
 			const scopeIds = scope.map((c) => c.id);
@@ -138,14 +144,20 @@ export class SearchChatsService {
 				messages: (convIds: string[] | null, range?: SearchChatsTimeRange) =>
 					loadMessages(convIds ? convIds.filter((id) => scopeIds.includes(id)) : scopeIds, range)
 			};
-			const content = await searchChats(narrow(scope, params.byConvIds), params, loader, currentConversationId);
+			const content = await searchChats(
+				narrow(scope, params.byConvIds),
+				params,
+				loader,
+				currentConversationId
+			);
 
 			return { content, isError: false };
 		} catch (err) {
 			if (err instanceof SearchChatsError)
 				return { content: searchChatErrorText(err.message), isError: true };
 
-			if (err instanceof StoreError) return { content: `Error: ${describeError(err)}`, isError: true };
+			if (err instanceof StoreError)
+				return { content: `Error: ${describeError(err)}`, isError: true };
 
 			throw err;
 		}

@@ -9,14 +9,15 @@
 import { NEW_CHAT_TAB_ID, ROUTES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
+import { loadConversationPage } from '#lib/services/conversation-pages.ts';
 import { ConversationTransferService } from '#lib/services/conversation-transfer.service.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
 import { workspaceState } from '#lib/services/folder-guard.ts';
 import { ensureLearningMemory } from '#lib/services/learning-memory.ts';
-import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
-import { loadConversationPage } from '#lib/services/conversation-pages.ts';
 import { MigrationService } from '#lib/services/migration.service.ts';
+import { addPin, copyPins, forgetHeldPins } from '#lib/services/pins.service.ts';
 import { RouterService } from '#lib/services/router.service.ts';
+import { describeError } from '#lib/services/store-error.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { draftMessagesStore } from '#lib/stores/chat/drafts.svelte.ts';
 import {
@@ -25,15 +26,10 @@ import {
 } from '#lib/stores/conversations/preferences.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { tabsStore } from '#lib/stores/tabs.svelte.ts';
-import {
-	filterByLeafNodeId,
-	findLeafNode,
-	generateConversationTitle
-} from '#lib/utils/index.ts';
+import { filterByLeafNodeId, findLeafNode, generateConversationTitle } from '#lib/utils/index.ts';
+import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 import { goto } from '#lib/utils/navigation.ts';
 import { takePendingFacts } from '#lib/utils/pinned-facts.ts';
-import { addPin, copyPins, forgetHeldPins } from '#lib/services/pins.service.ts';
-import { describeError } from '#lib/services/store-error.ts';
 import { withSearchChatsDisabled } from '#lib/utils/search-chats.ts';
 import { browser } from '$app/env';
 import { resolve } from '$app/paths';
@@ -47,17 +43,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	/** Messages in the active conversation (filtered by currNode path) */
 	activeMessages = $state<DatabaseMessage[]>([]);
 
-	/**
-	 * The conversations loaded so far, newest first: the first page, every pinned and grouped chat (their sections
-	 * must be whole), and each page the person scrolled to. Never "all of them": see {@link ConversationsStore.list}.
-	 */
-	get conversations(): DatabaseConversation[] {
-		return this.list.items;
-	}
-
-	set conversations(next: DatabaseConversation[]) {
-		this.list.items = next;
-	}
+	/** Whether the store has been initialized */
+	isInitialized = $state(false);
 
 	/** Pages of the sidebar's chats (a scheduled run's chat lives on its job's page, so it never takes a slot). */
 	readonly list = new InfiniteList<DatabaseConversation>(
@@ -65,9 +52,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		(conversation) => conversation.id,
 		(conversation) => conversation.lastModified
 	);
-
-	/** Whether the store has been initialized */
-	isInitialized = $state(false);
 
 	/** Per-chat options (MCP overrides, reasoning effort, cwd), composed here. */
 	private _preferences = new ConversationPreferences(this);
@@ -96,8 +80,20 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 */
 	private lastMessageIndex: { id: string; index: number } | null = null;
 
+	/**
+	 * The conversations loaded so far, newest first: the first page, every pinned and grouped chat (their sections
+	 * must be whole), and each page the person scrolled to. Never "all of them": see {@link ConversationsStore.list}.
+	 */
+	get conversations(): DatabaseConversation[] {
+		return this.list.items;
+	}
+
 	get preferences() {
 		return this._preferences;
+	}
+
+	set conversations(next: DatabaseConversation[]) {
+		this.list.items = next;
 	}
 
 	/**
@@ -261,7 +257,11 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		if (convIds.length === 0) return;
 
 		try {
-			const ids = [...new Set((await Promise.all(convIds.map((id) => DatabaseService.getForkFamily(id)))).flat())];
+			const ids = [
+				...new Set(
+					(await Promise.all(convIds.map((id) => DatabaseService.getForkFamily(id)))).flat()
+				)
+			];
 
 			await DatabaseService.bulkSetConversationsArchived(ids, archived);
 
@@ -695,13 +695,11 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		await this.list.loadFirst();
 
 		if (this.list.error) throw new Error(this.list.error);
-
 	}
 
 	/** Adds the next page of older chats to the sidebar. */
 	async loadMoreConversations(): Promise<void> {
 		await this.list.loadMore();
-
 	}
 
 	/**

@@ -8,6 +8,7 @@
 
 import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
 import { defaultPrinciplesText, learningFolderText, learningMemoryText } from './learning-memory';
+import { foldPinNotes, heldPinsBlock } from './pins.service';
 import { describeTail, logEvent } from './runlog';
 import {
 	API_CHAT,
@@ -56,8 +57,8 @@ import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
 import { isAbortError } from '#lib/utils/abort.ts';
 import { ApiError } from '#lib/utils/api-fetch.ts';
 import { getAuthHeaders, getJsonHeaders } from '#lib/utils/api-headers.ts';
-import { connectedSourcesHint } from '#lib/utils/connected-hint.ts';
 import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
+import { connectedSourcesHint } from '#lib/utils/connected-hint.ts';
 import { fitToContext } from '#lib/utils/context-fit.ts';
 import { formatAttachmentText } from '#lib/utils/formatters.ts';
 import {
@@ -65,8 +66,7 @@ import {
 	imageContentPart,
 	toolResultMediaParts
 } from '#lib/utils/media-content-parts.ts';
-import { foldPinNotes, heldPinsBlock } from './pins.service';
-import { joinNoteParts, promptNoteParts, type NotePart } from '#lib/utils/prompt-parts.ts';
+import { joinNoteParts, type NotePart, promptNoteParts } from '#lib/utils/prompt-parts.ts';
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { RUN_JOB_BLOCK_START, scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
@@ -106,7 +106,11 @@ export function connectorNotesFor(conversationId?: string): [string, string] {
 			offered.has('schedule_create') ? scheduleConnectorsText(connectorsStore.list) : ''
 		];
 	};
-	const [sources = '', jobs = ''] = toolsStore.frozenNotes(conversationId, build, connectorsStore.list.length > 0);
+	const [sources = '', jobs = ''] = toolsStore.frozenNotes(
+		conversationId,
+		build,
+		connectorsStore.list.length > 0
+	);
 
 	return [sources, jobs];
 }
@@ -116,7 +120,10 @@ export function connectorNotesFor(conversationId?: string): [string, string] {
  * already starts with the default is `withLearningNotes`' own output, not theirs; a run chat's job note is the store's, so the
  * default principles still go first there.
  */
-export function isOwnSystemMessage(first: { content?: unknown; role?: string } | undefined, fallback: string): boolean {
+export function isOwnSystemMessage(
+	first: { content?: unknown; role?: string } | undefined,
+	fallback: string
+): boolean {
 	return (
 		first?.role === MessageRole.SYSTEM &&
 		typeof first.content === 'string' &&
@@ -276,7 +283,10 @@ export class ChatService {
 		// A pin change since the held pins block rides on the tail of the user message it was made before (saved with it, so every later request
 		// renders the same bytes). Only a user message carries one; the shown text (`content`) is never changed.
 		if (message.role === MessageRole.USER && message.pinDelta) {
-			return ChatService.convertDbMessageToApiChatMessageData({ ...message, content: `${message.content}\n\n${message.pinDelta}`, pinDelta: undefined }, options);
+			return ChatService.convertDbMessageToApiChatMessageData(
+				{ ...message, content: `${message.content}\n\n${message.pinDelta}`, pinDelta: undefined },
+				options
+			);
 		}
 
 		// Handle tool result messages (role: 'tool')
@@ -1042,7 +1052,12 @@ export class ChatService {
 		// the pins of THIS chat (from the stored messages' chat id): the block held for it rides in the system message; changes since ride on a user message (`pinDelta`)
 		const first = messages[0] as { convId?: string } | undefined;
 		const request = repairTrailingAssistants(
-			withLearningNotes(dropIncompleteToolCalls(converted), heldPinsBlock(first?.convId), ...connectorNotesFor(first?.convId), first?.convId)
+			withLearningNotes(
+				dropIncompleteToolCalls(converted),
+				heldPinsBlock(first?.convId),
+				...connectorNotesFor(first?.convId),
+				first?.convId
+			)
 		);
 		const contextSize = serverStore.contextSize;
 

@@ -8,11 +8,11 @@
  * notes in the next request, and no chat ever sees another chat's folder or another workspace. A new chat and a compaction read them again
  * (`refreshChatMemory`); within a chat nothing changes the text. The chat's pins block is held the same way (services/pins.service.ts). Without a chat id only `me/` is read.
  */
-import { setDataDir, setEpisodesDir } from '#lib/utils/episodes-dir.ts';
-import { serverStore } from '#lib/stores/llama-server.svelte.ts';
+import { ensureHeldPins, rebuildHeldPins } from './pins.service';
 import { STORE_URL } from './remote-db';
 import { storeFailure, storeFetch } from './store-error';
-import { ensureHeldPins, rebuildHeldPins } from './pins.service';
+import { serverStore } from '#lib/stores/llama-server.svelte.ts';
+import { setDataDir, setEpisodesDir } from '#lib/utils/episodes-dir.ts';
 
 /** One folder attached to the chat's workspace (or the chat's own `cwd`), as the store describes it. */
 export interface HeldFolder {
@@ -64,6 +64,7 @@ function isPieceScope(scope: unknown): scope is MemoryPiece['scope'] {
 /** The held notes: key '' is me/ alone, any other key is a chat id. */
 const memories = new Map<string, ChatMemory>();
 const memoryLoads = new Map<string, Promise<void>>();
+
 let shared: Promise<void> | null = null;
 let principles = '';
 
@@ -89,7 +90,9 @@ export function defaultPrinciplesText(): string {
 }
 
 function strings(value: unknown): string[] {
-	return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+	return Array.isArray(value)
+		? value.filter((item): item is string => typeof item === 'string')
+		: [];
 }
 
 function heldFolders(value: unknown): HeldFolder[] {
@@ -101,7 +104,15 @@ function heldFolders(value: unknown): HeldFolder[] {
 		const { access, branch, guides, label, path } = item as Record<string, unknown>;
 
 		return typeof path === 'string' && typeof label === 'string'
-			? [{ access: typeof access === 'string' ? access : 'ask', branch: typeof branch === 'string' ? branch : null, guides: strings(guides), label, path }]
+			? [
+					{
+						access: typeof access === 'string' ? access : 'ask',
+						branch: typeof branch === 'string' ? branch : null,
+						guides: strings(guides),
+						label,
+						path
+					}
+				]
 			: [];
 	});
 }
@@ -130,29 +141,50 @@ async function fetchChatMemory(convId: string | undefined): Promise<void> {
 		project?: unknown;
 		allowed?: unknown;
 		aliases?: unknown;
-		parts?: Array<{ cut?: unknown; end?: unknown; file?: unknown; scope?: unknown; start?: unknown }>;
+		parts?: Array<{
+			cut?: unknown;
+			end?: unknown;
+			file?: unknown;
+			scope?: unknown;
+			start?: unknown;
+		}>;
 	};
 
 	memories.set(convId ?? '', {
-		folderText: typeof body.folderText === 'string' ? body.folderText : '',
-		folders: heldFolders(body.folders),
-		project: body.project === true,
-		text: typeof body.text === 'string' ? body.text : '',
-		memoryDir: typeof body.memoryDir === 'string' ? body.memoryDir : null,
-		chatDir: typeof body.chatDir === 'string' ? body.chatDir : null,
-		allowed: strings(body.allowed),
 		aliases: strings(body.aliases),
+		allowed: strings(body.allowed),
+		chatDir: typeof body.chatDir === 'string' ? body.chatDir : null,
 		files: (body.parts ?? [])
-			.filter((part) => typeof part.scope === 'string' && part.scope !== 'frame' && typeof part.file === 'string')
+			.filter(
+				(part) =>
+					typeof part.scope === 'string' && part.scope !== 'frame' && typeof part.file === 'string'
+			)
 			.map((part) => `${String(part.scope)}/${String(part.file)}`),
+		folders: heldFolders(body.folders),
+		folderText: typeof body.folderText === 'string' ? body.folderText : '',
+		memoryDir: typeof body.memoryDir === 'string' ? body.memoryDir : null,
 		pieces: (body.parts ?? []).flatMap((part) =>
-			isPieceScope(part.scope) && typeof part.file === 'string' && typeof part.start === 'number' && typeof part.end === 'number'
-				? [{ cut: part.cut === true, end: part.end, file: part.file, scope: part.scope, start: part.start }]
+			isPieceScope(part.scope) &&
+			typeof part.file === 'string' &&
+			typeof part.start === 'number' &&
+			typeof part.end === 'number'
+				? [
+						{
+							cut: part.cut === true,
+							end: part.end,
+							file: part.file,
+							scope: part.scope,
+							start: part.start
+						}
+					]
 				: []
-		)
+		),
+		project: body.project === true,
+		text: typeof body.text === 'string' ? body.text : ''
 	});
 
-	if (convId) setEpisodesDir(convId, typeof body.episodesDir === 'string' ? body.episodesDir : null);
+	if (convId)
+		setEpisodesDir(convId, typeof body.episodesDir === 'string' ? body.episodesDir : null);
 
 	if (typeof body.dataDir === 'string') setDataDir(body.dataDir);
 }
@@ -160,6 +192,7 @@ async function fetchChatMemory(convId: string | undefined): Promise<void> {
 /** Resolves once the notes for this chat (or me/ alone) are loaded. A failed load is retried on the next call. */
 export function ensureLearningMemory(convId?: string): Promise<void> {
 	const key = convId ?? '';
+
 	let load = memoryLoads.get(key);
 
 	if (!load) {
@@ -221,7 +254,9 @@ export function learningPrivateScope(convId: string): { aliases: string[]; allow
 
 /** The folder with the person's own notes (me/: rules.md, progress.md, notes.md), or null. */
 export function learningMemoryDir(convId?: string): string | null {
-	return (convId ? memories.get(convId) : undefined)?.memoryDir ?? memories.get('')?.memoryDir ?? null;
+	return (
+		(convId ? memories.get(convId) : undefined)?.memoryDir ?? memories.get('')?.memoryDir ?? null
+	);
 }
 
 /** This chat's own folder (chats/<chat>: its rules.md and progress.md), or null until it is loaded. */
@@ -238,5 +273,8 @@ export function learningMemoryFiles(convId?: string): string[] {
 export function learningMemoryPieces(convId?: string): Array<MemoryPiece & { text: string }> {
 	const held = (convId ? memories.get(convId) : undefined) ?? memories.get('');
 
-	return (held?.pieces ?? []).map((piece) => ({ ...piece, text: held?.text.slice(piece.start, piece.end) ?? '' }));
+	return (held?.pieces ?? []).map((piece) => ({
+		...piece,
+		text: held?.text.slice(piece.start, piece.end) ?? ''
+	}));
 }

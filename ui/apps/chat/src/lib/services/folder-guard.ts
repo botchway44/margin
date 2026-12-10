@@ -34,7 +34,9 @@ export interface WorkspaceState {
 
 const STATUSES: readonly FolderStatus[] = ['ok', 'missing', 'notfolder', 'unreadable', 'none'];
 
-function isStatus(value: object | string | number | boolean | null | undefined): value is FolderStatus {
+function isStatus(
+	value: object | string | number | boolean | null | undefined
+): value is FolderStatus {
 	return STATUSES.some((status) => status === value);
 }
 
@@ -49,7 +51,9 @@ function asStatus(value: object | string | number | boolean | null | undefined):
 }
 
 function strings(value: object | string | number | boolean | null | undefined): string[] {
-	return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+	return Array.isArray(value)
+		? value.filter((item): item is string => typeof item === 'string')
+		: [];
 }
 
 export function parseGuardAnswer(body: object | null): GuardAnswer | null {
@@ -106,7 +110,11 @@ export async function checkToolCall(
  * "Always allow this folder for this project": the store attaches `dir` to the chat's workspace at that level (a chat with no workspace yet keeps
  * the old list for `folder`). Resolves to the store's reason when it refuses.
  */
-export async function allowFolder(folder: string, dir: string, convId: string): Promise<string | null> {
+export async function allowFolder(
+	folder: string,
+	dir: string,
+	convId: string
+): Promise<string | null> {
 	try {
 		const response = await postJson('/api/folderguard/allow', { convId, dir, folder });
 

@@ -17,8 +17,10 @@ function fakeStore(routes: Record<string, () => Response>) {
 	);
 }
 
-const json = (body: unknown, status = 200) => () =>
-	new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const json =
+	(body: unknown, status = 200) =>
+	() =>
+		new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, status });
 
 async function freshModule() {
 	vi.resetModules();
@@ -29,79 +31,90 @@ async function freshModule() {
 afterEach(() => vi.unstubAllGlobals());
 
 // the first test imports the module's whole store graph cold (about 8 s on this Mac), which is over vitest's 5 s default
-describe('opened folder', () => {
-	it('is loaded next to the learning notes', { timeout: 30_000 }, async () => {
+describe("a chat's folders", () => {
+	it("come with that chat's notes, not from an app-wide folder", { timeout: 30_000 }, async () => {
 		fakeStore({
-			'/api/memory': json({ text: 'RULES' }),
-			'/api/workspace': json({ path: '/Users/me/project', text: 'MAP OF PROJECT' })
+			'/api/defaults': json({ principles: 'P' }),
+			'conv=A': json({
+				folders: [
+					{
+						access: 'always',
+						branch: 'main',
+						guides: ['README.md'],
+						label: 'a',
+						path: '/Users/me/a'
+					}
+				],
+				folderText: 'MAP OF PROJECT A',
+				project: true,
+				text: 'RULES-A'
+			}),
+			'conv=B': json({
+				folders: [{ access: 'ask', label: 'b', path: '/Users/me/b' }],
+				folderText: 'MAP OF PROJECT B',
+				text: 'RULES-B'
+			})
 		});
 		const m = await freshModule();
 
-		await m.ensureLearningMemory();
+		await m.ensureLearningMemory('A');
+		await m.ensureLearningMemory('B');
 
-		expect(m.learningMemoryText()).toBe('RULES');
-		expect(m.workspaceText()).toBe('MAP OF PROJECT');
-		expect(m.workspacePath()).toBe('/Users/me/project');
+		expect(m.learningFolderText('A')).toBe('MAP OF PROJECT A');
+		expect(m.learningFolderText('A')).not.toContain('PROJECT B');
+		expect(m.learningFolderText('B')).toBe('MAP OF PROJECT B');
+		expect(m.learningFolders('A')).toEqual([
+			{ access: 'always', branch: 'main', guides: ['README.md'], label: 'a', path: '/Users/me/a' }
+		]);
+		expect(m.learningFolders('B')[0]?.branch).toBeNull();
 	});
 
-	it('is empty when none is open', async () => {
-		fakeStore({
-			'/api/memory': json({ text: '' }),
-			'/api/workspace': json({ path: null, text: '', recent: [] })
-		});
+	it('are empty for a chat with none, and for no chat at all', async () => {
+		fakeStore({ '/api/defaults': json({ principles: '' }), '/api/memory': json({ text: '' }) });
 		const m = await freshModule();
 
 		await m.ensureLearningMemory();
+		await m.ensureLearningMemory('X');
 
-		expect(m.workspacePath()).toBeNull();
-		expect(m.workspaceText()).toBe('');
+		expect(m.learningFolderText('X')).toBe('');
+		expect(m.learningFolderText()).toBe('');
+		expect(m.learningFolders('X')).toEqual([]);
 	});
 
-	it('does not break the notes when the store has no workspace endpoint', async () => {
-		fakeStore({
-			'/api/memory': json({ text: 'RULES' }),
-			'/api/workspace': json({ error: 'not found' }, 404)
-		});
+	it('never read the removed app-wide route', async () => {
+		const seen: string[] = [];
+
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string) => {
+				seen.push(url);
+
+				return new Response(JSON.stringify({ text: 'T' }), { status: 200 });
+			})
+		);
 		const m = await freshModule();
 
-		await m.ensureLearningMemory();
+		await m.ensureLearningMemory('A');
 
-		expect(m.learningMemoryText()).toBe('RULES');
-		expect(m.workspacePath()).toBeNull();
-	});
-});
-
-describe('refreshing the folder description', () => {
-	it('picks up changed working notes without reloading the page', async () => {
-		let text = 'NOTES: first';
-
-		fakeStore({
-			'/api/memory': json({ text: '' }),
-			'/api/workspace': () =>
-				new Response(JSON.stringify({ path: '/p', text }), { status: 200 })
-		});
-		const m = await freshModule();
-
-		await m.ensureLearningMemory();
-		expect(m.workspaceText()).toBe('NOTES: first');
-
-		text = 'NOTES: second';
-		await m.refreshWorkspace();
-
-		expect(m.workspaceText()).toBe('NOTES: second');
+		expect(seen.some((u) => u.endsWith('/api/workspace'))).toBe(false);
 	});
 
-	it('keeps the old text when the store cannot be reached', async () => {
+	it('are re-read with the notes at a compaction', async () => {
+		let text = 'FIRST';
+
 		fakeStore({
-			'/api/memory': json({ text: '' }),
-			'/api/workspace': json({ path: '/p', text: 'KEEP ME' })
+			'/api/defaults': json({ principles: '' }),
+			'/api/pins': json({ pins: [] }),
+			'conv=A': () => new Response(JSON.stringify({ folderText: text, text: '' }), { status: 200 })
 		});
 		const m = await freshModule();
 
-		await m.ensureLearningMemory();
-		vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('down'))));
-		await m.refreshWorkspace();
+		await m.ensureLearningMemory('A');
+		expect(m.learningFolderText('A')).toBe('FIRST');
 
-		expect(m.workspaceText()).toBe('KEEP ME');
+		text = 'SECOND';
+		await m.refreshChatMemory('A').catch(() => undefined);
+
+		expect(m.learningFolderText('A')).toBe('SECOND');
 	});
 });
