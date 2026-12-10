@@ -180,17 +180,18 @@ class Store:
 
     def search_messages(
         self, text: str, convs: list[str] | None = None, since: float | None = None, until: float | None = None,
-        limit: object = None, cursor: str | None = None, marks: tuple[str, str] = fts.MARKS,
+        limit: object = None, cursor: str | None = None, marks: tuple[str, str] = fts.MARKS, scope: fts.Scope | None = None,
     ) -> dict:
-        """Ranked words search over what the person could read in every chat (see fts.py): a page of hits with snippets."""
-        return fts.search(self._db, self._lock, text, convs, since, until, limit, cursor, marks)
+        """Ranked words search over what the person could read in every chat (see fts.py): a page of hits with snippets. `scope`: only one workspace's chats."""
+        return fts.search(self._db, self._lock, text, convs, since, until, limit, cursor, marks, scope)
 
     def search_chats(
         self, text: str, convs: list[str] | None = None, since: float | None = None, until: float | None = None,
         limit: object = None, cursor: str | None = None, marks: tuple[str, str] = fts.MARKS, messages_only: bool = False,
+        scope: fts.Scope | None = None,
     ) -> dict:
         """The same ranked words search, one row per chat (its best hit), a page of chats at a time (fts_chats.py)."""
-        return fts_chats.search_chats(self._db, self._lock, text, convs, since, until, limit, cursor, marks, messages_only)
+        return fts_chats.search_chats(self._db, self._lock, text, convs, since, until, limit, cursor, marks, messages_only, scope)
 
     def get_many(self, table: str, ids: Iterable[str]) -> list[dict | None]:
         self._check(table)

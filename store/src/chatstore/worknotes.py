@@ -1,7 +1,7 @@
 """Working memory for a folder: notes the assistant keeps with its own file tools.
 
     ~/.margin/workspaces/<folder name>-<hash>/          the old layout, until workspaces_migrate.py renames it
-        NOTES.md            the current state: goal, plan, decisions, commands that work. Always loaded.
+        NOTES.md            the current state: goal, plan, decisions, commands that work. (Loaded into a chat only when it has no workspace yet; see memory_folders.py.)
         notes/history/      a copy of NOTES.md taken at every compaction (and before it is cut short)
         notes/              topic files the assistant moves finished items into
         work/               scratch files, drafts, logs
@@ -9,7 +9,7 @@
         notes.md  history/  notes/                      the same notes, in the workspace's own folder (workspaces.find_by_folder)
 
 It lives outside the repo (nothing is added to a project, nothing ends up in a commit) and outside
-the chat (compaction cannot touch it). Chats opened on the same folder share it.
+the chat (compaction cannot touch it). Since W3 these notes are loaded only for a chat with no workspace yet, from its own `cwd` folder (memory_folders.legacy_folder); they were app-wide before, so two projects on one folder shared them: a project's `notes.md` and `notes/<folder>.md` are loaded by memory.py into the chats of that project only. This module still writes the template and the compaction snapshot until W5 retires it.
 
 NOTES.md goes into the prompt up to a size cap. If it is longer, a full copy is saved first, only the
 start is shown and the model is told to tidy it: move finished items to topic files, leave pointers.

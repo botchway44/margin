@@ -4,6 +4,7 @@
  * The store decides whether a tool call may reach a path (it follows links, `..`, `~` and case the way the disk does) and
  * whether a folder the person opened is still there. This file only asks and reads the answer.
  */
+import { refreshChatMemory } from './learning-memory';
 import { STORE_URL } from './remote-db';
 
 export type FolderStatus = 'ok' | 'missing' | 'notfolder' | 'unreadable' | 'none';
@@ -34,7 +35,9 @@ export interface WorkspaceState {
 
 const STATUSES: readonly FolderStatus[] = ['ok', 'missing', 'notfolder', 'unreadable', 'none'];
 
-function isStatus(value: object | string | number | boolean | null | undefined): value is FolderStatus {
+function isStatus(
+	value: object | string | number | boolean | null | undefined
+): value is FolderStatus {
 	return STATUSES.some((status) => status === value);
 }
 
@@ -49,7 +52,9 @@ function asStatus(value: object | string | number | boolean | null | undefined):
 }
 
 function strings(value: object | string | number | boolean | null | undefined): string[] {
-	return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+	return Array.isArray(value)
+		? value.filter((item): item is string => typeof item === 'string')
+		: [];
 }
 
 export function parseGuardAnswer(body: object | null): GuardAnswer | null {
@@ -106,11 +111,21 @@ export async function checkToolCall(
  * "Always allow this folder for this project": the store attaches `dir` to the chat's workspace at that level (a chat with no workspace yet keeps
  * the old list for `folder`). Resolves to the store's reason when it refuses.
  */
-export async function allowFolder(folder: string, dir: string, convId: string): Promise<string | null> {
+export async function allowFolder(
+	folder: string,
+	dir: string,
+	convId: string
+): Promise<string | null> {
 	try {
 		const response = await postJson('/api/folderguard/allow', { convId, dir, folder });
 
-		if (response.ok) return null;
+		if (response.ok) {
+			// the folder is now attached to this chat's workspace: its description and the project's notes change, so the held text is read again at once
+			// (one prompt re-read, caused by the person; docs/plans/workspaces.md section 5)
+			await refreshChatMemory(convId).catch(() => undefined);
+
+			return null;
+		}
 
 		const body: object | null = await response.json().catch(() => null);
 
@@ -141,7 +156,7 @@ export async function folderStatuses(paths: string[]): Promise<Record<string, Fo
 
 export async function workspaceState(): Promise<WorkspaceState | null> {
 	try {
-		const response = await fetch(`${STORE_URL}/api/workspace`);
+		const response = await fetch(`${STORE_URL}/api/workspace/remembered`);
 		const body: object | null = response.ok ? await response.json() : null;
 
 		if (!isRecord(body)) return null;

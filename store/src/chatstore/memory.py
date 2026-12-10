@@ -1,13 +1,16 @@
 """Notes the tutor must always know: how to explain things, and what has been learned so far.
 
-Two folders are read, and only these two (docs/plans/memory-v2.md section 3.1):
+Three scopes are read, and only these (docs/plans/workspaces.md section 5; scopes and places in memory_scopes.py):
 
     me/                  what the model knows about the PERSON, for every chat: rules.md, progress.md, notes.md
+    <workspace>/         what holds for THIS project, for every chat in it (a project only): rules.md, progress.md, notes.md, notes/<folder>.md
     <chat folder>/       what holds for THIS chat only (its level, its tone): rules.md, progress.md, notes.md
 
-Another chat's folder is never read, so a student learning maths and one learning science each get their own level.
+Another chat's folder and another workspace are never read, so a student learning maths and one learning science each get their own level, and two
+projects never see each other's notes. A chat in an implicit workspace (the ordinary chat) has no workspace notes: it gets me/ and itself, as before.
 They are plain files, so they can be edited by hand and kept in git. Only the files named below are read, in this order,
-so a stray big file can never flood the context. Together they may use NOTES_SHARE (12%) of the model's window (limits.py): one third for me/, two thirds for the chat. The chat UI fetches the text when a chat opens (GET /api/memory?conv=)
+so a stray big file can never flood the context. Together they may use NOTES_SHARE (12%) of the model's window (limits.py): an ordinary chat gives one third to me/ and two thirds to
+itself; a project gives a quarter to me/, a quarter to the workspace and half to the chat, and what me/ or the workspace does not use goes to the chat. The chat UI fetches the text when a chat opens (GET /api/memory?conv=)
 and keeps it for that chat, so it stays identical between requests and the server can reuse its cache.
 """
 
@@ -19,7 +22,17 @@ from pathlib import Path
 
 from .chatdirs import JOB_ID, ChatDirs
 from .jobfolders import JobFolders
-from .limits import CHARS_PER_TOKEN, DEFAULT_WINDOW_TOKENS, MAX_WINDOW_TOKENS, MIN_WINDOW_TOKENS, NOTES_ME_SHARE, NOTES_SHARE
+from .limits import (
+    CHARS_PER_TOKEN,
+    DEFAULT_WINDOW_TOKENS,
+    MAX_WINDOW_TOKENS,
+    MIN_WINDOW_TOKENS,
+    NOTES_ME_SHARE,
+    NOTES_ME_SHARE_PROJECT,
+    NOTES_SHARE,
+    NOTES_WORKSPACE_SHARE_PROJECT,
+)
+from .memory_scopes import NONE, inside, job_notes, placement, workspace_names
 from .textunits import utf16_len
 
 FILES = ("rules.md", "progress.md", "notes.md")
@@ -32,9 +45,11 @@ INTRO = (
 )
 
 
-def files_note(me: Path, chat: Path | None, used: list[str]) -> str:
+def files_note(me: Path, chat: Path | None, used: list[str], workspace: Path | None = None) -> str:
     """Where the notes live, so the assistant edits them there and does not go looking in the project."""
     where = f"The files marked me/ are in {me}"
+    if workspace is not None and any(u.startswith("workspace/") for u in used):
+        where += f"; the files marked workspace/ are in {workspace}, and hold what is true of this whole project (every chat in it reads them)"
     if chat is not None:
         where += f"; the files marked chat/ are in {chat}, and hold only what is true of this chat"
     return (
@@ -43,11 +58,24 @@ def files_note(me: Path, chat: Path | None, used: list[str]) -> str:
     )
 
 
-def budget_chars(window_tokens: int | None) -> tuple[int, int]:
-    """-> (characters for me/, characters for the chat's folder): NOTES_SHARE of the window, one third and two thirds."""
+def _total_chars(window_tokens: int | None) -> float:
     window = DEFAULT_WINDOW_TOKENS if window_tokens is None else min(max(window_tokens, MIN_WINDOW_TOKENS), MAX_WINDOW_TOKENS)
-    total = window * NOTES_SHARE * CHARS_PER_TOKEN
+    return window * NOTES_SHARE * CHARS_PER_TOKEN
+
+
+def budget_chars(window_tokens: int | None) -> tuple[int, int]:
+    """-> (characters for me/, characters for the chat's folder) in an implicit workspace (an ordinary chat): NOTES_SHARE of the window, one third and two thirds."""
+    total = _total_chars(window_tokens)
     return int(total * NOTES_ME_SHARE), int(total * (1 - NOTES_ME_SHARE))
+
+
+def budget_split(window_tokens: int | None, project: bool) -> tuple[int, int, int]:
+    """-> (characters for me/, for the workspace, for the chat). An implicit workspace has none of its own: the numbers of `budget_chars`. A project: a quarter, a quarter, half."""
+    if not project:
+        me, chat = budget_chars(window_tokens)
+        return me, 0, chat
+    total = _total_chars(window_tokens)
+    return int(total * NOTES_ME_SHARE_PROJECT), int(total * NOTES_WORKSPACE_SHARE_PROJECT), int(total * (1 - NOTES_ME_SHARE_PROJECT - NOTES_WORKSPACE_SHARE_PROJECT))
 
 
 def _full_copy(folder: Path, name: str, text: str) -> Path:
@@ -70,16 +98,19 @@ class Note:
     cut: bool = False
 
 
-def _read(folder: Path, label: str, budget: int) -> list[Note]:
+def _read(folder: Path, label: str, budget: int, names: tuple[str, ...] | list[str] = FILES, own: bool = False) -> list[Note]:
     """The folder's notes in order, sharing `budget` characters. A file that does not fit is cut with the 'tidy this' message
-    and a full copy is saved (as worknotes.py does for NOTES.md)."""
+    and a full copy is saved (as worknotes.py does for NOTES.md). `own`: a file is read only if it is a plain file whose real place is inside `folder`
+    (the workspace's and the chat's folders: a link to another chat's or workspace's notes reads as nothing)."""
     found = []
     left = budget
-    for name in FILES:
+    for name in names:
         path = folder / name
+        if own and not inside(path, folder):
+            continue
         if not path.is_file():
             continue
-        text = path.read_text(encoding="utf-8").strip()
+        text = path.read_text(encoding="utf-8", errors="replace").strip()
         if not text:
             continue
         cut = len(text) > left
@@ -98,41 +129,41 @@ def _read(folder: Path, label: str, budget: int) -> list[Note]:
 
 
 def _job_parts(dirs: ChatDirs, job_id: str) -> list[Note]:
-    """The parent chat's and the job's own rules.md and progress.md (never the parent's notes, notebook or episodes). The parent is the
-    chat whose folder the job sits in (a place only the store makes), never a `parent` written inside job.json, which a chat's model can edit."""
+    """What a run opened as a chat knows besides me/ and its own folder (Q6): its project's rules.md and progress.md, those of the chat that made the job,
+    and the job's own (never the parent's notes, notebook or episodes, and never the project's notes.md or folder notes). The places come from where the
+    job's folder is (memory_scopes.job_notes), never from a `parent` written inside job.json, which a chat's model can edit."""
     folders = JobFolders(dirs)
-    found = folders.find(job_id)
-    if found is None:
-        return []
-    parent = found.parent.parent.name if found.parent.parent.parent == dirs.chats else None
-    sources = ([("parent", dirs.chats / parent)] if parent is not None else []) + [("job", found)]
-    parts: list[Note] = []
-    for label, folder in sources:
-        for name in ("rules.md", "progress.md"):
-            if text := folders.read_note(folder / name):
-                parts.append(Note(f"{label}/{name}", text, folder / name))
-    return parts
+    return [Note(f"{label}/{path.name}", text, path) for label, path in job_notes(dirs, job_id) if (text := folders.read_note(path))]
 
 
 def load_memory_parts(dirs: ChatDirs, conv: str | None = None, window_tokens: int | None = None) -> tuple[str, list[dict[str, object]]]:
     """-> (text for the system message, one entry per piece of it). The pieces cover `text` exactly, in order, with no gap:
     the `frame` (the intro and where the files are), then one per file (its `## label` heading, a blank line and its text).
-    An entry is {scope: frame|me|chat|parent|job, file, path, start, end, budgetChars, cut}; start and end are UTF-16 offsets into
+    An entry is {scope: frame|me|workspace|chat|parent|job, file, path, start, end, budgetChars, cut}; start and end are UTF-16 offsets into
     `text`, so the page cuts each piece out of the one text it already holds and nothing is sent twice. `budgetChars` is the
-    characters the file's scope may use (me/ and chat/ only, else null)."""
-    me_chars, chat_chars = budget_chars(window_tokens)
+    characters the file's scope may use (me/, workspace/ and chat/ only, else null). Only me/, the chat's OWN workspace (a project only) and the chat's
+    own folder are read: the workspace is found from the conversation, never from a name the caller sends."""
+    place = placement(dirs, conv) if conv is not None and ChatDirs.run_chat_parts(conv) is None else NONE  # a run chat reads its project's two files through _job_parts
+    me_chars, ws_chars, chat_chars = budget_split(window_tokens, place.project)
     dirs.ensure_me()
     notes = _read(dirs.me, "me", me_chars)
-    budgets = {"me": me_chars, "chat": chat_chars}
+    ws_notes: list[Note] = []
+    if place.project and place.directory is not None:
+        ws_notes = _read(place.directory, "workspace", ws_chars, workspace_names(place), own=True)
+        notes += ws_notes
+        # a share that is not used passes to the chat (an implicit workspace keeps today's numbers exactly)
+        chat_chars += max(me_chars - min(me_chars, sum(len(n.text) for n in notes if n.label.startswith("me/"))), 0)
+        chat_chars += max(ws_chars - min(ws_chars, sum(len(n.text) for n in ws_notes)), 0)
+    budgets = {"me": me_chars, "workspace": ws_chars, "chat": chat_chars}
     chat_dir = dirs.chat(conv) if conv is not None else None
     if chat_dir is not None:
-        notes += _read(chat_dir, "chat", chat_chars)
+        notes += _read(chat_dir, "chat", chat_chars, own=True)
     run = ChatDirs.run_chat_parts(conv)
-    if run is not None:  # a run opened as a chat also knows its job's rules and progress, and those of the chat that made the job
+    if run is not None:  # a run opened as a chat also knows its job's rules and progress, and those of the chat that made the job and of its project
         notes += _job_parts(dirs, run[0])
     if not notes:
         return "", []
-    head = INTRO + "\n\n" + files_note(dirs.me, chat_dir, [n.label for n in notes])
+    head = INTRO + "\n\n" + files_note(dirs.me, chat_dir, [n.label for n in notes], place.directory if place.project else None)
     text = head
     pieces: list[dict[str, object]] = [{"scope": "frame", "file": "", "path": None, "start": 0, "end": utf16_len(head), "budgetChars": None, "cut": False}]
     for note in notes:

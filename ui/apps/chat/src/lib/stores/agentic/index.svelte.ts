@@ -20,8 +20,12 @@ import {
 	type ToolContext,
 	type ToolResult
 } from '@ggml-org/llama-harness';
-import { COMPACTION, DEFAULT_AGENTIC_CONFIG, NEWLINE, SETTINGS_KEYS } from '#lib/constants/index.ts';
-import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
+import {
+	COMPACTION,
+	DEFAULT_AGENTIC_CONFIG,
+	NEWLINE,
+	SETTINGS_KEYS
+} from '#lib/constants/index.ts';
 import {
 	AUDIO_MIME_TO_EXTENSION,
 	DATA_URI_BASE64_REGEX,
@@ -42,16 +46,21 @@ import {
 } from '#lib/enums/index.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
-import { folderState } from '#lib/stores/folder-state.svelte.ts';
-import { allowFolder, checkToolCall, folderProblemText, type FolderStatus } from '#lib/services/folder-guard.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
+import { putPermissions } from '#lib/services/connector-permissions.service.ts';
+import {
+	allowFolder,
+	checkToolCall,
+	folderProblemText,
+	type FolderStatus
+} from '#lib/services/folder-guard.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
 import {
 	ensureLearningMemory,
+	learningFolderText,
 	learningMemoryText,
-	learningPrivateScope,
-	workspaceText
+	learningPrivateScope
 } from '#lib/services/learning-memory.ts';
 import { executeNotebookTool } from '#lib/services/notebook.service.ts';
 import { executeOutputTool } from '#lib/services/output.service.ts';
@@ -62,6 +71,7 @@ import { SandboxService } from '#lib/services/sandbox.service.ts';
 import { executeSandboxMachineTool } from '#lib/services/sandbox-machine.service.ts';
 import { executeScheduleTool } from '#lib/services/schedule.service.ts';
 import { SearchChatsService } from '#lib/services/search-chats.service.ts';
+import { describeError } from '#lib/services/store-error.ts';
 import { summarizeViaStore } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
 import { executeTaskTool } from '#lib/services/tasks.service.ts';
@@ -72,6 +82,7 @@ import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
+import { folderState } from '#lib/stores/folder-state.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
@@ -101,7 +112,9 @@ import type {
 import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
 import { createAsyncQueue } from '#lib/utils/async-queue.ts';
 import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts';
+import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
+import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
 import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
@@ -113,18 +126,26 @@ import {
 	throwIfAborted
 } from '#lib/utils/index.ts';
 import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
-import { MemoryBudget, type MemoryUsage } from '#lib/utils/memory-budget.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
+import { MemoryBudget, type MemoryUsage } from '#lib/utils/memory-budget.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
 import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
+import {
+	alwaysChange,
+	approvedNote,
+	argsOfCall,
+	decideSignedIn,
+	groupOfKind,
+	SIGNED_IN_REJECTED,
+	SIGNED_IN_SOURCE,
+	type SignedInDecision,
+	signedInUse,
+	UNREADABLE_ARGS
+} from '#lib/utils/signed-in-access.ts';
 import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
-import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
-import { putPermissions } from '#lib/services/connector-permissions.service.ts';
-import { describeError } from '#lib/services/store-error.ts';
-import { alwaysChange, approvedNote, argsOfCall, decideSignedIn, groupOfKind, SIGNED_IN_REJECTED, SIGNED_IN_SOURCE, type SignedInDecision, signedInUse, UNREADABLE_ARGS } from '#lib/utils/signed-in-access.ts';
 import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -211,20 +232,19 @@ class AgenticStore {
 	private gates = new AgenticGates();
 	/** The repeat guard of the run in each conversation, and the runs it stopped. */
 	private loopGuards = new Map<string, LoopGuard>();
+	private loopStopped = new Set<string>();
 	// what one question may read of the stored notes (utils/memory-budget.ts); a new one for every run, so every new message starts again
 	private memoryBudgets = new Map<string, MemoryBudget>();
 	// what each run has spent of it, for the Context tab (counts and node ids only); reactive, a copy of the budget after every change
 	private memoryUsages = new SvelteMap<string, MemoryUsage>();
-	private loopStopped = new Set<string>();
-	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
-	private signedInRejected = new Set<string>();
 	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
 	private midRun = new MidRunCompactor({
 		enabled: () => autoCompactFraction(settingsStore.config) !== null,
-		threshold: () => autoCompactFraction(settingsStore.config) ?? COMPACTION.AUTO_THRESHOLD,
 		extraTokens: (convId) =>
-			Math.ceil(((learningMemoryText(convId).length + workspaceText().length) / 3.5) * tokenScale()) +
-			1500,
+			Math.ceil(
+				((learningMemoryText(convId).length + learningFolderText(convId).length) / 3.5) *
+					tokenScale()
+			) + 1500,
 		onEvent: (kind, data, convId) => {
 			logEvent(kind, convId, data);
 
@@ -234,14 +254,20 @@ class AgenticStore {
 		},
 		summarize: async (messages) => {
 			const window = serverStore.contextSize;
-			const limit = Math.min(window ? Math.floor(window * 0.75) : Infinity, await summaryInputLimit());
+			const limit = Math.min(
+				window ? Math.floor(window * 0.75) : Infinity,
+				await summaryInputLimit()
+			);
 			const fitted = Number.isFinite(limit) ? fitForSummary(messages, limit) : messages;
 
 			return (await summarizeViaStore(fitted, COMPACTION.MIDRUN_PROMPT)).summary;
 		},
+		threshold: () => autoCompactFraction(settingsStore.config) ?? COMPACTION.AUTO_THRESHOLD,
 		windowTokens: () => serverStore.contextSize
 	});
 	private sessions = new SvelteMap<string, AgenticSession>();
+	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
+	private signedInRejected = new Set<string>();
 
 	get isAnyRunning(): boolean {
 		for (const session of this.sessions.values()) {
@@ -399,6 +425,11 @@ class AgenticStore {
 		return this.sessions.get(conversationId)?.isRunning ?? false;
 	}
 
+	/** What the latest run of this chat has read of the stored notes (notes opened, exact-words lookups, which notes), or zeros before any run. Reactive. */
+	memoryUsageFor(conversationId: string): MemoryUsage {
+		return this.memoryUsages.get(conversationId) ?? { exact: 0, notes: 0, opened: [] };
+	}
+
 	/**
 	 * What a request of the chat sends under this tool policy: its messages
 	 * as the agentic flow shapes them, and the tools it offers, none when the
@@ -532,6 +563,18 @@ class AgenticStore {
 			home: await toolsStore.resolveServerHome(),
 			storeAddress: new URL(STORE_URL).host
 		});
+	}
+
+	private blockedResult(conversationId: string, toolName: string, blocked: string[]): ToolResult {
+		logEvent('tool.blocked_private', conversationId, { paths: blocked, tool: toolName });
+
+		return {
+			content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`,
+			details: [],
+			durationMs: 0,
+			isError: true,
+			parts: []
+		};
 	}
 
 	private buildAttachmentName(mimeType: string, index: number): string {
@@ -685,7 +728,13 @@ class AgenticStore {
 			}
 
 			if ((BROWSER_TOOLS as readonly string[]).includes(toolName)) {
-				return executeBrowserTool(toolName as BrowserToolName, args, conversationId, signal, approvedHost);
+				return executeBrowserTool(
+					toolName as BrowserToolName,
+					args,
+					conversationId,
+					signal,
+					approvedHost
+				);
 			}
 
 			if (SANDBOX_MACHINE_TOOLS.includes(toolName)) {
@@ -753,7 +802,8 @@ class AgenticStore {
 		this.signedInRejected.delete(conversationId);
 		const events = harness.run(toAgenticMessages(messages) as Message[], harnessTools, signal, {
 			interrupted: () =>
-				this.gates.hasPendingSteeringMessage(conversationId) || this.loopStopped.has(conversationId),
+				this.gates.hasPendingSteeringMessage(conversationId) ||
+				this.loopStopped.has(conversationId),
 			maxTurns: agenticConfig.maxTurns,
 			onTurnLimit: async () => {
 				// Turn limit reached - ask user whether to continue
@@ -956,7 +1006,9 @@ class AgenticStore {
 
 			if (verdict.action === 'stop') {
 				this.loopStopped.add(conversationId);
-				toast.warning('Stopped: the model kept repeating the same call. Send a message to steer it.');
+				toast.warning(
+					'Stopped: the model kept repeating the same call. Send a message to steer it.'
+				);
 			}
 
 			return {
@@ -974,7 +1026,10 @@ class AgenticStore {
 		if (guard.blocked.length) return this.blockedResult(conversationId, toolName, guard.blocked);
 
 		if (guard.folderGone) {
-			logEvent('tool.folder_gone', conversationId, { status: guard.folderGone.status, tool: toolName });
+			logEvent('tool.folder_gone', conversationId, {
+				status: guard.folderGone.status,
+				tool: toolName
+			});
 			void folderState.refreshChat(conversationId, guard.folderGone.folder);
 
 			return {
@@ -987,7 +1042,9 @@ class AgenticStore {
 		}
 
 		// The stored notes (the summary tree) may be read only so much per question, counted only for a call the guard let through: the third note, or a second exact-words lookup, is refused.
-		const overBudget = this.memoryBudgets.get(conversationId)?.charge(toolName, toolCall.function.arguments);
+		const overBudget = this.memoryBudgets
+			.get(conversationId)
+			?.charge(toolName, toolCall.function.arguments);
 
 		this.publishMemoryUsage(conversationId);
 
@@ -1002,7 +1059,8 @@ class AgenticStore {
 		const connectorTarget = toolsStore.permissionTarget(toolName);
 		// The signed-in browser (a page opened with where="app", or an app-N tab) has the same three settings, under its own source; a rejection
 		// ends its use for the rest of this run.
-		const isBrowserTool = !connectorTarget && (BROWSER_TOOLS as readonly string[]).includes(toolName);
+		const isBrowserTool =
+			!connectorTarget && (BROWSER_TOOLS as readonly string[]).includes(toolName);
 		const signedInArgs = isBrowserTool ? argsOfCall(toolCall.function.arguments) : {};
 
 		// a browser call whose arguments cannot be read is refused here (it would otherwise skip the gate below)
@@ -1010,20 +1068,47 @@ class AgenticStore {
 			return { content: UNREADABLE_ARGS, details: [], durationMs: 0, isError: true, parts: [] };
 		}
 
-		const signedIn = isBrowserTool ? signedInUse(toolName, signedInArgs, await appTabUrl(signedInArgs?.tab, context.signal)) : null;
+		const signedIn = isBrowserTool
+			? signedInUse(toolName, signedInArgs, await appTabUrl(signedInArgs?.tab, context.signal))
+			: null;
 		const signedInCall: SignedInDecision | null = signedIn
 			? this.signedInRejected.has(conversationId)
 				? { action: 'refuse', message: SIGNED_IN_REJECTED }
-				: decideSignedIn(await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, groupOfKind(signedIn.kind), context.signal, true), signedIn.kind)
+				: decideSignedIn(
+						await connectorPermissions.check(
+							SIGNED_IN_SOURCE,
+							toolName,
+							groupOfKind(signedIn.kind),
+							context.signal,
+							true
+						),
+						signedIn.kind
+					)
 			: null;
 		const connectorCall: CallDecision | null = connectorTarget
-			? decideCall(await connectorPermissions.check(connectorTarget.source, connectorTarget.tool, connectorTarget.unknown, context.signal), toolName)
+			? decideCall(
+					await connectorPermissions.check(
+						connectorTarget.source,
+						connectorTarget.tool,
+						connectorTarget.unknown,
+						context.signal
+					),
+					toolName
+				)
 			: signedInCall;
 
 		if (connectorCall?.action === 'refuse') {
-			logEvent(signedIn ? 'tool.signed_in_refused' : 'tool.connector_blocked', conversationId, { tool: toolName });
+			logEvent(signedIn ? 'tool.signed_in_refused' : 'tool.connector_blocked', conversationId, {
+				tool: toolName
+			});
 
-			return { content: connectorCall.message, details: [], durationMs: 0, isError: true, parts: [] };
+			return {
+				content: connectorCall.message,
+				details: [],
+				durationMs: 0,
+				isError: true,
+				parts: []
+			};
 		}
 
 		// How much to ask is a setting (see tool-approval.ts). Server and browser tools are covered; a connector's tool follows its own setting above.
@@ -1040,13 +1125,15 @@ class AgenticStore {
 				: 'normal';
 
 		let permission: ToolPermissionDecision;
-		let signedInHow: 'once' | 'always' | 'setting' | null = signedIn && connectorCall?.action === 'run' ? 'setting' : null;
+		let signedInHow: 'once' | 'always' | 'setting' | null =
+			signedIn && connectorCall?.action === 'run' ? 'setting' : null;
 
 		if (plan === 'auto') {
 			permission = ToolPermissionDecision.ONCE;
 
 			// leaving the folder without asking is the one thing worth a line in the run log
-			if (outside) logEvent('tool.outside_auto', conversationId, { paths: outside.paths, tool: toolName });
+			if (outside)
+				logEvent('tool.outside_auto', conversationId, { paths: outside.paths, tool: toolName });
 		} else {
 			permission = await this.gates.requestPermission(
 				conversationId,
@@ -1061,7 +1148,11 @@ class AgenticStore {
 
 			if (signedIn && connectorCall?.action === 'ask') {
 				logEvent(
-					permission === ToolPermissionDecision.DENY ? 'tool.signed_in_rejected' : permission === ToolPermissionDecision.ALWAYS ? 'tool.signed_in_always' : 'tool.signed_in_once',
+					permission === ToolPermissionDecision.DENY
+						? 'tool.signed_in_rejected'
+						: permission === ToolPermissionDecision.ALWAYS
+							? 'tool.signed_in_always'
+							: 'tool.signed_in_once',
 					conversationId,
 					{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
 				);
@@ -1069,7 +1160,13 @@ class AgenticStore {
 				if (permission === ToolPermissionDecision.DENY) {
 					this.signedInRejected.add(conversationId); // nothing of it is used again in this run, and the model is told so
 
-					return { content: SIGNED_IN_REJECTED, details: [], durationMs: 0, isError: true, parts: [] };
+					return {
+						content: SIGNED_IN_REJECTED,
+						details: [],
+						durationMs: 0,
+						isError: true,
+						parts: []
+					};
 				}
 
 				if (permission === ToolPermissionDecision.ALWAYS) {
@@ -1158,9 +1255,13 @@ class AgenticStore {
 		const durationMs = performance.now() - toolStartTime;
 		// the chat shows what was approved: one line first, which the model reads too
 		const approved = signedIn && signedInHow ? `${approvedNote(signedInHow, signedIn)}\n` : '';
-		const { attachments, cleanedResult } = this.extractBase64Attachments(`${approved}${execution.content}`);
+		const { attachments, cleanedResult } = this.extractBase64Attachments(
+			`${approved}${execution.content}`
+		);
 
-		this.loopGuards.get(conversationId)?.record(toolName, toolCall.function.arguments, cleanedResult);
+		this.loopGuards
+			.get(conversationId)
+			?.record(toolName, toolCall.function.arguments, cleanedResult);
 
 		if (execution.isError) {
 			this.memoryBudgets.get(conversationId)?.refund(toolName, toolCall.function.arguments);
@@ -1239,98 +1340,6 @@ class AgenticStore {
 	}
 
 	/**
-	 * ChatService as the harness's inference client: one streamed completion
-	 * per turn, its callbacks turned into events.
-	 */
-	private publishMemoryUsage(conversationId: string): void {
-		const budget = this.memoryBudgets.get(conversationId);
-
-		if (budget) this.memoryUsages.set(conversationId, budget.usage());
-	}
-
-	/** What the latest run of this chat has read of the stored notes (notes opened, exact-words lookups, which notes), or zeros before any run. Reactive. */
-	memoryUsageFor(conversationId: string): MemoryUsage {
-		return this.memoryUsages.get(conversationId) ?? { exact: 0, notes: 0, opened: [] };
-	}
-
-	private inferenceClient(options: AgenticFlowOptions, conversationId: string): InferenceClient {
-		return {
-			stream: ({ messages, signal, tools }) => {
-				const events = createAsyncQueue<InferenceEvent>();
-
-				// before each model call: if the run has filled the window, its older part is summarized
-				// (in this request only; the stored chat is untouched)
-				this.midRun
-					.prepare(conversationId, messages as ApiChatMessageData[])
-					.then((prepared) =>
-				ChatService.sendMessage(
-					prepared,
-					{
-						...options,
-						onChunk: (chunk: string) =>
-							events.push({ delta: chunk, type: InferenceEventType.TEXT }),
-						onComplete: () => {
-							/* Completion handled after sendMessage resolves */
-						},
-						onCompletionId: (id: string) =>
-							events.push({ id, type: InferenceEventType.COMPLETION_ID }),
-						onError: (error: Error) => {
-							throw error;
-						},
-						onModel: (model: string) => events.push({ model, type: InferenceEventType.MODEL }),
-						onReasoningChunk: (chunk: string) =>
-							events.push({ delta: chunk, type: InferenceEventType.REASONING }),
-						onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) =>
-							events.push({ progress, timings, type: InferenceEventType.TIMINGS }),
-						onToolCallChunk: (serialized: string) => {
-							try {
-								events.push({
-									toolCalls: JSON.parse(serialized),
-									type: InferenceEventType.TOOL_CALLS
-								});
-							} catch {
-								/* Ignore parse errors during streaming */
-							}
-						},
-						stream: true,
-						tools
-					},
-					conversationId,
-					signal
-				))
-					.then(
-						() => events.close(),
-						(error: unknown) => events.fail(error)
-					);
-
-				return events;
-			}
-		};
-	}
-
-	private parseToolArguments(args: string | Record<string, unknown>): Record<string, unknown> {
-		if (typeof args === 'object') return args;
-
-		const trimmed = args.trim();
-
-		if (trimmed === '') return {};
-
-		return JSON.parse(trimmed) as Record<string, unknown>;
-	}
-
-	private blockedResult(conversationId: string, toolName: string, blocked: string[]): ToolResult {
-		logEvent('tool.blocked_private', conversationId, { paths: blocked, tool: toolName });
-
-		return {
-			content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and your working notes, which your instructions name. Do not try another way around this.`,
-			details: [],
-			durationMs: 0,
-			isError: true,
-			parts: []
-		};
-	}
-
-	/**
 	 * What the chat store says about one call that touches files: private files (blocked, whatever else is
 	 * set), a folder that went away, or a path outside the opened folder that needs the person's answer.
 	 * The store follows links, `..`, `~` and case the way the disk does and keeps the "always allow" list.
@@ -1339,7 +1348,8 @@ class AgenticStore {
 	private async guardCall(conversationId: string, toolCall: ToolCall): Promise<GuardOutcome> {
 		const name = toolCall.function.name;
 		const judged =
-			toolsStore.getToolSource(name) === ToolSource.SERVER || name === BuiltInTool.BROWSER_READ_MEDIA;
+			toolsStore.getToolSource(name) === ToolSource.SERVER ||
+			name === BuiltInTool.BROWSER_READ_MEDIA;
 		const folder = judged ? await this.cwdFor(conversationId) : undefined;
 		const clear: GuardOutcome = { blocked: [], folderGone: null, outside: null };
 
@@ -1384,7 +1394,85 @@ class AgenticStore {
 			home: await toolsStore.resolveServerHome()
 		});
 
-		return paths.length ? { ...clear, outside: { canRemember: false, dirs: [], folder, paths } } : clear;
+		return paths.length
+			? { ...clear, outside: { canRemember: false, dirs: [], folder, paths } }
+			: clear;
+	}
+
+	private inferenceClient(options: AgenticFlowOptions, conversationId: string): InferenceClient {
+		return {
+			stream: ({ messages, signal, tools }) => {
+				const events = createAsyncQueue<InferenceEvent>();
+
+				// before each model call: if the run has filled the window, its older part is summarized
+				// (in this request only; the stored chat is untouched)
+				this.midRun
+					.prepare(conversationId, messages as ApiChatMessageData[])
+					.then((prepared) =>
+						ChatService.sendMessage(
+							prepared,
+							{
+								...options,
+								onChunk: (chunk: string) =>
+									events.push({ delta: chunk, type: InferenceEventType.TEXT }),
+								onComplete: () => {
+									/* Completion handled after sendMessage resolves */
+								},
+								onCompletionId: (id: string) =>
+									events.push({ id, type: InferenceEventType.COMPLETION_ID }),
+								onError: (error: Error) => {
+									throw error;
+								},
+								onModel: (model: string) => events.push({ model, type: InferenceEventType.MODEL }),
+								onReasoningChunk: (chunk: string) =>
+									events.push({ delta: chunk, type: InferenceEventType.REASONING }),
+								onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) =>
+									events.push({ progress, timings, type: InferenceEventType.TIMINGS }),
+								onToolCallChunk: (serialized: string) => {
+									try {
+										events.push({
+											toolCalls: JSON.parse(serialized),
+											type: InferenceEventType.TOOL_CALLS
+										});
+									} catch {
+										/* Ignore parse errors during streaming */
+									}
+								},
+								stream: true,
+								tools
+							},
+							conversationId,
+							signal
+						)
+					)
+					.then(
+						() => events.close(),
+						(error: unknown) => events.fail(error)
+					);
+
+				return events;
+			}
+		};
+	}
+
+	private parseToolArguments(args: string | Record<string, unknown>): Record<string, unknown> {
+		if (typeof args === 'object') return args;
+
+		const trimmed = args.trim();
+
+		if (trimmed === '') return {};
+
+		return JSON.parse(trimmed) as Record<string, unknown>;
+	}
+
+	/**
+	 * ChatService as the harness's inference client: one streamed completion
+	 * per turn, its callbacks turned into events.
+	 */
+	private publishMemoryUsage(conversationId: string): void {
+		const budget = this.memoryBudgets.get(conversationId);
+
+		if (budget) this.memoryUsages.set(conversationId, budget.usage());
 	}
 
 	/**
@@ -1396,7 +1484,10 @@ class AgenticStore {
 	 * policies never re-initializes connections; a caller without a policy
 	 * falls back to the global defaults.
 	 */
-	private async toolsFor(toolPolicy?: AgenticToolPolicy, conversationId?: string): Promise<OpenAIToolDefinition[]> {
+	private async toolsFor(
+		toolPolicy?: AgenticToolPolicy,
+		conversationId?: string
+	): Promise<OpenAIToolDefinition[]> {
 		if (
 			toolsStore.serverTools.length === 0 &&
 			!toolsStore.loading &&

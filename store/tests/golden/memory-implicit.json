@@ -1,0 +1,272 @@
+{
+ "implicit/chat": {
+  "parts": [
+   {
+    "budgetChars": null,
+    "covers": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md, chat/rules.md, chat/progress.md, chat/notes.md. The files marked me/ are in <DATA>/me; the files marked chat/ are in <DATA>/workspaces/c-9743684a/chats/chat-a, and hold only what is true of this chat. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.",
+    "cut": false,
+    "file": "",
+    "path": null,
+    "scope": "frame"
+   },
+   {
+    "budgetChars": 4587,
+    "covers": "\n\n## me/rules.md\n\nExplain simply. Call me Kofi.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/me/rules.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 4587,
+    "covers": "\n\n## me/progress.md\n\nLevel: knows fractions.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/me/progress.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 9175,
+    "covers": "\n\n## chat/rules.md\n\nThis chat: maths, keep answers under five lines.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/workspaces/c-9743684a/chats/chat-a/rules.md",
+    "scope": "chat"
+   },
+   {
+    "budgetChars": 9175,
+    "covers": "\n\n## chat/progress.md\n\nLesson 3: decimals.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/workspaces/c-9743684a/chats/chat-a/progress.md",
+    "scope": "chat"
+   },
+   {
+    "budgetChars": 9175,
+    "covers": "\n\n## chat/notes.md\n\nKept: the exam is on Friday. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it.",
+    "cut": false,
+    "file": "notes.md",
+    "path": "<DATA>/workspaces/c-9743684a/chats/chat-a/notes.md",
+    "scope": "chat"
+   }
+  ],
+  "text": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md, chat/rules.md, chat/progress.md, chat/notes.md. The files marked me/ are in <DATA>/me; the files marked chat/ are in <DATA>/workspaces/c-9743684a/chats/chat-a, and hold only what is true of this chat. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.\n\n## me/rules.md\n\nExplain simply. Call me Kofi.\n\n## me/progress.md\n\nLevel: knows fractions.\n\n## chat/rules.md\n\nThis chat: maths, keep answers under five lines.\n\n## chat/progress.md\n\nLesson 3: decimals.\n\n## chat/notes.md\n\nKept: the exam is on Friday. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it."
+ },
+ "implicit/chat-small-window": {
+  "parts": [
+   {
+    "budgetChars": null,
+    "covers": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md, chat/rules.md, chat/progress.md, chat/notes.md. The files marked me/ are in <DATA>/me; the files marked chat/ are in <DATA>/workspaces/c-9743684a/chats/chat-a, and hold only what is true of this chat. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.",
+    "cut": false,
+    "file": "",
+    "path": null,
+    "scope": "frame"
+   },
+   {
+    "budgetChars": 143,
+    "covers": "\n\n## me/rules.md\n\nExplain simply. Call me Kofi.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/me/rules.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 143,
+    "covers": "\n\n## me/progress.md\n\nLevel: knows fractions.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/me/progress.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 286,
+    "covers": "\n\n## chat/rules.md\n\nThis chat: maths, keep answers under five lines.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/workspaces/c-9743684a/chats/chat-a/rules.md",
+    "scope": "chat"
+   },
+   {
+    "budgetChars": 286,
+    "covers": "\n\n## chat/progress.md\n\nLesson 3: decimals.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/workspaces/c-9743684a/chats/chat-a/progress.md",
+    "scope": "chat"
+   },
+   {
+    "budgetChars": 286,
+    "covers": "\n\n## chat/notes.md\n\nKept: the exam is on Friday. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the time\n[chat/notes.md is too long for the notes budget (448 characters): only the first 219 are shown. Tidy it now: move finished items into topic files and leave one-line pointers. A full copy is in <DATA>/workspaces/c-9743684a/chats/chat-a/history/notes-421b777af0.md.]",
+    "cut": true,
+    "file": "notes.md",
+    "path": "<DATA>/workspaces/c-9743684a/chats/chat-a/notes.md",
+    "scope": "chat"
+   }
+  ],
+  "text": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md, chat/rules.md, chat/progress.md, chat/notes.md. The files marked me/ are in <DATA>/me; the files marked chat/ are in <DATA>/workspaces/c-9743684a/chats/chat-a, and hold only what is true of this chat. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.\n\n## me/rules.md\n\nExplain simply. Call me Kofi.\n\n## me/progress.md\n\nLevel: knows fractions.\n\n## chat/rules.md\n\nThis chat: maths, keep answers under five lines.\n\n## chat/progress.md\n\nLesson 3: decimals.\n\n## chat/notes.md\n\nKept: the exam is on Friday. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the time\n[chat/notes.md is too long for the notes budget (448 characters): only the first 219 are shown. Tidy it now: move finished items into topic files and leave one-line pointers. A full copy is in <DATA>/workspaces/c-9743684a/chats/chat-a/history/notes-421b777af0.md.]"
+ },
+ "implicit/me-only": {
+  "parts": [
+   {
+    "budgetChars": null,
+    "covers": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md. The files marked me/ are in <DATA>/me. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.",
+    "cut": false,
+    "file": "",
+    "path": null,
+    "scope": "frame"
+   },
+   {
+    "budgetChars": 4587,
+    "covers": "\n\n## me/rules.md\n\nExplain simply. Call me Kofi.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/me/rules.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 4587,
+    "covers": "\n\n## me/progress.md\n\nLevel: knows fractions.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/me/progress.md",
+    "scope": "me"
+   }
+  ],
+  "text": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md. The files marked me/ are in <DATA>/me. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.\n\n## me/rules.md\n\nExplain simply. Call me Kofi.\n\n## me/progress.md\n\nLevel: knows fractions."
+ },
+ "legacy/chat": {
+  "parts": [
+   {
+    "budgetChars": null,
+    "covers": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md, chat/rules.md, chat/progress.md, chat/notes.md. The files marked me/ are in <DATA>/me; the files marked chat/ are in <DATA>/chats/chat-a, and hold only what is true of this chat. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.",
+    "cut": false,
+    "file": "",
+    "path": null,
+    "scope": "frame"
+   },
+   {
+    "budgetChars": 4587,
+    "covers": "\n\n## me/rules.md\n\nExplain simply. Call me Kofi.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/me/rules.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 4587,
+    "covers": "\n\n## me/progress.md\n\nLevel: knows fractions.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/me/progress.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 9175,
+    "covers": "\n\n## chat/rules.md\n\nThis chat: maths, keep answers under five lines.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/chats/chat-a/rules.md",
+    "scope": "chat"
+   },
+   {
+    "budgetChars": 9175,
+    "covers": "\n\n## chat/progress.md\n\nLesson 3: decimals.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/chats/chat-a/progress.md",
+    "scope": "chat"
+   },
+   {
+    "budgetChars": 9175,
+    "covers": "\n\n## chat/notes.md\n\nKept: the exam is on Friday. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it.",
+    "cut": false,
+    "file": "notes.md",
+    "path": "<DATA>/chats/chat-a/notes.md",
+    "scope": "chat"
+   }
+  ],
+  "text": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md, chat/rules.md, chat/progress.md, chat/notes.md. The files marked me/ are in <DATA>/me; the files marked chat/ are in <DATA>/chats/chat-a, and hold only what is true of this chat. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.\n\n## me/rules.md\n\nExplain simply. Call me Kofi.\n\n## me/progress.md\n\nLevel: knows fractions.\n\n## chat/rules.md\n\nThis chat: maths, keep answers under five lines.\n\n## chat/progress.md\n\nLesson 3: decimals.\n\n## chat/notes.md\n\nKept: the exam is on Friday. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it."
+ },
+ "legacy/chat-small-window": {
+  "parts": [
+   {
+    "budgetChars": null,
+    "covers": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md, chat/rules.md, chat/progress.md, chat/notes.md. The files marked me/ are in <DATA>/me; the files marked chat/ are in <DATA>/chats/chat-a, and hold only what is true of this chat. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.",
+    "cut": false,
+    "file": "",
+    "path": null,
+    "scope": "frame"
+   },
+   {
+    "budgetChars": 143,
+    "covers": "\n\n## me/rules.md\n\nExplain simply. Call me Kofi.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/me/rules.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 143,
+    "covers": "\n\n## me/progress.md\n\nLevel: knows fractions.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/me/progress.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 286,
+    "covers": "\n\n## chat/rules.md\n\nThis chat: maths, keep answers under five lines.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/chats/chat-a/rules.md",
+    "scope": "chat"
+   },
+   {
+    "budgetChars": 286,
+    "covers": "\n\n## chat/progress.md\n\nLesson 3: decimals.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/chats/chat-a/progress.md",
+    "scope": "chat"
+   },
+   {
+    "budgetChars": 286,
+    "covers": "\n\n## chat/notes.md\n\nKept: the exam is on Friday. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the time\n[chat/notes.md is too long for the notes budget (448 characters): only the first 219 are shown. Tidy it now: move finished items into topic files and leave one-line pointers. A full copy is in <DATA>/chats/chat-a/history/notes-421b777af0.md.]",
+    "cut": true,
+    "file": "notes.md",
+    "path": "<DATA>/chats/chat-a/notes.md",
+    "scope": "chat"
+   }
+  ],
+  "text": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md, chat/rules.md, chat/progress.md, chat/notes.md. The files marked me/ are in <DATA>/me; the files marked chat/ are in <DATA>/chats/chat-a, and hold only what is true of this chat. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.\n\n## me/rules.md\n\nExplain simply. Call me Kofi.\n\n## me/progress.md\n\nLevel: knows fractions.\n\n## chat/rules.md\n\nThis chat: maths, keep answers under five lines.\n\n## chat/progress.md\n\nLesson 3: decimals.\n\n## chat/notes.md\n\nKept: the exam is on Friday. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the times tables before it. Revise the time\n[chat/notes.md is too long for the notes budget (448 characters): only the first 219 are shown. Tidy it now: move finished items into topic files and leave one-line pointers. A full copy is in <DATA>/chats/chat-a/history/notes-421b777af0.md.]"
+ },
+ "legacy/me-only": {
+  "parts": [
+   {
+    "budgetChars": null,
+    "covers": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md. The files marked me/ are in <DATA>/me. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.",
+    "cut": false,
+    "file": "",
+    "path": null,
+    "scope": "frame"
+   },
+   {
+    "budgetChars": 4587,
+    "covers": "\n\n## me/rules.md\n\nExplain simply. Call me Kofi.",
+    "cut": false,
+    "file": "rules.md",
+    "path": "<DATA>/me/rules.md",
+    "scope": "me"
+   },
+   {
+    "budgetChars": 4587,
+    "covers": "\n\n## me/progress.md\n\nLevel: knows fractions.",
+    "cut": false,
+    "file": "progress.md",
+    "path": "<DATA>/me/progress.md",
+    "scope": "me"
+   }
+  ],
+  "text": "The user keeps notes outside this chat. Follow the rules exactly. The progress notes say what they have already been taught, so do not repeat it and do not assume they understood something unless the notes say so. When a summary of an earlier part of the chat disagrees with these notes or with what the user says now, the notes and the user win.\n\nThese notes are the files me/rules.md, me/progress.md. The files marked me/ are in <DATA>/me. To update them, edit exactly those files with your file tools. Do not look for them in the project folder that may be open: they are not there.\n\n## me/rules.md\n\nExplain simply. Call me Kofi.\n\n## me/progress.md\n\nLevel: knows fractions."
+ }
+}

@@ -72,7 +72,7 @@ try {
 	}
 	await session.size(1440);
 	// the store remembers it too: nothing was forgotten silently
-	const ws = await rig.get('/api/workspace');
+	const ws = await rig.get('/api/workspace/remembered');
 	check('the store still remembers the folder and says it is missing', ws.saved === proj1 && ws.status === 'missing');
 
 	// close the message: the chat's own notice is there, and the chat is untouched
@@ -133,7 +133,7 @@ try {
 	check('after a reload the app-level message is back (the folder is still missing)', await dialog.waitFor({ timeout: 15000 }).then(() => true, () => false));
 	await pick(session.app, proj3);
 	await page.getByTestId('folder-gone-choose').click();
-	check('Choose another folder (app level): the store now has the new folder, ok', await wait(async () => { const w = await rig.get('/api/workspace'); return w.path === proj3 && w.status === 'ok'; }));
+	check('Choose another folder (app level): the store now has the new folder, ok', await wait(async () => { const w = await rig.get('/api/workspace/remembered'); return w.path === proj3 && w.status === 'ok'; }));
 	await page.waitForTimeout(3000);
 	check('and the message is gone', (await page.getByTestId('folder-gone-dialog').count()) === 0);
 
@@ -145,8 +145,8 @@ try {
 	await session.page.screenshot({ path: path.join(shots, 'dialog-start.png') });
 	await session.page.getByTestId('folder-gone-without').click();
 	await session.page.waitForTimeout(3000);
-	console.log('        after: workspace =', JSON.stringify(await rig.get('/api/workspace')), '| dialogs:', await session.page.getByTestId('folder-gone-dialog').count());
-	check('Open without a folder: the store forgets it and the message goes', await wait(async () => { const w = await rig.get('/api/workspace'); return w.saved === null && w.status === 'none'; }) && (await session.page.getByTestId('folder-gone-dialog').count()) === 0);
+	console.log('        after: workspace =', JSON.stringify(await rig.get('/api/workspace/remembered')), '| dialogs:', await session.page.getByTestId('folder-gone-dialog').count());
+	check('Open without a folder: the store forgets it and the message goes', await wait(async () => { const w = await rig.get('/api/workspace/remembered'); return w.saved === null && w.status === 'none'; }) && (await session.page.getByTestId('folder-gone-dialog').count()) === 0);
 	check('no chat was lost along the way', (await rig.get('/api/conversations')).length === 1);
 	console.log('        screenshots in', shots);
 } finally {

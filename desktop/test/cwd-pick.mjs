@@ -21,7 +21,7 @@ const ONE = path.join(os.homedir(), `zz-pick-a-${rand}`, same);
 const TWO = path.join(os.homedir(), `zz-pick-b-${rand}`, same);
 for (const d of [ONE, TWO]) fs.mkdirSync(d, { recursive: true });
 
-const previous = (await get('/api/workspace')).path;
+const previous = (await get('/api/workspace/remembered')).path;
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
