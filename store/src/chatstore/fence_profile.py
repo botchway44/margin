@@ -45,8 +45,17 @@ def _subpaths(paths: Iterable[Path]) -> list[str]:
     return out
 
 
+def _holds_a_data_name(path: Path, names: Iterable[Path]) -> bool:
+    """Is `path` the root or a folder that is, or contains, a data folder name? Such a folder as writable would allow the data folder back in."""
+    text = str(path).rstrip("/")
+    return text == "" or any(str(n).rstrip("/") == text or str(n).startswith(text + "/") for n in names)
+
+
 def profile_for(scope: FenceScope, scratch: Path) -> str:
     """The profile for one command: writes only into `scope.writable` and `scratch`, no reads or writes in the data folder (but this chat's own private folders may be read), no local network, no Apple Events, no app launching. Same input, same text."""
+    for folder in (*scope.writable, scratch):
+        if _holds_a_data_name(folder, scope.data_names):
+            raise ProfileError("A writable folder must not be `/` or hold the data folder.")
     writable = _subpaths([*scope.writable, scratch])
     data = _subpaths(scope.data_names)
     allowed_read = _subpaths([*scope.readable_private, *scope.writable])
@@ -62,6 +71,8 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     out += [f"(allow file-write* {item})" for item in writable]
     out += [f"(deny file-write* {item})" for item in extra]
     out += [
+        "(deny network-outbound (remote unix-socket))",  # docker, tmux, ssh-agent: a local socket is a way round every file rule
+        '(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))',  # name lookups
         '(deny network-outbound (remote ip "localhost:*"))',
         "(deny appleevent-send)",
         "(deny lsopen)",

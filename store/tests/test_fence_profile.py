@@ -39,7 +39,7 @@ def first(text: str, needle: str) -> int:
     return next(i for i, ln in enumerate(lines(text)) if needle in ln)
 
 
-@pytest.mark.parametrize("bad", ['/a/b"c', "/a/b\\c", "/a/b)c", "/a/b\nc", "/a/b\x00c", "/a/b\rc", "/a/b\tc", "/a/b\x7fc"])
+@pytest.mark.parametrize("bad", ['/a/b"c', "/a/b\\c", "/a/b)c", "/a/b(c", "/a/b\nc", "/a/b\x00c", "/a/b\rc", "/a/b\tc", "/a/b\x7fc"])
 def test_quote_refuses_characters_that_could_end_the_string(bad: str) -> None:
     with pytest.raises(ProfileError):
         sbpl_quote(bad)
@@ -134,6 +134,8 @@ def test_deny_write_extra_comes_last_among_file_rules() -> None:
 def test_network_and_launch_routes_are_denied() -> None:
     text = profile_for(scope(), Path("/tmp/s"))
     for rule in (
+        "(deny network-outbound (remote unix-socket))",
+        '(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))',
         '(deny network-outbound (remote ip "localhost:*"))',
         "(deny appleevent-send)",
         "(deny lsopen)",
@@ -189,3 +191,51 @@ def test_work_inside_the_data_folder_still_works_and_its_neighbours_do_not(tmp_p
     assert run(f"cat '{mine}/rules.md'").stdout == "mine"
     assert run(f"cat '{other}/rules.md'").returncode != 0
     assert run(f"echo x > '{mine}/rules.md'").returncode != 0
+
+
+def test_unix_socket_deny_comes_before_the_mdns_allow_and_the_localhost_deny() -> None:
+    text = profile_for(scope(), Path("/tmp/s"))
+    a = text.index("(deny network-outbound (remote unix-socket))")
+    b = text.index('(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))')
+    c = text.index('(deny network-outbound (remote ip "localhost:*"))')
+    assert a < b < c
+
+
+@pytest.mark.parametrize("which", ["writable", "scratch"])
+def test_slash_or_a_data_folder_name_as_writable_or_scratch_is_refused(which: str) -> None:
+    for bad in ("/", "/h/.margin", "/h"):
+        if which == "writable":
+            with pytest.raises(ProfileError):
+                profile_for(scope(writable=(bad,)), Path("/tmp/s"))
+        else:
+            with pytest.raises(ProfileError):
+                profile_for(scope(), Path(bad))
+
+
+def test_a_writable_folder_inside_a_data_folder_is_still_allowed_when_it_is_a_work_folder() -> None:
+    text = profile_for(scope(writable=("/h/.margin/workspaces/w/chats/a/work",)), Path("/tmp/s"))
+    assert "chats/a/work" in text
+
+
+@pytest.mark.skipif(not os.path.exists(SANDBOX_EXEC), reason="sandbox-exec is not on this machine")
+def test_a_fenced_unix_socket_connect_fails_but_an_unfenced_one_works(tmp_path: Path) -> None:
+    import socket
+
+    ok = tmp_path / "ok"
+    ok.mkdir()
+    sock_path = "/tmp/fp-" + str(os.getpid()) + ".sock"
+    srv = socket.socket(socket.AF_UNIX)
+    srv.bind(sock_path)
+    srv.listen(16)
+    try:
+        code = f"import socket,sys; print('ALIVE', flush=True); c=socket.socket(socket.AF_UNIX); c.connect({sock_path!r}); print('CONNECTED')"
+        plain = subprocess.run(["/usr/bin/python3", "-c", code], capture_output=True, text=True)
+        assert "CONNECTED" in plain.stdout  # positive control: the connect works without the fence
+        s = FenceScope(cwd=ok, writable=(ok.resolve(),), readable_private=(), data_names=((tmp_path / "d").resolve(),), deny_write_extra=())
+        prof = profile_for(s, (tmp_path / "scratch").resolve())
+        fenced = subprocess.run([SANDBOX_EXEC, "-p", prof, "/usr/bin/python3", "-c", code], capture_output=True, text=True, cwd=ok)
+        assert "ALIVE" in fenced.stdout, fenced.stderr  # the interpreter itself ran inside the fence, so a failed connect is the fence's doing
+        assert "CONNECTED" not in fenced.stdout and fenced.returncode != 0
+    finally:
+        srv.close()
+        os.unlink(sock_path)
