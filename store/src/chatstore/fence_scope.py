@@ -94,7 +94,10 @@ def safe_writable(path: Path, data_dir: Path, home: Path) -> bool:
     real = _real(path)
     if str(real) == "/" or _same_file(real, home) or contained(home, real):  # home itself or any folder that contains it
         return False
-    return not any(contained(real, root) or contained(root, real) for root in (data_dir, *_alias_dirs(data_dir, home)))
+    if any(contained(real, root) or contained(root, real) for root in (data_dir, *_alias_dirs(data_dir, home))):
+        return False
+    # Refuse paths inside or containing any alias name, even when it does not exist yet (C-249).
+    return not any(contained(real, name) or contained(name, real) for name in _data_names(data_dir, home))
 
 
 def _data_names(data_dir: Path, home: Path) -> tuple[Path, ...]:
