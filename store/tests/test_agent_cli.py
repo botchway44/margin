@@ -330,3 +330,12 @@ def test_nothing_is_saved_in_the_real_data_folder(world, tmp_path: Path, monkeyp
     model.result_text = "w" * 20000
     run("task", limits, log, model.url)
     assert list(home.rglob("*")) == []
+
+
+def test_main_passes_the_memory_options_through(world, tmp_path: Path) -> None:
+    folder, _, _, make, log = world
+    task = tmp_path / "t.txt"
+    task.write_text("do it")
+    model = make([done()])
+    assert agent_cli.main(["--folder", str(folder), "--task", str(task), "--transcript", str(log), "--model", model.url, "--memory-dir", str(tmp_path / "mem"), "--name", "m1", "--window", "9000"]) == 0
+    assert (tmp_path / "mem" / "chats" / "cli-m1" / "progress.md").exists()
