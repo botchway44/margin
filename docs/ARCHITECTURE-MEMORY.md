@@ -172,9 +172,9 @@ Below is the original text map with a `file:line` for each row.
 3. **The mid-run summary and the stubbed tool results are saved, but only a continued run takes them back.** Both are also written to the chat's record (`midRun`, slice 8, [memory-v2](plans/memory-v2.md) section 9.1), so a reload does not forget them. They are reused when a run is continued from the stored steps (the Continue action). A new message first runs the ordinary compaction, which rewrites the messages, so the saved summary no longer matches and is dropped. That is on purpose.
 4. **A compaction rewrites the middle of the prompt, not the start.** System message and tools are the start and stay cached; the summary, the kept steps and the new message are re-read. The pre-encode that would do this early is skipped when the model is busy.
 
-## 4. Folder layout and the rest of the target (planned: [memory-v2](plans/memory-v2.md); the tree below is the workspaces layout of [workspaces](plans/workspaces.md) section 4, built in slice W1: chats live inside a workspace). Built so far: `me/`, `workspaces/<ws>/chats/<chat>/` (`chats/<chat>/` until the migration moves a chat), `notebook/`, `episodes/`, the per-chat loader and the migration (slice 3a). The summary tree (`node-NN`, `group-NN`, `tree.json`, the manifest) is built (slice 4), and so are the job folders (3c). Not built: `work/` versions, live notes.
+## 4. Folder layout and the rest of the target (planned: [memory-v2](plans/memory-v2.md); the tree below is the workspaces layout of [workspaces](plans/workspaces.md) section 4, built in slice W1: chats live inside a workspace). Built so far: `me/`, `workspaces/<ws>/chats/<chat>/` (`chats/<chat>/` until the migration moves a chat), `notebook/`, `episodes/`, the per-chat loader and the migration (slice 3a). The summary tree (`node-NN`, `group-NN`, `tree.json`, the manifest) is built (slice 4), and so are the job folders (3c) and the versioned work files (7d). Not built: live notes (replaced by pins).
 
-![Memory v2 target architecture: folders, prompt, compaction tree, live notes](images/memory-v2-architecture.png)
+![Memory v2 target architecture: folders, prompt, compaction tree, pins](images/memory-v2-architecture.png)
 
 Source: `diagrams/memory-v2.fig` in OpenPencil (edit it, then export the PNG and SVG with the same name to `images/`; see [Diagram sources](diagrams/README.md)).
 
@@ -186,8 +186,8 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
     ME.md                     short index, made by code
     rules.md                  how to work with this person (was memory/rules.md)
     progress.md               the person's level and history (was memory/progress.md)
-    notes.md  notes.jsonl     notes the person approved ("Keep for all chats", the "Add to what I know" chip,
-                              or the scheduled "Learn from my chats" job (built, 7c): it appends here and keeps Undo copies in me/history/consolidate/)
+    notes.md                   general lines about the person, written by the scheduled "Learn from my chats" job
+                              (built, 7c): it appends here and keeps Undo copies in me/history/consolidate/
     notebook/ episodes/ runs/ same sub-folders as a chat, for the app-wide record
     jobs/<job>/               jobs that belong to no chat (built-in, from a task, chat deleted); built (3c)
   workspaces/<ws>/            ONE WORKSPACE (built, W1): workspace.json, folders.json, WORKSPACE.md; a project also notes.md, notes/, history/
