@@ -3,29 +3,32 @@
 	 * One project: its name, one short line, and three tabs, Chats, Files and Folders (each shows one kind of thing). A chat row opens the chat. Rename and Delete are on the page's menu.
 	 * Nothing expands inside a row; each row navigates. Deleting asks ONE question and says exactly what goes and what stays.
 	 */
-	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
-	import LoadError from '#lib/components/app/misc/LoadError.svelte';
-	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import ProjectDeleteDialog from './ProjectDeleteDialog.svelte';
 	import ProjectFiles from './ProjectFiles.svelte';
 	import ProjectFolders from './ProjectFolders.svelte';
 	import ProjectNameDialog from './ProjectNameDialog.svelte';
 	import ProjectTile from './ProjectTile.svelte';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
+	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { deleteProject, getProject, getProjectFiles, promoteProject, type ProjectDetail, type ProjectFiles as ProjectFilesList } from '#lib/services/workspaces.service.ts';
+	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { describeError, StoreError } from '#lib/services/store-error.ts';
-	import { replyingWords } from '#lib/utils/replying-guard.ts';
-	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
+	import { deleteProject, getProject, getProjectFiles, type ProjectDetail, type ProjectFiles as ProjectFilesList,promoteProject } from '#lib/services/workspaces.service.ts';
 	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
+	import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
+	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import { agoText } from '#lib/utils/project-label.ts';
 	import { filesLine } from '#lib/utils/project-files.ts';
+	import { agoText } from '#lib/utils/project-label.ts';
+	import { replyingWords } from '#lib/utils/replying-guard.ts';
+	import { resolve } from '$app/paths';
 	import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
-	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 
 	let { id }: { id: string } = $props();
@@ -109,6 +112,12 @@
 		busy = false;
 	}
 
+	/** A new chat that starts in this project: the empty new-chat screen opens (it clears what it held), then the project is set for the first message. */
+	async function startChat(projectId: string): Promise<void> {
+		await conversationsStore.openNewChat();
+		conversationsStore.preferences.pendingWorkspaceId = projectId;
+	}
+
 	const tabs = $derived([
 		{ id: 'chats' as const, label: `Chats (${detail?.chats.length ?? 0})` },
 		{ id: 'files' as const, label: `Files (${files?.total ?? 0})` },
@@ -130,6 +139,8 @@
 	{:else if view === 'loading' || !detail}
 		<div aria-busy="true" data-testid="project-loading"><SkeletonRows count={3} gapClass="gap-0" rowClass="h-[4.25rem] rounded-none border-b border-border" /></div>
 	{:else}
+		{@const projectId = detail.id}
+
 		<div class="flex items-start justify-between gap-3">
 			<div class="flex min-w-0 items-center gap-3">
 				<ProjectTile name={detail.name} />
@@ -141,17 +152,23 @@
 				</div>
 			</div>
 
+			<div class="flex shrink-0 items-center gap-1">
+			<Button class="max-lg:min-h-11" data-testid="project-new-chat" onclick={() => startChat(projectId)} size="sm">New chat</Button>
+
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger aria-label="Actions for this project" class="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="project-menu">
 					<DotsThreeIcon size={20} weight="bold" />
 				</DropdownMenu.Trigger>
 
 				<DropdownMenu.Content align="end" class="min-w-44">
+					<DropdownMenu.Item data-testid="project-pin" onclick={() => projectsStore.togglePin(projectId)}>{projectsStore.isPinned(projectId) ? 'Remove from the sidebar' : 'Pin to the sidebar'}</DropdownMenu.Item>
+
 					<DropdownMenu.Item data-testid="project-rename" onclick={() => ((dialogError = ''), (renaming = true))}>{detail.project ? 'Rename' : 'Name this project'}</DropdownMenu.Item>
 
 					<DropdownMenu.Item class="text-destructive" data-testid="project-delete" onclick={() => ((dialogError = ''), (deleting = true))}>Delete the project</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
+			</div>
 		</div>
 
 		<div class="flex gap-1 border-b border-border" role="tablist">

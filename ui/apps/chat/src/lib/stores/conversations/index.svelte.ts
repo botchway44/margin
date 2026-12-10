@@ -347,6 +347,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		const conversation = await DatabaseService.createConversation(conversationName, {
 			cwd: opened,
 			reasoningEffort: this.preferences.pendingReasoningEffort,
+			...(this.preferences.pendingWorkspaceId ? { workspaceId: this.preferences.pendingWorkspaceId } : {}),
 			...this.preferences.getToolPolicySnapshot()
 		});
 
@@ -371,6 +372,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		}
 
 		this.preferences.pendingCwd = null;
+		this.preferences.pendingWorkspaceId = null;
 
 		this.conversations = [conversation, ...this.conversations];
 		this.activeConversation = conversation;
@@ -646,6 +648,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		// Drop any cwd the user drafted on the empty new-chat screen -
 		// it doesn't belong to this conversation.
 		this.preferences.pendingCwd = null;
+		this.preferences.pendingWorkspaceId = null;
 
 		const allMessages = await DatabaseService.getConversationMessages(convId);
 

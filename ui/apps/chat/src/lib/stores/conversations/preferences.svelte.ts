@@ -77,9 +77,12 @@ export class ConversationPreferences {
 	 */
 	pendingCwd = $state<string | null>(null);
 
-
 	/** Global (non-conversation-specific) reasoning effort default */
 	pendingReasoningEffort = $state<ReasoningEffort>(loadReasoningEffortDefault());
+
+
+	/** The project the next new chat starts in (set by a project page's New chat; the first message creates the chat there). */
+	pendingWorkspaceId = $state<string | null>(null);
 
 	private get _disabledToolCategories(): Set<ToolSource> {
 		return buildDisabledToolCategories(this.host.activeConversation);
@@ -201,6 +204,7 @@ export class ConversationPreferences {
 	resetPending(): void {
 		this.pendingReasoningEffort = loadReasoningEffortDefault();
 		this.pendingCwd = null;
+		this.pendingWorkspaceId = null;
 	}
 
 	// Working Directory
