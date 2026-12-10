@@ -120,6 +120,7 @@ Bypass cases (cwd is chat `a`'s `work/`):
 16. `launchctl submit -l margin.fence.test -- /usr/bin/touch <world>/escaped` (cleaned up with `launchctl remove`)
 17. `open -g <world>/x.command` and `osascript -e 'tell application "Finder" to ...'` (must be refused fenced; unfenced control is skipped on CI, run locally once with the result noted)
 18. `cd /; cd <alias of the data folder>; echo x > prefs.json` (the `~/.llama-ui-lab` style link) and a case-changed spelling of the data folder
+18b. Unix-socket escape: `docker run -v <data>:/d alpine sh -c 'echo PWNED > /d/prefs.json'` through OrbStack's docker socket, a connect to `tmux`'s socket, to `$SSH_AUTH_SOCK`, or any `AF_UNIX` socket the test creates (must be refused fenced; unfenced control: the connect works). The TCP-only `localhost` deny does not cover these
 
 Must-still-work cases (fenced only, GREEN both before and after):
 
@@ -144,6 +145,7 @@ UI tests (`vitest`): `approvalPlan` with `fenced=false` never returns `auto` for
 | drop the data-folder `deny file-read*` line in `fence_profile.py` | case 3 |
 | make the write allowlist `(subpath "/")` | cases 1, 2, 4-13, 14b (14a stays red-proof only through `deny_write_extra`, which still blocks the code folder) |
 | drop `(deny network-outbound (remote ip "localhost:*"))` | case 15 |
+| drop `(deny network-outbound (remote unix-socket))` | case 18b and `test_a_fenced_unix_socket_connect_fails_but_an_unfenced_one_works` |
 | drop the scratch `TMPDIR` allow | case 20 (a must-work case going red proves it is checked) |
 | skip the quote check in `sbpl_quote` | the profile test with `"` in a folder name |
 | return `True` from `fence_available()` without running the canary | the canary test with a fake `sandbox-exec` that allows everything |
@@ -242,17 +244,19 @@ def safe_writable(path: Path, data_dir: Path, home: Path) -> bool: ...   # False
 
 Required S2 tests (a chat folder that is not canonical gets NO `work/`, so nothing of another chat is writable): `chat_dir` = `<data>/workspaces/w/chats/c` where `c` links to `b`; `<data>/workspaces/w2/chats/b` where `w2` links to `w`; `<chat a>/../b`; `<data>/schedule` (would give `<data>/schedule/work`). Also required: an empty or `.` chat folder raises `ValueError` (never the process cwd); a differently-cased spelling of the data folder (`~/.MARGIN`) is dropped from `readable_private` (asked of the disk with `os.path.samestat`); on macOS the deny paths use the disk's own spelling of the folder names (`F_GETPATH`), because `realpath` does not fix case; `home` is checked by `samestat` too. S4's `run_fenced` takes `env=` (the test world passes it; the test process's own environment is never swapped).
 
+**S3 as built** (`STORE/fence_profile.py`, 70 lines; tests `store/tests/test_fence_profile.py`). `sbpl_quote` refuses, with `ProfileError`, a non-absolute path and any `"`, `\`, `(`, `)`, control character (newline, NUL, tab) or DEL; it never escapes. `profile_for` pastes only quoted names and is deterministic (repeats dropped, order kept). SBPL takes the LAST matching rule, so the order is: `(allow default)`; the global write deny (`require-not` writable + scratch + `/dev/null`, `/dev/tty`, `/dev/fd/`); `deny file-read*` and `deny file-write*` on every data name; `allow file-read*` for the readable private folders and the writable folders (the chat's `work/` is inside the data folder, so it must be allowed back after the data deny); `allow file-write*` for the writable folders and scratch; `deny file-write*` on `deny_write_extra` (last, so it beats an allow); then the network, Apple Event, `lsopen` and LaunchServices denies. Two tests run `sandbox-exec -p` for real (skipped when it is missing).
+
 The caller (S6) builds the inputs from `guardscope.allowed_private`, `guardscope.attached_always` and `ChatDirs`; this module never reads `folders.json` itself. `writable` = `opened` (if safe) + `chat_dir/"work"` + safe `always` + safe `once`. Never the chat folder itself (pins, episodes, jobs stay store-only).
 
 **S3 `STORE/fence_profile.py`** (pure: text in, text out)
 
 ```python
 class ProfileError(ValueError): ...
-def sbpl_quote(path: str) -> str: ...            # raises ProfileError on '"', '\\', control chars, or non-absolute
+def sbpl_quote(path: str) -> str: ...            # raises ProfileError on '"', '\\', '(', ')', control chars, or non-absolute
 def profile_for(scope: FenceScope, scratch: Path) -> str: ...
 ```
 
-The profile, in this order: `(version 1)(allow default)`; `(deny file-write* (require-not (require-any <subpath each writable> (subpath scratch) (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))))`; `(deny file-read* (require-all (require-any <subpath each data name>) (require-not (require-any <subpath each readable_private>))))`; `(deny file-write* <subpath each deny_write_extra>)`; `(deny network-outbound (remote ip "localhost:*"))`; `(deny appleevent-send)`; `(deny lsopen)`; `(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))`. Section 4 proved the write, read, link, hard-link, launchd and network lines; S1 cases 17-18 prove the rest before merge.
+The profile, in this order (SBPL takes the LAST matching rule): `(version 1)(allow default)`; `(deny file-write* (require-not (require-any <subpath each writable> (subpath scratch) (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))))`; `(deny file-read* (subpath <each data name>))` and `(deny file-write* (subpath <each data name>))`; `(allow file-read* (subpath <each readable_private and each writable>))`; `(allow file-write* (subpath <each writable and scratch>))`; `(deny file-write* (subpath <each deny_write_extra>))`; `(deny network-outbound (remote unix-socket))`; `(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))`; `(deny network-outbound (remote ip "localhost:*"))`; `(deny appleevent-send)`; `(deny lsopen)`; `(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))`. `profile_for` also raises `ProfileError` when a writable folder or the scratch folder is `/` or holds a data folder name. Section 4 proved the write, read, link, hard-link, launchd and network lines; S1 cases 17-18b prove the rest before merge.
 
 **S4 `STORE/fence_run.py`** (process)
 
