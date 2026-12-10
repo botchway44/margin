@@ -19,7 +19,7 @@
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
-    GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
+    GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/rebuild {conv} (a short or lost log is rebuilt from chats.db; sync and every read do it too) | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
@@ -69,6 +69,7 @@ from .notify_send import send_notification
 from .model_activity import ModelActivity
 from .model_gate import ModelGate
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError
+from .notebook_restore import restore as restore_notebook
 from . import limits, webtools
 from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read
 from .pager import clamp_limit
@@ -114,7 +115,7 @@ from .memory_folders import chat_folders, describe_folders, legacy_folder
 from .memory_scopes import placement
 from .workspace import WorkspaceFile
 from .workspaces import ConversationRules, Workspaces
-from .worknotes import allowed_paths, ensure as ensure_notes, folder_dir, snapshot
+from .workspace_notes import ensure as ensure_notes, legacy_allowed, snapshot
 from .folderguard import GRANTS_KEY, WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
@@ -180,7 +181,7 @@ def make_server(
     def private_allowed(conv_id: str, folder: str | None) -> list[Path]:
         """What this chat's file tools may reach inside the data folder (guardscope.py): the guard route and the page's pre-check both call this (the same list for a chat with a workspace)."""
         assert data_root is not None
-        old_notes = [path for p in {folder} if p and notes_dir is not None for path in allowed_paths(notes_dir, Path(p))]
+        old_notes = [path for p in {folder} if p and notes_dir is not None for path in legacy_allowed(notes_dir, Path(p))]
         return allowed_private(chat_dirs or ChatDirs.at(data_root), conv_id, data_root, old_notes)
 
     def chat_names(ids: list[str]) -> dict[str, str]:
@@ -525,6 +526,8 @@ def make_server(
                 return self._tools_suggest()
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts == ["api", "notebook", "rebuild"]:
+                return self._notebook_rebuild()
             if parts == ["api", "memory", "backfill"]:
                 return self._memory_backfill()
             if parts == ["api", "memory", "me-note"]:
@@ -712,6 +715,7 @@ def make_server(
             q = parse_qs(query)
             conv, what = q.get("conv", [""])[0], q.get("what", ["index"])[0]
             try:
+                restore_notebook(notebook, store, conv)  # a log that was lost or is short is rebuilt from chats.db before it is read (notebook_restore.py)
                 if what == "index":
                     return self._send(200, {"index": notebook.index(conv)})
                 if what == "page":
@@ -763,7 +767,21 @@ def make_server(
                 return self._send(404, {"error": "the notebook is not enabled"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                return self._send(200, notebook.sync(body.get("conv"), body.get("messages")))
+                answer = notebook.sync(body.get("conv"), body.get("messages"))
+                restore_notebook(notebook, store, str(body.get("conv")))  # the page sends only the latest 200: the older messages come from chats.db when the log is short
+                return self._send(200, answer)
+            except (NotebookError, ValueError, AttributeError) as error:
+                return self._send(400, {"error": str(error)})
+
+        def _notebook_rebuild(self) -> None:
+            """POST {conv}: rebuild the chat's notebook log from its messages in chats.db when the log has fewer entries (notebook_restore.py). -> {rebuilt, expected, written}."""
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if notebook is None:
+                return self._send(404, {"error": "the notebook is not enabled"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                return self._send(200, restore_notebook(notebook, store, str(body.get("conv"))))
             except (NotebookError, ValueError, AttributeError) as error:
                 return self._send(400, {"error": str(error)})
 
@@ -1172,6 +1190,8 @@ def make_server(
                 chat_folder = chat_dirs.chat(conv) if conv is not None else None
                 episodes = str(chat_dirs.episodes(conv)) if conv is not None else None  # the first time a chat is opened, its old folders move
                 place = placement(chat_dirs, conv)
+                if place.project and place.directory is not None:
+                    ensure_notes(place.directory)  # a project's notes.md exists from the template as soon as one of its chats is opened (never over a file that is there)
                 found = store.get_many("conversations", [conv]) if conv is not None else []
                 cwd = found[0].get("cwd") if found and found[0] is not None else None
                 # the folders attached to THIS chat's workspace (and the chat's own `cwd`), described: the only folder text a request carries
@@ -1309,9 +1329,9 @@ def make_server(
             paths["manifest"] = tree["manifest"]
             if tree["pending"] and upgrader is not None:
                 upgrader.submit(str(body["convId"]))  # the model's pass: later, in the background, when the chat model is idle
-            if notes_dir is not None and workspace is not None and (current := workspace.current()):
-                # Keep a copy of the working notes as they were at this compaction.
-                snapshot(folder_dir(notes_dir, Path(current)), f"episode-{body['index']:02d}")
+            if chat_dirs is not None and (place := placement(chat_dirs, str(body["convId"]))).project and place.directory is not None:
+                # Keep a copy of the project's notes.md as it was at this compaction, in its history/ (never another workspace's)
+                snapshot(place.directory, f"episode-{int(body['index']):02d}")
             self._send(200, paths)
 
         def _json_body(self) -> dict | None:
@@ -1400,8 +1420,6 @@ def make_server(
                     workspace.clear()
                     return self._send(200, {"path": None})
                 chosen = workspace.set(str(body["path"]))
-                if notes_dir is not None:
-                    ensure_notes(notes_dir, Path(chosen))  # the notes folder exists as soon as a folder is opened
                 return self._send(200, {"path": chosen})
             except (ValueError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})

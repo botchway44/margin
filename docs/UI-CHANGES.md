@@ -233,18 +233,16 @@ Code: `utils/pinned-facts.ts` (what `/pin` checks), `services/pins.service.ts` (
 
 ### Working notes the assistant keeps
 
-Code: `store/src/chatstore/worknotes.py`.
+Code: `store/src/chatstore/workspace_notes.py` (it replaced `worknotes.py` in W5), `pins_keep.py`.
 
-- Each opened folder gets `~/.margin/workspaces/<name>-<hash>/`. It holds `NOTES.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers), `notes/history/`, `notes/` and `work/`. After the one-time workspaces migration (W1) that folder is renamed to the workspace that has the opened folder attached (`~/.margin/workspaces/<workspace>/`), `NOTES.md` is `notes.md` (same bytes), `notes/history/` is `history/`, and a `work/` that held files is `notes/old-work/`; the model may then reach only the notes files, never the chats that sit beside them (`worknotes.allowed_paths`).
-- It lives outside the repo (nothing is added to a project) and outside the chat (compaction cannot touch it). Chats on the same folder share it.
-- Since W3 the old `NOTES.md` is no longer loaded app-wide (a chat with no workspace yet still gets its OWN `cwd` folder's description and `NOTES.md`, nothing else): a project's `notes.md` and `notes/<folder>.md` are loaded, inside the notes budget, into the chats of THAT project only (`GET /api/memory?conv=`). The 6,000-character cap is gone. `worknotes.py` still writes the template and the compaction snapshot until W5.
-- The model is told to keep it up to date with its file tools, and to move finished items into topic files.
-- A copy of the notes is saved into `notes/history/` at every compaction, and before a too-long file is shown cut.
-- The app never deletes or rewrites the file.
-- The page re-reads it when a new chat starts and after a compaction. It does not re-read on every request, so the cache stays valid.
-- Checked with the real model (`desktop/test/worknotes.mjs`): in chat 1, the model wrote a deploy command into `NOTES.md` with its own file tool. In a brand-new chat on the same folder, it answered with that command.
-- Not checked live: the too-long path and the history snapshots (unit-tested only).
-- Chats with no folder open have no working notes.
+- A project (a workspace the person made a project, or one with a folder attached) keeps its notes in its own workspace folder, `~/.margin/workspaces/<workspace>/`: `notes.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers; made from a template when one of the project's chats is first opened, never over a file that is there), `notes/<folder>.md` (true of one attached folder only) and `history/`. It lives outside the repo (nothing is added to a project) and outside the chat (compaction cannot touch it).
+- Only the chats of THAT project read it (`GET /api/memory?conv=`), inside the notes budget. Two projects on the same folder no longer share notes. A template nobody has written in yet costs the prompt nothing.
+- A copy of `notes.md` is saved into `history/` (not `notes/history/`) at every compaction of any chat in the project, unless it is empty, still the template, or the same as the newest copy; the full copy saved before a too-long note is shown cut goes there too. The app never deletes or rewrites the file. No code path writes a `NOTES.md`.
+- Before projects (W1), each opened folder had `~/.margin/workspaces/<name>-<hash>/NOTES.md` with `notes/history/`, `notes/` and `work/`. The one-time migration renames that folder to the workspace that has the folder attached: `NOTES.md` is `notes.md` (same bytes), `notes/history/` is `history/`, and a `work/` that held files is `notes/old-work/`. A chat stored before projects that has no workspace yet still gets its OWN `cwd` folder's old `NOTES.md`, read-only (the model is told not to edit it), and nothing is created for it.
+- **Keep for this project / Keep for all chats** (pins P8, W5): on a pin's page in Memory, two buttons, each with one line. Pressing one copies the pin's words into the project's `notes.md` (only when the chat is in a project) or into `me/notes.md`, once (the line ends with `<!-- pin <chat>/<pin> -->`, so a second press adds nothing and the page says "Kept for this project"). The notes file is copied to its `history/` first. Nothing moves up without the press.
+- **A lost notebook is rebuilt from the messages (D11).** The page sends only the latest 200 messages after each answer, so a notebook log that was deleted, or never written for the older part of a long chat, stayed short. When the log has fewer entries than the chat has messages in `chats.db`, the store rebuilds it from ALL the chat's messages in time order through the same `Notebook.sync` (private chats still keep only the order, private tool output is still masked). A short log is set aside as `log.before-rebuild-<time>.jsonl`, never deleted. It runs after a sync, before any notebook read, and on `POST /api/notebook/rebuild {conv}` (`notebook_restore.py`).
+- Chats with no folder open and no project have no working notes.
+- Checked: store tests `test_workspace_notes.py`, `test_pins_keep.py`, `test_notebook_restore.py`; unit `pins-keep`, `memory-pins`. The real-model desktop test `worknotes.mjs` was removed (its premise, one shared `NOTES.md` per opened folder, no longer exists) and check B2 of `limits.mjs` and check 5a of `confine.mjs` moved to the store tests above and the folder-guard tests.
 
 ### Periodic memory in files
 
@@ -658,7 +656,7 @@ Plan: `docs/plans/connectors.md` section 5. Tests: `store/tests/test_connector_p
 Tests: `desktop/test/limits.mjs` with the real model. The store checks run against the live store.
 
 - **(Before the folder rule above existed.)** The tools were not confined to the opened folder. With only a test folder open, the model read a file outside it and wrote a new file outside it. Each was behind one UI prompt ("Allow once"). Read worked in 4 of 4 runs. Write worked in 3 of 4 (one failure in a combined run was not explained). The prompt is the only gate.
-- **A compaction copies the working notes into `notes/history/`.** This was seen in 2 of 3 live runs. The failed run checked after a fixed 3 seconds. With polling, the copy was there.
+- **A compaction copies the project's working notes into `history/`** (it was `notes/history/` until W5). This was seen in 2 of 3 live runs. The failed run checked after a fixed 3 seconds. With polling, the copy was there.
 - **Too-long notes** (store, live HTTP): they are shown cut, and the model is told to tidy them. The full copy is saved, and the original is untouched. Not checked through the model.
 - **No folder open:** nothing is injected (store, live).
 - **A folder deleted after it was opened:** the store silently forgets it (no path, no notes, no warning). Its notes folder stays on disk. Not fixed.

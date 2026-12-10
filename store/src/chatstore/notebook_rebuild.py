@@ -36,6 +36,4 @@ def rebuild(nb: Notebook, conv: str, messages: list[dict]) -> dict[str, int]:
         result: dict = nb.sync(conv, chunk)
         total_added += result["added"]
 
-    entries: list[dict] = nb._entries(folder)
-
-    return {"expected": len(valid), "written": len(entries), "added": total_added}
+    return {"expected": len(valid), "written": len(nb.logged_ids(conv)), "added": total_added}

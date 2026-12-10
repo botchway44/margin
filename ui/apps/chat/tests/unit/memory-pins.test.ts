@@ -99,6 +99,17 @@ describe('reading the store answer', () => {
 		expect(parsePinsPage('x').older).toEqual([]);
 		expect(parsePinsPage({}).counts.active).toBe(0);
 	});
+
+	it('reads the ladder: in a project or not, and where each pin is already kept (anything else is left out)', () => {
+		const page = parsePinsPage({
+			ladder: { kept: { p1: ['project', 'me', 'elsewhere'], p2: 'me' }, project: true },
+			pins: [record()]
+		});
+
+		expect(page.ladder).toEqual({ kept: { p1: ['project', 'me'] }, project: true });
+		expect(parsePinsPage({ pins: [] }).ladder).toEqual({ kept: {}, project: false });
+		expect(parsePinsPage({ ladder: { project: 'yes' } }).ladder.project).toBe(false);
+	});
 });
 
 describe('a pin that was edited is told to the model', () => {

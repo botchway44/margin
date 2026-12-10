@@ -95,6 +95,10 @@ class Notebook:
                 continue
         return out
 
+    def logged_ids(self, conv: object) -> set[str]:
+        """The ids of the messages the chat's log holds now."""
+        return {e["id"] for e in self._entries(self._dir(conv)) if isinstance(e.get("id"), str)}
+
     def sync(self, conv: object, messages: object) -> dict:
         """Append the messages not written yet (by id) and rewrite the pages they belong to."""
         folder = self._dir(conv)

@@ -208,6 +208,14 @@ class Store:
                 found[row[0]] = json.loads(row[1])
         return [found.get(i) for i in ids]
 
+    def count_messages(self, conv: str, roles: tuple[str, ...]) -> int:
+        """How many messages of this chat have one of these roles (an indexed count: nothing is parsed)."""
+        marks = ",".join("?" * len(roles))
+        with self._lock:
+            row = self._db.execute(f"SELECT COUNT(*) FROM docs WHERE tbl = 'messages' AND json_extract(data, '$.convId') = ? AND json_extract(data, '$.role') IN ({marks})",
+                                   (conv, *roles)).fetchone()
+        return int(row[0])
+
     def messages_containing(self, role: str, text: str) -> list[dict]:
         """Messages of one role whose JSON holds `text` (a plain substring, never a pattern). For one-time lookups such as the job-parent backfill."""
         escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
