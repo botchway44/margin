@@ -30,7 +30,6 @@ from .autopin_rules import asks, asks_about_text, is_correction, is_error_code, 
 from .chat_locks import ChatLocks
 from .chatdirs import check_id
 from .ledger import build_ledger
-from .mask_sensitive import mask_sensitive
 from .limits import PIN_AUTO_MAX_MESSAGES, PIN_AUTO_OFF_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_ID_CHARS, PIN_OBSERVER_MIN_WORDS, PIN_QUOTE_CHARS
 from .notebook import PRIVATE_PREF
 from .pin_observer import PinObserver, Proposal
@@ -147,15 +146,11 @@ class AutoPins:
         if message is None:
             return []
         body = _text_of(message.get("content"))
-        masked_all = [mask_sensitive(s) for s in sentences_of(body)]  # a secret value is hidden (sentence by sentence) before anything is read: the pin, its quote and the check use the masked words
-        said = "\n".join(masked_all)
+        kept_all = [kept for s in sentences_of(body) if (kept := masked_for_pin(s)) is not None]  # a secret value is hidden once, sentence by sentence, before anything is read: the pin, its quote and the check use the masked words
+        said = "\n".join(sentence for sentence, _ in kept_all)
         parts, whole = [("user", said)], norm(said)
         found: list[Candidate] = []
-        for masked in masked_all:
-            kept = masked_for_pin(masked)
-            if kept is None:
-                continue
-            sentence, basis = kept  # basis: the part that is left once a hidden value's clause is taken out (all of it when nothing was hidden)
+        for sentence, basis in kept_all:  # basis: the part that is left once a hidden value's clause is taken out (all of it when nothing was hidden)
             rule, fix = states_a_rule(basis), is_correction(basis)
             if not (rule or fix):
                 continue
@@ -301,8 +296,8 @@ class AutoPins:
         if self.observer is None or not any(m.get("role") == "assistant" and not m.get("toolCalls") for m in turn):
             return None
         body = _text_of(next((m for m in turn if m.get("role") == "user"), {}).get("content"))
-        said = [mask_sensitive(s) for s in sentences_of(body)]  # only masked words can be shown
-        sentences = [] if any(asks_about_text(s) for s in said) else [kept[0] for s in said if (kept := masked_for_pin(s)) is not None and not asks(kept[0])]
+        said = sentences_of(body)
+        sentences = [] if any(asks_about_text(s) for s in said) else [kept[0] for s in said if (kept := masked_for_pin(s)) is not None and not asks(kept[0])]  # only masked words can be shown
         if len(" ".join(sentences).split()) < PIN_OBSERVER_MIN_WORDS:
             return None
         with self._lock:
@@ -337,7 +332,7 @@ class AutoPins:
 
 def self_masked(text: str) -> bool:
     """Is this text already in its masked form and still pinnable (a model may hand back anything)?"""
-    kept = masked_for_pin(text)
+    kept = masked_for_pin(text, already_masked=True)
     return kept is not None and kept[0] == text
 
 

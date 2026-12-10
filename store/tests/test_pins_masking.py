@@ -203,10 +203,12 @@ def test_a_card_number_with_a_label_leaves_no_trailing_digits(auto: AutoPins, tm
     assert "1111" not in json.dumps(out) + everything_on_disk(tmp_path)
 
 
-@pytest.mark.parametrize("line,expected", [(f"Always run the tests first, my password is {PW}.", "Always run the tests first, my password is [hidden]."),
-                                           (f"Always lock the screen, my PIN is {PIN}.", "Always lock the screen, my PIN is [hidden]."),
+@pytest.mark.parametrize("line,expected", [(f"Always run the tests first, my password is {PW}.", "Always run the tests first, my password is [hidden]"),
+                                           (f"Always lock the screen, my PIN is {PIN}.", "Always lock the screen, my PIN is [hidden]"),
                                            (f"My password is {PW}, always run the tests first.", "My password is [hidden], always run the tests first.")])
 def test_a_masked_sentence_is_masked_exactly_once_and_nothing_is_cut(auto: AutoPins, line: str, expected: str):
+    from chatstore.mask_sensitive import mask_sensitive  # the mask itself takes a closing full stop with the value; the pin is exactly that once-masked sentence
+    assert mask_sensitive(line).rstrip(".") == expected.rstrip(".")
     assert made(auto.observe(CONV, [user(line), reply()])) == [expected]
 
 
@@ -216,3 +218,17 @@ def test_a_secret_with_no_comma_is_refused_not_cut(auto: AutoPins):
 
 def test_a_negated_secret_is_never_pinned_as_the_flipped_statement(auto: AutoPins):
     assert made(auto.observe(CONV, [user(f"My password is not {PW}, always run the tests first."), reply()])) == []
+
+
+def test_text_is_never_fed_to_the_mask_a_second_time(auto: AutoPins, monkeypatch: pytest.MonkeyPatch):
+    from chatstore import autopin_masked
+    inputs: list[str] = []
+    real = autopin_masked.mask_sensitive
+
+    def spy(text: str) -> str:
+        inputs.append(text)
+        return real(text)
+
+    monkeypatch.setattr(autopin_masked, "mask_sensitive", spy)
+    auto.observe(CONV, [user(f"Always run the tests first, my password is {PW}."), reply()])
+    assert inputs and all("[hidden]" not in text for text in inputs)

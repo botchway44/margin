@@ -15,9 +15,14 @@ from .autopin_rules import SENSITIVE_WORDS, secret_shapes
 from .mask_sensitive import MASK, mask_sensitive
 
 _NO_PASSWORD = re.compile(SENSITIVE_WORDS.pattern.replace("password|", "", 1), re.I)  # every secret word as before, except the bare "password"
-_PASSWORD_VALUE = re.compile(r"\bpasswords?\b\s*(?:(?:is|are|was)\s+|[:=\-–#]\s*)?\S*\d|\bpassword\s*(?:is|was|:|=)", re.I)  # "password hunter2" the mask did not see
+_PASSWORD = re.compile(r"\bpasswords?\b([^,;.]*)", re.I)
+# the words that may follow "password(s)" in an ordinary sentence about passwords; any other word may be the value ("the password sunflower")
+_AFTER_PASSWORD = frozenset("""reset resets policy policies manager managers field fields hash hashes hashed hashing rule rules flow form forms screen page input validation strength
+    requirements complexity prompt check checks test tests testing expiry expiration rotation vault isolation storage database column table encryption leak leaks change
+    changes in on for to must should can cannot never always and or of with when before after at from""".split())
 _LABEL_WORDS = r"date of birth|birthday|dob|passport(?: number)?|ssn|national id|ghana card(?: number)?|tax id|tin|nhis|account number|card number|iban|cvv|routing number|sort code|pin|passcode|password"
 _AFTER_LABEL = re.compile(rf"(?:\b(?:is|was)\s+|[:=\-#]\s*|[A-Za-z]|\b(?:{_LABEL_WORDS})\s+)$", re.I)
+_NEGATED_LABEL = re.compile(rf"\b(?:{_LABEL_WORDS})\s*(?:(?:is|was|are)\s+)?(?:not|no|never)\b|\b(?:{_LABEL_WORDS})\s+(?:isn'?t|wasn'?t)\b", re.I)
 _CLAUSES = re.compile(r"[,;]\s*|\s+(?:and|but|so|then)\s+", re.I)
 MIN_WORDS_LEFT = 3  # what must remain of a masked sentence for it to be worth a pin
 
@@ -33,13 +38,33 @@ def without_masked(masked: str) -> str:
     return ", ".join(re.sub(r"\s+", " ", part.replace(MASK, "")).strip() for part in _CLAUSES.split(masked) if part and not _labelled(part))
 
 
-def masked_for_pin(sentence: str) -> tuple[str, str] | None:
-    """-> (the masked sentence, the part of it that states the rule), or None when the sentence must not be pinned or shown to a model. Safe to call on text that is already masked."""
-    masked = mask_sensitive(sentence)
+def password_value_left(text: str) -> bool:
+    """Does "password(s)" in this text have a word after it that is not an ordinary one (so it may be the value), or a separator?"""
+    for found in _PASSWORD.finditer(text):
+        tail = found.group(1).strip()
+        word = re.match(r"[A-Za-z]+", tail)
+        if tail and (word is None or word.group(0).lower() not in _AFTER_PASSWORD):
+            return True
+    return False
+
+
+def _value_tail_left(masked: str) -> bool:
+    """A hidden value that has words after it in its own clause (a passphrase longer than the mask reaches, a card's last digits), or digits after any hidden value."""
+    if re.search(rf"{re.escape(MASK)}\s+\S*\d", masked):
+        return True
+    return any(_labelled(clause) and re.search(rf"{re.escape(MASK)}\s+[^\s,;.]", clause) for clause in _CLAUSES.split(masked) if clause)
+
+
+def masked_for_pin(sentence: str, already_masked: bool = False) -> tuple[str, str] | None:
+    """-> (the masked sentence, the part of it that states the rule), or None when the sentence must not be pinned or shown to a model. The text is masked exactly
+    once, here; `already_masked` is for text that has been through this function before (a pin text or quote a model handed back)."""
+    masked = sentence if already_masked else mask_sensitive(sentence)
     hidden = MASK in masked
+    if hidden and not already_masked and _NEGATED_LABEL.search(sentence):
+        return None  # masking would hide "not": "my password is not hunter2" must not read as a statement about the password
     rest = without_masked(masked) if hidden else masked
-    if hidden and len(rest.split()) < MIN_WORDS_LEFT:
+    if hidden and (len(rest.split()) < MIN_WORDS_LEFT or _value_tail_left(masked)):
         return None
-    if secret_shapes(masked) or _NO_PASSWORD.search(rest) or _PASSWORD_VALUE.search(rest) or denied(rest) or health_denied(masked):
+    if secret_shapes(masked) or _NO_PASSWORD.search(rest) or password_value_left(rest) or denied(rest) or health_denied(masked):
         return None
     return masked, rest
