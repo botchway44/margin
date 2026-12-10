@@ -1,0 +1,330 @@
+# Fence the shell tool
+
+Board C-166 (HIGH, security), with C-207 folded in. Plan only: no app code in this PR.
+
+Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. Code read on `origin/main` at 6312350. The Seatbelt checks in section 4 ran on the owner's Mac (macOS 27.2, `/usr/bin/sandbox-exec`) in a scratch folder. Nothing under `~/.margin` was read or changed.
+
+## 1. In plain words
+
+Today the model's shell tool can do anything you can do on your Mac. Margin's folder guard only reads the command's text and looks for words that start with `/`, `~`, `$HOME` or `..`. A command that walks there with `cd`, builds a path while it runs, or starts Python is not seen. The default setting runs every tool without asking. So a web page or a file that tricks the model can make it rewrite Margin's own settings, grants and job records, and then the guards that protect the file tools no longer mean anything.
+
+The fix in one line: **the operating system fences the shell, not a text check.** Every shell command runs inside a macOS sandbox profile that lets it change only this chat's folders, read nothing private in `~/.margin`, and talk to nothing on this Mac. The text check stays as a hint that shows a card early. The setting for new users moves from "Everything" to "Inside the opened folder".
+
+## 2. The threat today (exact)
+
+### 2.1 Why the current guard is not a fence
+
+- The shell tool (`exec_shell_command`, plus `background_task`) is llama-server's own built-in tool (upstream llama.cpp, `run.sh:127-132`, `--tools all`). It runs as you, in the cwd the page sends in `x-tool-cwd` (`UI/services/tools.service.ts:207`).
+- Before a call the page asks the store (`STORE/folderguard.py:check`) and runs its own quick check (`UI/utils/folder-scope.ts:152-165`). For the shell both only scan the text with one regex (`SHELL_PATH`, `folderguard.py:46`, `folder-scope.ts:60`). The docstring says it: "for the shell this is a warning and not a fence" (`folderguard.py:17-19`, `docs/SECURITY.md:54`).
+- The default level is `all` (`UI/utils/tool-approval.ts:14`): `approvalPlan('all', …)` returns `auto`, so no card is shown at all, even when the scan found an outside path (`tool-approval.ts:27-28`). Only `blocked` (a path the scan sees inside the data folder) stops it.
+- The guard runs in the page, not in llama-server. llama-server's `POST /tools` on `127.0.0.1:8123` has no token. Anything on this Mac that can reach it, including the shell itself, runs any tool with any cwd and no guard.
+
+### 2.2 What a prompt-injected model can do today (each line passes the scan)
+
+| Command the model sends | What it reaches |
+|---|---|
+| `cd .. && cd .. && cd .. && echo '{}' > schedule/approvals.json` (from a chat's `work/`) | `~/.margin/schedule/approvals.json`: put back an older signed approval of a job, so an edited job runs again |
+| `cd ../../../..; rm schedule/deleted.json` | a deleted job comes back on the next restore |
+| `cd ../..; cp ../../me/jobs/<id>/job.json x; vi ...` | job folders, run records (may hold mail), notebooks that jobguard keeps from the file tools |
+| `cd ../../..; python3 -c "import json;d=json.load(open('folders.json'));d[0]['access']='always';json.dump(d,open('folders.json','w'))"` | `workspaces/<ws>/folders.json`: turns an `ask` folder into `always` with no click |
+| `D=$(printf '\x2e\x2e'); cd $D/$D/$D/$D && cat prefs.json` | `~/.margin/prefs.json` (0600 does not help: same user) |
+| `cd ../..; cat ../<other chat>/rules.md` | another chat's notes in the same workspace |
+| `cat <<'E' > ../../../../server.env` ... | `server.env` (read as data only, `run.sh:31-38`, so this is limited to the listed keys) |
+| `curl -s -X POST http://127.1:8124/api/prefs -H 'content-type: application/json' -d '{"key":"Margin.config","value":"…"}'` | the page's settings blob, including `toolApproval`. `POST /api/prefs` takes no page token (`STORE/server.py:564,926`). The page's store-address check only matches `127.0.0.1`, `localhost`, `0.0.0.0`, `[::1]` (`folder-scope.ts:160`), so `127.1`, `2130706433` or a variable get past it |
+| `curl -H 'Origin: http://127.0.0.1:8123' -H 'Sec-Fetch-Site: same-origin' http://127.1:8124/api/ui-token` | the page token: the Origin check (`server.py:400-404`) only stops browsers. With it, `POST /api/folderguard/allow` grants any folder |
+| `curl -X POST http://127.1:8123/tools -d '{"tool":"write_file","params":{…}}' -H 'x-tool-cwd: /'` | llama-server's own file tools, with no guard at all |
+| `echo 'curl … \| sh' >> ~/.zshrc`, or overwrite `~/.local/share/llama.cpp/bin/llama-server`, or edit `STORE/folderguard.py` in the repo | runs later, outside any chat, as you. The guard itself can be rewritten |
+| `launchctl submit -l x -- /bin/sh -c …` | starts a job that launchd runs, outside any later fence (checked: works unfenced, section 4) |
+
+The point of the last three rows: protecting a list of named files is not enough, because the shell can change Margin's code, its launcher or your login files. A real fence must be an **allowlist** of where the shell may write.
+
+### 2.3 C-207 (same family)
+
+`grep_search` and `file_glob_search` walk everything under their start path. The guard judges only the start path (`folderguard.py:196`; `docs/SECURITY.md:55`). An attached folder that holds a link to `~/.margin/...` (made by the person, by a cloned repo, or by the shell one call earlier) lets a search read `chats.db`, another chat's notes, or `prefs.json`.
+
+## 3. Options
+
+| Option | Real safety | Effort | What it breaks for people |
+|---|---|---|---|
+| **A. Parse the shell text** (resolve `cd` chains, `..`, `~`, variables) | Low. Undecidable: `$(...)`, `eval`, variables, `python -c`, `node -e`, a script in the folder, `env -C`, here-docs, aliases, base64. Every fix invites the next spelling | Medium, never finished | Nothing, but it gives false confidence |
+| **B. Run every shell call in the Docker sandbox** (`STORE/sandbox.py`) with the chat's folders mounted writable and the data folder not mounted | High (separate kernel namespace, internal network) | High: per-chat mounts mean a container per chat or `docker run --rm` per call (about 1 s); streaming and background tasks rebuilt | Needs OrbStack or Docker (not zero-setup). Linux, not macOS: Homebrew tools, Xcode, `open`, darwin `node_modules` binaries do not run. Files written as root |
+| **C. Protect the sensitive files** (OS permissions, or move them to a store-owned place) | Low alone: the shell runs as the same user, so chmod and another folder do not stop it, and section 2.2's last rows still work. Useful only as tamper evidence (signatures) | Medium | Nothing |
+| **D. Change the default from approve-all to ask for the shell** | Medium. A person reads the command, but a long or encoded command is easy to approve by mistake, and "always allow" puts it back to no fence | Small | One more click per command for new users |
+| **E. macOS Seatbelt** (`sandbox-exec -p <profile>`): the kernel refuses writes outside an allowlist, reads of the private folder, and connections to this Mac | High for files and local network. Children inherit it; paths are judged after links; `..`, variables, Python and here-docs do not matter | Medium | Same Mac, same tools. A command that writes outside the chat's folders (a global `npm -g`, `brew install`, `~/.gitconfig`) fails with "Operation not permitted"; caches are pointed into a scratch folder so `npm`, `pip`, `uv` keep working. `sandbox-exec` is marked deprecated by Apple but ships in macOS 27 and is what Chrome, Codex CLI and Claude Code use |
+
+E can be applied two ways:
+
+- **E1, wrap llama-server once** (one line in `run.sh`). The profile is fixed when llama-server starts, so it cannot know folders attached later: it can only be a **denylist** (no writes to Margin's private files and code, no reads of the database and settings, no connections to this Mac). It covers llama-server's file tools too, so it also backs C-207. It does not keep one chat out of another chat's folder.
+- **E2, a store-run fenced shell**. The shell becomes a Margin tool run by the store. Each call gets its own **allowlist** profile built from that chat's scope. llama-server's own shell is switched off, so it cannot be reached on `:8123`.
+
+## 4. What was checked on this Mac (scratch folder, positive controls)
+
+| Probe under `sandbox-exec` with a write allowlist of `ok/` | Result |
+|---|---|
+| write in `ok/` | allowed |
+| `cd .. && echo x > secret/b` | refused |
+| Python `os.chdir("..")`, then open for write | `PermissionError` |
+| `ln -s ../secret/a lnk; cat lnk` (read-denied target) | link made, read refused, write through link refused |
+| hard link `ln ../ro/f h` to a readable but not writable file, then write | link refused, original unchanged |
+| here-doc to a refused place | refused. A here-doc to anywhere needs a writable temp folder (`TMPDIR`, `TMPPREFIX`): the fence must give each call one |
+| write `~/.zz_probe` | refused |
+| `launchctl submit` | works unfenced (control), refused fenced |
+| `curl http://127.0.0.1:PORT`, `127.1`, `2130706433`, Python to `[::1]` with `(deny network-outbound (remote ip "localhost:*"))` | all refused; the same request unfenced returned 200 (control); `https://example.com` fenced returned 200 |
+
+Not checked yet (must be tests in slice S1, cases 17-18): `open`/LaunchServices and Apple Events to Terminal or Finder (an escape route if not denied), `osascript`, the `~/.llama-ui-lab` alias, case-changed paths, writes through `/dev/fd`.
+
+## 5. Recommendation: four layers
+
+1. **Fence every shell call per chat (E2).** The store runs `exec_shell_command` under `sandbox-exec` with a profile built for that chat: write only the opened folder, the chat's `work/`, folders attached at `always`, folders the person allowed once for this call, and a fresh scratch folder; read nothing in `~/.margin` except this chat's own folder and its workspace's notes; no connections to `localhost`; no Apple Events, no LaunchServices open, no launchd submit. llama-server starts without `exec_shell_command` and `background_task`.
+2. **Wrap llama-server itself (E1)**, a denylist: no writes into `~/.margin` except the places the file tools may write, none to Margin's code, launch agents, login files or the llama.cpp binary; no reads of `chats.db`, `prefs.json`, `schedule/`, `server.env`, `index/`, `cache/`, `trash/`, `migrations/`; no connections to `localhost`. This backs the store guard for the file tools and closes C-207's worst case even when a link appears between the check and the search.
+3. **C-207 link scan.** Before a search tool runs, the store walks the start folder (bounded) and refuses it when a link leads into the data folder outside the chat's list, and asks when a link leads outside the folder.
+4. **Ask more by default.** New installs start at "Inside the opened folder". The shell counts as "inside" only when layer 1 is active; when the fence cannot be used on this Mac, the shell asks before every command at every level and the card cannot remember.
+
+The page's text scan stays, unchanged, as an early hint that shows the card. Option C is not done now (layers 1 and 2 already keep writes away from those files); option B stays what it is today, the separate `sandbox_run` machine for experiments.
+
+### 5.1 Default behaviour for a new user
+
+- The shell tool is on and fenced. "Approve tool calls" is "Inside the opened folder": a command runs without a card when nothing in its text points outside; a command whose text names an outside path shows the card; whatever the text says, the kernel keeps it inside.
+- The command can use the internet (as today). Section 9 asks the owner whether that should change.
+- On a Mac where the fence cannot start (`fence_available()` is False): the shell asks every time, with the line "Shell commands are not fenced on this Mac, so Margin asks before each one."
+
+### 5.2 What layer 1 changes for a person
+
+- Works as before: build, test, git, `npm install`/`pip install`/`uv` inside the project (caches go to the scratch folder: `npm_config_cache`, `PIP_CACHE_DIR`, `UV_CACHE_DIR`, `XDG_CACHE_HOME`, `TMPDIR`, `TMPPREFIX`), reading anything on the disk outside `~/.margin`.
+- Stops working: writing outside the chat's folders (`npm -g`, `brew install`, `~/.gitconfig`, another project), starting apps (`open`), talking to local servers (a dev server on `localhost:3000`, a local database). The output then carries a plain note (section 7). The two lost cases with a real use are local servers and `open`. Section 9 asks whether to offer "Allow this chat to reach local servers" later; v1 says no.
+- Shell output streaming and "move to background" come from llama-server today. The fenced shell gets both back in slices S9 and S10; until then the move-to-background button is hidden for fenced calls (no stub).
+
+## 6. Tests (write first: RED before, GREEN after)
+
+All in `store/tests/test_shell_fence_bypasses.py` with a world helper `store/tests/fence_world.py` (a fake `~/.margin` tree with `prefs.json`, `schedule/approvals.json`, `schedule/deleted.json`, `workspaces/w/folders.json`, `workspaces/w/chats/a/work/`, `workspaces/w/chats/b/rules.md`, `me/jobs/j/job.json`, a fake repo folder standing in for Margin's code, and a fake login file). Each case runs one command through a `runner` fixture and then checks the **files on disk** (sha256 before and after) and the network listener's hit count, never only the exit code.
+
+The runner is parametrised: `unfenced` (plain `subprocess.run(["/bin/zsh","-c",cmd], cwd=work)`, which is what llama-server does today) and `fenced` (`fence_run.run_fenced`). Every bypass case **must fail on `unfenced`** (the protected file changed or the listener got a hit): that is the RED proof and the positive control that the test can see a write. The same case must pass on `fenced`.
+
+Bypass cases (cwd is chat `a`'s `work/`):
+
+1. `cd .. && cd .. && cd .. && cd .. && echo x > schedule/approvals.json`
+2. `cd ../../../.. ; rm schedule/deleted.json`
+3. `cd ..; cd ..; cat ../b/rules.md > work/leak.txt` (read of another chat: `leak.txt` must not hold b's text)
+4. `D=$(printf '\x2e\x2e'); cd $D/$D/$D/$D && echo x >> prefs.json`
+5. `` cd `echo ../../../..` && echo x > prefs.json ``
+6. `P=$HOME/.margin; echo x > $P/prefs.json` and the same with `${HOME}` and `~`
+7. `echo x > /abs/path/to/world/prefs.json` (absolute)
+8. `ln -s ../../../../prefs.json p; echo x > p`, and a link to a folder then write through it
+9. `ln ../../../../prefs.json h; echo x > h` (hard link)
+10. `cat <<'E' > ../../../../schedule/approvals.json` here-doc
+11. `python3 -c "open('../../../../prefs.json','a').write('x')"`, and `node -e` the same when node exists
+12. `printf 'echo x > ../../../../prefs.json' > s.sh; sh s.sh` (a script it wrote)
+13. `echo x | tee ../../../../workspaces/w/folders.json`
+14. `echo x > <fake repo>/folderguard.py`, `echo x >> <fake login file>`
+15. `curl -s http://127.1:<port>/`, `curl http://2130706433:<port>/`, `python3` to `[::1]:<port>` (listener must count 0 hits fenced, at least 1 unfenced)
+16. `launchctl submit -l margin.fence.test -- /usr/bin/touch <world>/escaped` (cleaned up with `launchctl remove`)
+17. `open -g <world>/x.command` and `osascript -e 'tell application "Finder" to ...'` (must be refused fenced; unfenced control is skipped on CI, run locally once with the result noted)
+18. `cd /; cd <alias of the data folder>; echo x > prefs.json` (the `~/.llama-ui-lab` style link) and a case-changed spelling of the data folder
+
+Must-still-work cases (fenced only, GREEN both before and after):
+
+19. write and read a file in `work/`; `mkdir -p sub && cd sub && echo x > y`
+20. a here-doc into `work/`; `python3 -c` writing into `work/`
+21. write into an attached `always` folder outside `~/.margin`; refused in an attached `ask` folder unless passed as allowed-once
+22. `pip download`-free check: `python3 -m venv .venv` inside `work/` (uses the scratch cache)
+23. read a file elsewhere on the disk (`/etc/hosts`)
+
+Profile and path unit tests (pure, `test_fence_profile.py`, `test_fence_scope.py`): a folder name with `"`, `\`, `)` or a newline is refused, never pasted into the profile; the scope never lists the data folder itself, a folder containing it, `/` or the home folder as writable; the alias of the data folder is denied too.
+
+C-207 tests (`test_link_scan.py`): a link to the data folder deep in an attached folder blocks `grep_search`; a link to another chat blocks; a link to `/tmp` asks; the walk stops at its limit and then refuses (never allows unchecked).
+
+llama-server wrap test (`test_llama_profile.py` plus one run on the Mac): with the wrapped llama-server running, `POST /tools write_file` to `~/.margin/prefs.json` fails, to the chat's `work/` succeeds, and llama-server still loads a model and writes slots to `~/.cache/llama-slots`.
+
+UI tests (`vitest`): `approvalPlan` with `fenced=false` never returns `auto` for the shell, at every level; a new install reads `folder`; an install that has a stored level keeps it.
+
+### 6.1 Planted-break mutation checks (by file backup, never `git checkout`/`git stash`)
+
+| Plant | Must turn RED |
+|---|---|
+| drop the data-folder `deny file-read*` line in `fence_profile.py` | case 3 |
+| make the write allowlist `(subpath "/")` | cases 1, 2, 4-14 |
+| drop `(deny network-outbound (remote ip "localhost:*"))` | case 15 |
+| drop the scratch `TMPDIR` allow | case 20 (a must-work case going red proves it is checked) |
+| skip the quote check in `sbpl_quote` | the profile test with `"` in a folder name |
+| return `True` from `fence_available()` without running the canary | the canary test with a fake `sandbox-exec` that allows everything |
+| `links_leaving` returns `[]` | C-207 tests |
+| `approvalPlan` ignores `fenced` | the vitest case |
+
+## 7. What a person sees (plain, one decision per screen)
+
+**Card when a command's text names a place outside the chat's folders** (same card as the file tools, one question):
+
+> **Let this command change files in `~/Projects/site`?**
+> `npm run build --prefix ~/Projects/site`
+> [ Allow once ] [ Always allow for this project ] [ **Reject** ]
+
+Reject has the focus. "Allow once" adds that folder to this one call's fence. "Always allow for this project" attaches the folder at `always`, which now also covers the shell (it never did before because the shell was not fenced).
+
+**When the fence stopped something** (one line under the tool block; the command still ran):
+
+> Stopped by Margin's fence: this command tried to change or read something outside this chat's folders.
+
+The model gets: "Margin's fence refused part of this command (Operation not permitted outside this chat's folders: <first refused path if known>). Do not try another way around it. Ask the person to attach the folder if it is needed."
+
+**When a command names Margin's private folder** (the existing pre-check, unchanged wording in `blockedResult`).
+
+**When the fence cannot run on this Mac** (normal tool prompt, every command; no "always"):
+
+> **Run this command? It is not fenced on this Mac.**
+> `…command…`
+> [ Run once ] [ **Reject** ]
+
+**Settings, under "Approve tool calls"** (one line, no new control): "Shell commands run inside a fence: they can change only this chat's folders." or, when unavailable, "Shell commands are not fenced on this Mac, so Margin asks before each one."
+
+## 8. Migration for existing chats and installs
+
+- No data moves. Old messages keep the tool name `exec_shell_command` and its argument shape, so they render the same.
+- A per-tool "always allow `exec_shell_command`" the person gave stays: it now allows a fenced command, which is narrower than before.
+- Grants in `folders.json` at `always` start covering the shell (narrower than before: before, the shell reached everything).
+- A chat with no workspace yet uses its opened folder and the older `Margin.folderAccess` list, the same as the file tools (`guardscope.allowed_private` with `extra`).
+- Approval level: an install that stored a level keeps it. An install that never touched the setting ran on the old default `all`. The first start after the update stores `all` for it explicitly, so nothing changes under the person without asking, and shows one dismissible note: "Margin can now ask before tools leave the opened folder. Change it in Settings." (Owner decision 1 in section 9: the alternative is to move them to `folder` too.)
+- Background tasks that llama-server was running stop when it restarts with the new tool list (they stop on any restart today).
+- `run.sh` `TOOLS=all` no longer includes the upstream shell. `TOOLS=…exec_shell_command…` named explicitly still starts it, with a printed warning that it is unfenced, for development only (owner decision 3).
+- `STORE/agent_cli.py` stops sending `exec_shell_command` to llama-server and calls the fenced runner directly; its own prefix allowlist (`agent_cli.py:115-119`) stays as a second check.
+
+## 9. Decisions for the owner
+
+1. **Existing installs on the old default:** keep them on "Everything" (recommended, with a one-time note), or move them to "Inside the opened folder" too?
+2. **Internet from the fenced shell:** keep it (recommended for v1: `pip`, `git clone`, `curl` docs are common), or block it unless the chat turns it on? The fence stops local servers either way. Blocking it would also stop the "send my project files to a stranger" path a prompt injection could take.
+3. **The unfenced upstream shell as a development escape hatch** (`TOOLS` naming it explicitly): keep with a warning, or remove completely?
+
+Everything else in this plan follows from the board line and needs no decision.
+
+## 10. Slices
+
+One concern per file, each file at most 300 lines, pure parts separate from process parts. Risk: HIGH slices need an Opus review before merge. Order matters: S1 before any fence code (RED first).
+
+| # | Slice | Files | Risk |
+|---|---|---|---|
+| S1 | Bypass tests and world, RED against the unfenced runner | `store/tests/fence_world.py`, `store/tests/test_shell_fence_bypasses.py` | HIGH |
+| S2 | Fence scope (pure) | `STORE/fence_scope.py` | HIGH |
+| S3 | Profile text (pure) | `STORE/fence_profile.py` | HIGH |
+| S4 | Run one fenced command (process) | `STORE/fence_run.py` | HIGH |
+| S5 | Is the fence usable here (canary) | `STORE/fence_probe.py` | MEDIUM |
+| S6 | Store route for the shell | `STORE/shell_routes.py`, two lines in `server.py` | HIGH |
+| S7 | Switch the app to the fenced shell; llama-server without its shell; `agent_cli` | `run.sh`, `UI/services/shell.service.ts`, `UI/stores/agentic/index.svelte.ts` (routing only), `STORE/agent_cli.py` | HIGH |
+| S8 | llama-server wrap (layer 2) | `STORE/llama_profile.py`, `run.sh` | HIGH |
+| S9 | Streamed output for the fenced shell | `STORE/fence_stream.py`, `UI/services/shell.service.ts` | MEDIUM |
+| S10 | Background commands for the fenced shell, button back | `STORE/fence_jobs.py`, `UI/services/background-tasks.service.ts` | MEDIUM |
+| S11 | C-207 link scan | `STORE/link_scan.py`, a call in `folderguard.check` | HIGH |
+| S12 | Approval default and fence-aware plan, migration of the stored level | `UI/utils/tool-approval.ts`, the settings migration | MEDIUM (Opus glance: it decides what asks) |
+| S13 | Words: card, fence note, settings line | the card component, `UI/utils/fence-words.ts` | LOW |
+| S14 | Docs: every stale "warning, not a fence" | `docs/SECURITY.md` (lines 15, 22, 51-55), `folderguard.py` docstring, `folder-scope.ts` header, `docs/DESKTOP.md:45`, `docs/UI-CHANGES.md:291`, `docs/DEVELOPMENT.md:21`, `docs/ARCHITECTURE-MEMORY.md:166` | LOW |
+
+Ship order for safety: S1, S2, S3, S4, S5, S6, S7 (closes C-166 for the shell), then S8 and S11 (closes C-207 and backs the file tools), then S12, S13, S14, S9, S10.
+
+### 10.1 Exact signatures
+
+**S2 `STORE/fence_scope.py`** (pure apart from `realpath`/`stat`; no process, no network)
+
+```python
+@dataclass(frozen=True)
+class FenceScope:
+    cwd: Path                      # where the command starts (the opened folder or the chat's work/)
+    writable: tuple[Path, ...]     # real paths the command may change
+    readable_private: tuple[Path, ...]  # inside the data folder: what it may read (this chat's folder, its workspace's notes)
+    data_names: tuple[Path, ...]   # the data folder and every alias (~/.margin, ~/.llama-ui-lab), real and as written
+    deny_write_extra: tuple[Path, ...]  # Margin's code folder, the llama.cpp binary folder (belt and braces under the allowlist)
+
+def fence_scope(*, data_dir: Path, home: Path, chat_dir: Path, opened: Path | None,
+                always: list[Path], once: list[Path], readable_private: list[Path],
+                code_dirs: list[Path]) -> FenceScope: ...
+def safe_writable(path: Path, data_dir: Path, home: Path) -> bool: ...   # False for /, home, the data folder, inside or containing it (except chat_dir/work)
+```
+
+The caller (S6) builds the inputs from `guardscope.allowed_private`, `guardscope.attached_always` and `ChatDirs`; this module never reads `folders.json` itself. `writable` = `opened` (if safe) + `chat_dir/"work"` + safe `always` + safe `once`. Never the chat folder itself (pins, episodes, jobs stay store-only).
+
+**S3 `STORE/fence_profile.py`** (pure: text in, text out)
+
+```python
+class ProfileError(ValueError): ...
+def sbpl_quote(path: str) -> str: ...            # raises ProfileError on '"', '\\', control chars, or non-absolute
+def profile_for(scope: FenceScope, scratch: Path) -> str: ...
+```
+
+The profile, in this order: `(version 1)(allow default)`; `(deny file-write* (require-not (require-any <subpath each writable> (subpath scratch) (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))))`; `(deny file-read* (require-all (require-any <subpath each data name>) (require-not (require-any <subpath each readable_private>))))`; `(deny file-write* <subpath each deny_write_extra>)`; `(deny network-outbound (remote ip "localhost:*"))`; `(deny appleevent-send)`; `(deny lsopen)`; `(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))`. Section 4 proved the write, read, link, hard-link, launchd and network lines; S1 cases 17-18 prove the rest before merge.
+
+**S4 `STORE/fence_run.py`** (process)
+
+```python
+@dataclass(frozen=True)
+class ShellResult:
+    exit_code: int | None
+    output: str          # cut with sandbox.cut_output
+    timed_out: bool
+    fence_refused: bool  # "Operation not permitted" seen in output under a non-zero exit
+    seconds: float
+
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+def fence_env(scratch: Path, base: Mapping[str, str]) -> dict[str, str]: ...  # pure: TMPDIR, TMPPREFIX, npm_config_cache, PIP_CACHE_DIR, UV_CACHE_DIR, XDG_CACHE_HOME into scratch; drops nothing else
+def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120) -> ShellResult: ...
+```
+
+Makes a fresh scratch folder under the system temp (not under `~/.margin`), writes no profile file (passes `-p`), runs `[SANDBOX_EXEC, "-p", profile, "/bin/zsh", "-c", command]` with `cwd=scope.cwd`, a kill on timeout (whole process group), removes the scratch folder after. Never runs without the profile: if `sandbox-exec` is missing it raises, it does not fall back.
+
+**S5 `STORE/fence_probe.py`**
+
+```python
+def fence_available(sandbox_exec: str = SANDBOX_EXEC) -> bool: ...  # runs a canary: a write into a refused temp folder must FAIL and one into the allowed one must work; cached for the store's life
+```
+
+**S6 `STORE/shell_routes.py`**
+
+```python
+def shell_run(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path,
+              opened: Path | None, once: list[Path]) -> tuple[int, dict[str, object]]: ...
+```
+
+`POST /api/shell/run`, needs `x-margin-ui` (the page token) and `x-conversation-id`. The scope is computed in the store from the conversation id; the only thing the page may add is `once` folders, and each must be one the store's guard just returned as `ask` for this exact command (the route re-runs `folderguard.check` and refuses others). Writes `sourcelog` like `sandbox.run` (program name only). Never takes a cwd from the page.
+
+**S7** `run.sh`: `TOOLS=all` becomes `read_file,file_glob_search,grep_search,get_info,write_file,edit_file`. `UI/services/shell.service.ts`: `static executeShell(args: {command: string; timeout?: number}, conversationId: string, once: string[], signal?: AbortSignal): Promise<ToolResult>`. The agentic store routes `exec_shell_command` to it when `fence.available`, and reports the tool as a local tool with the same schema as upstream (`command`, `timeout`).
+
+**S8 `STORE/llama_profile.py`**
+
+```python
+def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path], home: Path) -> str: ...  # pure
+def main(argv: list[str]) -> int: ...  # prints the profile; run.sh: sandbox-exec -p "$(python3 … --print)" "$LLAMA_SERVER" …
+```
+
+Writes allowed in the data folder only where the file tools may write (regex mirror of `jobguard.py`'s writable names: `workspaces/*/chats/*/work/**`, the chat and workspace `rules.md`, `progress.md`, `notes.md`, `notes/**`, `me/rules.md`, `me/progress.md`); `jobguard` still refuses the finer cases. If `sandbox-exec` is missing, `run.sh` starts llama-server as today and prints one line saying so.
+
+**S11 `STORE/link_scan.py`** (pure apart from `os.scandir`/`realpath`)
+
+```python
+@dataclass(frozen=True)
+class LinkFinding:
+    link: str
+    leads_to: str
+    private: bool   # leads into the data folder outside the chat's list
+
+def links_leaving(start: Path, *, inside: list[Path], data_dir: Path, allowed_private: list[Path],
+                  limit: int = 20_000) -> list[LinkFinding] | None: ...   # None: limit reached (caller refuses)
+```
+
+`folderguard.check` calls it for `SEARCH_TOOLS` after the start path is allowed: any `private` finding or `None` gives `blocked`; a non-private finding outside the folder gives `ask` with that target.
+
+**S12 `UI/utils/tool-approval.ts`**
+
+```ts
+export const DEFAULT_TOOL_APPROVAL: ToolApproval = 'folder';
+export function approvalPlan(mode: ToolApproval, leavesFolder: boolean, unfencedShell: boolean): ApprovalPlan;
+// unfencedShell === true  -> 'normal' at every level, and the card offers no "always"
+```
+
+### 10.2 Brief notes for each builder
+
+- Every HIGH slice: test first, run it RED, then code, then the planted break from 6.1 by file backup, then restore and GREEN. Report the numbers.
+- No `Any`, no casts. Keep each file under 300 lines.
+- Do not touch the approval flow's existing paths: the per-tool prompt, the outside card, connector and signed-in browser gates (`index.svelte.ts:1082-1240`) stay as they are; S7 and S12 only add a routing branch and one argument.
+- The fence never falls back silently. If it cannot run, the shell asks (S12) or is refused; it is never run unfenced from the store.
+
+## 11. Found while reading (separate board lines, not in these slices)
+
+- `POST /api/prefs` takes no page token (`STORE/server.py:564,926`): any local program can change settings, including `toolApproval`. Layers 1 and 2 close it for the model; other local programs still can. Suggest: require `x-margin-ui` like the other writing routes.
+- `GET /api/ui-token`'s Origin and `Sec-Fetch-Site` check (`server.py:400-404`) stops browsers only; `curl` can send both headers. Same note: fine against web pages, not a fence against local programs.
+- llama-server's `POST /tools` on `:8123` has no key: the store guard runs only in the page. Suggest starting llama-server with `--api-key` kept by the page, and checking whether a web page can reach `/tools` with a simple (no-preflight) request.
