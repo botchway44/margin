@@ -26,7 +26,15 @@ export async function pinAsWeGo(conv: string): Promise<void> {
 
 		const outcome = await observeReply(conv, turn);
 
-		if (!outcome.items.length && !outcome.full.length) return;
+		if (!outcome.items.length && !outcome.full.length) {
+			// nothing was pinned, but an outside writer was asked: the person's words left this computer, so say so (a plain note, not an error)
+			if (outcome.external)
+				toast.info(
+					`Margin sent your last message to ${outcome.external} to look for something to pin. Nothing was pinned.`
+				);
+
+			return;
+		}
 
 		logEvent('pin.changed', conv, { count: outcome.items.length, how: 'auto' });
 
@@ -35,7 +43,12 @@ export async function pinAsWeGo(conv: string): Promise<void> {
 		const first = outcome.items[0];
 
 		pinLine.show({
-			auto: { full: outcome.full, items: outcome.items, moved: outcome.moved },
+			auto: {
+				...(outcome.external ? { external: outcome.external } : {}),
+				full: outcome.full,
+				items: outcome.items,
+				moved: outcome.moved
+			},
 			conv,
 			id: first?.id ?? null,
 			kind: 'auto',
