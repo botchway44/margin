@@ -27,3 +27,13 @@ condition = "AND"
 commits = ["b046a53615b2fc8ecb5a8b0160dd918d6347fc90"]
 paths = ['''store/tests/test_sourcelog\.py''']
 rules = ["aws-access-token", "curl-auth-header"]
+
+# store/tests/test_mask_sensitive.py, in its first commit (426ea04), held a made-up token ("abc123def456ghi789jkl012") that the
+# masking tests use to prove a secret value is hidden. It is not a credential. The allowlist needs the commit AND the file AND
+# the rule, so it covers nothing else.
+[[allowlists]]
+description = "synthetic token in the first version of the masking tests"
+condition = "AND"
+commits = ["426ea0472f7f812fc9b5e6c0bc706ec666c5886b"]
+paths = ['''store/tests/test_mask_sensitive\.py''']
+rules = ["generic-api-key"]
