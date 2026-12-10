@@ -12,6 +12,7 @@ import pytest
 
 import chatstore.pins as pins_module
 from chatstore.autopin_deny import denied, personal_fact
+from chatstore import pin_marks
 from chatstore.autopins import AutoPins, _msg_key
 from chatstore.chat_locks import ChatLocks
 from chatstore.chatdirs import ChatDirs
@@ -322,3 +323,30 @@ def test_the_lock_table_is_bounded_and_never_drops_a_lock_in_use():
         with locks.hold(f"c{n}"):
             pass
     assert locks.size() <= 4
+
+
+# ---- the value of a sentence: reworded numbers, currency, approximations, keyless rules
+@pytest.mark.parametrize("line", ["My budget is 48500 cedis.", "My budget is GHS 48,500.", "My budget is about 48,500 cedis.", "My budget is around 48,500 cedis.", "My budget is ~48,500 cedis."])
+def test_the_same_number_written_another_way_does_not_lift_the_block(rig: Rig, line: str):
+    first = rig.auto.observe(CONV, [user(BUDGET), reply()])
+    rig.pins.remove(CONV, first["made"][0]["pin"]["id"])
+    assert rig.auto.observe(CONV, [user(line, "u2"), reply("Ok.", "a2")])["made"] == []
+
+
+def test_a_reworded_day_and_a_reworded_keyless_rule_stay_blocked(rig: Rig):
+    for one, two in [("My deadline is Friday.", "My deadline is on Friday."), ("Please always use tabs.", "Always use tabs please.")]:
+        first = rig.auto.observe(CONV, [user(one, "ua"), reply("Ok.", "aa")])
+        assert made(first) == [one]
+        rig.pins.remove(CONV, first["made"][0]["pin"]["id"])
+        assert rig.auto.observe(CONV, [user(two, "ub"), reply("Ok.", "ab")])["made"] == []
+
+
+def test_no_changes_the_meaning_of_a_value():
+    assert pin_marks.value_of("Always use no semicolons.") != pin_marks.value_of("Always use semicolons.")
+    assert pin_marks.value_of("No, my budget is 48,500 cedis.") == pin_marks.value_of("My budget is 48,500 cedis.")
+
+
+def test_a_tombstone_without_a_value_compares_whole_words():
+    old = {"key": "budget", "w": pin_marks._digest(BUDGET), "q": None, "v": None}
+    assert pin_marks.verdict([old], "Actually, my budget is now 52,000 cedis.", "budget", None, True) == (False, True)
+    assert pin_marks.verdict([old], BUDGET, "budget", None, True) == (True, False)

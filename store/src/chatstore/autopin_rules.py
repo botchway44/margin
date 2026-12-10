@@ -12,6 +12,7 @@ words of a pin, so a page or a file cannot write a sentence into the pins. Every
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from .ledger_digest import FACT_PATTERNS
 from .limits import PIN_AUTO_TEXT_CHARS, PIN_AUTO_USER_MESSAGE_CHARS, PIN_KEY_CHARS
@@ -233,20 +234,29 @@ def tool_text(token: str, tool: str, failed: bool) -> str:
     return f"{token} from {tool_name(tool)}"
 
 
-# Health words that are about health wherever they appear: a medicine, a named condition, a health measure.
-_HEALTH = re.compile(
-    r"\b(?:medication|medicine|medicines|depress\w*|anxiety|anxious|bipolar|schizo\w*|mental health|cancer|tumou?r|chemo\w*|hiv|diabet\w*|insulin|asthma|epilep\w*|pregnan\w*|"
-    r"sertraline|antidepressants?|metformin|adderall|lexapro|prozac|zoloft|ritalin|xanax|valium|lisinopril|atorvastatin|statins?|amlodipine|omeprazole|warfarin|levothyroxine|"
-    r"ibuprofen|lamotrigine|ozempic|epipen|insulin|blood (?:pressure|type|group|sugar|test)|cholesterol|hypertens\w*|arthritis|migraines?|adhd|autis\w*|ptsd|ocd|eczema|sickle|"
-    r"inhaler|dialysis|heart (?:disease|condition|attack)|thyroid|i(?:'m| am) on (?:medication|meds|treatment))\b", re.I)
-# Words that also name things in software work ("flutter doctor", "the clinic app", "a 500 symptom"): health only when the sentence is about the person (I, me, my).
-_HEALTH_GENERAL = re.compile(
-    r"\b(?:diagnos\w*|prescri\w*|doctor|physician|nurse|therap\w*|psychiatr\w*|psycholog\w*|counsel\w*|dentist|surgery|illness|disease|disorder|symptoms?|hospital|clinic|"
-    r"sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab|aids|vaccin\w*|menopaus\w*|contracepti\w*|\d+ ?mg)\b", re.I)
-_ABOUT_ME = re.compile(r"\b(?:i|me|my|myself)\b", re.I)
+def fold_text(text: str) -> str:
+    """One plain form for matching: Unicode compatibility form (full-width letters become plain ones) and curly quotes made straight."""
+    return unicodedata.normalize("NFKC", text).translate({0x2018: "'", 0x2019: "'", 0x02BC: "'", 0x00B4: "'", 0x201C: '"', 0x201D: '"'})
+
+
+# Words that name a medicine or a condition wherever they appear.
+_SPECIFIC = (r"depress\w*|anxiety|anxious|bipolar|schizo\w*|mental health|cancer|tumou?r|chemo\w*|hiv|diabet\w*|insulin|asthma|epilep\w*|pregnan\w*|lupus|endometriosis|crohn\w*|"
+             r"dementia|sertraline|antidepressants?|metformin|adderall|lexapro|prozac|zoloft|ritalin|xanax|valium|lisinopril|atorvastatin|statins?|amlodipine|omeprazole|warfarin|"
+             r"levothyroxine|ibuprofen|lamotrigine|ozempic|epipen|keppra|blood (?:pressure|type|group|sugar|test)|cholesterol|hypertens\w*|arthritis|migraines?|adhd|autis\w*|ptsd|"
+             r"ocd|eczema|sickle|inhaler|dialysis|heart (?:disease|condition|attack)|thyroid|i(?:'m| am) on (?:medication|meds|treatment)")
+# Words that also name things in software work ("flutter doctor", "the clinic app"): health in a note about anybody, but not enough alone to hold back a line about the person's own work.
+_GENERAL = (r"medication|medicine|medicines|diagnos\w*|prescri\w*|doctor|physician|nurse|therap\w*|psychiatr\w*|psycholog\w*|counsel\w*|dentist|surgery|illness|disease|disorder|"
+            r"symptoms?|hospital|clinic|sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab|aids|vaccin\w*|menopaus\w*|contracepti\w*|\d+ ?mg")
+_HEALTH_SPECIFIC = re.compile(rf"\b(?:{_SPECIFIC})\b", re.I)
+_HEALTH_STRICT = re.compile(rf"\b(?:{_SPECIFIC}|{_GENERAL})\b", re.I)
 
 
 def health_related(sentence: str) -> bool:
-    """A sentence about the person's health: a medicine, a condition or a health measure, or a medical word in a sentence about the person (I, me, my). Kept from an
-    OUTSIDE writer (claude, codex) and from the pins."""
-    return bool(_HEALTH.search(sentence) or (_HEALTH_GENERAL.search(sentence) and _ABOUT_ME.search(sentence)))
+    """STRICT: a sentence that has any health word in it, about anybody (notes are in the third person: "Sees a therapist", "Ama had surgery"). Used for everything
+    that leaves the computer or goes into me/ (me_consolidate, the outside writers). The narrower rules for pinning are in autopin_deny."""
+    return bool(_HEALTH_STRICT.search(fold_text(sentence)))
+
+
+def health_specific(sentence: str) -> bool:
+    """A named medicine or condition (never a word that is also a software word)."""
+    return bool(_HEALTH_SPECIFIC.search(fold_text(sentence)))
