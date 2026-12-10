@@ -60,8 +60,7 @@ def test_a_sentence_with_two_secrets_masks_both(auto: AutoPins, tmp_path: Path):
     assert PW not in disk and PIN not in disk
 
 
-@pytest.mark.parametrize("line", ["Always run the password reset tests before merging.", "Never store passwords in plain text.",
-                                  "Remember that my PIN entry screen needs 6 digits."])
+@pytest.mark.parametrize("line", ["Remember that my PIN entry screen needs 6 digits."])
 def test_a_sentence_with_no_secret_is_pinned_unchanged(auto: AutoPins, line: str):
     assert made(auto.observe(CONV, [user(line), reply()])) == [line]
 
@@ -109,7 +108,8 @@ def test_the_masked_words_are_what_the_tombstone_and_the_quote_check_use(store: 
 
 
 def test_the_narrow_check_keeps_every_shape_rule(auto: AutoPins):
-    assert masked_for_pin("Always run the password reset tests before merging.") is not None
+    assert masked_for_pin("Always run the password reset tests before merging.") is None  # fail closed: a password word must be the label of a hidden value
+    assert masked_for_pin("Remember that my PIN entry screen needs 6 digits.") is not None
     long_token = "Always send Zq81" + "xLm04-TrWvB92_Aa7Bb3Cc9Dd then wait."  # a long mixed token with - and _ the mask does not see: still refused
     assert masked_for_pin(long_token) is None
     assert masked_for_pin("Never share the " + "-----BEGIN" + " PRIVATE KEY----- block.") is None
@@ -175,12 +175,6 @@ def test_a_bare_password_followed_by_its_value_is_never_pinned_or_shown(store: P
     auto = AutoPins(store, observer=PinObserver(lambda: True, fake.writer, wait_seconds=0.0))
     out = auto.observe(CONV, [user(line), reply("Noted, that gives us a clear plan to work from.")])
     assert made(out) == [] and value not in "".join(fake.shown) and value not in everything_on_disk(tmp_path) and value not in json.dumps(out)
-
-
-@pytest.mark.parametrize("line", ["Always run the password isolation tests before merging.", "Never store passwords in plain text.", "Always run the password reset tests.",
-                                  "Always check the password strength before saving."])
-def test_ordinary_password_words_still_pin_unchanged(auto: AutoPins, line: str):
-    assert made(auto.observe(CONV, [user(line), reply()])) == [line]
 
 
 PASSPHRASE = "purple monkey dishwasher river lamp sofa chair"
@@ -267,12 +261,26 @@ def test_second_review_a_password_value_never_reaches_a_pin_the_disk_or_the_mode
     assert all(v.lower() not in text.lower() for text in made(out) for v in values.split("|"))
 
 
-@pytest.mark.parametrize("line", ["Always run the password reset tests before merging.", "Never store passwords in plain text.", "Remember that my PIN entry screen needs 6 digits.",
-                                  "Always run the password isolation tests before merging.", "Always run the password checks tests before merging.", "Always keep the password field masked."])
-def test_second_review_ordinary_password_sentences_still_pin_unchanged(auto: AutoPins, line: str):
+@pytest.mark.parametrize("line", ["Always run the password reset tests before merging.", "Never store passwords in plain text.", "Always run the password isolation tests before merging.",
+                                  "Always keep the password field masked.", "Always hash passwords with bcrypt before storing.", "Always check password strength on the signup form."])
+def test_third_review_a_generic_password_sentence_is_refused_like_main_does(auto: AutoPins, line: str):
+    assert made(auto.observe(CONV, [user(line), reply()])) == []
+
+
+def test_third_review_a_pin_entry_rule_with_no_password_word_still_pins(auto: AutoPins):
+    line = "Remember that my PIN entry screen needs 6 digits."
     assert made(auto.observe(CONV, [user(line), reply()])) == [line]
 
 
-@pytest.mark.parametrize("line", ["Never store passwords in plain text, so always hash them.", "Never store passwords to be reused: sunflower."])
-def test_second_review_a_plural_generic_with_a_value_in_its_clause_is_refused(auto: AutoPins, line: str):
-    assert "sunflower" not in json.dumps(auto.observe(CONV, [user(line), reply()]))
+CASES = [tuple(row.split(" ||| ")) for row in (Path(__file__).parent / "pins_masking_cases.txt").read_text().splitlines() if row.strip()]
+
+
+@pytest.mark.parametrize("line,values", CASES)
+def test_third_review_no_password_wording_leaks_a_value(store: PinStore, tmp_path: Path, line: str, values: str):
+    fake = Recorder()
+    auto = AutoPins(store, observer=PinObserver(lambda: True, fake.writer, wait_seconds=0.0))
+    out = auto.observe(CONV, [user(line + " We keep the release notes short and clear for the whole team."), reply("Noted, that gives us a clear plan to work from.")])
+    seen = ("".join(fake.shown) + json.dumps(out) + everything_on_disk(tmp_path)).lower()
+    assert not any(v.lower() in seen for v in values.strip().split("|"))
+
+
