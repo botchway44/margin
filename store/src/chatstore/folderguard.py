@@ -34,6 +34,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import link_scan
 from .prefs import Prefs
 
 FILE_TOOLS = {"read_file", "write_file", "edit_file", "file_glob_search", "grep_search", "read_media"}
@@ -193,6 +194,7 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
     unresolved: list[str] = []
     ask: list[dict[str, str]] = []
     remember = not shell
+    walked: list[str] = []  # folders a search tool will walk: scanned for links below (C-207)
     for raw in raw_paths:
         real = _resolve(raw, folder, home) if raw != "?" else None
         if real is None:
@@ -213,16 +215,28 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
         elif in_private and roots.refuse is not None and roots.refuse(real, writes, search):
             blocked.append(real)  # a job's own files inside an allowed folder (jobguard.py)
         elif in_private or contained(real, folder) or any(contained(real, r) for r in roots.inside):
+            walked += [real] if search and not in_private else []
             continue
         elif not shell and any(contained(real, g) for g in granted):
+            walked += [real] if search else []
             continue
         else:
             where = _folder_of(real)
             remember = remember and where != "/"
             if not any(item["path"] == real for item in ask):
                 ask.append({"path": real, "dir": where})
+    link_reason = ""
+    for real in walked:
+        links = link_scan.links_leaving(Path(real), inside=[folder, *roots.inside, *granted], data_dir=roots.data_dir, allowed_private=roots.allowed_private)
+        if links is None or any(f.private for f in links):
+            blocked.append(real)  # a link inside it leads into the private folder, or the folder could not be checked fully
+            link_reason = "a link inside that folder leads into private data, or the folder is too big to check for links."
+        for f in links or []:
+            if not f.private and not any(item["path"] == f.leads_to for item in ask):
+                ask.append({"path": f.leads_to, "dir": _folder_of(f.leads_to)})
     if blocked:
-        return {"verdict": "blocked", "paths": [], "blocked": sorted(set(blocked)), "canRemember": False}
+        got: dict[str, object] = {"verdict": "blocked", "paths": [], "blocked": sorted(set(blocked)), "canRemember": False}
+        return {**got, "reason": link_reason} if link_reason else got
     if unresolved:
         return {"verdict": "blocked", "paths": [], "blocked": sorted(set(unresolved)), "canRemember": False, "reason": "that path could not be worked out to a real place, so the file was not written. Use a plain path inside your working folder."}
     if ask:
