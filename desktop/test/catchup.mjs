@@ -53,7 +53,7 @@ const model = http.createServer((req, res) => {
 	req.on('end', async () => {
 		res.setHeader('content-type', 'application/json');
 		if (req.method === 'GET') return res.end(JSON.stringify([{ id: 0, is_processing: false }]));
-		if (modelDown) return res.writeHead(500).end('{"error":"model is off"}');
+		if (modelDown) return res.writeHead(500) /* answers but every request fails: the store calls that "failing" (C-119), not "not running" */.end('{"error":"model is off"}');
 		const messages = JSON.parse(body).messages;
 		const tools = messages.filter((m) => m.role === 'tool');
 		modelCalls.push(tools.length);
@@ -172,14 +172,14 @@ try {
 		await q('home-refresh').click();
 		const failed = await wait(async () => (await q('catchup-notice').count()) && (await q('catchup-notice').getAttribute('data-kind')) === 'failed', 30000);
 		const text = failed ? await q('catchup-notice-text').innerText() : '';
-		check(`6@${width}: a failed run says why in plain words ("${text}"), no raw error`, failed && text === 'The chat model is not running.' && !/Errno|urlopen|500|Traceback/.test(await q('catchup-notice').innerText()));
+		check(`6@${width}: a failed run says why in plain words ("${text}"), no raw error`, failed && text === 'The chat model is running but failing. Restart it from Systems.' && !/Errno|urlopen|500|Traceback/.test(await q('catchup-notice').innerText()));
 		check(`6b@${width}: "Updated" is still the last good run, and the unopened topic stays`, (await state()).runAt === good.runAt && (await pillText()).startsWith('Updated') && (await q('topic-card').count()) === 1);
 		check(`6c@${width}: no horizontal overflow with the notice`, await noOverflow());
 		if (width === 390) check('6d@390: the link to the run is at least 44px tall', (await q('catchup-open-run').evaluate((e) => e.getBoundingClientRect().height)) >= 44);
 		await q('catchup-open-run').click();
 		await page.waitForURL(/#\/chat\//, { timeout: 20000 });
 		const failedRun = (await get(`/api/schedule/runs?job=${JOB}`)).runs[0];
-		check(`6e@${width}: the link opened the failed run's own chat (the run says it did not answer)`, /#\/chat\//.test(page.url()) && failedRun.status === 'busy' && /did not answer/.test(failedRun.error));
+		check(`6e@${width}: the link opened the failed run's own chat (the run says the model is failing)`, /#\/chat\//.test(page.url()) && failedRun.status === 'busy' && /model is failing/.test(failedRun.error));
 		await page.goBack();
 		await q('home-header').waitFor({ timeout: 15000 });
 		modelDown = false;
