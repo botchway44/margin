@@ -12,8 +12,8 @@ level per subject, how they like to work. Nothing about it is a surprise:
              answer is a line about the PERSON; where each line came from (scope and chat) is kept with it.
   writes     lines the model proposes are DATA: each must carry a quote that is really in that chat's text (tree_facts.verify, the same test a summary fact passes), must not
              turn the quote around (negations match), must not look like a secret or an identity or account number, and (for an outside writer) not about health. A line
-             already in me/ is skipped. A line is WRITTEN only when it is the person's own words: its quote is in
-             their own messages or pins AND every meaningful word of the line is in that quote (me_sort.py). Every other line is PROPOSED, never written, and the person
+             already in me/ is skipped. A line is WRITTEN only when it IS the person's own words: one whole sentence of
+             their own messages or pins (in_own_words below; a rephrased line can say who, how often, when or whether differently). Every other line is PROPOSED, never written, and the person
              accepts or declines it: a line from a project, one only the chat's notes vouch for, one that says more than the quote, one about the same topic as something in
              me/ but saying something else, and one like a line they declined, removed or undid (even reworded). Undo, Remove and every answer are logged (scheduler.log).
   writer     the one the person chose in the summary-writer settings (node_writer.make_writer): the small local model unless they chose another. An outside writer needs
@@ -26,6 +26,7 @@ level per subject, how they like to work. Nothing about it is a surprise:
 from __future__ import annotations
 
 import json
+import re
 import os
 import time
 from collections.abc import Callable
@@ -47,7 +48,7 @@ from .pin_observer import _FENCE, _no_duplicates, writer_allowed
 from .pins import _negations
 from .providers import PROVIDERS, Providers
 from .sourcelog import redact
-from .tree_facts import fully_supported, norm, verify
+from .tree_facts import norm, verify
 
 INPUT_FILES = ("notes.md", "progress.md")  # the only two files of a chat this module opens
 ME_FILES = ("rules.md", "progress.md", "notes.md")  # what is already in me/, compared by code and never sent to a writer
@@ -169,10 +170,24 @@ def parse_lines(output: object) -> list[dict] | None:
     return lines if len(lines) == len(found["lines"]) else None
 
 
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+_EDGE = re.compile(r"^[\W_]+|[\W_]+$")
+
+
+def _plain(sentence: str) -> str:
+    """A sentence for comparing: lower case, no punctuation at the ends, one space between words, no leading "I" / "I'm" (so "I like jazz" and "Like jazz" are one)."""
+    words = _EDGE.sub("", " ".join(norm(sentence).casefold().split())).split()
+    if words and words[0] in ("i", "i'm", "i\u2019m"):
+        words = words[1:] if words[0] == "i" else ["am", *words[1:]]
+    return " ".join(words)
+
+
 def in_own_words(text: str, quote: str, said: list[str]) -> bool:
-    """May this line be written without asking? Its quote is in the person's OWN words (messages or pins) AND every meaningful word of the line is in that quote: a line
-    that says more than the quote does (a verified quote with an invented claim beside it) is only ever a proposal."""
-    return any(quote.casefold() in norm(one).casefold() for one in said) and fully_supported(text, quote)
+    """May this line be written without asking? Only when the line IS the person's own words: one whole sentence of their messages or pins (case, end punctuation and a
+    leading "I" aside). A line the writer rephrased ("Drinks tea", "Is vegetarian") leaves out who said it, how often, when and whether, and no list of words can catch
+    every such change, so it is only ever a proposal the person decides on. `quote` is not used: the line itself must be the sentence."""
+    line = _plain(text)
+    return bool(line) and any(line == _plain(part) for one in said for part in _SENTENCE_END.split(one))
 
 
 def verified(raw: dict, chats: dict[str, ChatText], scope: str, owner: Callable[[str], list[str]]) -> Candidate | None:

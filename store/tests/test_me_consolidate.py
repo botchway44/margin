@@ -150,7 +150,7 @@ def world(tmp_path: Path) -> World:
 
 def spanish(request: dict) -> dict:
     found = pick(request, "Spanish")
-    return {"lines": [line(label, "Wants to speak Spanish regularly.", "I want to speak Spanish regularly", "spanish goal") for label in found]}
+    return {"lines": [line(label, A_GOAL, A_GOAL, "spanish goal") for label in found]}
 
 
 # ---- 1: what is read -----------------------------------------------------------------------------------------------------------------------------------------------
@@ -286,11 +286,11 @@ def test_a_line_whose_quote_is_not_in_the_notes_is_dropped_and_a_good_one_is_kep
 
     def reply(request: dict) -> dict:
         return {"lines": [line("c1", "Wants to speak French fluently.", "I want to speak French fluently soon", "french goal"),
-                          line("c1", "Wants to speak Spanish regularly.", "I want to speak Spanish regularly", "spanish goal"),
-                          line("c9", "Wants to speak Spanish regularly.", "I want to speak Spanish regularly", "spanish goal two")]}
+                          line("c1", A_GOAL, A_GOAL, "spanish goal"),
+                          line("c9", A_GOAL, A_GOAL, "spanish goal two")]}
 
     outcome = build(world, Writer(reply)).run()
-    assert [a["text"] for a in outcome.record["added"]] == ["Wants to speak Spanish regularly."]
+    assert [a["text"] for a in outcome.record["added"]] == [A_GOAL]
 
 
 @pytest.mark.parametrize("answer", ["not json", "[]", "{}", '{"lines": "x"}', '{"lines": [{"chat": "c1"}]}', '{"lines": [], "extra": 1}', '{"lines": [], "lines": []}'])
@@ -327,7 +327,7 @@ def test_a_line_that_contradicts_me_is_proposed_not_written(world: World):
     world.chat("c-a", progress=A_LEVEL)
 
     def reply(request: dict) -> dict:
-        return {"lines": [line("c1", "Maths level: comfortable to grade 6.", "Maths level: comfortable to grade 6", "maths level")]}
+        return {"lines": [line("c1", A_LEVEL, A_LEVEL, "maths level")]}
 
     outcome = build(world, Writer(reply)).run()
     assert (world.dirs.me / "notes.md").read_bytes() == before  # nothing written
@@ -343,16 +343,16 @@ def test_a_line_that_contradicts_me_is_proposed_not_written(world: World):
 
 
 def test_a_line_already_in_me_is_skipped_and_two_lines_about_one_topic_keep_the_first(world: World):
-    world.me("notes.md", "- Wants to speak Spanish regularly.\n")
+    world.me("notes.md", f"- {A_GOAL}\n")
     world.chat("c-a", notes=A_GOAL + "\nI like worked examples first, then the rule.\nI like quick quizzes to finish a lesson, always.")
 
     def reply(request: dict) -> dict:
-        return {"lines": [line("c1", "Wants to speak Spanish regularly.", "I want to speak Spanish regularly", "spanish goal"),
-                          line("c1", "Likes worked examples first.", "I like worked examples first, then the rule", "teaching style"),
-                          line("c1", "Likes quick quizzes to finish.", "I like quick quizzes to finish a lesson", "teaching style")]}
+        return {"lines": [line("c1", A_GOAL, A_GOAL, "spanish goal"),
+                          line("c1", "I like worked examples first, then the rule.", "I like worked examples first, then the rule", "teaching style"),
+                          line("c1", "I like quick quizzes to finish a lesson, always.", "I like quick quizzes to finish a lesson", "teaching style")]}
 
     outcome = build(world, Writer(reply)).run()
-    assert [a["text"] for a in outcome.record["added"]] == ["Likes worked examples first."] and outcome.record["proposals"] == []
+    assert [a["text"] for a in outcome.record["added"]] == ["I like worked examples first, then the rule."] and outcome.record["proposals"] == []
 
 
 def test_answering_a_proposal_use_writes_it_as_an_undoable_change_and_keep_is_never_offered_again(world: World):
@@ -360,7 +360,7 @@ def test_answering_a_proposal_use_writes_it_as_an_undoable_change_and_keep_is_ne
     world.chat("c-a", progress=A_LEVEL)
 
     def reply(request: dict) -> dict:
-        return {"lines": [line("c1", "Maths level: comfortable to grade 6.", "Maths level: comfortable to grade 6", "maths level")]}
+        return {"lines": [line("c1", A_LEVEL, A_LEVEL, "maths level")]}
 
     changes = Changes(world.dirs, clock=lambda: NOW)
     first = build(world, Writer(reply)).run().record
@@ -638,7 +638,7 @@ def test_the_routes_show_what_changed_and_undo_it(served, world: World):
     status, body = call("/api/memory/learned")
     assert body["job"]["state"] == "ready" and len(body["runs"]) == 1 and body["runs"][0]["wrote"] is True
     run = body["runs"][0]
-    assert run["added"][0]["text"] == "Wants to speak Spanish regularly." and run["writerLabel"] and run["external"] is False
+    assert run["added"][0]["text"] == A_GOAL and run["writerLabel"] and run["external"] is False
     assert call("/api/memory/learned-undo", {"run": run["run"]}, {"x-margin-ui": "wrong"})[0] == 403
     assert (world.dirs.me / "notes.md").read_bytes() != ODD
     status, undone = call("/api/memory/learned-undo", {"run": run["run"]})

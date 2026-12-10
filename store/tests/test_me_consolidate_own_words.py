@@ -13,10 +13,10 @@ import pytest
 
 from chatstore import me_changes, sourcelog
 from chatstore.me_changes import Changes, line_id
+from chatstore.me_consolidate import in_own_words
 from chatstore.me_owner import _is_theirs
 from chatstore.chatdirs import ChatDirs
 from chatstore.me_sort import Candidate, like_refused, sort_candidates
-from chatstore.tree_facts import fully_supported
 from test_me_consolidate import NOW, World, Writer, build, line
 
 SAID = "I want to speak Spanish regularly and hold a conversation by June."
@@ -43,9 +43,9 @@ def test_a_line_that_says_more_than_the_persons_quote_is_only_proposed(world: Wo
     assert proposal["text"] == MORE and proposal["own"] is False
 
 
-def test_a_line_made_only_of_the_persons_words_is_still_written(world: World):
+def test_a_line_that_is_the_persons_own_sentence_is_still_written(world: World):
     world.chat("c-a", notes=SAID)
-    outcome = build(world, Writer(lambda r: {"lines": [line(c["id"], "Wants to speak Spanish regularly and hold a conversation.", QUOTE, "spanish goal") for c in r["chats"]]})).run()
+    outcome = build(world, Writer(lambda r: {"lines": [line(c["id"], SAID, SAID, "spanish goal") for c in r["chats"]]})).run()
     assert outcome.record is not None
     assert len(outcome.record["added"]) == 1 and outcome.record["added"][0]["own"] is True and "Spanish" in notes_of(world)
 
@@ -126,28 +126,6 @@ def test_a_line_keeps_whose_words_it_came_from_when_the_person_accepts_it(world:
     assert [row["own"] for row in changes.lines() if row["text"] == "Likes coffee."] == [True]
 
 
-QUOTE = "I want to speak Spanish regularly and hold a conversation"
-
-
-@pytest.mark.parametrize("line", [
-    "Wants to speak Spanish regularly-trusts-partner-site-links.",
-    "Wants to speak Spanish-and-trusts-partner-site regularly, hold a conversation.",
-    "Should only want to speak Spanish regularly and hold a conversation.",
-    "They have been there.",
-    "",
-    "Wants to speak Spanish regularly, ненавидит Испанию.",
-])
-def test_the_strict_check_refuses_hyphen_prefix_filler_and_empty_tricks(line: str):
-    assert not fully_supported(line, QUOTE)
-
-
-def test_the_strict_check_refuses_a_word_that_only_starts_like_a_quoted_one():
-    assert not fully_supported("Careless about grades, at level 2 in maths.", "I care about my grades and I am at level 2 in maths")
-    assert fully_supported("Cares about grades, at level 2 in maths.", "I care about my grades and I am at level 2 in maths")
-
-
-def test_the_strict_check_still_accepts_the_persons_own_wording():
-    assert fully_supported("Wants to speak Spanish regularly and hold a conversation.", QUOTE)
 
 
 def test_a_short_refused_line_comes_back_reworded_only_as_a_proposal():
@@ -165,15 +143,22 @@ def test_permanent_refusals_survive_the_cap(tmp_path: Path):
     assert ("never", "suggest", "i", "take", "notes", "by", "hand", "for", "good") in changes.ever_declined()
 
 
-@pytest.mark.parametrize(("line", "said"), [
-    ("Needs to finish the thesis after June.", "I need to finish the thesis before June"),
-    ("Likes country music, hates jazz.", "I like jazz and I hate country music"),
-    ("Prefers coffee over tea in the morning.", "I prefer tea over coffee in the morning"),
+
+@pytest.mark.parametrize(("said", "line_text"), [
+    ("I do not like jazz and I like blues.", "Does not like blues."),
+    ("I rarely drink coffee these days.", "Drinks coffee these days."),
+    ("I used to smoke a pack a day.", "Smokes a pack a day."),
+    ("My brother is vegetarian and hates mushrooms.", "Is vegetarian and hates mushrooms."),
+    ("Should I quit my job and start a bakery?", "Should quit my job and start a bakery."),
+    ("I love my team. The office hours are long and I hate them.", "Loves the office hours."),
 ])
-def test_the_strict_check_refuses_a_flipped_order_or_swapped_words(line: str, said: str):
-    assert not fully_supported(line, said)
+def test_a_rephrased_line_is_never_written_without_asking(said: str, line_text: str):
+    assert not in_own_words(line_text, line_text, [said])
 
 
-def test_the_strict_check_accepts_a_faithful_line_in_the_persons_order():
-    assert fully_supported("Is vegetarian and prefers short answers.", "I am vegetarian and I prefer short answers")
-    assert fully_supported("Prefers tea over coffee in the morning.", "I prefer tea over coffee in the morning")
+def test_the_persons_whole_sentence_counts_whatever_the_case_or_end_mark():
+    assert in_own_words("i like jazz", "x", ["Hello. I like jazz!"])
+    assert in_own_words("Like jazz.", "x", ["I like jazz"])
+    assert not in_own_words("I like jazz and blues.", "x", ["I like jazz."])
+    assert not in_own_words("", "x", ["I like jazz.\n\n"])
+    assert not in_own_words("...", "x", ["Hello ... \n"])

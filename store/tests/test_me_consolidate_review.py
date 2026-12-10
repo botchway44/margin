@@ -83,7 +83,7 @@ def test_a_line_from_a_project_is_only_proposed_even_in_the_persons_words(world:
 def test_a_clash_is_found_by_words_whatever_topic_the_writer_names(world: World):
     world.me("notes.md", "- Prefers to learn Spanish slowly through reading, never speaking.\n")
     world.chat("c-a", notes=A_GOAL)
-    outcome = build(world, Writer(lambda r: {"lines": [line(c["id"], "Wants to speak Spanish regularly.", "I want to speak Spanish regularly", "zebra") for c in r["chats"]]})).run()
+    outcome = build(world, Writer(lambda r: {"lines": [line(c["id"], A_GOAL, A_GOAL, "zebra") for c in r["chats"]]})).run()
     assert outcome.record["added"] == [] and outcome.record["proposals"][0]["against"]["file"] == "notes.md" and outcome.record["proposals"][0]["why"] == "differs"
 
 
