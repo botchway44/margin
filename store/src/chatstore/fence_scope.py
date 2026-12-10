@@ -76,14 +76,25 @@ def _clean(path: Path) -> bool:
     return text.startswith("/") and "\x00" not in text
 
 
+def _alias_dirs(data_dir: Path, home: Path) -> list[Path]:
+    """Every folder that exists under one of the data folder's alias names (beside the data folder and in the home folder), as the disk has it. With both `~/.margin` and `~/.llama-ui-lab` real, or `MARGIN_DATA_DIR` elsewhere, these hold Margin's data too."""
+    found: list[Path] = []
+    for parent in (data_dir.parent, home):
+        for name in DATA_ALIASES:
+            candidate = parent / name
+            if os.path.exists(candidate) and _real(candidate) not in found:
+                found.append(_real(candidate))
+    return found
+
+
 def safe_writable(path: Path, data_dir: Path, home: Path) -> bool:
-    """May the command be allowed to change `path`? False for `/`, the home folder, the data folder, anything inside it, and anything that contains it."""
+    """May the command be allowed to change `path`? False for `/`, the home folder or a folder holding it, the data folder and each existing alias folder, anything inside one of them, and anything that contains one of them."""
     if not _clean(path):
         return False
     real = _real(path)
     if str(real) == "/" or _same_file(real, home) or contained(home, real):  # home itself or any folder that contains it
         return False
-    return not (contained(real, data_dir) or contained(data_dir, real))
+    return not any(contained(real, root) or contained(root, real) for root in (data_dir, *_alias_dirs(data_dir, home)))
 
 
 def _data_names(data_dir: Path, home: Path) -> tuple[Path, ...]:

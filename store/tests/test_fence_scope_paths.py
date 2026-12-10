@@ -83,3 +83,52 @@ def test_a_link_below_a_linked_data_folder_is_still_refused(world: World) -> Non
 def test_relative_chat_folder_is_an_error(world: World, bad: str) -> None:
     with pytest.raises(ValueError, match="chat folder"):
         _scope_for_chat(world, Path(bad))
+
+
+def _both_layout(world: World) -> Path:
+    """`datadir.py` leaves BOTH `~/.margin` and `~/.llama-ui-lab` as real folders when it finds both: make `~/.llama-ui-lab` a real folder with an old chat in it."""
+    (world.home / ".llama-ui-lab").unlink()
+    old_chat = world.home / ".llama-ui-lab" / "workspaces" / "w" / "chats" / "a"
+    old_chat.mkdir(parents=True)
+    return old_chat
+
+
+def _writable_with(world: World, data: Path, always: list[Path]) -> tuple[Path, ...]:
+    return fence_scope(data_dir=data, home=world.home, chat_dir=world.chat_a, opened=None, always=always, once=[], readable_private=[], code_dirs=[]).writable
+
+
+def test_both_folders_real_old_alias_is_not_writable(world: World) -> None:
+    old_chat = _both_layout(world)
+    old = world.home / ".llama-ui-lab"
+    assert not safe_writable(old, world.data, world.home)
+    assert not safe_writable(old_chat, world.data, world.home)
+    assert _writable_with(world, world.data, [old_chat, old]) == (Path(os.path.realpath(world.work)),)
+
+
+def test_both_folders_real_alias_is_in_the_deny_names(world: World) -> None:
+    _both_layout(world)
+    names = fence_scope(data_dir=world.data, home=world.home, chat_dir=world.chat_a, opened=None, always=[], once=[], readable_private=[], code_dirs=[]).data_names
+    assert Path(os.path.realpath(world.home / ".llama-ui-lab")) in names
+
+
+def test_data_dir_elsewhere_makes_the_real_dot_margin_an_alias(world: World, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """MARGIN_DATA_DIR points elsewhere; the real `~/.margin` (old data) still must not be writable."""
+    elsewhere = tmp_path_factory.mktemp("custom") / "data"
+    elsewhere.mkdir()
+    (world.home / ".llama-ui-lab").unlink()
+    assert not safe_writable(world.home / ".margin" / "schedule", elsewhere, world.home)
+    assert not safe_writable(world.home / ".margin", elsewhere, world.home)
+    assert _writable_with(world, elsewhere, [world.home / ".margin" / "schedule"]) == ()
+
+
+def test_alias_in_another_spelling_is_not_writable(world: World) -> None:
+    if not (world.home / ".MARGIN").exists():
+        pytest.skip("this disk is case-sensitive: there is no other spelling of an alias to test")
+    _both_layout(world)
+    assert not safe_writable(world.home / ".LLAMA-UI-LAB" / "workspaces", world.data, world.home)
+    assert not safe_writable(Path(str(world.home / ".llama-ui-lab").upper()), world.data, world.home)
+
+
+def test_a_missing_alias_does_not_block_other_folders(world: World) -> None:
+    (world.home / ".llama-ui-lab").unlink()
+    assert safe_writable(world.elsewhere, world.data, world.home)
