@@ -178,7 +178,7 @@ def test_a_bare_password_followed_by_its_value_is_never_pinned_or_shown(store: P
 
 
 @pytest.mark.parametrize("line", ["Always run the password isolation tests before merging.", "Never store passwords in plain text.", "Always run the password reset tests.",
-                                  "Always check the password strength before saving.", "Never change the password."])
+                                  "Always check the password strength before saving."])
 def test_ordinary_password_words_still_pin_unchanged(auto: AutoPins, line: str):
     assert made(auto.observe(CONV, [user(line), reply()])) == [line]
 
@@ -253,7 +253,7 @@ SECOND_REVIEW = [
     ("Always use the Passwort sonnenblume on staging.", "sonnenblume"), ("Always use the contraseña girasol on staging.", "girasol"),
     ("Mi contraseña es girasol, siempre ejecuta las pruebas primero.", "girasol"), ("Mon mot de passe est tournesol, always run the tests first.", "tournesol"),
     ("My cvc is 123, always use it for test checkouts.", "123"), ("My creds are admin/sunflower, always use them on staging.", "sunflower"),
-    ("Always use creds admin/sunflower on staging.", "sunflower"),
+    ("Always use creds admin/sunflower on staging.", "sunflower"), ("Always log in with sunflower password on staging.", "sunflower"),
 ]
 
 

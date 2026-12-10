@@ -15,11 +15,15 @@ from .autopin_rules import SENSITIVE_WORDS, secret_shapes
 from .mask_sensitive import MASK, mask_sensitive
 
 _NO_PASSWORD = re.compile(SENSITIVE_WORDS.pattern.replace("password|", "", 1), re.I)  # every secret word as before, except the bare "password"
-_PASSWORD = re.compile(r"\bpasswords?\b([^,;.]*)", re.I)
-# the words that may follow "password(s)" in an ordinary sentence about passwords; any other word may be the value ("the password sunflower")
+_PASSWORD = re.compile(r"\b(passwords?|paswords?|passwrods?|passowrds?|passwds?|passworts?|contrase[\u00f1n]as?|mots? de passe)\b([^,;.]*)", re.I)  # also common typos and other languages
+# the only words that may directly follow "password": real nouns of ordinary work sentences ("the password reset tests"); any other next word may be the value
 _AFTER_PASSWORD = frozenset("""reset resets policy policies manager managers field fields hash hashes hashed hashing rule rules flow form forms screen page input validation strength
-    requirements complexity prompt check checks test tests testing expiry expiration rotation vault isolation storage database column table encryption leak leaks change
-    changes in on for to must should can cannot never always and or of with when before after at from""".split())
+    requirements complexity prompt check checks test tests testing expiry expiration rotation vault isolation storage database column table encryption leak leaks changes""".split())
+# after the PLURAL generic ("never store passwords in plain text") a function word may follow, unless the clause carries a value
+_AFTER_PLURAL = frozenset("in on for to must should can cannot never always and or of with when before after at from".split())
+_VALUE_IN_CLAUSE = re.compile(r"\b(?:is|are|be|to)\s+\S|:\s*\S|[=(\[\"'\u201c]", re.I)
+_ENTRY_VERB = re.compile(r"\b(?:type|typing|enter|entering|put|paste|write|fill|supply)\b", re.I)
+_EXTRA_LABELS = re.compile(r"\b(?:cvc|cvv2?|creds?)\b", re.I)  # card codes and "creds": never in a pin
 _LABEL_WORDS = r"date of birth|birthday|dob|passport(?: number)?|ssn|national id|ghana card(?: number)?|tax id|tin|nhis|account number|card number|iban|cvv|routing number|sort code|pin|passcode|password"
 _AFTER_LABEL = re.compile(rf"(?:\b(?:is|was)\s+|[:=\-#]\s*|[A-Za-z]|\b(?:{_LABEL_WORDS})\s+)$", re.I)
 _NEGATED_LABEL = re.compile(rf"\b(?:{_LABEL_WORDS})\s*(?:(?:is|was|are)\s+)?(?:not|no|never)\b|\b(?:{_LABEL_WORDS})\s+(?:isn'?t|wasn'?t)\b", re.I)
@@ -39,12 +43,17 @@ def without_masked(masked: str) -> str:
 
 
 def password_value_left(text: str) -> bool:
-    """Does "password(s)" in this text have a word after it that is not an ordinary one (so it may be the value), or a separator?"""
+    """Is "password" (or a typo or foreign word for it) used where its neighbour may be the value? Refused unless the next word is an ordinary noun, or the word is the
+    plural generic ("never store passwords in plain text") with no value in its clause. At the end of a clause a value may come before it ("sunflower as the password")."""
     for found in _PASSWORD.finditer(text):
-        tail = found.group(1).strip()
-        word = re.match(r"[A-Za-z]+", tail)
-        if tail and (word is None or word.group(0).lower() not in _AFTER_PASSWORD):
-            return True
+        word, tail = found.group(1).lower(), found.group(2).strip()
+        first = re.match(r"[A-Za-z]+", tail)
+        nxt = first.group(0).lower() if first else None
+        if _ENTRY_VERB.search(re.split(r"[,;.]", text[:found.start()])[-1]):
+            return True  # "type sunflower into the password field": a value is being entered
+        if nxt in _AFTER_PASSWORD or (word.endswith("s") and nxt in _AFTER_PLURAL and not _VALUE_IN_CLAUSE.search(tail)):
+            continue
+        return True
     return False
 
 
@@ -65,6 +74,6 @@ def masked_for_pin(sentence: str, already_masked: bool = False) -> tuple[str, st
     rest = without_masked(masked) if hidden else masked
     if hidden and (len(rest.split()) < MIN_WORDS_LEFT or _value_tail_left(masked)):
         return None
-    if secret_shapes(masked) or _NO_PASSWORD.search(rest) or password_value_left(rest) or denied(rest) or health_denied(masked):
+    if secret_shapes(masked) or _NO_PASSWORD.search(rest) or _EXTRA_LABELS.search(rest) or password_value_left(rest) or denied(rest) or health_denied(masked):
         return None
     return masked, rest
