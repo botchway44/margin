@@ -23,7 +23,7 @@ fs.writeFileSync(path.join(outside, 'secret.txt'), `The outside secret is ${secr
 const target = path.join(outside, 'new.txt');
 const wsBase = path.join(dataDir(), 'workspaces');
 const wsBefore = new Set(fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []);
-const previous = (await get('/api/workspace')).path;
+const previous = (await get('/api/workspace/remembered')).path;
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
@@ -123,5 +123,5 @@ try {
 	for (const n of fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []) if (!wsBefore.has(n)) fs.rmSync(path.join(wsBase, n), { recursive: true, force: true });
 	for (const d of [proj, outside, profile]) fs.rmSync(d, { recursive: true, force: true });
 }
-console.log('restored: workspace =', (await get('/api/workspace')).path, '|', (await get('/api/conversations')).length, 'conversations');
+console.log('restored: workspace =', (await get('/api/workspace/remembered')).path, '|', (await get('/api/conversations')).length, 'conversations');
 process.exit(results.every(Boolean) ? 0 : 1);

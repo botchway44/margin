@@ -30,7 +30,7 @@ try {
 	const folder = await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	check('the app opens the folder', fs.realpathSync(folder) === fs.realpathSync(proj));
 
-	const stored = await (await fetch(`${STORE}/api/workspace`)).json();
+	const stored = await (await fetch(`${STORE}/api/workspace/remembered`)).json();
 	check('the store describes it (map + AGENTS.md)', stored.text.includes('answer.txt') && stored.text.includes('Zebra'));
 	check('the window title names the folder', (await mainWindow(app)('return w.getTitle();')).includes(path.basename(proj)));
 

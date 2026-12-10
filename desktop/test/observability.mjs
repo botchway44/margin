@@ -13,7 +13,7 @@ const get = async (p) => (await fetch(STORE + p)).json();
 const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
-const previous = (await get('/api/workspace')).path;
+const previous = (await get('/api/workspace/remembered')).path;
 await post('/api/workspace', { path: null });
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const failedBefore = (await get('/api/log?tail=500&kind=request_failed')).length;
@@ -97,5 +97,5 @@ try {
 	await post('/api/workspace', { path: previous || null });
 	fs.rmSync(profile, { recursive: true, force: true });
 }
-console.log('restored: workspace =', (await get('/api/workspace')).path, '|', (await get('/api/conversations')).length, 'conversations');
+console.log('restored: workspace =', (await get('/api/workspace/remembered')).path, '|', (await get('/api/conversations')).length, 'conversations');
 process.exit(results.every(Boolean) ? 0 : 1);

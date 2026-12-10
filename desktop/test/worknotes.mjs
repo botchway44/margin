@@ -16,7 +16,7 @@ const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n)
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'wn-proj-'));
 fs.writeFileSync(path.join(proj, 'README.md'), '# A small demo project\n');
 const word = `ship-it-${Math.floor(1000 + Math.random() * 9000)}`;
-const previous = (await get('/api/workspace')).path;
+const previous = (await get('/api/workspace/remembered')).path;
 const base = path.join(dataDir(), 'workspaces');
 const before = new Set(fs.existsSync(base) ? fs.readdirSync(base) : []);
 
@@ -78,5 +78,5 @@ try {
 	fs.rmSync(proj, { recursive: true, force: true });
 	fs.rmSync(profile, { recursive: true, force: true });
 }
-console.log('workspace restored to:', (await get('/api/workspace')).path, '|', (await get('/api/conversations')).length, 'conversations');
+console.log('workspace restored to:', (await get('/api/workspace/remembered')).path, '|', (await get('/api/conversations')).length, 'conversations');
 process.exit(results.every(Boolean) ? 0 : 1);
