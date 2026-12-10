@@ -232,3 +232,47 @@ def test_text_is_never_fed_to_the_mask_a_second_time(auto: AutoPins, monkeypatch
     monkeypatch.setattr(autopin_masked, "mask_sensitive", spy)
     auto.observe(CONV, [user(f"Always run the tests first, my password is {PW}."), reply()])
     assert inputs and all("[hidden]" not in text for text in inputs)
+
+
+# ---------------------------------------------------------------- second review: "password" is allowed only before an ordinary noun
+
+SECOND_REVIEW = [
+    ("Always log in to staging with the password sunflower.", "sunflower"), ("Always use the root password toor on the dev box.", "toor"),
+    ("Always use password 'letmein' on staging.", "letmein"), ("Always use Password Bluebird on staging.", "Bluebird"),
+    ("The passwords are bluebird and robin, always use them.", "bluebird|robin"), ("Always log in with pasword sunflower.", "sunflower"),
+    ("My pasword is sunflower, always run the tests first.", "sunflower"), ("My passwrod is sunflower, always run the tests first.", "sunflower"),
+    ("Always use the passowrd sunflower on staging.", "sunflower"), ("Always log in with sunflower as the password.", "sunflower"),
+    ("Always log in using sunflower for the password.", "sunflower"), ("Always authenticate via password sunflower.", "sunflower"),
+    ("Always log in with the password being sunflower.", "sunflower"), ("Always log in to staging using password sunflower.", "sunflower"),
+    ("Always log in with password=sunflower on staging.", "sunflower"), ("Always type hunter2 when it asks for the password.", "hunter2"),
+    ("Always use hunter2 as my password on staging.", "hunter2"), ("My password used to be hunter2, always run the tests first.", "hunter2"),
+    ("My password: hunter2 always run the tests first.", "hunter2"), ("My password is hunter2 and always run the tests first.", "hunter2"),
+    ("Always use the staging server, the password is sunflower.", "sunflower"), ("Always remember that sunflower is the password.", "sunflower"),
+    ("Always type sunflower into the password field.", "sunflower"), ("Always log in with sunflower, the staging password.", "sunflower"),
+    ("Always use the password “sunflower” on staging.", "sunflower"), ("Always use the password (sunflower) on staging.", "sunflower"),
+    ("Always use the Passwort sonnenblume on staging.", "sonnenblume"), ("Always use the contraseña girasol on staging.", "girasol"),
+    ("Mi contraseña es girasol, siempre ejecuta las pruebas primero.", "girasol"), ("Mon mot de passe est tournesol, always run the tests first.", "tournesol"),
+    ("My cvc is 123, always use it for test checkouts.", "123"), ("My creds are admin/sunflower, always use them on staging.", "sunflower"),
+    ("Always use creds admin/sunflower on staging.", "sunflower"),
+]
+
+
+@pytest.mark.parametrize("line,values", SECOND_REVIEW)
+def test_second_review_a_password_value_never_reaches_a_pin_the_disk_or_the_model(store: PinStore, tmp_path: Path, line: str, values: str):
+    fake = Recorder()
+    auto = AutoPins(store, observer=PinObserver(lambda: True, fake.writer, wait_seconds=0.0))
+    out = auto.observe(CONV, [user(line + " We keep the release notes short and clear for the whole team."), reply("Noted, that gives us a clear plan to work from.")])
+    seen = ("".join(fake.shown) + json.dumps(out) + everything_on_disk(tmp_path)).lower()
+    assert not any(v.lower() in seen for v in values.split("|"))
+    assert all(v.lower() not in text.lower() for text in made(out) for v in values.split("|"))
+
+
+@pytest.mark.parametrize("line", ["Always run the password reset tests before merging.", "Never store passwords in plain text.", "Remember that my PIN entry screen needs 6 digits.",
+                                  "Always run the password isolation tests before merging.", "Always run the password checks tests before merging.", "Always keep the password field masked."])
+def test_second_review_ordinary_password_sentences_still_pin_unchanged(auto: AutoPins, line: str):
+    assert made(auto.observe(CONV, [user(line), reply()])) == [line]
+
+
+@pytest.mark.parametrize("line", ["Never store passwords in plain text, so always hash them.", "Never store passwords to be reused: sunflower."])
+def test_second_review_a_plural_generic_with_a_value_in_its_clause_is_refused(auto: AutoPins, line: str):
+    assert "sunflower" not in json.dumps(auto.observe(CONV, [user(line), reply()]))
