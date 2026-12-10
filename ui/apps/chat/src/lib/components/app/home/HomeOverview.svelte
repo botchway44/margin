@@ -206,7 +206,7 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 </script>
 
 <HomeBand>
-	<HomeBrief failed={gate.view === 'error'} {loaded} {notice} onapprove={approveCatchup} onopenrun={openCatchupRun} onrefresh={checkNow} {pill} todos={forYou.length} topics={topics.length} />
+	<HomeBrief failed={gate.view === 'error'} {loaded} needs={snap?.needs?.total ?? 0} {notice} onapprove={approveCatchup} onopenrun={openCatchupRun} onrefresh={checkNow} {pill} todos={forYou.length} topics={topics.length} />
 
 	{#if note}<p class="-mt-6 text-caption text-muted-foreground" data-testid="home-note">{note}</p>{/if}
 
@@ -219,7 +219,7 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 
 {#if gate.view !== 'error'}
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pb-16 pt-8 md:px-8">
-	<HomeTopics {loaded} onall={() => goto(resolve(ROUTES.UPDATES))} onopen={openTopic} {topics} />
+	<HomeTopics {loaded} needs={snap?.needs ?? null} onall={() => goto(resolve(ROUTES.UPDATES))} onchanged={refresh} onfail={(text) => (note = text)} onmore={() => goto(`${resolve(ROUTES.UPDATES)}?needs=1`)} onopen={openTopic} onopenneed={openUpdate} {topics} />
 
 	<div class="flex flex-col gap-3" data-testid="home-more">
 		<HomeFold bind:open={opened.list} count={onList.length || undefined} id="list" summary={listSummary(onList)} title="On my list" tone="default">

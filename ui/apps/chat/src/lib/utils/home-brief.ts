@@ -91,6 +91,12 @@ export interface TopicView {
 	origin: { kind: 'updates'; topic: Topic } | { kind: 'catchup'; topic: CatchupTopic };
 }
 
+/** Updates the task list wrote about itself ("Ready for your review: ...") are already in "For you": they are not topics. */
+const ABOUT_A_TASK = /^(Ready for your review|Needs your input):/;
+
+/** An update Needs you already shows (or showed): urgent, and not a failure (those stay red cards) or a task's own note (that is in For you). */
+const isNeedsUpdate = (u: UpdateItem): boolean => u.urgent && u.kind !== 'problem' && u.kind !== 'missed' && u.kind !== 'skipped' && !ABOUT_A_TASK.test(u.title);
+
 const sourceIcon = (topic: CatchupTopic): TopicIconName => (topic.source.kind === 'task' ? 'alert' : 'report');
 
 /**
@@ -98,15 +104,17 @@ const sourceIcon = (topic: CatchupTopic): TopicIconName => (topic.source.kind ==
  * update-derived ones, and `fresh` is false so nothing on screen claims they were just worked out.
  */
 export function topicViews(catchup: CatchupState | null, updates: UpdateItem[]): { views: TopicView[]; fresh: boolean } {
+	const urgent = new Set(updates.filter(isNeedsUpdate).map((u) => u.id));
+
 	if (catchup && catchup.runAt !== null)
 		return {
 			fresh: true,
-			views: catchup.topics.filter((t) => !t.seen).map((t) => ({ bad: false, chip: 'New', icon: sourceIcon(t), key: t.id, origin: { kind: 'catchup', topic: t }, summary: t.summary, title: t.title }))
+			views: catchup.topics.filter((t) => !t.seen && !(t.source.kind === 'update' && urgent.has(t.source.id))).map((t) => ({ bad: false, chip: 'New', icon: sourceIcon(t), key: t.id, origin: { kind: 'catchup', topic: t }, summary: t.summary, title: t.title }))
 		};
 
 	return {
 		fresh: false,
-		views: topicsToCatchUp(updates).map((t) => ({ bad: t.latest.kind === 'problem', chip: `${t.unread} new`, icon: topicIcon(t.latest.kind), key: t.job, origin: { kind: 'updates', topic: t }, summary: t.summary, title: t.title }))
+		views: topicsToCatchUp(updates.filter((u) => !isNeedsUpdate(u))).map((t) => ({ bad: t.latest.kind === 'problem', chip: `${t.unread} new`, icon: topicIcon(t.latest.kind), key: t.job, origin: { kind: 'updates', topic: t }, summary: t.summary, title: t.title }))
 	};
 }
 
@@ -204,9 +212,6 @@ export function catchupNotice(catchup: CatchupState | null): CatchupNotice | nul
 
 	return null;
 }
-
-/** Updates the task list wrote about itself ("Ready for your review: ...") are already in "For you": they are not topics. */
-const ABOUT_A_TASK = /^(Ready for your review|Needs your input):/;
 
 /** The topics that still have something unread, newest first: what there is to catch up on. */
 export const topicsToCatchUp = (updates: UpdateItem[]): Topic[] => groupTopics(updates.filter((u) => !ABOUT_A_TASK.test(u.title))).filter((t) => t.unread > 0);

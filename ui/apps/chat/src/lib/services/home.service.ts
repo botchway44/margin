@@ -7,7 +7,7 @@ import { type CatchupState, getCatchup } from './catchup.service';
 import { STORE_URL } from './remote-db';
 import { scheduleText } from '#lib/utils/schedule-label.ts';
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
-import type { UpdatesListing } from './updates.service';
+import { listNeeds, type NeedsListing, type UpdatesListing } from './updates.service';
 import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
 import type { TaskRow } from '#lib/utils/task-tool.ts';
 
@@ -42,6 +42,8 @@ export interface HomeSnapshot {
 	chatTimes: number[];
 	jobs: (JobRow & { lastRuns?: RunRow[]; pausedByFailure?: boolean })[] | null;
 	updates: UpdatesListing | null;
+	/** the urgent updates still waiting (Needs you); null on an older store, and then the row is hidden */
+	needs: NeedsListing | null;
 	tasks: TaskRow[] | null;
 	chats: HomeChat[] | null;
 	/** every pinned chat (not archived), newest pin first; Home shows them above the recent ones */
@@ -56,6 +58,8 @@ export interface HomeSnapshot {
 /** Home shows a few of each: the newest chats and updates. Each has its own page for the rest, which pages. */
 const HOME_CHATS = 6;
 const HOME_UPDATES = 50;
+/** Needs you shows this many urgent updates; the rest are behind "+N more". */
+const HOME_NEEDS = 3;
 /** Pinned chats are few and chosen: Home lists up to this many of them. */
 const HOME_PINNED = 50;
 
@@ -70,7 +74,7 @@ async function json<T>(url: string): Promise<T | null> {
 }
 
 export async function loadHome(): Promise<HomeSnapshot> {
-	const [jobs, updates, tasks, chats, pinned, sandbox, slots, approver, health, artifacts, catchup] = await Promise.all([
+	const [jobs, updates, tasks, chats, pinned, sandbox, slots, approver, health, artifacts, catchup, needs] = await Promise.all([
 		json<{ jobs: HomeSnapshot['jobs'] }>(`${STORE_URL}/api/schedule`),
 		json<UpdatesListing>(`${STORE_URL}/api/updates?limit=${HOME_UPDATES}`),
 		json<{ tasks: TaskRow[] }>(`${STORE_URL}/api/tasks`),
@@ -81,7 +85,8 @@ export async function loadHome(): Promise<HomeSnapshot> {
 		json<{ public: string | null }>(`${STORE_URL}/api/schedule/approver`),
 		json<{ ok: boolean }>(`${STORE_URL}/health`),
 		json<{ files: ArtifactRow[] }>(`${STORE_URL}/api/artifacts`),
-		getCatchup()
+		getCatchup(),
+		listNeeds(HOME_NEEDS)
 	]);
 	const desktop = typeof window === 'undefined' ? undefined : window.desktop?.schedule;
 
@@ -102,6 +107,7 @@ export async function loadHome(): Promise<HomeSnapshot> {
 		jobs: jobs?.jobs ?? null,
 		pinned: pinned ? [...pinned.items].sort((a, b) => (b.pinnedAt ?? b.lastModified) - (a.pinnedAt ?? a.lastModified)) : null,
 		model: Array.isArray(slots) ? { busy: slots.some((s) => s.is_processing) } : null,
+		needs,
 		sandbox,
 		store: health?.ok === true,
 		tasks: tasks?.tasks ?? null,
