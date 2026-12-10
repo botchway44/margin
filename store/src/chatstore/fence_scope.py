@@ -43,7 +43,7 @@ def _disk_spelling(path: Path) -> Path:
     head = path
     while True:
         try:
-            fd = os.open(head, os.O_RDONLY)
+            fd = os.open(head, os.O_RDONLY | os.O_NONBLOCK)  # never waits: a FIFO opened for reading would block until a writer came
         except OSError:
             if head.parent == head:
                 return path
@@ -81,7 +81,7 @@ def safe_writable(path: Path, data_dir: Path, home: Path) -> bool:
     if not _clean(path):
         return False
     real = _real(path)
-    if str(real) == "/" or real == _real(home) or _same_file(real, home):
+    if str(real) == "/" or _same_file(real, home) or contained(home, real):  # home itself or any folder that contains it
         return False
     return not (contained(real, data_dir) or contained(data_dir, real))
 
@@ -98,13 +98,24 @@ def _data_names(data_dir: Path, home: Path) -> tuple[Path, ...]:
 
 
 def _canonical_chat(chat_dir: Path, data_dir: Path) -> Path | None:
-    """The chat folder's real path when it is written the way the disk has it (no link, no `..`) and is `<data>/workspaces/<ws>/chats/<chat>`, else None."""
-    if ".." in chat_dir.parts or Path(os.path.abspath(chat_dir)) != _real(chat_dir):
+    """The chat folder's real path when it is `<data>/workspaces/<ws>/chats/<chat>` and no part BELOW the data folder is a link or `..` (links at or above the data folder are fine: `~/.margin` may point to another drive), else None."""
+    parts = Path(os.path.abspath(chat_dir)).parts
+    if ".." in chat_dir.parts:
         return None
-    real = _real(chat_dir)
-    chats, workspace, workspaces = real.parent, real.parent.parent, real.parent.parent.parent
-    shaped = chats.name == "chats" and workspaces.name == "workspaces" and workspaces.parent == _real(data_dir)
-    return real if shaped else None
+    for n in range(1, len(parts) + 1):
+        if not _same_file(Path(*parts[:n]), data_dir):
+            continue
+        below = parts[n:]
+        if len(below) != 4 or below[0] != "workspaces" or below[2] != "chats":
+            return None
+        walk = Path(*parts[:n])
+        for name in below:
+            walk = walk / name
+            if os.path.islink(walk):
+                return None
+        real = _real(chat_dir)
+        return real if real == _real(data_dir).joinpath(*below) else None
+    return None
 
 
 def _own_work(chat_dir: Path, data_dir: Path) -> Path | None:
@@ -143,7 +154,7 @@ def fence_scope(
     code_dirs: list[Path],
 ) -> FenceScope:
     """The scope for one command: `writable` is the opened folder (if safe), the chat's `work/`, each safe `always` folder and each safe `once` folder."""
-    if not isinstance(chat_dir, Path) or str(chat_dir) in ("", "."):
+    if not isinstance(chat_dir, Path) or not _clean(chat_dir):
         raise ValueError("The chat folder is empty, so there is no place to start the command.")
     writable: list[Path] = []
     work = _own_work(chat_dir, data_dir)
