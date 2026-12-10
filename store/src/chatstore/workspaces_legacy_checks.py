@@ -184,8 +184,8 @@ def problem_with(rel: str, here: Entry, names: dict[str, Entry], prefix: str) ->
         return f"{rel} (not in the archive)"
     if theirs.kind == "hardlink":  # another name of a file: that file must be in the archive, at this size
         origin = names.get(theirs.target[len(prefix):] if theirs.target.startswith(prefix) else theirs.target)
-        if here.kind == "file" and origin is not None and origin.kind == "file" and origin.size == here.size:
-            return None
+        if here.kind == "file" and origin is not None and origin.kind == "file" and origin.size == here.size and abs((here.mtime or 0) - (origin.mtime or 0)) <= MTIME_SLACK:
+            return None  # two names of one file share one time; a file made later under the old name has a later one
         return f"{rel} (kept in the archive only as a link to a file it does not hold)"
     if theirs.kind != here.kind:
         return f"{rel} (a {here.kind} on disk, a {theirs.kind} in the archive)"
@@ -219,14 +219,27 @@ def lacking_in(root: Path, held: dict[str, Entry], only: Sequence[str] | None = 
     return best or []
 
 
+def inside_folder(root: Path, path: Path) -> bool:
+    """Is `path` in the data folder under any spelling: the real path (upper and lower case alike, as on a Mac disk) or any parent that IS the folder (same device and inode)?"""
+    here, there = os.path.realpath(root).casefold() + os.sep, os.path.realpath(path).casefold()
+    if there.startswith(here):
+        return True
+    for parent in Path(os.path.realpath(path)).parents:
+        try:
+            if os.path.samefile(parent, root):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def open_backup(root: Path, backup: Path | None) -> Archive:
     """The backup, read in full once; refused unless it is a readable archive outside the data folder."""
     if backup is None:
         raise Refused("a backup is required: stop the store, make a full archive of the data folder (tar czf), and pass it with --backup <file>. Nothing was removed")
     if not backup.is_file():
         raise Refused(f"the backup file {backup} does not exist. Nothing was removed")
-    here = os.path.realpath(root)
-    if os.path.realpath(backup).startswith(here + os.sep):
+    if inside_folder(root, backup):
         raise Refused("the backup must be OUTSIDE the data folder (it would be inside what it protects). Nothing was removed")
     return read_archive(backup)
 

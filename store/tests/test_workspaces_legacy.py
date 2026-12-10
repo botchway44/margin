@@ -521,3 +521,59 @@ def test_a_link_stored_as_the_file_it_points_to_is_not_a_backup_of_the_link(rd: 
     assert any("a symlink on disk, a file in the archive" in why for why in lacking_in(rd.fx.root, open_backup(rd.fx.root, deref).held))
     with pytest.raises(Refused, match="not a full archive"):
         remove_legacy(rd.fx.root, rd.plan_id, deref)
+
+
+# ---- third review ---------------------------------------------------------------------------------------------
+
+def test_a_hard_link_broken_after_the_backup_by_a_same_size_newer_file_is_refused(rd: Ready):
+    import time
+
+    a, b = rd.fx.root / "schedule-backups" / "a.json", rd.fx.root / "schedule-backups" / "b.json"
+    write(a, "old\n")
+    os.link(a, b)
+    rebackup(rd)
+    time.sleep(3)
+    b.unlink()
+    write(b, "NEW\n")  # same size, new file, newer time: never backed up
+    with pytest.raises(Refused, match="not a full archive"):
+        go(rd)
+    assert b.read_text() == "NEW\n"
+
+
+def test_the_journal_is_never_written_through_a_link(rd: Ready, tmp_path: Path):
+    aim = tmp_path / "elsewhere.txt"
+    aim.write_text("not mine\n")
+    os.symlink(aim, rd.fx.root / "migrations/workspaces-v1/legacy.jsonl")
+    with pytest.raises(Refused, match="link"):
+        go(rd)
+    assert aim.read_text() == "not mine\n"
+
+
+def test_the_journal_folder_may_not_be_a_link(tmp_path: Path):
+    from chatstore.workspaces_migrate import Journal
+
+    real = tmp_path / "real"
+    real.mkdir()
+    os.symlink(real, tmp_path / "door")
+    with pytest.raises(Refused, match="is a link"):
+        Journal(tmp_path / "door" / "legacy.jsonl").write({"t": "begin"})
+    assert not list(real.iterdir())
+
+
+def test_a_backup_inside_the_folder_under_another_spelling_of_its_name_is_refused(rd: Ready):
+    shout = rd.fx.root.parent / rd.fx.root.name.upper()
+    if not shout.exists():
+        pytest.skip("this disk tells upper and lower case apart")
+    inside = rd.fx.root / "me" / "b.tar.gz"
+    shutil.copy(rd.backup, inside)
+    with pytest.raises(Refused, match="OUTSIDE"):
+        check_backup(rd.fx.root, shout / "me" / "b.tar.gz", full=False)
+
+
+def test_a_backup_reached_through_a_link_into_the_folder_is_refused(rd: Ready, tmp_path: Path):
+    inside = rd.fx.root / "me" / "b.tar.gz"
+    shutil.copy(rd.backup, inside)
+    link = tmp_path / "door"
+    os.symlink(rd.fx.root, link)
+    with pytest.raises(Refused, match="OUTSIDE"):
+        check_backup(rd.fx.root, link / "me" / "b.tar.gz", full=False)

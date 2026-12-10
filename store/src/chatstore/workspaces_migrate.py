@@ -112,7 +112,13 @@ class Journal:
 
     def write(self, record: dict[str, object]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as handle:
+        if self.path.parent.is_symlink() or self.path.parent.parent.is_symlink():
+            raise Refused(f"{self.path.parent} is a link: the journal is never written through a link. Nothing more was changed")
+        try:
+            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+        except OSError as error:
+            raise Refused(f"the journal {self.path.name} cannot be opened without following a link ({type(error).__name__}). Nothing more was changed") from None
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, sort_keys=True) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
