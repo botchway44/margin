@@ -19,6 +19,8 @@ class FakeModel:
         self.ran: list[tuple[str, dict, str]] = []  # (tool, params, x-tool-cwd)
         self.sent_messages: list[list[dict]] = []
         self.result_text = ""
+        self.summaries = 0
+        self.auto_summary = False  # answer a summary request by itself, without using a script entry
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -42,6 +44,10 @@ class FakeModel:
                     owner.ran.append((body["tool"], body["params"], self.headers.get("x-tool-cwd", "")))
                     self._send({"plain_text_response": owner.result_text or f"ran {body['tool']}"})
                 else:
+                    if owner.auto_summary and body["messages"] and body["messages"][-1].get("content") == agent_cli.SUMMARY_PROMPT:  # a summary request, not a step
+                        owner.summaries += 1
+                        self._send({"choices": [{"message": {"role": "assistant", "content": "SUMMARY BY MODEL"}}]})
+                        return
                     owner.sent_messages.append(body["messages"])
                     self._send({"choices": [{"message": owner.script.pop(0) if owner.script else {"role": "assistant", "content": "DONE out of script"}}]})
 
@@ -232,3 +238,55 @@ def test_a_failed_summary_sends_the_messages_as_they_were() -> None:
 
 def test_choose_cut_refuses_when_too_little_would_be_replaced() -> None:
     assert agent_cli.choose_cut(history(2, 100), 1, 10_000) is None
+
+
+def test_a_run_with_memory_writes_progress_and_the_notebook_log(world, tmp_path: Path) -> None:
+    _, _, limits, make, log = world
+    memory = agent_cli.RunMemory(tmp_path / "mem", "job")
+    model = make([call("get_info"), done()])
+    run("task", Limits(limits.folder, limits.write_ok, limits.shell_ok, limits.data_dir, 6, memory=memory), log, model.url)
+    assert (tmp_path / "mem" / "chats" / "cli-job" / "progress.md").exists()
+    assert (memory.dirs.notebook(memory.conv) / "log.jsonl").exists()
+
+
+def test_a_second_run_carries_the_notes_of_the_first(world, tmp_path: Path) -> None:
+    _, _, limits, make, log = world
+    memory = agent_cli.RunMemory(tmp_path / "mem", "job")
+    first = make([call("get_info"), done()])
+    run("task", Limits(limits.folder, limits.write_ok, limits.shell_ok, limits.data_dir, 6, memory=memory), log, first.url)
+    second = make([done()])
+    run("task", Limits(limits.folder, limits.write_ok, limits.shell_ok, limits.data_dir, 6, memory=memory), log, second.url)
+    user = [m for m in second.sent_messages[0] if m.get("role") == "user"][0]
+    assert "Your notes from the earlier run" in str(user["content"])
+
+
+def test_the_compactor_tells_the_memory_what_it_replaced(world) -> None:
+    _, _, _, make, _ = world
+    model = make([{"role": "assistant", "content": "SUMMARY TEXT"}])
+    seen: list[tuple[list[dict[str, object]], str]] = []
+    compactor = agent_cli.Compactor(model.url, 10_000, lambda replaced, text: seen.append((replaced, text)))
+    messages = history(10)
+    compactor.prepare(messages)
+    assert len(seen) == 1
+    replaced, text = seen[0]
+    assert text == "SUMMARY TEXT"
+    assert replaced[0]["role"] == "user" and replaced[0]["content"] == "task"
+
+
+def test_a_run_that_hits_the_step_limit_still_writes_its_progress(world, tmp_path: Path) -> None:
+    _, _, limits, make, log = world
+    memory = agent_cli.RunMemory(tmp_path / "mem", "lim")
+    model = make([call("read_file", path="src/a.py", start_line=i) for i in range(5)])
+    assert run("task", Limits(limits.folder, limits.write_ok, limits.shell_ok, limits.data_dir, 3, memory=memory), log, model.url) == "LIMIT"
+    assert "LIMIT" in memory.resume_text()
+
+
+def test_a_run_that_outgrows_its_window_saves_an_episode_through_the_memory(world, tmp_path: Path) -> None:
+    folder, _, limits, make, log = world
+    memory = agent_cli.RunMemory(tmp_path / "mem", "big")
+    model = make([call("read_file", path="src/a.py", start_line=i) for i in range(12)] + [done()])
+    model.result_text = "z" * 3000
+    model.auto_summary = True
+    run("task", Limits(folder, limits.write_ok, limits.shell_ok, limits.data_dir, 14, window=6000, memory=memory), log, model.url)
+    assert model.summaries >= 1
+    assert "SUMMARY BY MODEL" in (memory.dirs.episodes(memory.conv) / "episode-01.summary.md").read_text()

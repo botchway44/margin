@@ -18,9 +18,11 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from .agent_memory import RunMemory
 from .folderguard import GuardRoots, check
 
 MODEL = "http://127.0.0.1:8123"
@@ -61,6 +63,7 @@ class Limits:
     data_dir: Path
     max_steps: int = 30
     window: int = WINDOW
+    memory: RunMemory | None = None
 
 
 def _post(url: str, body: dict[str, object], headers: dict[str, str] | None = None, timeout: int = 900) -> dict[str, object]:
@@ -154,8 +157,9 @@ class Compactor:
     """Margin's mid-run compaction: past 70% of the window the older steps are replaced by a summary the model writes, and that summary is put
     in on every later call. The messages themselves are never changed, so the transcript keeps everything."""
 
-    def __init__(self, model: str, window: int) -> None:
+    def __init__(self, model: str, window: int, on_summary: Callable[[list[dict[str, object]], str], None] | None = None) -> None:
         self.model, self.window = model, window
+        self.on_summary = on_summary
         self.upto = 0  # messages[2:upto] are stood for by the summary (0 = nothing summarized yet)
         self.summary = ""
 
@@ -182,7 +186,10 @@ class Compactor:
             return shown  # a failed summary never fails the call
         if not text:
             return shown
+        replaced = messages[max(self.upto, SYSTEM_COUNT):cut]
         self.upto, self.summary = cut, text
+        if self.on_summary is not None:
+            self.on_summary(replaced, text)
         return self.view(messages)
 
 
@@ -192,6 +199,10 @@ def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
     if not tools:
         raise AgentError("the model server offers none of the tools this command uses")
     messages: list[dict[str, object]] = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": task}]
+    if limits.memory:
+        resumed = limits.memory.resume_text()
+        if resumed:
+            messages[1]["content"] = task + "\n\nYour notes from the earlier run on this task:\n" + resumed
 
     def note(text: str) -> None:
         with open(transcript, "a", encoding="utf-8") as handle:
@@ -199,7 +210,7 @@ def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
 
     note(f"# TASK ({limits.folder})\n{task}\n")
     wrote = False
-    compactor = Compactor(model, limits.window)
+    compactor = Compactor(model, limits.window, limits.memory.episode if limits.memory else None)
     seen: dict[str, int] = {}
     for step in range(1, limits.max_steps + 1):
         if step == max(2, limits.max_steps // 3) and not wrote:
@@ -214,7 +225,11 @@ def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
         if not calls:
             final = str(message.get("content") or "").strip()
             note(f"## step {step} FINAL\n{final}")
-            return final if final.startswith(("DONE", "STUCK")) else f"STUCK (no DONE or STUCK) {final[:200]}"
+            outcome = final if final.startswith(("DONE", "STUCK")) else f"STUCK (no DONE or STUCK) {final[:200]}"
+            if limits.memory:
+                limits.memory.progress(outcome, task)
+                limits.memory.sync(messages)
+            return outcome
         for call in calls:
             function = call.get("function", {}) if isinstance(call, dict) else {}
             name = str(function.get("name", ""))
@@ -233,7 +248,12 @@ def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
                 result = "refused: unknown tool or arguments that are not an object"
             note(f"## step {step} {name} {json.dumps(args)[:240]}\n{result[:1500]}")
             messages.append({"role": "tool", "tool_call_id": call.get("id", "") if isinstance(call, dict) else "", "content": result})
+        if limits.memory:
+            limits.memory.sync(messages)
     note("## STOPPED: step limit")
+    if limits.memory:
+        limits.memory.progress("LIMIT", task)
+        limits.memory.sync(messages)
     return "LIMIT"
 
 
@@ -248,12 +268,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-dir", type=Path, default=Path.home() / ".margin", help="the store's private folder, always off limits")
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--window", type=int, default=WINDOW, help="the model's context window in tokens")
+    parser.add_argument("--memory-dir", type=Path, default=None, help="a folder where the run keeps its memory (notebook, episodes, progress)")
+    parser.add_argument("--name", default=None, help="the run's name in the memory folder (default: the task file's stem)")
     args = parser.parse_args(argv)
     folder = args.folder.resolve()
     if not folder.is_dir():
         print(f"not a folder: {folder}", file=sys.stderr)
         return 2
-    limits = Limits(folder, tuple(p for p in args.write_ok.split(",") if p), tuple(p for p in args.shell_ok.split(",") if p), args.data_dir, args.max_steps, args.window)
+    memory = RunMemory(args.memory_dir, args.name or args.task.stem) if args.memory_dir else None
+    limits = Limits(folder, tuple(p for p in args.write_ok.split(",") if p), tuple(p for p in args.shell_ok.split(",") if p), args.data_dir, args.max_steps, args.window, memory)
     try:
         outcome = run(args.task.read_text(encoding="utf-8"), limits, args.transcript, args.model)
     except AgentError as error:
