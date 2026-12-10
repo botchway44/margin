@@ -7,6 +7,7 @@
     POST /api/outputs/read {id, offset, length}   a piece of a long tool result that was saved whole (digest.py), page token needed
     GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
+    GET  /api/updates/needs?limit=3 | POST /api/updates/<id>/handle {how: done|opened|later, until?}   the urgent updates still waiting on you, and answering one; the POST needs x-margin-ui (updates_routes.py)
     GET  /api/connectors/health[?fresh=1]   the status of each Google account and MCP server (connectors/health.py): connected, sign_in_expired, not_responding, needs_setup, stopped, failed
     GET  /api/connectors/permissions | /api/connectors/<id>/permissions | /api/connectors/<id>/tools/<name>   what the assistant may do with each connector's tools (connectors/permissions.py)
     PUT  /api/connectors/<id>/permissions {groups?, tools?}   Blocked, Needs approval or Always allow; needs x-margin-ui
@@ -95,7 +96,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, tree_routes, workspace_routes
+from . import catchup_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, tree_routes, updates_routes, workspace_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -389,6 +390,8 @@ def make_server(
                     return self._send(200, scheduler.updates.list(query.get("unread") == ["1"], size, query.get("client") == ["desktop"], query.get("cursor", [None])[0]))
                 except ValueError as error:
                     return self._send(400, {"error": str(error)})
+            if parts == ["api", "updates", "needs"]:
+                return self._send(*updates_routes.needs(scheduler.updates if scheduler else None, url.query))
             if parts[:2] == ["api", "catchup"]:
                 return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:
@@ -573,6 +576,8 @@ def make_server(
                 return self._notebook_summarize()
             if parts == ["api", "prefs"] or parts == ["api", "prefs", "import"]:
                 return self._prefs_post(len(parts) == 3)
+            if len(parts) == 4 and parts[:2] == ["api", "updates"] and parts[3] == "handle":
+                return self._updates_handle(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "updates"]:
                 return self._updates_post(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "tasks"]:
@@ -999,6 +1004,20 @@ def make_server(
                 self._send(400, {"error": str(error)})
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
+
+        def _updates_handle(self, update_id: str) -> None:
+            """POST /api/updates/<id>/handle: the page token, JSON and a bounded body, then updates_routes.handle."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > updates_routes.MAX_BODY:
+                return self._refuse_unread(413, {"error": "That request is too big."}, length)
+            self._send(*updates_routes.handle(scheduler.updates if scheduler else None, update_id, self.rfile.read(length)))
 
         def _updates_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
