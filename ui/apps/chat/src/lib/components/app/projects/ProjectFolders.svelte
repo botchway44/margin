@@ -13,6 +13,8 @@
 	import { attachFolder, detachFolder, type FolderAccess, type ProjectFolder, projectsWithFolder } from '#lib/services/workspaces.service.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
+	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
+	import { replyingWords } from '#lib/utils/replying-guard.ts';
 	import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
 	import { accessWords, attachWords, folderLabelOf, removeWords } from '#lib/utils/project-label.ts';
@@ -22,11 +24,13 @@
 	interface Props {
 		projectId: string;
 		folders: ProjectFolder[];
+		/** the chats of the project (a reply in any of them blocks taking a folder off) */
+		chatIds: string[];
 		/** the project changed: read it again */
 		onchange: () => Promise<void>;
 	}
 
-	let { folders, onchange, projectId }: Props = $props();
+	let { chatIds, folders, onchange, projectId }: Props = $props();
 
 	type Pending = { kind: 'attach'; path: string; also: string[] } | { kind: 'always'; folder: ProjectFolder } | { kind: 'remove'; folder: ProjectFolder };
 
@@ -98,6 +102,12 @@
 		const current = pending;
 
 		if (!current) return;
+
+		if (current.kind === 'remove') {
+			const words = replyingWords(chatStore.getAllLoadingChats(), chatIds, 'project', 'Remove the folder');
+
+			if (words) return void (dialogError = words);
+		}
 
 		if (current.kind === 'attach') void run(() => attachFolder(projectId, current.path, 'ask'), `${folderLabelOf(current.path)} is attached. It asks each time.`);
 		else if (current.kind === 'always') void run(() => attachFolder(projectId, current.folder.path, 'always'), `${current.folder.label} is always allowed for this project.`);

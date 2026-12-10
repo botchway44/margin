@@ -34,6 +34,7 @@
 	import { describeError } from '#lib/services/store-error.ts';
 	import { leaveProject } from '#lib/services/workspaces.service.ts';
 	import { isMovableChat, movedWords } from '#lib/utils/project-label.ts';
+	import { replyingWords } from '#lib/utils/replying-guard.ts';
 	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
 	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 
@@ -68,7 +69,7 @@
 	const canMove = $derived(isMovableChat(conversation));
 	const project = $derived(projectsStore.of(conversation));
 
-	const MOVING_WHILE_REPLYING = 'This chat is replying. Move it when the reply is finished.';
+	const replyingNow = () => replyingWords(chatStore.getAllLoadingChats(), [conversation.id], 'chat', 'Move it');
 
 	// menus sit on clickable rows and tabs, so an action must not also click them
 	function run(action: () => void) {
@@ -78,8 +79,17 @@
 		};
 	}
 
+	function openMove() {
+		const replying = replyingNow();
+
+		if (replying) toast.error(replying);
+		else projectsStore.movingFor = conversation.id;
+	}
+
 	async function leave() {
-		if (chatStore.getAllLoadingChats().includes(conversation.id)) return void toast.error(MOVING_WHILE_REPLYING);
+		const replying = replyingNow();
+
+		if (replying) return void toast.error(replying);
 
 		try {
 			const out = await leaveProject(conversation.id);
@@ -135,7 +145,7 @@
 			? [{ icon: FolderPlus, label: 'Make this a project', onclick: run(() => (projectsStore.makingFor = conversation.id)) }]
 			: []),
 		...(canMove
-			? [{ icon: FolderInput, label: 'Move to project', onclick: run(() => (chatStore.getAllLoadingChats().includes(conversation.id) ? toast.error(MOVING_WHILE_REPLYING) : (projectsStore.movingFor = conversation.id))) }]
+			? [{ icon: FolderInput, label: 'Move to project', onclick: run(openMove) }]
 			: []),
 		...(canMove && project
 			? [{ icon: Unlink, label: 'Remove from project', onclick: run(() => void leave()) }]

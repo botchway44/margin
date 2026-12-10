@@ -8,6 +8,7 @@
 	import ProjectTile from './ProjectTile.svelte';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { createProject, moveChat } from '#lib/services/workspaces.service.ts';
+	import { replyingWords } from '#lib/utils/replying-guard.ts';
 	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
 	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 	import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
@@ -40,8 +41,10 @@
 	async function pick(id: string, name: string) {
 		if (!conv || busy) return;
 
-		if (chatStore.getAllLoadingChats().includes(conv)) {
-			error = 'This chat is replying. Move it when the reply is finished.';
+		const replying = replyingWords(chatStore.getAllLoadingChats(), [conv], 'chat', 'Move it');
+
+		if (replying) {
+			error = replying;
 
 			return;
 		}

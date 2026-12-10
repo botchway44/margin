@@ -50,7 +50,13 @@
 			try {
 				await attachFolder(id, folder, 'ask');
 			} catch (failure) {
-				if (made) await deleteProject(made).catch(() => undefined); // a project made just now for this folder is not left empty when the folder is refused
+				if (made) {
+					try {
+						await deleteProject(made); // a project made just now for this folder is not left empty when the folder is refused
+					} catch (cleanup) {
+						throw new Error(`${describeError(failure)} The empty project “${label}” could not be removed either (${describeError(cleanup)}). Delete it from Projects.`);
+					}
+				}
 
 				throw failure;
 			}

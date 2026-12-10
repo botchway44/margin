@@ -15,6 +15,7 @@
 	import { deleteProject, getProject, promoteProject, type ProjectDetail } from '#lib/services/workspaces.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { describeError, StoreError } from '#lib/services/store-error.ts';
+	import { replyingWords } from '#lib/utils/replying-guard.ts';
 	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
 	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
@@ -70,8 +71,10 @@
 		busy = true;
 		dialogError = '';
 
-		if (detail?.chats.some((chat) => chatStore.getAllLoadingChats().includes(chat.id))) {
-			dialogError = 'A chat in this project is replying. Delete the project when the reply is finished.';
+		const replying = replyingWords(chatStore.getAllLoadingChats(), detail?.chats.map((chat) => chat.id) ?? [], 'project', 'Delete the project');
+
+		if (replying) {
+			dialogError = replying;
 			busy = false;
 
 			return;
@@ -150,7 +153,7 @@
 				</div>
 			{/if}
 		{:else}
-			<ProjectFolders folders={detail.folders} onchange={load} projectId={detail.id} />
+			<ProjectFolders chatIds={detail.chats.map((chat) => chat.id)} folders={detail.folders} onchange={load} projectId={detail.id} />
 		{/if}
 	{/if}
 </div>
