@@ -1,8 +1,12 @@
-import { parseGuardAnswer } from '#lib/services/folder-guard.ts';
+import {
+	checkToolCall,
+	parseGuardAnswer,
+	unansweredWriteReason
+} from '#lib/services/folder-guard.ts';
 import { fileLine, filesLine, sizeText } from '#lib/utils/memory-page.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 /** The Files screens (memory v2 slice 7d): their words, the guard's reason, and the rules a screen must keep (AGENTS.md section 4, rule 22). */
 const ROOT = join(import.meta.dirname, '../..');
@@ -63,5 +67,42 @@ describe('the screens keep the design rules', () => {
 			expect(source(name), name).toMatch(/SkeletonRows/);
 			expect(source(name), name).toMatch(/LoadError/);
 		}
+	});
+});
+
+describe('a write is never let through when the store cannot answer', () => {
+	it('is refused with plain words for a file-writing tool, and left to the old scan for others', () => {
+		expect(unansweredWriteReason('write_file')).toMatch(/could not be reached|not written/i);
+		expect(unansweredWriteReason('edit_file')).not.toBe('');
+		expect(unansweredWriteReason('read_file')).toBe('');
+		expect(unansweredWriteReason('exec_shell_command')).toBe('');
+	});
+
+	it('checkToolCall gives null (not an allow) when the store is down, errors, or is too slow', async () => {
+		for (const make of [
+			() => Promise.reject(new TypeError('down')),
+			() => Promise.resolve(new Response('{}', { status: 500 })),
+			() => Promise.reject(new DOMException('slow', 'TimeoutError'))
+		]) {
+			vi.stubGlobal('fetch', vi.fn(make));
+			expect(await checkToolCall('c1', 'write_file', { path: 'a' }, '/x')).toBeNull();
+		}
+
+		vi.unstubAllGlobals();
+	});
+
+	it('asks with a time limit, and the page blocks on silence', () => {
+		const guard = readFileSync(join(ROOT, 'src/lib/services/folder-guard.ts'), 'utf8');
+		const store = readFileSync(join(ROOT, 'src/lib/stores/agentic/index.svelte.ts'), 'utf8');
+
+		expect(guard).toMatch(/AbortSignal\.timeout\(/);
+		expect(store).toMatch(/unansweredWriteReason\(name\)/);
+	});
+
+	it('a work file link keeps its names whole, whatever characters they hold', () => {
+		const links = readFileSync(join(ROOT, 'src/lib/utils/memory-page.ts'), 'utf8');
+
+		expect(links).toMatch(/encodeURIComponent/);
+		expect(links).toMatch(/split\('\/'\)/);
 	});
 });

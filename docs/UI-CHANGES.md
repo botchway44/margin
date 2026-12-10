@@ -607,6 +607,7 @@ Code: `store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`.
   - `request_failed`: the status, the server's own message, the chat, and the last messages of the request as labels such as `assistant(tool_calls:1)` or `assistant(empty)`. There is no text.
   - `compaction.auto|start|ok|failed|size_estimated`
   - `tool.blocked_private`
+  - `tool.blocked_unkept` (a file write refused because the earlier version could not be kept, or the store gave no answer)
   - `tool.outside_denied|allowed`
   - `loop.blocked|stopped`
 - It keeps metadata only. Long values are cut. Files older than 14 days are deleted.

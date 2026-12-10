@@ -8,7 +8,7 @@
 // (51 saved versions: the oldest moved to archive/).
 //
 // STATE, not page text: every check reads data-testid / data-* and the files on disk. At 1440, 1024, 768 and 390: the chat page has the Files row; it opens
-// the files page (5 files, the deleted one marked); a file opens its versions (Latest first, then Saved newest first, status a shape AND a word); a version
+// the files page (6 files, the deleted one marked); a file opens its versions (Latest first, then Saved newest first, status a shape AND a word); a version
 // opens its text, equal to the file on disk (v0001 = "draft 1", the latest = the file); a version past 50 is Archived and still whole; no horizontal overflow,
 // the right nav, 44px targets on touch widths, nothing expands in place; and Back walks version, file, files, chat. The model's file tools can read an older
 // version but a write into .versions is refused by the store.
@@ -68,6 +68,7 @@ for (const n of [1, 2]) await modelWrite('notes/todo.txt', `todo ${n}\n`);
 await modelWrite('solo.md', 'only once\n');
 for (const n of [1, 2]) await modelWrite('gone.txt', `gone ${n}\n`);
 fs.unlinkSync(path.join(folder, 'gone.txt'));
+for (const n of [1, 2]) await modelWrite('weird #1 ?%.txt', `weird ${n}\n`);
 for (let n = 0; n < 52; n++) await modelWrite('many.txt', `many ${n}\n`);
 const versionsDir = path.join(folder, '.versions');
 const onDisk = (p) => fs.readFileSync(path.join(folder, p), 'utf8');
@@ -101,7 +102,7 @@ try {
 		// ---- the chat page has one row that opens the files ----------------------------------------------------------------------------
 		await go(`#/memory/chat/${CHAT}`);
 		await page.getByTestId('memory-files-row').waitFor({ timeout: 30000 });
-		check(`1${at}: the chat's page has ONE Files row that says how many files`, (await page.getByTestId('memory-files-row').count()) === 1 && (await page.getByTestId('memory-files-row').innerText()).includes('5 files'));
+		check(`1${at}: the chat's page has ONE Files row that says how many files`, (await page.getByTestId('memory-files-row').count()) === 1 && (await page.getByTestId('memory-files-row').innerText()).includes('6 files'));
 		check(`1b${at}: no horizontal overflow, the right nav is there`, (await noOverflow()) && navOk(await navKind(page), width));
 		if (touch) check(`1c${at}: the row is at least 44px tall`, await tall('row-open'));
 		await page.locator('[data-testid=memory-files-row] [data-testid=row-open]').click();
@@ -110,14 +111,14 @@ try {
 		// ---- the files ----------------------------------------------------------------------------------------------------------------
 		check(`2${at}: a row opened the files page`, (await hash()).endsWith(`/memory/chat/${CHAT}/files`));
 		const names = await page.getByTestId('memory-file-row').evaluateAll((e) => e.map((x) => x.dataset.file).sort());
-		check(`2b${at}: the 5 files the model made are rows, none of them the history folder`, names.join() === 'gone.txt,many.txt,notes/todo.txt,report.md,solo.md' && !names.some((n) => n.includes('.versions')));
-		check(`2c${at}: the deleted file is marked deleted by a word, and the others are not`, (await page.locator('[data-file="gone.txt"]').innerText()).includes('Deleted') && (await page.locator('[data-file="report.md"]').getAttribute('data-present')) === 'true');
-		check(`2d${at}: report.md says 3 versions, solo.md says only one`, (await page.locator('[data-file="report.md"]').innerText()).includes('3 versions') && (await page.locator('[data-file="solo.md"]').innerText()).includes('Only one version'));
+		check(`2b${at}: the 6 files the model made are rows (named from the chat folder: work/...), none of them the history folder`, names.join() === 'work/gone.txt,work/many.txt,work/notes/todo.txt,work/report.md,work/solo.md,work/weird #1 ?%.txt' && !names.some((n) => n.includes('.versions')));
+		check(`2c${at}: the deleted file is marked deleted by a word, and the others are not`, (await page.locator('[data-file="work/gone.txt"]').innerText()).includes('Deleted') && (await page.locator('[data-file="work/report.md"]').getAttribute('data-present')) === 'true');
+		check(`2d${at}: report.md says 3 versions, solo.md says only one`, (await page.locator('[data-file="work/report.md"]').innerText()).includes('3 versions') && (await page.locator('[data-file="work/solo.md"]').innerText()).includes('Only one version'));
 		check(`2e${at}: nothing expands in place, no horizontal overflow`, (await page.locator('[data-testid=memory-files] [aria-expanded]').count()) === 0 && (await noOverflow()));
 		if (touch) check(`2f${at}: a file row is at least 44px tall`, await tall('row-open'));
 
 		// ---- one file ---------------------------------------------------------------------------------------------------------------
-		await page.locator('[data-file="report.md"] [data-testid=row-open]').click();
+		await page.locator('[data-file="work/report.md"] [data-testid=row-open]').click();
 		await page.getByTestId('memory-version-row').first().waitFor({ timeout: 20000 });
 		const versions = await page.getByTestId('memory-version-row').evaluateAll((e) => e.map((x) => x.dataset.version));
 		check(`3${at}: report.md shows Latest first, then the saved versions newest first (latest, 2, 1)`, versions.join() === 'latest,2,1');
@@ -138,16 +139,25 @@ try {
 		await page.getByTestId('memory-version-text').waitFor({ timeout: 20000 });
 		check(`4c${at}: the latest is the file as it is now`, (await page.getByTestId('memory-version-text').innerText()).trim() === onDisk('report.md').trim());
 
+		// ---- a name with characters that are special in an address
+		await go(`#/memory/chat/${CHAT}/files`);
+		await page.getByTestId('memory-file-row').first().waitFor({ timeout: 20000 });
+		await page.locator('[data-file="work/weird #1 ?%.txt"] [data-testid=row-open]').click();
+		await page.getByTestId('memory-version-row').first().waitFor({ timeout: 20000 });
+		await page.locator('[data-version="1"] [data-testid=row-open]').click();
+		await page.getByTestId('memory-version-text').waitFor({ timeout: 20000 });
+		check(`4d${at}: a file named with # ? % and spaces opens, and version 1 is what it held`, (await page.getByTestId('memory-version-text').innerText()).trim() === 'weird 1');
+
 		// ---- a nested file, and a deleted one ---------------------------------------------------------------------------------------
-		await go(`#/memory/chat/${CHAT}/file/notes/todo.txt`);
+		await go(`#/memory/chat/${CHAT}/file/work/notes/todo.txt`);
 		await page.getByTestId('memory-version-row').first().waitFor({ timeout: 20000 });
 		check(`5${at}: a file in a folder opens by its path: latest and version 1`, (await page.getByTestId('memory-version-row').evaluateAll((e) => e.map((x) => x.dataset.version))).join() === 'latest,1');
-		await go(`#/memory/chat/${CHAT}/file/gone.txt`);
+		await go(`#/memory/chat/${CHAT}/file/work/gone.txt`);
 		await page.getByTestId('memory-file-deleted').waitFor({ timeout: 20000 });
 		check(`5b${at}: a deleted file has no Latest row, says so, and its saved version is still there`, (await page.getByTestId('memory-version-row').count()) === 1 && (await page.getByTestId('memory-version-row').first().innerText()).includes('Version 1'));
 
 		// ---- the 51st saved version is archived and still whole -----------------------------------------------------------------------
-		await go(`#/memory/chat/${CHAT}/file/many.txt`);
+		await go(`#/memory/chat/${CHAT}/file/work/many.txt`);
 		await page.getByTestId('memory-version-row').first().waitFor({ timeout: 20000 });
 		check(`6${at}: many.txt shows its first page of rows (the latest and 50 saved)`, (await page.getByTestId('memory-version-row').count()) === 51);
 		await page.getByTestId('memory-versions-load-more').click();
@@ -162,7 +172,7 @@ try {
 		await go(`#/memory/chat/${CHAT}`);
 		await page.getByTestId('memory-files-row').waitFor({ timeout: 20000 });
 		await page.locator('[data-testid=memory-files-row] [data-testid=row-open]').click();
-		await page.locator('[data-file="report.md"] [data-testid=row-open]').click();
+		await page.locator('[data-file="work/report.md"] [data-testid=row-open]').click();
 		await page.locator('[data-version="2"] [data-testid=row-open]').click();
 		await page.getByTestId('memory-version-text').waitFor({ timeout: 20000 });
 		await page.goBack();

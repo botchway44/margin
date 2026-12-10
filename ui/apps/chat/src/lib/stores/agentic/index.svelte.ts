@@ -52,7 +52,8 @@ import {
 	allowFolder,
 	checkToolCall,
 	folderProblemText,
-	type FolderStatus
+	type FolderStatus,
+	unansweredWriteReason
 } from '#lib/services/folder-guard.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
@@ -567,11 +568,21 @@ class AgenticStore {
 		});
 	}
 
-	private blockedResult(conversationId: string, toolName: string, blocked: string[]): ToolResult {
-		logEvent('tool.blocked_private', conversationId, { paths: blocked, tool: toolName });
+	private blockedResult(
+		conversationId: string,
+		toolName: string,
+		blocked: string[],
+		reason = ''
+	): ToolResult {
+		logEvent(reason ? 'tool.blocked_unkept' : 'tool.blocked_private', conversationId, {
+			paths: blocked,
+			tool: toolName
+		});
 
 		return {
-			content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`,
+			content: reason
+				? `Not written: ${reason}`
+				: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`,
 			details: [],
 			durationMs: 0,
 			isError: true,
@@ -1390,6 +1401,10 @@ class AgenticStore {
 				}
 			};
 		}
+
+		const silent = unansweredWriteReason(name);
+
+		if (silent) return { ...clear, blocked: [name], reason: silent };
 
 		if (settingsStore.config.confineToFolder === false) return clear;
 

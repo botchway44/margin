@@ -86,12 +86,28 @@ export function parseGuardAnswer(body: object | null): GuardAnswer | null {
 	};
 }
 
+/** How long the page waits for the store's answer about one tool call before it counts as no answer. */
+const GUARD_TIMEOUT_MS = 10_000;
+
 async function postJson(path: string, body: object): Promise<Response> {
 	return fetch(`${STORE_URL}${path}`, {
 		body: JSON.stringify(body),
 		headers: { 'content-type': 'application/json' },
-		method: 'POST'
+		method: 'POST',
+		signal: AbortSignal.timeout(GUARD_TIMEOUT_MS)
 	});
+}
+
+const WRITING_TOOLS: readonly string[] = ['write_file', 'edit_file'];
+
+/**
+ * The words for a file-writing call the store did not answer (down, an error, too slow): the write must not go ahead, because the store keeps the
+ * earlier version of a work file just before a write and cannot do that unasked. '' for any other tool (the old browser-side scan still stands in).
+ */
+export function unansweredWriteReason(tool: string): string {
+	return WRITING_TOOLS.includes(tool)
+		? "Margin's store could not be reached, so it could not keep the earlier version of the file. Nothing was written. Try again in a moment."
+		: '';
 }
 
 /** The store's verdict on one tool call, or null when the store cannot be asked (the caller then falls back to its own scan). */
