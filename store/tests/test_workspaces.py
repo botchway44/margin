@@ -221,40 +221,44 @@ def test_a_run_chat_whose_job_is_its_own_parent_does_not_loop(tmp_path: Path):
     assert dirs.chat("sched-j-11111111-1") == tmp_path / "chats" / "sched-j-11111111-1" / "jobs" / "j-11111111" / "runs" / "1"
 
 
-# ---- folder notes follow their workspace ---------------------------------------------------------------------------------------
+# ---- the notes of a project live in its workspace ------------------------------------------------------------------------------
 
-def test_the_folder_notes_of_a_project_folder_live_in_its_workspace(tmp_path: Path):
-    from chatstore import worknotes
+def test_the_notes_of_a_project_live_in_its_workspace_and_a_snapshot_lands_in_history(tmp_path: Path):
+    from chatstore import workspace_notes
 
     spaces = Workspaces(ChatDirs.at(tmp_path))
     folder = tmp_path / "proj"
     folder.mkdir()
     ws = spaces.create_project("proj", folders=[folder])
-    base = tmp_path / "workspaces"
-    assert worknotes.folder_dir(base, folder) == base / ws
-    directory = worknotes.ensure(base, folder)
-    assert directory == base / ws and (directory / "notes.md").is_file() and "NOTES.md" not in [p.name for p in directory.iterdir()]
-    assert not list(base.glob("proj-*"))  # no second, old-style folder is made beside it
-    (directory / "notes.md").write_text("# Notes\nthe plan\n", encoding="utf-8")
-    block = worknotes.prompt_block(base, folder)
-    assert "the plan" in block
-    copy = worknotes.snapshot(directory, "episode-01")
-    assert copy is not None and copy.parent == directory / "history"
-    # what the folder guard may let the model reach: the notes, never the chats that sit beside them
-    allowed = worknotes.allowed_paths(base, folder)
-    assert directory / "notes.md" in allowed and directory not in allowed and directory / "chats" not in allowed
-    assert directory / "workspace.json" not in allowed
+    directory = tmp_path / "workspaces" / ws
+    notes = workspace_notes.ensure(directory)
+    assert notes == directory / "notes.md" and notes.read_text() == workspace_notes.TEMPLATE
+    assert (directory / "notes").is_dir() and (directory / "history").is_dir() and not (directory / "notes" / "history").exists()
+    assert "NOTES.md" not in [p.name for p in directory.iterdir()]
+    assert not list((tmp_path / "workspaces").glob("proj-*"))  # no second, old-style folder is made beside it
+    assert workspace_notes.snapshot(directory, "episode-01") is None  # the template alone is not worth a copy
+    notes.write_text("# Notes\nthe plan\n", encoding="utf-8")
+    copy = workspace_notes.snapshot(directory, "episode-01")
+    assert copy is not None and copy.parent == directory / "history" and copy.read_text() == "# Notes\nthe plan\n"
+    assert workspace_notes.snapshot(directory, "episode-02") is None  # unchanged: no duplicate
 
 
-def test_the_old_folder_notes_still_work_before_the_migration(tmp_path: Path):
-    from chatstore import worknotes
+def test_the_old_folder_notes_are_read_only_before_the_migration(tmp_path: Path):
+    from chatstore import workspace_notes
+    from chatstore.workspaces_plan import legacy_folder_dir
 
     base = tmp_path / "workspaces"
     folder = tmp_path / "proj"
     folder.mkdir()
-    directory = worknotes.ensure(base, folder)
-    assert (directory / "NOTES.md").is_file() and directory == worknotes.legacy_folder_dir(base, folder)
-    assert worknotes.allowed_paths(base, folder) == [directory]
+    assert workspace_notes.legacy_block(base, folder) == "" and workspace_notes.legacy_allowed(base, folder) == []
+    assert not base.exists()  # looking made nothing
+    old = legacy_folder_dir(base, folder)
+    old.mkdir(parents=True)
+    (old / "NOTES.md").write_text("deploy: make ship-it")
+    block = workspace_notes.legacy_block(base, folder)
+    assert "deploy: make ship-it" in block and "read-only" in block
+    assert workspace_notes.legacy_allowed(base, folder) == [old]
+    assert sorted(p.name for p in old.iterdir()) == ["NOTES.md"]  # nothing was added beside it
 
 
 # ---- through the server (how the page makes a chat) ---------------------------------------------------------------------------

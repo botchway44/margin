@@ -34,6 +34,7 @@ from .limits import (
 )
 from .memory_scopes import NONE, inside, job_notes, placement, workspace_names
 from .textunits import utf16_len
+from .workspace_notes import is_template
 
 FILES = ("rules.md", "progress.md", "notes.md")
 INDEX_MAX_CHARS = 1200
@@ -100,7 +101,7 @@ class Note:
 
 def _read(folder: Path, label: str, budget: int, names: tuple[str, ...] | list[str] = FILES, own: bool = False) -> list[Note]:
     """The folder's notes in order, sharing `budget` characters. A file that does not fit is cut with the 'tidy this' message
-    and a full copy is saved (as worknotes.py does for NOTES.md). `own`: a file is read only if it is a plain file whose real place is inside `folder`
+    and a full copy is saved in the folder's `history/`. `own`: a file is read only if it is a plain file whose real place is inside `folder`
     (the workspace's and the chat's folders: a link to another chat's or workspace's notes reads as nothing)."""
     found = []
     left = budget
@@ -111,7 +112,7 @@ def _read(folder: Path, label: str, budget: int, names: tuple[str, ...] | list[s
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="replace").strip()
-        if not text:
+        if not text or (name == "notes.md" and own and is_template(text)):  # a project's notes nobody has written in yet: no tokens for the headings
             continue
         cut = len(text) > left
         if cut:

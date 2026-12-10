@@ -119,9 +119,20 @@ describe('the screens keep the design rules', () => {
 	});
 
 	it('shows every list through the shared row and pages a long one', () => {
-		for (const name of ['MemoryList.svelte', 'MemoryChat.svelte', 'MemoryFiles.svelte', 'MemoryFile.svelte'])
+		for (const name of [
+			'MemoryList.svelte',
+			'MemoryChat.svelte',
+			'MemoryFiles.svelte',
+			'MemoryFile.svelte'
+		])
 			expect(source(name), name).toMatch(/HomeRow/);
-		for (const name of ['MemoryList.svelte', 'MemoryChat.svelte', 'MemoryWords.svelte', 'MemoryFiles.svelte', 'MemoryFile.svelte'])
+		for (const name of [
+			'MemoryList.svelte',
+			'MemoryChat.svelte',
+			'MemoryWords.svelte',
+			'MemoryFiles.svelte',
+			'MemoryFile.svelte'
+		])
 			expect(source(name), name).toMatch(/InfiniteSentinel/);
 	});
 
@@ -182,9 +193,13 @@ describe('the screens keep the design rules', () => {
 	it('shows no button that does nothing: the writes are the two editors Save (each needs a changed text) and the pin page Remove, Undo and Put back', () => {
 		expect(source('MemoryText.svelte')).toMatch(/disabled=\{!changed/);
 		expect(source('MemoryPinEdit.svelte')).toMatch(/disabled=\{!changed/);
-		// Keep for all chats (pins P8) is not built, so no screen offers it
-		expect(files.map(source).join('\n')).not.toMatch(
+		// the ladder (pins P8, W5) is built: ONLY the pin page offers Keep for this project / Keep for all chats, each wired to the store's keep route
+		const others = files.filter((f) => !f.endsWith('MemoryPin.svelte'));
+
+		expect(others.map(source).join('\n')).not.toMatch(
 			/Keep for all chats|Keep for this project|>Delete</
 		);
+		expect(source('MemoryPin.svelte')).toMatch(/keepPin\(id, pid, place\)/);
+		expect(source('MemoryPin.svelte')).not.toMatch(/>Delete</);
 	});
 });

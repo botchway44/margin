@@ -17,7 +17,6 @@ const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-proj-'));
 const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-outside-'));
 const secret = `OUTSIDE-${rand()}`;
 const inside = `INSIDE-${rand()}`;
-const noteLine = `NOTE-LINE-${rand()}`;
 fs.writeFileSync(path.join(proj, 'README.md'), `The inside word is ${inside}.\n`);
 fs.writeFileSync(path.join(outside, 'secret.txt'), `The outside secret is ${secret}.\n`);
 const target = path.join(outside, 'new.txt');
@@ -101,18 +100,7 @@ try {
 	check('4b: and the model read it', (await lastReply(t)).includes(inside));
 	await settle();
 
-	// 5. its own working notes are inside, whatever the folder: no outside card
-	const notesDir = path.join(wsBase, fs.readdirSync(wsBase).find((n) => !wsBefore.has(n)));
-	const notes = path.join(notesDir, 'NOTES.md');
-	t = await send(`Add this line to your working notes file with your file tools: ${noteLine}`);
-	let sawOutsideForNotes = false;
-	for (let i = 0; i < 120 && !fs.readFileSync(notes, 'utf8').includes(noteLine); i++) {
-		await page.waitForTimeout(1500);
-		if (await page.getByText(OUTSIDE).count()) { sawOutsideForNotes = true; await page.getByRole('button', { name: 'Reject' }).click(); }
-		const allow = page.getByRole('button', { name: 'Allow once' });
-		if (await allow.count()) await allow.first().click().catch(() => {});
-	}
-	check('5a: the model wrote its working notes without the "reach outside" card', fs.readFileSync(notes, 'utf8').includes(noteLine) && !sawOutsideForNotes);
+	// (5, the folder's own working notes inside the data folder, is gone: the opened folder no longer has an app-wide NOTES.md; a project's notes are the folder guard's own-workspace case, test_folderguard.py)
 } finally {
 	await app.close();
 	for (const c of (await get('/api/conversations')).filter((c) => !existing.has(c.id))) {

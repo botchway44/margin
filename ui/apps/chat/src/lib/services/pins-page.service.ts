@@ -33,10 +33,17 @@ export interface PinsPageCounts {
 	older: number;
 }
 
+/** The ladder (Keep for this project / Keep for all chats): whether the chat is in a project, and where each pin's words are already kept. */
+export interface PinsLadder {
+	project: boolean;
+	kept: Record<string, ('me' | 'project')[]>;
+}
+
 export interface PinsPage {
 	pins: PinRecord[];
 	older: PinRecord[];
 	counts: PinsPageCounts;
+	ladder: PinsLadder;
 }
 
 const num = (value: unknown, fallback: number): number =>
@@ -46,7 +53,10 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 function parseRecord(raw: unknown): PinRecord | null {
 	if (typeof raw !== 'object' || raw === null) return null;
 
-	const { edited, from, id, kind, legacy, quote, ref, status, t, tool } = raw as Record<string, unknown>;
+	const { edited, from, id, kind, legacy, quote, ref, status, t, tool } = raw as Record<
+		string,
+		unknown
+	>;
 	const msg = typeof ref === 'object' && ref !== null ? (ref as Record<string, unknown>).msg : null;
 	const body = (raw as Record<string, unknown>).text;
 	const source = FROMS.find((f) => f === from);
@@ -80,6 +90,22 @@ function parseList(raw: unknown): PinRecord[] {
 	return Array.isArray(raw) ? raw.map(parseRecord).filter((p): p is PinRecord => p !== null) : [];
 }
 
+function parseLadder(raw: unknown): PinsLadder {
+	const record: Record<string, unknown> =
+		typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+	const kept: PinsLadder['kept'] = {};
+
+	if (typeof record.kept === 'object' && record.kept !== null) {
+		for (const [pin, places] of Object.entries(record.kept)) {
+			if (!Array.isArray(places)) continue;
+
+			kept[pin] = places.filter((p): p is 'me' | 'project' => p === 'me' || p === 'project');
+		}
+	}
+
+	return { kept, project: record.project === true };
+}
+
 /** The store's answer, checked field by field: a pin that is not well formed is left out, never guessed. */
 export function parsePinsPage(body: unknown): PinsPage {
 	const record: Record<string, unknown> =
@@ -97,6 +123,7 @@ export function parsePinsPage(body: unknown): PinsPage {
 			max: num(c.max, 30),
 			older: num(c.older, older.length)
 		},
+		ladder: parseLadder(record.ladder),
 		older,
 		pins
 	};
