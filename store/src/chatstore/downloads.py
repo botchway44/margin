@@ -41,6 +41,18 @@ class Paused(Exception):
         self.part = part
 
 
+class LowDisk(Paused):
+    """Disk space ran low mid-download; the .part file is kept for the next attempt."""
+
+    def __init__(self, part: Path) -> None:
+        super().__init__(part)
+        # Override the message with plain-words explanation
+        self.args = (
+            "Margin paused the download because this computer is almost out of space. "
+            "Free some space and it will carry on where it stopped.",
+        )
+
+
 def check_url(url: str) -> None:
     """Allow https://, http://127.0.0.1, http://localhost. Raise DownloadError otherwise."""
     parsed = urlparse(url)
@@ -147,10 +159,12 @@ def fetch(
     written = start
     last_disk_check = written
 
-    def check_space() -> None:
-        """Raise DownloadError if the disk cannot hold the rest plus headroom."""
+    def check_space(mid_download: bool = False) -> None:
+        """Raise DownloadError (first check) or LowDisk (mid-download) if disk is low."""
         if free_bytes is not None and free_bytes() < (expected_bytes - written) + headroom:
             resp.close()
+            if mid_download:
+                raise LowDisk(part)
             raise DownloadError("There is not enough free space on this computer to finish the download.")
 
     check_space()
@@ -163,7 +177,7 @@ def fetch(
 
                 # Disk space check
                 if (written - last_disk_check) >= DISK_CHECK_INTERVAL:
-                    check_space()
+                    check_space(mid_download=True)
                     last_disk_check = written
 
                 try:
