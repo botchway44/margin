@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import threading
 import time
 import unicodedata
@@ -350,14 +351,22 @@ class Workspaces:
         raise WorkspaceError("could not find a free workspace name")
 
 
+def _same_case(text: str) -> str:
+    """Return text with casefold applied on macOS (case-insensitive filesystem), unchanged elsewhere."""
+    return text.casefold() if sys.platform == "darwin" else text
+
+
 def inside(path: str, root: Path) -> bool:
-    """Is `path` the data folder or anything under it, by its text or by where it really leads (a link, `..`, the old folder name)?"""
+    """Is `path` the data folder or anything under it, by its text or by where it really leads (a link, `..`, the old folder name)?
+    Case-insensitive on macOS."""
     if not path.strip():
         return False
     text = os.path.abspath(os.path.expanduser(path))
     for candidate in (text, os.path.realpath(text)):
         for base in {str(root), os.path.realpath(root)}:
-            if candidate == base or candidate.startswith(base.rstrip("/") + "/"):
+            c = _same_case(candidate)
+            b = _same_case(base)
+            if c == b or c.startswith(b.rstrip("/") + "/"):
                 return True
     return False
 
