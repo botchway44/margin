@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import threading
+import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -26,10 +27,13 @@ from pathlib import Path
 
 from .chatdirs import RESERVED_WORKSPACES, RUN_CHAT, SAFE_ID, WORKSPACE_ID, BadChatId, ChatDirs, check_id
 from . import sourcelog
+from .folderguard import contained
 from .db import Store
 
 ME = "me"  # the workspaceId of a run chat whose job lives in me/jobs/
 ACCESS_LEVELS = ("ask", "always")
+MAX_FOLDERS = 50  # attached folders in one workspace
+_FOLDERS_LOCK = threading.Lock()  # one writer of folders.json at a time (a read, a change, a whole-file write)
 VIEW_MARK = "<!-- made by Margin: rebuilt from workspace.json and folders.json; edits here are lost -->"
 
 
@@ -187,8 +191,9 @@ def attached_workspace(base: Path, folder: Path) -> str | None:
 
 
 class Workspaces:
-    def __init__(self, dirs: ChatDirs) -> None:
+    def __init__(self, dirs: ChatDirs, home: Path | None = None) -> None:
         self.dirs = dirs
+        self.home = home if home is not None else Path.home()
 
     # ---- reading ----
 
@@ -251,6 +256,45 @@ class Workspaces:
         if folders:
             write_whole(base / "folders.json", folders_text(folders))
         write_whole(base / "WORKSPACE.md", view_text(record, folders))
+
+    def attach(self, ws: str, folder: str | Path, access: str = "ask") -> AttachedFolder:
+        """Attach a folder to a workspace at a level (`ask` or `always`), or change the level of one already attached. The folder is stored
+        by its real path. Refused: a workspace that does not exist (`me` has none), a folder that is not there, the whole disk, and
+        anything inside the data folder. Attaching makes the folder a working folder of the project; `always` also lets its chats use it
+        without asking (the guard reads this file, folderguard.py)."""
+        if access not in ACCESS_LEVELS:
+            raise WorkspaceError("access is ask or always")
+        record = self.read(ws) if isinstance(ws, str) and ws != ME else None
+        if record is None:
+            raise WorkspaceError("no such workspace")
+        raw = str(folder)
+        if not raw.startswith("/") or "\x00" in raw:
+            raise WorkspaceError("send the folder's full path")
+        real = os.path.realpath(raw)
+        if not os.path.isdir(real):
+            raise WorkspaceError("that is not a folder")
+        if real == "/":
+            raise WorkspaceError("the whole disk cannot be attached")
+        if inside(real, self.dirs.root) or contained(real, self.dirs.root):
+            raise WorkspaceError("Margin's own data folder can never be attached")
+        if contained(self.dirs.root, real):
+            raise WorkspaceError("a folder that holds Margin's own data folder cannot be attached: pick the project's own folder")
+        if real == os.path.realpath(self.home):
+            raise WorkspaceError("your whole home folder cannot be attached: pick the project's own folder")
+        with _FOLDERS_LOCK:
+            current = self.folders(ws)
+            for index, item in enumerate(current):
+                if os.path.realpath(item.path) == real:
+                    current[index] = AttachedFolder(item.path, item.label, item.added, access)
+                    found = current[index]
+                    break
+            else:
+                if len(current) >= MAX_FOLDERS:
+                    raise WorkspaceError("too many attached folders: detach some first")
+                found = AttachedFolder(real, unique_label(folder_label(real), [f.label for f in current]), int(time.time()), access)
+                current.append(found)
+            self.write_records(record, current)
+        return found
 
     def create_project(self, name: str, folders: list[Path] | None = None, created: int | None = None) -> str:
         slug = self.unique_slug(slugify(name))

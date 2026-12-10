@@ -231,7 +231,7 @@ def test_nothing_under_me_jobs_is_writable_or_readable_for_run_records(guarded) 
     assert check(OTHER, "read_file", run) == "blocked" and check(OTHER, "read_file", folder / "job.json") == "blocked"
     assert check(OTHER, "read_file", folder / "rules.md") == "allow"
     assert check(OTHER, "grep_search", dirs.me) == "blocked"  # a search from me/ would walk the run records
-    assert check(OTHER, "read_file", dirs.me / "rules.md") == "allow" and check(OTHER, "write_file", dirs.me / "notes.md") == "allow"
+    assert check(OTHER, "read_file", dirs.me / "rules.md") == "allow" and check(OTHER, "write_file", dirs.me / "rules.md") == "allow" and check(OTHER, "write_file", dirs.me / "notes.md") == "blocked"  # me/notes.md is the store's (plan 4.4)
 
 
 def test_a_run_chat_keeps_its_own_folder_and_the_approval_and_tombstone_files_are_out_of_reach(guarded) -> None:

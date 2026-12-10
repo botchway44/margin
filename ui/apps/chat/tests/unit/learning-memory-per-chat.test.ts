@@ -5,8 +5,8 @@ import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
 
 const ME = 'ME-RULES: worked example first';
-const A = { text: `${ME}\n\nMATHS-GRADE-6-FRACTIONS`, episodesDir: '/d/chats/A/episodes', memoryDir: '/d/me', chatDir: '/d/chats/A', dataDir: '/d' };
-const B = { text: `${ME}\n\nTHERMODYNAMICS-ENTROPY`, episodesDir: '/d/chats/B/episodes', memoryDir: '/d/me', chatDir: '/d/chats/B', dataDir: '/d' };
+const A = { text: `${ME}\n\nMATHS-GRADE-6-FRACTIONS`, episodesDir: '/d/chats/A/episodes', memoryDir: '/d/me', chatDir: '/d/chats/A', dataDir: '/d', allowed: ['/d/me', '/d/chats/A', '/d/workspaces/w/notes.md'], aliases: ['/old/d'] };
+const B = { text: `${ME}\n\nTHERMODYNAMICS-ENTROPY`, episodesDir: '/d/chats/B/episodes', memoryDir: '/d/me', chatDir: '/d/chats/B', dataDir: '/d', allowed: ['/d/me', '/d/chats/B'], aliases: [] };
 const MEONLY = { text: ME, episodesDir: null, memoryDir: '/d/me', chatDir: null, dataDir: '/d' };
 const chat = [{ role: MessageRole.USER, content: 'explain this again' }] as ApiChatMessageData[];
 let urls: string[] = [];
@@ -99,6 +99,17 @@ describe('notes per chat', () => {
 		expect(episodesDir('A')).toBe('/d/chats/A/episodes');
 		expect(episodesDir('B')).toBe('/d/chats/B/episodes');
 		expect(dataDir()).toBe('/d');
+	});
+
+	it("keeps the store's list of what each chat may reach inside its folder (the page builds none)", async () => {
+		const m = await import('#lib/services/learning-memory.ts');
+
+		await m.ensureLearningMemory('A');
+		await m.ensureLearningMemory('B');
+
+		expect(m.learningPrivateScope('A')).toEqual({ aliases: ['/old/d'], allowed: ['/d/me', '/d/chats/A', '/d/workspaces/w/notes.md'] });
+		expect(m.learningPrivateScope('B').allowed).toEqual(['/d/me', '/d/chats/B']);
+		expect(m.learningPrivateScope('never-loaded')).toEqual({ aliases: [], allowed: [] });
 	});
 
 	it('switching chats replaces the notes in the next request', async () => {

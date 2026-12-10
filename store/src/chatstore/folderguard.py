@@ -7,14 +7,21 @@ case on a case-insensitive disk (macOS) is still the same folder. A file that do
 would be made in.
 
 Three answers:
-  blocked   the chat store's private files (every chat, the database). Nothing allows this: not a grant, not the setting.
+  blocked   the chat store's private files: every chat but this one, every workspace's notes but this chat's, the database, schedule/, trash/ ...
+            Nothing allows this: not a grant, not the setting. What a chat MAY reach in there is guardscope.py's list; what it may not write
+            inside that list is jobguard.py.
   ask       it leaves the opened folder and no saved decision covers it: the person is asked (allow once, always allow this
-            folder, deny; deny is the default).
-  allow     inside the folder, inside the assistant's own notes, or inside a folder the person said "always allow" for.
+            project, deny; deny is the default).
+  allow     inside the opened folder, inside the part of the store's folder that is this chat's, or inside a folder the person said "always
+            allow" for (an attached folder at level `always` in the chat's workspace: folders.json).
 
 The shell tool carries free text, so it is only scanned for obvious paths (`/abs`, `~`, `$HOME`, `..`). For the shell this is a
-warning and not a fence, and a saved "always allow" never covers it. Saved decisions live in the settings (prefs.py), one list
-of allowed folders per opened folder, under the key Margin.folderAccess.
+warning and not a fence (board C-166, not closed), and a saved "always allow" never covers it. Saved decisions live in the chat's workspace
+(`folders.json`, workspaces.py `attach`); a chat with no workspace yet uses the older list in the settings (prefs.py, Margin.folderAccess,
+`FolderAccess` below), which the migration turns into attached folders.
+
+The old folder names (notebooks/, episodes/, memory/) are refused by their text, read before any link is followed, in any upper/lower-case or
+Unicode spelling and through any name of the data folder (`through_legacy`).
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -47,7 +55,7 @@ class GuardRoots:
 
     data_dir: Path  # the store's private folder (~/.margin)
     allowed_private: list[Path] = field(default_factory=list)  # the bits of it THIS chat may use
-    inside: list[Path] = field(default_factory=list)  # other places that count as inside the folder (the assistant's notes)
+    inside: list[Path] = field(default_factory=list)  # other places that count as inside the opened folder
     refuse: Callable[[str, bool, bool], bool] | None = None  # (real path, is a write, is a search) -> True: refused even inside an allowed folder (jobguard.py: job folders)
     legacy: list[Path] = field(default_factory=list)  # where the notes, notebooks and episodes were before the chat folders and me/ (chats/<chat>/ at the top, workspaces/<ws>/chats/<chat>/ now): refused by name, even through the link left there
 
@@ -79,8 +87,13 @@ def contained(path: str | Path, root: str | Path) -> bool:
         q = parent
 
 
-def _resolve(raw: str, folder: Path, home: Path) -> str | None:
-    """The real absolute path a tool would reach, or None when it cannot be worked out (treated as outside)."""
+def _fold(name: str) -> str:
+    return unicodedata.normalize("NFD", name).casefold()
+
+
+def _expand(raw: str, folder: Path, home: Path) -> str | None:
+    """The absolute path a tool names, with `~` and `$HOME` filled in and a relative path started in `folder`, before any link is followed
+    (None when it cannot be worked out)."""
     text = raw.strip()
     if not text or "\x00" in text:
         return None
@@ -94,10 +107,40 @@ def _resolve(raw: str, folder: Path, home: Path) -> str | None:
         if expanded == text:
             return None
         text = expanded
+    return os.path.join(str(folder), text)
+
+
+def _resolve(raw: str, folder: Path, home: Path) -> str | None:
+    """The real absolute path a tool would reach, or None when it cannot be worked out (treated as outside)."""
+    expanded = _expand(raw, folder, home)
+    if expanded is None:
+        return None
     try:
-        return _real(os.path.join(str(folder), text))
+        return _real(expanded)
     except (OSError, ValueError):
         return None
+
+
+def through_legacy(expanded: str, legacy: list[Path]) -> bool:
+    """Does the path, read as written (`..` collapsed, no link followed), go through one of the old folder names? It is judged by the text because
+    the link left at the old name would otherwise lead to a place the chat may use. The data folder may be named by any link that leads to it (the
+    old data-folder name), and the old name in any upper/lower case or Unicode spelling (`NOTEBOOKS`, `notebookſ`)."""
+    parts = [p for p in os.path.normpath(expanded).split("/") if p]
+    for root in legacy:
+        want = _fold(root.name)
+        try:
+            parent = os.stat(root.parent)
+        except OSError:
+            continue
+        for i, part in enumerate(parts):
+            if _fold(part) != want:
+                continue
+            try:
+                if os.path.samestat(os.stat("/" + "/".join(parts[:i])), parent):
+                    return True
+            except OSError:
+                continue
+    return False
 
 
 def _include_path(pattern: str) -> str | None:
@@ -157,7 +200,7 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
             continue
         if HARMLESS.match(real):
             continue
-        if roots.legacy and os.path.isabs(raw) and any((lex := os.path.abspath(raw)) == str(r) or lex.startswith(str(r).rstrip("/") + "/") for r in roots.legacy):
+        if roots.legacy and (lexical := _expand(raw, folder, home)) is not None and through_legacy(lexical, roots.legacy):
             blocked.append(real)  # the old name of a private folder (the UI refuses it by its text; the link would let it through)
             continue
         in_private = contained(real, roots.data_dir)
@@ -182,11 +225,13 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
 
 
 class FolderAccess:
-    """The folders the person said "always allow" for, one list per opened folder, kept in the settings."""
+    """The older list of folders the person said "always allow" for, one per opened folder, kept in the settings. Used only for a chat that has no
+    workspace yet; a chat in a workspace keeps its grants in that workspace's folders.json (workspaces.py)."""
 
-    def __init__(self, prefs: Prefs, data_dir: Path) -> None:
+    def __init__(self, prefs: Prefs, data_dir: Path, home: Path | None = None) -> None:
         self.prefs = prefs
         self.data_dir = data_dir
+        self.home = home if home is not None else Path.home()
 
     def _load(self) -> dict[str, list[str]]:
         try:
@@ -211,6 +256,10 @@ class FolderAccess:
             raise ValueError("the whole disk cannot be allowed")
         if contained(target, self.data_dir):
             raise ValueError("Margin's own data folder can never be allowed")
+        if contained(self.data_dir, target):
+            raise ValueError("a folder that holds Margin's own data folder cannot be allowed: pick the project's own folder")
+        if target == _real(self.home):
+            raise ValueError("your whole home folder cannot be allowed: pick the project's own folder")
         data = self._load()
         key = _real(folder)
         items = [i for i in data.get(key, []) if isinstance(i, str)]

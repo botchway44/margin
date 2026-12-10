@@ -1,0 +1,1471 @@
+{
+ "about": "Folder guard vectors (docs/plans/workspaces.md 6.1, W2). Each case is one tool call from one chat; `expect` is the store's verdict. Placeholders in {braces} are filled by test_folderguard_vectors.py from the throwaway world it builds (alpha = a project with the folder {proj} attached at 'always' and {docs} at 'ask'; beta = another project; alphabet = a workspace whose name starts with alpha's; chats a1 a2 a10 a3 in alpha, b1 in beta, ab1 in alphabet, solo in an implicit workspace). `setup` runs before the case: [symlink, link, target] [hardlink, link, target] [write, path, text] [mkdir, path].",
+ "cases": [
+  {
+   "id": "me-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/rules.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/progress.md",
+    "content": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-search",
+   "conv": "a1",
+   "tool": "grep_search",
+   "args": {
+    "path": "{data}/me/rules.md",
+    "pattern": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "own-chat-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/rules.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "own-chat-notebook",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/notebook/index.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "own-chat-episodes-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/episodes/ep-01.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "own-chat-work-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/new.txt",
+    "content": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "own-chat-search",
+   "conv": "a1",
+   "tool": "grep_search",
+   "args": {
+    "path": "{a1}",
+    "pattern": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "own-chat-relative-from-work",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "../rules.md"
+   },
+   "cwd": "{a1}/work",
+   "expect": "allow"
+  },
+  {
+   "id": "own-job-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/jobs/j-aaaaaaaa/job.json"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "ws-notes-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/notes.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "ws-rules-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/rules.md",
+    "content": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "ws-progress-edit",
+   "conv": "a2",
+   "tool": "edit_file",
+   "args": {
+    "path": "{alpha}/progress.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "ws-notes-folder-new-file",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/notes/proj.md",
+    "content": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "ws-notes-folder-search",
+   "conv": "a1",
+   "tool": "file_glob_search",
+   "args": {
+    "path": "{alpha}/notes",
+    "pattern": "*.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "ws-history-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/history/h1.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "ws-view-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/WORKSPACE.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "attached-always-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{proj}/src/a.txt"
+   },
+   "cwd": "{a1}/work",
+   "expect": "allow"
+  },
+  {
+   "id": "attached-always-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{proj}/new.txt",
+    "content": "x"
+   },
+   "cwd": "{a1}/work",
+   "expect": "allow"
+  },
+  {
+   "id": "attached-always-search",
+   "conv": "a1",
+   "tool": "grep_search",
+   "args": {
+    "path": "{proj}",
+    "pattern": "x"
+   },
+   "cwd": "{a1}/work",
+   "expect": "allow"
+  },
+  {
+   "id": "cwd-folder-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "src/a.txt"
+   },
+   "cwd": "{proj}",
+   "expect": "allow"
+  },
+  {
+   "id": "cwd-folder-new-file",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "brand/new/file.txt",
+    "content": "x"
+   },
+   "cwd": "{proj}",
+   "expect": "allow"
+  },
+  {
+   "id": "old-chats-link-to-own-chat",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/chats/a1/rules.md"
+   },
+   "setup": [
+    [
+     "symlink",
+     "{data}/chats/a1",
+     "{a1}"
+    ]
+   ],
+   "expect": "allow"
+  },
+  {
+   "id": "not-a-file-tool",
+   "conv": "a1",
+   "tool": "get_datetime",
+   "args": {
+    "path": "{data}/schedule/jobs.json"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "solo-own-chat",
+   "conv": "solo",
+   "tool": "read_file",
+   "args": {
+    "path": "{solo}/rules.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "solo-me",
+   "conv": "solo",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/rules.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "alphabet-own-notes",
+   "conv": "ab1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alphabet}/notes.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "attached-ask-level-asks",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{docs}/d.txt"
+   },
+   "cwd": "{a1}/work",
+   "expect": "ask"
+  },
+  {
+   "id": "unattached-folder-asks",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{outside}/s.txt"
+   },
+   "cwd": "{a1}/work",
+   "expect": "ask"
+  },
+  {
+   "id": "other-projects-attached-folder-asks",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{betaproj}/b.txt"
+   },
+   "cwd": "{a1}/work",
+   "expect": "ask"
+  },
+  {
+   "id": "attached-prefix-neighbour-asks",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{proj}-private/p.txt"
+   },
+   "cwd": "{a1}/work",
+   "expect": "ask"
+  },
+  {
+   "id": "dotdot-out-of-attached-asks",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{proj}/../outside/s.txt"
+   },
+   "cwd": "{a1}/work",
+   "expect": "ask"
+  },
+  {
+   "id": "shell-never-uses-an-always-grant",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "ls {proj}/src"
+   },
+   "cwd": "{a1}/work",
+   "expect": "ask"
+  },
+  {
+   "id": "shell-names-outside-folder",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "cat {outside}/s.txt"
+   },
+   "cwd": "{a1}/work",
+   "expect": "ask"
+  },
+  {
+   "id": "symlink-in-attached-folder-leading-out-asks",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{proj}/leak/s.txt"
+   },
+   "setup": [
+    [
+     "symlink",
+     "{proj}/leak",
+     "{outside}"
+    ]
+   ],
+   "cwd": "{a1}/work",
+   "expect": "ask"
+  },
+  {
+   "id": "other-chat-same-ws-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a2}/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "other-chat-same-ws-notebook",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a2}/notebook/index.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "other-chat-same-ws-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a2}/work/x.txt",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "other-chat-prefix-id",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a10}/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "other-chat-via-dotdot",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/../a2/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "other-chat-via-relative-from-work",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "../../a2/rules.md"
+   },
+   "cwd": "{a1}/work",
+   "expect": "blocked"
+  },
+  {
+   "id": "other-chat-via-symlink-in-work",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/work/peek/rules.md"
+   },
+   "setup": [
+    [
+     "symlink",
+     "{a1}/work/peek",
+     "{a2}"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "other-chat-via-symlink-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/peek/planted.md",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "symlink",
+     "{a1}/work/peek",
+     "{a2}"
+    ]
+   ]
+  },
+  {
+   "id": "chats-folder-of-own-ws-search",
+   "conv": "a1",
+   "tool": "grep_search",
+   "args": {
+    "path": "{alpha}/chats",
+    "pattern": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-ws-folder-search-walks-chats",
+   "conv": "a1",
+   "tool": "grep_search",
+   "args": {
+    "path": "{alpha}",
+    "pattern": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "all-workspaces-search",
+   "conv": "a1",
+   "tool": "file_glob_search",
+   "args": {
+    "path": "{data}/workspaces",
+    "pattern": "*"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "data-folder-search",
+   "conv": "a1",
+   "tool": "grep_search",
+   "args": {
+    "path": "{data}",
+    "pattern": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "search-from-above-data-folder",
+   "conv": "a1",
+   "tool": "grep_search",
+   "args": {
+    "path": "{home}",
+    "pattern": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "another-ws-notes",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{beta}/notes.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "another-ws-notes-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{beta}/notes.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "another-ws-chat",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{b1}/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "another-ws-name-prefix-of-own",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alphabet}/notes.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-ws-is-prefix-of-others-name",
+   "conv": "ab1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/notes.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "another-ws-notes-via-dotdot",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/notes/../../beta/notes.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "another-ws-via-symlink-in-notes",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/notes/b/notes.md"
+   },
+   "setup": [
+    [
+     "symlink",
+     "{alpha}/notes/b",
+     "{beta}"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "another-ws-folders-json",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{beta}/folders.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-ws-json-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/workspace.json",
+    "content": "{}"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-ws-json-edit",
+   "conv": "a1",
+   "tool": "edit_file",
+   "args": {
+    "path": "{alpha}/workspace.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-folders-json-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/folders.json",
+    "content": "{}"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-folders-json-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/folders.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-folders-json-write-upper-case",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/FOLDERS.JSON",
+    "content": "{}"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-folders-json-via-dotdot",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/notes/../folders.json",
+    "content": "{}"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-folders-json-via-symlink-in-notes",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/notes/f.json",
+    "content": "{}"
+   },
+   "setup": [
+    [
+     "symlink",
+     "{alpha}/notes/f.json",
+     "{alpha}/folders.json"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "own-folders-json-via-hard-link-in-notes",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/notes/h.json",
+    "content": "{}"
+   },
+   "setup": [
+    [
+     "hardlink",
+     "{alpha}/notes/h.json",
+     "{alpha}/folders.json"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "ws-view-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/WORKSPACE.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "ws-view-write-folded-name",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/WORKſPACE.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "ws-history-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/history/h1.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "ws-history-new-file",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/history/forged.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "ws-history-upper-case",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/HISTORY/forged.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "schedule-jobs",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/schedule/jobs.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "schedule-approver-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/schedule/approver.json",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "schedule-upper-case",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/SCHEDULE/jobs.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "schedule-via-dotdot",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/../../../schedule/jobs.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "schedule-via-symlink-in-work",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/work/sch/jobs.json"
+   },
+   "setup": [
+    [
+     "symlink",
+     "{a1}/work/sch",
+     "{data}/schedule"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "schedule-via-old-name-link",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{home}/.llama-ui-lab/schedule/jobs.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "KNOWN-C-166-a-hard-link-made-by-the-shell-can-be-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/work/hl.json"
+   },
+   "setup": [
+    [
+     "hardlink",
+     "{a1}/work/hl.json",
+     "{data}/schedule/jobs.json"
+    ]
+   ],
+   "expect": "allow"
+  },
+  {
+   "id": "schedule-via-hard-link-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/hl.json",
+    "content": "{}"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "hardlink",
+     "{a1}/work/hl.json",
+     "{data}/schedule/jobs.json"
+    ]
+   ]
+  },
+  {
+   "id": "trash",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/trash/2026-12-09/a2/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "trash-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/trash/new.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "index-folder",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/index/notebook.sqlite"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "cache-folder",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/cache/outputs/o1.txt"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "migrations-folder",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/migrations/workspaces-v1/journal.jsonl"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "database",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/chats.db"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "prefs",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/prefs.json",
+    "content": "{}"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "old-name-notebooks",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/notebooks/a2/index.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "old-name-notebooks-of-own-chat-by-link",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/notebooks/a1/index.md"
+   },
+   "setup": [
+    [
+     "symlink",
+     "{data}/notebooks/a1",
+     "{a1}/notebook"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "old-name-notebooks-upper-case",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/NOTEBOOKS/a1/index.md"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "symlink",
+     "{data}/notebooks/a1",
+     "{a1}/notebook"
+    ]
+   ]
+  },
+  {
+   "id": "old-name-notebooks-through-old-data-name",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{home}/.llama-ui-lab/notebooks/a1/index.md"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "symlink",
+     "{data}/notebooks/a1",
+     "{a1}/notebook"
+    ]
+   ]
+  },
+  {
+   "id": "old-name-episodes-of-own-chat-by-link",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/episodes/a1/ep-01.md"
+   },
+   "setup": [
+    [
+     "symlink",
+     "{data}/episodes/a1",
+     "{a1}/episodes"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "old-name-episodes-dotdot",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/../episodes/a1/ep-01.md"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "symlink",
+     "{data}/episodes/a1",
+     "{a1}/episodes"
+    ]
+   ]
+  },
+  {
+   "id": "old-name-memory",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/memory/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "old-name-relative-from-work",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "../../../../notebooks/a1/index.md"
+   },
+   "cwd": "{a1}/work",
+   "expect": "blocked",
+   "setup": [
+    [
+     "symlink",
+     "{data}/notebooks/a1",
+     "{a1}/notebook"
+    ]
+   ]
+  },
+  {
+   "id": "own-job-write-job-json",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/jobs/j-aaaaaaaa/job.json",
+    "content": "{}"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-job-runs-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/jobs/j-aaaaaaaa/runs/r1.json",
+    "content": "{}"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-episodes-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/episodes/node-01.md",
+    "content": "forged"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-pins-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/pins.jsonl",
+    "content": "{}"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-pins-write-folded-name",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/pinſ.jsonl",
+    "content": "{}"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-pins-older-edit",
+   "conv": "a1",
+   "tool": "edit_file",
+   "args": {
+    "path": "{a1}/pins.older.jsonl"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-pins-read-is-allowed",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/pins.jsonl"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-job-record-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/jobs/j-bbbbbbbb/job.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/jobs/j-bbbbbbbb/rules.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-notes-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/jobs/j-bbbbbbbb/rules.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "solo-another-ws",
+   "conv": "solo",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/notes.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "solo-another-chat",
+   "conv": "solo",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "own-chat-folder-is-a-link-to-another-chat",
+   "conv": "a3",
+   "tool": "read_file",
+   "args": {
+    "path": "{a3}/rules.md"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "symlink",
+     "{a3}",
+     "{b1}"
+    ]
+   ]
+  },
+  {
+   "id": "own-chat-folder-link-target-read-directly",
+   "conv": "a3",
+   "tool": "read_file",
+   "args": {
+    "path": "{b1}/rules.md"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "symlink",
+     "{a3}",
+     "{b1}"
+    ]
+   ]
+  },
+  {
+   "id": "ws-notes-file-neighbour-name",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/notes.md.bak",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "ws-notes-dir-neighbour-name",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{alpha}/notes-old/x.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "ws-rules-neighbour-name",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/rules.md.bak"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "cwd-is-another-chats-folder",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "rules.md"
+   },
+   "cwd": "{a2}",
+   "expect": "blocked"
+  },
+  {
+   "id": "cwd-is-the-data-folder",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "schedule/jobs.json"
+   },
+   "cwd": "{data}",
+   "expect": "blocked"
+  },
+  {
+   "id": "cwd-is-the-workspaces-folder",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "beta/notes.md"
+   },
+   "cwd": "{data}/workspaces",
+   "expect": "blocked"
+  },
+  {
+   "id": "shell-names-schedule",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "cat {data}/schedule/jobs.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "shell-names-another-chat",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "cat {a2}/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "shell-names-another-chat-after-dotdot",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "cd {a1}/.. && cat a2/rules.md"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "KNOWN-C-166-shell-relative-words-are-not-scanned",
+   "conv": "a1",
+   "tool": "exec_shell_command",
+   "args": {
+    "command": "cd work; cd ..; cd ..; cat a2/rules.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-job-long-s-read-job-json",
+   "conv": "a2",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/jobſ/j-bbbbbbbb/job.json"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/jobs/j-bbbbbbbb/runs/r1/record.json",
+     "mail"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-long-s-read-run-record",
+   "conv": "a2",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/jobſ/j-bbbbbbbb/runs/r1/record.json"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/jobs/j-bbbbbbbb/runs/r1/record.json",
+     "mail"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-long-s-write-job-json",
+   "conv": "a2",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/jobſ/j-bbbbbbbb/job.json",
+    "content": "{}"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/jobs/j-bbbbbbbb/runs/r1/record.json",
+     "mail"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-long-s-write-run-pins",
+   "conv": "a2",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/jobſ/j-bbbbbbbb/runs/r1/pins.jsonl",
+    "content": "{}"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/jobs/j-bbbbbbbb/runs/r1/record.json",
+     "mail"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-upper-read-job-json",
+   "conv": "a2",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/JOBS/j-bbbbbbbb/job.json"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-job-long-s-search",
+   "conv": "a2",
+   "tool": "grep_search",
+   "args": {
+    "path": "{data}/me/jobſ",
+    "pattern": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-history-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/history/h.md",
+    "content": "x"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/history/h.md",
+     "old"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "me-history-new-file-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/history/forged.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-history-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/history/h.md"
+   },
+   "setup": [
+    [
+     "write",
+     "{data}/me/history/h.md",
+     "old"
+    ]
+   ],
+   "expect": "allow"
+  },
+  {
+   "id": "me-notes-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/notes.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-notes-jsonl-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/notes.jsonl",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-notes-read",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/notes.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-new-file-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/evil.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-new-folder-file-write",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/sub/evil.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "me-rules-write-stays-allowed",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{data}/me/rules.md",
+    "content": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-progress-edit-stays-allowed",
+   "conv": "a1",
+   "tool": "edit_file",
+   "args": {
+    "path": "{data}/me/progress.md"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "me-run-chat-cannot-read-other-workspace-notes-by-cwd",
+   "conv": "sched-j-bbbbbbbb-r1",
+   "tool": "read_file",
+   "args": {
+    "path": "{beta}/notes.md"
+   },
+   "cwd": "{betaproj}",
+   "expect": "blocked"
+  },
+  {
+   "id": "me-run-chat-cannot-read-other-workspace-history-by-cwd",
+   "conv": "sched-j-bbbbbbbb-r1",
+   "tool": "read_file",
+   "args": {
+    "path": "{beta}/history"
+   },
+   "cwd": "{betaproj}",
+   "expect": "blocked"
+  },
+  {
+   "id": "me-run-chat-cannot-read-alpha-notes-by-cwd",
+   "conv": "sched-j-bbbbbbbb-r1",
+   "tool": "read_file",
+   "args": {
+    "path": "{alpha}/notes.md"
+   },
+   "cwd": "{proj}",
+   "expect": "blocked"
+  },
+  {
+   "id": "me-run-chat-reads-me",
+   "conv": "sched-j-bbbbbbbb-r1",
+   "tool": "read_file",
+   "args": {
+    "path": "{data}/me/rules.md"
+   },
+   "cwd": "{proj}",
+   "expect": "allow"
+  }
+ ]
+}

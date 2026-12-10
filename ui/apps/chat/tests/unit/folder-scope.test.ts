@@ -207,3 +207,44 @@ describe('the store folder under both of its names', async () => {
 		expect(blocked('write_file', { path: '/Users/me/.llama-ui-lab/chats/conv-2/a.txt' })).toHaveLength(1);
 	});
 });
+
+describe('a chat in a workspace: the allowed list is the store\'s, nothing is built here', async () => {
+	const { blockedPrivatePaths } = await import('#lib/utils/folder-scope.ts');
+	const data = '/Users/me/.margin';
+	const own = `${data}/workspaces/alpha/chats/a1`;
+	const stores = {
+		aliases: ['/Users/me/.llama-ui-lab'],
+		allowed: [`${data}/me`, own, ...['rules.md', 'progress.md', 'notes.md', 'notes', 'history', 'WORKSPACE.md'].map((n) => `${data}/workspaces/alpha/${n}`)],
+		dataDir: data,
+		folder: `${own}/work` as string | null,
+		home: '/Users/me',
+		storeAddress: '127.0.0.1:8124'
+	};
+	const blocked = (tool: string, args: object, scope = stores) => blockedPrivatePaths(tool, JSON.stringify(args), scope);
+
+	it('lets through me/, its own folder and its own workspace notes', () => {
+		expect(blocked('read_file', { path: `${data}/me/rules.md` })).toEqual([]);
+		expect(blocked('write_file', { path: `${own}/work/x.txt` })).toEqual([]);
+		expect(blocked('read_file', { path: `${data}/workspaces/alpha/notes/proj.md` })).toEqual([]);
+		expect(blocked('read_file', { path: '../rules.md' })).toEqual([]);
+	});
+
+	it("blocks another chat in the same workspace, another workspace's notes and the store's own folders", () => {
+		expect(blocked('read_file', { path: `${data}/workspaces/alpha/chats/a2/rules.md` })).toHaveLength(1);
+		expect(blocked('read_file', { path: `${data}/workspaces/beta/notes.md` })).toHaveLength(1);
+		expect(blocked('read_file', { path: `${data}/workspaces/alpha/folders.json` })).toHaveLength(1);
+		expect(blocked('read_file', { path: `${data}/schedule/jobs.json` })).toHaveLength(1);
+		expect(blocked('read_file', { path: '../../a2/rules.md' })).toHaveLength(1);
+		expect(blocked('grep_search', { path: `${data}/workspaces`, pattern: 'x' })).toHaveLength(1);
+	});
+
+	it('allows nothing inside the store folder when the store has not told the page its list yet (fail closed)', () => {
+		expect(blocked('read_file', { path: `${own}/rules.md` }, { ...stores, allowed: [] })).toHaveLength(1);
+		expect(blocked('read_file', { path: '/Users/me/code/proj/a.ts' }, { ...stores, allowed: [] })).toEqual([]);
+	});
+
+	it('blocks the old name of the folder, spelled through its link', () => {
+		expect(blocked('read_file', { path: '/Users/me/.llama-ui-lab/workspaces/beta/notes.md' })).toHaveLength(1);
+		expect(blocked('read_file', { path: `/Users/me/.llama-ui-lab/workspaces/alpha/chats/a1/rules.md` })).toEqual([]);
+	});
+});

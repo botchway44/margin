@@ -96,9 +96,10 @@ export function outsidePaths(toolName: string, argsJson: string, scope: FolderSc
 
 
 /**
- * The chat store keeps every chat (the database, the saved text of every chat, the working notes of every
- * folder). A chat must only reach its own: this chat's saved episodes, its folder's working notes and the
- * user's two notes files. Everything else under the store folder is blocked outright (no card, no "allow"),
+ * The chat store keeps every chat (the database, the saved text of every chat, every workspace's notes). A chat
+ * must only reach its own: the person's `me/`, this chat's folder and its own workspace's notes. WHICH paths those are is
+ * the store's to say (its folder guard's allowed list, `GET /api/memory?conv=`): this page builds no path inside the store
+ * folder. Everything else under the store folder is blocked outright (no card, no "allow"),
  * whether or not a folder is open. A search that starts above the store folder (the home folder, /) is
  * blocked too, because it would walk into it. The shell is only scanned for obvious paths and for the
  * store's local web address, so for the shell this is a warning and not a fence.
@@ -106,9 +107,9 @@ export function outsidePaths(toolName: string, argsJson: string, scope: FolderSc
 export interface PrivateScope {
 	/** The chat store's folder (~/.margin). */
 	dataDir: string;
-	/** Other names the same folder answers to (~/.margin is a link to it after the move). Paths under them count as inside. */
+	/** Other names the same folder answers to (the store says them: `~/.llama-ui-lab` is a link to `~/.margin`). Paths under them count as inside. */
 	aliases?: string[];
-	/** What this chat may touch inside it. */
+	/** What this chat may touch inside it: the store's own list for this chat. Empty means nothing (the store has not said yet). */
 	allowed: string[];
 	/** The folder the chat was opened on, for relative paths (null: none). */
 	folder: string | null;

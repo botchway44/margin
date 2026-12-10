@@ -295,7 +295,7 @@ Code: `utils/folder-scope.ts`, `executeTool` in `stores/agentic`, and the permis
 - When a chat has a folder and a server tool call reaches a path outside it, the card says "<tool> wants to reach outside the opened folder". It lists the folder and the paths, and offers only **Allow once** or **Reject**.
 - It asks every time, even for a tool you set to always allow. Nothing is remembered.
 - File tools (`read_file`, `write_file`, `edit_file`, `file_glob_search`, `grep_search`) are checked exactly. Relative paths resolve against the folder. `~` and `$HOME` resolve against the home folder. `..` is followed.
-- The assistant's own notes folder and this chat's saved episodes count as inside.
+- The store decides what counts as inside the store's own folder (`GET /api/memory?conv=` gives the page its list): `me/`, this chat's folder and its workspace's notes. The page builds no path in that folder. Folders attached to the chat's workspace at *always* count as inside for the file tools; one at *ask* still asks ([Security](SECURITY.md)).
 - Real-model check (`desktop/test/confine.mjs`, 12 checks):
   - Reading and writing outside each showed the card.
   - Reject kept the secret and the file away from the model.

@@ -1,4 +1,4 @@
-"""What the model's file tools may NOT do inside the two places the folder guard lets them into (`me/` and the chat's folder).
+"""What the model's file tools may NOT do inside the places the folder guard lets them into (`me/`, the chat's folder and its workspace's notes).
 
 Scheduled jobs keep their folders there (`<chat folder>/jobs/<job>/`, `me/jobs/<job>/`), and a job folder holds things a chat's model
 must never change or read freely: `job.json` (the approval signature and the fields a rebuild restores), the run records (tool results
@@ -18,6 +18,21 @@ that may be mail), the run notebook. So, for any path in a job zone:
           disk) and by IDENTITY (the path is the same file as one of them, os.path.samestat, so any other spelling or a hard link is caught). This holds for a run
           opened as a chat too. Other files that begin with "pins." (set-aside copies, a person's own) are not the store's live files and stay writable.
 
+  me      the model may write `me/rules.md` and `me/progress.md` and nothing else directly under `me/` (`history/`, `notes.md`, `notes.jsonl`, new files).
+          Whether those two stay writable is an owner decision (plan 4.4 lists them as the person's, edited by the model as today).
+
+  workspace  a workspace's own notes (`rules.md`, `progress.md`, `notes.md`, `notes/**`) are the model's to write, for its OWN workspace (the allowed list in
+          chatdirs.py reaches no other). Everything else in a workspace folder is refused a write: `workspace.json`, `folders.json`, `WORKSPACE.md` (the store
+          writes them: the grants in folders.json decide what the model may use without asking), `history/` (copies the store makes before a cut) and anything
+          not named here. Names are compared Unicode-folded and case-folded.
+
+  links   a regular file that has another hard link is refused a WRITE, wherever it sits in the data folder: a hard link has no path of its own to
+          compare, so `work/x` that is the same file as `schedule/jobs.json` would otherwise pass as the chat's own file. The store never makes one. A READ
+          of one is not refused (the pin files may be read, and a link to one is still that file); only the shell can make a hard link, and it can read
+          anything (board C-166).
+
+  layouts every rule above holds for a chat folder in a workspace (`workspaces/<ws>/chats/<chat>/`) and for one not moved yet (`chats/<chat>/`).
+
 The shell is held to the write rule for every path it NAMES, but it is not fenced: a command such as `cd .. && echo > ...` reaches the
 schedule folder (docs/SECURITY.md). The approval and deleted-job files live in the schedule folder, which is in no chat's allowed list, so the
 model's FILE tools are blocked from them; that is all this guard claims.
@@ -26,10 +41,12 @@ model's FILE tools are blocked from them; that is all this guard claims.
 from __future__ import annotations
 
 import os
+import stat
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
-from .chatdirs import PIN_NAMES, ChatDirs
+from .chatdirs import PIN_NAMES, WORKSPACE_NOTE_FILES, ChatDirs
 
 EDITABLE = ("rules.md", "progress.md")
 
@@ -63,16 +80,67 @@ def _lexical(folder: str, base: Path) -> list[str] | None:
         return None
 
 
+def _fold(name: str) -> str:
+    return unicodedata.normalize("NFD", name).casefold()
+
+
+def _parts(real: str, base: Path) -> list[str] | None:
+    """The components of `real` under `base`: the disk answers first; a path not made yet is judged by its spelling."""
+    found = _below(real, base)
+    return found if found is not None else _lexical(real, base)
+
+
+def _zone(dirs: ChatDirs, real: str) -> tuple[str, list[str]] | None:
+    """(chat id, the components below that chat's folder) when `real` is inside a chat folder: one in a workspace
+    (`workspaces/<ws>/chats/<chat>/...`) or one not moved yet (`chats/<chat>/...`); None otherwise."""
+    old = _parts(real, dirs.chats)
+    if old:
+        return old[0], old[1:]
+    inner = _parts(real, dirs.workspaces)
+    if inner and len(inner) >= 3 and _fold(inner[1]) == "chats":
+        return inner[2], inner[3:]
+    return None
+
+
+def _hard_linked(real: str) -> bool:
+    try:
+        found = os.stat(real)
+    except OSError:
+        return False
+    return stat.S_ISREG(found.st_mode) and found.st_nlink > 1
+
+
+def _workspace_write_refused(dirs: ChatDirs, real: str) -> bool:
+    """A write inside a workspace folder (not in one of its chats): only the notes files and `notes/**` may be written."""
+    inner = _parts(real, dirs.workspaces)
+    if not inner:
+        return False
+    tail = inner[1:]
+    top = _fold(tail[0]) if tail else ""
+    if len(tail) == 1 and top in WORKSPACE_NOTE_FILES:
+        return False
+    return top != "notes"
+
+
+def _me_write_refused(mine: list[str]) -> bool:
+    """A write inside `me/` (not `me/jobs/`, handled apart): only `rules.md` and `progress.md` are the model's. `history/`, `notes.md`, `notes.jsonl`,
+    the `ME.md` view and any new file or folder are the store's (plan 4.4)."""
+    return not (len(mine) == 1 and _fold(mine[0]) in EDITABLE)
+
+
 def _is_pin_place(dirs: ChatDirs, own: Path | None, real: str) -> bool:
     """Is `real` at the top of a chat's folder, where pins.py writes (including the folder of a run opened as a chat)? A file the model
     made deeper, in `work/`, is its own."""
     folder = os.path.dirname(real)
-    chat = _below(folder, dirs.chats) or _lexical(folder, dirs.chats)  # the disk answers first; a folder not made yet is judged by its spelling
-    if chat is not None:
-        return len(chat) == 1 or (len(chat) == 5 and chat[1].lower() == "jobs" and chat[3].lower() == "runs")
+    zone = _zone(dirs, folder)
+    if zone is not None:
+        tail = zone[1]
+        return not tail or (len(tail) == 4 and _fold(tail[0]) == "jobs" and _fold(tail[2]) == "runs")
+    if _parts(folder, dirs.chats) is not None or _parts(folder, dirs.workspaces) is not None:
+        return False  # a folder above the chat folders holds no pin files
     job = _below(folder, dirs.me)
     if job is not None:
-        return len(job) == 4 and job[0].lower() == "jobs" and job[2].lower() == "runs"
+        return len(job) == 4 and _fold(job[0]) == "jobs" and _fold(job[2]) == "runs"
     return own is not None and _below(folder, own) == []
 
 
@@ -100,28 +168,33 @@ def make_refuse(dirs: ChatDirs, parent_of: Callable[[str], str | None], conv: st
     own = dirs.chat(conv) if ChatDirs.run_chat_parts(conv) is not None else None  # a run chat's own folder, inside its job
 
     def refuse(real: str, write: bool, search: bool) -> bool:
-        if write and _is_pin_file(dirs, own, real):
+        if write and (_hard_linked(real) or _is_pin_file(dirs, own, real)):
             return True
         if own is not None and _below(real, own) is not None:
             return False
         if search and _below(str(dirs.me / "jobs"), Path(real)) is not None and Path(real).is_dir():
             return True  # this search would walk into me/jobs
         mine = _below(real, dirs.me)
-        if mine is not None and mine and mine[0].lower() == "jobs":
+        if mine is not None and mine and _fold(mine[0]) == "jobs":
             tail = mine[1:]
             if write:
                 return True
             if search:  # a search walks everything under its path: only a path that is itself rules.md or progress.md is safe
-                return not (len(tail) == 2 and tail[1].lower() in EDITABLE)
-            return len(tail) > 1 and not (len(tail) == 2 and tail[1].lower() in EDITABLE)
-        theirs = _below(real, dirs.chats)
-        if write and theirs is not None and len(theirs) >= 2 and theirs[1].lower() == "episodes":
-            return True  # the saved episodes, ledgers and summary-tree nodes are written by the store only: a forged node would be trusted
-        if theirs is not None and len(theirs) >= 2 and theirs[1].lower() == "jobs":
-            tail = theirs[2:]
-            if not write:
-                return False
-            return not (len(tail) == 2 and tail[1].lower() in EDITABLE and (parent_of(tail[0].lower()) or "").lower() == theirs[0].lower())
-        return False
+                return not (len(tail) == 2 and _fold(tail[1]) in EDITABLE)
+            return len(tail) > 1 and not (len(tail) == 2 and _fold(tail[1]) in EDITABLE)
+        if write and mine is not None and _me_write_refused(mine):
+            return True
+        zone = _zone(dirs, real)
+        if zone is not None:
+            chat, tail = zone
+            if write and tail and _fold(tail[0]) == "episodes":
+                return True  # the saved episodes, ledgers and summary-tree nodes are written by the store only: a forged node would be trusted
+            if tail and _fold(tail[0]) == "jobs":
+                sub = tail[1:]
+                if not write:
+                    return False
+                return not (len(sub) == 2 and _fold(sub[1]) in EDITABLE and (parent_of(sub[0].lower()) or "").lower() == chat.lower())
+            return False
+        return write and _workspace_write_refused(dirs, real)
 
     return refuse
