@@ -140,7 +140,7 @@
 				</div>
 			{/if}
 		{:else}
-			<ProjectFolders folders={detail.folders} />
+			<ProjectFolders folders={detail.folders} onchange={load} projectId={detail.id} />
 		{/if}
 	{/if}
 </div>

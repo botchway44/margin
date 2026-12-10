@@ -69,7 +69,7 @@ try {
 	const page = await app.firstWindow();
 	const size = (width) => setViewport(app, page, width, 900, 500);
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-	const hash = () => page.evaluate(() => location.hash);
+	const hash = () => page.evaluate(() => location.hash).catch(() => ''); // a navigation in flight answers ''
 	const go = async (h) => { await page.evaluate((x) => { location.hash = x; location.reload(); }, h); };
 	const tall = (testid) => page.getByTestId(testid).first().evaluate((e) => e.getBoundingClientRect().height >= 43.5);
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
@@ -122,6 +122,47 @@ try {
 		// ---- put two chats and a folder in the project, and look at its tabs ---------------------------------------------------------------------
 		await post('/api/workspaces/move', { conv: A, to: ws });
 		await post('/api/workspaces/move', { conv: B, to: ws });
+		// another project already has the folder: the attach screen says so
+		const other = (await post('/api/workspaces/create', { name: `Other ${width}` })).id;
+		await post('/api/workspaces/attach', { id: other, path: outside, access: 'ask' });
+		await go(`#/projects/${ws}`);
+		await page.getByTestId('project-chats').waitFor({ timeout: 30000 });
+		check(`4a${at}: before the folder is attached, the Folders tab says none is`, (await page.getByTestId('project-tab-folders').click().then(() => page.getByTestId('project-no-folders').count())) === 1);
+
+		// ---- attach by hand: pick, one question, Attach (level: asks each time) -------------------------------------------------------------------
+		await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, outside);
+		if (touch) check(`4a2${at}: Attach a folder is at least 44px tall`, await tall('project-attach'));
+		await page.getByTestId('project-attach').click();
+		await page.getByTestId('project-folder-dialog').waitFor({ timeout: 10000 });
+		const attachText = await page.getByTestId('project-folder-words').innerText();
+		check(`4a3${at}: the attach screen asks one thing, says attaching gives no access by itself, and names the other project that has the folder`, attachText.includes('Margin asks before it reads or changes anything') && attachText.includes(`also attached to Other ${width}`) && (await page.getByTestId('project-folder-dialog').locator('input').count()) === 0);
+		await page.waitForTimeout(500);
+		if (touch) check(`4a4${at}: the Attach key is at least 44px tall`, await tall('project-folder-confirm'));
+		await page.getByTestId('project-folder-confirm').click();
+		const lvl = async () => (await get(`/api/workspaces/one?id=${ws}`)).folders.map((f) => `${f.path}|${f.access}`);
+		const real = fs.realpathSync(outside);
+		check(`4a5${at}: STATE: the folder is attached at "ask" (no access given)`, Boolean(await wait(async () => (await lvl()).join() === `${real}|ask`)));
+		await page.locator('[data-testid=project-folder-row]').first().waitFor({ timeout: 10000 });
+		check(`4a6${at}: the row says "Asks each time" and shows where else the folder is`, (await page.getByTestId('project-folder-row').innerText()).includes('Asks each time') && (await page.getByTestId('project-folder-row').innerText()).includes(`Also in Other ${width}`));
+
+		// ---- always allow (asks first), then back to ask each time, then remove ---------------------------------------------------------------
+		await page.getByTestId('project-folder-menu').click();
+		await page.getByTestId('project-folder-always').click();
+		await page.getByTestId('project-folder-dialog').waitFor({ timeout: 10000 });
+		check(`4b1${at}: Always allow asks first and says what it lets chats and scheduled tasks do`, (await page.getByTestId('project-folder-words').innerText()).includes('without asking'));
+		await page.getByTestId('project-folder-confirm').click();
+		check(`4b2${at}: STATE: the level is "always" (the guard's grant is this entry in folders.json)`, Boolean(await wait(async () => (await lvl()).join() === `${real}|always`)));
+		await page.locator('[data-testid=project-folder-row][data-access=always]').waitFor({ timeout: 10000 });
+		await page.getByTestId('project-folder-menu').click();
+		await page.getByTestId('project-folder-ask').click();
+		check(`4b3${at}: Ask each time needs no question and takes the access away at once (STATE: "ask")`, Boolean(await wait(async () => (await lvl()).join() === `${real}|ask`)));
+		await page.getByTestId('project-folder-menu').click();
+		await page.getByTestId('project-folder-remove').click();
+		await page.getByTestId('project-folder-dialog').waitFor({ timeout: 10000 });
+		check(`4b4${at}: Remove says the folder stays on the Mac`, (await page.getByTestId('project-folder-words').innerText()).includes('stay on your Mac'));
+		await page.getByTestId('project-folder-confirm').click();
+		check(`4b5${at}: STATE: the folder is off the project, its grant is gone, and the folder on disk is untouched`, Boolean(await wait(async () => (await lvl()).length === 0)) && fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8') === 'mine');
+		await post('/api/workspaces/delete', { id: other });
 		await post('/api/workspaces/attach', { id: ws, path: outside, access: 'ask' });
 		await go(`#/projects/${ws}`);
 		await page.getByTestId('project-chats').waitFor({ timeout: 30000 });
@@ -151,6 +192,30 @@ try {
 			await go(`#/projects/${ws}`);
 			await page.getByTestId('project-chats').waitFor({ timeout: 30000 });
 		}
+
+		// ---- File > Open a Folder as a Project: one question (where), then the folder is attached there ----------------------------------------------
+		const menuHas = await app.evaluate(({ Menu }) => { const file = Menu.getApplicationMenu()?.items.find((i) => i.label === 'File'); return (file?.submenu?.items ?? []).map((i) => i.label); });
+		check(`5d${at}: the File menu has "Open a Folder as a Project..." and no longer "Open Folder..."`, menuHas.includes('Open a Folder as a Project…') && !menuHas.includes('Open Folder…'));
+		const fresh = fs.mkdtempSync(path.join(os.tmpdir(), `projects-open-${width}-`));
+		await app.evaluate(({ dialog, Menu }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); const file = Menu.getApplicationMenu().items.find((i) => i.label === 'File'); file.submenu.items.find((i) => i.label === 'Open a Folder as a Project…').click(); }, fresh);
+		check(`5e${at}: the menu item opened the choice page for that folder`, Boolean(await wait(async () => (await hash()).includes('/projects/open?folder='))));
+		await page.getByTestId('project-open-choices').waitFor({ timeout: 20000 });
+		check(`5f${at}: the page asks one thing: a new project named after the folder first, then your projects`, (await page.getByTestId('project-open-new').count()) === 1 && (await page.getByTestId('project-open-existing').count()) === 1 && (await noOverflow()));
+		if (touch) check(`5g${at}: the choice rows are at least 44px tall`, await tall('project-open-new'));
+		await page.getByTestId('project-open-existing').click();
+		const reach = fs.realpathSync(fresh);
+		check(`5h${at}: STATE: choosing a project attached the folder to it at "ask"`, Boolean(await wait(async () => (await get(`/api/workspaces/one?id=${ws}`)).folders.some((f) => f.path === reach && f.access === 'ask'))) && (await hash()).includes(`/projects/${ws}`));
+		await post('/api/workspaces/detach', { id: ws, path: fresh });
+		await go(`#/projects/open?folder=${encodeURIComponent(fresh)}`);
+		await page.getByTestId('project-open-new').waitFor({ timeout: 20000 });
+		await page.getByTestId('project-open-new').click();
+		const labelOf = path.basename(fresh);
+		check(`5i${at}: STATE: choosing "a new project" made one named after the folder, with the folder attached at "ask"`, Boolean(await wait(async () => { const made2 = (await projects()).find((p) => p.name === labelOf); return made2 ? (await get(`/api/workspaces/one?id=${made2.id}`)).folders.some((f) => f.path === reach && f.access === 'ask') : false; })));
+		const made2 = (await projects()).find((p) => p.name === labelOf);
+		if (made2) await post('/api/workspaces/delete', { id: made2.id });
+		fs.rmSync(fresh, { recursive: true, force: true });
+		await go(`#/projects/${ws}`);
+		await page.getByTestId('project-chats').waitFor({ timeout: 30000 });
 
 		// ---- rename ------------------------------------------------------------------------------------------------------------------------------
 		await page.getByTestId('project-menu').click();

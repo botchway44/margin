@@ -466,4 +466,6 @@ Built on `feat/workspaces-w4`. W1 to W3 had NO HTTP routes for projects and no m
 - The project page's Notes and Jobs tabs are not built (no stubs): the Memory page has no project section yet, and jobs belong to W6.
 - `GET /api/workspaces` lists only VISIBLE projects; `of?conv=` answers null for a chat that is only its own workspace.
 
-**Not in W4a (later slices of W4).** W4b: attach a folder with the three levels, change a level, remove a folder, the desktop menu item. W4c: Move to project in a chat's menu, and the removal of sidebar groups.
+**W4b (same branch).** Attach by hand (`desktop.pickFolder` gained an optional title), one question; level change (Always allow asks first, Ask each time at once); remove (grant goes with the entry); the permission card says what its buttons do and its second one reads "Always allow for this project"; File > "Open a Folder as a Project…" (`openFolderAsProject` in `desktop/main.js`, page `/projects/open`). Open Recent and Close Folder in the File menu still drive the older app-wide folder (the folder-gone banner and `/cwd` use it) and go with W7. `desktop/test/outside-folder.mjs` had a stale check from W2 (it read the folder from the old prefs list); it now reads the attached folder from the project (38 of 38).
+
+**Not in W4a/b.** W4c: Move to project in a chat's menu, and the removal of sidebar groups. "Allow once" never attaches and is only the card's own answer, so there is nothing to store for it.

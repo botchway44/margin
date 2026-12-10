@@ -52,6 +52,8 @@ export const ROUTES = {
 	PROJECTS: '/projects',
 	/** One project: its chats and its folders. */
 	PROJECT: '/projects/[id]',
+	/** A folder chosen from the File menu: where should it go, a new project or one of yours? */
+	PROJECT_OPEN: '/projects/open',
 	/** Scheduled tasks: the jobs the assistant runs on a schedule. */
 	SCHEDULED: '/scheduled',
 	/** One scheduled job and its runs. */

@@ -142,7 +142,7 @@ declare global {
 			onPinWords?: (callback: (words: object) => void) => void;
 			services?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			browser?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
-			pickFolder?: () => Promise<string | null>;
+			pickFolder?: (options?: { title?: string }) => Promise<string | null>;
 			/** The native "open a folder" dialog for the whole app: sets the opened folder and reloads the page. */
 			openFolder?: () => Promise<string | null>;
 		};

@@ -20,7 +20,7 @@ The app is a window around the same chat app. It does not run a model itself.
 
 ## Open a folder
 
-Use **File > Open Folder** (Cmd+O). There is also File > Open Recent and Close Folder. This picks your project. Then:
+Use **File > Open a Folder as a Project…** (Cmd+O). You pick the folder, then answer ONE question on the page that opens: a new project named after the folder, or one of your projects. The folder is attached there at "asks each time" (it gives no access by itself; see Projects in `docs/UI-CHANGES.md`). File > Open Recent and Close Folder still act on the older app-wide folder (which `/cwd` and the folder-gone banner use); they go with the legacy clean-up (W7). The older text below describes that app-wide folder:
 
 - **Every new chat starts in that folder** as its working directory. This is the UI's own `/cwd`. The file tools look for paths there, and the model is told.
 - **The model gets a short map of the folder.** It is two levels deep, and it skips `node_modules`, `.git` and build folders. The model also gets the git branch and state, and the first part of `AGENTS.md`, `CLAUDE.md` and `README.md`. All of this goes in the system message (`store/src/chatstore/workspace.py`). It has a size limit. Files that look secret, such as `.env`, are listed as "(not read)" and are never read. The text is the same on every request, so the cache stays valid.

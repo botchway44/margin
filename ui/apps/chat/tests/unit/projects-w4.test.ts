@@ -3,7 +3,7 @@ import { findShortcut } from '#lib/constants/shortcut-registry.ts';
 import { ROUTES } from '#lib/constants/routes.constants.ts';
 import { SIDEBAR_ACTIONS_ITEMS } from '#lib/constants/ui.constants.ts';
 import { SidebarAction } from '#lib/enums/ui.enums.ts';
-import { agoText, deleteWords, projectInitial, projectLine } from '#lib/utils/project-label.ts';
+import { accessWords, agoText, attachWords, deleteWords, folderLabelOf, projectInitial, projectLine, removeWords } from '#lib/utils/project-label.ts';
 
 /** Workspaces W4: the Projects pages' words and entry points (docs/plans/workspaces.md section 7). */
 describe('the words of a project', () => {
@@ -64,5 +64,29 @@ describe('the way in', () => {
 	it('has the two routes', () => {
 		expect(ROUTES.PROJECTS).toBe('/projects');
 		expect(ROUTES.PROJECT).toBe('/projects/[id]');
+	});
+});
+
+describe('the words of a project folder (Q5: attaching is not allowing)', () => {
+	it('names the two levels a folder can be at', () => {
+		expect(accessWords('ask')).toBe('Asks each time');
+		expect(accessWords('always')).toBe('Always allowed');
+	});
+
+	it('says attaching gives no access by itself, and names the other projects that have the folder', () => {
+		expect(attachWords([])).toContain('Margin asks before it reads or changes anything');
+		expect(attachWords([])).not.toContain('also attached');
+		expect(attachWords(['Spanish', 'Taxes'])).toContain('It is also attached to Spanish, Taxes.');
+	});
+
+	it('says removing takes the permission away and leaves the folder alone', () => {
+		expect(removeWords()).toContain('permission you gave for it is removed');
+		expect(removeWords()).toContain('stay on your Mac');
+	});
+
+	it('names a folder by its last part', () => {
+		expect(folderLabelOf('/Users/kofi/CS329Z')).toBe('CS329Z');
+		expect(folderLabelOf('/Users/kofi/CS329Z/')).toBe('CS329Z');
+		expect(folderLabelOf('/')).toBe('/');
 	});
 });

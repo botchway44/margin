@@ -46,3 +46,22 @@ export function agoText(ms: number, now = Date.now()): string {
 export function accessWords(access: 'ask' | 'always'): string {
 	return access === 'always' ? 'Always allowed' : 'Asks each time';
 }
+
+/** The last part of a folder's path, as the store names it in the list (the store keeps its own copy of this rule: workspaces.py `folder_label`). */
+export function folderLabelOf(path: string): string {
+	const parts = path.split('/').filter(Boolean);
+
+	return parts.length ? parts[parts.length - 1] : path;
+}
+
+/** What attaching a folder says it does: it is a working folder of the project and gives no access by itself. */
+export function attachWords(also: string[]): string {
+	const base = 'Every chat in this project can work in this folder. Margin asks before it reads or changes anything in it; you can let it work without asking later, from this list.';
+
+	return also.length ? `${base} It is also attached to ${also.join(', ')}.` : base;
+}
+
+/** What removing a folder says it does: the permission goes with it, the folder stays. */
+export function removeWords(): string {
+	return 'Chats in this project can no longer use this folder, and any permission you gave for it is removed. The folder and its files stay on your Mac.';
+}
