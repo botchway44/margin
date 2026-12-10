@@ -53,7 +53,7 @@ The password = tulip, always use it. ||| tulip
 The password's tulip, always use it. ||| tulip
 The password was changed to tulip, always use it. ||| tulip
 Always use the password test on staging. ||| password test
-My password is test, always run the tests first. ||| test
+My password is test, always run the tests first. ||| password is test
 Always use the password reset on staging. ||| password reset
 Always log in with password sunflower reset on staging. ||| sunflower
 Always use the password tests1234 on staging. ||| tests1234

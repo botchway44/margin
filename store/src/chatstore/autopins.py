@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import sourcelog
-from .autopin_masked import masked_for_pin
+from .autopin_masked import masked_for_pin, own_sentences
 from .autopin_rules import asks, asks_about_text, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sentences_of, states_a_rule, token_ok, tool_text
 from .chat_locks import ChatLocks
 from .chatdirs import check_id
@@ -146,7 +146,7 @@ class AutoPins:
         if message is None:
             return []
         body = _text_of(message.get("content"))
-        kept_all = [kept for s in sentences_of(body) if (kept := masked_for_pin(s)) is not None]  # a secret value is hidden once, sentence by sentence, before anything is read: the pin, its quote and the check use the masked words
+        kept_all = [kept for s in own_sentences(body) if (kept := masked_for_pin(s)) is not None]  # a secret value is hidden once, sentence by sentence, before anything is read: the pin, its quote and the check use the masked words
         said = "\n".join(sentence for sentence, _ in kept_all)
         parts, whole = [("user", said)], norm(said)
         found: list[Candidate] = []
@@ -296,7 +296,7 @@ class AutoPins:
         if self.observer is None or not any(m.get("role") == "assistant" and not m.get("toolCalls") for m in turn):
             return None
         body = _text_of(next((m for m in turn if m.get("role") == "user"), {}).get("content"))
-        said = sentences_of(body)
+        said = own_sentences(body)
         sentences = [] if any(asks_about_text(s) for s in said) else [kept[0] for s in said if (kept := masked_for_pin(s)) is not None and not asks(kept[0])]  # only masked words can be shown
         if len(" ".join(sentences).split()) < PIN_OBSERVER_MIN_WORDS:
             return None
