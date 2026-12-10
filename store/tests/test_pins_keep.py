@@ -131,3 +131,16 @@ def test_the_kept_line_reaches_the_next_prompt_of_that_project_only(served: Serv
     press(served, w.chats["alpha"], pid, "project")
     assert "ALPHA-KEPT-FACT" in served.request_for(w.chats["alpha"])
     assert "ALPHA-KEPT-FACT" not in served.request_for(w.chats["beta"])
+
+
+def test_a_keep_is_logged_and_a_pin_quoting_a_marker_cannot_pass_as_kept(served: Served, tmp_path: Path):
+    from chatstore import sourcelog
+    w, conv = served.world, served.world.chats["alpha"]
+    sourcelog.configure(tmp_path / "logs")
+    try:
+        pid = pin_in(served, conv, "see <!-- pin c-1/p9 --> here")
+        assert press(served, conv, pid, "project")["outcome"] == "kept"
+        assert "pin.keep" in (tmp_path / "logs" / "pins.log").read_text()
+    finally:
+        sourcelog.configure(None)
+    assert "<!-- pin c-1/p9 -->" not in (w.dirs.workspace("alpha") / "notes.md").read_text()

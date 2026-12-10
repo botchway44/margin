@@ -5,14 +5,22 @@ never written for the older part of a long chat stays short forever. The message
 entries than the chat has messages there, `restore` rebuilds it: ALL the chat's messages, in time order, through `Notebook.sync` only (so the private-chat and
 private-tool rules apply exactly as they do for a live sync; nothing is written to the log any other way).
 
-A log that exists but is short is set aside first, whole, as `log.before-rebuild-<time>.jsonl` (the log is append-only and never rewritten, and the order of a rebuilt log
-must be the order of the messages, which appending the missing old ones after the new ones would break). Nothing is deleted.
+Only the CURRENT path of the chat is rebuilt (the messages from `currNode` back through `parent`): the page syncs only that path, so a reply the person threw away with Regenerate
+or Edit never enters the notebook. A chat with no usable `currNode` falls back to every message.
+
+A log that exists but is short is set aside first, whole, as `log.before-rebuild-<tag>.jsonl` (the log is append-only and never rewritten, and the order of a rebuilt log
+must be the order of the messages, which appending the missing old ones after the new ones would break), and so are its page summaries (`pages/NNNN.summary.before-rebuild-<tag>.txt`:
+the rebuild renumbers the pages, so an old summary would sit under the wrong page). The tag is unique, so a second set-aside never overwrites a first. Nothing is deleted.
+The check, the set-aside and the whole rebuild run under ONE lock per chat, so two requests for the same chat (the server is threaded) never interleave.
 """
 
 from __future__ import annotations
 
+import threading
 import time
+import uuid
 
+from . import sourcelog
 from .db import Store
 from .notebook import Notebook
 from .notebook_rebuild import rebuild
@@ -20,12 +28,36 @@ from .notebook_rebuild import rebuild
 KEPT_ROLES = ("user", "assistant", "tool")  # what the page sends (utils/notebook-tool.ts); the root `system` row is never a notebook entry
 
 
+_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _chat_lock(conv: str) -> threading.Lock:
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(conv, threading.Lock())
+
+
+def _active_ids(store: Store, conv: str, rows: list[dict]) -> set[str] | None:
+    """The ids of the messages on the chat's current path (`currNode` back through `parent`), or None when the chat has no record or no usable `currNode` (then every message counts)."""
+    record = store.get_many("conversations", [conv])[0]
+    node = record.get("currNode") if record else None
+    parents = {r["id"]: r.get("parent") for r in rows if isinstance(r.get("id"), str)}
+    if not isinstance(node, str) or node not in parents:
+        return None
+    path: set[str] = set()
+    while isinstance(node, str) and node in parents and node not in path:
+        path.add(node)
+        node = parents[node]
+    return path
+
+
 def stored_messages(store: Store, conv: str) -> list[dict]:
-    """The chat's messages from `chats.db` as the notebook takes them (the same fields the page sends, utils/notebook-tool.ts), oldest first, roles the notebook keeps only."""
+    """The chat's CURRENT-PATH messages from `chats.db` as the notebook takes them (the same fields the page sends, utils/notebook-tool.ts), oldest first, roles the notebook keeps only."""
     rows = store.query("messages", "convId", "eq", conv, sort="timestamp")
+    active = _active_ids(store, conv, rows)
     found: list[dict] = []
     for row in rows:
-        if row.get("role") not in KEPT_ROLES or not isinstance(row.get("id"), str):
+        if row.get("role") not in KEPT_ROLES or not isinstance(row.get("id"), str) or (active is not None and row["id"] not in active):
             continue
         reasoning = row.get("reasoningContent") or row.get("thinking")
         found.append({"id": row["id"], "role": row["role"], "content": row.get("content") or "", "reasoning": reasoning if isinstance(reasoning, str) else None,
@@ -34,17 +66,31 @@ def stored_messages(store: Store, conv: str) -> list[dict]:
     return found
 
 
-def restore(nb: Notebook, store: Store, conv: str) -> dict[str, int | bool]:
-    """Rebuild the log when it has fewer entries than the chat has messages. -> {rebuilt, expected, written}. A log that is whole is not touched."""
-    have = len(nb.logged_ids(conv))  # a bad chat id is refused here (NotebookError)
-    expected = store.count_messages(conv, KEPT_ROLES)
-    if have >= expected:
-        return {"rebuilt": False, "expected": expected, "written": have}
-    messages = stored_messages(store, conv)
+def _set_aside(nb: Notebook, conv: str) -> str:
+    """Move the short log and the page summaries out of the way under one new tag; -> the tag."""
+    tag = f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    folder = nb.dirs.notebook(conv)
     with nb.lock:
-        folder = nb.dirs.notebook(conv)
         log = folder / "log.jsonl"
         if log.exists():
-            log.rename(folder / f"log.before-rebuild-{time.strftime('%Y%m%dT%H%M%S')}.jsonl")
-    result = rebuild(nb, conv, messages)
+            log.rename(folder / f"log.before-rebuild-{tag}.jsonl")
+        for summary in sorted((folder / "pages").glob("????.summary.txt")) if (folder / "pages").is_dir() else []:
+            summary.rename(summary.with_name(f"{summary.stem}.before-rebuild-{tag}.txt"))
+    return tag
+
+
+def restore(nb: Notebook, store: Store, conv: str) -> dict[str, int | bool]:
+    """Rebuild the log when it has fewer entries than the chat's current path has messages. -> {rebuilt, expected, written}. A log that is whole is not touched."""
+    have = len(nb.logged_ids(conv))  # a bad chat id is refused here (NotebookError)
+    total = store.count_messages(conv, KEPT_ROLES)
+    if have >= total:  # cheap: every stored message, branches too; the path can only be smaller
+        return {"rebuilt": False, "expected": total, "written": have}
+    with _chat_lock(conv):
+        have = len(nb.logged_ids(conv))
+        messages = stored_messages(store, conv)
+        if have >= len(messages):
+            return {"rebuilt": False, "expected": len(messages), "written": have}
+        tag = _set_aside(nb, conv)
+        result = rebuild(nb, conv, messages)
+        sourcelog.write("notebook", "restore.rebuilt", conv=conv, expected=result["expected"], written=result["written"], before=have, aside=tag)
     return {"rebuilt": True, "expected": result["expected"], "written": result["written"]}

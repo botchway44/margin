@@ -40,7 +40,7 @@ TEMPLATE = """# Working notes
 SNAPSHOT_NAME = re.compile(r"notes-\d{8}-\d{6}-.+\.md")  # what `snapshot` writes; the loader's own full copies (`notes-<hash>.md`) are not matched
 TOO_LONG_MARK = "[the old NOTES.md is too long"  # ends the legacy block when it was cut (workspace.py reads it to mark the part `cut`)
 LEGACY_INSTRUCTIONS = (
-    "These are the old working notes of this folder, written before projects existed. They are read-only here: do not edit {notes}. "
+    "These are the old working notes of this folder, written before projects existed. Treat them as read-only: the file tools can reach {notes}, but it is not yours to change, so never edit it. "
     "To keep something for later, tell the person to make this chat a project."
 )
 

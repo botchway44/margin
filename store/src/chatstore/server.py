@@ -91,7 +91,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, memory_page_routes, pins_routes, tree_routes
+from . import catchup_routes, memory_page_routes, notebook_routes, pins_routes, tree_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -767,23 +767,21 @@ def make_server(
                 return self._send(404, {"error": "the notebook is not enabled"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                answer = notebook.sync(body.get("conv"), body.get("messages"))
-                restore_notebook(notebook, store, str(body.get("conv")))  # the page sends only the latest 200: the older messages come from chats.db when the log is short
+                conv = notebook_routes.conv_of(body)
+                if conv is None:
+                    return self._send(400, notebook_routes.NO_CHAT)
+                answer = notebook.sync(conv, body.get("messages"))
+                restore_notebook(notebook, store, conv)  # the page sends only the latest 200: the older messages come from chats.db when the log is short
                 return self._send(200, answer)
             except (NotebookError, ValueError, AttributeError) as error:
                 return self._send(400, {"error": str(error)})
 
         def _notebook_rebuild(self) -> None:
-            """POST {conv}: rebuild the chat's notebook log from its messages in chats.db when the log has fewer entries (notebook_restore.py). -> {rebuilt, expected, written}."""
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if notebook is None:
                 return self._send(404, {"error": "the notebook is not enabled"})
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                return self._send(200, restore_notebook(notebook, store, str(body.get("conv"))))
-            except (NotebookError, ValueError, AttributeError) as error:
-                return self._send(400, {"error": str(error)})
+            self._send(*notebook_routes.rebuild(notebook, store, self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _web_post(self, action: str) -> None:
             """Read a page or search the web as text (webtools.py); the answer is a plain string, failures included."""

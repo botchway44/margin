@@ -17,6 +17,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import sourcelog
 from .chatdirs import ChatDirs, check_id
 from .limits import ME_NOTE_MAX_CHARS
 from .memory_scopes import inside, placement
@@ -87,7 +88,8 @@ def keep(dirs: ChatDirs, pins: PinStore, conv: object, pid: object, target: obje
             base = base.rstrip("\n") + ("\n\n" + HEADING + "\n" if HEADING not in base else "\n")
         else:
             base = base.rstrip("\n") + ("\n" if base.strip() else "")
-        grown = f"{base}- {pin['text']} {mark}\n"
+        words = pin["text"].replace("<!--", "").replace("-->", "")  # a pin that quotes a marker must not look already kept
+        grown = f"{base}- {words} {mark}\n"
         if len(grown) > ME_NOTE_MAX_CHARS:
             raise PinsFull(f"Those notes would be over {ME_NOTE_MAX_CHARS:,} characters. Tidy them first, then keep this pin.")
         if text.strip():
@@ -96,4 +98,5 @@ def keep(dirs: ChatDirs, pins: PinStore, conv: object, pid: object, target: obje
         if path.exists() and not inside(path, path.parent):
             raise PinsFull("The notes file is not a plain file, so it was left alone.")
         write_private(path, grown.encode("utf-8"))
+    sourcelog.write("pins", "pin.keep", conv=conv, pin=str(pid), to=target)
     return {"outcome": "kept", "to": target, "file": str(path)}
