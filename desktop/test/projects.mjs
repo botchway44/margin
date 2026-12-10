@@ -1,4 +1,4 @@
-// The Projects pages in the REAL Electron app (workspaces W4a), off-screen, against a THROWAWAY chat store (:8341) whose whole data folder (MARGIN_DATA_DIR) is a
+// The Projects pages in the REAL Electron app (workspaces W4), off-screen, against a THROWAWAY chat store (:8341) whose whole data folder (MARGIN_DATA_DIR) is a
 // temp folder, and this worktree's production UI build (the built page is copied with the store address rewritten: helpers/page.mjs). The live store (:8124),
 // llama-server (:8123), ~/.margin and ~/Library/Application Support/Margin* are never touched: temp profile, temp data folder, a page server on :8342 that answers
 // /health and serves dist, and a dead model address (:8343). The model is not used at all.
@@ -214,6 +214,40 @@ try {
 		const made2 = (await projects()).find((p) => p.name === labelOf);
 		if (made2) await post('/api/workspaces/delete', { id: made2.id });
 		fs.rmSync(fresh, { recursive: true, force: true });
+		await go(`#/projects/${ws}`);
+		await page.getByTestId('project-chats').waitFor({ timeout: 30000 });
+
+		// ---- a chat's menu: Move to project (the picker asks which one), and Remove from project (W4c) -----------------------------------------
+		const C = `cccccccc-${width}-4333-8333-333333333333`;
+		const wsC = await seedChat(C, `Loose chat ${width}`);
+		await go('#/home');
+		// a phone has no right-click: holding the row opens its menu
+		const menuOf = async (row) => { if (width >= 768) return row.click({ button: 'right' }); await row.evaluate((e) => { const r = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 7, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); }); await page.waitForTimeout(1000); await row.evaluate((e) => e.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', isPrimary: true, pointerId: 7 }))); };
+		const rowC = page.locator(`[data-conversation-row="${C}"]`);
+		if (width < 1024) { // below 1024 the sidebar opens from the key at the top left
+			await page.locator('button[aria-label="Expand navigation"]:not([inert] *)').first().click({ timeout: 30000 });
+			await page.waitForTimeout(600); // the page slides aside
+		}
+		await rowC.waitFor({ timeout: 30000 });
+		check(`9${at}: the sidebar has no groups left: no "Ungrouped" heading and no "New group"`, (await page.getByText('Ungrouped').count()) === 0 && (await page.getByText('New group').count()) === 0);
+		await menuOf(rowC);
+		check(`9b${at}: the chat menu offers "Move to project" and no longer "Move to group"`, (await page.getByRole('menuitem', { name: 'Move to project' }).count()) === 1 && (await page.getByRole('menuitem', { name: 'Move to group' }).count()) === 0 && (await page.getByRole('menuitem', { name: 'Remove from project' }).count()) === 0);
+		await page.getByRole('menuitem', { name: 'Move to project' }).click();
+		await page.getByTestId('project-picker-dialog').waitFor({ timeout: 10000 });
+		await page.waitForTimeout(500);
+		const rows = await page.getByTestId('project-picker-row').count();
+		check(`9c${at}: the picker asks one thing: a row per project (tile, name, one line) and "New project"`, rows >= 1 && (await page.getByTestId('project-picker-new').count()) === 1 && (await page.getByTestId('project-picker-dialog').locator('input').count()) === 0 && (await noOverflow()));
+		if (touch) check(`9d${at}: a picker row and New project are at least 44px tall`, (await tall('project-picker-row')) && (await tall('project-picker-new')));
+		await page.locator(`[data-testid=project-picker-row]:has-text("Spanish ${width}")`).click();
+		const moved = await wait(async () => (await doc(C)).workspaceId === ws);
+		check(`9e${at}: STATE: the chat is in the project in the store, its files came with it, and the old folder is gone`, Boolean(moved) && fs.readFileSync(path.join(chatDir(ws, C), 'work', 'f.txt'), 'utf8') === `file of ${C}` && !fs.existsSync(chatDir(wsC, C)) && (await projects()).find((p) => p.id === ws)?.chats === 3);
+		await rowC.waitFor({ timeout: 20000 });
+		await menuOf(rowC);
+		await page.getByRole('menuitem', { name: 'Remove from project' }).waitFor({ timeout: 10000 });
+		check(`9f${at}: once in a project the menu offers "Remove from project" and not "Make this a project"`, (await page.getByRole('menuitem', { name: 'Make this a project' }).count()) === 0);
+		await page.getByRole('menuitem', { name: 'Remove from project' }).click();
+		const left = await wait(async () => { const w = (await doc(C)).workspaceId; return w !== ws && w; });
+		check(`9g${at}: STATE: Remove from project made it a chat of its own again, files with it, the project keeps its other chats`, Boolean(left) && fs.readFileSync(path.join(chatDir(left, C), 'work', 'f.txt'), 'utf8') === `file of ${C}` && (await projects()).find((p) => p.id === ws)?.chats === 2);
 		await go(`#/projects/${ws}`);
 		await page.getByTestId('project-chats').waitFor({ timeout: 30000 });
 

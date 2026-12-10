@@ -65,3 +65,10 @@ export function attachWords(also: string[]): string {
 export function removeWords(): string {
 	return 'Chats in this project can no longer use this folder, and any permission you gave for it is removed. The folder and its files stay on your Mac.';
 }
+
+/** What a person is told after a chat moved (the toast): where it is now, and, only when true, that its working folder was reset. */
+export function movedWords(project: string | null, cwdReset: boolean): string {
+	const where = project ? `Moved to ${project}.` : 'Taken out of its project.';
+
+	return cwdReset ? `${where} Its working folder is not in the new place, so it starts from the project's folder.` : where;
+}

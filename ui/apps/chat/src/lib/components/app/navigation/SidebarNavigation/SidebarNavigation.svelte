@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SidebarNavigationProjects from './SidebarNavigationProjects.svelte';
 	import ProjectMakeDialog from '#lib/components/app/projects/ProjectMakeDialog.svelte';
+	import ProjectPickerDialog from '#lib/components/app/projects/ProjectPickerDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { PanelLeftClose, PanelLeftOpen, Search, Settings, SquarePen } from '@lucide/svelte';
 	import {
@@ -10,8 +11,6 @@
 		DialogConversationRename,
 		DialogConversationShare,
 		DialogDiscoverModels,
-		DialogGroup,
-		DialogGroupPicker,
 		DialogMcpServers,
 		DialogSearch,
 		DialogSettingsChat,
@@ -874,11 +873,10 @@
 
 <DialogDiscoverModels bind:open={uiStore.discoverModelsOpen} />
 
-<DialogGroup />
 
 <ProjectMakeDialog />
+<ProjectPickerDialog />
 
-<DialogGroupPicker />
 
 <DialogConversationShare />
 

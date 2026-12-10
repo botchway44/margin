@@ -1,5 +1,4 @@
 <script lang="ts">
-	import SidebarNavigationGroupSubmenu from './SidebarNavigation/SidebarNavigationGroupSubmenu.svelte';
 	import {
 		Archive,
 		ArchiveRestore,
@@ -22,10 +21,8 @@
 		SHORTCUT_EXPORT_CONVERSATION,
 		SHORTCUT_PIN_CONVERSATION
 	} from '#lib/constants/index.ts';
-	import type { MenuKind } from '#lib/enums/index.ts';
 	import {
 		conversationsStore,
-		groupsStore,
 		projectsStore,
 		settingsStore,
 		tabsStore,
@@ -33,8 +30,10 @@
 	} from '#lib/stores/index.ts';
 	import type { MenuAction } from '#lib/types/index.ts';
 	import type { Snippet } from 'svelte';
-
-	const MOVE_TO_GROUP_LABEL = 'Move to group';
+	import { toast } from 'svelte-sonner';
+	import { describeError } from '#lib/services/store-error.ts';
+	import { leaveProject } from '#lib/services/workspaces.service.ts';
+	import { movedWords } from '#lib/utils/project-label.ts';
 
 	interface Props {
 		conversation: DatabaseConversation;
@@ -63,8 +62,9 @@
 		showOpenInNewTab && Boolean(settingsStore.config.conversationTabs)
 	);
 
-	// a group the chat points at may be gone; then it is in none
-	let groupId = $derived(groupsStore.groupIdOf(conversation));
+	// a run's or a task's chat belongs to its job, so it is never moved
+	const canMove = $derived(Boolean(conversation.workspaceId) && !conversation.scheduledRun && !conversation.taskId);
+	const project = $derived(projectsStore.of(conversation));
 
 	// menus sit on clickable rows and tabs, so an action must not also click them
 	function run(action: () => void) {
@@ -74,8 +74,15 @@
 		};
 	}
 
-	function setGroup(groupId: string | null) {
-		void conversationsStore.setConversationGroup(conversation.id, groupId);
+	async function leave() {
+		try {
+			const out = await leaveProject(conversation.id);
+
+			await Promise.all([conversationsStore.loadConversations(), projectsStore.refresh()]);
+			toast.success(movedWords(null, out.cwdReset));
+		} catch (failure) {
+			toast.error(describeError(failure));
+		}
 	}
 
 	let conversationActions = $derived<MenuAction[]>([
@@ -121,15 +128,11 @@
 		...(conversation.workspaceId && !projectsStore.of(conversation)
 			? [{ icon: FolderPlus, label: 'Make this a project', onclick: run(() => (projectsStore.makingFor = conversation.id)) }]
 			: []),
-		// the picker stands in for the submenu where a phone's menu shows no flyouts
-		{
-			icon: FolderInput,
-			label: MOVE_TO_GROUP_LABEL,
-			onclick: run(() => uiStore.openGroupPicker({ currentGroupId: groupId, onSelect: setGroup })),
-			submenu: groupSubmenu
-		},
-		...(groupId
-			? [{ icon: Unlink, label: 'Remove from group', onclick: run(() => setGroup(null)) }]
+		...(canMove
+			? [{ icon: FolderInput, label: 'Move to project', onclick: run(() => (projectsStore.movingFor = conversation.id)) }]
+			: []),
+		...(canMove && project
+			? [{ icon: Unlink, label: 'Remove from project', onclick: run(() => void leave()) }]
 			: []),
 		{
 			icon: Download,
@@ -172,12 +175,3 @@
 
 {@render children(actions)}
 
-{#snippet groupSubmenu({ close, kind }: { close: () => void; kind: MenuKind })}
-	<SidebarNavigationGroupSubmenu
-		currentGroupId={groupId}
-		{kind}
-		label={MOVE_TO_GROUP_LABEL}
-		onClose={close}
-		onSelect={setGroup}
-	/>
-{/snippet}

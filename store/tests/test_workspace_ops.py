@@ -297,3 +297,22 @@ def test_for_chat_names_the_project_of_a_chat_only_when_it_is_visible(rig: Rig):
     assert rig.ops.of_chat(A) is None
     rig.ops.promote(ws, "Named")
     assert rig.ops.of_chat(A) == {"id": ws, "name": "Named", "project": True}
+
+
+def test_leaving_a_project_makes_the_chat_a_chat_of_its_own_with_every_file(rig: Rig):
+    rig.chat(A)
+    rig.chat(B)
+    project = rig.ops.create("Course", A)
+    rig.ops.move(B, project)
+    out = rig.ops.leave(B)
+    fresh = rig.ws_of(B)
+    assert out["to"] == fresh != project
+    assert (rig.at(fresh, B) / "work" / "a.txt").read_text() == f"file of {B}"
+    assert not rig.at(project, B).exists()
+    assert [(r["id"], r["chats"]) for r in rig.ops.listing()] == [(project, 1)]  # the project goes on with the other chat; the lone chat is invisible
+
+
+def test_leave_refuses_a_chat_that_is_not_in_a_project(rig: Rig):
+    rig.chat(A)
+    with pytest.raises(WorkspaceError):
+        rig.ops.leave(A)

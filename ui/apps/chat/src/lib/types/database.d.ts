@@ -1,6 +1,5 @@
 import { AttachmentType, ReasoningEffort, ToolSource } from '#lib/enums/index.ts';
 import type { ChatMessageTimings, ChatMessageType, ChatRole } from '#lib/types/chat.js';
-import type { Group } from '#lib/types/groups.js';
 
 /**
  * @deprecated Legacy per-conversation MCP server flags. MCP server enabled
@@ -29,10 +28,8 @@ export interface DatabaseConversation {
 	/** Tool categories disabled for this conversation */
 	disabledToolCategories?: ToolSource[];
 	forkedFromConversationId?: string;
-	/** Out of every sidebar section, found through the search dialog, its pin and group kept. */
+	/** Out of every sidebar section, found through the search dialog, its pin kept. */
 	archived?: boolean;
-	/** Sidebar group the conversation is sorted into. */
-	groupId?: string;
 	pinned?: boolean;
 	/** When it was pinned (ms): the Pinned section lists the newest pin first. A chat pinned before pins were timed has none. */
 	pinnedAt?: number;
@@ -192,8 +189,6 @@ export interface DatabaseMessage {
 
 export type ExportedConversation = {
 	conv: DatabaseConversation;
-	/** The conversation's group, so an import elsewhere can sort it into one of that name. */
-	group?: Pick<Group, 'id' | 'name'>;
 	messages: DatabaseMessage[];
 };
 

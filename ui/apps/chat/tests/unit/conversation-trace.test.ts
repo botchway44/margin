@@ -28,7 +28,6 @@ const exported: ExportedConversation = {
 	conv: {
 		currNode: 'm4',
 		cwd: '/home/me/project',
-		groupId: 'g1',
 		id: 'conv',
 		lastModified: 4,
 		name: 'Trace test'
@@ -66,7 +65,6 @@ describe('buildConversationTrace', () => {
 		const trace = buildConversationTrace(exported);
 
 		expect(trace.conv).not.toHaveProperty('cwd');
-		expect(trace.conv).not.toHaveProperty('groupId');
 		expect(trace).not.toHaveProperty('group');
 		expect(trace.messages[0]).not.toHaveProperty('extra');
 		expect(trace.messages[1]).not.toHaveProperty('toolCwd');

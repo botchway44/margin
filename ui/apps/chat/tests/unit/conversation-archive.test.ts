@@ -1,8 +1,7 @@
-// Archiving files a conversation away with its fork family, out of the Pinned, group
-// and Ungrouped sections, and keeps its pin and group so a restore puts
-// it back where it was. A chat given a home elsewhere instead - pinned, or moved into a
-// group - comes back on its own, so such an action on a filed-away chat never reads as
-// doing nothing.
+// Archiving files a conversation away with its fork family, out of the Pinned and Recent
+// sections, and keeps its pin so a restore puts it back where it was. A chat given a home
+// elsewhere instead (pinned) comes back on its own, so such an action on a filed-away chat
+// never reads as doing nothing.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,7 +10,6 @@ vi.mock('#lib/services/database.service.ts', () => ({
 		bulkSetConversationsArchived: vi.fn(),
 		bulkToggleConversationPins: vi.fn(),
 		getForkFamily: vi.fn(),
-		setConversationsGroup: vi.fn(),
 		toggleConversationPin: vi.fn()
 	}
 }));
@@ -23,7 +21,6 @@ import { collectForkFamily } from '#lib/utils/conversation-utils.ts';
 
 const bulkSetConversationsArchivedMock = vi.mocked(DatabaseService.bulkSetConversationsArchived);
 const bulkToggleConversationPinsMock = vi.mocked(DatabaseService.bulkToggleConversationPins);
-const setConversationsGroupMock = vi.mocked(DatabaseService.setConversationsGroup);
 const toggleConversationPinMock = vi.mocked(DatabaseService.toggleConversationPin);
 
 function makeConversation(overrides: Partial<DatabaseConversation> = {}): DatabaseConversation {
@@ -56,8 +53,6 @@ beforeEach(() => {
 	bulkToggleConversationPinsMock.mockReset();
 	bulkToggleConversationPinsMock.mockResolvedValue(new Map());
 
-	setConversationsGroupMock.mockReset();
-	setConversationsGroupMock.mockResolvedValue(undefined);
 
 	toggleConversationPinMock.mockReset();
 	toggleConversationPinMock.mockResolvedValue(false);
@@ -190,23 +185,5 @@ describe('a filed-away chat given a home elsewhere', () => {
 		expect(conversationsStore.conversations[0]?.archived).toBe(false);
 		expect(conversationsStore.conversations[0]?.pinned).toBe(true);
 		expect(conversationsStore.activeConversation?.archived).toBe(false);
-	});
-
-	it('comes back when it joins a group, which shows no archived chat either', async () => {
-		showConversation({ archived: true });
-
-		await conversationsStore.setConversationGroup('conv-1', 'group-1');
-
-		expect(setConversationsGroupMock).toHaveBeenCalledWith(['conv-1'], 'group-1');
-		expect(conversationsStore.conversations[0]?.archived).toBe(false);
-	});
-
-	it('stays filed away when it only leaves its group', async () => {
-		showConversation({ archived: true, groupId: 'group-1' });
-
-		await conversationsStore.setConversationGroup('conv-1', null);
-
-		expect(conversationsStore.conversations[0]?.archived).toBe(true);
-		expect(conversationsStore.conversations[0]?.groupId).toBeUndefined();
 	});
 });

@@ -3,7 +3,7 @@ import { findShortcut } from '#lib/constants/shortcut-registry.ts';
 import { ROUTES } from '#lib/constants/routes.constants.ts';
 import { SIDEBAR_ACTIONS_ITEMS } from '#lib/constants/ui.constants.ts';
 import { SidebarAction } from '#lib/enums/ui.enums.ts';
-import { accessWords, agoText, attachWords, deleteWords, folderLabelOf, projectInitial, projectLine, removeWords } from '#lib/utils/project-label.ts';
+import { accessWords, agoText, attachWords, deleteWords, folderLabelOf, movedWords, projectInitial, projectLine, removeWords } from '#lib/utils/project-label.ts';
 
 /** Workspaces W4: the Projects pages' words and entry points (docs/plans/workspaces.md section 7). */
 describe('the words of a project', () => {
@@ -88,5 +88,13 @@ describe('the words of a project folder (Q5: attaching is not allowing)', () => 
 		expect(folderLabelOf('/Users/kofi/CS329Z')).toBe('CS329Z');
 		expect(folderLabelOf('/Users/kofi/CS329Z/')).toBe('CS329Z');
 		expect(folderLabelOf('/')).toBe('/');
+	});
+});
+
+describe('what a person is told after a chat moved', () => {
+	it('names the project, and says the working folder was reset only when it was', () => {
+		expect(movedWords('Spanish class', false)).toBe('Moved to Spanish class.');
+		expect(movedWords('Spanish class', true)).toContain('working folder');
+		expect(movedWords(null, false)).toBe('Taken out of its project.');
 	});
 });

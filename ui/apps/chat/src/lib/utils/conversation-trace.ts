@@ -24,7 +24,7 @@ export interface ConversationTraceOptions {
 /**
  * Picks the branch that ends at `upToMessageId` out of the conversation's message tree.
  * The trace viewer reads messages as one line, so other branches are left out.
- * Local details (working directories, sidebar group) stay on this device.
+ * Local details (working directories) stay on this device.
  * @returns The trace as an exported conversation, ready for the JSONL serializer
  */
 export function buildConversationTrace(
@@ -46,7 +46,7 @@ export function buildConversationTrace(
 
 		return traceMessage;
 	});
-	const { cwd: _cwd, groupId: _groupId, ...sharedConv } = conv;
+	const { cwd: _cwd, ...sharedConv } = conv;
 
 	return {
 		conv: { ...sharedConv, currNode: traceMessages.at(-1)?.id ?? null },

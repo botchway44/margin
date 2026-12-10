@@ -83,6 +83,8 @@ export const createProject = (name: string, conv?: string) => write<{ id: string
 /** Make a chat's workspace a project, or rename one. */
 export const promoteProject = (id: string, name: string) => write<{ id: string }>('promote', { id, name });
 export const moveChat = (conv: string, to: string) => write<{ id: string; to: string; cwdReset: boolean }>('move', { conv, to });
+/** Take a chat out of its project: it becomes a chat of its own. */
+export const leaveProject = (conv: string) => write<{ id: string; to: string; cwdReset: boolean }>('leave', { conv });
 /** Delete a project and keep its chats as separate chats. */
 export const deleteProject = (id: string) => write<{ kept: number; trashed: string }>('delete', { id });
 export const attachFolder = (id: string, path: string, access: FolderAccess) => write<{ path: string; label: string; access: FolderAccess }>('attach', { access, id, path });

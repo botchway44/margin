@@ -19,6 +19,9 @@ class ProjectsStore {
 	/** The chat whose "Make this a project" dialog is open (the dialog is mounted once, in the sidebar). */
 	makingFor = $state<string | null>(null);
 
+	/** The chat whose "Move to project" picker is open (mounted once, in the sidebar). */
+	movingFor = $state<string | null>(null);
+
 	private inflight: Promise<void> | null = null;
 
 	get(id: string): ProjectRow | undefined {
