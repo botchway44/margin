@@ -47,7 +47,7 @@ def test_a_fenced_command_runs_and_reports(world: World) -> None:
 @REAL
 def test_refused_write_sets_fence_refused(world: World) -> None:
     res = _run(world, f"echo x > {world.data}/prefs.json")
-    assert res.exit_code != 0 and res.fence_refused and "Operation not permitted" in res.output
+    assert res.exit_code != 0 and res.fence_refused and "operation not permitted" in res.output.lower()
 
 
 @REAL
@@ -95,6 +95,6 @@ def test_missing_sandbox_exec_refuses_and_never_runs_unfenced(world: World, monk
 
 
 def test_a_profile_error_refuses_and_never_runs_unfenced(world: World) -> None:
-    bad = dataclasses.replace(fenced_scope(world), writable=[world.elsewhere, world.home])  # holds the data folder
+    bad = dataclasses.replace(fenced_scope(world), writable=(world.elsewhere, world.home))  # holds the data folder
     res = run_fenced(f"echo x > {world.elsewhere}/ran.txt", bad, timeout=5, env=command_env(world))
     assert res.fence_refused and res.exit_code is None and not (world.elsewhere / "ran.txt").exists()
