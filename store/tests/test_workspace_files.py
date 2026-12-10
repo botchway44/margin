@@ -82,3 +82,23 @@ def test_odd_extras_are_skipped_not_fatal(app: App):
     body = app.get(f"/api/workspaces/files?id={ws}")[1]
     assert [f["name"] for f in body["files"] if f["kind"] == "attached"] == ["ok.txt"]
     assert [f["size"] for f in body["files"] if f["kind"] == "attached"] == [2]
+
+
+def test_order_is_newest_first_by_real_time_then_name(app: App):
+    """Attached files by their message's time, made files by the file's modified time, ties by name; never grouped by chat."""
+    import os
+
+    app.chat(A, "First")
+    app.chat(B, "Second")
+    ws = project(app, "Order", A, B)
+    for conv in (A, B):  # drop the default work file so only the files below are in the way
+        (app.dirs.chat(conv) / "work" / "f.txt").unlink()
+    for conv, name, secs in ((A, "made-a-old.txt", 1), (B, "made-b-new.txt", 9), (B, "tie-made.txt", 5)):
+        path = app.dirs.chat(conv) / "work" / name
+        path.write_text(name)
+        os.utime(path, (secs, secs))
+    message(app, A, "m1", 8000, [{"type": "TEXT", "name": "attached-a-newest.txt", "size": 1, "content": "x"}])
+    message(app, B, "m2", 5000, [{"type": "TEXT", "name": "tie-attached.txt", "size": 1, "content": "x"}, {"type": "TEXT", "name": "a-first-by-name.txt", "size": 1, "content": "x"}])
+    message(app, A, "m3", 3000, [{"type": "TEXT", "name": "attached-a-older.txt", "size": 1, "content": "x"}])
+    names = [f["name"] for f in app.get(f"/api/workspaces/files?id={ws}")[1]["files"]]
+    assert names == ["work/made-b-new.txt", "attached-a-newest.txt", "a-first-by-name.txt", "tie-attached.txt", "work/tie-made.txt", "attached-a-older.txt", "work/made-a-old.txt"]

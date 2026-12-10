@@ -1,24 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { fileKindWords, fileLine, filesLine, shownFileName } from '#lib/utils/project-files.ts';
+import { fileKind, fileParts, filesLine, shownFileName, sizeWords } from '#lib/utils/project-files.ts';
 
-/** The Files tab's words (docs/plans/workspaces.md): one short line per file, and the counts in the page header. */
+/** The Files tab's words (docs/plans/workspaces.md): one second line of the same shape for every file, and the counts in the page header. */
 describe('the words of a project file', () => {
 	const now = 1_700_000_000_000;
 
-	it('says what kind of file it is as a person would', () => {
-		expect(fileKindWords('IMAGE', 'attached')).toBe('Image');
-		expect(fileKindWords('PDF', 'attached')).toBe('PDF');
-		expect(fileKindWords('TEXT', 'attached')).toBe('Text');
-		expect(fileKindWords('context', 'attached')).toBe('Text');
-		expect(fileKindWords('AUDIO', 'attached')).toBe('Audio');
-		expect(fileKindWords('VIDEO', 'attached')).toBe('Video');
-		expect(fileKindWords('FILE', 'made')).toBe('Made by Margin');
-		expect(fileKindWords('WHATEVER', 'attached')).toBe('File');
+	it('gives an attached file and a made file the same icon and kind word, by extension', () => {
+		const same = (name: string, type: string) => [fileKind({ name, type }), fileKind({ name, type: 'FILE' })];
+
+		for (const [name, type, icon, word] of [
+			['report.pdf', 'PDF', 'pdf', 'PDF'],
+			['photo.png', 'IMAGE', 'image', 'Image'],
+			['budget.xlsx', 'FILE', 'sheet', 'XLSX'],
+			['data.csv', 'TEXT', 'csv', 'CSV'],
+			['main.py', 'TEXT', 'code', 'PY'],
+			['notes.md', 'TEXT', 'text', 'MD'],
+			['readme.txt', 'TEXT', 'text', 'TXT'],
+			['voice.mp3', 'AUDIO', 'audio', 'Audio']
+		]) {
+			const [a, b] = same(name, type);
+
+			expect(a).toEqual({ icon, word });
+			expect(b).toEqual({ icon, word });
+		}
 	});
 
-	it('puts size, chat and time on one line, and leaves out a size it does not know', () => {
-		expect(fileLine({ chatName: 'Essay', kind: 'attached', size: 2048, type: 'PDF', when: now - 3 * 3_600_000 }, now)).toBe('PDF · 2 KB · in Essay · 3 h ago');
-		expect(fileLine({ chatName: '', kind: 'made', size: 0, type: 'FILE', when: now - 30_000 }, now)).toBe('Made by Margin · in Untitled chat · just now');
+	it('falls back to the attachment type when the name has no extension', () => {
+		expect(fileKind({ name: 'scan', type: 'PDF' })).toEqual({ icon: 'pdf', word: 'PDF' });
+		expect(fileKind({ name: 'clip', type: 'VIDEO' })).toEqual({ icon: 'video', word: 'Video' });
+		expect(fileKind({ name: 'thing', type: 'FILE' })).toEqual({ icon: 'file', word: 'File' });
+	});
+
+	it('says sizes with one decimal at most', () => {
+		expect(sizeWords(0)).toBe('Empty');
+		expect(sizeWords(1)).toBe('1 byte');
+		expect(sizeWords(900)).toBe('900 bytes');
+		expect(sizeWords(1800)).toBe('1.8 KB');
+		expect(sizeWords(340000)).toBe('332 KB');
+		expect(sizeWords(2_400_000)).toBe('2.3 MB');
+		expect(sizeWords(1_500_000_000)).toBe('1.4 GB');
+		expect(sizeWords(2048)).toBe('2 KB');
+	});
+
+	it('builds the same second line for every file: kind, size, chat, when', () => {
+		const attached = fileParts({ chatName: 'Essay', kind: 'attached', name: 'paper.pdf', size: 2048, type: 'PDF', when: now - 3 * 3_600_000 }, now);
+		const made = fileParts({ chatName: '', kind: 'made', name: 'work/a.py', size: 0, type: 'FILE', when: now - 30_000 }, now);
+
+		expect([attached.lead, attached.chat, attached.tail]).toEqual(['PDF · 2 KB · ', 'Essay', ' · 3 h ago']);
+		expect(attached.origin).toBe('Attached');
+		expect([made.lead, made.chat, made.tail]).toEqual(['PY · Empty · ', 'Untitled chat', ' · just now']);
+		expect(made.origin).toBe('Made');
 	});
 
 	it('shows only the file name, not the work folder it sits in', () => {
