@@ -55,7 +55,7 @@ _TOOL_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,60}")
 TOKEN_MAX = 80
 # what is never pinned from the person's words: a secret, an identity or account number, or the answer to a security question (the ledger's own secret shapes
 # are checked as well). Words are matched in any case; the plain verb "pin" is fine, "my momo pin" and "pin code" are not.
-_SENSITIVE = re.compile(
+SENSITIVE_WORDS = re.compile(
     r"\b(?:password|passwd|pwd|pw|passcode|passphrase|secret|token|credentials?|cvv|otp|nin|ssn|iban|bic|swift|mnemonic|combination|licen[cs]e|passport|"
     r"api[ _-]?key|apikey|private key|card number|credit card|debit card|bank account|account (?:no|number|num)|sort code|routing number|maiden name|ghana card|"
     r"national id|social security|tax id|seed (?:words?|phrase)|recovery (?:code|phrase)|security (?:code|answer|question|pin)|back code|pin (?:code|number)|"
@@ -81,11 +81,16 @@ def _id_shaped(value: str) -> bool:
     return bool(_ID_TOKEN.search(value)) and not _NOT_AN_ID.search(value)
 
 
+def secret_shapes(text: str) -> bool:
+    """The SHAPES of a secret: a value the log's redaction hides, a card number, a long mixed token, a key block, or an id-shaped value in "my X is ..."."""
+    mine = _MY_FACT.search(text)
+    return (redact(text) != text or bool(_CARD_DIGITS.search(text)) or bool(_LONG_MIXED.search(text)) or "-----BEGIN" in text
+            or bool(mine and _id_shaped(mine.group(2))))
+
+
 def sensitive(text: str) -> bool:
     """Words that are a secret, an identity or account number or the answer to a security question, or a value the log's own redaction would hide: never pinned."""
-    mine = _MY_FACT.search(text)
-    return (redact(text) != text or bool(_CARD_DIGITS.search(text)) or bool(_SENSITIVE.search(text)) or bool(_LONG_MIXED.search(text)) or "-----BEGIN" in text
-            or bool(mine and _id_shaped(mine.group(2))))
+    return secret_shapes(text) or bool(SENSITIVE_WORDS.search(text))
 
 
 def pasted_from_somebody(message: str, lines: list[str]) -> bool:

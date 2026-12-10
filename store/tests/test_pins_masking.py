@@ -1,0 +1,160 @@
+"""Pins C-251: a secret VALUE is masked and the sentence is kept (docs/plans/pins.md, sensitive facts). Checks the code rules, the local model observer and the
+store end to end with a real tmp folder; every secret here is invented and built from parts."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from chatstore.autopin_masked import masked_for_pin
+from chatstore.autopins import AutoPins
+from chatstore.chatdirs import ChatDirs
+from chatstore.pin_observer import PinObserver
+from chatstore.pins import PinStore
+
+CONV = "9ad6d2a6-aaaa-bbbb-cccc-0123456789ab"
+PW = "hunt" + "er2"
+PIN = "48" + "21"
+KEY = "sk-" + "abcdefghij" + "12345"
+CARD = "4111 1111 " + "1111 1111"
+SECRETS = [PW, PIN, KEY, CARD, "4111"]
+
+
+def user(text: str, mid: str = "m-user-1") -> dict:
+    return {"id": mid, "role": "user", "content": text, "timestamp": 1}
+
+
+def reply(text: str = "Understood.", mid: str = "m-asst-1") -> dict:
+    return {"id": mid, "role": "assistant", "content": text, "timestamp": 2}
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> PinStore:
+    return PinStore(ChatDirs.at(tmp_path / "margin-data"), lambda conv: None)
+
+
+@pytest.fixture
+def auto(store: PinStore) -> AutoPins:
+    return AutoPins(store)
+
+
+def made(out: dict) -> list[str]:
+    return [m["pin"]["text"] for m in out["made"]]
+
+
+def everything_on_disk(tmp_path: Path) -> str:
+    return "\n".join(p.read_text() for p in (tmp_path / "margin-data").rglob("*") if p.is_file())
+
+
+def test_a_secret_sentence_keeps_its_rule_with_the_value_masked(auto: AutoPins, store: PinStore, tmp_path: Path):
+    out = auto.observe(CONV, [user(f"My password is {PW}, always run the tests first."), reply()])
+    assert made(out) == ["My password is [hidden], always run the tests first."]
+    assert out["made"][0]["pin"]["quote"] == "My password is [hidden], always run the tests first."
+    assert PW not in everything_on_disk(tmp_path) and PW not in json.dumps(out)
+
+
+def test_a_sentence_with_two_secrets_masks_both(auto: AutoPins, tmp_path: Path):
+    out = auto.observe(CONV, [user(f"My password is {PW}, my PIN is {PIN}, always run the tests first."), reply()])
+    assert len(made(out)) == 1 and made(out)[0].count("[hidden]") == 2
+    disk = everything_on_disk(tmp_path)
+    assert PW not in disk and PIN not in disk
+
+
+@pytest.mark.parametrize("line", ["Always run the password reset tests before merging.", "Never store passwords in plain text.",
+                                  "Remember that my PIN entry screen needs 6 digits."])
+def test_a_sentence_with_no_secret_is_pinned_unchanged(auto: AutoPins, line: str):
+    assert made(auto.observe(CONV, [user(line), reply()])) == [line]
+
+
+def test_a_card_number_or_an_api_key_is_masked_and_the_rule_kept(auto: AutoPins, tmp_path: Path):
+    out = auto.observe(CONV, [user(f"Always use the test card {CARD} for checkout."), reply()])
+    assert made(out) == ["Always use the test card [hidden] for checkout."]
+    out = auto.observe(CONV, [user(f"Never commit {KEY} to the repo.", "m-user-2"), reply(mid="m-asst-2")])
+    assert made(out) == ["Never commit [hidden] to the repo."]
+    disk = everything_on_disk(tmp_path)
+    assert all(secret not in disk for secret in SECRETS)
+
+
+@pytest.mark.parametrize("line", [f"My password is {PW} and I take lamotrigine.", f"My password is {PW}.", f"Always remember my PIN is {PIN}.",
+                                  "My password is a long phrase about rivers.", f"My date of birth is 4 May 1990 and my PIN is {PIN}.",
+                                  f"Always remember that my wife takes lamotrigine and my PIN is {PIN}."])
+def test_a_masked_sentence_with_health_or_nothing_left_is_refused(auto: AutoPins, line: str):
+    assert made(auto.observe(CONV, [user(line), reply()])) == []
+
+
+def test_the_bare_word_alone_never_lets_a_value_through(auto: AutoPins):
+    assert made(auto.observe(CONV, [user(f"Always remember that password {PW} works."), reply()])) == []
+
+
+def test_saying_it_twice_makes_one_pin(auto: AutoPins, store: PinStore):
+    line = f"My password is {PW}, always run the tests first."
+    auto.observe(CONV, [user(line), reply()])
+    auto.observe(CONV, [user(line, "m-user-2"), reply(mid="m-asst-2")])
+    assert [p["text"] for p in store.read(CONV)["pins"]] == ["My password is [hidden], always run the tests first."]
+
+
+def test_undo_then_restating_with_the_same_secret_stays_blocked(auto: AutoPins, store: PinStore):
+    line = f"My password is {PW}, always run the tests first."
+    pin = auto.observe(CONV, [user(line), reply()])["made"][0]["pin"]
+    store.remove(CONV, pin["id"])
+    again = auto.observe(CONV, [user(line, "m-user-2"), reply(mid="m-asst-2")])
+    assert made(again) == [] and store.read(CONV)["pins"] == []
+
+
+def test_the_masked_words_are_what_the_tombstone_and_the_quote_check_use(store: PinStore):
+    from chatstore import pin_marks
+    masked = "My password is [hidden], always run the tests first."
+    mark = pin_marks.make_mark(masked, None, masked)
+    assert pin_marks.matches(mark, masked, None, masked)
+
+
+def test_the_narrow_check_keeps_every_shape_rule(auto: AutoPins):
+    assert masked_for_pin("Always run the password reset tests before merging.") is not None
+    long_token = "Always send Zq81" + "xLm04-TrWvB92_Aa7Bb3Cc9Dd then wait."  # a long mixed token with - and _ the mask does not see: still refused
+    assert masked_for_pin(long_token) is None
+    assert masked_for_pin("Never share the " + "-----BEGIN" + " PRIVATE KEY----- block.") is None
+    assert masked_for_pin("My security answer is Fluffy and I always say so.") is None
+
+
+# ---------------------------------------------------------------- the local model observer
+
+
+class Recorder:
+    """A fake local model: records everything it is shown and proposes the first sentence it was shown."""
+
+    def __init__(self) -> None:
+        self.shown: list[str] = []
+
+    def writer(self):
+        from chatstore.node_writer import NodeWriter
+
+        def write(messages: list[dict], instruction: str) -> str:
+            self.shown.append(json.dumps(messages))
+            sentences = json.loads(messages[0]["content"])["what the person wrote (sentences)"]
+            return json.dumps({"text": sentences[0], "quote": sentences[0], "key": None})
+
+        return NodeWriter(write, "local-small", 10_000)
+
+
+def test_the_local_model_sees_and_pins_only_the_masked_sentence(store: PinStore, tmp_path: Path):
+    fake = Recorder()
+    auto = AutoPins(store, observer=PinObserver(lambda: True, fake.writer, wait_seconds=0.0))
+    line = f"We agreed that my password is {PW}, so we keep the release notes short and clear for everybody."
+    out = auto.observe(CONV, [user(line), reply("Noted, that gives us a clear plan to work from.")])
+    assert fake.shown and all(secret not in "".join(fake.shown) for secret in SECRETS)
+    assert "[hidden]" in fake.shown[0]
+    assert len(made(out)) == 1 and PW not in json.dumps(out) and PW not in everything_on_disk(tmp_path)
+
+
+def test_the_local_model_is_not_asked_when_only_a_secret_is_left(store: PinStore):
+    fake = Recorder()
+    auto = AutoPins(store, observer=PinObserver(lambda: True, fake.writer, wait_seconds=0.0))
+    auto.observe(CONV, [user(f"My password is {PW} and my PIN is {PIN} for the office door safe."), reply("Noted, that is a long answer for you.")])
+    assert fake.shown == []
+
+
+def test_a_model_that_hands_back_the_secret_sentence_is_dropped(store: PinStore):
+    from chatstore.node_writer import NodeWriter
+    auto = AutoPins(store, observer=PinObserver(lambda: True, lambda: NodeWriter(lambda m, i: json.dumps({"text": f"my password is {PW}", "quote": f"my password is {PW}", "key": None}), "local-small", 10_000), wait_seconds=0.0))
+    out = auto.observe(CONV, [user("We plan the Accra office move for early spring and the lease ends in April."), reply("Noted, a clear plan.")])
+    assert made(out) == []

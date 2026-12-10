@@ -71,8 +71,13 @@ def _takes_a_medicine(text: str) -> bool:
     return bool(_TAKE.search(text)) and not _NOT_A_MEDICINE.search(text) and not _CODE_LIKE.search(text)
 
 
+def health_denied(text: str) -> bool:
+    """A named medicine or condition, the person's own health in a personal frame, or "I take / I'm on X" where X can be a medicine."""
+    plain = fold_text(text)
+    return health_specific(plain) or bool(_MY_HEALTH.search(plain)) or _takes_a_medicine(plain)
+
+
 def denied(text: str) -> bool:
     """Never auto-pinned, and never shown to a model: a personal fact (above), a named medicine or condition, the person's own health said in a personal frame, or
     "I take / I'm on X" where X can be a medicine."""
-    plain = fold_text(text)
-    return personal_fact(plain) or health_specific(plain) or bool(_MY_HEALTH.search(plain)) or _takes_a_medicine(plain)
+    return personal_fact(text) or health_denied(text)

@@ -25,11 +25,12 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import sourcelog
-from .autopin_deny import denied
-from .autopin_rules import asks, asks_about_text, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
+from .autopin_masked import masked_for_pin
+from .autopin_rules import asks, asks_about_text, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sentences_of, states_a_rule, token_ok, tool_text
 from .chat_locks import ChatLocks
 from .chatdirs import check_id
 from .ledger import build_ledger
+from .mask_sensitive import mask_sensitive
 from .limits import PIN_AUTO_MAX_MESSAGES, PIN_AUTO_OFF_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TEXT_CHARS, PIN_ID_CHARS, PIN_OBSERVER_MIN_WORDS, PIN_QUOTE_CHARS
 from .notebook import PRIVATE_PREF
 from .pin_observer import PinObserver, Proposal
@@ -146,13 +147,19 @@ class AutoPins:
         if message is None:
             return []
         body = _text_of(message.get("content"))
-        parts, whole = [("user", body)], norm(body)
+        masked_all = [mask_sensitive(s) for s in sentences_of(body)]  # a secret value is hidden (sentence by sentence) before anything is read: the pin, its quote and the check use the masked words
+        said = "\n".join(masked_all)
+        parts, whole = [("user", said)], norm(said)
         found: list[Candidate] = []
-        for sentence in sentences_of(body):
-            rule, fix = states_a_rule(sentence), is_correction(sentence)
-            if not (rule or fix) or sensitive(sentence) or denied(sentence):
+        for masked in masked_all:
+            kept = masked_for_pin(masked)
+            if kept is None:
                 continue
-            key = key_of(sentence)
+            sentence, basis = kept  # basis: the part that is left once a hidden value's clause is taken out (all of it when nothing was hidden)
+            rule, fix = states_a_rule(basis), is_correction(basis)
+            if not (rule or fix):
+                continue
+            key = key_of(basis)
             old = next((p for p in active if key and (p["key"] or key_of(p["text"])) == key), None)  # replaced only on the SAME topic word for word; a looser match is only a note
             if fix and not rule and old is None and not (key and key in blocked):
                 continue  # a correction of something nothing was pinned about (or about a topic the person undid: that is the new value they mean)
@@ -294,8 +301,8 @@ class AutoPins:
         if self.observer is None or not any(m.get("role") == "assistant" and not m.get("toolCalls") for m in turn):
             return None
         body = _text_of(next((m for m in turn if m.get("role") == "user"), {}).get("content"))
-        said = sentences_of(body)
-        sentences = [] if any(asks_about_text(s) for s in said) else [s for s in said if not sensitive(s) and not denied(s) and not asks(s)]
+        said = [mask_sensitive(s) for s in sentences_of(body)]  # only masked words can be shown
+        sentences = [] if any(asks_about_text(s) for s in said) else [kept[0] for s in said if (kept := masked_for_pin(s)) is not None and not asks(kept[0])]
         if len(" ".join(sentences).split()) < PIN_OBSERVER_MIN_WORDS:
             return None
         with self._lock:
@@ -318,7 +325,7 @@ class AutoPins:
             return []
         text = sentence if len(sentence) <= PIN_AUTO_TEXT_CHARS else quote
         checked = verify_auto({"text": text, "quote": text, "key": None}, parts, whole, ("user",))  # the pin's words are the sentence, so its quote is that sentence
-        if checked is None or checked["text"] != text or sensitive(text) or sensitive(checked["quote"]) or denied(text) or denied(checked["quote"]) or asks(text) or asks(checked["quote"]):
+        if checked is None or checked["text"] != text or not self_masked(text) or not self_masked(checked["quote"]) or asks(text) or asks(checked["quote"]):
             return []
         key = key_of(text)
         old = next((p for p in active if key and (p["key"] or key_of(p["text"])) == key), None)
@@ -326,6 +333,12 @@ class AutoPins:
             key = old["key"]
         differs = [p["text"] for p in active if p["kind"] == "hand" and key and same_topic(key, p["key"] or key_of(p["text"]))]
         return [Candidate(text, checked["quote"], "you", _ref(ask.msg_id), key, differs=differs, origin=proposal.origin)]
+
+
+def self_masked(text: str) -> bool:
+    """Is this text already in its masked form and still pinnable (a model may hand back anything)?"""
+    kept = masked_for_pin(text)
+    return kept is not None and kept[0] == text
 
 
 def _words(text: str) -> set[str]:
