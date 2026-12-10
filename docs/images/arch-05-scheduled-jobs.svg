@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1047" viewBox="0 0 1200 1047">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1077" viewBox="0 0 1200 1077">
   <defs>
     <clipPath id="clip0">
       <path d="M14 0L316 0A14 14 0 0 1 330 14L330 101.71A14 14 0 0 1 316 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z"/>
@@ -42,7 +42,7 @@
     </clipPath>
   </defs>
   <g>
-    <rect width="1200" height="1047" fill="#F0EEE6"/>
+    <rect width="1200" height="1077" fill="#F0EEE6"/>
     <g transform="translate(40, 30.94)">
       <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Scheduled jobs: from idea to run</tspan></text>
     </g>
@@ -56,7 +56,7 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">1  Create</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">You ask in a chat. The model makes a job and </tspan><tspan x="0" y="32.76">remembers which chat made it (a label and a </tspan><tspan x="0" y="52.08">link only).</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">You ask in a chat. The model makes a job. Its </tspan><tspan x="0" y="32.76">folder, jobs/&lt;job&gt;/, lives inside that chat or its </tspan><tspan x="0" y="52.08">project.</tspan></text>
       </g>
     </g>
     <g transform="translate(435, 150)">
@@ -180,7 +180,7 @@
       </g>
     </g>
     <g transform="translate(40, 990.58)">
-      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Catch me up on Home is an ordinary built-in job, so it follows the same path (it needs your approval too).</tspan></text>
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Catch me up on Home is an ordinary built-in job, so it follows the same path (it needs your approval too). If a job&apos;s chat is deleted, its folder moves to the project&apos;s jobs/ (or to me/</tspan><tspan x="0" y="33.18">jobs/) and it keeps running; the approval stands.</tspan></text>
     </g>
     <g transform="translate(600, 265.71)">
       <path d="M296 0L296 23C296 31 292 35 284 35L12 35C4 35 0 39 0 47L0 70" fill="none" stroke="#C6613F" stroke-width="3"/>
@@ -188,18 +188,18 @@
     <g transform="translate(594, 322.71)">
       <path d="M6 13L0 0L12 0L6 13Z" fill="#C6613F"/>
     </g>
-    <g transform="translate(374.75, 207.86)">
+    <g transform="translate(374.75, 207.85)">
       <g>
-        <path d="M0 0L57.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L43.61 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M57.11 0L42.11 -8.66L42.11 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-21.45, -50)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
-    <g transform="translate(769.75, 207.86)">
+    <g transform="translate(769.75, 207.85)">
       <g>
-        <path d="M0 0L57.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L43.61 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M57.11 0L42.11 -8.66L42.11 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-21.45, -50)">
@@ -208,7 +208,7 @@
     </g>
     <g transform="translate(1077.5, 265.71)">
       <g>
-        <path d="M0 0L0 70" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 57.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 70L8.08 56L-8.08 56Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-50, -15)">
@@ -217,7 +217,7 @@
     </g>
     <g transform="translate(373.14, 393.56)">
       <g>
-        <path d="M57.11 0L0 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M57.11 0L13.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 0L15 8.66L15 -8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-21.45, -50)">
@@ -226,7 +226,7 @@
     </g>
     <g transform="translate(205, 451.42)">
       <g>
-        <path d="M0 0L0 70" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 56.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 70L8.66 55L-8.66 55Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -15)">
@@ -235,7 +235,7 @@
     </g>
     <g transform="translate(310, 617.81)">
       <g>
-        <path d="M0 0L0 32" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 18.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 32L8.66 17L-8.66 17Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -34)">
@@ -243,14 +243,14 @@
       </g>
     </g>
     <g transform="translate(220, 649.81)">
-      <path d="M0 0L760 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0L760 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
       <g transform="translate(330, -50)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(220, 649.81)">
       <g>
-        <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 14.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -36)">
@@ -259,7 +259,7 @@
     </g>
     <g transform="translate(600, 649.81)">
       <g>
-        <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 14.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -36)">
@@ -268,7 +268,7 @@
     </g>
     <g transform="translate(980, 649.81)">
       <g>
-        <path d="M0 0L0 28" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 14.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 28L8.66 13L-8.66 13Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -36)">

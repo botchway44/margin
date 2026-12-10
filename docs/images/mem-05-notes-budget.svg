@@ -46,6 +46,9 @@
     <clipPath id="clip14">
       <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
     </clipPath>
+    <clipPath id="clip15">
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+    </clipPath>
   </defs>
   <g>
     <rect width="1200" height="872" fill="#F0EEE6"/>
@@ -53,7 +56,7 @@
       <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">How your notes reach the prompt</tspan></text>
     </g>
     <g transform="translate(40, 79.42)">
-      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The notes are plain files. They share one budget, 12% of the model&apos;s window, so they can never crowd out the chat. They are read when</tspan><tspan x="0" y="37.44">a chat opens, not on every message.</tspan></text>
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The notes are plain files. They share one budget, 12% of the model&apos;s window, so they can never crowd out the chat. They are read when a </tspan><tspan x="0" y="37.44">chat opens, not on every message. Shown: a chat in a project. A plain chat gives me/ a third and itself two thirds.</tspan></text>
     </g>
     <g transform="translate(40, 150)">
       <rect width="250" height="158.78" rx="14" ry="14" fill="#C6613F"/>
@@ -72,7 +75,7 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">2  The store reads files</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">me/ first, then this chat&apos;s folder. </tspan><tspan x="0" y="32.76">Order: rules.md, progress.md, </tspan><tspan x="0" y="52.08">notes.md. Nothing else.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">me/ first, then the project&apos;s notes </tspan><tspan x="0" y="32.76">(a chat in a project only), then this </tspan><tspan x="0" y="52.08">chat&apos;s folder. Each: rules.md, </tspan><tspan x="0" y="71.4">progress.md, notes.md. Nothing </tspan><tspan x="0" y="90.72">else.</tspan></text>
       </g>
     </g>
     <g transform="translate(620, 150)">
@@ -82,7 +85,7 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">3  They share the budget</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Each folder cuts what does not fit </tspan><tspan x="0" y="32.76">(below).</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Each part cuts what does not fit. </tspan><tspan x="0" y="32.76">What me/ or the project leaves </tspan><tspan x="0" y="52.08">unused goes to the chat.</tspan></text>
       </g>
     </g>
     <g transform="translate(910, 150)">
@@ -92,7 +95,7 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">4  System message</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The text is held for that chat, so </tspan><tspan x="0" y="32.76">every request starts the same and </tspan><tspan x="0" y="52.08">the cache is kept.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Held for that chat so the cache is </tspan><tspan x="0" y="32.76">kept. Attached folders are </tspan><tspan x="0" y="52.08">described beside it (9,000 </tspan><tspan x="0" y="71.4">characters, outside this budget).</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 343.35)">
@@ -103,13 +106,13 @@
       <path d="M10 0L1110 0A10 10 0 0 1 1120 10L1120 34A10 10 0 0 1 1110 44L10 44A10 10 0 0 1 0 34L0 10A10 10 0 0 1 10 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip4)"/>
     </g>
     <g transform="translate(40, 384.78)">
-      <rect width="44.8" height="44" rx="10" ry="10" fill="#1F1E1D"/>
+      <rect width="33.6" height="44" rx="10" ry="10" fill="#1F1E1D"/>
     </g>
-    <g transform="translate(84.8, 384.78)">
-      <rect width="89.6" height="44" rx="10" ry="10" fill="#C6613F"/>
+    <g transform="translate(107.2, 384.78)">
+      <rect width="67.2" height="44" rx="10" ry="10" fill="#C6613F"/>
     </g>
     <g transform="translate(186.4, 398.27)">
-      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">the rest of the window: the chat, the frame, the tools and the answer</tspan></text>
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">the rest of the window: the chat, the frame, the tools and the answer</tspan></text>
     </g>
     <g transform="translate(40, 439.31)">
       <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">whole window = 100%</tspan></text>
@@ -118,43 +121,43 @@
       <rect width="360" height="115.71" rx="14" ry="14" fill="#1F1E1D"/>
       <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip5)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">me/: one third</tspan></text>
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">me/: a quarter</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">4% of the window, about 4,600 characters. Applies </tspan><tspan x="0" y="32.76">to every chat.</tspan></text>
-      </g>
-    </g>
-    <g transform="translate(420, 474.78)">
-      <rect width="360" height="115.71" rx="14" ry="14" fill="#C6613F"/>
-      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip6)"/>
-      <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">This chat: two thirds</tspan></text>
-      </g>
-      <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">8% of the window, about 9,200 characters. Only this </tspan><tspan x="0" y="32.76">chat.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">3% of the window, about 3,400 characters. Applies </tspan><tspan x="0" y="32.76">to every chat.</tspan></text>
       </g>
     </g>
     <g transform="translate(800, 474.78)">
-      <rect width="360" height="115.71" rx="14" ry="14" fill="#FFFFFF"/>
-      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip7)"/>
+      <rect width="360" height="115.71" rx="14" ry="14" fill="#C6613F"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip6)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">A file over its share</tspan></text>
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">This chat: a half</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Cut at the limit with a line telling the model to tidy it </tspan><tspan x="0" y="32.76">now. A full copy is saved in history/.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">6% of the window, about 6,900 characters. Only this </tspan><tspan x="0" y="32.76">chat.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(420, 474.78)">
+      <rect width="360" height="115.71" rx="14" ry="14" fill="#5F5C54"/>
+      <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#5F5C54" stroke-width="3" clip-path="url(#clip7)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5" fill="#FFFFFF">Project notes: a quarter</tspan></text>
+      </g>
+      <g transform="translate(16, 41)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44" fill="#E4E1D6">3% of the window. The project&apos;s rules.md, </tspan><tspan x="0" y="32.76" fill="#E4E1D6">progress.md, notes.md and notes/&lt;folder&gt;.md. Only </tspan><tspan x="0" y="52.08" fill="#E4E1D6">this project.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 625.06)">
-      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Two other limits, and when the notes are read again</tspan></text>
+      <text font-family="Georgia" font-size="22" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="21.43">Other limits, and when the notes are read again</tspan></text>
     </g>
     <g transform="translate(40, 666.49)">
       <rect width="360" height="115.71" rx="14" ry="14" fill="#FFFFFF"/>
       <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip8)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Folder notes</tspan></text>
+        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">A file over its share</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">NOTES.md of the opened folder, up to 6000 </tspan><tspan x="0" y="32.76">characters. Shared by chats on that folder.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Cut at the limit with a line telling the model to tidy it </tspan><tspan x="0" y="32.76">now. A full copy is saved in history/.</tspan></text>
       </g>
     </g>
     <g transform="translate(420, 666.49)">
@@ -164,7 +167,7 @@
         <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Pinned facts</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">/pin: up to 30 facts, 500 characters each, 6000 in all.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">/pin: up to 30 facts, 500 characters each, 6000 in all.</tspan></text>
       </g>
     </g>
     <g transform="translate(800, 666.49)">
@@ -180,37 +183,9 @@
     <g transform="translate(40, 813.73)">
       <text font-family="Helvetica" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12.48">Key</tspan></text>
     </g>
-    <g transform="translate(77.84, 814.2)">
-      <rect width="26" height="16" rx="5" ry="5" fill="#1F1E1D"/>
-      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip11)"/>
-    </g>
-    <g transform="translate(113.84, 813.73)">
-      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">me/</tspan></text>
-    </g>
-    <g transform="translate(162.12, 814.2)">
-      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
-      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip12)"/>
-    </g>
-    <g transform="translate(198.12, 813.73)">
-      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">this chat</tspan></text>
-    </g>
-    <g transform="translate(286.96, 814.2)">
-      <rect width="26" height="16" rx="5" ry="5" fill="#FFFFFF"/>
-      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip13)"/>
-    </g>
-    <g transform="translate(322.96, 813.73)">
-      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">a limit</tspan></text>
-    </g>
-    <g transform="translate(398.28, 814.2)">
-      <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
-      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip14)"/>
-    </g>
-    <g transform="translate(434.28, 813.73)">
-      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">when it refreshes</tspan></text>
-    </g>
     <g transform="translate(294.75, 229.39)">
       <g>
-        <path d="M0 0L32.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L18.61 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M32.11 0L17.11 -8.66L17.11 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-33.95, -50)">
@@ -219,7 +194,7 @@
     </g>
     <g transform="translate(584.75, 229.39)">
       <g>
-        <path d="M0 0L32.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L18.61 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M32.11 0L17.11 -8.66L17.11 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-33.95, -50)">
@@ -228,12 +203,50 @@
     </g>
     <g transform="translate(874.75, 229.39)">
       <g>
-        <path d="M0 0L32.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L18.61 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M32.11 0L17.11 -8.66L17.11 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-33.95, -50)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
+    </g>
+    <g transform="translate(73.6, 384.78)">
+      <rect width="33.6" height="44" fill="#5F5C54"/>
+    </g>
+    <g transform="translate(77.8, 814.2)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#1F1E1D"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip11)"/>
+    </g>
+    <g transform="translate(113.8, 813.73)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">me/</tspan></text>
+    </g>
+    <g transform="translate(165.6, 814.2)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#5F5C54"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#5F5C54" stroke-width="3" clip-path="url(#clip12)"/>
+    </g>
+    <g transform="translate(201.6, 813.73)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">project notes</tspan></text>
+    </g>
+    <g transform="translate(319.4, 814.2)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#C6613F"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#C6613F" stroke-width="3" clip-path="url(#clip13)"/>
+    </g>
+    <g transform="translate(355.4, 813.73)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">this chat</tspan></text>
+    </g>
+    <g transform="translate(446.8, 814.2)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#FFFFFF"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip14)"/>
+    </g>
+    <g transform="translate(482.8, 813.73)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">a limit</tspan></text>
+    </g>
+    <g transform="translate(561, 814.2)">
+      <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip15)"/>
+    </g>
+    <g transform="translate(597, 813.73)">
+      <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">when it refreshes</tspan></text>
     </g>
   </g>
 </svg>

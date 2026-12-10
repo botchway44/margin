@@ -188,7 +188,7 @@
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">Your data</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">chats.db (SQLite), prefs.json, and one </tspan><tspan x="0" y="32.76">folder per chat with its notebook, episodes </tspan><tspan x="0" y="52.08">and notes, all in ~/.margin.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">chats.db (SQLite), prefs.json, one folder </tspan><tspan x="0" y="32.76">per chat in its workspace, all in ~/.margin. </tspan><tspan x="0" y="52.08">Model activity is kept 30 days.</tspan></text>
       </g>
     </g>
     <g transform="translate(450, 365.03)">
@@ -365,54 +365,39 @@
       <path d="M6 13L0 0L12 0L6 13Z" fill="#C6613F"/>
     </g>
     <g transform="translate(375, 691.52)">
-      <path d="M0 197.86L15 197.86C23 197.86 27 193.86 27 185.86L27 12C27 4 31 0 39 0L55 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-dasharray="8 7"/>
+      <path d="M0 197.85L15 197.85C23 197.85 27 193.85 27 185.85L27 12C27 4 31 0 39 0L55 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-dasharray="8 7"/>
     </g>
     <g transform="translate(417, 685.52)">
       <path d="M13 6L0 12L0 0L13 6Z" fill="#8B887E"/>
     </g>
     <g transform="translate(355, 273.86)">
       <g>
-        <path d="M0 0L95 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L82.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M95 0L81 -8.08L81 8.08Z" fill="#1F1E1D"/>
       </g>
-      <g transform="translate(-2.5, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
-      </g>
     </g>
-    <g transform="translate(765, 552.6)">
+    <g transform="translate(765, 552.59)">
       <g>
-        <path d="M0 0L75 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L65.1 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
         <path d="M75 0L64 -6.35L64 6.35Z" fill="#8B887E"/>
-      </g>
-      <g transform="translate(-12.5, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(597, 721.52)">
       <g>
-        <path d="M0 0L0 44" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 34.1" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
         <path d="M0 44L6.35 33L-6.35 33Z" fill="#8B887E"/>
-      </g>
-      <g transform="translate(-50, -28)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(644.8, 1136.94)">
       <g>
-        <path d="M0 0L34 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L21.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M34 0L20 -8.08L20 8.08Z" fill="#1F1E1D"/>
-      </g>
-      <g transform="translate(-33, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(766.12, 1136.94)">
       <g>
-        <path d="M0 0L34 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L24.1 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
         <path d="M34 0L23 -6.35L23 6.35Z" fill="#8B887E"/>
-      </g>
-      <g transform="translate(-33, -50)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(388.44, 240.36)">

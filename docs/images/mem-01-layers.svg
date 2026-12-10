@@ -80,7 +80,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Notebook log</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Every message, once, after each answer. chats/</tspan><tspan x="0" y="32.76">&lt;chat&gt;/notebook/</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Every message, once, after each answer. &lt;chat </tspan><tspan x="0" y="32.76">folder&gt;/notebook/</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 323.14)">
@@ -90,7 +90,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Episode files</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The folded words, word for word, at a compaction. </tspan><tspan x="0" y="32.76">chats/&lt;chat&gt;/episodes/</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The folded words, word for word, at a compaction. </tspan><tspan x="0" y="32.76">&lt;chat folder&gt;/episodes/</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 430.28)">
@@ -110,7 +110,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Long tool results</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Over 6000 characters: saved whole in ~/.margin/</tspan><tspan x="0" y="32.76">outputs/ for 30 days.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Over 6000 characters: saved whole in ~/.margin/</tspan><tspan x="0" y="32.76">cache/outputs/ for 30 days.</tspan></text>
       </g>
     </g>
     <g transform="translate(425, 216)">
@@ -162,17 +162,17 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Learning notes</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">rules.md, progress.md, notes.md in me/ (every </tspan><tspan x="0" y="32.76">chat) and in the chat&apos;s own folder.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">rules.md and progress.md in me/ (every chat) and </tspan><tspan x="0" y="32.76">in the chat&apos;s own folder; notes.md in me/.</tspan></text>
       </g>
     </g>
     <g transform="translate(810, 323.14)">
       <rect width="350" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
       <path d="M14 0L336 0A14 14 0 0 1 350 14L350 81.14A14 14 0 0 1 336 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip8)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Folder notes</tspan></text>
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Project notes</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">NOTES.md for an opened project folder, edited by </tspan><tspan x="0" y="32.76">the assistant.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">rules.md, progress.md and notes.md of the chat&apos;s </tspan><tspan x="0" y="32.76">project. Only chats in that project read them.</tspan></text>
       </g>
     </g>
     <g transform="translate(810, 430.28)">

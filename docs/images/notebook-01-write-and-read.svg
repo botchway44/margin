@@ -66,7 +66,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">log.jsonl</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Only ever grows. Every message once: your words, the model&apos;s thinking, its </tspan><tspan x="0" y="32.76">answers, tool calls and results.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Only ever grows. Every message once: your words, the model&apos;s thinking, its </tspan><tspan x="0" y="32.76">answers, tool calls and results. If it falls short of chats.db it is rebuilt from it.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 421.53)">
@@ -106,7 +106,7 @@
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Something fell out of the window</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">After a compaction, or long ago. The summary does not hold the detail.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.28">After a compaction, or long ago. The summary does not hold the detail.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 285.14)">
@@ -116,7 +116,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">notebook_index</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The model reads the index first.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">The model reads the index first.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 400.96)">
@@ -190,7 +190,7 @@
     </g>
     <g transform="translate(300, 251.14)">
       <g>
-        <path d="M0 0L0 32.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 18.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 32.11L8.66 17.11L-8.66 17.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -33.95)">
@@ -199,7 +199,7 @@
     </g>
     <g transform="translate(300, 386.28)">
       <g>
-        <path d="M0 0L0 32.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 18.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 32.11L8.66 17.11L-8.66 17.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -33.95)">
@@ -208,7 +208,7 @@
     </g>
     <g transform="translate(300, 521.42)">
       <g>
-        <path d="M0 0L0 32.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 18.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 32.11L8.66 17.11L-8.66 17.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -33.95)">
@@ -217,7 +217,7 @@
     </g>
     <g transform="translate(300, 655.56)">
       <g>
-        <path d="M0 0L0 33.26" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 23.36" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
         <path d="M0 33.26L6.35 22.26L-6.35 22.26Z" fill="#8B887E"/>
       </g>
       <g transform="translate(-50, -33.37)">
@@ -226,7 +226,7 @@
     </g>
     <g transform="translate(900, 249.64)">
       <g>
-        <path d="M0 0L0 32.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 19.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 32.4L8.08 18.4L-8.08 18.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-50, -33.8)">
@@ -235,7 +235,7 @@
     </g>
     <g transform="translate(900, 365.46)">
       <g>
-        <path d="M0 0L0 32.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 19.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 32.4L8.08 18.4L-8.08 18.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-50, -33.8)">
@@ -244,7 +244,7 @@
     </g>
     <g transform="translate(900, 519.92)">
       <g>
-        <path d="M0 0L0 32.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 19.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M0 32.4L8.08 18.4L-8.08 18.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-50, -33.8)">

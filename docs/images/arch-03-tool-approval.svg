@@ -56,7 +56,7 @@
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Does it touch the store&apos;s private files?</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">~/.margin and the database, in any chat. Checked where the path really leads.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.28">~/.margin and the database, in any chat. Checked where the path really leads.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 150)">
@@ -66,7 +66,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Refused</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">No card, and no setting can allow it.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">No card, and no setting can allow it.</tspan></text>
       </g>
     </g>
     <g transform="translate(1125, 167)">
@@ -82,7 +82,7 @@
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Is it the same call, again and again?</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">The loop guard watches repeats.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.28">The loop guard watches repeats.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 301.14)">
@@ -92,7 +92,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Not run</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">The model is told it is repeating itself.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">The model is told it is repeating itself.</tspan></text>
       </g>
     </g>
     <g transform="translate(1125, 318.14)">
@@ -105,10 +105,10 @@
       <rect width="520" height="75.82" rx="14" ry="14" fill="#1F1E1D"/>
       <path d="M14 0L506 0A14 14 0 0 1 520 14L520 61.82A14 14 0 0 1 506 75.82L14 75.82A14 14 0 0 1 0 61.82L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#1F1E1D" stroke-width="3" clip-path="url(#clip4)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Does it reach outside the opened folder?</tspan></text>
+        <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">Does it reach outside the folders of the chat&apos;s project?</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Judged by the store: .., ~, links and capital letters are followed.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.28">Judged by the store: .., ~, links and capital letters are followed.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 432.96)">
@@ -118,7 +118,7 @@
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">A card asks you</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Allow once, Always allow this folder, or Reject. At the level Everything it runs </tspan><tspan x="0" y="32.76">without the card and the log records it.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Allow once, Always allow for this project, or Reject. At the level Everything it </tspan><tspan x="0" y="32.76">runs without the card and the log records it.</tspan></text>
       </g>
     </g>
     <g transform="translate(1124, 448.96)">
@@ -174,7 +174,7 @@
         <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Allow once</tspan></text>
       </g>
       <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">This call runs. Nothing is saved.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">This call runs. Nothing is saved.</tspan></text>
       </g>
     </g>
     <g transform="translate(364, 989.34)">
@@ -253,7 +253,7 @@
     </g>
     <g transform="translate(564.5, 197.57)">
       <g>
-        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L59.8 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-13.8, -50)">
@@ -262,7 +262,7 @@
     </g>
     <g transform="translate(564.5, 339.05)">
       <g>
-        <path d="M0 0L72.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L59.8 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M72.4 0L58.4 -8.08L58.4 8.08Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-13.8, -50)">
@@ -271,7 +271,7 @@
     </g>
     <g transform="translate(560, 470.87)">
       <g>
-        <path d="M0 0L80 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L67.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M80 0L66 -8.08L66 8.08Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-10, -50)">
@@ -280,7 +280,7 @@
     </g>
     <g transform="translate(144, 245.14)">
       <g>
-        <path d="M0 0L0 56" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 42.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 56L8.66 41L-8.66 41Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -22)">
@@ -289,7 +289,7 @@
     </g>
     <g transform="translate(144, 376.96)">
       <g>
-        <path d="M0 0L0 56" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 42.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 56L8.66 41L-8.66 41Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -22)">
@@ -298,7 +298,7 @@
     </g>
     <g transform="translate(144, 508.78)">
       <g>
-        <path d="M0 0L0 56" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 42.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 56L8.66 41L-8.66 41Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -22)">
@@ -306,32 +306,32 @@
       </g>
     </g>
     <g transform="translate(220, 705.92)">
-      <path d="M0 0L0 14" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0L0 14" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
       <g transform="translate(-50, -43)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(600, 705.92)">
-      <path d="M0 0L0 14" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0L0 14" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
       <g transform="translate(-50, -43)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(980, 705.92)">
-      <path d="M0 0L0 14" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0L0 14" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
       <g transform="translate(-50, -43)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(220, 705.92)">
-      <path d="M0 0L760 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0L760 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
       <g transform="translate(330, -50)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(300, 659.92)">
       <g>
-        <path d="M0 0L0 46" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 32.5" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M0 46L8.66 31L-8.66 31Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -27)">
@@ -339,32 +339,32 @@
       </g>
     </g>
     <g transform="translate(220, 917.34)">
-      <path d="M0 0L0 28" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0L0 28" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
       <g transform="translate(-50, -36)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(600, 917.34)">
-      <path d="M0 0L0 28" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0L0 28" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
       <g transform="translate(-50, -36)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(980, 917.34)">
-      <path d="M0 0L0 28" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0L0 28" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
       <g transform="translate(-50, -36)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(220, 945.34)">
-      <path d="M0 0L760 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M0 0L760 0" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
       <g transform="translate(330, -50)">
         <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
     <g transform="translate(220, 945.34)">
       <g>
-        <path d="M0 0L0 28" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 18.1" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
         <path d="M0 28L6.35 17L-6.35 17Z" fill="#8B887E"/>
       </g>
       <g transform="translate(-50, -36)">
@@ -373,7 +373,7 @@
     </g>
     <g transform="translate(600, 945.34)">
       <g>
-        <path d="M0 0L0 28" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 18.1" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
         <path d="M0 28L6.35 17L-6.35 17Z" fill="#8B887E"/>
       </g>
       <g transform="translate(-50, -36)">
@@ -382,7 +382,7 @@
     </g>
     <g transform="translate(980, 945.34)">
       <g>
-        <path d="M0 0L0 28" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L0 18.1" fill="none" stroke="#8B887E" stroke-width="2.2" stroke-linecap="round"/>
         <path d="M0 28L6.35 17L-6.35 17Z" fill="#8B887E"/>
       </g>
       <g transform="translate(-50, -36)">
@@ -391,7 +391,7 @@
     </g>
     <g transform="translate(374.28, 1109.34)">
       <g>
-        <path d="M0 0L34 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L21.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
         <path d="M34 0L20 -8.08L20 8.08Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-33, -50)">
@@ -400,7 +400,7 @@
     </g>
     <g transform="translate(468.56, 1109.34)">
       <g>
-        <path d="M0 0L34 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 0L20.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M34 0L19 -8.66L19 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-33, -50)">
