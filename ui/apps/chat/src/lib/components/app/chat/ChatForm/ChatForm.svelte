@@ -39,13 +39,15 @@
 		SpecialFileType,
 		ToolSource
 	} from '#lib/enums/index.ts';
-	import { onShortcut } from '#lib/shortcuts.ts';
 	import { useChatFormExpansion } from '#lib/hooks/use-chat-form-expansion.svelte.ts';
 	import { useChatFormPickers } from '#lib/hooks/use-chat-form-pickers.svelte.ts';
 	import {
 		useChatFormVoice,
 		type VoiceRecorderLike
 	} from '#lib/hooks/use-chat-form-voice.svelte.ts';
+	import { signalInteractive } from '#lib/services/model-interactive.ts';
+	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
+	import { onShortcut } from '#lib/shortcuts.ts';
 	import {
 		chatStore,
 		conversationsStore,
@@ -58,6 +60,7 @@
 		uiStore,
 		voiceTranscriptsStore
 	} from '#lib/stores/index.ts';
+	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import type {
 		FileMentionEntry,
 		GetPromptResult,
@@ -76,8 +79,6 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 	import { toast } from 'svelte-sonner';
-	import { signalInteractive } from '#lib/services/model-interactive.ts';
-	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
 
 	interface Props {
 		// Data
@@ -161,6 +162,13 @@
 	let pickerAnchor: HTMLDivElement | null = $state(null);
 	let pickerAnchorBox = $state({ height: 1, top: 0 });
 
+	/** A project page's New chat: the chat the first message creates will be in this project (cleared with the X, or by leaving). */
+	let pendingProject = $derived(
+		conversationsStore.activeConversation
+			? undefined
+			: projectsStore.get(conversationsStore.preferences.pendingWorkspaceId ?? '')
+	);
+
 	let cwd = $derived(
 		conversationsStore.activeConversation?.cwd ?? conversationsStore.preferences.pendingCwd
 	);
@@ -223,7 +231,8 @@
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => void chatStore.showPinnedFacts(),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
-		onTransfer: (mode: 'move' | 'copy', argument: string) => void chatStore.transferFolder(mode, argument),
+		onTransfer: (mode: 'move' | 'copy', argument: string) =>
+			void chatStore.transferFolder(mode, argument),
 		onUnpin: (argument: string) => void chatStore.unpinFact(argument),
 		openModelSelector: () => chatFormActionsRef?.openModelSelector(),
 		// TODO: no typed pickers with an on-screen keyboard for now: each mobile browser moves
@@ -803,6 +812,23 @@
 		void submit();
 	}}
 >
+	{#if pendingProject}
+		<p
+			class="flex items-center gap-2 px-3 pb-2 text-body-sm text-muted-foreground"
+			data-testid="new-chat-project"
+		>
+			<span class="min-w-0 truncate">New chat in {pendingProject.name}</span>
+
+			<button
+				aria-label="Start outside the project"
+				class="flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-muted hover:text-foreground max-lg:size-11"
+				data-testid="new-chat-project-clear"
+				onclick={() => (conversationsStore.preferences.pendingWorkspaceId = null)}
+				type="button">&times;</button
+			>
+		</p>
+	{/if}
+
 	<!-- the pickers' own triggers fill this box, so all of them share the anchor -->
 	<div
 		bind:this={pickerAnchor}

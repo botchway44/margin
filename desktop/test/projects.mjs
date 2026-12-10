@@ -113,7 +113,7 @@ try {
 			await page.getByTestId('project-name-confirm').click();
 			const named = await wait(async () => (await projects()).find((p) => p.name === `Taxes ${width}`));
 			check(`3${at}: "Make this a project" named the chat's own workspace: it is a project with that chat in it, nothing moved`, Boolean(named) && named.id === (await doc(A)).workspaceId && named.chats === 1 && fs.existsSync(path.join(chatDir(named.id, A), 'work', 'f.txt')));
-			check(`3b${at}: the chat's menu no longer offers it, and the sidebar shows the project`, Boolean(await wait(async () => (await page.getByTestId('sidebar-project').count()) >= 1)));
+			check(`3b${at}: the chat's menu no longer offers it; a project is not in the sidebar until it is pinned`, (await page.getByTestId('sidebar-project').count()) === 0);
 			await post('/api/workspaces/delete', { id: named.id }); // tidy: this project is not the one under test
 		} else {
 			check(`3${at}: (the chat menu lives in the sidebar, which is closed at this width: covered at 1440 and 1024)`, true);
@@ -200,8 +200,17 @@ try {
 		// ---- sidebar and shortcut ----------------------------------------------------------------------------------------------------------------
 		if (width === 1440) {
 			await go('#/home');
+			check(`5${at}: an unpinned project is NOT in the sidebar (the Projects page lists it)`, (await page.getByTestId('sidebar-project').count()) === 0);
+			await go(`#/projects/${ws}`);
+			await page.getByTestId('project-menu').click();
+			await page.getByTestId('project-pin').click();
+			await go('#/home');
 			await page.getByTestId('sidebar-project').first().waitFor({ timeout: 20000 });
-			check(`5${at}: the sidebar lists the project (tile, name) above the chats, and a row opens its page`, (await page.locator(`[data-testid=sidebar-project][data-project="${ws}"]`).count()) === 1);
+			check(`5a${at}: after Pin to the sidebar, it is listed (tile, name) above the chats`, (await page.locator(`[data-testid=sidebar-project][data-project="${ws}"]`).count()) === 1);
+			await go(`#/projects/${ws}`);
+			await page.getByTestId('project-new-chat').click();
+			await page.getByTestId('new-chat-project').waitFor({ timeout: 10000 });
+			check(`5c${at}: New chat on the project page opens the new-chat screen saying it starts in the project`, (await page.getByTestId('new-chat-project').innerText()).includes('New chat in'));
 			await page.keyboard.press('Meta+8');
 			check(`5b${at}: Cmd+8 opens the Projects list, which lists the project`, Boolean(await wait(async () => (await hash()).endsWith('/projects'))) && Boolean(await page.locator(`[data-testid=project-row][data-project="${ws}"]`).waitFor({ timeout: 10000 }).then(() => true).catch(() => false)));
 			await go('#/home');

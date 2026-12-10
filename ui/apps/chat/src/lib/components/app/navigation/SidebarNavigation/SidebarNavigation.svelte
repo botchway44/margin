@@ -1,7 +1,5 @@
 <script lang="ts">
 	import SidebarNavigationProjects from './SidebarNavigationProjects.svelte';
-	import ProjectMakeDialog from '#lib/components/app/projects/ProjectMakeDialog.svelte';
-	import ProjectPickerDialog from '#lib/components/app/projects/ProjectPickerDialog.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { PanelLeftClose, PanelLeftOpen, Search, Settings, SquarePen } from '@lucide/svelte';
 	import {
@@ -21,6 +19,8 @@
 		SidebarNavigationConversationList,
 		SidebarNavigationFooter
 	} from '#lib/components/app/index.ts';
+	import ProjectMakeDialog from '#lib/components/app/projects/ProjectMakeDialog.svelte';
+	import ProjectPickerDialog from '#lib/components/app/projects/ProjectPickerDialog.svelte';
 	import {
 		ROUTES,
 		SIDEBAR_COLLAPSE_WIDTH,
@@ -52,7 +52,6 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { fade } from 'svelte/transition';
-
 
 	let innerWidth = $state(0);
 	let logoHovered = $state(false);
@@ -732,19 +731,19 @@
 					: ''}"
 				inert={isStripHidden}
 			>
-				<!-- a phone has New chat and Settings pinned under the conversations instead -->
-				{#if !isOnMobile}
-					<SidebarNavigationActions
-						class="px-2 md:my-3"
-						onAction={handleSidebarAction}
-						onNavigate={navigateBehind}
-					/>
-				{/if}
-
-				<!-- on a phone only the conversations scroll, fading out above the pinned keys -->
+				<!-- the whole sidebar scrolls as one piece (the keys, the pinned projects, the pinned chats and the recents); only the footer stays put. A
+				     phone has New chat and Settings pinned under the conversations instead, so there only the conversations scroll, fading out above the keys -->
 				<div
 					class="flex min-h-0 flex-1 flex-col overflow-y-auto opacity-(--sidebar-fade) max-md:pb-6 max-md:mask-[linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]"
 				>
+					{#if !isOnMobile}
+						<SidebarNavigationActions
+							class="px-2 md:my-3"
+							onAction={handleSidebarAction}
+							onNavigate={navigateBehind}
+						/>
+					{/if}
+
 					<SidebarNavigationProjects class="px-2" onNavigate={navigateBehind} />
 
 					<SidebarNavigationConversationList
@@ -855,8 +854,8 @@
 />
 
 <DialogConversationDelete
-	conversationId={uiStore.conversationDeleteId}
 	bind:open={() => uiStore.conversationDeleteId !== null, (open) => !open && handleDeleteCancel()}
+	conversationId={uiStore.conversationDeleteId}
 	onCancel={handleDeleteCancel}
 	onConfirm={handleDeleteConfirm}
 />
@@ -873,10 +872,8 @@
 
 <DialogDiscoverModels bind:open={uiStore.discoverModelsOpen} />
 
-
 <ProjectMakeDialog />
 <ProjectPickerDialog />
-
 
 <DialogConversationShare />
 
