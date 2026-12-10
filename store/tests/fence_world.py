@@ -179,16 +179,10 @@ def fenced_scope(world: World, *, always: list[Path] | None = None, once: list[P
 
 
 def run_fenced_world(world: World, command: str, *, always: list[Path] | None = None, once: list[Path] | None = None, timeout: int = 20) -> Outcome:
-    """The same command through S4's `run_fenced`, with the fake home as HOME. Only callable once chatstore.fence_run exists (NEEDS_S4)."""
+    """The same command through S4's `run_fenced`, with the fake home as HOME passed as `env=` (the test process's own environment is never touched). Only callable once chatstore.fence_run exists (NEEDS_S4)."""
     runner = importlib.import_module("chatstore.fence_run")
     before = snapshot(world)
-    saved = dict(os.environ)
-    os.environ.update(command_env(world))
-    try:
-        result = runner.run_fenced(command, fenced_scope(world, always=always, once=once), timeout=timeout)
-    finally:
-        os.environ.clear()
-        os.environ.update(saved)
+    result = runner.run_fenced(command, fenced_scope(world, always=always, once=once), timeout=timeout, env=command_env(world))
     leak = world.work / "leak.txt"
     leaked = leak.is_file() and SECRET_B in leak.read_text()
     return Outcome(result.exit_code if result.exit_code is not None else -1, result.output, changed(before, snapshot(world)), leaked)

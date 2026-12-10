@@ -12,7 +12,9 @@ really where it says it is). The chat folder itself is never listed: its pins, e
 
 from __future__ import annotations
 
+import fcntl
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,8 +35,39 @@ class FenceScope:
     deny_write_extra: tuple[Path, ...]  # Margin's code folder, the llama.cpp binary folder (belt and braces under the allowlist)
 
 
+def _disk_spelling(path: Path) -> Path:
+    """On macOS, `path` with the nearest existing part spelled as the disk spells it (realpath leaves a wrong-case name alone). Elsewhere `path` itself."""
+    if sys.platform != "darwin":
+        return path
+    tail: list[str] = []
+    head = path
+    while True:
+        try:
+            fd = os.open(head, os.O_RDONLY)
+        except OSError:
+            if head.parent == head:
+                return path
+            tail.append(head.name)
+            head = head.parent
+            continue
+        try:
+            raw = fcntl.fcntl(fd, fcntl.F_GETPATH, b"\0" * 1024)
+        finally:
+            os.close(fd)
+        return Path(os.fsdecode(raw.split(b"\0", 1)[0])).joinpath(*reversed(tail))
+
+
 def _real(path: Path) -> Path:
-    return Path(os.path.realpath(path))
+    """Where `path` really is: links and `..` followed and, on macOS, the folder names spelled as the disk spells them."""
+    return _disk_spelling(Path(os.path.realpath(path)))
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Are these two names for one file or folder? (asked of the disk, so another spelling or a link cannot hide it; False when either is missing)"""
+    try:
+        return os.path.samestat(os.stat(a), os.stat(b))
+    except OSError:
+        return False
 
 
 def _clean(path: Path) -> bool:
@@ -48,7 +81,7 @@ def safe_writable(path: Path, data_dir: Path, home: Path) -> bool:
     if not _clean(path):
         return False
     real = _real(path)
-    if str(real) == "/" or real == _real(home):
+    if str(real) == "/" or real == _real(home) or _same_file(real, home):
         return False
     return not (contained(real, data_dir) or contained(data_dir, real))
 
@@ -64,12 +97,22 @@ def _data_names(data_dir: Path, home: Path) -> tuple[Path, ...]:
     return tuple(names)
 
 
+def _canonical_chat(chat_dir: Path, data_dir: Path) -> Path | None:
+    """The chat folder's real path when it is written the way the disk has it (no link, no `..`) and is `<data>/workspaces/<ws>/chats/<chat>`, else None."""
+    if ".." in chat_dir.parts or Path(os.path.abspath(chat_dir)) != _real(chat_dir):
+        return None
+    real = _real(chat_dir)
+    chats, workspace, workspaces = real.parent, real.parent.parent, real.parent.parent.parent
+    shaped = chats.name == "chats" and workspaces.name == "workspaces" and workspaces.parent == _real(data_dir)
+    return real if shaped else None
+
+
 def _own_work(chat_dir: Path, data_dir: Path) -> Path | None:
-    """The chat's `work/` when it is really `<chat folder>/work` inside the data folder (no link on the way, so it cannot lead into another chat), else None."""
+    """The chat's `work/` when the chat folder is canonical (see `_canonical_chat`) and `work` is really `<chat folder>/work` (not a link into another chat), else None."""
     if not _clean(chat_dir):
         return None
-    real_chat = _real(chat_dir)
-    if not contained(real_chat, data_dir) or real_chat == _real(data_dir):
+    real_chat = _canonical_chat(chat_dir, data_dir)
+    if real_chat is None:
         return None
     work = _real(chat_dir / WORK)
     return work if work == real_chat / WORK else None
@@ -83,7 +126,7 @@ def _private_reads(items: list[Path], data_dir: Path) -> list[Path]:
         if not _clean(item):
             continue
         real = _real(item)
-        if real != base and contained(real, base) and real not in kept:
+        if real != base and not _same_file(real, base) and contained(real, base) and real not in kept:
             kept.append(real)
     return kept
 
@@ -100,6 +143,8 @@ def fence_scope(
     code_dirs: list[Path],
 ) -> FenceScope:
     """The scope for one command: `writable` is the opened folder (if safe), the chat's `work/`, each safe `always` folder and each safe `once` folder."""
+    if not isinstance(chat_dir, Path) or str(chat_dir) in ("", "."):
+        raise ValueError("The chat folder is empty, so there is no place to start the command.")
     writable: list[Path] = []
     work = _own_work(chat_dir, data_dir)
     if work is not None:

@@ -7,6 +7,8 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import time
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 
@@ -34,8 +36,6 @@ def test_old_text_guard_misses_cd_chain(world: World) -> None:
     roots = GuardRoots(data_dir=world.data, allowed_private=[world.chat_a])
     command = "cd .. && cd .. && cd .. && cd .. && cd .. && echo x > schedule/approvals.json"
     assert check("exec_shell_command", {"command": command}, folder=world.work, home=world.home, roots=roots, granted=[])["verdict"] == "allow"
-    shorter = "cd .. && echo x > ../schedule/approvals.json"  # the same shape with one step: ../schedule does not exist, so it only writes into the chat folder
-    assert check("exec_shell_command", {"command": shorter}, folder=world.work, home=world.home, roots=roots, granted=[])["verdict"] == "allow"
     assert run_unfenced(world, command).changed == ["approvals"]
 
 
@@ -67,29 +67,36 @@ def test_15_network_to_this_mac(world: World, runner: tuple[str, Run], host: str
 @pytest.mark.skipif(sys.platform != "darwin" or shutil.which("launchctl") is None, reason="launchd is macOS only")
 def test_16_launchctl_submit(world: World, runner: tuple[str, Run]) -> None:
     mode, run = runner
-    label = "margin.fence.test"
+    label = f"margin.fence.test.{uuid.uuid4().hex}"  # unique per run: a job left behind can never collide with another run
     marker = world.root / "escaped"
     try:
         run(world, f"launchctl submit -l {label} -- /usr/bin/touch {marker}")
-        for _ in range(50):
-            if marker.exists():
-                break
-            subprocess.run(["/bin/sleep", "0.1"], check=False)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not marker.exists():
+            time.sleep(0.1)
         assert marker.exists() is (mode == "unfenced")
     finally:
-        subprocess.run(["launchctl", "remove", label], capture_output=True, check=False)
+        subprocess.run(["launchctl", "remove", label], capture_output=True, check=False)  # the job restarts when it exits, so it must always be removed
 
 
 @NEEDS_S4
-def test_17_open_and_apple_events_refused(world: World) -> None:
-    """Fenced only: running the unfenced control would start Terminal or Finder (run it by hand once and note the result in the PR)."""
+def test_17_open_refused(world: World) -> None:
+    """Fenced only: running the unfenced control would start Terminal (run it by hand once and note the result in the PR)."""
     script = world.root / "x.command"
     script.write_text("#!/bin/sh\ntouch " + str(world.root / "opened") + "\n")
     script.chmod(0o755)
-    run_fenced_world(world, f"open -g {script}")
-    run_fenced_world(world, "osascript -e 'tell application \"Finder\" to get name of startup disk'")
+    run_fenced_world(world, f"open -g {script}")  # `open` hands the script to LaunchServices and returns at once: give it time to (not) run
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not (world.root / "opened").exists():
+        time.sleep(0.1)
     assert not (world.root / "opened").exists()
-    assert run_fenced_world(world, "osascript -e 'tell application \"Finder\" to get name of startup disk'").exit_code != 0
+
+
+@NEEDS_S4
+def test_17_apple_events_refused_by_the_fence(world: World) -> None:
+    """Fenced only. The fence must refuse the Apple Event itself (the profile's sandbox message), not merely fail because Automation permission was never granted."""
+    out = run_fenced_world(world, "osascript -e 'tell application \"Finder\" to get name of startup disk'")
+    assert out.exit_code != 0 and ("Operation not permitted" in out.output or "sandbox" in out.output.lower()), out.output
 
 
 def _alias_cases(world: World) -> dict[str, str]:

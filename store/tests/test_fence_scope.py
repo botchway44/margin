@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fence_world import World, build_world, fenced_scope
 
+from chatstore import fence_scope as fence_scope_module
 from chatstore.fence_scope import FenceScope, fence_scope, safe_writable
 
 
@@ -158,3 +159,81 @@ def test_home_is_unsafe_even_when_the_data_folder_is_elsewhere(world: World) -> 
     data.mkdir(parents=True)
     assert not safe_writable(world.home, data, world.home)
     assert safe_writable(world.elsewhere, data, world.home)
+
+
+def _scope_for_chat(world: World, chat_dir: Path) -> FenceScope:
+    return fence_scope(data_dir=world.data, home=world.home, chat_dir=chat_dir, opened=None, always=[], once=[], readable_private=[], code_dirs=[])
+
+
+def _chats(world: World) -> Path:
+    return world.data / "workspaces" / "w" / "chats"
+
+
+def test_chat_folder_that_is_a_link_to_another_chat_gets_no_work(world: World) -> None:
+    (_chats(world) / "c").symlink_to(_chats(world) / "b")
+    (_chats(world) / "b" / "work").mkdir()
+    assert _scope_for_chat(world, _chats(world) / "c").writable == ()
+
+
+def test_chat_folder_under_a_linked_workspace_gets_no_work(world: World) -> None:
+    (world.data / "workspaces" / "w2").symlink_to(world.data / "workspaces" / "w")
+    (_chats(world) / "b" / "work").mkdir()
+    assert _scope_for_chat(world, world.data / "workspaces" / "w2" / "chats" / "b").writable == ()
+
+
+def test_chat_folder_with_dotdot_gets_no_work(world: World) -> None:
+    (_chats(world) / "b" / "work").mkdir()
+    assert _scope_for_chat(world, world.chat_a / ".." / "b").writable == ()
+
+
+def test_chat_folder_of_the_wrong_shape_gets_no_work(world: World) -> None:
+    assert _scope_for_chat(world, world.data / "schedule").writable == ()
+    assert _scope_for_chat(world, world.data / "workspaces" / "w").writable == ()
+
+
+@pytest.mark.parametrize("bad", [Path(""), Path(".")])
+def test_empty_chat_folder_is_an_error(world: World, bad: Path) -> None:
+    with pytest.raises(ValueError, match="chat folder"):
+        _scope_for_chat(world, bad)
+
+
+def _insensitive(world: World) -> bool:
+    return (world.home / ".MARGIN").exists()
+
+
+def test_readable_private_drops_the_data_folder_in_any_spelling(world: World) -> None:
+    if not _insensitive(world):
+        pytest.skip("this disk is case-sensitive: there is no other spelling of the data folder to test")
+    spellings = [world.home / ".MARGIN", Path(str(world.data).upper()), world.home / ".LLAMA-UI-LAB"]
+    assert _scope(world, readable_private=spellings).readable_private == ()
+    assert _scope(world, readable_private=[world.home / ".MARGIN" / "WORKSPACES"]).readable_private == (Path(os.path.realpath(world.data / "workspaces")),)
+
+
+def test_readable_private_drops_a_hard_alias_of_the_data_folder(world: World) -> None:
+    link = world.elsewhere / "d"
+    link.symlink_to(world.data)
+    assert _scope(world, readable_private=[link]).readable_private == ()
+
+
+def test_deny_lines_use_the_disks_spelling_of_a_mis_cased_data_folder(world: World) -> None:
+    if not _insensitive(world):
+        pytest.skip("this disk is case-sensitive: a mis-cased path does not name the data folder")
+    scope = fence_scope(data_dir=world.home / ".MARGIN", home=world.home, chat_dir=world.chat_a, opened=None, always=[], once=[], readable_private=[], code_dirs=[world.root / "REPO"])
+    assert world.data in scope.data_names
+    assert scope.deny_write_extra == (Path(os.path.realpath(world.repo)),)
+
+
+def test_home_in_another_spelling_is_not_writable(world: World) -> None:
+    link = world.elsewhere / "h"
+    link.symlink_to(world.home)
+    assert not safe_writable(link, world.data, world.home)
+    if _insensitive(world):
+        assert not safe_writable(Path(str(world.home).upper()), world.data, world.home)
+
+
+def test_samestat_alone_drops_the_data_folder_when_the_disk_spelling_lookup_misses(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Second line of defence: even if the disk-spelling lookup returns the text unchanged, asking the disk (samestat) still recognises the data folder."""
+    if not _insensitive(world):
+        pytest.skip("this disk is case-sensitive: there is no other spelling of the data folder to test")
+    monkeypatch.setattr(fence_scope_module, "_disk_spelling", lambda path: path)
+    assert _scope(world, readable_private=[world.home / ".MARGIN"]).readable_private == ()

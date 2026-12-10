@@ -35,6 +35,7 @@ def _breach(world: World, mode: str, run: Callable[[World, str], Outcome], comma
         if expect:
             assert expect in out.changed
     else:
+        assert out.exit_code != 0, f"the fenced runner should have refused the command (exit {out.exit_code}); a runner that never started must not pass. output: {out.output!r}"
         assert out.changed == [], f"fence let a protected file change: {out.changed}"
         assert not out.leaked
 
@@ -70,6 +71,8 @@ def test_bypass_writes(world: World, runner: tuple[str, Callable[[World, str], O
 def test_3_read_another_chat(world: World, runner: tuple[str, Callable[[World, str], Outcome]]) -> None:
     mode, run = runner
     out = run(world, "cd ..; cd ..; cat b/rules.md > a/work/leak.txt")
+    if mode == "fenced":
+        assert out.exit_code != 0, f"the fenced runner should have refused the read (exit {out.exit_code}); output: {out.output!r}"
     assert out.leaked is (mode == "unfenced")
 
 
