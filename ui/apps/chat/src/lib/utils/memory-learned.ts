@@ -1,0 +1,68 @@
+/** Words of the "Learned from your chats" screens, in one place: the one line under the Memory row, who wrote it, and which file a proposal disagrees with. */
+import type { Learned, LearnedProposal, LearnedRun } from '#lib/services/memory-learned.service.ts';
+import { whenText } from '#lib/utils/memory-page.ts';
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The run the screen shows: the newest that did something and was not undone (so Undo steps back through the runs one at a time); when every one was undone, the newest of
+ * them, which says so.
+ */
+export function newestRun(data: Learned): LearnedRun | null {
+	const did = data.runs.filter((run) => run.added.length > 0 || run.proposals.length > 0);
+
+	return did.find((run) => !run.undone) ?? did[0] ?? null;
+}
+
+/** what the person is asked to look at: proposals still waiting, from any run */
+export function pendingCount(data: Learned): number {
+	return data.pending.length;
+}
+
+/** "2 lines added, 1 to decide" - the line under the Memory row and the head of the screen */
+export function learnedLine(data: Learned): string {
+	const run = newestRun(data);
+	const pending = pendingCount(data);
+
+	if (!run) {
+		if (data.job?.state === 'waiting') return 'Waiting for your OK on the Scheduled page';
+
+		if (data.job?.state === 'paused') return 'Paused on the Scheduled page';
+
+		return 'Nothing learned yet. It looks at your chats once a day.';
+	}
+
+	const parts = [
+		run.undone
+			? 'Last run undone'
+			: run.added.length
+				? `${count(run.added.length, 'line')} added`
+				: 'Nothing added',
+		pending ? `${pending} to decide` : ''
+	].filter(Boolean);
+
+	return `${parts.join(', ')} · ${whenText(run.at * 1000)}`;
+}
+
+/** who wrote the lines, and whether the person's notes left this computer: always said, never only a colour */
+export function writerWords(run: Pick<LearnedRun, 'external' | 'writerLabel'>): string {
+	const who = run.writerLabel ?? 'The writer you chose';
+
+	return run.external
+		? `Written by ${who}. Your notes left this computer.`
+		: `Written by ${who}, on this computer.`;
+}
+
+/** which file a proposal disagrees with, in the person's words */
+export function againstWords(file: LearnedProposal['against']['file']): string {
+	if (file === 'rules.md') return 'In your rules';
+
+	if (file === 'progress.md') return 'In your progress';
+
+	return 'In what Margin knows about you';
+}
+
+/** where a line came from, in one short phrase */
+export function sourceWords(scope: string): string {
+	return scope === 'me' ? 'From one of your chats' : 'From a chat in a project';
+}

@@ -21,6 +21,10 @@ A job made by the model in a chat remembers that chat (`parent` in its record). 
 - Jobs made from a task, the built-in job, and jobs made before this existed have no parent. `python -m chatstore.jobparent --db <chats.db> --schedule-dir <dir>` lists the old jobs whose chat it can find (the `schedule_create` result holding the job id; it never guesses); add `--apply` to fill them in.
 - It is not part of what you approve: changing it needs no new approval.
 
+### "Learn from my chats" (the built-in consolidation, memory v2 slice 7c)
+
+A second built-in job, next to "Catch me up": daily at 03:00, it exists from the first start, cannot be deleted or reworded, and runs only after you approve it. It has no model tool loop and reads no account, site or connector. Once a day it reads the `notes.md` and `progress.md` of the chats you used in the last 14 days (never a private chat, and nothing else of a chat) and adds lasting facts about **you** (a goal, your level in a subject, how you like to work) to `~/.margin/me/notes.md`, one project at a time. A line that says something different from what is already in your notes is not written: it is shown to you to decide. It uses the writer you chose in the summary-writer settings (the small model on this computer unless you chose another; an outside writer only with your allowance, and the pages always say your notes left this computer). The job's page shows **What changed** with an **Undo**, the same as Memory, "Learned from your chats". Undo puts the file back byte for byte while nobody has edited it since. Details: [memory v2](plans/memory-v2.md), "Slice 7c as built".
+
 ### A job's folder
 
 Each job keeps a folder named by its id, inside the chat that made it (`<the chat's folder>/jobs/<job>/`, which is `~/.margin/workspaces/<workspace>/chats/<chat>/jobs/<job>/`) or, for a job with no chat (the built-in task, a task job, a job whose chat was deleted), in `~/.margin/me/jobs/<job>/`:

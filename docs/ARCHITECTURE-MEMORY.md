@@ -187,7 +187,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
     rules.md                  how to work with this person (was memory/rules.md)
     progress.md               the person's level and history (was memory/progress.md)
     notes.md  notes.jsonl     notes the person approved ("Keep for all chats", the "Add to what I know" chip,
-                              or the scheduled consolidation job, which keeps Undo copies in me/history/)
+                              or the scheduled "Learn from my chats" job (built, 7c): it appends here and keeps Undo copies in me/history/consolidate/)
     notebook/ episodes/ runs/ same sub-folders as a chat, for the app-wide record
     jobs/<job>/               jobs that belong to no chat (built-in, from a task, chat deleted); built (3c)
   workspaces/<ws>/            ONE WORKSPACE (built, W1): workspace.json, folders.json, WORKSPACE.md; a project also notes.md, notes/, history/
