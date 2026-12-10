@@ -136,6 +136,11 @@ def filtered(text: str) -> str:
     return "\n".join(keep).strip()
 
 
+def pins_of(dirs: ChatDirs, conv: str) -> str:
+    """The person's active pins of a chat as the writer may see them: read now, filtered, at most CONSOLIDATE_CHAT_CHARS."""
+    return filtered(active_pin_text(dirs, conv))[:CONSOLIDATE_CHAT_CHARS]
+
+
 def gather(dirs: ChatDirs, conversations: list[dict], ok: Callable[[str], bool]) -> dict[str, list[ChatText]]:
     """scope -> the active chats of that scope, newest first, each with the filtered text of its notes.md and progress.md and of its active pins. A scope is a project's workspace id, or "me" for
     every chat that is not in a project. A chat with nothing in them is left out."""
@@ -154,7 +159,7 @@ def gather(dirs: ChatDirs, conversations: list[dict], ok: Callable[[str], bool])
             if body and body.strip():
                 parts.append(f"[{name}]\n{body.strip()}")
         text = filtered("\n".join(parts))[:CONSOLIDATE_CHAT_CHARS]
-        pins = filtered(active_pin_text(dirs, conv))[:CONSOLIDATE_CHAT_CHARS]
+        pins = pins_of(dirs, conv)
         scope = place.ws if place.project and place.ws else "me"
         if (text or pins) and len(groups.setdefault(scope, [])) < CONSOLIDATE_MAX_CHATS:
             groups[scope].append(ChatText(conv, float(doc.get("lastModified") or 0), text, pins))
@@ -251,11 +256,23 @@ class MeConsolidation:
             self.sleep(1.0)
         return True
 
+    @staticmethod
+    def _data(labelled: dict[str, ChatText]) -> str:
+        return json.dumps({"chats": [{"id": label, "notes": chat.text, "pins": chat.pins} for label, chat in labelled.items()]}, ensure_ascii=False)
+
     def _ask(self, writer: NodeWriter, scope: str, chats: list[ChatText]) -> list[Candidate] | None:
         """One call about ONE scope. None when the writer failed or answered something that is not the shape."""
-        labelled = {f"c{i + 1}": chat for i, chat in enumerate(chats)}
-        data = json.dumps({"chats": [{"id": label, "notes": chat.text, "pins": chat.pins} for label, chat in labelled.items()]}, ensure_ascii=False)
-        messages = [{"role": "user", "content": data[: writer.input_chars]}]
+        labelled = {f"c{i + 1}": chat for i, chat in enumerate(chats)}  # newest first, so dropping from the end drops the oldest
+        total = len(labelled)
+        data = self._data(labelled)
+        while labelled and len(data) > writer.input_chars:
+            labelled.popitem()  # whole chats only: the request is never cut through the JSON
+            data = self._data(labelled)
+        if len(labelled) < total:
+            sourcelog.write("scheduler", "consolidate.chats_left_out", scope=("me" if scope == "me" else "project"), left_out=total - len(labelled), kept=len(labelled))
+        if not labelled:
+            return []
+        messages = [{"role": "user", "content": data}]
         try:
             answer = writer.write_within(messages, INSTRUCTION, self.deadline) if writer.write_within else writer.write(messages, INSTRUCTION)
         except Exception as error:  # noqa: BLE001  the model is down, slow or out of tokens: only the class name is logged, never the notes
@@ -267,17 +284,32 @@ class MeConsolidation:
             return []
         return [c for raw in lines if (c := verified(raw, labelled, scope, self.owner_text)) is not None]
 
+    def _outside_outcome(self, writer: NodeWriter | None) -> Outcome | None:
+        """The "did not run" outcome when the writer the person CHOSE (the provider table, read now) or the one in hand leaves this computer, installed or not. Owner decision
+        2026-12-10: text from chats is never sent outside this computer, and there is no silent fallback to the local model. It is status ok, so it is no failure and does not
+        pause the job; the sentence is the run's answer and the job's last-run line."""
+        chosen = self.providers.current()["provider"] if self.providers is not None else None
+        for name in (chosen, writer.name if writer is not None else None):
+            spec = PROVIDERS.get(name) if name else None
+            if spec is not None and spec.leaves_machine:
+                sourcelog.write("scheduler", "consolidate.outside_writer_skipped", writer=spec.id)
+                return Outcome("ok", answer=OUTSIDE_ANSWER.format(label=spec.label))
+        return None
+
     def run(self, should_stop: Callable[[], bool] = lambda: False) -> Outcome:
         """One consolidation. Never raises: a problem is an Outcome the scheduler records."""
         if not self._idle_in_time(should_stop):
             return Outcome("stopped" if should_stop() else "busy", error="the chat model was busy: it will try again next time")
+        early = self._outside_outcome(None)  # the chosen writer, by the provider table, whether or not its program is installed
+        if early is not None:
+            return early
         writer = self.writer()  # built fresh: the person may have changed it while the run waited
         if writer is None:
             return Outcome("busy", error="there is no model to write with: it will try again next time")
+        skipped = self._outside_outcome(writer)
+        if skipped is not None:
+            return skipped
         spec = PROVIDERS.get(writer.name)
-        if spec is not None and spec.leaves_machine:  # owner decision 2026-12-10: text from chats is never sent outside this computer, and there is no silent fallback to another writer
-            sourcelog.write("scheduler", "consolidate.outside_writer_skipped", writer=writer.name)
-            return Outcome("ok", answer=OUTSIDE_ANSWER.format(label=spec.label))
         if not writer_allowed(writer, self.providers):
             return Outcome("error", error="the chosen writer is not allowed to receive your notes any more: choose another in the summary-writer settings")
         label = spec.label if spec else writer.name
@@ -303,9 +335,10 @@ class MeConsolidation:
                 return Outcome("stopped", error="stopped by the person")
             if not self._idle_in_time(should_stop):
                 return Outcome("stopped" if should_stop() else "busy", error="the chat model was busy: it will try again next time")
-            if not writer_allowed(writer, self.providers) or (spec is not None and spec.leaves_machine):
+            if self._outside_outcome(writer) is not None or not writer_allowed(writer, self.providers):
                 return Outcome("error", error="the chosen writer is not allowed to receive your notes any more: choose another in the summary-writer settings")
-            chats = [c for c in chats if self.chat_ok(c.conv)]  # a chat made private while the run waited is not sent
+            chats = [replace(c, pins=pins_of(self.dirs, c.conv)) for c in chats if self.chat_ok(c.conv)]  # a chat made private, or a pin removed, while the run waited is not sent
+            chats = [c for c in chats if c.text or c.pins]
             found = self._ask(writer, scope, chats) if chats else []
             asked += 1
             if found is None:
