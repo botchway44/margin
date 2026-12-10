@@ -34,5 +34,6 @@ def test_file_suffix_and_url():
 
 
 def test_entry_lookup():
-    assert entry("medium").bytes == 5027783488
+    medium = entry("medium")
+    assert medium is not None and medium.bytes == 5027783488
     assert entry("nope") is None
