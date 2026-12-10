@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key><string>app.margin.computer</string>
-	<key>CFBundleName</key><string>Margin Computer</string>
-	<key>CFBundleDisplayName</key><string>Margin Computer</string>
+	<key>CFBundleName</key><string>Margin</string>
+	<key>CFBundleDisplayName</key><string>Margin</string>
 	<key>CFBundleExecutable</key><string>MarginComputer</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleVersion</key><string>1</string>

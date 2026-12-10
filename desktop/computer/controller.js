@@ -203,7 +203,7 @@ function createComputerController({ parent = () => null, onLog = () => {}, onSta
 		if (action === 'status') {
 			const r = await helper.request('status', {}, 10_000);
 
-			return { ...r, stopped, helperApp: path.join(process.env.MARGIN_COMPUTER_DIR || dataDir(), 'MarginComputer.app') };
+			return { ...r, stopped, helperApp: path.join(process.env.MARGIN_COMPUTER_DIR || dataDir(), 'Margin.app') };
 		}
 		if (action === 'permissions') {
 			await helper.request('permissions', {}, 10_000);
@@ -358,7 +358,7 @@ function createComputerController({ parent = () => null, onLog = () => {}, onSta
 			const { response } = await dialog.showMessageBox(main && !main.isDestroyed() ? main : undefined, {
 				type: 'info', message: missing.length ? `Margin Computer needs: ${missing.join(' and ')}` : 'Margin Computer has every permission it needs', noLink: true,
 				detail: missing.length
-					? 'macOS asks for these separately. Open each page below, press the plus button, press Cmd+Shift+G and type ~/.margin to find MarginComputer.app, add it and switch on "Margin Computer", then use this menu item again. Screen Recording only takes effect after the helper restarts, which this app does by itself. If an older entry named "' + OLD_HELPER_NAME + '" is listed, select it and press the minus button to remove it: it is no longer used.'
+					? 'macOS asks for these separately. Open each page below, press the plus button, press Cmd+Shift+G and type ~/.margin to find Margin.app (the small helper app in that folder, not the Margin app you open), add it and switch on "Margin", then use this menu item again. Screen Recording only takes effect after the helper restarts, which this app does by itself. If an older entry named "' + OLD_HELPER_NAME + '" is listed, select it and press the minus button to remove it: it is no longer used.'
 					: 'The model can now see and operate apps you allow, one request at a time.',
 				buttons: missing.length ? ['Close', ...missing.map((m) => `Open ${m} settings`)] : ['Close'], defaultId: missing.length ? 1 : 0, cancelId: 0
 			});
