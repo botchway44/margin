@@ -78,16 +78,22 @@ def test_the_next_use_loads_it_again(fake):
 def test_overlapping_uses_share_one_process_and_it_stays_until_the_last_one_finishes(fake):
     server = OnDemandServer(*fake, idle_seconds=0.3, extra_args=())
     inside, release = threading.Event(), threading.Event()
+    failures: list[BaseException] = []
 
     def long_user():
-        with server.use():
+        try:
+            with server.use():
+                inside.set()
+                release.wait(60)
+        except BaseException as error:  # a start that failed must show WHY, not only that the wait ran out
+            failures.append(error)
             inside.set()
-            release.wait(60)
 
     thread = threading.Thread(target=long_user)
     try:
         thread.start()
-        assert inside.wait(30)  # the first start can be slow on a busy CI machine
+        assert inside.wait(30), "the first start took more than 30 s"  # the first start can be slow on a busy CI machine
+        assert not failures, f"the first user could not start the server: {failures[0]!r}"
         with server.use():  # a second request while the first is still running
             pass
         time.sleep(0.8)  # longer than the idle time: still running, the first user is not done
