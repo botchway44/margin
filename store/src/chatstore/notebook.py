@@ -285,7 +285,8 @@ class Notebook:
         done, failed = 0, False
         for page in todo[: max(0, limit)]:
             try:
-                reply = summarizer(self.page(conv, page)[:SUMMARY_INPUT])
+                sent = self.page(conv, page)[:SUMMARY_INPUT]
+                reply = summarizer(sent)
             except Exception:  # noqa: BLE001  any failure of the model stops the run; the page is tried again next time
                 failed = True
                 break
@@ -293,7 +294,14 @@ class Notebook:
             if not words:
                 failed = True
                 break
-            self._summary_path(folder, page).write_text(" ".join(words[:SUMMARY_WORDS]), encoding="utf-8")
+            with self.lock:  # the model took a while: a rebuild may have renumbered the pages meanwhile, and an old page's summary must not sit beside a new page
+                try:
+                    unchanged = self.page(conv, page)[:SUMMARY_INPUT] == sent
+                except NotebookError:
+                    unchanged = False
+                if not unchanged:
+                    continue  # the next run summarizes the new page
+                self._summary_path(folder, page).write_text(" ".join(words[:SUMMARY_WORDS]), encoding="utf-8")
             done += 1
         if done:
             with self.lock:

@@ -183,3 +183,34 @@ def test_a_chat_with_branches_is_whole_when_its_path_is_logged_and_stray_log_ids
     assert restore(nb, store, conv)["rebuilt"] is True
     assert "kept" in texts(nb, dirs, conv)
     assert restore(nb, store, conv)["rebuilt"] is False
+
+
+def test_a_summary_written_after_a_rebuild_never_lands_beside_a_new_page(w):
+    from chatstore.notebook_restore import synced
+    store, dirs, nb = w
+    conv = "c-9"
+    rows = [row("r", conv, 0, "system", None, "")]
+    parent = "r"
+    for i in range(400):
+        rows.append(row(f"m{i:04d}", conv, 10 + i, "user" if i % 2 == 0 else "assistant", parent, f"TOPIC{i // 2}"))
+        parent = f"m{i:04d}"
+    store.put("messages", rows)
+    store.put("conversations", [{"id": conv, "name": "x", "currNode": parent, "lastModified": 1}])
+    synced(nb, conv, stored_messages(store, conv)[-200:])  # a short log: its page 1 is about TOPIC100
+    started = threading.Event()
+
+    def slow(text: str) -> str:
+        import time
+        started.set()
+        time.sleep(0.5)
+        return "summary of " + text.split("TOPIC")[1].split()[0][:4]
+
+    worker = threading.Thread(target=lambda: nb.summarize_pending(conv, slow, 1))
+    worker.start()
+    started.wait()
+    assert restore(nb, store, conv)["rebuilt"] is True  # page 1 is now about TOPIC0
+    worker.join()
+    assert "TOPIC0" in nb.page(conv, 1)
+    assert not (dirs.notebook(conv) / "pages" / "0001.summary.txt").exists()
+    assert nb.summarize_pending(conv, lambda text: "summary of " + text.split("TOPIC")[1].split()[0], 1)["summarized"] == 1  # the new page is summarized on the next run
+    assert (dirs.notebook(conv) / "pages" / "0001.summary.txt").read_text() == "summary of 0"
