@@ -87,7 +87,7 @@ def inside(root: Path, rel: str) -> Path | None:
 def drop_links(root: Path, plan: Plan, out: LegacyResult, dry: bool) -> None:
     """The links the apply made, wherever they are, and any link directly in schedule/runs/."""
     names = [op.dst for op in plan.ops if op.kind == "symlink"]
-    runs = root / "schedule" / "runs"
+    runs = ChatDirs.at(root).schedule / "runs"
     if real_dir(runs):
         names += [rel_of(root, p) for p in sorted(runs.iterdir()) if p.is_symlink()]
     for rel in sorted(set(names)):
@@ -149,10 +149,10 @@ def remove_files(root: Path, out: LegacyResult, dry: bool) -> None:
 def approvals_verify(root: Path) -> bool:
     """Every job marked approved still verifies against the CURRENT approval key (the check before the old key's backup goes)."""
     try:
-        jobs = json.loads((root / "schedule" / "jobs.json").read_text(encoding="utf-8"))
+        jobs = json.loads((ChatDirs.at(root).schedule / "jobs.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    approver = Approver(root / "schedule" / "approver.json")
+    approver = Approver(ChatDirs.at(root).schedule / "approver.json")
     return isinstance(jobs, list) and all(
         approver.verify(str(job.get("id")), str(job.get("approvedFingerprint")), job.get("approvalSig")) for job in jobs if isinstance(job, dict) and job.get("approved") is True)
 
@@ -171,7 +171,7 @@ def remove_approver_backup(root: Path, out: LegacyResult, dry: bool) -> None:
 
 def move_pool(root: Path, name: str, out: LegacyResult, dry: bool) -> None:
     """outputs/ or claude-run/ into cache/: renamed when cache/<name> is not there; otherwise the old one goes only if every file is already in cache/."""
-    old, new = root / name, root / "cache" / name
+    old, new = root / name, ChatDirs.at(root).cache / name
     if not real_dir(old):
         return
     if not new.exists():
