@@ -7,7 +7,8 @@
  * The window itself is the store's `activeMessages`; this class only reads and writes it through `window`.
  */
 import { CHAT_PAGE_SIZE, type PathFetcher, type PathPage, type PathSiblings } from '#lib/services/chat-path.service.ts';
-import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { mergeOlder } from '#lib/utils/merge-older.ts';
+import { SvelteMap } from 'svelte/reactivity';
 
 /** the largest window a reload asks for in one go (the store cuts a page to this) */
 const RELOAD_LIMIT = 200;
@@ -196,8 +197,7 @@ export class ChatPaging {
 			this.window.set(page.items);
 			this.siblings.clear();
 		} else {
-			const known = new SvelteSet(this.window.get().map((m) => m.id));
-			const merged = [...page.items.filter((m) => !known.has(m.id)), ...this.window.get()];
+			const merged = mergeOlder(this.window.get(), page.items);
 
 			// the system prompt is held at the top when it was added to the window; an older page must not land above it
 			this.window.set([...merged.filter((m) => m.role === 'system'), ...merged.filter((m) => m.role !== 'system')]);

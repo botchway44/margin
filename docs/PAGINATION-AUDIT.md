@@ -34,7 +34,7 @@ A list the code itself caps at a small fixed number may stay whole, and the cap 
 | Home: Scheduled, On my list | `HomeOverview.svelte` | jobs: store caps at 20 (`MAX_JOBS`); tasks cap 100 | 20 and 100 | all of them | already fine for jobs; tasks: board line (Home files are another builder's) |
 | Scheduled jobs list | `ScheduledList.svelte` | `GET /api/schedule` | 20 (`MAX_JOBS`) | all | already fine: 20 is a hard cap |
 | Tasks | `tasks.py` (`MAX_TASKS` 100), `tasks.service.ts` | `GET /api/tasks` returns all 100 | 100 | all | already fine at a fixed cap of 100; board line to page if the cap is lifted |
-| Messages inside a long chat | `database.service.ts` `getConversationMessages` | `messages/query` by chat, no limit | unbounded | loads and renders the whole chat | **Not fixed here, board line**: the branching tree logic needs every message of a branch; it needs a branch-aware paging design, not a list helper |
+| Messages inside a long chat | `chat_path.py` (store), `chat-paging.svelte.ts` (UI), `ChatMessagesEarlier.svelte` | `GET /api/conversations/<id>/messages?limit=&cursor=&through=` | unbounded (20k tested) | loaded and rendered the whole chat | **Paged along the current branch** (C-106): the newest 50 when a chat opens, older pages when the person scrolls up (skeleton rows, scroll place held by an anchor row), `through=` for a jump to a message. Plan and the list of what still reads the whole chat: `docs/plans/chat-paging.md` |
 | Export picker | `SettingsChatImportExportTab.svelte`, `ConversationSelection.svelte` | `getAllConversations` | unbounded | lists every chat with a checkbox, counts messages of each | **Not fixed here, board line**: kept whole on purpose (it is "choose from everything") so export is not silently cut to the loaded pages; it needs its own paging and server-side counts |
 | Models (local) | `routes/models`, `models.service.ts` | the model server's own `/models` | tens | all | already fine: a person's installed models |
 | Models (Discover, Hugging Face) | `huggingface.service.ts` | Hub `limit` param | Hub pages | already limited | already fine |
@@ -58,7 +58,7 @@ With 2,000 chats in the real Electron app the sidebar's first row painted 123 to
 
 ## Not fixed in this PR (each is a board line)
 
-- Messages in a long chat (branch-aware paging).
+- Long chat: the context gauge, cumulative token stats and "can compact" read the loaded window only, until older pages are loaded (see `docs/plans/chat-paging.md`, follow-ups).
 - Export picker (own paging, server-side counts).
 - A pinned or grouped chat beyond the first 200 of each is not in its section until its page loads.
 - Fork families: archive, move to a group or pin works on the forks that are loaded; a fork not loaded is left as it was.

@@ -24,6 +24,14 @@ Owner, 2026-12-08: "we are not paginating things; either lazy load or real pagin
 - Branch switch, regenerate, edit and delete reload the newest page (at least as many messages as the window held, up to 200), then the person is where the action happened (bottom).
 - Streaming writes into the newest message in the window, as before.
 
+## Follow-ups (not fixed here, with the reason)
+
+- Context gauge percent, cumulative read/output token totals, `canCompact` and the Context tab read `activeMessages`. Since the window is the newest page, they count only what is loaded until older pages load. The gauge's real numbers come from the newest assistant message's timings (in the window), so the dial is right; the cumulative totals and the Context tab's per-part counts grow as older pages load. The proper fix is store-side totals for the path; it needs its own design.
+- A branch switch (`navigateToSibling`) and every send, regenerate, edit, delete and compaction still read the whole chat at the moment of the action (they need the tree). That is an action cost, not a render cost.
+- Sibling leaf lookup follows the last child of each sibling; a very long sibling branch costs one read per message.
+- Finding the system prompt on the first page is one pass over the chat's index entries (`root_message_id`); it is not counted in `rowsRead`.
+- There is no "find in chat" box today. `goToMessage` (a pin's "go to message") is the one jump, and it now loads through.
+
 ## Consumers of "all messages" found, and what each does
 
 See the PR body; the table is kept there so it does not go stale. The rule: anything that RENDERS or decides what the person sees uses the window; anything that builds what the MODEL reads (send, regenerate, edit, compaction, Continue, notebook sync) reads the full chat at the moment of the action, never from what is rendered; export reads from the store on purpose.
