@@ -21,6 +21,7 @@ import {
 import { appStorage } from '#lib/services/app-storage.ts';
 import { HuggingFaceService } from '#lib/services/huggingface.service.ts';
 import { ModelsService } from '#lib/services/models.service.ts';
+import { describeError } from '#lib/services/store-error.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import type { ModelPropsManager } from '#lib/stores/models/props.svelte.ts';
@@ -257,7 +258,7 @@ export class ModelStatusManager {
 
 			return ok;
 		} catch (error) {
-			toast.error(`Failed to cancel: ${error instanceof Error ? error.message : 'unknown error'}`);
+			toast.error(`Failed to cancel: ${describeError(error)}`);
 
 			return false;
 		}
