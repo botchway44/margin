@@ -554,14 +554,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true", help="do the move (needs --confirm, or finishes an interrupted one)")
     mode.add_argument("--rollback", action="store_true", help="put everything back")
+    mode.add_argument("--remove-legacy", action="store_true", help="the cleanup (9.6): remove the old folders; needs --backup, --confirm <plan id> and the in-app confirmation; add --dry-run to only list")
     mode.add_argument("--abandon", action="store_true", help="give up a half-done apply/rollback whose plan file is lost: sets the journal aside, moves nothing")
     parser.add_argument("--confirm", default=None, help="the plan id the dry run printed")
+    parser.add_argument("--backup", default=None, help="with --remove-legacy: a full tar/zip archive of the data folder, made with the store stopped, outside the data folder")
+    parser.add_argument("--dry-run", action="store_true", help="with --remove-legacy: list what would be removed and why it would be refused; change nothing")
     parser.add_argument("--folder", action="append", default=[], help="a folder the old folder notes may belong to (repeatable)")
     args = parser.parse_args(argv)
     root, extra = Path(args.data_dir).expanduser(), [Path(f).expanduser() for f in args.folder]
     try:
         if args.abandon:
             print(abandon(root))
+            return 0
+        if args.remove_legacy:
+            from .workspaces_legacy import describe, remove_legacy  # the cleanup imports this module, so it is loaded only when asked for
+
+            cleaned = remove_legacy(root, args.confirm, Path(args.backup).expanduser() if args.backup else None, dry_run=args.dry_run)
+            print(describe(cleaned))
             return 0
         if args.rollback:
             undone = rollback(root)
