@@ -159,20 +159,21 @@ def describe_parts(root: Path, notes_base: Path | None = None, limit: int = MAX_
         end = len(text) if last_here else reaches
         pieces.append({"scope": "folder", "file": name, "path": str(path) if path else None, "start": utf16_len(text[: starts[index]]), "end": utf16_len(text[:end]), "cut": bool(last_here)})
     if notes_base is not None:
-        from .worknotes import TOO_LONG_MARK, prompt_block
+        from .workspace_notes import TOO_LONG_MARK, legacy_block
 
-        block = prompt_block(notes_base, root)
-        start = utf16_len(text)
-        text += "\n\n" + block
-        pieces.append({"scope": "notes", "file": "NOTES.md", "path": None, "start": start, "end": utf16_len(text), "cut": TOO_LONG_MARK in block})
+        block = legacy_block(notes_base, root)  # the old NOTES.md of this very folder, read-only, only when there is one: nothing is created
+        if block:
+            start = utf16_len(text)
+            text += "\n\n" + block
+            pieces.append({"scope": "notes", "file": "NOTES.md", "path": None, "start": start, "end": utf16_len(text), "cut": TOO_LONG_MARK in block})
     return text, pieces
 
 
 def describe(root: Path, notes_base: Path | None = None) -> str:
     """The text for the system message. Empty if the folder does not exist.
 
-    With notes_base, the assistant's working notes for this folder (worknotes.py) are added after the
-    size limit is applied, so a long project README can never crowd them out."""
+    With notes_base, the OLD working notes of this folder (`NOTES.md`, workspace_notes.legacy_block: read-only, only for a chat with no workspace yet) are added after the
+    size limit is applied, so a long project README can never crowd them out. A project's own notes are loaded by memory.py, not here."""
     return describe_parts(root, notes_base)[0]
 
 

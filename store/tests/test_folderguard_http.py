@@ -14,9 +14,12 @@ from chatstore.prefs import Prefs
 from chatstore.server import make_server
 
 
-def call(base: str, path: str, body: dict | None = None, content_type: str = "application/json"):
+def call(base: str, path: str, body: dict | None = None, content_type: str = "application/json", token: str | None = None):
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(base + path, data=data, headers={"content-type": content_type} if data else {})
+    headers = {"content-type": content_type} if data else {}
+    if token:
+        headers["x-margin-ui"] = token
+    req = urllib.request.Request(base + path, data=data, headers=headers)
     with urllib.request.urlopen(req) as r:
         return json.load(r)
 
@@ -32,11 +35,12 @@ def app(tmp_path: Path):
     (data / "chats.db").write_text("x")
     server = make_server(
         Store(":memory:"), chat_dirs=ChatDirs.at(data), notes_dir=data / "workspaces",
-        prefs=Prefs(data / "prefs.json"), workspace_file=data / "workspace.json", data_root=data, home=home,
+        prefs=Prefs(data / "prefs.json"), workspace_file=data / "workspace.json", data_root=data, home=home, allowed_origins={"http://app.local"},
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
-    yield {"base": base, "proj": proj, "other": other, "data": data, "home": home, "tmp": tmp_path}
+    token = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})))["token"]
+    yield {"token": token, "base": base, "proj": proj, "other": other, "data": data, "home": home, "tmp": tmp_path}
     server.shutdown()
 
 
@@ -66,7 +70,7 @@ def test_this_chats_own_folder_and_notes_are_not_blocked_but_another_chats_is(ap
 
 def test_always_allow_is_remembered_for_that_folder_only(app):
     path = str(app["other"] / "s.txt")
-    call(app["base"], "/api/folderguard/allow", {"folder": str(app["proj"]), "dir": str(app["other"])})
+    call(app["base"], "/api/folderguard/allow", {"folder": str(app["proj"]), "dir": str(app["other"])}, token=app["token"])
     assert guard(app, "read_file", {"path": path})["verdict"] == "allow"
     third = app["tmp"] / "third"
     third.mkdir()
@@ -78,7 +82,7 @@ def test_always_allow_is_remembered_for_that_folder_only(app):
 def test_allowing_the_private_folder_or_a_file_is_refused(app):
     for target in (app["data"], app["other"] / "s.txt", Path("/")):
         with pytest.raises(urllib.error.HTTPError) as e:
-            call(app["base"], "/api/folderguard/allow", {"folder": str(app["proj"]), "dir": str(target)})
+            call(app["base"], "/api/folderguard/allow", {"folder": str(app["proj"]), "dir": str(target)}, token=app["token"])
         assert e.value.code == 400
 
 
@@ -133,3 +137,13 @@ def test_folder_status_tells_missing_file_and_unreadable_apart(app):
     with pytest.raises(urllib.error.HTTPError) as e:
         call(app["base"], "/api/folders/status", {"paths": "nope"})
     assert e.value.code == 400
+
+
+def test_always_allow_needs_the_page_token(app):
+    """Only a click on the permission card (the page, with its token) may add a grant: a bare request, or a wrong token, is refused and grants nothing."""
+    path = str(app["other"] / "s.txt")
+    for token in (None, "wrong"):
+        with pytest.raises(urllib.error.HTTPError) as e:
+            call(app["base"], "/api/folderguard/allow", {"folder": str(app["proj"]), "dir": str(app["other"])}, token=token)
+        assert e.value.code == 403
+    assert guard(app, "read_file", {"path": path})["verdict"] == "ask"  # nothing was granted

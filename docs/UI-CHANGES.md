@@ -233,18 +233,16 @@ Code: `utils/pinned-facts.ts` (what `/pin` checks), `services/pins.service.ts` (
 
 ### Working notes the assistant keeps
 
-Code: `store/src/chatstore/worknotes.py`.
+Code: `store/src/chatstore/workspace_notes.py` (it replaced `worknotes.py` in W5), `pins_keep.py`.
 
-- Each opened folder gets `~/.margin/workspaces/<name>-<hash>/`. It holds `NOTES.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers), `notes/history/`, `notes/` and `work/`. After the one-time workspaces migration (W1) that folder is renamed to the workspace that has the opened folder attached (`~/.margin/workspaces/<workspace>/`), `NOTES.md` is `notes.md` (same bytes), `notes/history/` is `history/`, and a `work/` that held files is `notes/old-work/`; the model may then reach only the notes files, never the chats that sit beside them (`worknotes.allowed_paths`).
-- It lives outside the repo (nothing is added to a project) and outside the chat (compaction cannot touch it). Chats on the same folder share it.
-- Since W3 the old `NOTES.md` is no longer loaded app-wide (a chat with no workspace yet still gets its OWN `cwd` folder's description and `NOTES.md`, nothing else): a project's `notes.md` and `notes/<folder>.md` are loaded, inside the notes budget, into the chats of THAT project only (`GET /api/memory?conv=`). The 6,000-character cap is gone. `worknotes.py` still writes the template and the compaction snapshot until W5.
-- The model is told to keep it up to date with its file tools, and to move finished items into topic files.
-- A copy of the notes is saved into `notes/history/` at every compaction, and before a too-long file is shown cut.
-- The app never deletes or rewrites the file.
-- The page re-reads it when a new chat starts and after a compaction. It does not re-read on every request, so the cache stays valid.
-- Checked with the real model (`desktop/test/worknotes.mjs`): in chat 1, the model wrote a deploy command into `NOTES.md` with its own file tool. In a brand-new chat on the same folder, it answered with that command.
-- Not checked live: the too-long path and the history snapshots (unit-tested only).
-- Chats with no folder open have no working notes.
+- A project (a workspace the person made a project, or one with a folder attached) keeps its notes in its own workspace folder, `~/.margin/workspaces/<workspace>/`: `notes.md` (goal, plan/TODO, decisions, commands that work, files changed, pointers; made from a template when one of the project's chats is first opened, never over a file that is there), `notes/<folder>.md` (true of one attached folder only) and `history/`. It lives outside the repo (nothing is added to a project) and outside the chat (compaction cannot touch it).
+- Only the chats of THAT project read it (`GET /api/memory?conv=`), inside the notes budget. Two projects on the same folder no longer share notes. A template nobody has written in yet costs the prompt nothing.
+- A copy of `notes.md` is saved into `history/` (not `notes/history/`) at every compaction of any chat in the project, unless it is empty, still the template, or the same as the newest copy; the full copy saved before a too-long note is shown cut goes there too. The app never deletes or rewrites the file. No code path writes a `NOTES.md`.
+- Before projects (W1), each opened folder had `~/.margin/workspaces/<name>-<hash>/NOTES.md` with `notes/history/`, `notes/` and `work/`. The one-time migration renames that folder to the workspace that has the folder attached: `NOTES.md` is `notes.md` (same bytes), `notes/history/` is `history/`, and a `work/` that held files is `notes/old-work/`. A chat stored before projects that has no workspace yet still gets its OWN `cwd` folder's old `NOTES.md`, read-only (the model is told not to edit it), and nothing is created for it.
+- **Keep for this project / Keep for all chats** (pins P8, W5): on a pin's page in Memory, two buttons, each with one line. Pressing one copies the pin's words into the project's `notes.md` (only when the chat is in a project) or into `me/notes.md`, once (the line ends with `<!-- pin <chat>/<pin> -->`, so a second press adds nothing and the page says "Kept for this project"). The notes file is copied to its `history/` first. Nothing moves up without the press.
+- **A lost notebook is rebuilt from the messages (D11).** The page sends only the latest 200 messages after each answer, so a notebook log that was deleted, or never written for the older part of a long chat, stayed short. When the log has fewer entries than the chat has messages in `chats.db`, the store rebuilds it from ALL the chat's messages in time order through the same `Notebook.sync` (private chats still keep only the order, private tool output is still masked). A short log is set aside as `log.before-rebuild-<time>.jsonl`, never deleted. It runs after a sync, before any notebook read, and on `POST /api/notebook/rebuild {conv}` (`notebook_restore.py`).
+- Chats with no folder open and no project have no working notes.
+- Checked: store tests `test_workspace_notes.py`, `test_pins_keep.py`, `test_notebook_restore.py`; unit `pins-keep`, `memory-pins`. The real-model desktop test `worknotes.mjs` was removed (its premise, one shared `NOTES.md` per opened folder, no longer exists) and check B2 of `limits.mjs` and check 5a of `confine.mjs` moved to the store tests above and the folder-guard tests.
 
 ### Periodic memory in files
 
@@ -547,6 +545,7 @@ Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. An
 | Keys | What |
 |---|---|
 | Cmd+1 .. Cmd+7 | Home, Scheduled, Updates, Systems, Connectors, Browser sign-ins, Memory (the sidebar's order) |
+| Cmd+8 | Projects (`go-projects`; the plan said Cmd+7, which Memory already holds) |
 | Shift+Cmd+O, Cmd+K, Shift+Cmd+M, Cmd+, | New chat, Search, Models, Settings |
 | Cmd+[ , Cmd+] | Back, Forward |
 | Shift+Cmd+P | Pin or unpin this chat |
@@ -561,6 +560,22 @@ Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. An
 Why these keys: the places in the sidebar are Cmd plus a digit (free in Electron and macOS); chat actions are Shift+Cmd+letter; the side panel is Option+Cmd. Nothing the desktop menu (`desktop/main.js`: Cmd+O, T, W, L, Shift+B, R, T, Esc) or macOS (Cmd+H, M, Q, R) owns. Keys are matched by their physical code, and they are in-page handlers, never menu accelerators, so a key cannot fire twice. Hints show at rest on sidebar rows where there is a pointer (not on a phone), and in every menu item.
 
 **Pinning (root cause of "I cannot pin").** Pinning worked: the row menu's Pin wrote `pinned` to the store, it survived a reload, and a Pinned section existed. It was not findable and not reliable: (1) Pin lived only in the row's `...` menu, which shows on hover; there was no pin on the row, no key, and no pin in search results; (2) the section listed a pinned chat by its own age, so a chat pinned today but old sat deep in Pinned, behind Show more (6 rows), and looked like it had not been pinned. Now: a pin on the row (hover), the row menu, Shift+Cmd+P, a pin in every search result, a Pinned section that lists every pinned chat (never behind Show more), the newest pin first (`pinnedAt`), and a Pinned chats fold on Home. A chat on a phone is pinned from the hold menu. Tests: `pin-order.test.ts`, `pin-store.test.ts`, `desktop/test/shortcuts-pins.mjs` (1440, 1024, 768, 390).
+
+## Projects (workspaces W4, 2026-12-09)
+
+**A project is a workspace the person can see.** Plan: `docs/plans/workspaces.md` sections 6 and 7. The store decides what is visible from its facts (`workspace_ops.py`): the workspace was named, it has an attached folder, or it holds two or more chats. A chat alone is shown exactly as before.
+
+- **Projects** (`/projects`, sidebar row Projects, Cmd+8): one row per project (a tile with its initial, the name, "4 chats · 2 folders · 5 min ago", and one red status with a dot when a folder is gone). **New project** asks one question, the name. Empty: "No projects yet."
+- **A project's page** (`/projects/<id>`): name and one line, two tabs (Chats, Folders), and a menu with **Rename** and **Delete the project**. A chat row opens the chat. The Folders tab lists each attached folder with its level in words ("Asks each time" or "Always allowed"), and where else the folder is attached.
+- **Make this a project** (a chat's menu, on a chat that is not in a project yet): one question, the name. The chat stays where it is. Its workspace keeps its id; only the name and the project mark are written.
+- **Delete the project** keeps its chats: each becomes its own chat in a new workspace, with every file where it was (the store moves the chat's folder by rename, writes an intent line to `migrations/moves.jsonl` first, and finishes any move that was cut off when it starts). The project's notes, folder list and history go to `trash/<date>/`, which Margin does not empty. Attached folders are never touched. The dialog says all of that in words. A project that still holds scheduled tasks is refused (W6 moves those).
+- **Folders (W4b, Q5: attaching is not allowing).** **Attach a folder** (the Mac's folder dialog) asks one thing: "Attach “X” to this project?", says it gives no access by itself, and names the other projects that have the folder. A folder is attached at **Asks each time**. A row's menu: **Always allow** (asks first: chats in the project and its scheduled tasks then use it without asking), **Ask each time** (takes that away at once) and **Remove from project** (the permission goes with it; the folder stays on the Mac). The level is the entry in the workspace's `folders.json`, which the guard reads. **Allow once** is a chat's own answer on its permission card: it attaches nothing and a scheduled task never gets it. The card's second button now reads **Always allow for this project** and a line says what each does.
+- **File > Open a Folder as a Project…** (Cmd+O): pick the folder, then one question on `/projects/open`: a new project named after the folder, or one of yours; the folder is attached there at "asks each time".
+- **Sidebar and Home:** a Projects section above the chats (up to five, then "All projects") and a Projects fold on Home (up to three); a chat in a project shows its tile before its title. Both show only when there is a project.
+- **Move to project (W4c):** a chat's menu has **Move to project** (one question: which project; each row is a tile, the name and one line; **New project** is the last row and asks only for a name) and, for a chat in a project, **Remove from project**. A run's or a task's chat is never moved. The chat keeps all its files and notes; if its working folder is not in the new project it starts from the project's folder and the confirmation says so.
+- **Sidebar groups are gone (W4c):** the sidebar no longer has group sections, "New group", "Move to group" or an "Ungrouped" heading; Recent is just "Recent conversations". On the first start after this change each group that held chats becomes a project of the same name and its chats move into it (nothing is lost; a group is kept until its chats are all placed).
+- **Store routes** (`workspace_routes.py`; the POSTs need the page token): `GET /api/workspaces`, `/one?id=`, `/of?conv=`, `/with-folder?path=&except=`; `POST /api/workspaces/create|promote|move|delete|attach|detach`.
+- Checks: `store/tests/test_workspace_ops.py`, `test_workspace_routes.py`, `ui/apps/chat/tests/unit/projects-w4.test.ts`, real-app `desktop/test/projects.mjs` (1440, 1024, 768, 390), `desktop/test/outside-folder.mjs`.
 
 ## Memory page (memory v2 slice 5, 2026-12-09)
 
@@ -658,7 +673,7 @@ Plan: `docs/plans/connectors.md` section 5. Tests: `store/tests/test_connector_p
 Tests: `desktop/test/limits.mjs` with the real model. The store checks run against the live store.
 
 - **(Before the folder rule above existed.)** The tools were not confined to the opened folder. With only a test folder open, the model read a file outside it and wrote a new file outside it. Each was behind one UI prompt ("Allow once"). Read worked in 4 of 4 runs. Write worked in 3 of 4 (one failure in a combined run was not explained). The prompt is the only gate.
-- **A compaction copies the working notes into `notes/history/`.** This was seen in 2 of 3 live runs. The failed run checked after a fixed 3 seconds. With polling, the copy was there.
+- **A compaction copies the project's working notes into `history/`** (it was `notes/history/` until W5). This was seen in 2 of 3 live runs. The failed run checked after a fixed 3 seconds. With polling, the copy was there.
 - **Too-long notes** (store, live HTTP): they are shown cut, and the model is told to tidy them. The full copy is saved, and the original is untouched. Not checked through the model.
 - **No folder open:** nothing is injected (store, live).
 - **A folder deleted after it was opened:** the store silently forgets it (no path, no notes, no warning). Its notes folder stays on disk. Not fixed.

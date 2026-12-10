@@ -9,7 +9,7 @@
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { getChat } from '#lib/services/memory-page.service.ts';
 	import { goToMessage } from '#lib/services/pin-hand.service.ts';
-	import { removePin, undoPin } from '#lib/services/pins.service.ts';
+	import { keepPin, type KeepPlace, removePin, undoPin } from '#lib/services/pins.service.ts';
 	import { type PinRecord, readPinsPage } from '#lib/services/pins-page.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { createMemoryLoad } from '#lib/utils/memory-load.svelte.ts';
@@ -31,6 +31,28 @@
 		[...(pins.data?.pins ?? []), ...(pins.data?.older ?? [])].find((p) => p.id === pid) ?? null
 	);
 	const older = $derived(pin?.status === 'older');
+	/** where this pin's words are already kept (the notes of the project, the notes for every chat) */
+	const keptIn = $derived<readonly KeepPlace[]>(pins.data?.ladder.kept[pid] ?? []);
+	const inProject = $derived(pins.data?.ladder.project === true);
+	/** what pressing a Keep button did, in words (the store's own words when it refused are in `message`) */
+	let keptNote = $state('');
+	/** the two steps of the ladder: one label and one line each; the project's only when this chat is in a project */
+	const keepRows = $derived([
+		{
+			done: 'Kept for this project',
+			label: 'Keep for this project',
+			line: "Adds it to the project's notes, which every chat in the project reads.",
+			place: 'project' as const,
+			show: inProject
+		},
+		{
+			done: 'Kept for all chats',
+			label: 'Keep for all chats',
+			line: 'Adds it to your notes, which every chat reads.',
+			place: 'me' as const,
+			show: true
+		}
+	]);
 
 	onMount(() => {
 		void chat.load();
@@ -43,6 +65,7 @@
 
 		busy = true;
 		message = '';
+		keptNote = '';
 
 		try {
 			await action();
@@ -64,6 +87,20 @@
 		change(
 			() => undoPin(id, pid),
 			() => (removed = false)
+		);
+	const keep = (place: KeepPlace) =>
+		change(
+			async () => {
+				const outcome = await keepPin(id, pid, place);
+
+				keptNote =
+					outcome === 'already'
+						? 'Those words were already there.'
+						: place === 'project'
+							? "Kept in this project's notes. Every chat in the project reads them now."
+							: 'Kept in your notes for every chat. Every chat reads them now.';
+			},
+			() => undefined
 		);
 	const putBack = () =>
 		change(
@@ -181,6 +218,43 @@
 					>
 				{/if}
 			</div>
+
+			{#if !older}
+				<div class="flex flex-col gap-3 border-t border-border pt-4" data-testid="memory-pin-keep">
+					<p class="text-label font-medium text-muted-foreground">
+						Keep these words past this chat
+					</p>
+
+					{#each keepRows as row (row.place)}
+						{#if row.show}
+							<div class="flex flex-col gap-1" data-testid={`memory-pin-keep-${row.place}-row`}>
+								{#if keptIn.includes(row.place)}
+									<p class="text-body-sm" data-testid={`memory-pin-keep-${row.place}-done`}>
+										{row.done}
+									</p>
+								{:else}
+									<div>
+										<Button
+											class="max-md:min-h-11"
+											data-testid={`memory-pin-keep-${row.place}`}
+											disabled={busy}
+											onclick={() => keep(row.place)}
+											size="sm"
+											variant="outline">{row.label}</Button
+										>
+									</div>
+
+									<p class="text-body-sm text-muted-foreground">{row.line}</p>
+								{/if}
+							</div>
+						{/if}
+					{/each}
+
+					{#if keptNote}
+						<p class="text-body-sm" data-testid="memory-pin-kept-note" role="status">{keptNote}</p>
+					{/if}
+				</div>
+			{/if}
 		</div>
 	{/if}
 

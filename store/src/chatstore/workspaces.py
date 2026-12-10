@@ -21,7 +21,8 @@ import shutil
 import threading
 import time
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -296,6 +297,43 @@ class Workspaces:
             self.write_records(record, current)
         return found
 
+    def detach(self, ws: str, folder: str | Path) -> AttachedFolder:
+        """Take a folder off a workspace (its grant goes with it: the grant IS the entry in folders.json). The folder itself is never touched; the
+        workspace's notes about it (`notes/<label>.md`) move to `history/`. Refused when the folder is not attached."""
+        record = self.read(ws) if isinstance(ws, str) and ws != ME else None
+        if record is None:
+            raise WorkspaceError("no such workspace")
+        want = os.path.realpath(str(folder))
+        with _FOLDERS_LOCK:
+            current = self.folders(ws)
+            gone = next((f for f in current if os.path.realpath(f.path) == want or f.path == str(folder)), None)
+            if gone is None:
+                raise WorkspaceError("that folder is not attached to this project")
+            left = [f for f in current if f is not gone]
+            if not left:
+                (self.dirs.workspace(ws) / "folders.json").unlink(missing_ok=True)  # first: a stop after this never leaves the grant on disk with the view saying "none"
+            self.write_records(record, left)
+        note = self.dirs.workspace(ws) / "notes" / f"{gone.label}.md"
+        if note.is_file() and not note.is_symlink():
+            history = self.dirs.workspace(ws) / "history"
+            history.mkdir(exist_ok=True)
+            target = history / f"{gone.label}-{int(time.time())}.md"
+            if not os.path.lexists(target):
+                os.replace(note, target)
+        return gone
+
+    def rename(self, ws: str, name: str, project: bool = True) -> Workspace:
+        """Give a workspace a name and make it a project (or just rename a project). The id (its folder name) stays."""
+        record = self.read(ws) if isinstance(ws, str) and ws != ME else None
+        if record is None:
+            raise WorkspaceError("no such workspace")
+        clean = " ".join(name.split()) if isinstance(name, str) and "\n" not in name and "\r" not in name else ""
+        if not clean or len(clean) > 80:
+            raise WorkspaceError("a project name is one line, 1 to 80 characters")
+        updated = Workspace(record.id, clean, project or record.project, record.created, record.colour)
+        self.write_records(updated, self.folders(ws))
+        return updated
+
     def create_project(self, name: str, folders: list[Path] | None = None, created: int | None = None) -> str:
         slug = self.unique_slug(slugify(name))
         return self.create(slug, name.strip() or slug, True, [str(f) for f in folders or []], created)
@@ -330,6 +368,7 @@ class ConversationRules:
     * `workspaceId`: a NEW conversation gets one (the one it names, which must exist, or a new implicit workspace; a run chat takes its
       job's chat's workspace, or `me`). A conversation already stored keeps its own: saving never moves a chat. One stored from before
       workspaces keeps having none until `workspaces_migrate.py` decides where it goes.
+    * a chat the person moves (`moving`): the one case a stored conversation's workspace changes, and only inside that block.
     * `cwd`: a folder inside the data folder is never stored. Empty means "the chat's own work/ folder", which the resolver knows.
     """
 
@@ -337,6 +376,7 @@ class ConversationRules:
         self.store, self.spaces, self.parent_of = store, spaces, parent_of
         self._known: dict[str, str] = {}
         self._lock = threading.Lock()
+        self._moving = threading.local()  # per thread: {chat: workspace} while a move writes the chat
         self._mine = threading.local()  # per thread: the implicit workspaces THIS thread's `prepare` made, so another thread's write or delete cannot reset them
 
     @property
@@ -350,6 +390,18 @@ class ConversationRules:
     @created.setter
     def created(self, value: list[str]) -> None:
         self._mine.made = value
+
+    @contextmanager
+    def moving(self, conv: str, ws: str) -> Iterator[None]:
+        """Inside this block, writing the chat's conversation gives it workspace `ws` (workspace_ops.py: the one place a chat changes workspace)."""
+        held: dict[str, str] | None = getattr(self._moving, "held", None)
+        if held is None:
+            held = self._moving.held = {}
+        held[conv] = ws
+        try:
+            yield
+        finally:
+            held.pop(conv, None)
 
     def workspace_of(self, conv: str) -> str | None:
         """The lookup `ChatDirs.bind_workspaces` wants: a chat's `workspaceId`, read from its conversation and remembered until the store
@@ -422,6 +474,8 @@ class ConversationRules:
             old = stored.get(conv) if isinstance(conv, str) else None
             if not isinstance(conv, str) or not SAFE_ID.fullmatch(conv):
                 pass  # an id that is not a plain id (never a path) has no folder to place; the page only ever makes plain ones
+            elif conv in (getattr(self._moving, "held", None) or {}):
+                doc["workspaceId"] = self._moving.held[conv]
             elif old is None:
                 doc["workspaceId"] = self.workspace_for_new(doc)
             elif "workspaceId" in old:

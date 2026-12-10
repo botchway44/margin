@@ -144,23 +144,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	}
 
 	/**
-	 * Puts the active conversation into a group, or out of one with null.
-	 * With no active conversation the pick is buffered and the next created
-	 * chat joins that group.
-	 *
-	 * @param groupId - Target group, null to leave the current one
-	 */
-	async assignActiveConversationGroup(groupId: string | null): Promise<void> {
-		const active = this.activeConversation;
-
-		if (active) {
-			await this.setConversationGroup(active.id, groupId);
-		} else {
-			this.preferences.pendingGroupId = groupId;
-		}
-	}
-
-	/**
 	 * Deletes multiple conversations in sequence.
 	 * Mirrors deleteConversation() per-id; navigates to the new-chat screen only
 	 * if the currently-open chat was among the deleted ones.
@@ -363,7 +346,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		// new chats.
 		const conversation = await DatabaseService.createConversation(conversationName, {
 			cwd: opened,
-			groupId: this.preferences.pendingGroupId ?? undefined,
 			reasoningEffort: this.preferences.pendingReasoningEffort,
 			...this.preferences.getToolPolicySnapshot()
 		});
@@ -389,7 +371,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		}
 
 		this.preferences.pendingCwd = null;
-		this.preferences.pendingGroupId = null;
 
 		this.conversations = [conversation, ...this.conversations];
 		this.activeConversation = conversation;
@@ -597,20 +578,11 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 * @returns List of conversations with messages, ordered by the input IDs
 	 */
 	async getConversationsForExport(convIds: string[]): Promise<ExportedConversation[]> {
-		const [fetched, groups] = await Promise.all([
-			DatabaseService.getConversationsWithMessages(convIds),
-			DatabaseService.getAllGroups()
-		]);
-		const groupsById = new Map(groups.map((group) => [group.id, group]));
+		const fetched = await DatabaseService.getConversationsWithMessages(convIds);
 
 		return convIds
 			.map((id) => fetched.get(id))
-			.filter((entry): entry is ExportedConversation => entry !== undefined)
-			.map((entry) => {
-				const group = entry.conv.groupId ? groupsById.get(entry.conv.groupId) : undefined;
-
-				return group ? { ...entry, group: { id: group.id, name: group.name } } : entry;
-			});
+			.filter((entry): entry is ExportedConversation => entry !== undefined);
 	}
 
 	/**
@@ -758,7 +730,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			await tabsStore.openInNewTab(NEW_CHAT_TAB_ID);
 
 		this.clearActiveConversation();
-		this.preferences.pendingGroupId = null;
 		await goto(resolve(ROUTES.START));
 	}
 
@@ -813,35 +784,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			for (const id of ids) this.applyConversationUpdate(id, { archived });
 		} catch (error) {
 			console.error('Failed to archive conversation:', error);
-		}
-	}
-
-	/**
-	 * Moves a conversation with its whole fork family into a group, or out of one
-	 * when `groupId` is null: a family never splits across sections. A pinned chat
-	 * that joins a group leaves Pinned, since group sections do not show pinned chats,
-	 * and an archived one comes back, since they do not show archived chats either.
-	 *
-	 * @param convId - Conversation to move
-	 * @param groupId - Target group, null to take the conversations out of their group
-	 */
-	async setConversationGroup(convId: string, groupId: string | null): Promise<void> {
-		try {
-			const ids = new Set(await DatabaseService.getForkFamily(convId));
-
-			await DatabaseService.setConversationsGroup([...ids], groupId);
-
-			for (const conversation of this.conversations) {
-				if (!ids.has(conversation.id)) continue;
-
-				this.applyConversationUpdate(conversation.id, {
-					groupId: groupId ?? undefined,
-					...(groupId && conversation.pinned ? { pinned: false } : {}),
-					...(groupId && conversation.archived ? { archived: false } : {})
-				});
-			}
-		} catch (error) {
-			console.error('Failed to move conversation to group:', error);
 		}
 	}
 
