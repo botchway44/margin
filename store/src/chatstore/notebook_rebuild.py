@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .notebook import Notebook, MAX_MESSAGES
+from .notebook import Notebook
 
 VALID_ROLES: frozenset[str] = frozenset(("user", "assistant", "tool", "system"))
 
@@ -34,10 +34,6 @@ def rebuild(nb: Notebook, conv: str, messages: list[dict]) -> dict[str, int]:
     if not log_path.exists():
         written_path.unlink(missing_ok=True)
 
-    total_added: int = 0
-    for i in range(0, len(valid), MAX_MESSAGES):
-        chunk: list[dict] = valid[i : i + MAX_MESSAGES]
-        result: dict = nb.sync(conv, chunk)
-        total_added += result["added"]
+    result: dict = nb.sync(conv, valid, limit=len(valid))  # ONE pass: every sync re-reads the log and rewrites the index, so chunks were quadratic
 
-    return {"expected": len(valid), "written": len(nb.logged_ids(conv)), "added": total_added}
+    return {"expected": len(valid), "written": len(nb.logged_ids(conv)), "added": result["added"]}

@@ -99,8 +99,8 @@ class Notebook:
         """The ids of the messages the chat's log holds now."""
         return {e["id"] for e in self._entries(self._dir(conv)) if isinstance(e.get("id"), str)}
 
-    def sync(self, conv: object, messages: object) -> dict:
-        """Append the messages not written yet (by id) and rewrite the pages they belong to."""
+    def sync(self, conv: object, messages: object, limit: int = MAX_MESSAGES) -> dict:
+        """Append the messages not written yet (by id) and rewrite the pages they belong to. `limit`: how many of the messages are read (the page sends at most MAX_MESSAGES; a rebuild passes all in one go)."""
         folder = self._dir(conv)
         if not isinstance(messages, list):
             raise NotebookError("messages is a list")
@@ -119,7 +119,7 @@ class Notebook:
             added = []
             private = self.keep_private()
             names = call_names(e.get("toolCalls") for e in entries) if private else {}
-            for m in messages[:MAX_MESSAGES]:
+            for m in messages[:limit]:
                 if not isinstance(m, dict) or not isinstance(m.get("id"), str) or m["id"] in written:
                     continue
                 role = m.get("role")
@@ -145,11 +145,15 @@ class Notebook:
                     log.flush()
                     os.fsync(log.fileno())
                 entries += added
-                for page in sorted({e["page"] for e in added}):
-                    self._write_page(folder, page, [e for e in entries if e["page"] == page])
+                by_page: dict[int, list[dict]] = {}
+                for e in entries:
+                    by_page.setdefault(e["page"], []).append(e)  # grouped once: a long rebuild touches thousands of pages
+                touched = sorted({e["page"] for e in added})
+                for page in touched:
+                    self._write_page(folder, page, by_page[page])
                 self._write_index(folder, entries)
-                for page in sorted({e["page"] for e in added}):
-                    self.index_file.put(str(conv), str(page), *self._page_parts([e for e in entries if e["page"] == page]), stamp=self._stamp(folder))
+                for page in touched:
+                    self.index_file.put(str(conv), str(page), *self._page_parts(by_page[page]), stamp=self._stamp(folder))
                 tmp = written_file.with_suffix(".tmp")
                 tmp.write_text(json.dumps(sorted(written)))
                 os.replace(tmp, written_file)

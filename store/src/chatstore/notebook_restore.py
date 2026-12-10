@@ -74,22 +74,38 @@ def _set_aside(nb: Notebook, conv: str) -> str:
         log = folder / "log.jsonl"
         if log.exists():
             log.rename(folder / f"log.before-rebuild-{tag}.jsonl")
+        (folder / "written.json").unlink(missing_ok=True)  # the list of written ids belongs to the old log: a sync that comes next must not skip ids the new log does not hold
         for summary in sorted((folder / "pages").glob("????.summary.txt")) if (folder / "pages").is_dir() else []:
             summary.rename(summary.with_name(f"{summary.stem}.before-rebuild-{tag}.txt"))
     return tag
 
 
-def restore(nb: Notebook, store: Store, conv: str) -> dict[str, int | bool]:
-    """Rebuild the log when it has fewer entries than the chat's current path has messages. -> {rebuilt, expected, written}. A log that is whole is not touched."""
-    have = len(nb.logged_ids(conv))  # a bad chat id is refused here (NotebookError)
-    total = store.count_messages(conv, KEPT_ROLES)
-    if have >= total:  # cheap: every stored message, branches too; the path can only be smaller
-        return {"rebuilt": False, "expected": total, "written": have}
+def synced(nb: Notebook, conv: str, messages: object) -> dict:
+    """A live sync (the page's), under the chat's lock: while a rebuild runs it waits, so its messages are written AFTER the rebuilt older ones and the log keeps its order."""
     with _chat_lock(conv):
+        return nb.sync(conv, messages)
+
+
+def _check(nb: Notebook, store: Store, conv: str) -> tuple[list[dict], dict[str, int | bool] | None]:
+    """-> (the current-path messages, the answer when the log already holds every one of them, else None). Log ids that are not on the path count for nothing."""
+    messages = stored_messages(store, conv)
+    on_path = {m["id"] for m in messages}
+    logged = nb.logged_ids(conv)  # a bad chat id is refused here (NotebookError)
+    if on_path <= logged:
+        return messages, {"rebuilt": False, "expected": len(messages), "written": len(on_path & logged)}
+    return messages, None
+
+
+def restore(nb: Notebook, store: Store, conv: str) -> dict[str, int | bool]:
+    """Rebuild the log unless it holds every message on the chat's current path. -> {rebuilt, expected, written}. A log that is whole is not touched."""
+    _, whole = _check(nb, store, conv)
+    if whole is not None:
+        return whole
+    with _chat_lock(conv):
+        messages, whole = _check(nb, store, conv)  # again, now alone: another request may have rebuilt it while this one waited
+        if whole is not None:
+            return whole
         have = len(nb.logged_ids(conv))
-        messages = stored_messages(store, conv)
-        if have >= len(messages):
-            return {"rebuilt": False, "expected": len(messages), "written": have}
         tag = _set_aside(nb, conv)
         result = rebuild(nb, conv, messages)
         sourcelog.write("notebook", "restore.rebuilt", conv=conv, expected=result["expected"], written=result["written"], before=have, aside=tag)

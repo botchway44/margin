@@ -124,3 +124,62 @@ def test_a_rebuild_is_written_to_the_notebook_log(w, tmp_path: Path):
         assert "restore.rebuilt" in (tmp_path / "logs" / "notebook.log").read_text()
     finally:
         sourcelog.configure(None)
+
+
+def chain(store: Store, conv: str, count: int) -> list[str]:
+    rows = [row("root", conv, 0, "system", None, "")]
+    parent = "root"
+    for i in range(count):
+        rows.append(row(f"m{i:06d}", conv, 10 + i, "user" if i % 2 == 0 else "assistant", parent, f"y {i}"))
+        parent = f"m{i:06d}"
+    store.put("messages", rows)
+    store.put("conversations", [{"id": conv, "name": "x", "lastModified": 1, "currNode": parent}])
+    return [r["id"] for r in rows[1:]]
+
+
+def test_a_live_sync_during_a_rebuild_waits_and_the_log_stays_in_order(w, monkeypatch: pytest.MonkeyPatch):
+    from chatstore import notebook_restore
+    from chatstore.notebook_restore import synced
+    store, dirs, nb = w
+    conv = "c-6"
+    chain(store, conv, 1000)
+    latest = stored_messages(store, conv)[-200:]
+    nb.sync(conv, latest)  # the page's live sync before the log was lost: only the latest 200
+    real = notebook_restore.rebuild
+
+    def slow(*args, **kwargs):
+        threading.Thread(target=lambda: synced(nb, conv, latest)).start()  # the page syncs again, right after the old log was set aside
+        import time
+        time.sleep(0.4)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(notebook_restore, "rebuild", slow)
+    restore(nb, store, conv)
+    import time
+    time.sleep(0.5)
+    ids = [e["id"] for e in nb._entries(dirs.notebook(conv))]
+    assert len(ids) == 1000 and len(set(ids)) == 1000 and ids == sorted(ids)
+
+
+def test_a_rebuild_is_one_pass_not_quadratic(w):
+    import time
+    store, dirs, nb = w
+    conv = "c-7"
+    chain(store, conv, 12000)
+    start = time.time()
+    assert restore(nb, store, conv)["rebuilt"] is True
+    assert time.time() - start < 6.0, "the rebuild is quadratic again"
+    assert len(nb.logged_ids(conv)) == 12000
+
+
+def test_a_chat_with_branches_is_whole_when_its_path_is_logged_and_stray_log_ids_do_not_count(w):
+    store, dirs, nb = w
+    conv = "c-8"
+    store.put("messages", [row("root", conv, 0, "system", None, ""), row("u1", conv, 1, "user", "root", "q"), row("a1", conv, 2, "assistant", "u1", "rej"),
+                           row("a1b", conv, 3, "assistant", "u1", "kept")])
+    store.put("conversations", [{"id": conv, "name": "x", "lastModified": 1, "currNode": "a1b"}])
+    nb.sync(conv, [{"id": "u1", "role": "user", "content": "q", "timestamp": 1}, {"id": "ghost1", "role": "user", "content": "g", "timestamp": 1},
+                   {"id": "ghost2", "role": "assistant", "content": "g", "timestamp": 1}])  # 3 logged, but a1b (on the path) is missing
+    assert restore(nb, store, conv)["rebuilt"] is True
+    assert "kept" in texts(nb, dirs, conv)
+    assert restore(nb, store, conv)["rebuilt"] is False

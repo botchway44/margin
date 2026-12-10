@@ -69,7 +69,7 @@ from .notify_send import send_notification
 from .model_activity import ModelActivity
 from .model_gate import ModelGate
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError
-from .notebook_restore import restore as restore_notebook
+from .notebook_restore import restore as restore_notebook, synced as synced_notebook
 from . import limits, webtools
 from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read
 from .pager import clamp_limit
@@ -770,7 +770,7 @@ def make_server(
                 conv = notebook_routes.conv_of(body)
                 if conv is None:
                     return self._send(400, notebook_routes.NO_CHAT)
-                answer = notebook.sync(conv, body.get("messages"))
+                answer = synced_notebook(notebook, conv, body.get("messages"))
                 restore_notebook(notebook, store, conv)  # the page sends only the latest 200: the older messages come from chats.db when the log is short
                 return self._send(200, answer)
             except (NotebookError, ValueError, AttributeError) as error:
