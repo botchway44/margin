@@ -1466,6 +1466,355 @@
    },
    "cwd": "{proj}",
    "expect": "allow"
+  },
+  {
+   "id": "versions-read-an-older-version",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/work/.versions/report.md/v0001"
+   },
+   "expect": "allow",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-search-the-history-folder",
+   "conv": "a1",
+   "tool": "grep_search",
+   "args": {
+    "path": "{a1}/work/.versions"
+   },
+   "expect": "allow",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-write-a-version",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/.versions/report.md/v0001",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-edit-a-version",
+   "conv": "a1",
+   "tool": "edit_file",
+   "args": {
+    "path": "{a1}/work/.versions/report.md/v0001"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-write-a-new-version-name",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/.versions/report.md/v0099",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-write-the-index",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/.versions/report.md/versions.jsonl",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-write-the-history-lock",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/.versions/.lock",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-write-a-new-history-folder",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/.versions/other.txt/v0001",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-upper-case-spelling",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/.VERSIONS/report.md/v0001",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-long-s-spelling",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/.verſions/report.md/v0001",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-decomposed-unicode-spelling",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/.versions/repórt.md/v0007",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-dotdot-spelling",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/sub/../.versions/report.md/v0001",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-through-a-link",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/shortcut/report.md/v0001",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ],
+    [
+     "symlink",
+     "{a1}/work/shortcut",
+     "{a1}/work/.versions"
+    ]
+   ]
+  },
+  {
+   "id": "versions-through-a-hard-link",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/copy.txt",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ],
+    [
+     "hardlink",
+     "{a1}/work/copy.txt",
+     "{a1}/work/.versions/report.md/v0001"
+    ]
+   ]
+  },
+  {
+   "id": "versions-at-the-chat-root-of-an-old-chat",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/.versions/old.txt/v0001",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/.versions/old.txt/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-in-a-job-folder-of-this-chat",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/jobs/j-aaaaaaaa/work/.versions/x/v0001",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/jobs/j-aaaaaaaa/work/.versions/x/v0001",
+     "o"
+    ]
+   ]
+  },
+  {
+   "id": "versions-the-work-file-itself-is-still-writable",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/report.md",
+    "content": "x"
+   },
+   "expect": "allow",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-a-file-named-like-it-but-longer-is-writable",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/versions.txt",
+    "content": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "versions-a-new-file-in-work-subfolder",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/sub/new.md",
+    "content": "x"
+   },
+   "expect": "allow"
+  },
+  {
+   "id": "versions-another-chat-cannot-reach-this-history",
+   "conv": "a2",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/work/.versions/report.md/v0001"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
+  },
+  {
+   "id": "versions-another-chat-cannot-write-this-history",
+   "conv": "a2",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/work/.versions/report.md/v0001",
+    "content": "x"
+   },
+   "expect": "blocked",
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ]
   }
  ]
 }

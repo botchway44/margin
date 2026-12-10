@@ -31,6 +31,9 @@ that may be mail), the run notebook. So, for any path in a job zone:
           of one is not refused (the pin files may be read, and a link to one is still that file); only the shell can make a hard link, and it can read
           anything (board C-166).
 
+  history  the model's file tools never WRITE under a `.versions` folder (any spelling): those are the earlier versions of its work files, kept by the store
+          (versions.py) before each write. Reads and searches are allowed, so the model can open version 1 of a file with the tools it has.
+
   layouts every rule above holds for a chat folder in a workspace (`workspaces/<ws>/chats/<chat>/`) and for one not moved yet (`chats/<chat>/`).
 
 The shell is held to the write rule for every path it NAMES, but it is not fenced: a command such as `cd .. && echo > ...` reaches the
@@ -122,6 +125,13 @@ def _workspace_write_refused(dirs: ChatDirs, real: str) -> bool:
     return top != "notes"
 
 
+def _in_history(dirs: ChatDirs, real: str) -> bool:
+    """Is `real` inside a `.versions` folder (the kept earlier versions of the model's work files, versions.py)? Any upper/lower-case or Unicode spelling
+    of the name counts, and `real` has already been followed through every link."""
+    inner = _parts(real, dirs.root)
+    return inner is not None and any(_fold(part) == ".versions" for part in inner)
+
+
 def _me_write_refused(mine: list[str]) -> bool:
     """A write inside `me/` (not `me/jobs/`, handled apart): only `rules.md` and `progress.md` are the model's. `history/`, `notes.md`, `notes.jsonl`,
     the `ME.md` view and any new file or folder are the store's (plan 4.4)."""
@@ -168,7 +178,7 @@ def make_refuse(dirs: ChatDirs, parent_of: Callable[[str], str | None], conv: st
     own = dirs.chat(conv) if ChatDirs.run_chat_parts(conv) is not None else None  # a run chat's own folder, inside its job
 
     def refuse(real: str, write: bool, search: bool) -> bool:
-        if write and (_hard_linked(real) or _is_pin_file(dirs, own, real)):
+        if write and (_hard_linked(real) or _is_pin_file(dirs, own, real) or _in_history(dirs, real)):
             return True
         if own is not None and _below(real, own) is not None:
             return False

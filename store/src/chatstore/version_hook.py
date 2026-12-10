@@ -1,0 +1,87 @@
+"""Where the folder guard meets versions.py: just before a write to a work file is allowed, the store keeps what the file holds now.
+
+A path is a WORK file when (judged from where it really leads, links followed) it sits in:
+  `work/` of a chat, of one of its jobs (`jobs/<job>/work/`), or of a job's run chat (`jobs/<job>/runs/<run>/work/`), in a workspace or at the old place, or in `me/jobs/...`;
+  or directly in the folder of an OLD chat that works in its own folder (it has no `work/` folder), except the files and folders the app keeps there
+  (chatdirs.OWN_NAMES, `pins.*`). Those old files are not moved or renamed: the history goes in `<chat folder>/.versions/`, and the first write through the
+  app starts keeping versions.
+Anything else (an attached project folder, `me/`, the shell) is not versioned: the person's own folders are theirs, and the shell cannot be held (board C-166).
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from . import limits
+from .chatdirs import OWN_NAMES, ChatDirs
+from .folderguard import PATH_KEYS, WRITE_TOOLS, _resolve
+from .jobguard import _below, _fold, _zone
+from .versions import VersionError, Versions
+
+_OWN = frozenset(_fold(n) for n in OWN_NAMES)
+
+
+def _shape(tail: list[str], chat_has_work: bool) -> int | None:
+    """How many leading parts of `tail` (the parts below a chat or job folder) lead to the work folder's root; None when it is not a work file."""
+    lowered = [_fold(p) for p in tail]
+    if len(tail) >= 2 and lowered[0] == "work":
+        return 1
+    if len(tail) >= 4 and lowered[0] == "jobs" and lowered[2] == "work":
+        return 3
+    if len(tail) >= 6 and lowered[0] == "jobs" and lowered[2] == "runs" and lowered[4] == "work":
+        return 5
+    first = lowered[0] if lowered else ""
+    if tail and not chat_has_work and first not in _OWN and not first.startswith(("pins.", ".")):
+        return 0
+    return None
+
+
+def work_file(dirs: ChatDirs, real: str) -> tuple[Path, str] | None:
+    """(the work folder, the file's name below it) for a file this module keeps versions of, else None."""
+    path = Path(real)
+    zone = _zone(dirs, real)
+    if zone is not None:
+        tail = zone[1]
+        chat_folder = path.parents[len(tail) - 1] if tail else path
+        k = _shape(tail, os.path.isdir(chat_folder / "work"))
+    else:
+        mine = _below(real, dirs.me)
+        if not mine or _fold(mine[0]) != "jobs":
+            return None
+        tail = mine
+        k = _shape(tail, True) if len(tail) >= 4 else None
+        if k == 0:
+            k = None
+    if k is None:
+        return None
+    rel = tail[k:]
+    if not rel:
+        return None
+    return path.parents[len(rel) - 1], "/".join(rel)
+
+
+def keep_before_write(dirs: ChatDirs, tool: str, args: dict[str, object], folder: Path, home: Path, tool_call: str = "") -> tuple[str, str] | None:
+    """Keep the old content of every work file this write names. None: all kept (or nothing to keep). Otherwise (path, plain-words reason): the write must not go ahead."""
+    if tool not in WRITE_TOOLS:
+        return None
+    seen: set[str] = set()
+    for key in PATH_KEYS:
+        value = args.get(key)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        real = _resolve(value, folder, home)
+        if real is None or real in seen:
+            continue
+        seen.add(real)
+        found = work_file(dirs, real)
+        if found is None:
+            continue
+        root, rel = found
+        try:
+            Versions(root, cap=limits.VERSION_MAX_BYTES).capture(rel, tool_call)
+        except VersionError as error:
+            return real, str(error)
+        except OSError:
+            return real, f"Margin could not keep the previous version of {rel}, so it was not changed."
+    return None

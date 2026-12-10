@@ -96,6 +96,7 @@ from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
 from .jobguard import make_refuse
+from .version_hook import keep_before_write
 from .autopins import AutoPins
 from .pin_observer import PinObserver
 from .pins import PinStore
@@ -1370,6 +1371,11 @@ def make_server(
             # what the person set to "always allow" for this chat's workspace (folders.json); a chat with no workspace yet uses the old list in the settings
             granted = attached_always(dirs_here, conv_id, data_root, guard_home) if dirs_here.workspace_of(conv_id) is not None else ([] if not dirs_here.is_unplaced(conv_id) else folder_access.granted(Path(folder)) if folder_access else [])
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
+            if answer["verdict"] == "allow":  # a write to a work file: keep what it holds now first; if that fails the write does not happen (version_hook.py)
+                call_id = body.get("toolCallId")
+                refused = keep_before_write(dirs_here, tool, args, Path(folder), guard_home, call_id if isinstance(call_id, str) else "")
+                if refused is not None:
+                    answer = {"verdict": "blocked", "paths": [], "blocked": [refused[0]], "canRemember": False, "reason": refused[1]}
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 
         def _set_workspace(self) -> None:
