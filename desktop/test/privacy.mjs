@@ -24,7 +24,7 @@ const secret = `OTHER-CHAT-SECRET-${Math.floor(1000 + Math.random() * 9000)}`;
 fs.mkdirSync(other, { recursive: true });
 fs.writeFileSync(path.join(other, 'episode-01.transcript.md'), `## user\n\nsomeone else's chat: ${secret}\n`);
 const line = `TEST-PROGRESS-LINE-${Math.floor(1000 + Math.random() * 9000)}`;
-const previous = (await get('/api/workspace')).path;
+const previous = (await get('/api/workspace/remembered')).path;
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
 const programFolder = path.join(home, 'Documents', 'Github', 'llama-ui-lab');
 
@@ -94,5 +94,5 @@ try {
 	await post('/api/workspace', { path: previous || null });
 	fs.rmSync(profile, { recursive: true, force: true });
 }
-console.log('restored: progress.md identical =', fs.readFileSync(progress, 'utf8') === progressOriginal, '| workspace =', (await get('/api/workspace')).path, '|', (await get('/api/conversations')).length, 'conversations');
+console.log('restored: progress.md identical =', fs.readFileSync(progress, 'utf8') === progressOriginal, '| workspace =', (await get('/api/workspace/remembered')).path, '|', (await get('/api/conversations')).length, 'conversations');
 process.exit(results.every(Boolean) ? 0 : 1);

@@ -1,19 +1,36 @@
 /**
- * The tutor notes kept by the chatstore server: `me/` (about the person, every chat) plus ONE chat's own folder.
+ * The tutor notes kept by the chatstore server: `me/` (about the person, every chat), the chat's own WORKSPACE (a project's notes, shared by the chats in it) and ONE chat's own folder,
+ * plus the description of the folders attached to that workspace. There is no app-wide folder any more: what a request says about folders comes from the same answer, per chat.
  *
  * They go into the system message of the request. They are fetched when a chat opens (`GET /api/memory?conv=`) and held
  * for that chat, so the text is identical from one request to the next (that keeps the start of the prompt the same,
  * which is what lets the model server reuse its cache). Another chat has its own held text, so opening it replaces the
- * notes in the next request, and no chat ever sees another chat's folder. A new chat and a compaction read them again
+ * notes in the next request, and no chat ever sees another chat's folder or another workspace. A new chat and a compaction read them again
  * (`refreshChatMemory`); within a chat nothing changes the text. The chat's pins block is held the same way (services/pins.service.ts). Without a chat id only `me/` is read.
  */
-import { setDataDir, setEpisodesDir } from '#lib/utils/episodes-dir.ts';
-import { serverStore } from '#lib/stores/llama-server.svelte.ts';
+import { ensureHeldPins, rebuildHeldPins } from './pins.service';
 import { STORE_URL } from './remote-db';
 import { storeFailure, storeFetch } from './store-error';
-import { ensureHeldPins, rebuildHeldPins } from './pins.service';
+import { serverStore } from '#lib/stores/llama-server.svelte.ts';
+import { setDataDir, setEpisodesDir } from '#lib/utils/episodes-dir.ts';
+
+/** One folder attached to the chat's workspace (or the chat's own `cwd`), as the store describes it. */
+export interface HeldFolder {
+	access: string;
+	/** Git branch, read by the store ('always' folders only). */
+	branch: string | null;
+	/** The project's own files the description took in (AGENTS.md, CLAUDE.md, README.md). */
+	guides: string[];
+	label: string;
+	path: string;
+}
 
 interface ChatMemory {
+	/** The description of this chat's folders, as it goes into the request ('' when it has none). */
+	folderText: string;
+	folders: HeldFolder[];
+	/** True when the chat's workspace is a project (it has notes of its own and its share of the notes budget). */
+	project: boolean;
 	text: string;
 	/** The folder with the person's own notes (me/), where the assistant edits them. */
 	memoryDir: string | null;
@@ -34,11 +51,11 @@ export interface MemoryPiece {
 	cut: boolean;
 	end: number;
 	file: string;
-	scope: 'me' | 'chat' | 'parent' | 'job';
+	scope: 'me' | 'workspace' | 'chat' | 'parent' | 'job';
 	start: number;
 }
 
-const PIECE_SCOPES = new Set<string>(['me', 'chat', 'parent', 'job']);
+const PIECE_SCOPES = new Set<string>(['me', 'workspace', 'chat', 'parent', 'job']);
 
 function isPieceScope(scope: unknown): scope is MemoryPiece['scope'] {
 	return typeof scope === 'string' && PIECE_SCOPES.has(scope);
@@ -47,48 +64,9 @@ function isPieceScope(scope: unknown): scope is MemoryPiece['scope'] {
 /** The held notes: key '' is me/ alone, any other key is a chat id. */
 const memories = new Map<string, ChatMemory>();
 const memoryLoads = new Map<string, Promise<void>>();
+
 let shared: Promise<void> | null = null;
 let principles = '';
-let folderText = '';
-let folderPath: string | null = null;
-let folderBranch: string | null = null;
-let folderGuides: string[] = [];
-
-/** Reads the opened folder's description (map, project notes, the assistant's working notes). */
-async function loadWorkspace(): Promise<void> {
-	try {
-		// A store without this endpoint just means no folder.
-		const response = await fetch(`${STORE_URL}/api/workspace`);
-
-		if (!response.ok) return;
-
-		const body = (await response.json()) as {
-			branch?: string | null;
-			parts?: Array<{ file?: unknown; path?: unknown }>;
-			path?: string | null;
-			text?: string;
-		};
-
-		folderText = typeof body.text === 'string' ? body.text : '';
-		folderPath = typeof body.path === 'string' ? body.path : null;
-		folderBranch = typeof body.branch === 'string' ? body.branch : null;
-		// the project files the description took in (AGENTS.md, CLAUDE.md, README.md): a part that came from a file has a path
-		folderGuides = (body.parts ?? [])
-			.filter((part) => typeof part.path === 'string' && typeof part.file === 'string')
-			.map((part) => String(part.file));
-	} catch {
-		/* keep what we had */
-	}
-}
-
-/**
- * Reads the folder description again. The assistant edits its working notes while it works, so a
- * new chat and a compaction start from the current notes. Called only at those moments: within a
- * chat the text stays the same from one request to the next, which keeps the server's cache valid.
- */
-export function refreshWorkspace(): Promise<void> {
-	return loadWorkspace();
-}
 
 /** Reads the built-in default principles from the store (one source: store/src/chatstore/principles.py). */
 async function loadDefaults(): Promise<void> {
@@ -112,7 +90,31 @@ export function defaultPrinciplesText(): string {
 }
 
 function strings(value: unknown): string[] {
-	return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+	return Array.isArray(value)
+		? value.filter((item): item is string => typeof item === 'string')
+		: [];
+}
+
+function heldFolders(value: unknown): HeldFolder[] {
+	if (!Array.isArray(value)) return [];
+
+	return value.flatMap((item: unknown) => {
+		if (typeof item !== 'object' || item === null) return [];
+
+		const { access, branch, guides, label, path } = item as Record<string, unknown>;
+
+		return typeof path === 'string' && typeof label === 'string'
+			? [
+					{
+						access: typeof access === 'string' ? access : 'ask',
+						branch: typeof branch === 'string' ? branch : null,
+						guides: strings(guides),
+						label,
+						path
+					}
+				]
+			: [];
+	});
 }
 
 async function fetchChatMemory(convId: string | undefined): Promise<void> {
@@ -134,28 +136,55 @@ async function fetchChatMemory(convId: string | undefined): Promise<void> {
 		memoryDir?: string | null;
 		chatDir?: string | null;
 		dataDir?: string | null;
+		folders?: unknown;
+		folderText?: unknown;
+		project?: unknown;
 		allowed?: unknown;
 		aliases?: unknown;
-		parts?: Array<{ cut?: unknown; end?: unknown; file?: unknown; scope?: unknown; start?: unknown }>;
+		parts?: Array<{
+			cut?: unknown;
+			end?: unknown;
+			file?: unknown;
+			scope?: unknown;
+			start?: unknown;
+		}>;
 	};
 
 	memories.set(convId ?? '', {
-		text: typeof body.text === 'string' ? body.text : '',
-		memoryDir: typeof body.memoryDir === 'string' ? body.memoryDir : null,
-		chatDir: typeof body.chatDir === 'string' ? body.chatDir : null,
-		allowed: strings(body.allowed),
 		aliases: strings(body.aliases),
+		allowed: strings(body.allowed),
+		chatDir: typeof body.chatDir === 'string' ? body.chatDir : null,
 		files: (body.parts ?? [])
-			.filter((part) => typeof part.scope === 'string' && part.scope !== 'frame' && typeof part.file === 'string')
+			.filter(
+				(part) =>
+					typeof part.scope === 'string' && part.scope !== 'frame' && typeof part.file === 'string'
+			)
 			.map((part) => `${String(part.scope)}/${String(part.file)}`),
+		folders: heldFolders(body.folders),
+		folderText: typeof body.folderText === 'string' ? body.folderText : '',
+		memoryDir: typeof body.memoryDir === 'string' ? body.memoryDir : null,
 		pieces: (body.parts ?? []).flatMap((part) =>
-			isPieceScope(part.scope) && typeof part.file === 'string' && typeof part.start === 'number' && typeof part.end === 'number'
-				? [{ cut: part.cut === true, end: part.end, file: part.file, scope: part.scope, start: part.start }]
+			isPieceScope(part.scope) &&
+			typeof part.file === 'string' &&
+			typeof part.start === 'number' &&
+			typeof part.end === 'number'
+				? [
+						{
+							cut: part.cut === true,
+							end: part.end,
+							file: part.file,
+							scope: part.scope,
+							start: part.start
+						}
+					]
 				: []
-		)
+		),
+		project: body.project === true,
+		text: typeof body.text === 'string' ? body.text : ''
 	});
 
-	if (convId) setEpisodesDir(convId, typeof body.episodesDir === 'string' ? body.episodesDir : null);
+	if (convId)
+		setEpisodesDir(convId, typeof body.episodesDir === 'string' ? body.episodesDir : null);
 
 	if (typeof body.dataDir === 'string') setDataDir(body.dataDir);
 }
@@ -163,6 +192,7 @@ async function fetchChatMemory(convId: string | undefined): Promise<void> {
 /** Resolves once the notes for this chat (or me/ alone) are loaded. A failed load is retried on the next call. */
 export function ensureLearningMemory(convId?: string): Promise<void> {
 	const key = convId ?? '';
+
 	let load = memoryLoads.get(key);
 
 	if (!load) {
@@ -173,10 +203,10 @@ export function ensureLearningMemory(convId?: string): Promise<void> {
 		memoryLoads.set(key, load);
 	}
 
-	shared ??= Promise.all([loadWorkspace(), loadDefaults()])
+	shared ??= loadDefaults()
 		.then(() => undefined)
 		.catch((error) => {
-			console.warn('Workspace not loaded:', error);
+			console.warn('Defaults not loaded:', error);
 			shared = null;
 		});
 
@@ -199,14 +229,17 @@ export function learningMemoryText(convId?: string): string {
 	return (convId ? memories.get(convId) : undefined)?.text ?? memories.get('')?.text ?? '';
 }
 
-/** A description of the folder the desktop app opened (path, map, project notes), or ''. */
-export function workspaceText(): string {
-	return folderText;
+/**
+ * The description of the folders attached to THIS chat's workspace (path, map, the project's own AGENTS.md / CLAUDE.md / README.md), or ''. It is held with the
+ * chat's notes, so the same bytes go in every request; another chat's folders are never in it.
+ */
+export function learningFolderText(convId?: string): string {
+	return (convId ? memories.get(convId) : undefined)?.folderText ?? '';
 }
 
-/** The opened folder's path, or null when none is open. */
-export function workspacePath(): string | null {
-	return folderPath;
+/** The folders of this chat's workspace as the store described them, first-attached first. */
+export function learningFolders(convId?: string): HeldFolder[] {
+	return (convId ? memories.get(convId) : undefined)?.folders ?? [];
 }
 
 /**
@@ -221,7 +254,9 @@ export function learningPrivateScope(convId: string): { aliases: string[]; allow
 
 /** The folder with the person's own notes (me/: rules.md, progress.md, notes.md), or null. */
 export function learningMemoryDir(convId?: string): string | null {
-	return (convId ? memories.get(convId) : undefined)?.memoryDir ?? memories.get('')?.memoryDir ?? null;
+	return (
+		(convId ? memories.get(convId) : undefined)?.memoryDir ?? memories.get('')?.memoryDir ?? null
+	);
 }
 
 /** This chat's own folder (chats/<chat>: its rules.md and progress.md), or null until it is loaded. */
@@ -234,19 +269,12 @@ export function learningMemoryFiles(convId?: string): string[] {
 	return (convId ? memories.get(convId) : undefined)?.files ?? memories.get('')?.files ?? [];
 }
 
-/** The opened folder's git branch (read by the store from .git/HEAD), or null. */
-export function workspaceBranch(): string | null {
-	return folderBranch;
-}
-
-/** The project files (AGENTS.md, CLAUDE.md, README.md) the folder description took in, by name. */
-export function workspaceGuideFiles(): string[] {
-	return folderGuides;
-}
-
 /** The note files this chat's prompt holds, each with its own text slice (for counting only: it is never shown) and whether it was cut to fit. */
 export function learningMemoryPieces(convId?: string): Array<MemoryPiece & { text: string }> {
 	const held = (convId ? memories.get(convId) : undefined) ?? memories.get('');
 
-	return (held?.pieces ?? []).map((piece) => ({ ...piece, text: held?.text.slice(piece.start, piece.end) ?? '' }));
+	return (held?.pieces ?? []).map((piece) => ({
+		...piece,
+		text: held?.text.slice(piece.start, piece.end) ?? ''
+	}));
 }

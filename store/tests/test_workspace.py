@@ -96,11 +96,12 @@ def test_workspace_over_http(tmp_path: Path):
     server = make_server(Store(":memory:"), workspace_file=tmp_path / "ws.json")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}/api/workspace"
+    remembered = base + "/remembered"  # GET /api/workspace is gone (W3): what a chat is told about folders is per chat, in GET /api/memory?conv=
     try:
-        assert _call(base) == {"path": None, "text": "", "parts": [], "branch": None, "recent": [], "notesDir": None, "saved": None, "status": "none"}
+        assert _call(remembered) == {"path": None, "recent": [], "saved": None, "status": "none"}
         assert _call(base, {"path": str(root)})["path"] == str(root.resolve())
-        got = _call(base)
-        assert got["path"] == str(root.resolve()) and "Always run the tests first." in got["text"]
+        got = _call(remembered)
+        assert got["path"] == str(root.resolve()) and got["status"] == "ok" and set(got) == {"path", "recent", "saved", "status"}  # no description, no notes
         with pytest.raises(urllib.error.HTTPError) as e:
             _call(base, {"path": str(tmp_path / "missing")})
         assert e.value.code == 400
@@ -108,6 +109,6 @@ def test_workspace_over_http(tmp_path: Path):
             _call(base, {"path": str(root)}, content_type="text/plain")
         assert e.value.code == 415
         _call(base, {"path": None})
-        assert _call(base)["path"] is None
+        assert _call(remembered)["path"] is None
     finally:
         server.shutdown()

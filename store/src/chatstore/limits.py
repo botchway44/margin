@@ -4,9 +4,18 @@ ui/apps/chat/src/lib/constants/memory-limits.constants.ts (pinned facts: the sam
 
 CHARS_PER_TOKEN = 3.5  # same estimate as COMPACTION.CHARS_PER_TOKEN in the UI
 
-# Learning notes (me/ plus one chat's rules.md, progress.md, notes.md): a share of the model's window, not a character cut.
+# Learning notes (me/, this chat's workspace, and this chat's own rules.md, progress.md, notes.md): a share of the model's window, not a character cut.
+# The split of that budget (docs/plans/workspaces.md section 5). An implicit workspace has no notes of its own: the chat gets exactly what it got
+# before workspaces existed. A project splits it three ways, and the part of me/ or of the workspace that is not used goes to the chat.
 NOTES_SHARE = 0.12  # of the window (about 3.8k tokens at 32k); the frame (4%) and the kept steps fit beside it
-NOTES_ME_SHARE = 1 / 3  # of that budget for me/; the rest (two thirds) for the chat's own folder
+NOTES_ME_SHARE = 1 / 3  # implicit workspace: of that budget for me/; the rest (two thirds) for the chat's own folder
+NOTES_ME_SHARE_PROJECT = 1 / 4  # project: me/
+NOTES_WORKSPACE_SHARE_PROJECT = 1 / 4  # project: the workspace's rules.md, progress.md, notes.md and notes/<folder>.md; the rest (half) is the chat's
+FOLDER_DESCRIPTION_MAX_CHARS = 9000  # the description of ALL attached folders together (path, two-level map, AGENTS/CLAUDE/README); not notes, so outside the notes budget
+FOLDER_DESCRIBED_MAX = 12  # folders described (or named) in one request; the rest are counted in one line
+FOLDER_GUIDE_MAX_CHARS = 2500  # one AGENTS.md / CLAUDE.md / README.md inside a description
+FOLDER_TREE_LINES = 70  # lines of one folder's map
+FOLDER_TREE_DEPTH = 2
 DEFAULT_WINDOW_TOKENS = 32768  # used when the UI does not say how big the window is
 MIN_WINDOW_TOKENS = 1024
 MAX_WINDOW_TOKENS = 4_000_000
@@ -81,3 +90,20 @@ PIN_BODY_MAX_BYTES = 20_000  # one request to the pins routes
 PIN_RECORD_TEXT_CHARS = 20_000  # the most a pins.jsonl line may hold as text (an old pinned fact was capped at 500; this only bounds a damaged or forged line)
 VERSION_MAX_BYTES = 50_000_000  # a work file the model is about to replace is kept whole (versions.py); a bigger one is not replaced at all (the write is refused, never cut)
 VERSION_KEEP = 50  # saved versions per file kept in place; the next one moves the oldest into archive/ (nothing is deleted)
+
+
+def served() -> dict[str, object]:
+    """The numbers the page may read (GET /api/defaults), so it keeps no copy of its own: the notes share and its split, the folder caps."""
+    return {
+        "charsPerToken": CHARS_PER_TOKEN,
+        "notesShare": NOTES_SHARE,
+        "notesSplit": {
+            "implicit": {"me": NOTES_ME_SHARE, "workspace": 0, "chat": 1 - NOTES_ME_SHARE},
+            "project": {"me": NOTES_ME_SHARE_PROJECT, "workspace": NOTES_WORKSPACE_SHARE_PROJECT, "chat": 1 - NOTES_ME_SHARE_PROJECT - NOTES_WORKSPACE_SHARE_PROJECT},
+        },
+        "folderDescriptionMaxChars": FOLDER_DESCRIPTION_MAX_CHARS,
+        "folderDescribedMax": FOLDER_DESCRIBED_MAX,
+        "folderGuideMaxChars": FOLDER_GUIDE_MAX_CHARS,
+        "folderTreeLines": FOLDER_TREE_LINES,
+        "folderTreeDepth": FOLDER_TREE_DEPTH,
+    }

@@ -81,7 +81,7 @@ async function probe(url) {
 
 async function readState() {
 	try {
-		const r = await fetch(`${STORE_URL}/api/workspace`, { signal: AbortSignal.timeout(2000) });
+		const r = await fetch(`${STORE_URL}/api/workspace/remembered`, { signal: AbortSignal.timeout(2000) });
 		const body = await r.json();
 
 		workspace = body.path ?? null;
