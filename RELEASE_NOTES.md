@@ -44,7 +44,7 @@ Read [docs/INSTALL.md](docs/INSTALL.md) first. Margin is **not** a single downlo
 
 ## Known limits
 
-- **Unsigned.** There is no Apple Developer ID signature or notarization. The first time, right-click Margin and choose Open, or run `xattr -dr com.apple.quarantine /Applications/Margin.app`.
+- **Unsigned.** There is no Apple Developer ID signature or notarization. The first time, macOS blocks it: follow the Open Anyway steps in [docs/INSTALL.md](docs/INSTALL.md) (System Settings > Privacy & Security), or run `xattr -dr com.apple.quarantine /Applications/Margin.app`.
 - **macOS on Apple Silicon only.** No Intel, Windows or Linux build. This release was not tested on a clean Mac.
 - **Needs llama.cpp and a model.** Install `llama-server` (Homebrew), put a `.gguf` model in `~/.margin/models`, and install `uv`. Speed and quality depend on the model and how much memory your Mac has.
 - **Docker is optional but needed for some parts.** The code sandbox, the hidden browser, Phoenix and local web search need OrbStack or Docker.
