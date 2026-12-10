@@ -61,7 +61,7 @@ def test_the_last_step_checks_the_persons_words_again(world: World):
 
     writer = job.writer()
     assert writer is not None
-    outcome = job._finish(Sorted(add=[cand]), writer, "Small", False, {}, False)
+    outcome = job._finish(Sorted(add=[cand]), writer, "Small", {}, False)
     assert outcome.record is not None
     assert outcome.record["added"] == [] and len(outcome.record["proposals"]) == 1 and not notes_of(world)
 
