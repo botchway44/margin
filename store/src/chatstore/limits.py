@@ -12,6 +12,7 @@ NOTES_ME_SHARE = 1 / 3  # implicit workspace: of that budget for me/; the rest (
 NOTES_ME_SHARE_PROJECT = 1 / 4  # project: me/
 NOTES_WORKSPACE_SHARE_PROJECT = 1 / 4  # project: the workspace's rules.md, progress.md, notes.md and notes/<folder>.md; the rest (half) is the chat's
 FOLDER_DESCRIPTION_MAX_CHARS = 9000  # the description of ALL attached folders together (path, two-level map, AGENTS/CLAUDE/README); not notes, so outside the notes budget
+FOLDER_DESCRIBED_MAX = 12  # folders described (or named) in one request; the rest are counted in one line
 FOLDER_GUIDE_MAX_CHARS = 2500  # one AGENTS.md / CLAUDE.md / README.md inside a description
 FOLDER_TREE_LINES = 70  # lines of one folder's map
 FOLDER_TREE_DEPTH = 2
@@ -95,6 +96,7 @@ def served() -> dict[str, object]:
             "project": {"me": NOTES_ME_SHARE_PROJECT, "workspace": NOTES_WORKSPACE_SHARE_PROJECT, "chat": 1 - NOTES_ME_SHARE_PROJECT - NOTES_WORKSPACE_SHARE_PROJECT},
         },
         "folderDescriptionMaxChars": FOLDER_DESCRIPTION_MAX_CHARS,
+        "folderDescribedMax": FOLDER_DESCRIBED_MAX,
         "folderGuideMaxChars": FOLDER_GUIDE_MAX_CHARS,
         "folderTreeLines": FOLDER_TREE_LINES,
         "folderTreeDepth": FOLDER_TREE_DEPTH,

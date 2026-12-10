@@ -108,7 +108,7 @@ from .tasks import TaskError
 from .approval import ApprovalError
 from .updates import Updates
 from .sandbox import Sandbox, SandboxError
-from .memory_folders import chat_folders, describe_folders
+from .memory_folders import chat_folders, describe_folders, legacy_folder
 from .memory_scopes import placement
 from .workspace import WorkspaceFile
 from .workspaces import ConversationRules, Workspaces
@@ -178,7 +178,7 @@ def make_server(
     def private_allowed(conv_id: str, folder: str | None) -> list[Path]:
         """What this chat's file tools may reach inside the data folder (guardscope.py): the guard route and the page's pre-check both call this (the same list for a chat with a workspace)."""
         assert data_root is not None
-        old_notes = [path for p in {folder, workspace.current() if workspace else None} if p and notes_dir is not None for path in allowed_paths(notes_dir, Path(p))]
+        old_notes = [path for p in {folder} if p and notes_dir is not None for path in allowed_paths(notes_dir, Path(p))]
         return allowed_private(chat_dirs or ChatDirs.at(data_root), conv_id, data_root, old_notes)
 
     def chat_names(ids: list[str]) -> dict[str, str]:
@@ -1171,7 +1171,11 @@ def make_server(
                 found = store.get_many("conversations", [conv]) if conv is not None else []
                 cwd = found[0].get("cwd") if found and found[0] is not None else None
                 # the folders attached to THIS chat's workspace (and the chat's own `cwd`), described: the only folder text a request carries
-                folder_text, folder_parts = describe_folders(chat_folders(chat_dirs, conv, cwd if isinstance(cwd, str) else None, guard_home))
+                own_cwd = cwd if isinstance(cwd, str) else None
+                if conv is not None and chat_dirs.is_unplaced(conv):  # stored before workspaces: its own folder's description and old NOTES.md, as before (never the app-wide folder)
+                    folder_text, folder_parts = legacy_folder(chat_dirs, own_cwd, notes_dir, guard_home)
+                else:
+                    folder_text, folder_parts = describe_folders(chat_folders(chat_dirs, conv, own_cwd, guard_home), private=chat_dirs.root)
             except BadChatId:
                 return self._send(400, {"error": "bad conversation id"})
             used = [f"{p['scope']}/{p['file']}" for p in pieces if p["scope"] != "frame"]
@@ -1180,7 +1184,7 @@ def make_server(
                              "workspaceDir": str(place.directory) if place.directory else None, "workspaceId": place.ws, "project": place.project,
                              "folderText": folder_text, "folders": folder_parts,
                              # what the page's pre-check of a tool call may let through inside the data folder: the list the guard uses (guardscope.py; for a chat with no workspace the guard adds the opened folder's old notes)
-                             "allowed": [str(p) for p in private_allowed(conv, None)] if conv is not None and data_root is not None else [str(chat_dirs.me)],
+                             "allowed": [str(p) for p in private_allowed(conv, own_cwd)] if conv is not None and data_root is not None else [str(chat_dirs.me)],
                              "aliases": [str(p) for p in data_aliases(chat_dirs.root)]})
 
         def _memory_me_note(self) -> None:

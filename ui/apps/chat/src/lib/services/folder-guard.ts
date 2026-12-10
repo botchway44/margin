@@ -4,6 +4,7 @@
  * The store decides whether a tool call may reach a path (it follows links, `..`, `~` and case the way the disk does) and
  * whether a folder the person opened is still there. This file only asks and reads the answer.
  */
+import { refreshChatMemory } from './learning-memory';
 import { STORE_URL } from './remote-db';
 
 export type FolderStatus = 'ok' | 'missing' | 'notfolder' | 'unreadable' | 'none';
@@ -118,7 +119,13 @@ export async function allowFolder(
 	try {
 		const response = await postJson('/api/folderguard/allow', { convId, dir, folder });
 
-		if (response.ok) return null;
+		if (response.ok) {
+			// the folder is now attached to this chat's workspace: its description and the project's notes change, so the held text is read again at once
+			// (one prompt re-read, caused by the person; docs/plans/workspaces.md section 5)
+			await refreshChatMemory(convId).catch(() => undefined);
+
+			return null;
+		}
 
 		const body: object | null = await response.json().catch(() => null);
 

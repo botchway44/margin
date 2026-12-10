@@ -130,7 +130,7 @@ Below is the original text map with a `file:line` for each row.
 
    Outside the chat loop:
      person + chat  ~/.margin/me/ and ~/.margin/workspaces/<ws>/chats/<chat>/ {rules,progress,notes}.md  GET /api/memory?conv=, loaded when a chat opens
-     project notes  ~/.margin/workspaces/<ws>/{rules,progress,notes}.md and notes/<folder>.md, in GET /api/memory?conv= for a chat of THAT project only (the old workspaces/<folder>-<hash>/NOTES.md is no longer loaded; W5 retires it)
+     project notes  ~/.margin/workspaces/<ws>/{rules,progress,notes}.md and notes/<folder>.md, in GET /api/memory?conv= for a chat of THAT project only (the old workspaces/<folder>-<hash>/NOTES.md is loaded only for a chat with no workspace yet, from its own cwd folder; W5 retires it)
      tool outputs   ~/.margin/outputs/<id>.txt (30 days, 500 MB)   private ones: store memory only
                     (a public output a ledger line points at is also copied into the chat's episodes folder: chats/<chat>/episodes/outputs/)
      run log        ~/.margin/logs/app-DATE.jsonl (metadata only, 14 days)

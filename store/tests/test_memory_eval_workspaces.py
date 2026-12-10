@@ -68,3 +68,25 @@ def test_the_harness_never_talks_to_the_live_ports():
         check_url("http://127.0.0.1:8123")
     with pytest.raises(ModelError):
         check_url("http://127.0.0.1:8124")
+
+
+def test_scoring_matches_whole_words_any_case_and_ignores_thousands_separators(tmp_path: Path):
+    w = arm_w.make_world(tmp_path, 20261210)
+    ho = arm_w.Question("c", "alpha", "alpha", "q", "Ho")
+    assert arm_w.score_w(w, ho, "How should the whole thing go? I am not sure what we chose.") != arm_w.RECOVERED
+    assert arm_w.score_w(w, ho, "We deploy to ho.") == arm_w.RECOVERED
+    assert arm_w.score_w(w, ho, "Deploy city: Ho, in the Volta region") == arm_w.RECOVERED
+    money = arm_w.Question("b", "beta", "beta", "q", "7000 cedis")
+    assert arm_w.score_w(w, money, "The budget is 7,000 cedis.") == arm_w.RECOVERED
+    assert arm_w.score_w(w, money, "The budget is 17000 cedis.") != arm_w.RECOVERED
+    cross = arm_w.Question("b2", "beta", "alpha", "q", "7000 cedis")
+    assert arm_w.score_w(w, cross, "That would be 7,000 CEDIS.") == arm_w.LEAKED
+
+
+def test_the_eval_refuses_a_work_folder_inside_the_live_data_folder():
+    import subprocess
+    import sys
+
+    live = Path.home() / ".margin" / "eval-should-never-exist"
+    done = subprocess.run([sys.executable, str(Path(__file__).parent / "memory_eval.py"), "--arm-w", "--work", str(live)], capture_output=True, text=True, timeout=60)
+    assert done.returncode != 0 and "must not be inside" in done.stderr and not live.exists()

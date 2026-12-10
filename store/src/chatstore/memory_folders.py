@@ -19,7 +19,7 @@ from pathlib import Path
 from .chatdirs import BadChatId, ChatDirs
 from .folderguard import contained
 from .gitbranch import git_branch
-from .limits import FOLDER_DESCRIPTION_MAX_CHARS
+from .limits import FOLDER_DESCRIBED_MAX, FOLDER_DESCRIPTION_MAX_CHARS
 from .textunits import utf16_len
 from .workspace import CUT_MARKER, describe_parts
 from .workspaces import Workspaces
@@ -80,10 +80,13 @@ def _ask_text(folder: ChatFolder) -> str:
     )
 
 
-def describe_folders(folders: list[ChatFolder], limit: int = FOLDER_DESCRIPTION_MAX_CHARS) -> tuple[str, list[dict[str, object]]]:
+def describe_folders(folders: list[ChatFolder], limit: int = FOLDER_DESCRIPTION_MAX_CHARS, private: Path | None = None) -> tuple[str, list[dict[str, object]]]:
     """-> (the text for the system message, one entry per folder). {scope: "folder", folder: label, path, access, start, end, cut, branch}; start and end are
     UTF-16 offsets into the text, the entries cover it in order with one blank line between folders. The first folder takes what the others' path lines
     leave of `limit`; a later folder that does not fit is cut to its path line, so every folder is at least named."""
+    more = f"[{len(folders) - FOLDER_DESCRIBED_MAX} more attached folders are not listed here]" if len(folders) > FOLDER_DESCRIBED_MAX else ""
+    folders = folders[:FOLDER_DESCRIBED_MAX]
+    limit -= len(more) + 2 if more else 0  # the whole text, that line included, stays inside the cap
     texts: list[tuple[ChatFolder, str, bool, list[str]]] = []
     for index, folder in enumerate(folders):
         reserve = sum(len(_path_line(later)) + 2 for later in folders[index + 1 :])
@@ -96,7 +99,7 @@ def describe_folders(folders: list[ChatFolder], limit: int = FOLDER_DESCRIPTION_
                 text, cut = _path_line(folder), True
         else:
             fits = room > len(_path_line(folder)) + len(CUT_MARKER)
-            described, pieces = describe_parts(folder.path, None, room, folder.label if folder.attached else None) if fits else ("", [])
+            described, pieces = describe_parts(folder.path, None, room - len(CUT_MARKER), folder.label if folder.attached else None, private) if fits else ("", [])
             text, cut = (described, CUT_MARKER in described) if described else (_path_line(folder), True)
             guides = [str(p["file"]) for p in pieces if p.get("path")]  # the project's own AGENTS.md / CLAUDE.md / README.md the description took in
         texts.append((folder, text, cut, guides))
@@ -107,4 +110,19 @@ def describe_folders(folders: list[ChatFolder], limit: int = FOLDER_DESCRIPTION_
         joined += ("\n\n" if joined else "") + text
         entries.append({"scope": "folder", "folder": folder.label, "path": str(folder.path), "access": folder.access, "attached": folder.attached,
                         "start": start, "end": utf16_len(joined), "cut": cut, "guides": guides, "branch": git_branch(folder.path) if folder.access == "always" else None})
+    if more:
+        joined += "\n\n" + more
     return joined, entries
+
+
+def legacy_folder(dirs: ChatDirs, cwd: str | None, notes_base: Path | None, home: Path | None) -> tuple[str, list[dict[str, object]]]:
+    """A chat with NO workspace yet (stored before workspaces, until the migration places it): the description and the old working notes (`NOTES.md`) of THAT chat's own
+    `cwd` folder, under the old cap, exactly as the opened folder was described before. Never the app-wide opened folder and never another chat's folder: a chat with no `cwd`
+    gets nothing. A chat that has a workspace never comes here (its folders and notes are the workspace's)."""
+    real = usable(cwd, dirs, home) if cwd else None
+    if real is None:
+        return "", []
+    text, pieces = describe_parts(real, notes_base, private=dirs.root)
+    entry: dict[str, object] = {"scope": "folder", "folder": real.name or "folder", "path": str(real), "access": "always", "attached": False, "start": 0, "end": utf16_len(text),
+                                "cut": any(p.get("cut") for p in pieces), "guides": [str(p["file"]) for p in pieces if p.get("path")], "branch": git_branch(real)}
+    return text, [entry]

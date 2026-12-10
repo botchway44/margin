@@ -118,6 +118,9 @@ def main() -> None:
     p.add_argument("--report", action="store_true", help="print the tables from <work>/results.jsonl and stop")
     p.add_argument("--questions", action="store_true", help="with --report: the per-question outcome counts instead of the per-arm tables")
     args = p.parse_args()
+    live = (Path.home() / ".margin").resolve()
+    if Path(args.work).resolve() == live or live in Path(args.work).resolve().parents:
+        p.error("--work must not be inside ~/.margin (the live data folder)")
     if args.report:
         rows = report.load_all(Path(args.work), args.model_label if args.model_label != "chat" else None)
         print(report.questions(rows) if args.questions else report.tables(rows))

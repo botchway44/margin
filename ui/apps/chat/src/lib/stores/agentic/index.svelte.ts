@@ -569,7 +569,7 @@ class AgenticStore {
 		logEvent('tool.blocked_private', conversationId, { paths: blocked, tool: toolName });
 
 		return {
-			content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and your working notes, which your instructions name. Do not try another way around this.`,
+			content: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`,
 			details: [],
 			durationMs: 0,
 			isError: true,

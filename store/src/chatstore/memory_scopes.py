@@ -19,7 +19,7 @@ from .chatdirs import BadChatId, ChatDirs
 from .jobfolders import JobFolders
 from .workspaces import Workspaces
 
-LABEL = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._ -]{0,59}")  # what `folder_label` makes; anything else in a hand-edited folders.json is not a file name
+LABEL = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._ -]{0,79}")  # what `folder_label` makes; anything else in a hand-edited folders.json is not a file name
 
 
 @dataclass(frozen=True)

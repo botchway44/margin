@@ -14,6 +14,7 @@ Rules that keep it safe and cheap:
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -92,7 +93,16 @@ def _git(root: Path) -> str:
     return f"branch {branch}, {state}"
 
 
-def _sections(root: Path, label: str | None = None) -> list[tuple[str, Path | None, str]]:
+def _inside_private(path: Path, private: Path | None) -> bool:
+    """A guide file (README.md and the like) whose real place is inside, or is, the app's data folder: a link to another workspace's notes. It is never read.
+    A link to another file of the project itself (CLAUDE.md -> AGENTS.md) is fine."""
+    if private is None:
+        return False
+    real, base = os.path.realpath(path), os.path.realpath(private)
+    return real == base or real.startswith(base.rstrip("/") + "/")
+
+
+def _sections(root: Path, label: str | None = None, private: Path | None = None) -> list[tuple[str, Path | None, str]]:
     """The pieces of the description, in order: (name, the file it came from or None, text). `label` names an attached folder of a project
     (several can be described together); without it the text is the one the opened folder always had."""
     heading = "## Working folder" if label is None else f"## Attached folder: {label}"
@@ -110,7 +120,7 @@ def _sections(root: Path, label: str | None = None) -> list[tuple[str, Path | No
     ]
     for name in GUIDE_FILES:
         path = root / name
-        if path.is_file():
+        if path.is_file() and not _inside_private(path, private):
             try:
                 text = path.read_text(encoding="utf-8", errors="replace").strip()
             except OSError:
@@ -121,7 +131,7 @@ def _sections(root: Path, label: str | None = None) -> list[tuple[str, Path | No
     return sections
 
 
-def describe_parts(root: Path, notes_base: Path | None = None, limit: int = MAX_TOTAL_CHARS, label: str | None = None) -> tuple[str, list[dict[str, object]]]:
+def describe_parts(root: Path, notes_base: Path | None = None, limit: int = MAX_TOTAL_CHARS, label: str | None = None, private: Path | None = None) -> tuple[str, list[dict[str, object]]]:
     """-> (the text for the system message, one entry per piece of it). The entries cover the text exactly, in order, with no gap:
     {scope: "folder", file: name, path: the project file or None, start, end, cut}; start and end are UTF-16 offsets into the text
     (see textunits.py). The last piece the size limit reaches is marked `cut` and takes the cut-off line."""
@@ -129,7 +139,7 @@ def describe_parts(root: Path, notes_base: Path | None = None, limit: int = MAX_
     if not root.is_dir():
         return "", []
     root = root.resolve()
-    sections = _sections(root, label)
+    sections = _sections(root, label, private)
     text = "\n\n".join(body for _, _, body in sections)
     # character offset where each section's separator-and-text begins
     starts: list[int] = []

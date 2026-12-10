@@ -110,7 +110,7 @@ def _read(folder: Path, label: str, budget: int, names: tuple[str, ...] | list[s
             continue
         if not path.is_file():
             continue
-        text = path.read_text(encoding="utf-8").strip()
+        text = path.read_text(encoding="utf-8", errors="replace").strip()
         if not text:
             continue
         cut = len(text) > left
