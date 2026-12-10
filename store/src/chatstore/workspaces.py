@@ -384,6 +384,7 @@ class ConversationRules:
     def __init__(self, store: Store, spaces: Workspaces, parent_of: Callable[[str], str | None] | None = None) -> None:
         self.store, self.spaces, self.parent_of = store, spaces, parent_of
         self._known: dict[str, str] = {}
+        self._generation: int = 0
         self._lock = threading.Lock()
         self._moving = threading.local()  # per thread: {chat: workspace} while a move writes the chat
         self._mine = threading.local()  # per thread: the implicit workspaces THIS thread's `prepare` made, so another thread's write or delete cannot reset them
@@ -414,15 +415,17 @@ class ConversationRules:
 
     def workspace_of(self, conv: str) -> str | None:
         """The lookup `ChatDirs.bind_workspaces` wants: a chat's `workspaceId`, read from its conversation and remembered until the store
-        writes or deletes that conversation (`changed`)."""
+        writes or deletes that conversation (`changed`); a read that overlapped a change is not remembered."""
         with self._lock:
             if conv in self._known:
                 return self._known[conv]
+            generation = self._generation
         found = self.store.get_many("conversations", [conv])[0]
         ws = found.get("workspaceId") if found else None
         if isinstance(ws, str):
             with self._lock:
-                self._known[conv] = ws
+                if self._generation == generation:
+                    self._known[conv] = ws
             return ws
         return None
 
@@ -430,6 +433,7 @@ class ConversationRules:
         """The store wrote or deleted these conversations (None: any of them): forget what was remembered about them."""
         self.created = []  # the write that made them went through: nothing to take back any more
         with self._lock:
+            self._generation += 1
             if ids is None:
                 self._known.clear()
             else:
