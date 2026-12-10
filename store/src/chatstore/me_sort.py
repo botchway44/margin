@@ -72,7 +72,12 @@ def like_refused(cand: Candidate, refused: Iterable[tuple[str, ...]]) -> bool:
     mine = content_words(cand.text + " " + cand.quote)
     for words in refused:
         theirs = content_words(" ".join(words))
-        if theirs and len(mine & theirs) >= min(2, len(theirs)):
+        if not theirs:  # a short line ("Has a dog") has no word of four letters: judge it by all its words
+            small = frozenset(w for w in words if len(w) >= 3 and w not in STOP)
+            if small and small <= {w for w in fold_words(cand.text + " " + cand.quote)}:
+                return True
+            continue
+        if len(mine & theirs) >= min(2, len(theirs)):
             return True
     return False
 

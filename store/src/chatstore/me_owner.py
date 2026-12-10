@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from . import sourcelog
 from .chatdirs import BadChatId, ChatDirs
 from .pins_file import PinsUnreadable, read_file
 
@@ -23,7 +24,7 @@ def pin_texts(dirs: ChatDirs) -> Callable[[str], list[str]]:
                 loaded = read_file(path)
                 out += [p["text"] for p in (loaded.pins if loaded is not None and not loaded.damaged else []) if _is_theirs(p)]
         except (PinsUnreadable, OSError, BadChatId):
-            pass
+            sourcelog.write("scheduler", "consolidate.pins_unreadable", conv=conv)  # fewer own words: a line is proposed, not written
         return out
 
     return texts
@@ -47,6 +48,7 @@ def owner_words(messages: Callable[[str], list[dict]], pins: Callable[[str], lis
                     found += [str(part.get("text", "")) for part in content if isinstance(part, dict) and part.get("type") == "text"]
             found += pins(conv)
         except (OSError, ValueError, KeyError):
+            sourcelog.write("scheduler", "consolidate.messages_unreadable", conv=conv)
             return found
         return found
 

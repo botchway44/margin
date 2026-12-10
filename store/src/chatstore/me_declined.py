@@ -48,7 +48,7 @@ class DeclinedLines:
         self.folder.mkdir(mode=0o700, exist_ok=True)
         with _lock(self.declined_file):
             kept = [d for d in self._declined_all() if d["words"] != words] + [{"words": words, "why": why, "at": self.clock()}]
-            write_private(self.declined_file, json.dumps(kept[-500:]).encode("utf-8"))
+            write_private(self.declined_file, json.dumps([d for d in kept if d.get("why") == "kept"] + [d for d in kept if d.get("why") != "kept"][-500:]).encode("utf-8"))
 
     def declined(self) -> set[tuple[str, ...]]:
         """The lines (as folded words) not to offer now: refused for good, or taken back less than CONSOLIDATE_DECLINE_DAYS days ago."""

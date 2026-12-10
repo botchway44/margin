@@ -147,11 +147,29 @@ def supported(text: str, quote: str) -> bool:
     return sum(1 for w in words if w in have or any(h.startswith(w) or w.startswith(h) and len(h) >= 4 for h in have)) / len(words) >= SUPPORT
 
 
+# Words the loose check may skip but the strict one may not: they change what a line claims ("only", "can", "not", "should", ...).
+_CLAIM_WORDS = frozenset("only should most more very can not much just also".split())
+_STRICT_WORD = re.compile(r"[A-Za-z]+")
+
+
+def _forms(word: str) -> frozenset[str]:
+    """The word and its plain endings cut off (s, es, ed, ing) when four letters or more are left: "cares" is "cares" and "care"; "careless" stays itself."""
+    word = word.lower()
+    cut = {word[: -len(tail)] for tail in ("ing", "ed", "es", "s") if word.endswith(tail) and len(word) - len(tail) >= 4}
+    return frozenset({word, *cut})
+
+
 def fully_supported(text: str, quote: str) -> bool:
-    """EVERY content word of the text is in the quote (the strict form of `supported`): used where a line is written on the strength of the person's own words alone."""
-    words = {_stem(w) for w in _CONTENT.findall(text) if w.lower() not in STOP}
-    have = {_stem(w) for w in _CONTENT.findall(quote)}
-    return all(w in have or any(h.startswith(w) or (w.startswith(h) and len(h) >= 4) for h in have) for w in words)
+    """EVERY meaningful word of the text is, as a whole word (plain endings ignored, no prefix match, hyphens and apostrophes break words), in the quote. The strict form of
+    `supported`, used where a line is written on the strength of the person's own words alone. A text with no meaningful word is not supported."""
+    skip = STOP - _CLAIM_WORDS
+    words = [w for w in _STRICT_WORD.findall(text) if len(w) >= 3 and w.lower() not in skip]
+    if not words:
+        return False
+    have: set[str] = set()
+    for w in _STRICT_WORD.findall(quote):
+        have |= _forms(w)
+    return all(_forms(w) & have for w in words)
 
 
 def verify(raw: object, parts: list[tuple[str, str]], whole: str) -> Fact | None:

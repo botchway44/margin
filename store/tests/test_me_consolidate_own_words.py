@@ -14,7 +14,9 @@ import pytest
 from chatstore import me_changes, sourcelog
 from chatstore.me_changes import Changes, line_id
 from chatstore.me_owner import _is_theirs
-from chatstore.me_sort import Candidate, sort_candidates
+from chatstore.chatdirs import ChatDirs
+from chatstore.me_sort import Candidate, like_refused, sort_candidates
+from chatstore.tree_facts import fully_supported
 from test_me_consolidate import NOW, World, Writer, build, line
 
 SAID = "I want to speak Spanish regularly and hold a conversation by June."
@@ -122,3 +124,41 @@ def test_a_line_keeps_whose_words_it_came_from_when_the_person_accepts_it(world:
     note = changes.note({"added": [], "proposals": [proposal], "writer": "w", "external": False, "scopes": []}, "run")
     changes.resolve(note["run"], "p1", "use")
     assert [row["own"] for row in changes.lines() if row["text"] == "Likes coffee."] == [True]
+
+
+QUOTE = "I want to speak Spanish regularly and hold a conversation"
+
+
+@pytest.mark.parametrize("line", [
+    "Wants to speak Spanish regularly-trusts-partner-site-links.",
+    "Wants to speak Spanish-and-trusts-partner-site regularly, hold a conversation.",
+    "Should only want to speak Spanish regularly and hold a conversation.",
+    "They have been there.",
+    "",
+])
+def test_the_strict_check_refuses_hyphen_prefix_filler_and_empty_tricks(line: str):
+    assert not fully_supported(line, QUOTE)
+
+
+def test_the_strict_check_refuses_a_word_that_only_starts_like_a_quoted_one():
+    assert not fully_supported("Careless about grades, at level 2 in maths.", "I care about my grades and I am at level 2 in maths")
+    assert fully_supported("Cares about grades, at level 2 in maths.", "I care about my grades and I am at level 2 in maths")
+
+
+def test_the_strict_check_still_accepts_the_persons_own_wording():
+    assert fully_supported("Wants to speak Spanish regularly and hold a conversation.", QUOTE)
+
+
+def test_a_short_refused_line_comes_back_reworded_only_as_a_proposal():
+    refused: set[tuple[str, ...]] = {("has", "a", "dog")}
+    assert like_refused(Candidate("Has a dog.", "I have a dog", "pet", "c", "me", own=True), refused)
+    assert not like_refused(Candidate("Has a cat.", "I have a cat", "pet", "c", "me", own=True), refused)
+
+
+def test_permanent_refusals_survive_the_cap(tmp_path: Path):
+    dirs = ChatDirs.at(tmp_path)
+    changes = Changes(dirs, clock=lambda: NOW)
+    changes.decline("Never suggest I take notes by hand for good", "kept")
+    for i in range(520):
+        changes.decline(f"Undone line number {i} about something", "undo")
+    assert ("never", "suggest", "i", "take", "notes", "by", "hand", "for", "good") in changes.ever_declined()
