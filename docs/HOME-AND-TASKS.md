@@ -48,6 +48,8 @@ Where in the code: `store/src/chatstore/catchup.py`, `catchup_routes.py`, `tasks
 
 The full control panel: the model activity chart, Chat model, Chat store, Sandbox machine, Traces, Web search, Approvals and Logs. Open it from the sidebar or from the Systems row on Home (`#/systems`).
 
+**The model activity chart (C-237).** The store records the model's speed every 2 seconds and keeps 30 days (`store/src/chatstore/model_activity.py`): the last 24 hours as raw samples, older time as one row per minute (peak speed, mean context) in the same `model-activity.log`. Time with nothing recorded stays a gap ("Not recording"). The small chart on the Systems page is live. Its expand button opens the big dialog, which has the 1m / 10m / 1h / 24h ranges for now and one date control (earlier day, the date, later day, Today) for any day of the last 30: a past day is the local day, midnight to midnight, drawn still (`DayChart.svelte`), with its own label and "Recorded N% of the day". The store route takes an optional `end` (`GET /api/model/activity?window=&points=&end=`, unix seconds; a future `end` means now, older than 30 days is refused with a sentence). The day maths is `utils/activity-days.ts` and the chart geometry `utils/day-chart.ts`.
+
 ## Tasks
 
 Tasks live in `store/src/chatstore/tasks.py`. The tools are `task_add/list/update/delete`.

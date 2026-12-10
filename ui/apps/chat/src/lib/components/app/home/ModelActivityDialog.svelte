@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** The model activity chart, big: pick a time range up to the last 24 hours. */
+	/** The model activity chart, big: pick a time range up to the last 24 hours, or a day of the last 30. */
 	import ModelActivityChart from './ModelActivityChart.svelte';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
@@ -22,7 +22,7 @@
 		<Dialog.Header class="border-b border-border/40 p-5">
 			<Dialog.Title class="text-title">Model activity</Dialog.Title>
 
-			<Dialog.Description class="text-body-sm text-muted-foreground">Writing and reading speed, recorded all day.</Dialog.Description>
+			<Dialog.Description class="text-body-sm text-muted-foreground">Writing and reading speed, recorded for the last 30 days.</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="p-6">
