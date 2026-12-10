@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING
 
 from . import sourcelog, traces
 from .approval import Approver
-from .catchup import CatchupBook, after_run, ensure_job, plain_reason
+from .catchup import CATCHUP_KIND, CatchupBook, after_run, ensure_job, plain_reason
 from .connectors import ConnectorError, Registry, default_registry
 from .pager import decode_cursor, encode_cursor
 from .tasks import TaskBook
@@ -511,7 +511,10 @@ class Scheduler:
 
     def ensure_system_jobs(self) -> None:
         """The built-in jobs exist (made if missing). Called at start and before the Catch-me-up routes answer."""
+        from .me_job import ensure_job as ensure_consolidate_job  # imported here: me_job reaches the folders code, which imports this module
+
         ensure_job(self)
+        ensure_consolidate_job(self)
 
     def delete(self, job_id: str) -> None:
         if self.book.get(job_id).get("system"):
@@ -750,7 +753,7 @@ class Scheduler:
                     elif spec.kind == "at" and trigger != "manual":
                         changes.update(enabled=False, nextRun=None)  # a one-time job is finished
                     self.book.update(job_id, **changes)
-                if job.get("system"):
+                if job.get("system") == CATCHUP_KIND:  # the consolidation job (me_job.py) writes its own record while it runs
                     try:
                         after_run(self, job, run_id, result, trigger, finished)
                     except Exception as error:  # noqa: BLE001  a problem writing Home's topics must not kill the scheduler

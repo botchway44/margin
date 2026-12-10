@@ -35,6 +35,7 @@
     GET  /api/defaults                              the built-in default principles text (principles.py) and the memory limits the page needs (limits.py `served`: the notes split, the folder caps)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/, that chat's workspace notes (a project only) and its own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text; `folderText` and `folders`: the description of the folders attached to THAT chat's workspace (memory_folders.py)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
+    GET  /api/memory/learned | POST /api/memory/learned-undo {run} | learned-answer {run, proposal, answer} (need x-margin-ui)   what the scheduled consolidation changed in me/notes.md, Undo, and the answer to a proposed line (me_consolidate_routes.py)
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
@@ -90,7 +91,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, memory_page_routes, pins_routes, tree_routes
+from . import catchup_routes, me_consolidate_routes, memory_page_routes, pins_routes, tree_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -288,6 +289,8 @@ def make_server(
                 return self._send(*tree_routes.node_get(chat_dirs, url.query))
             if parts == ["api", "pins"]:
                 return self._send(*pins_routes.get(pin_store, url.query, auto_pins))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
+            if parts == ["api", "memory", "learned"]:
+                return self._send(*me_consolidate_routes.get(chat_dirs, scheduler))  # what the scheduled consolidation changed in me/notes.md (me_consolidate_routes.py)
             if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words", "files", "file", "version"):
                 return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
             if parts == ["api", "workspace", "remembered"]:
@@ -529,6 +532,8 @@ def make_server(
                 return self._memory_backfill()
             if parts == ["api", "memory", "me-note"]:
                 return self._memory_me_note()
+            if parts in (["api", "memory", "learned-undo"], ["api", "memory", "learned-answer"]):
+                return self._memory_learned(parts[2].removeprefix("learned-"))
             if len(parts) == 3 and parts[:2] == ["api", "pins"] and parts[2] in pins_routes.ACTIONS:
                 return self._pins_post(parts[2])
             if parts == ["api", "memory", "migrate"]:
@@ -1205,6 +1210,20 @@ def make_server(
                 return self._refuse_unread(413, {"error": "That note is too big."}, length)
             self._send(*memory_page_routes.save_me_note(chat_dirs, self.rfile.read(length)))
 
+        def _memory_learned(self, action: str) -> None:
+            """POST {run} (undo) or {run, proposal, answer} (answer): the consolidation's changes to me/notes.md. Needs the page token (me_consolidate_routes.py)."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > me_consolidate_routes.MAX_BODY:
+                return self._refuse_unread(413, {"error": "That request is too big."}, length)
+            self._send(*me_consolidate_routes.post(chat_dirs, action, self.rfile.read(length)))
+
         def _pins_post(self, action: str) -> None:
             """POST /api/pins/{add,remove,undo,copy}: how pins are added and removed (pins.py). Needs the page token."""
             self._pins_body(lambda store, raw: pins_routes.post(store, action, raw, auto_pins), pins_routes.max_body(action))
@@ -1596,6 +1615,7 @@ def main() -> None:
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
     sourcelog.configure(Path(args.log_dir))  # the sandbox, scheduler, browser, tools, summaries and updates write their own logs here (sourcelog.py)
     scheduler = None
+    providers = Providers(Path(args.summarizer_file), dirs.claude_run(), local_available=bool(args.summary_model or args.summary_url))  # the summary-writer choice: read by the tree, the pins and the consolidation
     bridge = SignedInBrowser()
     prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
@@ -1634,7 +1654,12 @@ def main() -> None:
             sourcelog.write("scheduler", "jobs.migrate_failed", error=type(error).__name__)
         finally:
             chats_db.close()
-        scheduler = Scheduler(job_book, AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}),
+        from .me_consolidate import MeConsolidation, chat_allowed
+        from .me_job import RoutingRunner
+
+        consolidation = MeConsolidation(dirs, lambda cutoff: chat_store.query("conversations", "lastModified", "gte", cutoff), gate.is_free,
+                                        lambda: make_writer(providers, local_of(on_demand, args.summary_url)), providers, chat_allowed(prefs_book.all))  # the built-in "Learn from my chats" job (me_job.py)
+        scheduler = Scheduler(job_book, RoutingRunner(AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}), consolidation),
                               Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
         scheduler.model_state = lambda: gate.health.check()["state"]
@@ -1646,7 +1671,7 @@ def main() -> None:
         chat_store, args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,
         Path(args.workspace_file),
         Consolidator(dirs),
-        Providers(Path(args.summarizer_file), dirs.claude_run(), local_available=bool(args.summary_model or args.summary_url)),
+        providers,
         Path(args.notes_dir),
         Path(args.log_dir),
         sandbox,
