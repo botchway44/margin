@@ -47,6 +47,28 @@ export interface ProjectDetail {
 	folders: ProjectFolder[];
 }
 
+/** One file of a project (store workspace_files.py): attached to a message of one of its chats, or made by the model in one's work folder. */
+export interface ProjectFile {
+	kind: 'attached' | 'made';
+	name: string;
+	/** an attachment's type (IMAGE, PDF, TEXT ...); `FILE` for one the model made */
+	type: string;
+	size: number;
+	/** when it was attached or last changed (ms) */
+	when: number;
+	chatId: string;
+	chatName: string;
+	/** the message it was attached to; empty for a file the model made */
+	messageId: string;
+}
+
+/** `total` is every file there is; `files` is the newest of them (at most the limit), and `more` says the rest were left out. */
+export interface ProjectFiles {
+	files: ProjectFile[];
+	total: number;
+	more: boolean;
+}
+
 export interface ChatProject {
 	id: string;
 	name: string;
@@ -75,6 +97,7 @@ async function write<T>(action: string, body: Record<string, string>): Promise<T
 
 export const listProjects = async () => (await read<{ workspaces: ProjectRow[] }>('')).workspaces;
 export const getProject = (id: string) => read<ProjectDetail>(`/one?id=${encodeURIComponent(id)}`);
+export const getProjectFiles = (id: string) => read<ProjectFiles>(`/files?id=${encodeURIComponent(id)}`);
 export const projectOfChat = async (conv: string) => (await read<{ project: ChatProject | null }>(`/of?conv=${encodeURIComponent(conv)}`)).project;
 export const projectsWithFolder = async (path: string, except: string) => (await read<{ projects: { id: string; name: string }[] }>(`/with-folder?path=${encodeURIComponent(path)}&except=${encodeURIComponent(except)}`)).projects;
 

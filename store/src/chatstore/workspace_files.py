@@ -1,0 +1,73 @@
+"""The Files tab of a project (GET /api/workspaces/files): every file that belongs to the project's chats, read only.
+
+    attached   a file the person attached to a message of one of the project's chats (name, kind, size, the chat and the message)
+    made       a file the model made in one of those chats' work folders (files_page.py lists them; nothing is moved or made by looking)
+
+A row is {kind, name, type, size, when, chatId, chatName, messageId}. Newest first; at most `limit` rows come back, with the `total` there are.
+Only the chats of THIS project are read, so another project's files can never show. Attachments are read from the chat's own messages, never from a path.
+"""
+
+from __future__ import annotations
+
+from .chatdirs import ChatDirs
+from .db import Store
+from .files_page import files as made_files
+from .memory_files import BadRequest, NotFound
+
+DEFAULT_LIMIT = 200
+MAX_LIMIT = 500
+SKIPPED = frozenset({"MCP_PROMPT", "MCP_RESOURCE"})  # prompts and resources a connector gave the chat are not files the person has
+
+
+def parse_limit(raw: str) -> int:
+    if raw == "":
+        return DEFAULT_LIMIT
+    if not raw.isascii() or not raw.isdigit() or int(raw) < 1:
+        raise ValueError("limit is a number from 1 up")
+    return min(int(raw), MAX_LIMIT)
+
+
+def _size(extra: dict) -> int:
+    size = extra.get("size")
+    if isinstance(size, int) and not isinstance(size, bool) and size >= 0:
+        return size
+    data, text = extra.get("base64Data"), extra.get("content")
+    if isinstance(data, str):
+        return len(data) * 3 // 4 - data[-2:].count("=")
+    return len(text.encode()) if isinstance(text, str) else 0
+
+
+def _attached(store: Store, chat: dict) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    for message in store.query("messages", "convId", "eq", chat["id"]):
+        extras = message.get("extra")
+        for extra in extras if isinstance(extras, list) else []:
+            name = extra.get("name") if isinstance(extra, dict) else None
+            kind = extra.get("type") if isinstance(extra, dict) else None
+            if not isinstance(extra, dict) or not isinstance(name, str) or not name or not isinstance(kind, str) or kind in SKIPPED:
+                continue
+            stamp = message.get("timestamp")
+            rows.append({"kind": "attached", "name": name, "type": kind, "size": _size(extra), "when": stamp if isinstance(stamp, int) else 0,
+                         "chatId": chat["id"], "chatName": str(chat.get("name") or ""), "messageId": str(message.get("id") or "")})
+    return rows
+
+
+def _made(dirs: ChatDirs, chat: dict) -> list[dict[str, object]]:
+    try:
+        found = made_files(dirs, chat["id"])["files"]
+    except (BadRequest, NotFound, OSError):
+        return []
+    rows: list[dict[str, object]] = []
+    for item in found if isinstance(found, list) else []:
+        if isinstance(item, dict) and item.get("present"):
+            rows.append({"kind": "made", "name": str(item["path"]), "type": "FILE", "size": int(item.get("size") or 0), "when": int(item.get("modified") or 0),
+                         "chatId": chat["id"], "chatName": str(chat.get("name") or ""), "messageId": ""})
+    return rows
+
+
+def project_files(store: Store, dirs: ChatDirs, chats: list[dict], limit: int) -> dict[str, object]:
+    rows: list[dict[str, object]] = []
+    for chat in chats:
+        rows += _attached(store, chat) + _made(dirs, chat)
+    rows.sort(key=lambda r: (-int(str(r["when"])), str(r["name"])))
+    return {"files": rows[:limit], "total": len(rows), "more": len(rows) > limit}

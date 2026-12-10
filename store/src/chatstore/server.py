@@ -37,7 +37,7 @@
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     GET  /api/memory/learned | POST /api/memory/learned-undo {run} | learned-answer {run, proposal, answer} | learned-remove {line} (need x-margin-ui)   what the scheduled consolidation changed in me/notes.md, Undo, and the answer to a proposed line (me_consolidate_routes.py)
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
-    GET  /api/workspaces | one?id= | of?conv= | with-folder?path= ; POST /api/workspaces/create|promote|move|leave|delete|attach|detach   the Projects pages (workspace_routes.py); the POSTs need x-margin-ui
+    GET  /api/workspaces | one?id= | files?id=&limit= | of?conv= | with-folder?path= ; POST /api/workspaces/create|promote|move|leave|delete|attach|detach   the Projects pages (workspace_routes.py); the POSTs need x-margin-ui
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -304,7 +304,7 @@ def make_server(
                 return self._send(*me_consolidate_routes.get(chat_dirs, scheduler, chat_names))  # what the scheduled consolidation changed in me/notes.md (me_consolidate_routes.py)
             if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words", "files", "file", "version"):
                 return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
-            if parts[:2] == ["api", "workspaces"] and len(parts) <= 3 and (len(parts) == 2 or parts[2] in ("one", "of", "with-folder")):
+            if parts[:2] == ["api", "workspaces"] and len(parts) <= 3 and (len(parts) == 2 or parts[2] in ("one", "files", "of", "with-folder")):
                 return self._send(*workspace_routes.get(ops, parts[2] if len(parts) == 3 else "", url.query))
             if parts == ["api", "workspace", "remembered"]:
                 # the folder the desktop menu opened and the folders it opened before: names only, no description and no notes (what a chat is told about its folders is

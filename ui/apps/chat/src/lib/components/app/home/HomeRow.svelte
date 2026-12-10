@@ -19,6 +19,12 @@
 		tile?: string;
 		title: string;
 		subtitle?: string;
+		/** the title may take two lines and break inside a long word, instead of ending in ... (a file name: the whole name must stay readable) */
+		wrapTitle?: boolean;
+		/** the status chip shows from 768px wide up and not below (a phone gives the room to the text) */
+		statusFromMd?: boolean;
+		/** replaces `subtitle` with the caller's own one line (the caller says which part is cut when there is no room) */
+		detail?: Snippet;
 		/** the line is a reason the person must read in full (a failing part): it wraps instead of ending in ... */
 		wrap?: boolean;
 		/** `icon` or `dot` add a SHAPE before the words (a row that asks for it, like Connectors: colour is never the only cue) */
@@ -40,7 +46,7 @@
 		testid?: string;
 	}
 
-	let { actions, below, data, dot = false, icon: Icon, id, link, onopen, status, subtitle = '', testid, tile, title, trailing, wrap = false }: Props = $props();
+	let { actions, below, data, detail, dot = false, icon: Icon, id, link, onopen, status, statusFromMd = false, subtitle = '', testid, tile, title, trailing, wrap = false, wrapTitle = false }: Props = $props();
 
 	const tones = {
 		attention: 'bg-primary/10 text-primary',
@@ -55,10 +61,10 @@
 		<span class="flex w-full min-w-0 items-center gap-1.5 text-body-sm font-medium">
 			{#if dot}<span class="size-1.5 shrink-0 rounded-full bg-primary"></span>{/if}
 
-			<span class="min-w-0 truncate">{title}</span>
+			<span class="min-w-0 {wrapTitle ? 'line-clamp-2 break-all' : 'truncate'}">{title}</span>
 		</span>
 
-		{#if subtitle}<span class="block text-caption text-muted-foreground {wrap ? '' : 'truncate'}">{subtitle}</span>{/if}
+		{#if detail}<span class="block text-caption text-muted-foreground">{@render detail()}</span>{:else if subtitle}<span class="block text-caption text-muted-foreground {wrap ? '' : 'truncate'}">{subtitle}</span>{/if}
 	</span>
 {/snippet}
 
@@ -83,7 +89,7 @@
 			<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
 				{@render label()}
 
-				<span class="ml-auto flex shrink-0">{@render chip()}</span>
+				<span class="ml-auto shrink-0 {statusFromMd ? 'hidden md:flex' : 'flex'}">{@render chip()}</span>
 			</span>
 
 			<CaretRightIcon aria-hidden="true" class={ROW_AFFORDANCE_CLASS} data-testid="row-affordance" size={14} />
