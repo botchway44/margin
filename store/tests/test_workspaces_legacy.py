@@ -6,18 +6,19 @@ touches ~/.margin or any real data folder, and no store is started.
 
 import json
 import os
+import shutil
 import zipfile
 from pathlib import Path
 
 import pytest
-from ws_fixture import CS_ONE, JOB_MINE
+from ws_fixture import CS_ONE, JOB_MINE, write
 from ws_legacy_fixture import Ready, make_backup, ready, snapshot
 
 from chatstore import ed25519
 from chatstore.approval import approve_message
 from chatstore.instance import acquire_lock
 from chatstore.workspaces_legacy import describe, remove_legacy
-from chatstore.workspaces_legacy_checks import record_confirmation
+from chatstore.workspaces_legacy_checks import check_backup, record_confirmation
 from chatstore.workspaces_migrate import Refused, SimulatedCrash, dry_run, main
 
 REMOVED = {
@@ -27,7 +28,7 @@ REMOVED = {
     "memory/MOVED.txt", "memory/progress.md", "notebooks/search.sqlite",
     "notebooks/22222222-2222-4222-8222-222222222222", "notebooks/55555555-5555-4555-8555-555555555555", "notebooks/sched-j-836addf0-1700000000000",
     "outputs", "outputs/pool1.txt", "schedule-backups", "schedule-backups/jobs.json.pre-backfill", "schedule/approver.json.bak-pre-margin-key",
-    "schedule/runs", "schedule/runs/j-ca7c4a00", "store.log", "workspaces/llama-ui-lab/work",
+    "schedule/runs/j-ca7c4a00", "store.log", "workspaces/llama-ui-lab/work",
 }
 KEPT_BECAUSE_THEY_HOLD_FILES = ("notebooks/sched-j-ca7c4a00-1699999999999/log.jsonl", "memory/rules.md", "claude-run/extra.txt")
 OWN_RECORD = ("migrations/workspaces-v1/report.md", "migrations/workspaces-v1/legacy.jsonl", "logs/workspaces.log")
@@ -58,7 +59,7 @@ def test_removes_exactly_the_listed_paths_and_nothing_else(rd: Ready):
     after = snapshot(rd.fx.root)
     assert set(before) - set(after) == REMOVED  # the full tree diff: these vanished, and only these
     assert {k for k in before if k in after and before[k] != after[k]} == {"prefs.json", "migrations/workspaces-v1/report.md"}
-    assert set(after) - set(before) == {"logs", "logs/store.log", "logs/workspaces.log", "migrations/workspaces-v1/legacy.jsonl"}
+    assert set(after) - set(before) == {"logs", "logs/store.log", "logs/workspaces.log", "migrations/workspaces-v1/legacy.jsonl", "prefs.json.before-legacy"}
     assert after["logs/store.log"] == before["store.log"]  # moved into logs/, not copied or changed
     assert all(p in after for p in KEPT_BECAUSE_THEY_HOLD_FILES)  # a folder with a real file is kept and named
     assert all(any(k.startswith(p) for k in result.kept) for p in ("notebooks/sched-j-ca7c4a00", "memory/rules.md", "claude-run/"))
@@ -66,7 +67,9 @@ def test_removes_exactly_the_listed_paths_and_nothing_else(rd: Ready):
         if path.startswith(("workspaces/", "me/", "schedule/jobs.json", "chats.db", "cache/")) and path not in REMOVED:
             assert after[path] == value, path
     assert rd.elsewhere.read_bytes() == outside  # memory/ linked into a repo: the link went, the repo's file did not
-    assert json.loads((rd.fx.root / "prefs.json").read_text()) == {"Margin.theme": "dark", "LlamaUi.only": "kept", "Margin.keep": "1"}
+    assert json.loads((rd.fx.root / "prefs.json").read_text()) == {"Margin.theme": "dark", "LlamaUi.theme": "light", "LlamaUi.only": "kept", "Margin.keep": "1", "Margin.cfg": "{\"a\": 1}"}  # only equal twins went
+    assert (rd.fx.root / "prefs.json.before-legacy").stat().st_mode & 0o777 == 0o600 == (rd.fx.root / "prefs.json").stat().st_mode & 0o777
+    assert "LlamaUi.theme" in json.loads((rd.fx.root / "prefs.json.before-legacy").read_text()) and any("LlamaUi.theme" in k for k in result.kept)
     assert "Legacy removal" in (rd.fx.root / "migrations/workspaces-v1/report.md").read_text()
     assert "legacy-removed" in (rd.fx.root / "logs/workspaces.log").read_text()
 
@@ -279,3 +282,120 @@ def test_every_step_is_written_down_before_it_is_done(rd: Ready, at: int):
     lines = [json.loads(x) for x in (rd.fx.root / "migrations/workspaces-v1/legacy.jsonl").read_text().splitlines()]
     assert [x["op"] for x in lines if x["t"] == "intent"][-1:] != [] and sum(x["t"] == "intent" for x in lines) == at
     assert sum(x["t"] == "done" for x in lines) == at - 1
+
+
+# ---- hostile folders (the Opus review of PR 185): every one used to lose or hide data ----------------------
+
+def rebackup(rd: Ready) -> Path:
+    os.remove(rd.backup)
+    backup = make_backup(rd.fx.root, rd.backup)
+    record_confirmation(rd.fx.root, rd.plan_id, backup)
+    return backup
+
+
+def test_the_mcp_server_list_in_the_old_key_is_kept(rd: Ready):
+    path = rd.fx.root / "prefs.json"
+    data = json.loads(path.read_text())
+    data["Margin.config"] = json.dumps({"theme": "x"})
+    data["LlamaUi.config"] = json.dumps({"mcpServers": {"fs": {"url": "http://127.0.0.1:9/mcp"}}})
+    path.write_text(json.dumps(data))
+    rebackup(rd)
+    result = go(rd)
+    assert json.loads(path.read_text())["LlamaUi.config"] == data["LlamaUi.config"]  # toolsources/mcp.py still reads it from here
+    assert any("LlamaUi.config" in k for k in result.kept)
+
+
+def test_only_the_top_level_moved_note_goes(rd: Ready):
+    write(rd.fx.root / "memory" / "proj" / "MOVED.txt", "ONLY COPY of my notes\n")
+    rebackup(rd)
+    go(rd)
+    assert (rd.fx.root / "memory" / "proj" / "MOVED.txt").read_text() == "ONLY COPY of my notes\n" and not (rd.fx.root / "memory" / "MOVED.txt").exists()
+
+
+def test_a_copy_that_is_the_same_file_by_another_name_is_not_a_second_copy(rd: Ready):
+    write(rd.fx.root / "memory" / "topics" / "a.md", "ONLY COPY\n")
+    os.symlink("../memory/topics", rd.fx.root / "me" / "topics")
+    rebackup(rd)
+    go(rd)
+    assert (rd.fx.root / "memory" / "topics" / "a.md").read_text() == "ONLY COPY\n"
+
+
+def test_a_pool_that_links_back_to_the_old_one_is_not_a_second_copy(rd: Ready):
+    shutil.rmtree(rd.fx.root / "cache" / "outputs")
+    os.symlink("../outputs", rd.fx.root / "cache" / "outputs")
+    rebackup(rd)
+    go(rd)
+    assert (rd.fx.root / "outputs" / "pool1.txt").read_text() == "pool\n"
+
+
+def test_a_folder_that_cannot_be_read_stops_the_full_backup_check(rd: Ready):
+    locked = rd.fx.root / "me" / "locked"
+    write(locked / "x.md", "not in the backup\n")
+    os.chmod(locked, 0)
+    try:
+        with pytest.raises(Refused, match="cannot be read"):
+            check_backup(rd.fx.root, rd.backup, full=True)
+    finally:
+        os.chmod(locked, 0o755)
+
+
+def test_a_file_changed_after_the_backup_with_the_same_size_and_an_older_look_is_caught(rd: Ready):
+    target = rd.fx.root / "me" / "rules.md"
+    stat = target.stat()
+    target.write_text("X" * stat.st_size)  # same size, different bytes
+    os.utime(target, (stat.st_atime, stat.st_mtime + 3600))
+    refused(rd, "not a full archive")
+
+
+def test_a_replaced_backup_file_is_noticed_even_on_a_rerun(rd: Ready):
+    with pytest.raises(SimulatedCrash):
+        go(rd, crash_after_action=2)  # the full check passed once, then the run was killed
+    other = make_backup(rd.fx.root, rd.backup.parent / "x.tar.gz")  # a different archive of the folder as it is now (store stopped)
+    os.replace(other, rd.backup)  # put it at the SAME path
+    with pytest.raises(Refused, match="not the one the person confirmed"):
+        go(rd)
+
+
+def test_hard_links_are_not_a_reason_to_refuse_and_never_a_second_copy(rd: Ready):
+    write(rd.fx.root / "me" / "hl.md", "rules\n")
+    os.link(rd.fx.root / "me" / "hl.md", rd.fx.root / "memory" / "hl2.md")
+    rebackup(rd)  # tar stores the second name as a link entry with no size
+    result = go(rd)
+    assert (rd.fx.root / "me" / "hl.md").read_text() == "rules\n"
+    assert not (rd.fx.root / "memory" / "hl2.md").exists() or any("hl2.md" in k for k in result.kept)
+
+
+def test_links_to_other_places_are_unlinked_never_followed_and_real_files_stay(rd: Ready, tmp_path: Path):
+    home = tmp_path / "home"
+    write(home / "precious.txt", "p\n")
+    os.symlink(home, rd.fx.root / "chats" / "evil")
+    os.symlink(rd.fx.root / "workspaces", rd.fx.root / "notebooks" / "ws-link")
+    write(rd.fx.root / "chats" / "realchat" / "only.md", "only\n")
+    write(rd.fx.root / "notebooks" / "nbchat" / "only.jsonl", "only\n")
+    rebackup(rd)
+    kept = snapshot(rd.fx.root / "workspaces")
+    go(rd)
+    assert (home / "precious.txt").exists() and (rd.fx.root / "chats" / "realchat" / "only.md").exists() and (rd.fx.root / "notebooks" / "nbchat" / "only.jsonl").exists()
+    assert {k: v for k, v in snapshot(rd.fx.root / "workspaces").items() if k != "llama-ui-lab/work"} == {k: v for k, v in kept.items() if k != "llama-ui-lab/work"}
+
+
+def test_the_runs_folder_itself_stays(rd: Ready):
+    go(rd)
+    assert (rd.fx.root / "schedule" / "runs").is_dir() and not list((rd.fx.root / "schedule" / "runs").iterdir())  # 9.6 lists only the links in it
+
+
+def test_dry_run_flag_is_refused_without_remove_legacy(rd: Ready, capsys: pytest.CaptureFixture[str]):
+    for mode in ("--apply", "--rollback"):
+        assert main(["--data-dir", str(rd.fx.root), mode, "--dry-run"]) == 2
+        assert "--dry-run only goes with --remove-legacy" in capsys.readouterr().err
+
+
+def test_a_rerun_with_a_different_archive_at_the_same_path_is_checked_in_full_again(rd: Ready, tmp_path: Path):
+    with pytest.raises(SimulatedCrash):
+        go(rd, crash_after_action=2)
+    thin = tmp_path / "thin" / "data"
+    thin.mkdir(parents=True)
+    os.replace(make_backup(thin, tmp_path / "thin.tar.gz"), rd.backup)  # a valid archive that holds almost nothing, at the old path
+    record_confirmation(rd.fx.root, rd.plan_id, rd.backup)  # even confirmed again
+    with pytest.raises(Refused, match="not a full archive"):
+        go(rd)

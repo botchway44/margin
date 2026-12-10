@@ -9,11 +9,13 @@ Four things must be true before one old folder is removed:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tarfile
 import time
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from .workspaces import write_whole
@@ -47,9 +49,18 @@ def applied_clean(root: Path, plan_id: str | None) -> Plan:
     return plan
 
 
-def archive_files(backup: Path) -> dict[str, int | None]:
-    """Every file and link in the archive (name, size; links have None), after reading ALL of it to prove it is not cut short."""
-    found: dict[str, int | None] = {}
+@dataclass(frozen=True)
+class Entry:
+    size: int | None  # None: a link (a symlink or a hard link: tar keeps a second name of a file as a link with no size)
+    mtime: int | None
+
+
+MTIME_SLACK = 2  # seconds: a zip keeps times to two seconds
+
+
+def archive_files(backup: Path) -> dict[str, Entry]:
+    """Every file and link in the archive, after reading ALL of it to prove it is not cut short."""
+    found: dict[str, Entry] = {}
     try:
         if zipfile.is_zipfile(backup):
             with zipfile.ZipFile(backup) as archive:
@@ -58,7 +69,7 @@ def archive_files(backup: Path) -> dict[str, int | None]:
                     raise Refused(f"the backup is damaged (its file {bad} does not read back). Nothing was removed")
                 for info in archive.infolist():
                     if not info.is_dir():
-                        found[info.filename] = info.file_size
+                        found[info.filename] = Entry(info.file_size, int(time.mktime((*info.date_time, 0, 0, -1))))
             return found
         with tarfile.open(backup, "r:*") as tar:
             for member in tar:
@@ -66,32 +77,71 @@ def archive_files(backup: Path) -> dict[str, int | None]:
                     handle = tar.extractfile(member)
                     while handle is not None and handle.read(CHUNK):
                         pass
-                    found[member.name] = member.size
+                    found[member.name] = Entry(member.size, int(member.mtime))
                 elif member.issym() or member.islnk():
-                    found[member.name] = None
+                    found[member.name] = Entry(None, None)
     except (OSError, tarfile.TarError, zipfile.BadZipFile, EOFError) as error:
         raise Refused(f"the backup file cannot be read as a tar or zip archive ({type(error).__name__}). Nothing was removed") from None
     return found
 
 
-def disk_files(root: Path) -> dict[str, int | None]:
-    """Every file and link now in the data folder (name relative to it, size; links have None)."""
-    found: dict[str, int | None] = {}
-    for current, dirs, files in os.walk(root, followlinks=False):
+def disk_files(root: Path) -> dict[str, Entry]:
+    """Every file and link now in the data folder. A folder that cannot be read is a refusal: files in it could not be proven to be in the backup."""
+    found: dict[str, Entry] = {}
+    unreadable: list[str] = []
+
+    def failed(error: OSError) -> None:
+        unreadable.append(str(error.filename))
+
+    for current, dirs, files in os.walk(root, followlinks=False, onerror=failed):
         here = Path(current)
         for name in list(dirs):
             if (here / name).is_symlink():
-                found[str((here / name).relative_to(root))] = None
+                found[str((here / name).relative_to(root))] = Entry(None, None)
                 dirs.remove(name)
         for name in files:
             full = here / name
-            found[str(full.relative_to(root))] = None if full.is_symlink() else full.stat().st_size
+            if full.is_symlink():
+                found[str(full.relative_to(root))] = Entry(None, None)
+            else:
+                info = full.stat()
+                found[str(full.relative_to(root))] = Entry(info.st_size, int(info.st_mtime))
+    if unreadable:
+        raise Refused(f"{len(unreadable)} folder(s) in the data folder cannot be read (for example {unreadable[0]}), so the backup cannot be proven to hold their files. Nothing was removed")
     return found
 
 
+def file_id(path: Path) -> dict[str, object]:
+    """The archive file's size and SHA-256: what the confirmation and the journal pin, so a replaced archive is noticed."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while block := handle.read(CHUNK):
+            digest.update(block)
+    return {"size": path.stat().st_size, "sha256": digest.hexdigest()}
+
+
+def lacking_in(root: Path, held: dict[str, Entry]) -> list[str]:
+    """What is on disk and not in the archive (or has another size or time), under the archive's best-fitting top folder name."""
+    here, best = disk_files(root), None
+    for prefix in ("", f"{root.name}/", "./", f"./{root.name}/"):
+        names = {name[len(prefix):]: entry for name, entry in held.items() if name.startswith(prefix)}
+        lacking = []
+        for rel, entry in here.items():
+            if rel in NOT_IN_BACKUP:
+                continue
+            theirs = names.get(rel)
+            if theirs is None:
+                lacking.append(f"{rel} (not in the archive)")
+            elif entry.size is not None and theirs.size is not None and (entry.size != theirs.size or abs((entry.mtime or 0) - (theirs.mtime or 0)) > MTIME_SLACK):
+                lacking.append(f"{rel} (size or time differs)")
+        if best is None or len(lacking) < len(best):
+            best = lacking
+    return best or []
+
+
 def check_backup(root: Path, backup: Path | None, full: bool) -> None:
-    """Refuse unless the backup is a readable archive. `full`: it must also hold every file now in the data folder (the check made once, when
-    the removal begins: after that the removal itself, and the logs it moves, make the folder differ)."""
+    """Refuse unless the backup is a readable archive. `full`: it must also hold every file now in the data folder, with the same size and time (the
+    check made once, when the removal begins: after that the removal itself, and the logs it moves, make the folder differ)."""
     if backup is None:
         raise Refused("a backup is required: stop the store, make a full archive of the data folder (tar czf), and pass it with --backup <file>. Nothing was removed")
     if not backup.is_file():
@@ -102,21 +152,17 @@ def check_backup(root: Path, backup: Path | None, full: bool) -> None:
     held = archive_files(backup)
     if not full:
         return
-    lacking: list[str] = []
-    for prefix in ("", f"{root.name}/", "./", f"./{root.name}/"):
-        names = {name[len(prefix):] if name.startswith(prefix) else name: size for name, size in held.items() if name.startswith(prefix)}
-        lacking = [rel for rel, size in disk_files(root).items() if rel not in NOT_IN_BACKUP and (rel not in names or (size is not None and names[rel] != size))]
-        if not lacking:
-            return
-    raise Refused(f"the backup is not a full archive of the data folder as it is now: {len(lacking)} item(s) are missing or have another size, for example {', '.join(sorted(lacking)[:3])}. "
-                  "Make it again with the store stopped. Nothing was removed")
+    lacking = lacking_in(root, held)
+    if lacking:
+        raise Refused(f"the backup is not a full archive of the data folder as it is now: {len(lacking)} item(s) are missing or changed since, for example {', '.join(sorted(lacking)[:3])}. "
+                      "Make it again with the store stopped. Nothing was removed")
 
 
 def record_confirmation(root: Path, plan_id: str, backup: Path) -> Path:
     """What the app calls when the person presses "Remove the old folders" (the screen that says where the backup is). The app, not the model, writes it:
-    `migrations/` is behind the folder guard. Only the store-side half exists today; the screen and its route are a later slice."""
+    `migrations/` is behind the folder guard. It pins the archive by path, size and SHA-256. Only the store-side half exists today; the screen and its route are a later slice."""
     path = record_dir(root) / CONFIRM_FILE
-    write_whole(path, json.dumps({"plan": plan_id, "backup": os.path.realpath(backup), "at": int(time.time())}, indent=1) + "\n")
+    write_whole(path, json.dumps({"plan": plan_id, "backup": os.path.realpath(backup), **file_id(backup), "at": int(time.time())}, indent=1) + "\n")
     return path
 
 
@@ -129,3 +175,6 @@ def check_confirmation(root: Path, plan: Plan, backup: Path) -> None:
         said = None
     if not isinstance(said, dict) or said.get("plan") != plan.plan_id or said.get("backup") != os.path.realpath(backup):
         raise Refused("the person has not confirmed this in the app yet (\"Remove the old folders? A backup is at ...\"). Nothing was removed")
+    identity = file_id(backup)
+    if said.get("size") != identity["size"] or said.get("sha256") != identity["sha256"]:
+        raise Refused("the backup file is not the one the person confirmed (its size or SHA-256 changed since). Confirm again. Nothing was removed")

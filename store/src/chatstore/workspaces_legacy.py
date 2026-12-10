@@ -22,7 +22,7 @@ from . import sourcelog
 from .chatdirs import ChatDirs
 from .instance import AlreadyRunning, acquire_lock
 from .workspaces import write_whole
-from .workspaces_legacy_checks import LEGACY_JOURNAL, applied_clean, check_backup, check_confirmation
+from .workspaces_legacy_checks import LEGACY_JOURNAL, applied_clean, check_backup, check_confirmation, file_id
 from .workspaces_legacy_steps import (
     LegacyResult,
     drop_links,
@@ -48,7 +48,8 @@ def steps(root: Path, plan: Plan) -> list[tuple[str, Callable[[LegacyResult, boo
 def already_checked(root: Path, plan_id: str, backup: Path) -> bool:
     """An earlier run of this removal passed the full backup check (the folder differs from the backup now, by design)."""
     begun = [r for r in read_journal(record_dir(root) / LEGACY_JOURNAL) if r.get("t") == "begin"]
-    return any(r.get("plan") == plan_id and r.get("backup") == os.path.realpath(backup) for r in begun)
+    identity = file_id(backup) if backup.is_file() else {}
+    return any(r.get("plan") == plan_id and r.get("backup") == os.path.realpath(backup) and r.get("size") == identity.get("size") and r.get("sha256") == identity.get("sha256") for r in begun)
 
 
 def report_section(result: LegacyResult) -> str:
@@ -91,7 +92,7 @@ def run_steps(root: Path, plan: Plan, backup: Path, crash_line: int | None, cras
         return result  # a second run, or nothing was ever left
     journal = Journal(record_dir(root) / LEGACY_JOURNAL, crash_line)
     journal.lines = len(read_journal(journal.path))
-    journal.write({"t": "begin", "plan": plan.plan_id, "backup": os.path.realpath(backup)})
+    journal.write({"t": "begin", "plan": plan.plan_id, "backup": os.path.realpath(backup), **file_id(backup)})
     sourcelog.configure(ChatDirs.at(root).logs)
     actions = 0
     try:

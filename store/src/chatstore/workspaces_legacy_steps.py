@@ -12,7 +12,6 @@ from pathlib import Path
 
 from .approval import Approver
 from .chatdirs import ChatDirs, real_dir
-from .workspaces import write_whole
 from .workspaces_plan import Plan
 
 LOG_FILE = re.compile(r"[^/]+\.log(\.\d+)?")
@@ -96,16 +95,13 @@ def drop_links(root: Path, plan: Plan, out: LegacyResult, dry: bool) -> None:
             out.drop(rel)
             if not dry:
                 path.unlink()
-    if real_dir(runs) and all(p.is_symlink() for p in runs.iterdir()):  # only links were in it (or nothing)
-        out.drop("schedule/runs/")
-        if not dry:
-            for link in runs.iterdir():
-                link.unlink()
-            runs.rmdir()
 
 
 def same_file(a: Path, b: Path) -> bool:
-    return a.is_file() and b.is_file() and not a.is_symlink() and not b.is_symlink() and a.read_bytes() == b.read_bytes()
+    """Two DIFFERENT files with the same bytes. Never one file reached by two names (a link on the way): removing it would remove the only copy."""
+    if not (a.is_file() and b.is_file()) or a.is_symlink() or b.is_symlink():
+        return False
+    return os.path.realpath(a) != os.path.realpath(b) and a.read_bytes() == b.read_bytes()
 
 
 def sweep_old_folders(root: Path, plan: Plan, out: LegacyResult, dry: bool) -> None:
@@ -129,7 +125,7 @@ def sweep_old_folders(root: Path, plan: Plan, out: LegacyResult, dry: bool) -> N
 def sweep_memory(root: Path, out: LegacyResult, dry: bool) -> None:
     old, me = root / "memory", root / "me"
     if old.is_symlink() or old.is_dir():
-        sweep(root, old, out, dry, take=lambda f: f.name == "MOVED.txt" or same_file(f, me / f.relative_to(old)))
+        sweep(root, old, out, dry, take=lambda f: f.parent == old and f.name == "MOVED.txt" or same_file(f, me / f.relative_to(old)))
 
 
 def remove_files(root: Path, out: LegacyResult, dry: bool) -> None:
@@ -198,6 +194,28 @@ def move_logs(root: Path, out: LegacyResult, dry: bool) -> None:
                 os.rename(path, target)
 
 
+def same_setting(old: str, new: str) -> bool:
+    """The same value: equal text, or equal once read as JSON. A setting the old key holds more of than its twin is NOT the same
+    (toolsources/mcp.py still reads the server list from LlamaUi.config when Margin.config has none)."""
+    if old == new:
+        return True
+    try:
+        return bool(json.loads(old) == json.loads(new))
+    except ValueError:
+        return False
+
+
+def write_private(path: Path, text: str) -> None:
+    """A temp file with owner-only permissions, then a rename (as prefs.py does): a crash leaves the old file or the new one, never a 0644 copy."""
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, path)
+
+
 def drop_old_settings(root: Path, out: LegacyResult, dry: bool) -> None:
     path = root / "prefs.json"
     try:
@@ -206,14 +224,21 @@ def drop_old_settings(root: Path, out: LegacyResult, dry: bool) -> None:
         return
     if not isinstance(data, dict):
         return
-    old = sorted(k for k in data if isinstance(k, str) and k.startswith(OLD_PREFIX) and NEW_PREFIX + k[len(OLD_PREFIX):] in data)
+    old: list[str] = []
+    for key in sorted(k for k in data if isinstance(k, str) and k.startswith(OLD_PREFIX) and NEW_PREFIX + k[len(OLD_PREFIX):] in data):
+        twin = data[NEW_PREFIX + key[len(OLD_PREFIX):]]
+        if isinstance(data[key], str) and isinstance(twin, str) and same_setting(data[key], twin):
+            old.append(key)
+        else:
+            out.kept.append(f"prefs.json: setting {key} differs from its {NEW_PREFIX} twin, so it stays")
     if not old:
         return
     for k in old:
         out.drop(f"prefs.json: setting {k}")
     if not dry:
+        copy = root / "prefs.json.before-legacy"
+        if not copy.exists():
+            write_private(copy, path.read_text(encoding="utf-8"))
         for key in old:
             del data[key]
-        mode = path.stat().st_mode & 0o777
-        write_whole(path, json.dumps(data, indent=1, sort_keys=True))
-        os.chmod(path, mode)
+        write_private(path, json.dumps(data, indent=1, sort_keys=True))

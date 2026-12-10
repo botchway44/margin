@@ -49,7 +49,7 @@ def add_leftovers(fx: Fixture, elsewhere: Path) -> None:
         if job["id"] == JOB_MINE:
             job.update(approved=True, approvedFingerprint=FINGERPRINT, approvalSig=ed25519.sign(SECRET, approve_message(JOB_MINE, FINGERPRINT)).hex())
     write(root / "schedule" / "jobs.json", json.dumps(jobs))
-    write(root / "prefs.json", json.dumps({"Margin.theme": "dark", "LlamaUi.theme": "light", "LlamaUi.only": "kept", "Margin.keep": "1", "LlamaUi.keep": "1"}))
+    write(root / "prefs.json", json.dumps({"Margin.theme": "dark", "LlamaUi.theme": "light", "LlamaUi.only": "kept", "Margin.keep": "1", "LlamaUi.keep": "1", "Margin.cfg": "{\"a\": 1}", "LlamaUi.cfg": "{\"a\":1}"}))
 
 
 def make_backup(root: Path, where: Path) -> Path:

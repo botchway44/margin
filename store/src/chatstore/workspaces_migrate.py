@@ -561,6 +561,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="with --remove-legacy: list what would be removed and why it would be refused; change nothing")
     parser.add_argument("--folder", action="append", default=[], help="a folder the old folder notes may belong to (repeatable)")
     args = parser.parse_args(argv)
+    if args.dry_run and not args.remove_legacy:
+        print("refused: --dry-run only goes with --remove-legacy (a plain run is already a dry run; --apply and --rollback have none)", file=sys.stderr)
+        return 2
     root, extra = Path(args.data_dir).expanduser(), [Path(f).expanduser() for f in args.folder]
     try:
         if args.abandon:
