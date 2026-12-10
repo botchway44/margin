@@ -34,6 +34,8 @@
 	let about = $state<MemoryAbout | null>(null);
 	/** what the daily consolidation learned; null when this store has none (the row is then not shown) */
 	let learned = $state<Learned | null>(null);
+	/** why the learned row could not be read (the rest of the page still works); empty when it could */
+	let learnedProblem = $state('');
 	let failed = $state(false);
 	let message = $state('');
 	const chats = new InfiniteList<MemoryChatRow>(
@@ -48,9 +50,22 @@
 		loaded: about !== null && chats.loaded
 	}));
 
+	/** the learned row is extra: when it cannot be read the page still loads, and says so instead of hiding the row without a word */
+	async function readLearned(): Promise<Learned | null> {
+		learnedProblem = '';
+
+		try {
+			return await getLearned();
+		} catch (error) {
+			learnedProblem = describeError(error);
+
+			return null;
+		}
+	}
+
 	async function load(): Promise<void> {
 		try {
-			const [answer, found] = await Promise.all([getAbout(), getLearned().catch(() => null), chats.loadFirst()]);
+			const [answer, found] = await Promise.all([getAbout(), readLearned(), chats.loadFirst()]);
 
 			about = answer;
 			learned = found;
@@ -104,6 +119,15 @@
 					testid="memory-learned-row"
 					title="What Margin learned about you"
 				/>
+			</MemorySection>
+		{/if}
+
+		{#if learnedProblem}
+			<MemorySection testid="memory-learned-section" title="Learned from your chats">
+				<p class="text-body-sm text-muted-foreground" data-testid="memory-learned-error">
+					Margin could not read what it learned about you. {learnedProblem}
+					<button class="underline" data-testid="memory-learned-retry" onclick={() => void load()} type="button">Try again</button>
+				</p>
 			</MemorySection>
 		{/if}
 

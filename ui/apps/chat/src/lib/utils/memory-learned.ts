@@ -70,14 +70,28 @@ export function sourceWords(line: Pick<LearnedLine, 'chatName' | 'project'>): st
 }
 
 /** the one line under a proposal's title: why it was not written */
-export function whyWords(proposal: Pick<LearnedProposal, 'why'>): string {
+export function whyWords(proposal: Pick<LearnedProposal, 'why' | 'own'>): string {
 	if (proposal.why === 'differs') return 'It says something different from what you have, so it was not written.';
 
 	if (proposal.why === 'project') return 'It was learned inside a project, so it was not written for all your chats.';
 
 	if (proposal.why === 'full') return 'What Margin knows about you is full, so it could not be added. Remove a line first, then use this one.';
 
+	if (proposal.why === 'declined') return 'It is like a line you declined or removed before, so it was not written again.';
+
+	if (proposal.own) return 'It says more than your own words did, so it was not written.';
+
 	return 'Only the notes of that chat say it, not your own words, so it was not written.';
+}
+
+/** the words under a proposal: whose words the quote is (the person's own, or only the chat's notes, which the chat's model wrote) */
+export function quoteWords(line: { own?: boolean; quote: string }): string {
+	return `${line.own ? 'You said' : 'Its notes said'}: "${line.quote}"`;
+}
+
+/** opened from the built-in job's page under Scheduled? The app routes by the `#` part, so the question mark may sit in the hash, not in the search */
+export function cameFromScheduled(url: { hash: string; searchParams: { get: (key: string) => string | null } }, locationHash = ''): boolean {
+	return url.searchParams.get('from') === 'scheduled' || /[?&]from=scheduled\b/.test(url.hash) || /[?&]from=scheduled\b/.test(locationHash);
 }
 
 /** the changes a person can still undo are the newest ones: said once, plainly */

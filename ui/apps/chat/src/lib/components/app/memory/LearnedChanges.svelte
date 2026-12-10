@@ -11,7 +11,7 @@
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { getLearned, type LearnedRun, undoLearned } from '#lib/services/memory-learned.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
-	import { againstWords, keepWords, learnedLine, newestRun, sourceWords, whyWords, writerWords } from '#lib/utils/memory-learned.ts';
+	import { againstWords, keepWords, learnedLine, newestRun, quoteWords, sourceWords, whyWords, writerWords } from '#lib/utils/memory-learned.ts';
 	import { createMemoryLoad } from '#lib/utils/memory-load.svelte.ts';
 	import { memoryLinks, whenText } from '#lib/utils/memory-page.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -95,7 +95,7 @@
 									{#if line.chat}<a class="underline" data-testid="learned-chat-link" href={memoryLinks.chat(line.chat)}>Open the chat</a>{/if}
 								</p>
 
-								<p class="text-caption text-muted-foreground" data-testid="learned-quote">Your notes said: "{line.quote}"</p>
+								<p class="text-caption text-muted-foreground" data-testid="learned-quote">{quoteWords(line)}</p>
 							</li>
 						{/each}
 					</ul>

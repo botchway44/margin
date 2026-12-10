@@ -16,13 +16,15 @@ export interface LearnedLine {
 	chat: string;
 	chatName: string;
 	project: string | null;
+	/** the quote is in the person's own messages or pins (not only in the chat's notes); absent in records written before this was kept */
+	own?: boolean;
 }
 
 export interface LearnedProposal extends LearnedLine {
 	/** what is already there and says something different: which file, and the line; null when nothing is (the line is only not sure) */
 	against: { file: 'rules.md' | 'progress.md' | 'notes.md'; line: string } | null;
 	/** why it was not written: only the notes say it, it came from a project, it differs from a line, or the file is full */
-	why: 'notes' | 'project' | 'differs' | 'full';
+	why: 'notes' | 'project' | 'differs' | 'full' | 'declined';
 	status: 'pending' | 'used' | 'kept';
 }
 
@@ -60,6 +62,7 @@ export interface LearnedNote {
 	project: string | null;
 	scope: string | null;
 	run: string | null;
+	own?: boolean;
 }
 
 export interface LearnedJob {

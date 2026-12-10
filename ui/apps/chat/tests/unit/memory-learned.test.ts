@@ -1,7 +1,7 @@
 import { ROUTES } from '#lib/constants/routes.constants.ts';
 import type { Learned, LearnedProposal, LearnedRun } from '#lib/services/memory-learned.service.ts';
 import { ACTION_ICONS } from '#lib/utils/action-icons.ts';
-import { againstWords, keepWords, learnedLine, newestRun, pendingCount, sourceWords, whyWords, writerWords } from '#lib/utils/memory-learned.ts';
+import { againstWords, cameFromScheduled, keepWords, learnedLine, newestRun, pendingCount, quoteWords, sourceWords, whyWords, writerWords } from '#lib/utils/memory-learned.ts';
 import { describe, expect, it } from 'vitest';
 
 const run = (over: Partial<LearnedRun> = {}): LearnedRun => ({
@@ -73,6 +73,23 @@ describe('the Learned from your chats words', () => {
 
 		expect(whyWords({ why: 'notes' })).toContain('not your own words');
 		expect(keepWords(30)).toContain('last 30 changes');
+	});
+
+	it('says whose words a quote is, and why a line that went beyond them was held back', () => {
+		expect(quoteWords({ own: true, quote: 'I want Spanish' })).toBe('You said: "I want Spanish"');
+		expect(quoteWords({ quote: 'I want Spanish' })).toBe('Its notes said: "I want Spanish"');
+		expect(whyWords({ own: true, why: 'notes' })).toContain('more than your own words');
+		expect(whyWords({ why: 'declined' })).toContain('declined or removed');
+	});
+
+	it('knows it was opened from Scheduled, in the search, in the hash or in the live address', () => {
+		const url = (hash: string, from: string | null) => ({ hash, searchParams: { get: (key: string) => (key === 'from' ? from : null) } });
+
+		expect(cameFromScheduled(url('', 'scheduled'))).toBe(true);
+		expect(cameFromScheduled(url('#/memory/learned/p?from=scheduled', null))).toBe(true);
+		expect(cameFromScheduled(url('', null), '#/x?a=1&from=scheduled')).toBe(true);
+		expect(cameFromScheduled(url('', null), '#/x?from=scheduledish')).toBe(false);
+		expect(cameFromScheduled(url('#/memory', 'other'))).toBe(false);
 	});
 
 	it('shows a removal as something that was done, so Undo has a run to belong to', () => {

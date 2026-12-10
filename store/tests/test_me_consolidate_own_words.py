@@ -114,3 +114,11 @@ def test_undo_remove_and_every_answer_are_logged(world: World, monkeypatch: pyte
     changes.resolve(note["run"], "p1", "keep")
     assert [e for _, e in seen] == ["consolidate.remove", "consolidate.undo", "consolidate.answer"] and {s for s, _ in seen} == {"scheduler"}
     assert me_changes.sourcelog is sourcelog
+
+
+def test_a_line_keeps_whose_words_it_came_from_when_the_person_accepts_it(world: World):
+    changes = Changes(world.dirs, lambda: NOW)
+    proposal = {"id": "p1", "text": "Likes coffee.", "quote": "I like coffee", "chat": "c", "scope": "me", "own": True, "against": None, "why": "notes", "status": "pending"}
+    note = changes.note({"added": [], "proposals": [proposal], "writer": "w", "external": False, "scopes": []}, "run")
+    changes.resolve(note["run"], "p1", "use")
+    assert [row["own"] for row in changes.lines() if row["text"] == "Likes coffee."] == [True]

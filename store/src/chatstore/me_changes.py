@@ -253,7 +253,7 @@ class Changes(DeclinedLines):
         for row in text.split("\n"):
             line = line_of(row)
             if line:
-                out.append({"id": line_id(line), "text": line, "quote": None, "chat": None, "scope": None, "run": None, **{k: v for k, v in origin.get(line_id(line), {}).items() if k in ("quote", "chat", "scope", "run")}})
+                out.append({"id": line_id(line), "text": line, "quote": None, "chat": None, "scope": None, "run": None, **{k: v for k, v in origin.get(line_id(line), {}).items() if k in ("quote", "chat", "scope", "run", "own")}})
         return out
 
     def remove_line(self, ident: object) -> dict:
@@ -302,7 +302,7 @@ class Changes(DeclinedLines):
             if action == "use":
                 against = proposal.get("against") or {}
                 old = against.get("line") if against.get("file") == TARGET and isinstance(against.get("line"), str) else None
-                added = {k: proposal[k] for k in ("text", "quote", "chat", "scope") if k in proposal}
+                added = {k: proposal[k] for k in ("text", "quote", "chat", "scope", "own") if k in proposal}
 
                 def edit(text: str) -> str | None:
                     kept = [row for row in text.split("\n") if old is None or line_of(row) != old]

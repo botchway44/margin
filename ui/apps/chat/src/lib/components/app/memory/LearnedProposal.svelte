@@ -11,7 +11,7 @@
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { answerLearned, getLearned } from '#lib/services/memory-learned.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
-	import { againstWords, sourceWords, whyWords } from '#lib/utils/memory-learned.ts';
+	import { againstWords, cameFromScheduled, quoteWords, sourceWords, whyWords } from '#lib/utils/memory-learned.ts';
 	import { createMemoryLoad } from '#lib/utils/memory-load.svelte.ts';
 	import { memoryLinks } from '#lib/utils/memory-page.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -27,12 +27,8 @@
 	let message = $state('');
 
 	/** opened from the built-in job's page under Scheduled: the way back goes there */
-	const fromScheduled = $derived(cameFromScheduled(page.url));
+	const fromScheduled = $derived(cameFromScheduled(page.url, typeof location !== 'undefined' ? location.hash : ''));
 
-	/** the app routes by the `#` part of the address, so the question mark may sit in the hash, not in the search */
-	function cameFromScheduled(url: { hash: string; searchParams: { get: (key: string) => string | null } }): boolean {
-		return url.searchParams.get('from') === 'scheduled' || /[?&]from=scheduled\b/.test(url.hash) || (typeof location !== 'undefined' && /[?&]from=scheduled\b/.test(location.hash));
-	}
 	const back = $derived(
 		fromScheduled && learned.data?.job
 			? { href: resolve(ROUTES.SCHEDULED_JOB, { id: learned.data.job.id }), label: 'Learn from my chats' }
@@ -95,7 +91,7 @@
 					{#if proposal.chat}<a class="underline" data-testid="proposal-chat-link" href={memoryLinks.chat(proposal.chat)}>Open the chat</a>{/if}
 				</p>
 
-				<p class="text-caption text-muted-foreground" data-testid="proposal-quote">Its notes said: "{proposal.quote}"</p>
+				<p class="text-caption text-muted-foreground" data-testid="proposal-quote">{quoteWords(proposal)}</p>
 			</div>
 
 			{#if proposal.against && proposal.against.file !== 'notes.md'}

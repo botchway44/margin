@@ -9,7 +9,7 @@
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { getLearned, removeLearned } from '#lib/services/memory-learned.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
-	import { sourceWords } from '#lib/utils/memory-learned.ts';
+	import { quoteWords, sourceWords } from '#lib/utils/memory-learned.ts';
 	import { createMemoryLoad } from '#lib/utils/memory-load.svelte.ts';
 	import { memoryLinks } from '#lib/utils/memory-page.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -70,7 +70,7 @@
 					<a class="underline" data-testid="line-chat-link" href={memoryLinks.chat(item.chat)}>Open the chat</a>
 				</p>
 
-				{#if item.quote}<p class="text-caption text-muted-foreground" data-testid="line-quote">Its notes said: "{item.quote}"</p>{/if}
+				{#if item.quote}<p class="text-caption text-muted-foreground" data-testid="line-quote">{quoteWords({ own: item.own, quote: item.quote })}</p>{/if}
 			{:else}
 				<p class="text-caption text-muted-foreground" data-testid="line-source">Kept by you.</p>
 			{/if}
