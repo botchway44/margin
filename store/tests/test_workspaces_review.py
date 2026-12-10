@@ -316,7 +316,7 @@ def test_the_cli_abandon_and_the_refusals_name_it(fx: Fixture):
 
 
 def test_a_file_that_differs_only_in_case_is_never_written_over(fx: Fixture):
-    from chatstore.worknotes import legacy_folder_dir
+    from chatstore.workspaces_plan import legacy_folder_dir
 
     notes = legacy_folder_dir(fx.root / "workspaces", fx.notes_folder)
     (notes / "workspace.md").write_text("MY OWN FILE\n")

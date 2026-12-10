@@ -9,6 +9,11 @@ import { STORE_URL } from './remote-db';
 
 const known = new Map<string, string>();
 
+/** A chat moved to another project: its folder is somewhere else now, so the remembered path is dropped. */
+export function forgetChatFolder(convId: string): void {
+	known.delete(convId);
+}
+
 /** The chat's own folder, or null if the store cannot make one (then the old behaviour stays). `fresh` asks the store to make it again (it was deleted). */
 export async function chatFolderFor(convId: string, fresh = false): Promise<string | null> {
 	const cached = fresh ? undefined : known.get(convId);

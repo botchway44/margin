@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('desktop', {
 	// the window has no native title bar here (main.js): the page draws its own, with Back and Forward beside the traffic lights
 	titlebar: process.platform === 'darwin',
 	openFolder: () => ipcRenderer.invoke('desktop:open-folder'),
-	pickFolder: () => ipcRenderer.invoke('desktop:pick-folder'),
+	pickFolder: (options) => ipcRenderer.invoke('desktop:pick-folder', options),
 	workspace: () => ipcRenderer.invoke('desktop:workspace'),
 	// the visible browser window the model drives: run('open', { url }) and so on (see desktop/browser/controller.js)
 	// the model operating apps on this Mac (desktop/computer/controller.js): every action is checked in the main process

@@ -45,7 +45,15 @@ from .workspaces import (
     unique_label,
     view_text,
 )
-from .worknotes import legacy_folder_dir
+
+
+
+def legacy_folder_dir(base: Path, folder: Path) -> Path:
+    """Where the notes of a folder were before workspaces: `<folder name>-<hash of its real path>`."""
+    resolved = str(folder.expanduser().resolve())
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(resolved).name).strip("-")[:40] or "folder"
+    return base / f"{name}-{hashlib.sha1(resolved.encode()).hexdigest()[:8]}"
+
 
 LEGACY_NOTES = re.compile(r".+-[0-9a-f]{8}")
 LINK = "link:"

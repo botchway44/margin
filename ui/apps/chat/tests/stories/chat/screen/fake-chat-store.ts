@@ -59,7 +59,6 @@ export class FakeChatStore {
 		const text = query.get('q')?.toLowerCase();
 		let found = all.filter((doc) => {
 			if (only === 'pinned' && doc.pinned !== true) return false;
-			if (only === 'grouped' && (doc.groupId === undefined || doc.groupId === null)) return false;
 			if (query.get('archived') === '0' && doc.archived === true) return false;
 			if (query.get('runs') === '0' && doc.scheduledRun) return false;
 			if (text && !String(doc.name ?? '').toLowerCase().includes(text)) return false;

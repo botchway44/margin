@@ -8,6 +8,7 @@ export const SHORTCUT_SCHEDULED = shortcutKeys('go-scheduled');
 export const SHORTCUT_UPDATES = shortcutKeys('go-updates');
 export const SHORTCUT_SYSTEMS = shortcutKeys('go-systems');
 export const SHORTCUT_MEMORY = shortcutKeys('go-memory');
+export const SHORTCUT_PROJECTS = shortcutKeys('go-projects');
 export const SHORTCUT_MODELS = shortcutKeys('open-models');
 export const SHORTCUT_SETTINGS = shortcutKeys('open-settings');
 export const SHORTCUT_PIN_CONVERSATION = shortcutKeys('pin-chat');

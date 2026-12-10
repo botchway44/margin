@@ -29,7 +29,7 @@ type Tables = Parameters<Parameters<typeof DatabaseService.readOnly>[0]>[0];
 afterEach(() => vi.unstubAllGlobals());
 
 describe('DatabaseService.readOnly', () => {
-	for (const tableName of ['conversations', 'groups', 'messages'] as const) {
+	for (const tableName of ['conversations', 'messages'] as const) {
 		for (const [name, write] of writes) {
 			it(`refuses ${name} on ${tableName} and sends nothing`, async () => {
 				const fetched = vi.fn(async () => Response.json([]));

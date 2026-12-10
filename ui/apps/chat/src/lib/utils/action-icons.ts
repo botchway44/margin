@@ -47,6 +47,7 @@ export const ACTION_ICONS: Readonly<Record<string, ActionIcon>> = {
 	'try again': ArrowClockwiseIcon,
 	'turn off': PowerIcon,
 	'turn on': PowerIcon,
+	undo: ArrowCounterClockwiseIcon,
 	upload: UploadSimpleIcon
 };
 

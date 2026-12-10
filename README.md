@@ -7,6 +7,7 @@ Margin is an AI chat app that runs on your Mac. The model runs on your own compu
 - Your chats, notes and tasks are saved in a database on your disk, not in the browser.
 - The model can work in a folder you choose. It can read and edit files and run commands. The app asks you before each kind of action.
 - A notebook, a home page with your tasks and activity, and a side panel with a browser the model can use.
+- Projects: a name, a folder or two chats together. Open Projects (Cmd+8), make one from any chat's menu, and delete one without losing its chats.
 - Scheduled jobs (like a cron job, a task that runs on a timer). You approve each one once, in a native Mac dialog.
 - An optional Google connector (Gmail, Calendar, Drive, Contacts, Tasks). It is read-only, and you create the Google client yourself.
 - Web search and a code sandbox, using optional containers on your Mac.

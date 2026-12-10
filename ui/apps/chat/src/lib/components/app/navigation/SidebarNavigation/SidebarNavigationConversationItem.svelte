@@ -9,6 +9,8 @@
 		KeyboardShortcutInfo
 	} from '#lib/components/app/index.ts';
 	import { TruncatedText } from '#lib/components/app/index.ts';
+	import ProjectTile from '#lib/components/app/projects/ProjectTile.svelte';
+	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { LIST_ROW_COMPACT_CLASS, ROW_HELD_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import {
 		FORK_TREE_DEPTH_PADDING,
@@ -59,6 +61,9 @@
 		onStop,
 		onToggleSelect
 	}: Props = $props();
+
+	// a project's chat shows its tile before the title
+	const inProject = $derived(projectsStore.of(conversation));
 
 	let renderActionsDropdown = $state(false);
 	let dropdownOpen = $state(false);
@@ -318,6 +323,8 @@
 						</Tooltip.Content>
 					</Tooltip.Root>
 				{/if}
+
+				{#if inProject}<ProjectTile name={inProject.name} size="sm" />{/if}
 
 				<TruncatedText
 					class="text-body-sm max-md:text-body"

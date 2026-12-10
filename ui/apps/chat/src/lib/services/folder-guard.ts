@@ -6,6 +6,9 @@
  */
 import { refreshChatMemory } from './learning-memory';
 import { STORE_URL } from './remote-db';
+import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
+
+const uiToken = createUiToken(STORE_URL);
 
 export type FolderStatus = 'ok' | 'missing' | 'notfolder' | 'unreadable' | 'none';
 
@@ -89,10 +92,10 @@ export function parseGuardAnswer(body: object | null): GuardAnswer | null {
 /** How long the page waits for the store's answer about one tool call before it counts as no answer. */
 const GUARD_TIMEOUT_MS = 10_000;
 
-async function postJson(path: string, body: object): Promise<Response> {
+async function postJson(path: string, body: object, token?: string): Promise<Response> {
 	return fetch(`${STORE_URL}${path}`, {
 		body: JSON.stringify(body),
-		headers: { 'content-type': 'application/json' },
+		headers: { 'content-type': 'application/json', ...(token ? { [UI_TOKEN_HEADER]: token } : {}) },
 		method: 'POST',
 		signal: AbortSignal.timeout(GUARD_TIMEOUT_MS)
 	});
@@ -143,7 +146,7 @@ export async function allowFolder(
 	convId: string
 ): Promise<string | null> {
 	try {
-		const response = await postJson('/api/folderguard/allow', { convId, dir, folder });
+		const response = await postJson('/api/folderguard/allow', { convId, dir, folder }, await uiToken.get()); // only a click on the card may add a grant
 
 		if (response.ok) {
 			// the folder is now attached to this chat's workspace: its description and the project's notes change, so the held text is read again at once
