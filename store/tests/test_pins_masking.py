@@ -158,3 +158,61 @@ def test_a_model_that_hands_back_the_secret_sentence_is_dropped(store: PinStore)
     auto = AutoPins(store, observer=PinObserver(lambda: True, lambda: NodeWriter(lambda m, i: json.dumps({"text": f"my password is {PW}", "quote": f"my password is {PW}", "key": None}), "local-small", 10_000), wait_seconds=0.0))
     out = auto.observe(CONV, [user("We plan the Accra office move for early spring and the lease ends in April."), reply("Noted, a clear plan.")])
     assert made(out) == []
+
+
+# ---------------------------------------------------------------- review fixes (PR #196)
+
+BARE_WORD_SECRETS = [("Always log in to staging with the password sunflower.", "sunflower"), ("Always use our password sunflower on staging.", "sunflower"),
+                     ("Always use the root password toor on test boxes.", "toor"), ("Never change the default password admin on routers.", "admin"),
+                     ("Always use Password Bluebird on staging.", "Bluebird"), ("Always use password 'letmein' on staging.", "letmein"),
+                     ("We agreed the staging login uses password bluebird and we keep the release notes short and clear for everybody.", "bluebird"),
+                     ("Always use passwords are bluebird and robin on staging.", "robin")]
+
+
+@pytest.mark.parametrize("line,value", BARE_WORD_SECRETS)
+def test_a_bare_password_followed_by_its_value_is_never_pinned_or_shown(store: PinStore, tmp_path: Path, line: str, value: str):
+    fake = Recorder()
+    auto = AutoPins(store, observer=PinObserver(lambda: True, fake.writer, wait_seconds=0.0))
+    out = auto.observe(CONV, [user(line), reply("Noted, that gives us a clear plan to work from.")])
+    assert made(out) == [] and value not in "".join(fake.shown) and value not in everything_on_disk(tmp_path) and value not in json.dumps(out)
+
+
+@pytest.mark.parametrize("line", ["Always run the password isolation tests before merging.", "Never store passwords in plain text.", "Always run the password reset tests.",
+                                  "Always check the password strength before saving.", "Never change the password."])
+def test_ordinary_password_words_still_pin_unchanged(auto: AutoPins, line: str):
+    assert made(auto.observe(CONV, [user(line), reply()])) == [line]
+
+
+PASSPHRASE = "purple monkey dishwasher river lamp sofa chair"
+TAIL = ("river", "lamp", "sofa", "chair")
+
+
+@pytest.mark.parametrize("line", [f"We agreed that my passphrase is {PASSPHRASE}, so we keep the release notes short and clear for everybody.",
+                                  f"We keep the release notes short and clear for everybody and we agreed my passphrase is {PASSPHRASE}.",
+                                  f"We keep the release notes short and clear for everybody and we agreed my password is {PASSPHRASE}."])
+def test_a_long_passphrase_leaves_no_word_for_the_pin_or_the_model(store: PinStore, tmp_path: Path, line: str):
+    fake = Recorder()
+    auto = AutoPins(store, observer=PinObserver(lambda: True, fake.writer, wait_seconds=0.0))
+    out = auto.observe(CONV, [user(line), reply("Noted, that gives us a clear plan to work from.")])
+    seen = "".join(fake.shown) + json.dumps(out) + everything_on_disk(tmp_path)
+    assert made(out) == [] and not any(word in seen for word in TAIL)
+
+
+def test_a_card_number_with_a_label_leaves_no_trailing_digits(auto: AutoPins, tmp_path: Path):
+    out = auto.observe(CONV, [user(f"Always lock the screen, my card number is {CARD}."), reply()])
+    assert "1111" not in json.dumps(out) + everything_on_disk(tmp_path)
+
+
+@pytest.mark.parametrize("line,expected", [(f"Always run the tests first, my password is {PW}.", "Always run the tests first, my password is [hidden]."),
+                                           (f"Always lock the screen, my PIN is {PIN}.", "Always lock the screen, my PIN is [hidden]."),
+                                           (f"My password is {PW}, always run the tests first.", "My password is [hidden], always run the tests first.")])
+def test_a_masked_sentence_is_masked_exactly_once_and_nothing_is_cut(auto: AutoPins, line: str, expected: str):
+    assert made(auto.observe(CONV, [user(line), reply()])) == [expected]
+
+
+def test_a_secret_with_no_comma_is_refused_not_cut(auto: AutoPins):
+    assert made(auto.observe(CONV, [user(f"My password is {PW} always run the tests first."), reply()])) == []
+
+
+def test_a_negated_secret_is_never_pinned_as_the_flipped_statement(auto: AutoPins):
+    assert made(auto.observe(CONV, [user(f"My password is not {PW}, always run the tests first."), reply()])) == []
