@@ -39,7 +39,7 @@ class FakeModel:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/tools":
                     owner.ran.append((body["tool"], body["params"], self.headers.get("x-tool-cwd", "")))
-                    self._send({"plainText": f"ran {body['tool']}"})
+                    self._send({"plain_text_response": f"ran {body['tool']}"})
                 else:
                     owner.sent_messages.append(body["messages"])
                     self._send({"choices": [{"message": owner.script.pop(0) if owner.script else {"role": "assistant", "content": "DONE out of script"}}]})

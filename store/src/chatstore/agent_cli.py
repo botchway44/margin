@@ -110,7 +110,7 @@ def run_tool(model: str, tool: str, args: dict[str, object], limits: Limits) -> 
         return f"error: {error}"
     if "error" in data:
         return f"error: {data['error']}"
-    text = data.get("plainText")
+    text = data.get("plain_text_response", data.get("plainText"))  # the server's field; the app's own name for it is plainText
     return (text if isinstance(text, str) else json.dumps(data))[:RESULT_CHARS]
 
 
