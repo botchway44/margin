@@ -184,6 +184,7 @@ def run_helper(tmp_path: Path, fake, signals: str, after: str):
     src = str(Path(__file__).resolve().parents[1] / "src")
     code = HELPER.format(src=src, binary=fake[0], model=fake[1], pid=str(tmp_path / "pid"), signals=signals, after=after)
     proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    assert proc.stdout is not None
     return proc, int(proc.stdout.readline())
 
 
