@@ -193,7 +193,7 @@
 
 				<p class="text-body-sm text-muted-foreground" data-testid="detail-status">{jobStatusText(job, when)}</p>
 
-				<ParentChatLink class="text-body-sm text-muted-foreground" parent={job.parent} prefix="Scheduled from" title={job.parentTitle} />
+				<ParentChatLink class="text-body-sm text-muted-foreground" parent={job.parent} prefix="Scheduled from" project={job.parentProject} title={job.parentTitle} />
 			</div>
 
 			<div class="flex items-center gap-4">
