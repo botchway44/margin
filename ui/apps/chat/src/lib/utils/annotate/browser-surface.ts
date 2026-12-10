@@ -41,11 +41,21 @@ function bytes(base64: string): Blob {
 	return new Blob([out], { type: 'image/png' });
 }
 
+/** What to show when the open Margin app is older than this page. */
+export const OLDER_APP_TEXT = 'This needs the newer Margin app. Quit Margin, open it again, and try once more.';
+
 /** The desktop app's answer to "take a picture of this page" (controller.js, action markupCapture). */
 export function readCapture(reply: Record<string, unknown>): CapturedPage {
 	if (reply.password === true) return { kind: 'password' };
 
-	if (reply.ok !== true) return { kind: 'error', message: text(reply.error) || 'The page could not be captured.' };
+	if (reply.ok !== true) {
+		const error = text(reply.error);
+
+		// an older Margin app does not know this action yet: say what to do, not the code word
+		if (/^unknown action/i.test(error)) return { kind: 'error', message: OLDER_APP_TEXT };
+
+		return { kind: 'error', message: error || 'The page could not be captured.' };
+	}
 
 	const png = text(reply.png);
 	const width = num(reply.width);

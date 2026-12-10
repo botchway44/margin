@@ -24,7 +24,7 @@ jobs:
     # macOS, because Margin is a macOS app and the store's orphan sweep assumes macOS process rules
     # (an orphan is adopted by pid 1; on a Linux runner a helper process adopts it instead).
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

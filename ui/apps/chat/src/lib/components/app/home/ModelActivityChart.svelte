@@ -1,12 +1,15 @@
 <script lang="ts">
 	/**
 	 * The chat model's activity: how fast it writes (tokens per second), how fast it reads the chat before an answer,
-	 * and how full its context is. The store records it all the time (last 24 hours), so the time-range buttons
-	 * go back past this page's life. `big` is the expanded view.
+	 * and how full its context is. The store records it all the time (30 days), so the time-range buttons go back
+	 * past this page's life (up to 24 hours) and, in the big view, a date picker shows any day of the last 30 days. `big` is the expanded view.
 	 */
+	import ActivityDayPicker from './ActivityDayPicker.svelte';
+	import DayChart from './DayChart.svelte';
 	import LiveLine from './LiveLine.svelte';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
+	import { activityQuery, dayLabel, dayRange } from '#lib/utils/activity-days.ts';
 	import { getModelHealth } from '#lib/services/systems.service.ts';
 	import { FAILING_WORDS, type ModelHealth, modelDot } from '#lib/utils/model-health.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -43,24 +46,47 @@
 	/** the store's real answer: a model can be reachable and still fail every request */
 	let health = $state<ModelHealth | null>(null);
 	let timer: ReturnType<typeof setInterval> | undefined;
+	/** big view only: a past day to look at (local midnight to midnight); null is live */
+	let day = $state<Date | null>(null);
+	/** the store's sentence when it cannot answer a day */
+	let problem = $state('');
+	/** false from picking a day until the store answers, so "Recorded 100%" never flashes over an empty chart */
+	let answered = $state(false);
+	let request = 0;
 
 	async function load() {
-		try {
-			const response = await fetch(`${STORE_URL}/api/model/activity?window=${span}&points=${untrack(() => (big ? 400 : 200))}`);
-			const data: { gaps?: Gap[]; points?: Point[]; reachable?: boolean } = await response.json();
+		const mine = ++request;
 
+		try {
+			const response = await fetch(`${STORE_URL}/api/model/activity?${activityQuery({ day, live: span, points: untrack(() => (big ? 400 : 200)) })}`);
+			const data: { error?: string; gaps?: Gap[]; points?: Point[]; reachable?: boolean } = await response.json();
+
+			if (mine !== request) return; // a newer day was asked for meanwhile
+
+			answered = true;
+			problem = response.ok ? '' : (data.error ?? 'The store could not show that day.');
 			points = data.points ?? [];
 			gaps = data.gaps ?? [];
 			reachable = data.reachable !== false;
-			health = (await getModelHealth())?.state ?? null;
+			if (!day) health = (await getModelHealth())?.state ?? null;
 		} catch {
 			reachable = false;
 		}
 	}
 
+	function pickDay(next: Date | null) {
+		day = next;
+		answered = false;
+		points = [];
+		gaps = [];
+		void load();
+	}
+
 	onMount(() => {
 		void load();
-		timer = setInterval(() => void load(), 2000);
+		timer = setInterval(() => {
+			if (!day) void load(); // a finished day does not change
+		}, 2000);
 	});
 	onDestroy(() => clearInterval(timer));
 
@@ -74,6 +100,8 @@
 					.join(', ')}${gaps.length > 3 ? ` (and ${gaps.length - 3} earlier)` : ''}`
 			: ''
 	);
+	const range = $derived(day ? dayRange(day) : null);
+	const recorded = $derived(range ? Math.max(0, Math.round((1 - gaps.reduce((sum, g) => sum + g.to - g.from, 0) / (range.end - range.start)) * 100)) : 0);
 	const failing = $derived(reachable && health === 'failing');
 	const latest = $derived(points.at(-1));
 	const wrote = $derived(points.map((p) => ({ time: p.t, value: p.wrote })));
@@ -85,9 +113,13 @@
 </script>
 
 <div class="flex flex-col gap-2" data-testid="model-activity">
+	{#if big}<ActivityDayPicker {day} onpick={pickDay} />{/if}
+
 	<div class="flex flex-wrap items-center justify-between gap-2 text-muted-foreground {big ? 'text-body' : 'text-caption'}">
 		<span class="flex items-center gap-1.5">
-			{#if failing}
+			{#if day}
+				<span class="text-foreground" data-testid="model-activity-day">{dayLabel(day)}</span>
+			{:else if failing}
 				<StatusDot state={modelDot('failing')} />{FAILING_WORDS}
 			{:else}
 				<span class="relative flex {big ? 'size-2.5' : 'size-2'}">
@@ -100,24 +132,30 @@
 		</span>
 
 		<span class="tabular-nums">
-			{latest?.wrote ?? 0} tok/s written · {latest?.read ?? 0} read · context {Math.round((latest?.context ?? 0) * 100)}%
+			{#if day}{answered && !problem ? `Recorded ${recorded}% of the day` : ''}{:else}{latest?.wrote ?? 0} tok/s written · {latest?.read ?? 0} read · context {Math.round((latest?.context ?? 0) * 100)}%{/if}
 		</span>
 	</div>
 
 	<div class={big ? 'mb-6 h-72' : 'mb-4 h-28'}>
-		<LiveLine
-			data={wrote}
-			emptyText="No activity in this range"
-			formatValue={(v) => `${v.toFixed(1)} tok/s`}
-			onWindowChange={(secs) => { span = secs; void load(); }}
-			series={[
-				{ color: '#3b6fd8', data: wrote, id: 'Writing', value: latest?.wrote ?? 0 },
-				{ color: '#9ca3af', data: read, id: 'Reading the chat', value: latest?.read ?? 0 }
-			]}
-			value={latest?.wrote ?? 0}
-			window={span}
-			windows={WINDOWS}
-		/>
+		{#if problem}
+			<div class="flex h-full items-center justify-center text-center text-body-sm text-muted-foreground" data-testid="model-activity-problem">{problem}</div>
+		{:else if range}
+			<DayChart end={range.end} {gaps} {points} start={range.start} />
+		{:else}
+			<LiveLine
+				data={wrote}
+				emptyText="No activity in this range"
+				formatValue={(v) => `${v.toFixed(1)} tok/s`}
+				onWindowChange={(secs) => { span = secs; void load(); }}
+				series={[
+					{ color: '#3b6fd8', data: wrote, id: 'Writing', value: latest?.wrote ?? 0 },
+					{ color: '#9ca3af', data: read, id: 'Reading the chat', value: latest?.read ?? 0 }
+				]}
+				value={latest?.wrote ?? 0}
+				window={span}
+				windows={WINDOWS}
+			/>
+		{/if}
 	</div>
 
 	{#if gapNote}

@@ -2,6 +2,7 @@ import { composeMessage } from '#lib/utils/annotate/compose.ts';
 import type { Mark } from '#lib/utils/annotate/model.ts';
 import {
 	contextRequest,
+	OLDER_APP_TEXT,
 	readCapture,
 	readWords,
 	type BrowserSize
@@ -158,5 +159,15 @@ describe('the message for a browser page', () => {
 
 	it('no selection line when nothing was selected', () => {
 		expect(composeMessage({ ...base, marks: [note('a', 0.5, 0.5)], withPicture: true })).not.toContain('had selected');
+	});
+});
+
+describe('an older Margin app', () => {
+	it('is told to restart, in plain words, not shown the code word', () => {
+		expect(readCapture({ error: 'unknown action markupCapture', ok: false })).toEqual({ kind: 'error', message: OLDER_APP_TEXT });
+	});
+
+	it('other failures keep their own message', () => {
+		expect(readCapture({ error: 'no such tab', ok: false })).toEqual({ kind: 'error', message: 'no such tab' });
 	});
 });
