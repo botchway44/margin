@@ -19,21 +19,19 @@
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { type HomeSnapshot } from '#lib/services/home.service.ts';
 	import { lastHome, loadHomeCached } from '#lib/services/home-cache.ts';
-	import { markTopicSeen, runCatchup } from '#lib/services/catchup.service.ts';
+import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdateOf } from '#lib/services/home-open.ts';
+	import { runCatchup } from '#lib/services/catchup.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { approveJob, openRunChat } from '#lib/services/schedule.service.ts';
 	import { type SystemsState, systemsAct, systemsStatus } from '#lib/services/systems.service.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
 	import { setTask } from '#lib/services/tasks.service.ts';
-	import { openUpdateTarget } from '#lib/services/update-nav.ts';
-	import type { UpdateItem } from '#lib/services/updates.service.ts';
-	import { markUpdatesRead } from '#lib/services/updates.service.ts';
-	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
+		import type { UpdateItem } from '#lib/services/updates.service.ts';
+		import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { updatesStore } from '#lib/stores/updates.svelte.ts';
-	import { scheduleText } from '#lib/utils/schedule-label.ts';
+		import { scheduleText } from '#lib/utils/schedule-label.ts';
 	import { accessMark } from '#lib/utils/connectors.ts';
-	import { catchupNotice, catchupPill, type ForYouItem, forYouItems, topicTarget, topicViews, type TopicView } from '#lib/utils/home-brief.ts';
+	import { catchupNotice, catchupPill, type ForYouItem, forYouItems, topicViews, type TopicView } from '#lib/utils/home-brief.ts';
 	import { chatsSummary, filesSummary, jobsSummary, listSummary } from '#lib/utils/home-summary.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -124,40 +122,14 @@
 
 	const said = (error: unknown) => describeError(error);
 
-	/** Opens an update: marks what its job reported read, then goes to the chat of the run behind it. */
-	async function openUpdate(update: UpdateItem) {
-		const ids = (snap?.updates?.items ?? []).filter((i) => i.job === update.job && !i.read).map((i) => i.id);
-
-		if (ids.length) void markUpdatesRead(ids).then(() => Promise.all([refresh(), updatesStore.refresh()]));
-
-		try {
-			note = (await openUpdateTarget(update)) ?? '';
-		} catch (error) {
-			note = said(error);
-		}
-	}
-
-	/** Opening a topic goes to the thing it came from (the whole card is the button). A catch-up topic is marked seen. */
-	async function openTopic(view: TopicView) {
-		note = '';
-
-		if (view.origin.kind === 'updates') return openUpdate(view.origin.topic.latest);
-
-		const topic = view.origin.topic;
-
-		void markTopicSeen(topic.id).then(refresh);
-
-		const target = topicTarget(topic.source, snap?.updates?.items ?? [], snap?.tasks ?? []);
-
-		try {
-			if (target.kind === 'update') await openUpdate(target.item);
-			else if (target.kind === 'task') await openTask(target.task);
-			else if (target.kind === 'run') await goto(RouterService.chat(await openRunChat(target.job, target.run)));
-			else note = 'What this came from is gone, so there is nothing to open.';
-		} catch (error) {
-			note = said(error);
-		}
-	}
+	const homeOpen: HomeOpenContext = {
+		updates: () => snap?.updates?.items ?? [],
+		tasks: () => snap?.tasks ?? [],
+		refresh,
+		say: (text) => (note = text)
+	};
+	const openUpdate = (update: UpdateItem) => openUpdateOf(homeOpen, update);
+	const openTopic = (view: TopicView) => openTopicOf(homeOpen, view);
 
 	/** The refresh button runs Catch me up now (a store without it just reloads). A refusal is said in plain words. */
 	async function checkNow() {
