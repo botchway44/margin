@@ -12,7 +12,7 @@ This page is a map. The full rules are with each feature, linked below.
 
 The model only proposes. Four fixed checks sit between a proposal and a tool running, and you feed them with your answers. Text from strangers goes to the model as data and nowhere else. The grey boxes at the bottom are the limits this page states.
 
-Where in the code: `store/src/chatstore/folderguard.py` (the verdict), `guardscope.py` (the allowed list for one chat), `jobguard.py` (what may not be written inside it), `approval.py`, `connectors/permissions.py`, `privacy.py`, `egress_proxy.py`, and the `GET /api/ui-token` and `x-margin-ui` checks in `store/src/chatstore/server.py`.
+Where in the code: `store/src/chatstore/folderguard.py` (the verdict), `guardscope.py` (the allowed list for one chat), `jobguard.py` (what may not be written inside it, including anything under a `.versions` folder: the kept earlier versions of the model's work files, `versions.py`, which the store writes just before a work-file write is allowed and which can be read but never written by the file tools), `approval.py`, `connectors/permissions.py`, `privacy.py`, `egress_proxy.py`, and the `GET /api/ui-token` and `x-margin-ui` checks in `store/src/chatstore/server.py`.
 
 ## What is stored where
 
