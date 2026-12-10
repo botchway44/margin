@@ -29,7 +29,9 @@ export async function pinAsWeGo(conv: string): Promise<void> {
 		if (!outcome.items.length && !outcome.full.length) {
 			// nothing was pinned, but an outside writer was asked: the person's words left this computer, so say so (a plain note, not an error)
 			if (outcome.external)
-				toast.info(`Margin sent your last message to ${outcome.external} to look for something to pin. Nothing was pinned.`);
+				toast.info(
+					`Margin sent your last message to ${outcome.external} to look for something to pin. Nothing was pinned.`
+				);
 
 			return;
 		}
