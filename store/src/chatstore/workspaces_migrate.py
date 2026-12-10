@@ -112,7 +112,13 @@ class Journal:
 
     def write(self, record: dict[str, object]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as handle:
+        if self.path.parent.is_symlink() or self.path.parent.parent.is_symlink():
+            raise Refused(f"{self.path.parent} is a link: the journal is never written through a link. Nothing more was changed")
+        try:
+            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+        except OSError as error:
+            raise Refused(f"the journal {self.path.name} cannot be opened without following a link ({type(error).__name__}). Nothing more was changed") from None
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, sort_keys=True) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
@@ -554,14 +560,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true", help="do the move (needs --confirm, or finishes an interrupted one)")
     mode.add_argument("--rollback", action="store_true", help="put everything back")
+    mode.add_argument("--remove-legacy", action="store_true", help="the cleanup (9.6): remove the old folders; needs --backup, --confirm <plan id> and the in-app confirmation; add --dry-run to only list")
     mode.add_argument("--abandon", action="store_true", help="give up a half-done apply/rollback whose plan file is lost: sets the journal aside, moves nothing")
     parser.add_argument("--confirm", default=None, help="the plan id the dry run printed")
+    parser.add_argument("--backup", default=None, help="with --remove-legacy: a full tar/zip archive of the data folder, made with the store stopped, outside the data folder")
+    parser.add_argument("--dry-run", action="store_true", help="with --remove-legacy: list what would be removed and why it would be refused; change nothing")
     parser.add_argument("--folder", action="append", default=[], help="a folder the old folder notes may belong to (repeatable)")
     args = parser.parse_args(argv)
+    if args.dry_run and not args.remove_legacy:
+        print("refused: --dry-run only goes with --remove-legacy (a plain run is already a dry run; --apply and --rollback have none)", file=sys.stderr)
+        return 2
     root, extra = Path(args.data_dir).expanduser(), [Path(f).expanduser() for f in args.folder]
     try:
         if args.abandon:
             print(abandon(root))
+            return 0
+        if args.remove_legacy:
+            from .workspaces_legacy import describe, remove_legacy  # the cleanup imports this module, so it is loaded only when asked for
+
+            cleaned = remove_legacy(root, args.confirm, Path(args.backup).expanduser() if args.backup else None, dry_run=args.dry_run)
+            print(describe(cleaned))
             return 0
         if args.rollback:
             undone = rollback(root)
