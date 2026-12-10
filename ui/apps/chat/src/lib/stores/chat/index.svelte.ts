@@ -258,8 +258,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				return;
 			}
 
-			const am = conversationsStore.activeMessages;
-			const firstActiveMessage = am.find((m) => m.parent === rootId);
+			// the first message of the branch, wherever it is: the window may not hold it (a long chat is drawn a page at a time)
+			const branch = await conversationsStore.activePath();
+			const firstActiveMessage = branch.find((m) => m.parent === rootId);
 			const systemMessage = await DatabaseService.createSystemMessage(
 				activeConv.id,
 				SYSTEM_MESSAGE_PLACEHOLDER,
@@ -364,7 +365,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		// Snapshot of the reactive branch: the compaction node created below
 		// must not leak into the summarization request.
-		let source = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+		let source = sliceAtLastCompaction(await conversationsStore.activePath());
 
 		// A message that never got an answer (the request was too big and failed) is taken out
 		// of the way first and sent again after the compaction, so it is answered from the
@@ -379,7 +380,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		if (unanswered) {
 			resend = { content: unanswered.content, extras: unanswered.extra };
 			await this.deleteMessage(unanswered.id);
-			source = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+			source = sliceAtLastCompaction(await conversationsStore.activePath());
 		}
 
 		const preserve = this.compactionPreserve(source);
@@ -799,10 +800,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		});
 	}
 
-	async regenerateMessage(messageId: string): Promise<void> {
-		return this.flows.regenerateMessage(messageId);
-	}
-
 	async regenerateMessageWithBranching(messageId: string, modelOverride?: string): Promise<void> {
 		return this.flows.regenerateMessageWithBranching(messageId, modelOverride);
 	}
@@ -815,9 +812,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			return;
 		}
 
-		const systemMessage = conversationsStore.activeMessages.find(
-			(m) => m.role === MessageRole.SYSTEM
-		);
+		// in the window, or held apart when it sits above it (a long chat is drawn a page at a time)
+		const systemMessage = conversationsStore.systemMessage;
 
 		if (systemMessage) await this.removeSystemPromptPlaceholder(systemMessage.id);
 	}
@@ -860,6 +856,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			const systemIndex = conversationsStore.findMessageIndex(messageId);
 
 			if (systemIndex !== -1) conversationsStore.activeMessages.splice(systemIndex, 1);
+
+			if (conversationsStore.paging.system?.id === messageId) conversationsStore.paging.system = null;
 
 			conversationsStore.updateConversationTimestamp();
 
@@ -927,7 +925,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		// "request exceeds the available context size".
 		if (activeConv && (await this.shouldAutoCompact(content, extras))) {
 			logEvent('compaction.auto', activeConv.id, {
-				estimatedTokens: this.estimateBranchTokens(),
+				estimatedTokens: await this.estimateBranchTokens(),
 				window: serverStore.contextSize
 			});
 			await this.compactConversation();
@@ -997,7 +995,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			}
 
 			// Pins that changed since the held pins block ride on this message, so the system message (and the server's cache) stays as it is.
-			const pin = await takePinDelta(currentConv.id, conversationsStore.activeMessages).catch(
+			const pin = await takePinDelta(currentConv.id, await conversationsStore.activePath()).catch(
 				() => null
 			);
 			const userMessage = await this.addMessage(
@@ -1017,7 +1015,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			conversationsStore.addMessageToActive(assistantMessage);
 			await this.streamChatCompletion(
-				conversationsStore.activeMessages.slice(0, -1),
+				(await conversationsStore.activePath()).slice(0, -1),
 				assistantMessage,
 				undefined,
 				undefined,
@@ -1040,7 +1038,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			).contextInfo;
 
 			// The server says how big the request really was: learn how far off our estimate was.
-			if (overflow) observeRealTokens(overflow.n_prompt_tokens, this.estimateBranchTokens());
+			if (overflow) observeRealTokens(overflow.n_prompt_tokens, await this.estimateBranchTokens());
 
 			const dialogType =
 				error instanceof Error && error.name === 'TimeoutError'
@@ -1642,7 +1640,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			// a chat's own scratch folder is all its own: it always carries everything
 			const own = /\/\.(?:margin|llama-ui-lab)\/chats\//.test(from);
-			const files = all || own ? [] : filesWrittenBy(conversationsStore.activeMessages, from);
+			const files = all || own ? [] : filesWrittenBy(await conversationsStore.activePath(), from);
 			const result = await transferFiles({ all: all || own, files, from, mode, to: target });
 
 			await conversationsStore.preferences.setCwd(target);
@@ -1703,10 +1701,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	 * Message flows (edit / regenerate / continue / delete) live in
 	 * ChatMessageFlows; these delegate so consumers keep a single entry point.
 	 */
-	async updateMessage(messageId: string, newContent: string): Promise<void> {
-		return this.flows.updateMessage(messageId, newContent);
-	}
-
 	private abortRequest(convId?: string): void {
 		if (convId) {
 			const c = this.abortControllers.get(convId);
@@ -1722,8 +1716,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/** The notes of the compaction before `node` in this branch, as written, or null. */
-	private earlierNotes(node: DatabaseMessage): string | null {
-		const all = conversationsStore.activeMessages;
+	private async earlierNotes(node: DatabaseMessage): Promise<string | null> {
+		const all = await conversationsStore.activePath();
 		const at = all.findIndex((m) => m.id === node.id);
 
 		for (let i = (at >= 0 ? at : all.length) - 1; i >= 0; i--) {
@@ -1734,8 +1728,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/** How many compactions with notes come before `node` in this branch: the episodes already saved. */
-	private episodesBefore(node: DatabaseMessage): number {
-		const all = conversationsStore.activeMessages;
+	private async episodesBefore(node: DatabaseMessage): Promise<number> {
+		const all = await conversationsStore.activePath();
 		const at = all.findIndex((m) => m.id === node.id);
 
 		return all
@@ -1748,8 +1742,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	 * every request, and text about to be sent. Scaled by what the server has told us about how
 	 * far our estimates are off (see token-scale.ts).
 	 */
-	private estimateBranchTokens(extraChars = 0): number {
-		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
+	private async estimateBranchTokens(extraChars = 0, path?: DatabaseMessage[]): Promise<number> {
+		const view = sliceAtLastCompaction(path ?? (await conversationsStore.activePath()));
 		const notes =
 			learningMemoryText(conversationsStore.activeConversation?.id).length +
 			learningFolderText(conversationsStore.activeConversation?.id).length;
@@ -1958,7 +1952,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		// canCompact trims the chat to the last summary itself: give it the whole branch, never an
 		// already trimmed one (trimming twice breaks it from the second compaction on).
-		if (!this.canCompact([...conversationsStore.activeMessages])) {
+		const path = await conversationsStore.activePath();
+
+		if (!this.canCompact(path)) {
 			return false;
 		}
 
@@ -1967,7 +1963,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			0
 		);
 
-		return this.estimateBranchTokens(content.length + attached) > contextSize * autoAt;
+		return (await this.estimateBranchTokens(content.length + attached, path)) > contextSize * autoAt;
 	}
 
 	/**
@@ -1983,7 +1979,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	): Promise<void> {
 		if (conversationsStore.activeConversation?.id !== convId) return;
 
-		const estimate = this.estimateBranchTokens();
+		const estimate = await this.estimateBranchTokens();
 		const stamped = {
 			cache_n: 0,
 			predicted_n: 0,
@@ -2012,11 +2008,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	 * only if it still leaves room to append.
 	 */
 	private async startingNotes(convId: string, node: DatabaseMessage): Promise<string | null> {
-		const own = this.earlierNotes(node);
+		const own = await this.earlierNotes(node);
 
 		if (!own || settingsStore.config.compactionMergeWithClaude !== true) return own;
 
-		const merged = await mergedEarlierNotes(convId, this.episodesBefore(node));
+		const merged = await mergedEarlierNotes(convId, await this.episodesBefore(node));
 
 		if (!merged || !canAppendNotes(merged)) return own;
 
@@ -2087,7 +2083,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			? source.slice(0, cut).filter((m) => m.type !== MessageType.COMPACTION)
 			: source.slice(0, cut);
 		const compactionStartedAt = Date.now();
-		const estimatedBefore = this.estimateBranchTokens();
+		const estimatedBefore = await this.estimateBranchTokens();
 
 		logEvent('compaction.start', convId, {
 			appendedToEarlierNotes: append,
@@ -2205,7 +2201,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			// the size before is recorded here, beside `kept`; the size after, once the re-encoded summary or an estimate gives it (below)
 			const sizeBefore = beforeRecord(
-				compactionTokensBefore([...conversationsStore.activeMessages], node),
+				compactionTokensBefore(await conversationsStore.activePath(), node),
 				estimatedBefore
 			);
 			const stored: Partial<DatabaseMessage> = {
@@ -2229,7 +2225,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			// Keep the original text of what was just summarized as files, so an exact detail the
 			// summary missed can still be found later. Not waited for: it must never block or fail.
-			const episodeNumber = this.episodesBefore(node) + 1;
+			const episodeNumber = (await this.episodesBefore(node)) + 1;
 
 			void saveEpisode(
 				convId,
@@ -2302,7 +2298,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				// Too big for the window: learn the real size, so trying again cuts it down enough.
 				const info = (error as Error & { contextInfo?: { n_prompt_tokens: number } }).contextInfo;
 
-				if (info) observeRealTokens(info.n_prompt_tokens, this.estimateBranchTokens());
+				if (info) observeRealTokens(info.n_prompt_tokens, await this.estimateBranchTokens());
 
 				this.showErrorDialog({
 					message: error instanceof Error ? error.message : 'Unknown error',

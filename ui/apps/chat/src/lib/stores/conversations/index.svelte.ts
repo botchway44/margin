@@ -108,6 +108,28 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	}
 
 	/**
+	 * The WHOLE current branch of the open chat, oldest first: what the model must read and what a compaction or a prompt change works on.
+	 * `activeMessages` is only the window drawn on screen (C-106), so anything that builds a request or stores a result must use this.
+	 * The window's own copies are used where it holds a message (a reply that is streaming is not in the database yet). A chat that is
+	 * all in the window needs no read.
+	 */
+	async activePath(): Promise<DatabaseMessage[]> {
+		const conversation = this.activeConversation;
+		const held = [...this.activeMessages];
+
+		if (!conversation || !this.paging.hasOlder) return held;
+
+		const all = await DatabaseService.getConversationMessages(conversation.id);
+		const leaf = held.at(-1)?.id ?? conversation.currNode;
+
+		if (!leaf) return held;
+
+		const live = new Map(held.map((m) => [m.id, m] as const));
+
+		return filterByLeafNodeId(all, leaf, false).map((m) => live.get(m.id) ?? m) as DatabaseMessage[];
+	}
+
+	/**
 	 * Adds a message to the active messages array
 	 */
 	addMessageToActive(message: DatabaseMessage): void {
@@ -565,7 +587,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		}
 	}
 
-	/**
+		/**
 	 * Gets ALL messages of a conversation, every branch. For ACTIONS that need the whole tree (send, regenerate, edit, delete, compaction,
 	 * branch switch, export, share) and never for what is drawn: the screen holds a window of the branch (`paging`, C-106).
 	 * @param convId - The conversation ID

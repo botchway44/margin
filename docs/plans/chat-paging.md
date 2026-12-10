@@ -32,6 +32,8 @@ Owner, 2026-12-08: "we are not paginating things; either lazy load or real pagin
 - Finding the system prompt on the first page is one pass over the chat's index entries (`root_message_id`); it is not counted in `rowsRead`.
 - There is no "find in chat" box today. `goToMessage` (a pin's "go to message") is the one jump, and it now loads through.
 
-## Consumers of "all messages" found, and what each does
+## The window is for drawing only
 
-See the PR body; the table is kept there so it does not go stale. The rule: anything that RENDERS or decides what the person sees uses the window; anything that builds what the MODEL reads (send, regenerate, edit, compaction, Continue, notebook sync) reads the full chat at the moment of the action, never from what is rendered; export reads from the store on purpose.
+`conversationsStore.activeMessages` is the window drawn on screen. Anything that builds what the MODEL reads, or what is stored for good, uses `conversationsStore.activePath()`: the whole current branch (one read of the chat when something is above the window; none when the window holds it all), with the window's own copy of any message it holds (a streaming reply is not in the database yet). Used by: send (the request, the pin note, the auto-compaction check and its size estimate), Continue, compaction (its source, the earlier notes, the episode count, the size before, the size estimate after), add system prompt (finding the first question to hang under it), and the files a chat wrote for a folder transfer. Reply regeneration with branching, agentic next turn, delete and the branch switch read the whole chat themselves. The unused `regenerateMessage` and `updateMessage` flows (no caller) were removed, since the window broke them and nothing used them.
+
+The remaining readers of `activeMessages` only look at the newest messages or only draw (see the PR body for each verdict).

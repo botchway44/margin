@@ -124,7 +124,8 @@ def path_page(store: Store, conv_id: str, limit: object = None, cursor: str | No
     node = reader.get(current) if current else None
     while node is not None:
         if node.get("type") != ROOT_TYPE:
-            if len(path) >= size and found_through:
+            # the system prompt sits at the very top and always travels with the oldest page: it never makes a page of its own
+            if len(path) >= size and found_through and node.get("role") != SYSTEM_ROLE:
                 older = node
                 break
             path.append(node)

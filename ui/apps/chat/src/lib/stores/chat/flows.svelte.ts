@@ -19,7 +19,6 @@ import { DatabaseService } from '#lib/services/database.service.ts';
 import type { ChatProcessingStore } from '#lib/stores/chat/processing.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
-import { editedBranchDraft } from '#lib/utils/branching.ts';
 import type {
 	ChatMessagePromptProgress,
 	ChatMessageTimings,
@@ -27,6 +26,7 @@ import type {
 	DatabaseMessageExtra,
 	ErrorDialogState
 } from '#lib/types/index.ts';
+import { editedBranchDraft } from '#lib/utils/branching.ts';
 import {
 	classifyContinueIntent,
 	filterByLeafNodeId,
@@ -119,8 +119,9 @@ export class ChatMessageFlows {
 			// internal converter preserves tool_calls and extras when present.
 			// Reconstructing a bare {role, content} here would drop those fields
 			// and break continue_final_message for messages with tool calls.
+			// the whole branch up to the message (the window drawn on screen may start below the system prompt and the last summary)
 			const contextWithContinue = sliceAtLastCompaction(
-				conversationsStore.activeMessages.slice(0, idx + 1)
+				filterByLeafNodeId(allMessages, messageId, false) as DatabaseMessage[]
 			);
 
 			let appendedContent = '';
@@ -519,44 +520,6 @@ export class ChatMessageFlows {
 		return { assistantMessages, messageTypes, totalCount: allToDelete.length, userMessages };
 	}
 
-	async regenerateMessage(messageId: string): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-
-		if (!activeConv || this.host.isChatLoadingInternal(activeConv.id)) return;
-
-		this.host.cancelPreEncode();
-		const result = this.getMessageByIdWithRole(messageId, MessageRole.ASSISTANT);
-
-		if (!result) return;
-
-		const { index: messageIndex } = result;
-
-		try {
-			const messagesToRemove = conversationsStore.activeMessages.slice(messageIndex);
-
-			await DatabaseService.deleteMessageCascading(activeConv.id, messagesToRemove[0].id);
-			conversationsStore.sliceActiveMessages(messageIndex);
-			conversationsStore.updateConversationTimestamp();
-			this.host.setChatLoading(activeConv.id, true);
-			this.host.clearChatStreaming(activeConv.id);
-			const parentMessageId =
-				conversationsStore.activeMessages.length > 0
-					? conversationsStore.activeMessages[conversationsStore.activeMessages.length - 1].id
-					: undefined;
-			const assistantMessage = await this.host.createAssistantMessage(parentMessageId);
-
-			conversationsStore.addMessageToActive(assistantMessage);
-			await this.host.streamChatCompletion(
-				conversationsStore.activeMessages.slice(0, -1),
-				assistantMessage
-			);
-		} catch (error) {
-			if (!isAbortError(error)) console.error('Failed to regenerate message:', error);
-
-			this.host.setChatLoading(activeConv?.id || '', false);
-		}
-	}
-
 	async regenerateMessageWithBranching(messageId: string, modelOverride?: string): Promise<void> {
 		const activeConv = conversationsStore.activeConversation;
 
@@ -615,59 +578,6 @@ export class ChatMessageFlows {
 				console.error('Failed to regenerate message with branching:', error);
 
 			this.host.setChatLoading(activeConv?.id || '', false);
-		}
-	}
-
-	async updateMessage(messageId: string, newContent: string): Promise<void> {
-		const activeConv = conversationsStore.activeConversation;
-
-		if (!activeConv) return;
-
-		if (this.host.isChatLoadingInternal(activeConv.id)) await this.host.stopGeneration();
-
-		const result = this.getMessageByIdWithRole(messageId, MessageRole.USER);
-
-		if (!result) return;
-
-		const { index: messageIndex, message: messageToUpdate } = result;
-		const originalContent = messageToUpdate.content;
-
-		try {
-			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
-			const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
-			const isFirstUserMessage = rootMessage && messageToUpdate.parent === rootMessage.id;
-
-			conversationsStore.updateMessageAtIndex(messageIndex, { content: newContent });
-			await DatabaseService.updateMessage(messageId, { content: newContent });
-
-			if (isFirstUserMessage && newContent.trim())
-				await conversationsStore.applyTitleFromContent(activeConv.id, newContent);
-
-			const messagesToRemove = conversationsStore.activeMessages.slice(messageIndex + 1);
-
-			if (messagesToRemove.length > 0)
-				await DatabaseService.deleteMessageCascading(activeConv.id, messagesToRemove[0].id);
-
-			conversationsStore.sliceActiveMessages(messageIndex + 1);
-			conversationsStore.updateConversationTimestamp();
-			this.host.setChatLoading(activeConv.id, true);
-			this.host.clearChatStreaming(activeConv.id);
-			const assistantMessage = await this.host.createAssistantMessage();
-
-			conversationsStore.addMessageToActive(assistantMessage);
-			await conversationsStore.updateCurrentNode(assistantMessage.id);
-			await this.host.streamChatCompletion(
-				conversationsStore.activeMessages.slice(0, -1),
-				assistantMessage,
-				undefined,
-				() => {
-					conversationsStore.updateMessageAtIndex(conversationsStore.findMessageIndex(messageId), {
-						content: originalContent
-					});
-				}
-			);
-		} catch (error) {
-			if (!isAbortError(error)) console.error('Failed to update message:', error);
 		}
 	}
 

@@ -195,3 +195,11 @@ def test_over_http():
         assert get("/api/conversations/c1/messages?limit=0")[0] == 400
     finally:
         server.shutdown()
+
+
+def test_a_system_prompt_right_above_the_page_does_not_make_a_page_of_its_own():
+    s = Store(":memory:")
+    ids = chain(s, 50, system=True)  # exactly one page of messages, then the prompt
+    page = path_page(s, "c1", 50, None)
+    assert [m["id"] for m in page["items"]] == ["sys", *ids]
+    assert page["hasMore"] is False and page["nextCursor"] is None

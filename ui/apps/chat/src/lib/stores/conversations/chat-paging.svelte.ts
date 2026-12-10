@@ -7,6 +7,7 @@
  * The window itself is the store's `activeMessages`; this class only reads and writes it through `window`.
  */
 import { CHAT_PAGE_SIZE, type PathFetcher, type PathPage, type PathSiblings } from '#lib/services/chat-path.service.ts';
+import { StoreError } from '#lib/services/store-error.ts';
 import { mergeOlder } from '#lib/utils/merge-older.ts';
 import { SvelteMap } from 'svelte/reactivity';
 
@@ -62,7 +63,17 @@ export class ChatPaging {
 
 				if (generation === this.generation) this.take(page, 'older');
 			} catch (error) {
-				if (generation === this.generation) this.error = error instanceof Error ? error.message : String(error);
+				if (generation !== this.generation) return;
+
+				// the message the cursor points at is gone (deleted, or the branch changed): asking again would repeat the dead cursor
+				if (error instanceof StoreError && error.status === 400) {
+					this.inFlight = null;
+					await this.reload();
+
+					return;
+				}
+
+				this.error = error instanceof Error ? error.message : String(error);
 			} finally {
 				if (generation === this.generation) {
 					this.loadingOlder = false;
@@ -80,30 +91,44 @@ export class ChatPaging {
 	async loadThrough(messageId: string): Promise<boolean> {
 		if (this.window.get().some((m) => m.id === messageId)) return true;
 
-		await this.inFlight; // a scroll-up page may be on its way and may hold it
+		// a scroll-up page may be on its way and may hold it (no await when there is none: the request below must be registered in this same step)
+		if (this.inFlight) await this.inFlight;
 
 		if (this.window.get().some((m) => m.id === messageId)) return true;
 
 		if (!this.hasOlder || !this.convId || !this.cursor) return false;
 
 		const convId = this.convId;
+		const cursor = this.cursor;
 		const generation = this.generation;
 
-		this.loadingOlder = true;
+		let reached = false;
 
-		try {
-			const page = await this.fetchPage(convId, { cursor: this.cursor, limit: CHAT_PAGE_SIZE, through: messageId });
+		const run = (async () => {
+			this.loadingOlder = true;
 
-			if (generation !== this.generation) return false;
+			try {
+				const page = await this.fetchPage(convId, { cursor, limit: CHAT_PAGE_SIZE, through: messageId });
 
-			this.take(page, 'older');
+				if (generation !== this.generation) return;
 
-			return true;
-		} catch {
-			return false; // not on the current branch (the store says so with a 400), or the store did not answer
-		} finally {
-			if (generation === this.generation) this.loadingOlder = false;
-		}
+				this.take(page, 'older');
+				reached = true;
+			} catch {
+				// not on the current branch (the store says so with a 400), or the store did not answer
+			} finally {
+				if (generation === this.generation) {
+					this.loadingOlder = false;
+					this.inFlight = null;
+				}
+			}
+		})();
+
+		this.inFlight = run; // a scroll-up load that starts now shares this request
+
+		await run;
+
+		return reached;
 	}
 
 	/** Opens a chat: reads its newest page. Returns the page, or null when the chat changed while it was coming. `beforeApply` runs in the same synchronous block that sets the window. Errors are thrown to the caller (an error page with Retry). */
@@ -130,6 +155,8 @@ export class ChatPaging {
 
 		if (!convId) return;
 
+		this.supersede();
+
 		const generation = this.generation;
 		const oldest = this.window.get().find((m) => m.type !== 'root')?.id ?? null;
 
@@ -154,6 +181,8 @@ export class ChatPaging {
 		const convId = this.convId;
 
 		if (!convId) return;
+
+		this.supersede();
 
 		const held = this.window.get();
 		// `fresh`: a switch to another branch lands at that branch's end, so only the newest page is read
@@ -190,6 +219,13 @@ export class ChatPaging {
 	/** Sibling info for a message of the window, or null when it has none (it is an only child). */
 	siblingsOf(messageId: string): PathSiblings | null {
 		return this.siblings.get(messageId) ?? null;
+	}
+
+	/** What was asked before this moment is out of date (the branch is about to change): its answer must not land. */
+	private supersede(): void {
+		this.generation++;
+		this.inFlight = null;
+		this.loadingOlder = false;
 	}
 
 	private take(page: PathPage, mode: 'replace' | 'older'): void {
