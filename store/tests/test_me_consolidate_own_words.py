@@ -17,6 +17,7 @@ from chatstore.me_consolidate import in_own_words
 from chatstore.me_owner import _is_theirs
 from chatstore.chatdirs import ChatDirs
 from chatstore.me_sort import Candidate, like_refused, sort_candidates
+from chatstore.pins import fold_words
 from test_me_consolidate import NOW, World, Writer, build, line
 
 SAID = "I want to speak Spanish regularly and hold a conversation by June."
@@ -98,9 +99,10 @@ def test_already_there_matches_whole_words_only():
 
 
 def test_only_the_persons_active_or_older_pins_are_their_words():
-    mine = {"text": "x", "status": "active", "from": "you"}
+    mine = {"text": "x", "status": "active", "from": "you", "kind": "hand", "origin": "hand"}
     assert _is_theirs(mine) and _is_theirs({**mine, "status": "older"})
-    for other in ({**mine, "status": "removed"}, {**mine, "status": "superseded"}, {**mine, "from": "assistant"}, {**mine, "from": "tool"}, {**mine, "text": None}):
+    for other in ({**mine, "status": "removed"}, {**mine, "status": "superseded"}, {**mine, "from": "assistant"}, {**mine, "from": "tool"}, {**mine, "text": None},
+                  {**mine, "kind": "auto", "origin": "auto-model"}, {**mine, "kind": "auto", "origin": "auto-rule"}, {**mine, "kind": "auto", "origin": "auto-external"}):
         assert not _is_theirs(other)
 
 
@@ -162,3 +164,33 @@ def test_the_persons_whole_sentence_counts_whatever_the_case_or_end_mark():
     assert not in_own_words("I like jazz and blues.", "x", ["I like jazz."])
     assert not in_own_words("", "x", ["I like jazz.\n\n"])
     assert not in_own_words("...", "x", ["Hello ... \n"])
+
+
+def test_a_model_written_auto_pin_is_not_the_persons_words():
+    """Blocker 1 (Opus, #145): an auto pin gets from "you" but its text is the model's paraphrase of the quote; it must not vouch for a line."""
+    auto = {"text": "Drinks coffee these days", "status": "active", "from": "you", "kind": "auto", "origin": "auto-model", "quote": "I rarely drink coffee these days, honestly"}
+    assert not _is_theirs(auto)
+    assert not in_own_words("Drinks coffee these days.", auto["quote"], [p["text"] for p in [auto] if _is_theirs(p)])
+
+
+def test_a_refused_line_is_matched_through_its_verb_ending():
+    """Blocker 2: "Likes jazz." refused, then "I like jazz." must not be added; same for owns / own."""
+    for refused_line, back in (("Likes jazz.", "I like jazz."), ("Owns a cat.", "I own a cat."), ("Likes jazz.", "Likes jazz.")):
+        cand = Candidate(back, back.rstrip("."), "taste", "c", "me", own=True)
+        refused = [fold_words(refused_line)]
+        assert like_refused(cand, refused), (refused_line, back)
+        assert not sort_candidates([cand], [], set(), refused=refused).add
+    other = Candidate("I like tea.", "I like tea", "taste", "c", "me", own=True)
+    assert not like_refused(other, [fold_words("Likes jazz.")])
+
+
+def test_a_question_is_not_an_auto_write_source():
+    assert not in_own_words("I should quit my job.", "", ["I should quit my job?"])
+    assert not in_own_words("I should quit my job.", "", ["Should I tell them? I should quit my job?"])
+    assert in_own_words("I should quit my job.", "", ["Hmm? I should quit my job."])
+
+
+def test_a_quoted_line_is_not_an_auto_write_source():
+    assert not in_own_words("I live in Berlin.", "", ["My sister wrote:\n> I live in Berlin."])
+    assert not in_own_words("I live in Berlin.", "", ["My sister wrote:\n&gt; I live in Berlin."])
+    assert in_own_words("I live in Berlin.", "", ["I live in Berlin."])

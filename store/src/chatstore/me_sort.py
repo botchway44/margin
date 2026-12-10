@@ -46,10 +46,23 @@ def existing_lines(texts: dict[str, str]) -> list[tuple[str, str]]:
     return [(name, line) for name, text in texts.items() for row in text.split("\n") if (line := line_of(row))]
 
 
+def _stem(word: str) -> str:
+    """The word without a trailing ing / ed / s (never leaving under three letters), so "owns" and "own" are one word."""
+    for end in ("ing", "ed", "s"):
+        if word.endswith(end) and len(word) - len(end) >= 3:
+            return word[: -len(end)]
+    return word
+
+
 def content_words(text: str) -> frozenset[str]:
-    """The words that carry the meaning of a line: four letters or more, not a filler word or a number, cut to their first five letters so "learn", "learns" and
-    "learning" are one word."""
-    return frozenset(w[:5] for w in fold_words(text) if len(w) >= 4 and w not in STOP and not w.isdigit())
+    """The words that carry the meaning of a line: three letters or more, not a filler word or a number, without a verb ending (and a silent final "e", so "like",
+    "likes" and "liked" are one word) and cut to their first five letters so "learn", "learns" and "learning" are one word."""
+    out: set[str] = set()
+    for w in fold_words(text):
+        stem = _stem(w)
+        if len(w) >= 3 and w not in STOP and stem not in STOP and not w.isdigit():
+            out.add((stem[:-1] if stem.endswith("e") and len(stem) > 3 else stem)[:5])
+    return frozenset(out)
 
 
 def overlapping(cand: Candidate, line: str) -> bool:

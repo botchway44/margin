@@ -10,8 +10,10 @@ from .pins_file import PinsUnreadable, read_file
 
 
 def _is_theirs(pin: dict) -> bool:
-    """A pin counts as the person's words only while it is active or older (not removed or replaced) and was made by them (from "you"), not by the assistant, a tool, a run or the web."""
-    return isinstance(pin.get("text"), str) and pin.get("status") in ("active", "older") and pin.get("from") == "you"
+    """A pin counts as the person's words only while it is active or older (not removed or replaced) and was written by hand (kind and origin "hand", from "you"). A model-written automatic pin also says from "you", but its text is the model's paraphrase of a quote, so
+    it is not their words; neither is anything of the assistant, a tool, a run or the web."""
+    return (isinstance(pin.get("text"), str) and pin.get("status") in ("active", "older") and pin.get("from") == "you" and pin.get("kind") == "hand"
+            and pin.get("origin") == "hand")
 
 
 def pin_texts(dirs: ChatDirs) -> Callable[[str], list[str]]:
