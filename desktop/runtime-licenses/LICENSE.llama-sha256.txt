@@ -1,0 +1,3 @@
+sha256: license text copied unchanged from llama.cpp b13146, vendor/hash/sha256/LICENSE
+
+2010-06-11 : Igor Pavlov : Public domain

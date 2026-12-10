@@ -1,0 +1,110 @@
+{
+  "_about": "What stage-release.sh puts in Margin.app/Contents/Resources/margin/runtime. Every download is checked against its sha256 before it is unpacked; a mismatch stops the build. Values come from the upstream release pages (the sha256 is the digest GitHub shows for each release asset) and were re-computed from the downloaded files on 2026-12-10. Change a pin only in a pull request that says why, and re-check the flags run.sh uses (requiredFlags).",
+  "arch": "arm64",
+  "python": {
+    "name": "Python (python-build-standalone, install_only_stripped)",
+    "version": "3.12.16",
+    "release": "20261210",
+    "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261210/cpython-3.12.16%2B20261210-aarch64-apple-darwin-install_only_stripped.tar.gz",
+    "sha256": "5cf66ad0310b94fa116a65da2074c859d5160f3b144c71cc8aa9beb2b4a995e3",
+    "bytes": 22735474,
+    "license": "PSF-2.0",
+    "source": "https://github.com/astral-sh/python-build-standalone/releases/tag/20261210",
+    "topDir": "python",
+    "remove": [
+      "include",
+      "share",
+      "lib/pkgconfig",
+      "lib/tcl9",
+      "lib/tcl9.0",
+      "lib/tk9.0",
+      "lib/itcl4.3.9",
+      "lib/thread3.0.7",
+      "lib/libtcl9.0.dylib",
+      "lib/libtcl9tk9.0.dylib",
+      "lib/python3.12/site-packages",
+      "lib/python3.12/idlelib",
+      "lib/python3.12/tkinter",
+      "lib/python3.12/turtledemo",
+      "lib/python3.12/turtle.py",
+      "lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so"
+    ],
+    "licenseSource": {
+      "archive": "cpython-3.12.16+20261210-aarch64-apple-darwin-pgo+lto-full.tar.zst",
+      "version": "3.12.16",
+      "release": "20261210",
+      "sha256": "5fc77f6d23a9fa75d4537c5a2ac7df610a97b0bc22e6f8e6bef2a79885de0171",
+      "files": [
+        "LICENSE.python-bzip2.txt",
+        "LICENSE.python-cpython.txt",
+        "LICENSE.python-expat.txt",
+        "LICENSE.python-libedit.txt",
+        "LICENSE.python-libffi.txt",
+        "LICENSE.python-liblzma.txt",
+        "LICENSE.python-libuuid.txt",
+        "LICENSE.python-mpdecimal.txt",
+        "LICENSE.python-ncurses.txt",
+        "LICENSE.python-openssl-3.txt",
+        "LICENSE.python-sqlite.txt",
+        "LICENSE.python-zlib-ng.txt",
+        "LICENSE.python-zlib.txt"
+      ]
+    }
+  },
+  "llama": {
+    "name": "llama.cpp llama-server",
+    "version": "b13146",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13146/llama-b13146-bin-macos-arm64.tar.gz",
+    "sha256": "e00958feecabd205a904fe6a3bab7083ec39bd47ee2915cb926d810cda1f8c32",
+    "bytes": 17276688,
+    "license": "MIT",
+    "source": "https://github.com/ggml-org/llama.cpp/releases/tag/b13146",
+    "topDir": "llama-b13146",
+    "keepBinary": "llama-server",
+    "dropDylibs": [
+      "libllama-batched-bench-impl",
+      "libllama-bench-impl",
+      "libllama-cli-impl",
+      "libllama-completion-impl",
+      "libllama-fit-params-impl",
+      "libllama-perplexity-impl",
+      "libllama-quantize-impl"
+    ],
+    "licenseSource": {
+      "tag": "b13146",
+      "about": "vendor/ code compiled into the macOS build (checked by symbols in the binaries): the archive itself carries only llama.cpp's LICENSE",
+      "files": [
+        "LICENSE.llama-cpp-httplib.txt",
+        "LICENSE.llama-nlohmann-json.txt",
+        "LICENSE.llama-subprocess-h.txt",
+        "LICENSE.llama-stb-image.txt",
+        "LICENSE.llama-miniaudio.txt",
+        "LICENSE.llama-xxhash.txt",
+        "LICENSE.llama-sha256.txt",
+        "LICENSE.llama-sha1.txt",
+        "LICENSE.llama-rotate-bits.txt",
+        "LICENSE.llama-boringssl.txt",
+        "LICENSE.llama-base64.txt",
+        "LICENSE.llama-ui-chat.txt"
+      ],
+      "noticeWords": {
+        "LICENSE.llama-cpp-httplib.txt": "cpp-httplib",
+        "LICENSE.llama-nlohmann-json.txt": "nlohmann/json",
+        "LICENSE.llama-subprocess-h.txt": "subprocess.h",
+        "LICENSE.llama-stb-image.txt": "stb_image",
+        "LICENSE.llama-miniaudio.txt": "miniaudio",
+        "LICENSE.llama-xxhash.txt": "xxHash",
+        "LICENSE.llama-sha256.txt": "SHA-256",
+        "LICENSE.llama-sha1.txt": "SHA-1",
+        "LICENSE.llama-rotate-bits.txt": "rotate-bits",
+        "LICENSE.llama-boringssl.txt": "BoringSSL",
+        "LICENSE.llama-base64.txt": "base64.hpp",
+        "LICENSE.llama-ui-chat.txt": "web page"
+      }
+    },
+    "requiredFlagValues": {
+      "--spec-type": "draft-mtp"
+    },
+    "flagsFrom": "run.sh"
+  }
+}

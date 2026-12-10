@@ -27,14 +27,14 @@ test('stage-release.sh stages the license and notice files for the packaged app'
 		for (const f of NOTICES) put(f, `copy of ${f}`);
 		fs.mkdirSync(path.join(root, 'desktop', 'scripts'), { recursive: true });
 		fs.copyFileSync(script, path.join(root, 'desktop', 'scripts', 'stage-release.sh'));
-		const r = spawnSync('bash', [path.join(root, 'desktop', 'scripts', 'stage-release.sh')], { encoding: 'utf8' });
+		const r = spawnSync('bash', [path.join(root, 'desktop', 'scripts', 'stage-release.sh'), '--no-runtime'], { encoding: 'utf8' });
 		assert.equal(r.status, 0, r.stderr);
 		const out = path.join(root, 'desktop', 'build', 'stage', 'margin');
 		for (const f of NOTICES) assert.equal(fs.readFileSync(path.join(out, f), 'utf8'), `copy of ${f}`, `${f} staged`);
 		assert.ok(fs.existsSync(path.join(out, 'ui', 'LICENSE.llama.cpp')));
 		// and it refuses to stage without the third-party notices
 		fs.rmSync(path.join(root, 'THIRD_PARTY_NOTICES.md'));
-		const bad = spawnSync('bash', [path.join(root, 'desktop', 'scripts', 'stage-release.sh')], { encoding: 'utf8' });
+		const bad = spawnSync('bash', [path.join(root, 'desktop', 'scripts', 'stage-release.sh'), '--no-runtime'], { encoding: 'utf8' });
 		assert.notEqual(bad.status, 0);
 		assert.match(bad.stderr, /THIRD_PARTY_NOTICES\.md/);
 	} finally {

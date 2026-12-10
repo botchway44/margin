@@ -46,6 +46,7 @@
       "!build/**",
       "!release/**",
       "!scripts/**",
+      "!runtime-licenses/**",
       "!node_modules/.cache/**",
       "!tsconfig.json",
       "!typecheck-baseline.txt",

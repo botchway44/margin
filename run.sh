@@ -19,10 +19,17 @@ export PATH="/opt/homebrew/opt/node@24/bin:$HOME/.local/bin:/opt/homebrew/bin:$P
 # the old folder once (never while a store runs, never deleting anything, leaving a link at the old name) and says what it did.
 # Another port or ONLY=model never moves it: a test instance must not touch the real folder.
 DATADIR_PY="$HERE/store/src/chatstore/datadir.py"
+# The Python that runs the store (and datadir.py): MARGIN_PYTHON, else the one inside the packaged app
+# ($MARGIN_RUNTIME/python, set by the desktop app; a clean Mac has none of its own), else python3 and uv as before.
+# BUNDLED_PY stays empty for everyone who runs from a clone: they keep python3 + uv exactly as today.
+BUNDLED_PY=""
+if [ -n "${MARGIN_PYTHON:-}" ] && [ -x "$MARGIN_PYTHON" ]; then BUNDLED_PY="$MARGIN_PYTHON"
+elif [ -n "${MARGIN_RUNTIME:-}" ] && [ -x "$MARGIN_RUNTIME/python/bin/python3" ]; then BUNDLED_PY="$MARGIN_RUNTIME/python/bin/python3"; fi
+PY="${BUNDLED_PY:-python3}"
 if [ "${STORE_PORT:-8124}" = "8124" ] && [ "${ONLY:-}" != "model" ] && [ -z "${MARGIN_DATA_DIR:-}" ]; then
-  python3 "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true
+  "$PY" "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true
 fi
-DATA_DIR="$(python3 "$DATADIR_PY" --print)"
+DATA_DIR="$("$PY" "$DATADIR_PY" --print)"
 
 # Settings saved from the desktop app's control panel (Home > Systems > Chat model > Configure):
 # ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
@@ -44,6 +51,8 @@ fi
 if [ -z "${LLAMA_SERVER:-}" ]; then
   OWN_BUILD="$HOME/.local/share/llama.cpp/bin/llama-server"
   if [ -x "$OWN_BUILD" ]; then LLAMA_SERVER="$OWN_BUILD"; else LLAMA_SERVER="$(command -v llama-server || true)"; fi
+  # Last choice: the build inside the packaged app. Never preferred over one the user installed or built himself.
+  if [ -z "$LLAMA_SERVER" ] && [ -n "${MARGIN_RUNTIME:-}" ] && [ -x "$MARGIN_RUNTIME/llama/llama-server" ]; then LLAMA_SERVER="$MARGIN_RUNTIME/llama/llama-server"; fi
   [ -n "$LLAMA_SERVER" ] || LLAMA_SERVER="$OWN_BUILD"
 fi
 # The chat model: MODEL if set, else the first .gguf (not a vision or drafter file, first shard only) under MODELS.
@@ -108,7 +117,7 @@ if [ "$ONLY" != "store" ]; then
 [ -n "$MMPROJ" ] && [ -e "$MMPROJ" ] || { MMPROJ=""; echo "no vision file (mmproj*.gguf) next to the model: images are off" >&2; }
 [ -n "$MTP" ] && [ -e "$MTP" ] || { MTP=""; DRAFTER=off; }
 fi
-command -v uv >/dev/null 2>&1 || { echo "uv not found. Install it (brew install uv). See docs/INSTALL.md" >&2; exit 1; }
+[ -n "$BUNDLED_PY" ] || command -v uv >/dev/null 2>&1 || { echo "uv not found. Install it (brew install uv). See docs/INSTALL.md" >&2; exit 1; }
 [ "$ONLY" = "store" ] || [ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
 [ "$SUMMARIZER" = "1" ] && [ ! -e "$SUMMARY_MODEL" ] && { echo "no summary model at $SUMMARY_MODEL: summaries will use the main model" >&2; SUMMARIZER=0; }
 check_ports=("$PORT" "$STORE_PORT")
@@ -153,7 +162,14 @@ fi
 [ -f "$HERE/PACKAGED" ] && export UV_PROJECT_ENVIRONMENT="$DATA_DIR/venv"
 
 if [ "$ONLY" != "model" ]; then
-(cd "$HERE/store" && exec uv run -q chatstore --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
+# With the bundled Python the store runs straight from its source (it needs no packages, so no environment is built);
+# otherwise uv runs it as before.
+if [ -n "$BUNDLED_PY" ]; then
+  store_cmd=(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -c "from chatstore.server import main; main()")
+else
+  store_cmd=(uv run -q chatstore)
+fi
+(cd "$HERE/store" && exec "${store_cmd[@]}" --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
   --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT" ${STORE_EXTRA_ARGS:-}) > >(tee -a "$LOGDIR/store.log") 2>&1 &
 pids+=($!)
 fi

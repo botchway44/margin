@@ -1,4 +1,5 @@
 // Small pure helpers, kept apart from Electron so they can be tested with plain node.
+const fs = require('node:fs');
 const path = require('node:path');
 
 /**
@@ -120,6 +121,21 @@ function findChatModel(env, fsApi) {
 	return null;
 }
 
+/**
+ * The runtime folder inside the packaged app (Resources/margin/runtime: Python, llama-server), or null when this build has
+ * none (a developer run, or a build made with --no-runtime). An explicit MARGIN_RUNTIME always wins.
+ */
+function bundledRuntime({ env, packaged, root, fsApi }) {
+	const dir = env.MARGIN_RUNTIME || (packaged ? path.join(root, 'runtime') : null);
+
+	return dir && fsApi.existsSync(dir) ? dir : null;
+}
+
+/** The program paths inside a runtime folder (run.sh uses the same ones). */
+function bundledPaths(runtime) {
+	return runtime ? { python: path.join(runtime, 'python/bin/python3'), llama: path.join(runtime, 'llama/llama-server') } : { python: null, llama: null };
+}
+
 /** The home folder shown as ~ (never the user name). */
 function tilde(file, home) {
 	return home && file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
@@ -136,11 +152,27 @@ function checkSetup(env, fsApi) {
 	const has = (file) => fsApi.existsSync(file);
 	const firstIn = (dirs, name) => dirs.map((d) => path.join(d, name)).find(has) || null;
 
+	// run.sh tests these with -x, so a file that exists but cannot run does not count (a fake fs without accessSync: existence)
+	const canRun = (file) => {
+		if (!file || !has(file)) return false;
+		if (typeof fsApi.accessSync !== 'function') return true;
+		try {
+			fsApi.accessSync(file, fs.constants.X_OK);
+
+			return true;
+		} catch {
+			return false;
+		}
+	};
+	const bundled = bundledPaths(env.MARGIN_RUNTIME);
+	const bundledLlama = canRun(bundled.llama) ? bundled.llama : null;
+	const bundledPython = canRun(env.MARGIN_PYTHON) ? env.MARGIN_PYTHON : canRun(bundled.python) ? bundled.python : null;
+	// The user's own llama-server first (LLAMA_SERVER, PATH, ~/.local, Homebrew); the one inside the app only when there is none.
 	const server = env.LLAMA_SERVER
 		? has(env.LLAMA_SERVER) ? env.LLAMA_SERVER : null
-		: firstIn([...pathDirs, path.join(home, '.local/share/llama.cpp/bin'), '/opt/homebrew/bin', '/usr/local/bin'], 'llama-server');
+		: firstIn([...pathDirs, path.join(home, '.local/share/llama.cpp/bin'), '/opt/homebrew/bin', '/usr/local/bin'], 'llama-server') || bundledLlama;
 	const model = findChatModel(env, fsApi);
-	const uv = firstIn([...pathDirs, path.join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.cargo/bin')], 'uv');
+	const uv = bundledPython || firstIn([...pathDirs, path.join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.cargo/bin')], 'uv');
 
 	const items = [
 		{
@@ -195,4 +227,4 @@ a.primary{background:#3b7f5c}
 <div class="row"><a class="btn primary" id="guide" href="margin://guide">Open the setup guide</a><a class="btn" id="retry" href="margin://retry">Try again</a></div></main>`;
 }
 
-module.exports = { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, findModels, findChatModel, modelDirs, checkSetup, setupPage };
+module.exports = { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, bundledPaths, findModels, findChatModel, modelDirs, checkSetup, setupPage };

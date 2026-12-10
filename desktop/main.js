@@ -25,11 +25,16 @@ const { dataDir } = require('./datadir');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions } = require('./stale');
-const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, checkSetup, setupPage } = require('./lib');
+const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup, setupPage } = require('./lib');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
 const ROOT = resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath });
+// The Python and llama-server inside the packaged app: run.sh (and the control panel's start/restart, which inherit this
+// environment) use them only when the Mac has none of its own.
+const RUNTIME = bundledRuntime({ env: process.env, packaged: isPackagedApp(app), root: ROOT, fsApi: fs });
+
+if (RUNTIME) process.env.MARGIN_RUNTIME = RUNTIME;
 const RUN_SH = process.env.LLAMA_RUN_SH || path.join(ROOT, 'run.sh');
 const DATA = dataDir(); // ~/.margin (or ~/.llama-ui-lab until the store has moved it): datadir.js
 const LOG = path.join(DATA, 'logs', 'desktop.log'); // every log is in logs/ (docs/plans/workspaces.md D27)

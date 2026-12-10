@@ -48,6 +48,32 @@ KaTeX's math fonts are listed with KaTeX in (b).
 
 ## (b) Bundled in the app
 
+### Runtime programs inside the app (`Margin.app/Contents/Resources/margin/runtime`)
+
+Staged by `desktop/scripts/stage-release.sh` from the pins in `desktop/scripts/runtime-pins.json` (exact URLs and SHA-256
+values, checked before anything is unpacked). They are separate programs Margin starts as its own processes; they run
+the chat store and the model so a Mac needs no Python, Homebrew or llama.cpp install. A copy the user installed
+themselves is preferred over these. Their full license texts ship in `runtime/licenses/`; the
+MIT and Apache-2.0 texts are also at the end of this file.
+
+| Name | Version / source | License (SPDX) | Copyright holder | Project | How Margin uses it | Attribution required |
+|---|---|---|---|---|---|---|
+| llama.cpp `llama-server` (official macOS arm64 build) and its ggml libraries | b13146 | MIT | The ggml authors (2023-2026) | https://github.com/ggml-org/llama.cpp | Runs the chat model and serves the chat page; text in `runtime/licenses/LICENSE.llama.cpp` | yes |
+| Python (python-build-standalone, 3.12, trimmed: no Tk, pip or IDLE) | 3.12.16, build 20261210 | PSF-2.0 (CNRI-Python) | Python Software Foundation and contributors; build by Astral | https://github.com/astral-sh/python-build-standalone | Runs the chat store from its source | yes |
+| cpp-httplib, nlohmann/json, stb_image, miniaudio (with its dr_libs and stb_vorbis decoders), subprocess.h, xxHash, SHA-1, SHA-256, rotate-bits (all compiled into `llama-server`) | the `vendor/` and `licenses/` folders of llama.cpp b13146 | MIT (cpp-httplib, nlohmann/json, rotate-bits, stb_image or public domain); public domain or MIT-0 (miniaudio, same terms for the decoders in it); Unlicense (subprocess.h); BSD-2-Clause (xxHash); public domain (SHA-1, SHA-256) | yhirose (2017); Niels Lohmann (2013-2025); William Casarin (2021); Sean Barrett (2017); David Reid (2026); sheredom; Yann Collet (2012-2021); Steve Reid | https://github.com/yhirose/cpp-httplib, https://github.com/nlohmann/json, https://github.com/nothings/stb, https://github.com/mackron/miniaudio, https://github.com/sheredom/subprocess.h, https://github.com/Cyan4973/xxHash | Web server, JSON, image and audio decoding, running tool programs and hashing inside `llama-server`; texts in `runtime/licenses/LICENSE.llama-*.txt` | yes |
+| BoringSSL (linked into `llama-server`'s libraries, for cpp-httplib's HTTPS support) | 0.20261208.0, the revision llama.cpp b13146 fetches (`LLAMA_BUILD_BORINGSSL=ON` in its release build) | Apache-2.0 (its `LICENSE` also has a Go-license section for TLS test code, which is not compiled into libssl or libcrypto) | The BoringSSL authors (Google and others) | https://boringssl.googlesource.com/boringssl | TLS for the model download and other HTTPS calls inside `llama-server`; the text is the upstream `LICENSE` and is also printed by `llama licenses` | yes |
+| base64.hpp (compiled into llama.cpp's common library) | llama.cpp b13146, `common/base64.hpp` | Unlicense (public domain) | its author, dedicated to the public domain | https://github.com/ggml-org/llama.cpp | Decoding base64 data | no (text kept) |
+| llama.cpp's built-in web page (`ui/apps/chat`, embedded in `llama-server`; Margin serves its own page, so it is not shown) | llama.cpp b13146 | MIT | ggml | https://github.com/ggml-org/llama.cpp | Linked in by llama.cpp's build files (`tools/server/CMakeLists.txt`; not found by string search in the binary) and unused. The npm packages bundled into it have their own licenses, which the release archive does not list; Margin does not guess them here | yes (text kept) |
+| OpenSSL 3 (inside that Python) | 3.5.10 | Apache-2.0 | The OpenSSL Project Authors | https://www.openssl.org | TLS and hashing for the store | yes |
+| SQLite (inside that Python) | 3.55.0 | public domain | D. Richard Hipp and contributors | https://sqlite.org | The chat database | no (text kept) |
+| libffi, expat | libffi (version not exposed by the build), expat 2.11.0 | MIT | Anthony Green, Red Hat and others; Expat maintainers | https://github.com/libffi/libffi, https://libexpat.github.io | Python's ctypes and XML | yes |
+| bzip2, zlib / zlib-ng, liblzma (xz), libuuid, mpdecimal, ncurses, libedit | zlib API 1.2.12 (zlib-ng), mpdecimal 4.0.0; the others are not exposed by the build | bzip2-1.0.6, Zlib, 0BSD / public domain, BSD-3-Clause, BSD-2-Clause, X11-style (MIT), BSD-3-Clause | their authors; see each text | https://sourceware.org/bzip2/, https://zlib.net, https://tukaani.org/xz/, https://www.bytereef.org/mpdecimal/, https://invisible-island.net/ncurses/, https://thrysoee.dk/editline/ | Python's compression, uuid, decimal and terminal modules (libedit is the macOS system copy) | yes |
+
+The vendor code in `llama-server` was found by symbols in the build's libraries; the release archive itself carries only llama.cpp's own `LICENSE`. Its texts are copied unchanged from the llama.cpp b13146 tag into `desktop/runtime-licenses/LICENSE.llama-*.txt`. The texts of the libraries inside Python are from python-build-standalone's own `licenses/` folder (archive
+`cpython-3.12.16+20261210-aarch64-apple-darwin-pgo+lto-full.tar.zst`, SHA-256
+`5fc77f6d23a9fa75d4537c5a2ac7df610a97b0bc22e6f8e6bef2a79885de0171`), kept in `desktop/runtime-licenses/` and copied into
+`runtime/licenses/` at staging. Nothing bundled is GPL or LGPL: Python's `readline` module uses the system libedit.
+
 ### Desktop shell
 
 | Name | Version | License (SPDX) | Copyright holder | Project | How Margin uses it | Attribution required |
@@ -125,12 +151,12 @@ The store (`store/`, Python 3.12) has no third-party runtime dependencies: it us
 
 | Name | License (SPDX) | Project | How Margin uses it | Attribution required |
 |---|---|---|---|---|
-| llama.cpp `llama-server` | MIT | https://github.com/ggml-org/llama.cpp | You install it; Margin starts it to run the model | not distributed by Margin |
+| llama.cpp `llama-server` (your own build) | MIT | https://github.com/ggml-org/llama.cpp | A copy you installed or built is used first; the app carries its own only for a Mac that has none (section (b)) | not distributed here: see (b) for the bundled copy |
 | SearXNG | AGPL-3.0 | https://github.com/searxng/searxng | Optional web search: Margin runs the official `searxng/searxng` Docker image on your Mac | not distributed by Margin |
 | Arize Phoenix | Elastic License 2.0 (ELv2) | https://github.com/Arize-ai/phoenix | Optional trace viewer: Margin runs the official `arizephoenix/phoenix` image on your Mac | not distributed by Margin |
 | Playwright (Python) in `mcr.microsoft.com/playwright/python` | Apache-2.0 (image also carries Ubuntu and browser builds under their own licenses) | https://github.com/microsoft/playwright-python | The browser Margin lets the model drive runs in this container image | not distributed by Margin |
 | `python:3.12-slim` image (Python, Debian) | PSF-2.0 and Debian package licenses | https://hub.docker.com/_/python | The code sandbox runs in this image | not distributed by Margin |
-| uv | Apache-2.0 OR MIT | https://github.com/astral-sh/uv | You install it; creates the store's Python environment | not distributed by Margin |
+| uv | Apache-2.0 OR MIT | https://github.com/astral-sh/uv | Used when running from a source checkout; the packaged app uses the Python inside it (section (b)) | not distributed by Margin |
 | Docker Desktop or OrbStack | proprietary | https://orbstack.dev | You install one; runs the containers above | not distributed by Margin |
 | Hugging Face, Google (Gmail, Calendar, Drive, Contacts, Tasks) | online services, their terms | https://huggingface.co | Optional model downloads and the optional read-only Google connector | n/a |
 
