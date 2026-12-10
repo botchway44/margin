@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChatMessagesEarlier from './ChatMessagesEarlier.svelte';
 	import LazyChatMessage from './LazyChatMessage.svelte';
 	import { ChatMessageUserPending } from '#lib/components/app/index.ts';
 	import { LANDING_EAGER_ROWS } from '#lib/constants/index.ts';
@@ -6,7 +7,6 @@
 	import { agenticStore, chatStore, conversationsStore, settingsStore } from '#lib/stores/index.ts';
 	import type { ChatMessageActions } from '#lib/types/index.ts';
 	import {
-		buildSiblingInfoMap,
 		copyToClipboard,
 		formatMessageForClipboard,
 		hasAgenticContent
@@ -18,8 +18,6 @@
 	}
 
 	let { messages = [], onMessagesReady }: Props = $props();
-
-	let allConversationMessages = $state<DatabaseMessage[]>([]);
 
 	const currentConfig = settingsStore.config;
 
@@ -98,40 +96,23 @@
 		}
 	};
 
+	// A branch was made or removed: ask the store for the siblings again. The messages themselves are held by the store's paging
+	// window (a long chat is read a page at a time); the sibling info of each comes with them.
 	function refreshAllMessages() {
-		const conversation = conversationsStore.activeConversation;
-
-		if (conversation) {
-			// reuse the array loadConversation just read, when present; branch
-			// actions fall through to a fresh fetch
-			const preloaded = conversationsStore.consumeLastLoadedMessages(conversation.id);
-
-			if (preloaded) {
-				allConversationMessages = preloaded;
-			} else {
-				conversationsStore.getConversationMessages(conversation.id).then((messages) => {
-					allConversationMessages = messages;
-				});
-			}
-		} else {
-			allConversationMessages = [];
-		}
+		void conversationsStore.paging.refreshSiblings();
 	}
 
-	// Refresh messages whenever the active conversation changes
 	$effect(() => {
-		if (conversationsStore.activeConversation) {
-			refreshAllMessages();
-		}
-	});
-
-	$effect(() => {
-		void allConversationMessages;
-
 		onMessagesReady?.(displayMessages.length);
 	});
 
-	let siblingInfoByMessageId = $derived(buildSiblingInfoMap(allConversationMessages));
+	function siblingInfoOf(msg: DatabaseMessage): ChatMessageSiblingInfo {
+		const found = conversationsStore.paging.siblingsOf(msg.id);
+
+		return found
+			? { currentIndex: found.currentIndex, message: msg, siblingIds: found.siblingIds, totalSiblings: found.total }
+			: { currentIndex: 0, message: msg, siblingIds: [msg.id], totalSiblings: 1 };
+	}
 
 	let displayMessages = $derived.by(() => {
 		if (!messages.length) {
@@ -189,12 +170,7 @@
 				}
 			}
 
-			const siblingInfo = siblingInfoByMessageId.get(msg.id) ?? {
-				currentIndex: 0,
-				message: msg,
-				siblingIds: [msg.id],
-				totalSiblings: 1
-			};
+			const siblingInfo = siblingInfoOf(msg);
 
 			result.push({
 				isLastAssistantMessage: false,
@@ -241,6 +217,8 @@
      mount eagerly at its bottom. -->
 {#key conversationsStore.activeConversation?.id ?? 'new'}
 	<div class="chat-messages">
+		<ChatMessagesEarlier held={messages.length} paging={conversationsStore.paging} />
+
 		{#each displayMessages as { isLastAssistantMessage, isLastUserMessage, message, nextAssistantMessage, siblingInfo, toolMessages }, index (message.id)}
 			<LazyChatMessage
 				{chatActions}

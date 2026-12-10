@@ -33,6 +33,7 @@
 	// the first message of a scheduled run's chat is the job's instructions: it says so
 	const ranOnSchedule = $derived(
 		Boolean(conversationsStore.activeConversation?.scheduledRun) &&
+			!conversationsStore.paging.hasOlder && // the window holds the chat's first message only once nothing is above it
 			conversationsStore.activeMessages.find((item) => item.role === MessageRole.USER)?.id === message.id
 	);
 

@@ -34,18 +34,19 @@
 		ContentPartType,
 		FileExtensionText,
 		KeyboardKey,
-		MessageRole,
 		MimeTypeText,
 		SpecialFileType,
 		ToolSource
 	} from '#lib/enums/index.ts';
-	import { onShortcut } from '#lib/shortcuts.ts';
 	import { useChatFormExpansion } from '#lib/hooks/use-chat-form-expansion.svelte.ts';
 	import { useChatFormPickers } from '#lib/hooks/use-chat-form-pickers.svelte.ts';
 	import {
 		useChatFormVoice,
 		type VoiceRecorderLike
 	} from '#lib/hooks/use-chat-form-voice.svelte.ts';
+	import { signalInteractive } from '#lib/services/model-interactive.ts';
+	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
+	import { onShortcut } from '#lib/shortcuts.ts';
 	import {
 		chatStore,
 		conversationsStore,
@@ -76,8 +77,6 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 	import { toast } from 'svelte-sonner';
-	import { signalInteractive } from '#lib/services/model-interactive.ts';
-	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
 
 	interface Props {
 		// Data
@@ -165,9 +164,7 @@
 		conversationsStore.activeConversation?.cwd ?? conversationsStore.preferences.pendingCwd
 	);
 
-	let systemMessage = $derived(
-		conversationsStore.activeMessages.find((m) => m.role === MessageRole.SYSTEM)
-	);
+	let systemMessage = $derived(conversationsStore.systemMessage);
 	// A new chat shows the system message written for it as an attachment, until the first
 	// message sends it. A conversation with one offers it in a chip under the form.
 	// A placeholder is one nobody has written yet

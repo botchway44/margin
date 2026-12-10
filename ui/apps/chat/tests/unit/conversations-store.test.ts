@@ -14,6 +14,12 @@ vi.mock('#lib/services/database.service.ts', () => ({
 	}
 }));
 
+vi.mock('#lib/services/chat-path.service.ts', () => ({
+	CHAT_PAGE_SIZE: 50,
+	fetchPathPage: vi.fn()
+}));
+
+import { fetchPathPage } from '#lib/services/chat-path.service.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import type { DatabaseConversation, DatabaseMessage } from '#lib/types/database.js';
@@ -35,6 +41,14 @@ function makeConversation(overrides: Partial<DatabaseConversation> = {}): Databa
 async function loadActive(conversation: DatabaseConversation, messages: DatabaseMessage[]) {
 	getConversationMock.mockResolvedValue(conversation);
 	getMessagesMock.mockResolvedValue(messages);
+	vi.mocked(fetchPathPage).mockResolvedValue({
+		hasMore: false,
+		items: messages,
+		leaf: conversation.currNode,
+		nextCursor: null,
+		siblings: {},
+		system: null
+	});
 
 	expect(await conversationsStore.loadConversation(conversation.id)).toBe(true);
 }
@@ -49,12 +63,11 @@ beforeEach(() => {
 });
 
 describe('active conversation identity', () => {
-	it('hands the load read off exactly once', async () => {
+	it('opens a chat from the newest page of its branch, not from the whole chat', async () => {
 		await loadActive(makeConversation(), []);
 
-		expect(conversationsStore.consumeLastLoadedMessages('conv-1')).toEqual([]);
-		// a second consume is a miss: branch actions must fall back to a refetch
-		expect(conversationsStore.consumeLastLoadedMessages('conv-1')).toBeNull();
+		expect(fetchPathPage).toHaveBeenCalledWith('conv-1', { limit: 50 });
+		expect(getMessagesMock).not.toHaveBeenCalled();
 	});
 
 	it('writes currNode in place on updateCurrentNode', async () => {

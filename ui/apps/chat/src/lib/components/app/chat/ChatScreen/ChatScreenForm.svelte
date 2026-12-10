@@ -5,7 +5,6 @@
 	import PinLine from '#lib/components/app/selection/PinLine.svelte';
 	import TaskRunCard from '#lib/components/app/tasks/TaskRunCard.svelte';
 	import { SETTINGS_KEYS, SYSTEM_MESSAGE_PLACEHOLDER } from '#lib/constants/index.ts';
-	import { MessageRole } from '#lib/enums/index.ts';
 	import { useDraftMessages } from '#lib/hooks/use-draft-messages.svelte.ts';
 	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
 	import { chatStore, conversationsStore, deviceStore, settingsStore } from '#lib/stores/index.ts';
@@ -147,7 +146,7 @@
 	// shows its system message
 
 	function handleSystemPromptClick() {
-		const existing = conversationsStore.activeMessages.find((m) => m.role === MessageRole.SYSTEM);
+		const existing = conversationsStore.systemMessage;
 
 		stashedDraft = { files: uploadedFiles, message };
 		const current = conversationsStore.activeConversation

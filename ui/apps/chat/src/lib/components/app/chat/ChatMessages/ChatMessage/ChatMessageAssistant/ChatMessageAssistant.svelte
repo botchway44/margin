@@ -15,8 +15,8 @@
 	import { MessageRole } from '#lib/enums/index.ts';
 	import { useProcessingState } from '#lib/hooks/use-processing-state.svelte.ts';
 	import { chatStore, conversationsStore, modelsStore, serverStore, settingsStore } from '#lib/stores/index.ts';
-	import { isLiveRun } from '#lib/utils/run-status.ts';
 	import { hasAgenticContent, modelLoadProgressText } from '#lib/utils/index.ts';
+	import { isLiveRun } from '#lib/utils/run-status.ts';
 
 	interface Props {
 		class?: string;

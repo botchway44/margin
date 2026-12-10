@@ -6,9 +6,11 @@
  * overrides, reasoning effort, cwd) live in ConversationPreferences,
  * composed as {@link ConversationsStore.preferences}.
  */
+import { ChatPaging } from './chat-paging.svelte.ts';
 import { NEW_CHAT_TAB_ID, ROUTES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
+import { fetchPathPage } from '#lib/services/chat-path.service.ts';
 import { loadConversationPage } from '#lib/services/conversation-pages.ts';
 import { ConversationTransferService } from '#lib/services/conversation-transfer.service.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
@@ -40,7 +42,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	/** Currently active conversation */
 	activeConversation = $state<DatabaseConversation | null>(null);
 
-	/** Messages in the active conversation (filtered by currNode path) */
+	/** The newest messages of the active conversation's current branch: a window, not the whole chat (`paging` holds how much is above it) */
 	activeMessages = $state<DatabaseMessage[]>([]);
 
 	/** Whether the store has been initialized */
@@ -51,6 +53,17 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		(cursor) => loadConversationPage(cursor),
 		(conversation) => conversation.id,
 		(conversation) => conversation.lastModified
+	);
+
+	/** The open chat is held a page at a time: `activeMessages` is a window at the newest end of its branch (see chat-paging.svelte.ts). */
+	readonly paging = new ChatPaging(
+		{
+			get: () => this.activeMessages,
+			set: (next) => {
+				this.activeMessages = next;
+			}
+		},
+		fetchPathPage
 	);
 
 	/** Per-chat options (MCP overrides, reasoning effort, cwd), composed here. */
@@ -65,13 +78,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 
 	/** In-flight init run; shared by concurrent callers, reset on failure to allow retry */
 	private initPromise: Promise<void> | null = null;
-
-	/**
-	 * Messages loadConversation just read, handed off once so the chat
-	 * screen can reuse them for sibling info instead of re-fetching the
-	 * whole conversation a second time.
-	 */
-	private lastLoadedMessages: { convId: string; messages: DatabaseMessage[] } | null = null;
 
 	/**
 	 * Memo of the last findMessageIndex() lookup. Streaming calls it once per
@@ -90,6 +96,11 @@ class ConversationsStore implements ConversationsPreferencesHost {
 
 	get preferences() {
 		return this._preferences;
+	}
+
+	/** The chat's system prompt: in the window, or held apart when it sits above the window. */
+	get systemMessage(): DatabaseMessage | undefined {
+		return this.activeMessages.find((m) => m.role === MessageRole.SYSTEM) ?? this.paging.system ?? undefined;
 	}
 
 	set conversations(next: DatabaseConversation[]) {
@@ -307,19 +318,9 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	clearActiveConversation(): void {
 		this.activeConversation = null;
 		this.activeMessages = [];
+		this.paging.reset();
 		// reload defaults so new chats inherit persisted state
 		this.preferences.resetPending();
-	}
-
-	/** One-shot handoff of the messages the last loadConversation read. */
-	consumeLastLoadedMessages(convId: string): DatabaseMessage[] | null {
-		if (this.lastLoadedMessages?.convId !== convId) return null;
-
-		const messages = this.lastLoadedMessages.messages;
-
-		this.lastLoadedMessages = null;
-
-		return messages;
 	}
 
 	/**
@@ -375,6 +376,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		this.conversations = [conversation, ...this.conversations];
 		this.activeConversation = conversation;
 		this.activeMessages = [];
+		this.paging.begin(conversation.id);
 
 		if (draft) {
 			draftMessagesStore.saveDraftMessage(conversation.id, draft.message, draft.files);
@@ -564,7 +566,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	}
 
 	/**
-	 * Gets all messages for a specific conversation
+	 * Gets ALL messages of a conversation, every branch. For ACTIONS that need the whole tree (send, regenerate, edit, delete, compaction,
+	 * branch switch, export, share) and never for what is drawn: the screen holds a window of the branch (`paging`, C-106).
 	 * @param convId - The conversation ID
 	 * @returns Array of messages
 	 */
@@ -647,15 +650,14 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		// it doesn't belong to this conversation.
 		this.preferences.pendingCwd = null;
 
-		const allMessages = await DatabaseService.getConversationMessages(convId);
+		// the newest page of the chat's branch; the conversation and its messages are set in one sync block so effects never
+		// see the new conversation with the previous conversation's messages
+		const page = await this.paging.open(convId, () => {
+			this.activeConversation = conversation;
+		});
 
-		// set conversation and messages in one sync block so effects never see
-		// the new conversation with the previous conversation's messages
-		this.lastLoadedMessages = { convId, messages: allMessages };
-		this.activeConversation = conversation;
-		this.activeMessages = conversation.currNode
-			? (filterByLeafNodeId(allMessages, conversation.currNode, false) as DatabaseMessage[])
-			: allMessages;
+		// null: another chat was opened while this one was coming; that call owns the screen
+		if (!page) return true;
 
 		return true;
 	}
@@ -681,19 +683,24 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	async navigateToSibling(siblingId: string): Promise<void> {
 		if (!this.activeConversation) return;
 
+		// an action, not a render: it reads the whole chat once, to find the branch's end and to tell whether the first question changed
+		// (the window may not hold the chat's first message)
 		const allMessages = await DatabaseService.getConversationMessages(this.activeConversation.id);
 		const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
-		const currentFirstUserMessage = this.activeMessages.find(
+		const currentPath = this.activeConversation.currNode
+			? filterByLeafNodeId(allMessages, this.activeConversation.currNode, false)
+			: [];
+		const currentFirstUserMessage = currentPath.find(
 			(m) => m.role === MessageRole.USER && m.parent === rootMessage?.id
 		);
 		const currentLeafNodeId = findLeafNode(allMessages, siblingId);
 
 		await DatabaseService.updateCurrentNode(this.activeConversation.id, currentLeafNodeId);
 		this.activeConversation.currNode = currentLeafNodeId;
-		await this.refreshActiveMessages();
+		await this.paging.reload(true);
 
-		if (rootMessage && this.activeMessages.length > 0) {
-			const newFirstUserMessage = this.activeMessages.find(
+		if (rootMessage) {
+			const newFirstUserMessage = filterByLeafNodeId(allMessages, currentLeafNodeId, false).find(
 				(m) => m.role === MessageRole.USER && m.parent === rootMessage.id
 			);
 
@@ -739,20 +746,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	async refreshActiveMessages(): Promise<void> {
 		if (!this.activeConversation) return;
 
-		const allMessages = await DatabaseService.getConversationMessages(this.activeConversation.id);
-
-		if (allMessages.length === 0) {
-			this.activeMessages = [];
-
-			return;
-		}
-
-		const leafNodeId =
-			this.activeConversation.currNode ||
-			allMessages.reduce((latest, msg) => (msg.timestamp > latest.timestamp ? msg : latest)).id;
-		const currentPath = filterByLeafNodeId(allMessages, leafNodeId, false) as DatabaseMessage[];
-
-		this.activeMessages = currentPath;
+		await this.paging.reload();
 	}
 
 	/**

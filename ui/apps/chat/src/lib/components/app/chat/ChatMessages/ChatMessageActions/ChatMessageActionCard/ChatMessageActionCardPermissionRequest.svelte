@@ -37,6 +37,7 @@
 			<span class="font-semibold">{toolName}</span> wants to use a place outside the opened folder.
 		{:else if signedIn}
 			<span class="font-semibold" data-testid="signedin-card">Your signed-in browser.</span>
+
 			<span data-testid="signedin-line">{signedInLine(signedIn)}</span>
 		{:else}
 			Allow use of <span class="font-semibold">{toolName}</span>{#if serverLabel}
@@ -170,14 +171,14 @@
 
 		<!-- outside the folder, Deny is the default: it has the focus, so Enter or Space refuses -->
 		<Button
+			{@attach (node: HTMLElement) => {
+				if (outside) node.focus({ preventScroll: true });
+			}}
 			class="max-md:min-h-11"
 			data-testid="permission-deny"
 			onclick={() => onDecision(ToolPermissionDecision.DENY)}
 			size="sm"
 			variant="destructive"
-			{@attach (node: HTMLElement) => {
-				if (outside) node.focus({ preventScroll: true });
-			}}
 		>
 			Reject
 		</Button>
