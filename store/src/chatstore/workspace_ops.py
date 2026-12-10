@@ -50,9 +50,12 @@ class WorkspaceOps(ReadOps, FolderOps):
                 raise
             if conv is not None:
                 try:
-                    self.move(conv, ws)
+                    self._move(conv, ws, rollback=True)
                 except BaseException:
-                    self._to_trash(ws)  # no empty project is left behind by a move that failed
+                    if self._holds_nothing(ws):
+                        self._to_trash(ws)  # no empty project is left behind by a move that failed
+                    else:
+                        sourcelog.write("workspaces", "create.kept", workspace=ws)  # the chat's folder is in it: the cut-off move is finished at the next start
                     raise
             return ws
 
@@ -70,6 +73,11 @@ class WorkspaceOps(ReadOps, FolderOps):
         return current
 
     def move(self, conv: str, to: str) -> dict:
+        return self._move(conv, to, rollback=False)
+
+    def _move(self, conv: str, to: str, rollback: bool) -> dict:
+        """The move. With `rollback`, a move that fails part way is undone (the chat's folder and workspace go back) so a caller that then discards `to`
+        loses nothing; if the undo fails too, the intent stays open and `recover()` finishes the move forward."""
         with self._lock:
             current = self._movable(conv)
             if to == ME or not isinstance(to, str) or not WORKSPACE_ID.fullmatch(to) or self.spaces.read(to) is None:
@@ -80,7 +88,17 @@ class WorkspaceOps(ReadOps, FolderOps):
                 raise WorkspaceError("that project already holds a folder for this chat")
             move_id = f"m{int(time.time() * 1000)}-{conv[:8]}"
             self._journal({"op": "intent", "id": move_id, "conv": conv, "from": current, "to": to})
-            reset = self._finish(conv, current, to)
+            try:
+                reset = self._finish(conv, current, to)
+            except BaseException:
+                if rollback and self.spaces.read(current) is not None:
+                    try:
+                        self._finish(conv, to, current)
+                    except (OSError, ValueError, LookupError) as error:
+                        sourcelog.write("workspaces", "move.rollback_failed", conv=conv[:80], error=type(error).__name__)
+                    else:
+                        self._journal({"op": "done", "id": move_id})
+                raise
             self._journal({"op": "done", "id": move_id})
             sourcelog.write("workspaces", "chat.moved", conv=conv[:80], to=to)
             return {"id": conv, "to": to, "cwdReset": reset}
@@ -169,14 +187,15 @@ class WorkspaceOps(ReadOps, FolderOps):
     def _tidy(self, ws: str) -> None:
         """An implicit workspace with no chat and no folder left goes to trash (a project stays: the person made it on purpose)."""
         record = self.spaces.read(ws)
-        if record is None or record.project or self.spaces.folders(ws) or self._chats(ws):
-            return
-        if any(self.store.query("conversations", "workspaceId", "eq", ws)):
-            return  # a run chat still points here
+        if record is not None and not record.project and self._holds_nothing(ws):
+            self._to_trash(ws)
+
+    def _holds_nothing(self, ws: str) -> bool:
+        """No folder, no chat of any kind pointing at it and no chat folder on disk: trashing it loses nothing."""
+        if self.spaces.read(ws) is None or self.spaces.folders(ws) or any(self.store.query("conversations", "workspaceId", "eq", ws)):
+            return False
         chats = self.dirs.workspace_chats(ws)
-        if chats.is_dir() and any(chats.iterdir()):
-            return
-        self._to_trash(ws)
+        return not (chats.is_dir() and any(chats.iterdir()))
 
     def _to_trash(self, ws: str) -> str:
         source = self.dirs.workspace(ws)
@@ -211,6 +230,8 @@ class WorkspaceOps(ReadOps, FolderOps):
             finished = 0
             for move_id, entry in open_moves.items():
                 conv, frm, to = entry.get("conv"), entry.get("from"), entry.get("to")
+                if isinstance(conv, str) and isinstance(to, str) and self.spaces.read(to) is None:
+                    sourcelog.write("workspaces", "move.recover_skipped", conv=conv[:80], reason="target_gone")  # the chat stays where it is: nothing is moved into a missing project
                 if isinstance(conv, str) and isinstance(frm, str) and isinstance(to, str) and SAFE_ID.fullmatch(conv) and self.spaces.read(to) is not None:
                     try:
                         self._finish(conv, frm, to)

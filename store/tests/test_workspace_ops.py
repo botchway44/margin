@@ -384,13 +384,65 @@ def test_the_hold_is_always_let_go(rig: Rig, monkeypatch):
 def test_a_new_project_for_a_chat_is_not_left_empty_when_the_move_fails(rig: Rig, monkeypatch):
     rig.chat(A)
 
-    def fail(self, conv, to):
+    def fail(self, conv, to, rollback):
         raise OSError("disk")
 
-    monkeypatch.setattr(WorkspaceOps, "move", fail)
+    monkeypatch.setattr(WorkspaceOps, "_move", fail)
     with pytest.raises(OSError):
         rig.ops.create("New", A)
     assert rig.ops.listing() == []
+
+
+def _trashed_files(rig: Rig) -> list[Path]:
+    return [p for p in rig.dirs.trash.rglob("a.txt")] if rig.dirs.trash.exists() else []
+
+
+def test_a_new_project_whose_move_fails_after_the_rename_gives_the_chat_back(rig: Rig, monkeypatch):
+    old = rig.chat(A)
+    real = WorkspaceOps._tidy
+
+    def tidy(self, ws):
+        if ws == old:
+            raise OSError("rename failed while tidying")
+        return real(self, ws)
+
+    monkeypatch.setattr(WorkspaceOps, "_tidy", tidy)
+    with pytest.raises(OSError):
+        rig.ops.create("New", A)
+    monkeypatch.undo()
+    assert rig.ws_of(A) == old  # the chat's own workspace again, not the project that was thrown away
+    assert (rig.at(old, A) / "work" / "a.txt").read_text() == f"file of {A}" and (rig.at(old, A) / "rules.md").exists()
+    assert _trashed_files(rig) == []
+    assert rig.ops.recover() == 0  # the undo closed the move: nothing is left to push the chat forward again
+    assert rig.ws_of(A) == old
+
+
+def test_a_new_project_that_holds_the_chat_is_kept_when_the_undo_fails_too(rig: Rig, monkeypatch):
+    old = rig.chat(A)
+    real = WorkspaceOps._finish
+
+    def finish(self, conv, frm, to):
+        if frm == old:  # forward: the folder moves, then the database write fails
+            self.dirs.chat_in(to, conv).parent.mkdir(parents=True, exist_ok=True)
+            self.dirs.chat_in(frm, conv).rename(self.dirs.chat_in(to, conv))
+            raise OSError("disk full")
+        raise OSError("disk still full")  # the undo
+
+    monkeypatch.setattr(WorkspaceOps, "_finish", finish)
+    with pytest.raises(OSError):
+        rig.ops.create("New", A)
+    monkeypatch.setattr(WorkspaceOps, "_finish", real)
+    project = next(ws for ws in rig.spaces.ids() if ws != old)
+    assert (rig.at(project, A) / "work" / "a.txt").exists() and _trashed_files(rig) == []
+    assert rig.ops.recover() == 1  # the start finishes the cut-off move forward
+    assert rig.ws_of(A) == project and (rig.at(project, A) / "rules.md").exists()
+
+
+def test_recovering_a_move_to_a_project_that_is_gone_leaves_the_chat_where_it_is(rig: Rig):
+    old = rig.chat(A)
+    rig.ops._journal({"op": "intent", "id": "m1", "conv": A, "from": old, "to": "gone-project"})
+    assert rig.ops.recover() == 1
+    assert rig.ws_of(A) == old and (rig.at(old, A) / "work" / "a.txt").exists()
 
 
 def test_removing_the_only_chat_of_a_folder_project_is_refused(rig: Rig):
