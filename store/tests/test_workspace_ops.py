@@ -19,7 +19,7 @@ class Rig:
     def __init__(self, tmp: Path) -> None:
         self.tmp = tmp
         self.home = tmp / "home"
-        self.home.mkdir()
+        self.home.mkdir(exist_ok=True)
         self.dirs = ChatDirs.at(tmp / "data")
         self.spaces = Workspaces(self.dirs, self.home)
         self.store = Store(str(tmp / "chats.db"))
@@ -547,3 +547,67 @@ def test_a_delete_run_again_after_a_stop_reuses_the_workspace_it_already_made(ri
     monkeypatch.setattr(WorkspaceOps, "move", spy)
     rig.ops.delete(ws)
     assert leftover in moved and len(set(rig.spaces.ids()) - before) == 1  # one new workspace (A's); B reused the leftover
+
+
+def test_cwd_restored_when_new_project_move_is_rolled_back(tmp_path, monkeypatch):
+    rig = Rig(tmp_path)
+    old = rig.chat(A)
+    folder = rig.home / "Proj"
+    folder.mkdir()
+    rig.spaces.attach(old, folder, "ask")
+    doc = rig.store.get_many("conversations", [A])[0]
+    assert doc is not None
+    rig.store.put("conversations", [{**doc, "cwd": str(folder)}])
+    real = WorkspaceOps._follow_runs
+    calls: list[int] = []
+
+    def flaky(self, *args):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("after the conversation write")
+        return real(self, *args)
+
+    monkeypatch.setattr(WorkspaceOps, "_follow_runs", flaky)
+    with pytest.raises(OSError):
+        rig.ops.create("New", A)
+    monkeypatch.undo()
+    after = rig.store.get_many("conversations", [A])[0]
+    assert after is not None
+    assert after["workspaceId"] == old
+    assert after.get("cwd") == str(folder)
+
+
+def test_double_failure_then_write_is_not_stranded(tmp_path, monkeypatch):
+    import os
+
+    from chatstore import workspace_ops as wo
+
+    rig = Rig(tmp_path)
+    old = rig.chat(A)
+    real_rename, real_put = os.rename, rig.store.put
+    renames: list[int] = []
+
+    def rename(a, b):
+        renames.append(1)
+        if len(renames) > 1:
+            raise OSError("undo rename fails")
+        return real_rename(a, b)
+
+    def put(kind, docs):
+        if kind == "conversations":
+            raise OSError("conversation write fails")
+        return real_put(kind, docs)
+
+    monkeypatch.setattr(wo.os, "rename", rename)
+    monkeypatch.setattr(rig.store, "put", put)
+    with pytest.raises(OSError):
+        rig.ops.create("New", A)
+    monkeypatch.undo()
+    (rig.dirs.work(A) / "new.txt").write_text("written after the failure")
+    again = Rig(tmp_path)  # a restart
+    again.ops.recover()
+    ws = again.ws_of(A)
+    assert ws != old
+    assert (again.dirs.chat_in(ws, A) / "work" / "new.txt").read_text() == "written after the failure"
+    assert (again.dirs.chat_in(ws, A) / "work" / "a.txt").exists()
+    assert not (again.dirs.chat_in(old, A)).exists()

@@ -88,14 +88,20 @@ class WorkspaceOps(ReadOps, FolderOps):
                 raise WorkspaceError("that project already holds a folder for this chat")
             move_id = f"m{int(time.time() * 1000)}-{conv[:8]}"
             self._journal({"op": "intent", "id": move_id, "conv": conv, "from": current, "to": to})
+            before = self.store.get_many("conversations", [conv])[0]
+            was_cwd = before.get("cwd") if before else None
             try:
                 reset = self._finish(conv, current, to)
             except BaseException:
                 if rollback and self.spaces.read(current) is not None:
                     try:
                         self._finish(conv, to, current)
+                        self._restore_cwd(conv, current, was_cwd)
                     except (OSError, ValueError, LookupError) as error:
                         sourcelog.write("workspaces", "move.rollback_failed", conv=conv[:80], error=type(error).__name__)
+                        # Move and undo both failed: readers must keep resolving the place the chat's folder is really in until `recover()` finishes the move,
+                        # or the next write would make a fresh empty folder in the old place and strand files written meanwhile.
+                        self.dirs.hold(conv, to if real_dir(self.dirs.chat_in(to, conv)) else current)
                     else:
                         self._journal({"op": "done", "id": move_id})
                 raise
@@ -157,6 +163,13 @@ class WorkspaceOps(ReadOps, FolderOps):
         self._follow_runs(conv, frm, to)
         self._tidy(frm)
         return reset
+
+    def _restore_cwd(self, conv: str, ws: str, cwd: object) -> None:
+        """The undo of a move: the forward move dropped the chat's `cwd` (an attached folder the new project lacks), so put it back."""
+        doc = self.store.get_many("conversations", [conv])[0]
+        if doc is not None and isinstance(cwd, str) and cwd and doc.get("cwd") != cwd:
+            with self.rules.moving(conv, ws):
+                self.store.put("conversations", [{**doc, "cwd": cwd}])
 
     def _rehome(self, conv: str, to: str, frm: str) -> bool:
         doc = self.store.get_many("conversations", [conv])[0]
