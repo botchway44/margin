@@ -10,6 +10,7 @@ to me/jobs and clears this link (Scheduler.detach_chats; jobfolders.py). A job w
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from .db import Store
 from .schedule import JobError
@@ -35,6 +36,15 @@ def parent_title(store: Store, job: dict) -> str | None:
         return None
     chat = store.get_many("conversations", [parent])[0]
     return str(chat.get("name") or "Untitled chat") if chat else None
+
+
+def parent_project(job: dict, workspace_name_of: Callable[[str], str | None]) -> str | None:
+    """The NAME of the project (workspace) the parent chat is in, or None: the job has no parent chat, or the lookup gives no name
+    (no workspace, an implicit one that is not a project, a deleted workspace). Pure: the lookup is passed in."""
+    parent = job.get("parent")
+    if not isinstance(parent, str):
+        return None
+    return workspace_name_of(parent)
 
 
 def job_block(store: Store, job: dict) -> str:

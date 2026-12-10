@@ -32,7 +32,7 @@ Each job keeps a folder named by its id, inside the chat that made it (`<the cha
 | File | What it is |
 |---|---|
 | `job.json` | the job's own record: the same fields as its entry in `jobs.json`, including the approval it was given. Written (mode 0600) by the same code that saves `jobs.json`, so it is current after every change |
-| `rules.md`, `progress.md` | how this job should behave and where it is. A run reads them, after the same two files of the chat that made it (the job's win where they differ). A run never reads that chat's notes, notebook or other jobs |
+| `rules.md`, `progress.md` | how this job should behave and where it is. A run reads them after the same two files of the project the chat that made it is in, and after the chat's own (the job's win where they differ, then the chat's, then the project's). A run never reads that chat's notes, notebook or other jobs |
 | `notebook/runs.jsonl` | one line per finished run (when, how it ended, the tools it used, what it reported). The next run is told the last five, marked as data, so it knows what the earlier runs did |
 | `runs/<time>.json` | the run records (the last 30), as they were in `schedule/runs/<job>/` before |
 
@@ -127,7 +127,7 @@ A run starts from nothing, so a task that checks something every morning would r
 - the report of the last run that finished (up to 3000 characters), and
 - a small notes file it keeps for itself (up to 4000 characters, plain text), which it can replace with the `update_notes` tool.
 
-The notes live in `~/.margin/schedule/notes/<job>.txt` and are deleted with the job. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
+The notes live in the job's own folder as `notes.md` (see "A job's folder") and are deleted with the job. A job that kept them in the old place (`~/.margin/schedule/notes/<job>.txt`) is still read from there until its next run saves notes, which writes `notes.md` and removes the old file. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
 
 #### Logged-in sites
 

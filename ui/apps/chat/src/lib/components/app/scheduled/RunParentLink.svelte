@@ -14,4 +14,4 @@
 	});
 </script>
 
-<ParentChatLink class="text-caption text-muted-foreground" parent={found?.parent} prefix="Scheduled from" title={found?.parentTitle} />
+<ParentChatLink class="text-caption text-muted-foreground" parent={found?.parent} prefix="Scheduled from" project={found?.parentProject} title={found?.parentTitle} />

@@ -11,7 +11,7 @@
     GET  /api/connectors/permissions | /api/connectors/<id>/permissions | /api/connectors/<id>/tools/<name>   what the assistant may do with each connector's tools (connectors/permissions.py)
     PUT  /api/connectors/<id>/permissions {groups?, tools?}   Blocked, Needs approval or Always allow; needs x-margin-ui
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
-    GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, and `parentTitle`, null once that chat is deleted;
+    GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, `parentTitle`, null once that chat is deleted, and `parentProject`, the name of the project that chat is in (null for a chat in no project);
                           ?parent= keeps only that chat's jobs; `recoverable` counts job folders that have no entry when the list is empty) and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
@@ -103,7 +103,7 @@ from .pin_observer import PinObserver
 from .pins import PinStore
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
-from .jobparent import check_parent, parent_title
+from .jobparent import check_parent, parent_project, parent_title
 from .runchat import NotFound, open_run
 from .taskchat import open_task_chat
 from .approval import ApprovalError
@@ -650,10 +650,19 @@ def make_server(
             if scheduler is None:
                 return self._send(404, {"error": "scheduled jobs are not enabled"})
             running = set(scheduler.running())
+
+            def project_name_of(conv: str) -> str | None:
+                """The name of the project the chat is in; None for a chat with no workspace or one that is not a project (an implicit workspace)."""
+                if chat_dirs is None:
+                    return None
+                ws = chat_dirs.workspace_of(conv)
+                record = Workspaces(chat_dirs).read(ws) if ws is not None else None
+                return record.name if record is not None and record.project else None
+
             if what == "":
                 jobs = [
                     {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3),
-                     "parent": j.get("parent"), "parentTitle": parent_title(store, j)}
+                     "parent": j.get("parent"), "parentTitle": parent_title(store, j), "parentProject": parent_project(j, project_name_of)}
                     for j in scheduler.book.list()
                     for ok in [scheduler.is_approved(j)]
                     if not query.get("parent") or j.get("parent") == query["parent"][0]  # ?parent=<chat id>: only the jobs that chat made

@@ -663,8 +663,9 @@ class Scheduler:
         last run that finished with a report."""
         previous = next((r for r in self.book.runs(job_id, 10) if r.get("status") == "ok" and str(r.get("answer", "")).strip()), None)
         folder = self.book.folders.prompt_block(self.book.get(job_id)) if self.book.folders is not None else ""
+        job_dir = str(self.book.folders.where(self.book.get(job_id))) if self.book.folders is not None else ""  # the job's own folder (its notes.md lives there)
         return {"home": str(self.book.home), "previous": {"answer": previous["answer"], "started": previous.get("started")} if previous else None,
-                "folder": folder, "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
+                "folder": folder, "jobDir": job_dir, "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
 
     def _progress(self, job_id: str, started: float, trigger: str, steps: list[dict]) -> None:
         """The steps done so far, written onto the still-running record so the run's chat can show them while it works. The finished
