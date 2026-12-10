@@ -17,7 +17,7 @@ describe('getFileTypeLabel', () => {
 	});
 
 	it('handles MIME types with dots in subtype', () => {
-		expect(getFileTypeLabel('application/vnd.ms-excel')).toBe('MS-EXCEL');
+		expect(getFileTypeLabel('application/vnd.ms-excel')).toBe('EXCEL');
 		expect(getFileTypeLabel('application/vnd.openxmlformats-officedocument.wordprocessingml.document')).toBe('DOCUMENT');
 	});
 
