@@ -27,7 +27,12 @@
 	let message = $state('');
 
 	/** opened from the built-in job's page under Scheduled: the way back goes there */
-	const fromScheduled = $derived(page.url.searchParams.get('from') === 'scheduled');
+	const fromScheduled = $derived(cameFromScheduled(page.url));
+
+	/** the app routes by the `#` part of the address, so the question mark may sit in the hash, not in the search */
+	function cameFromScheduled(url: { hash: string; searchParams: { get: (key: string) => string | null } }): boolean {
+		return url.searchParams.get('from') === 'scheduled' || /[?&]from=scheduled\b/.test(url.hash) || (typeof location !== 'undefined' && /[?&]from=scheduled\b/.test(location.hash));
+	}
 	const back = $derived(
 		fromScheduled && learned.data?.job
 			? { href: resolve(ROUTES.SCHEDULED_JOB, { id: learned.data.job.id }), label: 'Learn from my chats' }

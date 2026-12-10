@@ -3,13 +3,13 @@
 // ~/.margin and ~/Library/Application Support/Margin* are never touched, and no model runs.
 //
 // Seeded by the store's OWN code (fixtures/consolidate_seed.py: MeConsolidation with scripted writers): me/notes.md and me/progress.md are written first (notes.md has CRLF, an
-// accent and no final newline, so a byte-for-byte Undo is a real test), then run A (the local writer adds one line and proposes two that contradict what is there) and run B
+// accent and no final newline, so a byte-for-byte Undo is a real test), then run A (the local writer adds one line, proposes two that contradict what is there, and proposes a planted one only a chat's notes say) and run B
 // (an OUTSIDE writer, allowed by the saved choice, adds one more line).
 //
 // STATE, not page text: checks read data-testid / data-* and the files on disk. At 1440, 1024, 768 and 390: the Memory list has the Learned row with a shape and the words
 // "To decide"; its screen shows the NEWEST run (B) with who wrote it as a word AND a shape (the outside writer says it left this computer), the added line, one Undo, and the two
 // proposals as rows; the built-in job's page under Scheduled shows the same changes and the same Undo; no horizontal overflow, the right nav, 44px targets on touch widths, nothing
-// expands in place. Then the actions, once, on disk: Undo B puts the file back to what run A wrote; "Keep what I have" changes no byte; "Use the new line" replaces the old line;
+// expands in place; the lines list and one line's page (Remove) are checked the same way. Then the actions, once, on disk: Undo B puts the file back to what run A wrote; "Keep what I have" changes no byte; "Use the new line" replaces the old line;
 // Undo of that, then Undo of run A, restores the ORIGINAL bytes of me/notes.md exactly.
 import { electron } from './helpers/launch.mjs';
 import { pageFor } from './helpers/page.mjs';
@@ -66,7 +66,7 @@ await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => fa
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_DATA_DIR: tmp } });
 try {
-	check('0: the store seeded two runs: A wrote 1 line and proposed 2, B (outside writer) wrote 1; the file holds all three lines', record(runA).added.length === 1 && record(runA).proposals.length === 2 && record(runB).external === true && notes().toString('utf8').includes('Likes worked examples first.'));
+	check('0: the store seeded two runs: A wrote 1 line and proposed 3 (one a planted note that was NOT written), B (outside writer) wrote 1; the file holds all three lines', record(runA).added.length === 1 && record(runA).proposals.length === 3 && record(runA).proposals.some((p) => p.why === 'notes') && !notes().toString('utf8').includes('partner website') && record(runB).external === true && notes().toString('utf8').includes('Likes worked examples first.'));
 	const page = await app.firstWindow();
 	const size = (width, height) => setViewport(app, page, width, height, 500);
 	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -84,7 +84,7 @@ try {
 		await go('#/memory');
 		await page.getByTestId('memory-learned-row').waitFor({ timeout: 30000 });
 		const row = page.getByTestId('memory-learned-row');
-		check(`1${at}: Memory has ONE "Learned from your chats" row that says 1 line added (the newest run) and 2 to decide`, (await row.count()) === 1 && /1 line added/.test(await row.innerText()) && /2 to decide/.test(await row.innerText()));
+		check(`1${at}: Memory has ONE "Learned from your chats" row that says 1 line added (the newest run) and 3 to decide`, (await row.count()) === 1 && /1 line added/.test(await row.innerText()) && /3 to decide/.test(await row.innerText()));
 		check(`1b${at}: its status is a word AND a shape (an icon beside "To decide")`, (await row.innerText()).includes('To decide') && (await row.locator('svg').count()) >= 2);
 		check(`1c${at}: no horizontal overflow, the right nav is there`, (await noOverflow()) && navOk(await navKind(page), width));
 		if (touch) check(`1d${at}: the row is at least 44px tall`, await tall(row.locator('[data-testid=row-open]')));
@@ -95,7 +95,7 @@ try {
 		check(`2${at}: the screen shows the NEWEST run (B)`, (await page.getByTestId('learned-run').getAttribute('data-run')) === runB && (await page.getByTestId('learned-line').count()) === 1 && (await page.getByTestId('learned-line').innerText()).includes('worked examples'));
 		const chip = page.getByTestId('learned-writer');
 		check(`2b${at}: who wrote it is a word AND a shape: the outside writer says your notes left this computer (a cloud icon)`, (await chip.getAttribute('data-external')) === 'true' && (await chip.innerText()).includes('left this computer') && (await chip.innerText()).includes('Claude') && (await chip.locator('svg').count()) === 1);
-		check(`2c${at}: one Undo, and the two proposals are rows under "To decide"`, (await page.getByTestId('learned-undo').count()) === 1 && (await page.getByTestId('learned-proposal-row').count()) === 2);
+		check(`2c${at}: one Undo, and the three proposals are rows under "To decide"; one row to the lines of me/notes.md and the plain note that only the last 30 changes can be undone`, (await page.getByTestId('learned-undo').count()) === 1 && (await page.getByTestId('learned-proposal-row').count()) === 3 && (await page.getByTestId('learned-lines-row').count()) === 1 && (await page.getByTestId('learned-keep').innerText()).includes('last 30 changes') && (await page.getByTestId('learned-quote').count()) === 1 && (await page.getByTestId('learned-chat-link').count()) === 1);
 		check(`2d${at}: no horizontal overflow, nothing expands in place, the right nav is there`, (await noOverflow()) && (await page.locator('[data-testid=memory-learned] [aria-expanded]').count()) === 0 && navOk(await navKind(page), width));
 		if (touch) check(`2e${at}: Undo and a proposal row are at least 44px tall`, (await tall(page.getByTestId('learned-undo'))) && (await tall(page.getByTestId('learned-proposal-row').first().locator('[data-testid=row-open]'))));
 
@@ -103,9 +103,29 @@ try {
 		await go(`#/scheduled/${JOB}`);
 		await page.getByTestId('job-learned').waitFor({ timeout: 30000 });
 		await page.getByTestId('learned-run').waitFor({ timeout: 20000 });
-		check(`3${at}: the job's own page shows the same newest run, the same Undo and the same proposals`, (await page.locator('[data-testid=job-learned] [data-testid=learned-run]').getAttribute('data-run')) === runB && (await page.locator('[data-testid=job-learned] [data-testid=learned-undo]').count()) === 1 && (await page.locator('[data-testid=job-learned] [data-testid=learned-proposal-row]').count()) === 2);
+		check(`3${at}: the job's own page shows the same newest run, the same Undo and the same proposals`, (await page.locator('[data-testid=job-learned] [data-testid=learned-run]').getAttribute('data-run')) === runB && (await page.locator('[data-testid=job-learned] [data-testid=learned-undo]').count()) === 1 && (await page.locator('[data-testid=job-learned] [data-testid=learned-proposal-row]').count()) === 3);
 		check(`3b${at}: no horizontal overflow, nothing expands, the right nav is there`, (await noOverflow()) && (await page.locator('[data-testid=job-learned] [aria-expanded]').count()) === 0 && navOk(await navKind(page), width));
 		if (touch) check(`3c${at}: Undo is at least 44px tall`, await tall(page.locator('[data-testid=job-learned] [data-testid=learned-undo]')));
+
+		// ---- the lines of me/notes.md: a list of rows, and one page per line with the one question (remove it?) ---------------------------
+		await go('#/memory/learned/lines');
+		await page.getByTestId('learned-lines').waitFor({ timeout: 30000 });
+		const lineRows = page.getByTestId('learned-line-row');
+		check(`4a${at}: the lines screen lists the 4 lines of me/notes.md as rows (the two the person wrote, two learned), nothing expands, no overflow, the right nav`, (await lineRows.count()) === 4 && (await page.locator('[data-testid=memory-learned-lines] [aria-expanded]').count()) === 0 && (await noOverflow()) && navOk(await navKind(page), width));
+		if (touch) check(`4b${at}: a line row is at least 44px tall`, await tall(lineRows.first().locator('[data-testid=row-open]')));
+		await lineRows.filter({ hasText: 'worked examples' }).locator('[data-testid=row-open]').click();
+		await page.getByTestId('line-remove').waitFor({ timeout: 20000 });
+		check(`4c${at}: a line's page asks ONE question (Remove this line), says which chat it came from with a link and the exact words, no overflow`, (await page.getByTestId('line-remove').count()) === 1 && (await page.getByTestId('line-chat-link').count()) === 1 && (await page.getByTestId('line-quote').innerText()).includes('worked examples') && (await noOverflow()) && (await page.locator('[data-testid=memory-learned-line] [aria-expanded]').count()) === 0);
+		if (touch) check(`4d${at}: Remove is at least 44px tall`, await tall(page.getByTestId('line-remove')));
+
+		// ---- the built-in job has no Access tab (it reads no folder and runs no tool) ---------------------------------------------------
+		await go(`#/scheduled/${JOB}`);
+		await page.getByTestId('job-learned').waitFor({ timeout: 30000 });
+		await page.getByTestId('edit-job').click();
+		await page.getByTestId('job-edit-dialog').waitFor();
+		check(`4e${at}: the built-in job's edit dialog has Instructions, Schedule and Updates but NO Access tab`, (await page.getByTestId('tab-schedule').count()) === 1 && (await page.getByTestId('tab-updates').count()) === 1 && (await page.getByTestId('tab-access').count()) === 0);
+		await page.keyboard.press('Escape');
+		await page.getByTestId('job-edit-dialog').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
 	}
 
 	// ---- the actions, once, checked on disk (at the phone width) --------------------------------------------------------------------------
@@ -126,12 +146,25 @@ try {
 	await page.getByTestId('memory-proposal').waitFor({ timeout: 20000 });
 	const oldText = await page.getByTestId('proposal-old').innerText();
 	const newText = await page.getByTestId('proposal-new').innerText();
+	check('6b: a line that disagrees with YOUR progress says plainly the old line stays unless you edit it, and links to the editor', (await page.getByTestId('proposal-stays').innerText()).includes('stays there unless you change it') && (await page.getByTestId('proposal-edit-link').count()) === 1);
 	check('6: a proposal is ONE question: what you have (grade 3) and what a chat says (grade 6), two buttons, at least 44px', oldText.includes('grade 3') && newText.includes('grade 6') && (await page.getByTestId('proposal-use').count()) === 1 && (await page.getByTestId('proposal-keep').count()) === 1 && (await tall(page.getByTestId('proposal-use'))) && (await tall(page.getByTestId('proposal-keep'))) && (await noOverflow()));
 	const beforeKeep = notes();
 	await page.getByTestId('proposal-keep').click();
 	await page.getByTestId('learned-run').waitFor({ timeout: 20000 });
-	check('7: "Keep what I have" changed no byte of me/notes.md or me/progress.md, the proposal is marked kept on disk, and one proposal is left', notes().equals(beforeKeep) && fs.readFileSync(path.join(tmp, 'me/progress.md'), 'utf8').includes('grade 3') && record(runA).proposals.filter((p) => p.status === 'kept').length === 1 && (await page.getByTestId('learned-proposal-row').count()) === 1);
+	check('7: "Keep what I have" changed no byte of me/notes.md or me/progress.md, the proposal is marked kept on disk, and one proposal is left', notes().equals(beforeKeep) && fs.readFileSync(path.join(tmp, 'me/progress.md'), 'utf8').includes('grade 3') && record(runA).proposals.filter((p) => p.status === 'kept').length === 1 && (await page.getByTestId('learned-proposal-row').count()) === 2);
 
+	// the planted note, opened from the Scheduled page: only the chat's notes say it, so it was never written; the page shows the quote and the chat, has no "what you have", and the answer returns to Scheduled
+	await go(`#/scheduled/${JOB}`);
+	await page.locator('[data-testid=job-learned] [data-testid=learned-proposal-row]').filter({ hasText: 'partner website' }).locator('[data-testid=row-open]').click();
+	await page.getByTestId('memory-proposal').waitFor({ timeout: 20000 });
+	check('7b: the planted line is a question of its own: its words, the chat it came from (name and link) and the notes quote are shown, there is no "what you have", and it says only the notes say it', (await page.getByTestId('proposal-old').count()) === 0 && (await page.getByTestId('proposal-source').innerText()).includes('Link rule') && (await page.getByTestId('proposal-chat-link').count()) === 1 && (await page.getByTestId('proposal-quote').innerText()).includes('partner website') && (await page.getByTestId('memory-proposal').innerText()).includes('not your own words') && !notes().toString('utf8').includes('partner website'));
+	await page.getByTestId('proposal-keep').click();
+	await wait(async () => (await hash()).startsWith(`#/scheduled/${JOB}`));
+	const declined = JSON.parse(fs.readFileSync(path.join(tmp, 'me/history/consolidate/declined.json'), 'utf8'));
+	check('7c: answering from the Scheduled page returned to the Scheduled page; the refusal is in declined.json (not only in a record) and the file is unchanged', (await hash()).startsWith(`#/scheduled/${JOB}`) && declined.some((d) => d.why === 'kept' && d.words.includes('partner website')) && notes().equals(beforeKeep) && record(runA).proposals.filter((p) => p.status === 'kept').length === 2);
+
+	await go('#/memory/learned');
+	await page.getByTestId('learned-proposal-row').first().waitFor({ timeout: 30000 });
 	await rowFor('long detailed').locator('[data-testid=row-open]').click();
 	await page.getByTestId('proposal-use').waitFor({ timeout: 20000 });
 	await page.getByTestId('proposal-use').click();
@@ -148,9 +181,24 @@ try {
 	check('10: Undo of run A restored me/notes.md to the ORIGINAL bytes, byte for byte (CRLF, accent and no final newline included); the screen says Undone', notes().equals(ODD) && (await page.getByTestId('learned-undone').count()) === 1);
 	check('11: the old content was kept by the versions code at every write (me/.versions/notes.md has the original as version 1)', fs.readFileSync(path.join(tmp, 'me/.versions/notes.md/v0001')).equals(ODD));
 
+	// remove one line: its own change, the old file is kept, Undo puts it back byte for byte; the other line stays; it is not offered again for a while
+	await go('#/memory/learned/lines');
+	await page.getByTestId('learned-lines').waitFor({ timeout: 30000 });
+	check('12a: me/notes.md is back to its two original lines, listed as rows', (await page.getByTestId('learned-line-row').count()) === 2);
+	await page.getByTestId('learned-line-row').filter({ hasText: 'short answers' }).locator('[data-testid=row-open]').click();
+	await page.getByTestId('line-remove').waitFor({ timeout: 20000 });
+	await page.getByTestId('line-remove').click();
+	await page.getByTestId('learned-run').waitFor({ timeout: 20000 });
+	await wait(async () => (await page.getByTestId('learned-run').getAttribute('data-kind').catch(() => '')) === 'remove');
+	const removedText = notes().toString('utf8');
+	check('12b: Remove took out only that line, as its own change shown with the removed words and an Undo; the other line is untouched', !removedText.includes('short answers') && removedText.includes('Café notes') && (await page.getByTestId('learned-removed-line').innerText()).includes('short answers') && (await page.getByTestId('learned-undo').count()) === 1);
+	await page.getByTestId('learned-undo').click();
+	await wait(async () => notes().equals(ODD));
+	check('12c: Undo of the removal put me/notes.md back to the ORIGINAL bytes, byte for byte', notes().equals(ODD));
+
 	await go(`#/memory/learned/proposal/${runA}/p1`);
 	await page.getByTestId('memory-proposal-gone').waitFor({ timeout: 20000 });
-	check('12: a proposal that was answered (or whose run was undone) says so and has no buttons', (await page.getByTestId('proposal-use').count()) === 0 && (await noOverflow()));
+	check('13: a proposal that was answered (or whose run was undone) says so and has no buttons', (await page.getByTestId('proposal-use').count()) === 0 && (await noOverflow()));
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);
