@@ -27,7 +27,7 @@ from urllib.parse import parse_qs
 INTERVAL = 2.0
 KEEP_DAYS = 30
 KEEP_SECONDS = 24 * 3600  # how long the raw 2-second samples are kept
-MAX_WINDOW = 25 * 3600  # the longest window one chart can show: a whole local day, which is 25 hours when the clocks go back
+MAX_WINDOW = (KEEP_DAYS + 1) * 24 * 3600  # the longest range one chart can show: all the stored days plus the day being recorded
 HISTORY_SECONDS = KEEP_DAYS * 24 * 3600
 MINUTE = 60.0
 FLUSH_EVERY = 15  # samples per disk write (30 s): one small append, never one per sample
