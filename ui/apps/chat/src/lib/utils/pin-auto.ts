@@ -81,6 +81,8 @@ export interface AutoLine {
 	moved: number;
 	/** texts that were not pinned because every place was taken by the person's own pins */
 	full: string[];
+	/** set when an outside writer (claude, codex) wrote a pin: the person's words left this computer, and the line says so (the writer's name) */
+	external?: string;
 }
 
 export interface AutoOutcome extends AutoLine {
@@ -131,6 +133,9 @@ export function parseObserve(body: unknown): AutoOutcome {
 	const made: unknown[] = Array.isArray(record.made) ? record.made : [];
 
 	return {
+		...(typeof record.external === 'string' && record.external
+			? { external: record.external }
+			: {}),
 		full: strings(record.full),
 		items: made.map(parseItem).filter((i): i is AutoItem => i !== null),
 		moved:
@@ -167,13 +172,18 @@ export function autoWords(line: AutoLine): AutoWords {
 
 	if (line.items.length > 1 || !only) {
 		return {
-			note: line.moved > 0 ? older(line.moved) : null,
+			note:
+				[
+					...(line.external ? [`written by ${line.external}: your words left this computer`] : []),
+					...(line.moved > 0 ? [older(line.moved)] : [])
+				].join(' · ') || null,
 			text: null,
 			word: `Pinned ${line.items.length} things`
 		};
 	}
 
 	const notes = [
+		...(line.external ? [`written by ${line.external}: your words left this computer`] : []),
 		...only.replaces.map((t) => `replaces: ${t}`),
 		...only.differs.map((t) => `differs from your pin: ${t}`),
 		...(line.moved > 0 ? [older(line.moved)] : [])

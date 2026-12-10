@@ -278,6 +278,13 @@ class PinStore:
             _, state = self._open(conv, writing=False)
         return _was_undone(state, text, key)
 
+    def undone_for(self, conv: object, msg: str) -> int:
+        """How many automatic pins made from this message of the person the person has undone (a restart forgets the memory, this does not)."""
+        conv = check_id(conv)
+        with self._locked(conv, create=False):
+            _, state = self._open(conv, writing=False)
+        return sum(1 for p in state.pins if p["status"] == "removed" and p["kind"] == "auto" and (p["ref"] or {}).get("msg") == msg)
+
     # ---- the rules
 
     @staticmethod
@@ -295,7 +302,7 @@ class PinStore:
         base = {"movedToOlder": [], "supersededIds": [], "differsFrom": None}
         if same is not None:
             return {**base, "outcome": "duplicate", "pin": public(same)}
-        if auto and _was_undone(state, text, key):
+        if auto and _was_undone(state, text, key, spec["quote"]):
             return {**base, "outcome": "undone-before", "pin": None}
         old = [p for p in state.active() if key and p["key"] and _same(p["key"]) == _same(key)]
         differs = next((p["id"] for p in old if auto and p["kind"] == "hand"), None)  # an automatic pin never replaces the person's own
@@ -362,9 +369,11 @@ class PinStore:
         return moved
 
 
-def _was_undone(state: _State, text: str, key: str | None) -> bool:
-    words = fold_words(text)
-    return any(p["status"] == "removed" and p["kind"] == "auto" and (fold_words(p["text"]) == words or (key and p["key"] and _same(p["key"]) == _same(key))) for p in state.pins)
+def _was_undone(state: _State, text: str, key: str | None, quote: str | None = None) -> bool:
+    """An undone automatic pin with these words, this topic key or these exact quoted words (a model may word the same fact differently each time)."""
+    words, said = fold_words(text), fold_words(quote) if quote else None
+    return any(p["status"] == "removed" and p["kind"] == "auto" and (fold_words(p["text"]) == words or (key and p["key"] and _same(p["key"]) == _same(key))
+                                                                  or (said and p["quote"] and fold_words(p["quote"]) == said)) for p in state.pins)
 
 
 def _make_room(state: _State, kind: str, size: int, skip: str | None) -> list[str]:
