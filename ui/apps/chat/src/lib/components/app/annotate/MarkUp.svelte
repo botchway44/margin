@@ -289,9 +289,10 @@
 <div
 	aria-label="Mark up"
 	aria-modal="true"
-	class="fixed inset-0 z-50 flex flex-col bg-background"
+	class="fixed inset-x-0 bottom-0 z-50 flex flex-col bg-background"
 	data-testid="markup"
 	role="dialog"
+	style="top: var(--titlebar-h)"
 >
 	<div class="flex items-center gap-2 border-b border-border px-3 py-2 pt-safe">
 		<Button

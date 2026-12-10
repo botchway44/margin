@@ -121,6 +121,10 @@ try {
 		await page.getByTestId('markup').waitFor({ timeout: 10000 });
 		await page.getByTestId('markup-picture').locator('img').waitFor({ timeout: 10000 });
 		await page.waitForTimeout(400);
+		// the layer starts BELOW the title bar, so the window's traffic lights never sit on Close
+		const bar = await page.getByTestId('titlebar').boundingBox();
+		const closeBox = await page.getByTestId('markup-close').boundingBox();
+		check(`${width}: Close is below the title bar, clear of the traffic lights`, closeBox.y >= bar.y + bar.height - 0.5);
 		check(`${width}: the viewer closed and the layer shows the picture`, (await page.getByRole('dialog', { name: /./ }).count()) >= 1 && (await page.getByTestId('markup-title').innerText()) === 'invoice.png');
 
 		// ---- the toolbar: six tools, each with its words
