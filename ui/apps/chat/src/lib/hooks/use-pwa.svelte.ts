@@ -1,4 +1,5 @@
 import { PWA_FILE_PATHS, SW_CONFIG } from '#lib/constants/index.ts';
+import { shouldApplyAtOnce } from '#lib/utils/pwa-update.ts';
 import { withBase } from '#lib/utils/base-path.ts';
 import { dev } from '$app/env';
 import { updated } from '$app/state';
@@ -19,12 +20,17 @@ export function usePwa() {
 	// for a page it doesn't control
 	const controlled = !dev && !!globalThis.navigator?.serviceWorker?.controller;
 
+	// a new build waiting next to the one serving the page: a page that has only just opened takes it at once (a rebuilt app must not keep showing the
+	// old build until someone finds the card), an older page asks first, because the person may be in the middle of something
+	function newBuildWaiting() {
+		if (shouldApplyAtOnce(performance.now())) void updateServiceWorker();
+		else needRefresh = true;
+	}
+
 	// an installed worker next to an active one is a new build waiting for the reload
 	function watchInstalling(worker: ServiceWorker | null) {
 		worker?.addEventListener('statechange', () => {
-			if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-				needRefresh = true;
-			}
+			if (worker.state === 'installed' && navigator.serviceWorker.controller) newBuildWaiting();
 		});
 	}
 
@@ -41,9 +47,7 @@ export function usePwa() {
 			.then((r) => {
 				registration = r;
 
-				if (r.waiting && navigator.serviceWorker.controller) {
-					needRefresh = true;
-				}
+				if (r.waiting && navigator.serviceWorker.controller) newBuildWaiting();
 
 				r.addEventListener('updatefound', () => watchInstalling(r.installing));
 

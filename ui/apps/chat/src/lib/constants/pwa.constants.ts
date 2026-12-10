@@ -271,6 +271,8 @@ export const PWA_ASSET_GENERATOR = {
 export const SW_CONFIG = {
 	/** How long the update waits for the new worker to install and activate before reloading */
 	ACTIVATE_TIMEOUT_MS: 10000,
+	/** A new build found while the page is this young (ms) is applied at once: nobody has started anything yet. Later it waits behind the "Update available" card. */
+	APPLY_AT_ONCE_MS: 15000,
 	CHECK_INTERVAL_MS: 60000,
 	UPDATE_FETCH_OPTIONS: {
 		CACHE: 'no-store',
