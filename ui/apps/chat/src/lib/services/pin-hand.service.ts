@@ -15,7 +15,8 @@ import {
 	buildMessagePin,
 	buildRangePin,
 	buildWebPin,
-	type BuiltPin} from '#lib/utils/selection/pin-ref.ts';
+	type BuiltPin
+} from '#lib/utils/selection/pin-ref.ts';
 import { shortenedNote } from '#lib/utils/selection/pin-spec.ts';
 import type { PinRange } from '#lib/utils/selection/text-range.ts';
 import { toast } from 'svelte-sonner';
@@ -108,7 +109,19 @@ export async function goToMessage(conv: string, msg: string): Promise<boolean> {
 
 	// The chat may still be gliding to its end (it follows new rows while the reader is at the bottom) and a row far above is mounted only when it comes near
 	// the window, so the scroll is repeated until the message itself is in view.
+	let reached = false;
+
 	for (let tries = 0; tries < 40; tries++) {
+		// The message may be above the window the chat holds (a long chat is read a page at a time): once the chat is open, read older pages until it is held
+		if (
+			!reached &&
+			conversationsStore.activeConversation?.id === conv &&
+			conversationsStore.activeMessages.length > 0
+		) {
+			reached = true;
+			await conversationsStore.paging.loadThrough(msg);
+		}
+
 		const el = document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(msg)}"]`);
 
 		if (el) {

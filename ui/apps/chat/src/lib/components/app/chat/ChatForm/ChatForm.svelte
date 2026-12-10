@@ -34,7 +34,6 @@
 		ContentPartType,
 		FileExtensionText,
 		KeyboardKey,
-		MessageRole,
 		MimeTypeText,
 		SpecialFileType,
 		ToolSource
@@ -173,9 +172,7 @@
 		conversationsStore.activeConversation?.cwd ?? conversationsStore.preferences.pendingCwd
 	);
 
-	let systemMessage = $derived(
-		conversationsStore.activeMessages.find((m) => m.role === MessageRole.SYSTEM)
-	);
+	let systemMessage = $derived(conversationsStore.systemMessage);
 	// A new chat shows the system message written for it as an attachment, until the first
 	// message sends it. A conversation with one offers it in a chip under the form.
 	// A placeholder is one nobody has written yet
