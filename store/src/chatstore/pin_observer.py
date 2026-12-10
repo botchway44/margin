@@ -8,8 +8,8 @@ pasted-text filters, the private-chat and switch checks, the per-reply and auto 
                   outside writer also of health sentences). NEVER the assistant's words, tool output or tool calls: the assistant is the channel an injection would use,
                   and it is never a quote source, so it is not sent at all.
   who writes      the writer the person chose in the summary-writer settings (node_writer.make_writer, one selector, not a second one): the small local model by default.
-                  `claude` or `codex` only when that choice is saved WITH allowExternal (providers.Providers.current already refuses it otherwise; it is checked again here
-                  at the moment of the call). The text then leaves this computer; the answer says so (`external`) and the pin's origin is `auto-external`.
+                  NEVER an outside writer (owner decision 2026-12-10, C-202): when the chosen writer is `claude` or `codex` (even with allowExternal ticked) the observer does
+                  not run at all and no pin text leaves this computer; the code rules and /pin still work. (me_consolidate has its own rules for outside writers.)
   when            only while the chat model is idle (the ModelGate's `is_free`): never while it is answering, never right after the person typed. It may wait a few
                   seconds for a gap and then gives up for this reply. One call per reply, and ONE observer call in flight per process (a call that timed out has
                   its own time limit, so it ends; the next reply never stacks on it). The private-chat list, the per-chat switch and allowExternal are checked
@@ -52,9 +52,8 @@ INSTRUCTION = (
 @dataclass(frozen=True)
 class Proposal:
     raw: dict  # {text, quote, key}: still to be verified by autopins.py (text and key are only hints there: see AutoPins._model_candidates)
-    origin: str  # auto-model | auto-external
+    origin: str  # auto-model (the pin file format also keeps auto-external for pins written by older versions)
     writer: str  # the provider id that wrote it
-    external: bool  # the person's words left this computer
     sent: list[str]  # the sentences the writer was actually shown (a quote must be inside one of these)
 
 
@@ -102,12 +101,11 @@ def writer_allowed(writer: NodeWriter, providers: Providers | None) -> bool:
 
 
 class PinObserver:
-    def __init__(self, idle: Callable[[], bool], writer: Callable[[], NodeWriter | None], providers: Providers | None = None, *,
+    def __init__(self, idle: Callable[[], bool], writer: Callable[[], NodeWriter | None], *,
                  deadline_seconds: float = PIN_OBSERVER_SECONDS, wait_seconds: float = PIN_OBSERVER_WAIT_SECONDS,
                  sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic) -> None:
         self.idle = idle  # ModelGate.is_free: the person is quiet and no slot of the chat model is working
         self.writer = writer  # node_writer.make_writer(...): the writer the person chose, or the small local model, or None
-        self.providers = providers
         self.deadline = deadline_seconds
         self.wait = wait_seconds
         self.sleep = sleep
@@ -122,8 +120,11 @@ class PinObserver:
     def _skip(reason: str) -> None:
         sourcelog.write("pins", "observer.skip", reason=reason)
 
-    def _allowed(self, writer: NodeWriter) -> bool:
-        return writer_allowed(writer, self.providers)
+    @staticmethod
+    def _local(writer: NodeWriter) -> bool:
+        """Only a writer that runs on this computer: an outside one (claude, codex) is never used for pins, whatever the settings say."""
+        spec = PROVIDERS.get(writer.name)
+        return spec is not None and not spec.leaves_machine
 
     def _idle_in_time(self) -> bool:
         end = self.clock() + self.wait
@@ -143,36 +144,34 @@ class PinObserver:
         if writer is None:
             self._skip("no-model")
             return None
-        if not self._allowed(writer):
-            self._skip("not-allowed")
+        if not self._local(writer):
+            self._skip("outside-writer")
             return None
         return writer
 
-    def propose(self, sentences: list[str], still_ok: Callable[[], bool], outside_trim: Callable[[list[str]], list[str]] = lambda s: s) -> tuple[Proposal | None, str | None]:
+    def propose(self, sentences: list[str], still_ok: Callable[[], bool]) -> Proposal | None:
         """Ask once. `sentences` are the person's own, already filtered by the caller. `still_ok` says whether the chat may still be read (not made private, the
-        switch still on): it is asked again immediately before the text leaves. `outside_trim` removes what an OUTSIDE writer must not see (health sentences).
-        -> (the proposal or None, the writer's name when the text was sent to an outside writer, whether or not anything came back). Never raises."""
+        switch still on): it is asked again immediately before the text is sent. -> the proposal or None. Never raises."""
         if not self._inflight.acquire(blocking=False):
             self._skip("busy-call")
-            return None, None
+            return None
         handed_off = False
         try:
             if self._usable() is None:
-                return None, None
+                return None
             if not self._idle_in_time():
                 self._skip("busy")
-                return None, None
+                return None
             writer = self._usable()  # the person may have changed the writer or taken allowExternal away while we waited
             if writer is None:
-                return None, None
+                return None
             if not still_ok():  # made private or switched off while we waited
                 self._skip("chat-off")
-                return None, None
-            external = bool(PROVIDERS[writer.name].leaves_machine)
-            shown = outside_trim(sentences) if external else sentences
+                return None
+            shown = sentences
             if len(" ".join(shown).split()) < PIN_OBSERVER_MIN_WORDS:
                 self._skip("nothing-to-send")
-                return None, None
+                return None
             data = json.dumps({"what the person wrote (sentences)": shown}, ensure_ascii=False)
             answer: list[str | Exception] = []
             done = threading.Event()
@@ -189,18 +188,17 @@ class PinObserver:
 
             threading.Thread(target=run, daemon=True).start()
             handed_off = True  # the thread releases the lock when the writer returns (its own time limit ends a slow call)
-            sent_to = writer.name if external else None
             if not done.wait(self.deadline):
                 self._skip("slow")
-                return None, sent_to
+                return None
             if not answer or isinstance(answer[0], Exception):
                 self._skip(type(answer[0]).__name__ if answer else "none")
-                return None, sent_to
+                return None
             raw = parse_proposal(answer[0])
             if raw is None:
                 self._skip("nothing-or-junk")
-                return None, sent_to
-            return Proposal(raw, "auto-external" if external else "auto-model", writer.name, external, shown), sent_to
+                return None
+            return Proposal(raw, "auto-model", writer.name, shown)
         finally:
             if not handed_off:
                 self._inflight.release()

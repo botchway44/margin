@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import sourcelog
-from .autopin_deny import denied, outside_ok
+from .autopin_deny import denied
 from .autopin_rules import asks, asks_about_text, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
 from .chat_locks import ChatLocks
 from .chatdirs import check_id
@@ -233,7 +233,7 @@ class AutoPins:
             if ask is None:
                 return self._finish(conv, mark, user_id, spent, out)
         # the model observer runs OUTSIDE the lock (it may wait for a quiet moment): the rules found nothing for this reply, and this is the one call it gets
-        proposal, external = ask.observer.propose(ask.sentences, lambda: self._chat_ok(conv), lambda shown: [t for t in shown if outside_ok(t)])
+        proposal = ask.observer.propose(ask.sentences, lambda: self._chat_ok(conv))
         with self._observing.hold(conv):
             if proposal is not None and not self._chat_ok(conv):
                 proposal = None  # made private or switched off while the model was answering: nothing is pinned
@@ -241,7 +241,6 @@ class AutoPins:
             spent = self._spent(conv, user_id, view)
             cands = self._model_candidates(proposal, ask, view["pins"]) if proposal is not None and spent < PIN_AUTO_PER_REPLY else []
             out = self._add_all(conv, cands, view, spent, user_id)
-            out["external"] = external  # whenever the person's words went to an outside writer, pin or no pin: the page says so
             return self._finish(conv, mark, user_id, spent, out)
 
     def _chat_ok(self, conv: str) -> bool:

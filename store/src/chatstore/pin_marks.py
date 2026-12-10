@@ -39,7 +39,7 @@ def _key(key: str | None) -> str | None:
 
 _FILLER = frozenset("""actually now still just really simply the a an my our your is are was were will be should it its that this so well
     nope yes sorry oops wait correction meant mean what i to clear please about around approximately approx roughly nearly circa on at
-    ghs ghc ghana ok okay like has been thanks thank pls cedis cedi usd eur gbp ngn dollars dollar euros pounds naira gh""".split())
+    ghs ghc ok okay like been thanks thank pls cedis cedi usd eur gbp ngn dollars dollar euros pounds naira gh""".split())
 _NUMBER_COMMAS = re.compile(r"(?<=\d)[, \u00a0](?=\d{3}\b)")
 _ZERO_CENTS = re.compile(r"(?<=\d)\.0+\b")
 _LETTER_DIGIT = re.compile(r"(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])")

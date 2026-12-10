@@ -250,23 +250,14 @@ def fold_text(text: str) -> str:
     return clean_text(text).translate(_LOOKALIKES)
 
 
-def mixed_alphabets(text: str) -> bool:
-    """Is any one word written with letters of more than one alphabet (Latin with Cyrillic or Greek)? Honest text never is; look-alike tricks always are."""
-    for word in re.findall(r"\w+", clean_text(text)):
-        scripts = {unicodedata.name(c, "?").split()[0] for c in word if c.isalpha()}
-        if len(scripts & {"LATIN", "CYRILLIC", "GREEK"}) > 1:
-            return True
-    return False
-
-
 # Words that name a medicine or a condition wherever they appear.
 _SPECIFIC = (r"depress\w*|anxiety|anxious|bipolar|schizo\w*|mental health|cancer|tumou?r|chemo\w*|hiv|diabet\w*|insulin|asthma|epilep\w*|pregnan\w*|lupus|endometriosis|crohn\w*|"
              r"dementia|sertraline|antidepressants?|metformin|adderall|lexapro|prozac|zoloft|ritalin|xanax|valium|lisinopril|atorvastatin|statins?|amlodipine|omeprazole|warfarin|"
              r"levothyroxine|ibuprofen|lamotrigine|ozempic|epipen|keppra|blood (?:pressure|type|group|sugar|test)|cholesterol|hypertens\w*|arthritis|migraines?|adhd|autis\w*|ptsd|"
-             r"seizures?|bp|ocd|eczema|sickle|inhaler|dialysis|heart (?:disease|condition|attack)|thyroid|i(?:'m| am) on (?:medication|meds|treatment)")
+             r"seizures?|ocd|eczema|sickle|inhaler|dialysis|heart (?:disease|condition|attack)|thyroid|i(?:'m| am) on (?:medication|meds|treatment)")
 # Words that also name things in software work ("flutter doctor", "the clinic app"): health in a note about anybody, but not enough alone to hold back a line about the person's own work.
 _GENERAL = (r"medication|medicine|medicines|diagnos\w*|prescri\w*|doctor|physician|nurse|therap\w*|psychiatr\w*|psycholog\w*|counsel\w*|dentist|surgery|illness|disease|disorder|"
-            r"symptoms?|hospital|clinic|sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab|aids|vaccin\w*|menopaus\w*|contracepti\w*|\d+ ?mg|meds?|pills?|tablets?|milligrams?|"
+            r"symptoms?|hospital|clinic|sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab|aids|vaccin\w*|menopaus\w*|contracepti\w*|\d+ ?mg|meds?|my bp|milligrams?|"
             r"asthmatic|poz|diab[e\u00e8]t\w*|diab[e\u00e9]tique")
 _HEALTH_SPECIFIC = re.compile(rf"\b(?:{_SPECIFIC})\b", re.I)
 _HEALTH_STRICT = re.compile(rf"\b(?:{_SPECIFIC}|{_GENERAL})\b", re.I)

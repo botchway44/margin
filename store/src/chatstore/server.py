@@ -215,7 +215,7 @@ def make_server(
         except (OSError, ValueError) as error:
             sourcelog.write("workspaces", "group.convert_failed", error=type(error).__name__)
     # the model observer for automatic pins (pin_observer.py, P7): the summary-writer choice, only while the chat model is idle; without an idle check it never runs
-    observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), providers) if model_idle is not None else None
+    observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url))) if model_idle is not None else None
     auto_pins = AutoPins(pin_store, prefs, observer=observer) if pin_store is not None else None  # automatic pins: code rules, then the model observer (autopins.py)
 
     class Handler(BaseHTTPRequestHandler):

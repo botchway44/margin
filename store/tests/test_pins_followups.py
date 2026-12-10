@@ -189,8 +189,8 @@ class FakeObserver(PinObserver):
     def __init__(self, text: str) -> None:  # no writer, no model: propose() is replaced
         self.text = text
 
-    def propose(self, sentences, still_ok, outside_trim=lambda s: s):
-        return Proposal({"text": self.text, "quote": self.text, "key": None}, "auto-model", "local", False, sentences), None
+    def propose(self, sentences, still_ok):
+        return Proposal({"text": self.text, "quote": self.text, "key": None}, "auto-model", "local", sentences)
 
 
 def test_the_model_observer_cannot_pin_a_sensitive_personal_fact_either(rig: Rig):
