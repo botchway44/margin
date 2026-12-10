@@ -131,7 +131,7 @@ class Providers:
         }
 
     # -- running an outside provider --------------------------------------------------------------
-    def summarize(self, provider: str, model: str, messages: list[dict], instruction: str) -> tuple[str, str]:
+    def summarize(self, provider: str, model: str, messages: list[dict], instruction: str, timeout: float = TIMEOUT_SECONDS) -> tuple[str, str]:
         """-> (summary text, name of what wrote it). Only for the command-line providers."""
         spec = PROVIDERS[provider]
         binary = self.binaries.get(spec.binary or "") or shutil.which(spec.binary or "")
@@ -144,23 +144,23 @@ class Providers:
                        "--setting-sources", "", "--strict-mcp-config", "--output-format", "json"]
             if model:
                 command += ["--model", model]
-            return self._run(spec, command, prompt, lambda out, _: self._claude_text(out)), f"claude:{model or 'default'}"
+            return self._run(spec, command, prompt, lambda out, _: self._claude_text(out), timeout), f"claude:{model or 'default'}"
         if provider == "codex":
             with tempfile.NamedTemporaryFile("r", suffix=".txt", dir=self.run_dir) as last:
                 command = [binary, "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never", "-o", last.name]
                 if model:
                     command += ["-m", model]
                 command.append("-")
-                text = self._run(spec, command, prompt, lambda out, _: Path(last.name).read_text(encoding="utf-8"))
+                text = self._run(spec, command, prompt, lambda out, _: Path(last.name).read_text(encoding="utf-8"), timeout)
             return text, f"codex:{model or 'default'}"
         raise ProviderError(f"{spec.label} is not run from here")
 
-    def _run(self, spec: Provider, command: list[str], prompt: str, read) -> str:
+    def _run(self, spec: Provider, command: list[str], prompt: str, read, timeout: float = TIMEOUT_SECONDS) -> str:
         try:
-            done = subprocess.run(command, input=prompt, capture_output=True, text=True, timeout=TIMEOUT_SECONDS,
+            done = subprocess.run(command, input=prompt, capture_output=True, text=True, timeout=timeout,
                                   cwd=str(self.run_dir), check=False)
         except subprocess.TimeoutExpired as error:
-            raise ProviderError(f"{spec.label} took more than {TIMEOUT_SECONDS} seconds") from error
+            raise ProviderError(f"{spec.label} took more than {timeout:g} seconds") from error
         if done.returncode != 0:
             raise ProviderError(f"{spec.label} failed: {(done.stderr or done.stdout).strip()[:300]}")
         text = read(done.stdout, done.stderr).strip()
