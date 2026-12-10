@@ -201,6 +201,8 @@ def make_server(
     ops = WorkspaceOps(store, Workspaces(chat_dirs, guard_home), bound_rules, chat_dirs) if chat_dirs is not None and isinstance(bound_rules, ConversationRules) else None
     if ops is not None:
         ops.recover()  # a move that was cut off is finished before the first request (workspace_ops.py)
+        if scheduler is not None:
+            scheduler.detach_missing_chats(store, ops.keeps_jobs)  # a chat delete that was cut off before its jobs moved is finished too (jobmoves.py)
         try:
             groups_to_projects.convert(store, ops)  # sidebar groups became projects (Q2): each group with chats is a project now, and the group is gone
         except (OSError, ValueError) as error:
@@ -591,7 +593,7 @@ def make_server(
                 if action == "delete":
                     store.delete(table, body["ids"])
                     if table == "conversations" and scheduler is not None:
-                        scheduler.detach_chats(body["ids"])  # a deleted chat keeps its scheduled jobs: they move to me/jobs (jobfolders.py)
+                        scheduler.detach_chats(body["ids"], ops.keeps_jobs if ops is not None else None)  # a deleted chat keeps its scheduled jobs: they move to its project's jobs/, else me/jobs/ (jobmoves.py)
                     return self._send(200, {"ok": True})
                 if action == "query":
                     return self._send(
@@ -600,7 +602,7 @@ def make_server(
                 if action == "delete-where":
                     n = store.delete_where(table, body["field"], body["op"], body["value"])
                     if table == "conversations" and scheduler is not None:
-                        scheduler.detach_missing_chats(store)
+                        scheduler.detach_missing_chats(store, ops.keeps_jobs if ops is not None else None)
                     return self._send(200, {"deleted": n})
                 return self._send(404, {"error": f"unknown action: {action}"})
             except Conflict as error:

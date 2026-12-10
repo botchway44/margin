@@ -238,12 +238,13 @@ def test_a_delete_that_stopped_halfway_can_be_run_again(rig: Rig):
     assert rig.ops.delete(ws)["kept"] == 1
 
 
-def test_a_project_that_still_holds_scheduled_jobs_is_not_deleted(rig: Rig):
+def test_a_project_that_holds_scheduled_jobs_moves_them_to_me_when_deleted(rig: Rig):
     ws = rig.ops.create("Proj", None)
-    (rig.dirs.workspace(ws) / "jobs" / "j-aaaaaaaa").mkdir(parents=True)
-    with pytest.raises(WorkspaceError):
-        rig.ops.delete(ws)
-    assert rig.dirs.workspace(ws).exists()
+    job = rig.dirs.workspace(ws) / "jobs" / "j-aaaaaaaa"
+    job.mkdir(parents=True)
+    (job / "rules.md").write_text("keep me")
+    rig.ops.delete(ws)
+    assert (rig.dirs.me / "jobs" / "j-aaaaaaaa" / "rules.md").read_text() == "keep me" and not rig.dirs.workspace(ws).exists()
 
 
 def test_delete_refuses_me_and_unknown(rig: Rig):

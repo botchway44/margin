@@ -45,6 +45,7 @@ describe('what deleting a project says it does', () => {
 		expect(deleteWords(1, 1)).toContain('Your folder on this Mac is not touched');
 		expect(deleteWords(0, 0)).toContain('It has no chats');
 		expect(deleteWords(0, 0)).not.toContain('Your');
+		expect(deleteWords(2, 0)).toContain('scheduled tasks it holds keep running and move to your own tasks');
 	});
 
 	it('promises nothing the store does not do (no automatic 30 day clean-up exists)', () => {

@@ -28,7 +28,9 @@ export function deleteWords(chats: number, folders: number): string {
 	const goes = 'The project itself goes: its notes, its list of folders and its history move to Margin’s trash folder, which Margin does not empty.';
 	const safe = folders === 0 ? '' : ` Your ${folders === 1 ? 'folder' : `${folders} folders`} on this Mac ${folders === 1 ? 'is' : 'are'} not touched.`;
 
-	return `${keeps} ${goes}${safe}`;
+	const tasks = ' Any scheduled tasks it holds keep running and move to your own tasks.';
+
+	return `${keeps} ${goes}${tasks}${safe}`;
 }
 
 /** "5 min ago", "3 h ago", "2 days ago": when something last changed, as a person says it (milliseconds in). */

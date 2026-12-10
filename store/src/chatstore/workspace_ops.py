@@ -21,6 +21,7 @@ from pathlib import Path
 from . import sourcelog
 from .chatdirs import RUN_CHAT, SAFE_ID, WORKSPACE_ID, ChatDirs, real_dir
 from .db import Store
+from .jobmoves import JobMoveError, move_projects_jobs_to_me
 from .workspace_folders import FolderOps
 from .workspace_reads import ReadOps, is_plain_chat
 from .workspaces import ME, ConversationRules, implicit_slug, WorkspaceError, Workspaces, name_taken, seconds
@@ -212,12 +213,18 @@ class WorkspaceOps(ReadOps, FolderOps):
         if record is not None and not record.project and self._holds_nothing(ws):
             self._to_trash(ws)
 
+    def keeps_jobs(self, ws: str) -> bool:
+        """After a chat is deleted: does this workspace still hold something (a project, an attached folder or another chat)? Then the deleted chat's
+        scheduled jobs stay in its `jobs/`; otherwise they go to `me/jobs/` (the workspace was only that chat's)."""
+        record = self.spaces.read(ws) if WORKSPACE_ID.fullmatch(ws) and ws != ME else None
+        return record is not None and (record.project or bool(self.spaces.folders(ws)) or bool(self._chats(ws)))
+
     def _holds_nothing(self, ws: str) -> bool:
         """No folder, no chat of any kind pointing at it and no chat folder on disk: trashing it loses nothing."""
         if self.spaces.read(ws) is None or self.spaces.folders(ws) or any(self.store.query("conversations", "workspaceId", "eq", ws)):
             return False
-        chats = self.dirs.workspace_chats(ws)
-        return not (chats.is_dir() and any(chats.iterdir()))
+        chats, jobs = self.dirs.workspace_chats(ws), self.dirs.workspace(ws) / "jobs"
+        return not (chats.is_dir() and any(chats.iterdir())) and not (jobs.is_dir() and any(jobs.iterdir()))
 
     def _to_trash(self, ws: str) -> str:
         source = self.dirs.workspace(ws)
@@ -274,16 +281,18 @@ class WorkspaceOps(ReadOps, FolderOps):
             record = self.spaces.read(ws) if isinstance(ws, str) and WORKSPACE_ID.fullmatch(ws) and ws != ME else None
             if record is None:
                 raise WorkspaceError("no such project")
-            jobs = self.dirs.workspace(ws) / "jobs"
-            if jobs.is_dir() and any(jobs.iterdir()):
-                raise WorkspaceError("this project still holds scheduled tasks: open Scheduled and delete or move them first")
             chats = self._chats(ws)
             listed = {d["id"] for d in chats}
             held = self.dirs.workspace_chats(ws)
-            if (held.is_dir() and any(p.name not in listed for p in held.iterdir())) or any(
+            # a folder left by a chat that was deleted is not a problem: it goes to trash with the project, whole (nothing is lost)
+            if (held.is_dir() and any(p.name not in listed and self.store.get_many("conversations", [p.name])[0] is not None for p in held.iterdir())) or any(
                 d.get("id") not in listed and RUN_CHAT.fullmatch(str(d.get("id"))) is None for d in self.store.query("conversations", "workspaceId", "eq", ws)
             ):
                 raise WorkspaceError("this project still holds a task's chat or chat folders that are not in the chat list: nothing was deleted")
+            try:  # its scheduled tasks keep running from me/jobs/; all or nothing, and before anything else changes
+                move_projects_jobs_to_me(self.dirs, ws)
+            except JobMoveError as error:
+                raise WorkspaceError(f"this project's scheduled tasks could not be moved to your own tasks, so nothing was deleted: {error}") from error
             kept = 0
             for doc in chats:
                 fresh = self._fresh(doc["id"], seconds(doc.get("lastModified")))
