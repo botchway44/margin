@@ -238,3 +238,32 @@ def test_passphrase_multi_word_stops_at_pin_label() -> None:
     text = "my passphrase is correct horse battery staple, my pin is 1234"
     result = mask_sensitive(text)
     assert result.count(MASK) == 2
+
+
+def test_pw_label_with_separator_is_masked() -> None:
+    """'pw' label with separator should have value hidden."""
+    assert mask_sensitive("my pw is hunter2") == "my pw is [hidden]"
+    assert mask_sensitive("pwd: hunter2") == "pwd: [hidden]"
+
+
+def test_iban_with_separator_is_masked() -> None:
+    """IBAN with separator should have value hidden."""
+    assert mask_sensitive("iban GB82 WEST 1234 5698 7654 32") == "iban [hidden]"
+    assert mask_sensitive("IBAN: GB82WEST12345698765432") == "IBAN: [hidden]"
+
+
+def test_url_query_secrets_are_masked() -> None:
+    """URL query parameters with secret keys should have values hidden."""
+    assert mask_sensitive("https://x.com/a?api_key=abc123&page=2") == "https://x.com/a?api_key=[hidden]&page=2"
+    assert mask_sensitive("https://x.com/a?token=abc123") == "https://x.com/a?token=[hidden]"
+    assert mask_sensitive("https://x.com/a?password=abc123") == "https://x.com/a?password=[hidden]"
+    assert mask_sensitive("https://x.com/a?secret=abc123") == "https://x.com/a?secret=[hidden]"
+    assert mask_sensitive("https://x.com/a?access_token=abc123") == "https://x.com/a?access_token=[hidden]"
+
+
+def test_non_sensitive_text_unchanged() -> None:
+    """Text that should not be masked remains unchanged."""
+    assert mask_sensitive("Always run the password reset tests") == "Always run the password reset tests"
+    assert mask_sensitive("Use pin 13 for the LED") == "Use pin 13 for the LED"
+    assert mask_sensitive("the pw reset page") == "the pw reset page"
+    assert mask_sensitive("https://x.com/a?page=2&sort=asc") == "https://x.com/a?page=2&sort=asc"

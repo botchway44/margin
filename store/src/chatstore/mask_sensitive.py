@@ -8,7 +8,7 @@ MASK = "[hidden]"
 
 # Labels that can precede a secret value
 _LABELS = (
-    r"password|passcode|passphrase|pin|code word|secret word|ssn|social security(?: number)?|"
+    r"password|passcode|passphrase|pw|pwd|pin|code word|secret word|ssn|social security(?: number)?|"
     r"social|passport(?: number)?|national id|ghana card(?: number)?|tax id|account number|"
     r"card number|iban|cvv|routing number|sort code|date of birth|birthday|dob"
 )
@@ -71,7 +71,16 @@ _PHONE_RE = re.compile(r"\b(?:\d[ -]?){8,17}\d\b")
 # Labels that can be followed by a space and then a value containing a digit
 _SPACE_VALUE_LABELS = (
     r"passport(?: number)?|ssn|national id|ghana card(?: number)?|tax id|tin|"
-    r"account number|card number|iban|cvv|routing number|sort code"
+    r"account number|card number|cvv|routing number|sort code"
+)
+
+# IBAN pattern: label followed by value (with or without separator)
+# Value can be alphanumeric with optional spaces, ending at comma/semicolon/period+space
+# Stops before any word that is itself a sensitive label
+# IBAN allows bare space as separator (unlike other labels)
+_IBAN_RE = re.compile(
+    rf"\b(iban)\b({_SEP_REQUIRED}|\s+)((?:[A-Z0-9]+(?:\s+(?!{_STOP_BEFORE_LABELS}\b)[A-Z0-9]+)*))",
+    re.IGNORECASE
 )
 
 # Pattern for labels followed by a space and then a value containing a digit
@@ -100,6 +109,9 @@ _MYSQL_RE = re.compile(r"(\s-p)([^\s]+)")
 # Deploy key pattern: 'deploy key is <token>'
 _DEPLOY_KEY_RE = re.compile(r"\b(deploy key is)\s+([^\s,;]+)", re.IGNORECASE)
 
+# URL query parameters with secret keys
+_URL_QUERY_RE = re.compile(r"([?&](?:api_key|token|password|secret|access_token)=)[^&\s]+", re.IGNORECASE)
+
 
 def mask_sensitive(text: str) -> str:
     """Replace secret values with MASK while keeping labels and surrounding text."""
@@ -115,13 +127,23 @@ def mask_sensitive(text: str) -> str:
     text = _LABEL_VALUE_RE.sub(replace_label_value, text)
     text = _DOB_RE.sub(replace_label_value, text)
 
-    # Rule 1b: multi-word values after labels (up to 6 words)
+    # Rule 1b: IBAN (before multi-word rule to handle multi-token values)
+    def replace_iban(m: re.Match) -> str:
+        # Keep the label and separator, replace only the value
+        return m.group(1) + m.group(2) + MASK
+
+    text = _IBAN_RE.sub(replace_iban, text)
+
+    # Rule 1c: multi-word values after labels (up to 6 words)
     def replace_multi_word(m: re.Match) -> str:
         full = m.group(0)
         label_part = full[:m.start(1) - m.start(0)]
         return label_part + MASK
 
     text = _LABEL_MULTI_WORD_RE.sub(replace_multi_word, text)
+
+    # Rule 1d: URL query secrets (before other rules to avoid interference)
+    text = _URL_QUERY_RE.sub(r"\1" + MASK, text)
 
     # Rule 2: card-like digit runs
     text = _CARD_RE.sub(MASK, text)
