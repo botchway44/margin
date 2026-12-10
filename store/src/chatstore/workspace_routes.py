@@ -7,6 +7,7 @@
     POST /api/workspaces/create {name, conv?}    a new project; with `conv` that chat moves into it
     POST /api/workspaces/promote {id, name}      make a chat's workspace a project, or rename a project
     POST /api/workspaces/move {conv, to}         move a chat into a project
+    POST /api/workspaces/leave {conv}            take a chat out of its project (it becomes a chat of its own)
     POST /api/workspaces/delete {id}             delete a project and keep its chats as separate chats
     POST /api/workspaces/attach {id, path, access}   attach a folder at `ask` or `always`, or change the level of one already attached
     POST /api/workspaces/detach {id, path}       take a folder off (the folder itself is never touched; its grant goes with it)
@@ -23,7 +24,7 @@ from .chatdirs import BadChatId
 from .workspace_ops import WorkspaceOps
 from .workspaces import WorkspaceError
 
-ACTIONS = ("create", "promote", "move", "delete", "attach", "detach")
+ACTIONS = ("create", "promote", "move", "leave", "delete", "attach", "detach")
 MAX_BODY = 20_000
 
 
@@ -76,6 +77,8 @@ def post(ops: WorkspaceOps | None, action: str, raw: bytes) -> tuple[int, dict]:
             return 200, {"id": ops.promote(_text(body, "id"), _text(body, "name"))}
         if action == "move":
             return 200, ops.move(_text(body, "conv"), _text(body, "to"))
+        if action == "leave":
+            return 200, ops.leave(_text(body, "conv"))
         if action == "delete":
             return 200, ops.delete(_text(body, "id"))
         if action == "attach":

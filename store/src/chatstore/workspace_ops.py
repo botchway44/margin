@@ -160,6 +160,21 @@ class WorkspaceOps:
             sourcelog.write("workspaces", "chat.moved", conv=conv[:80], to=to)
             return {"id": conv, "to": to, "cwdReset": reset}
 
+    def leave(self, conv: str) -> dict:
+        """Take a chat out of its project: it becomes a chat of its own in a new implicit workspace (the same move, to a fresh workspace)."""
+        with self._lock:
+            current = self._movable(conv)
+            record = self.spaces.read(current)
+            if record is None or not self._row(record):
+                raise WorkspaceError("this chat is not in a project")
+            doc = self.store.get_many("conversations", [conv])[0]
+            fresh = self.spaces.create_implicit(conv, seconds(doc.get("lastModified")) if doc else None)
+            try:
+                return self.move(conv, fresh)
+            except BaseException:
+                self._tidy(fresh)
+                raise
+
     def _journal_path(self) -> Path:
         return self.dirs.moves_journal
 

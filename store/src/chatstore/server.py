@@ -91,7 +91,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, memory_page_routes, pins_routes, tree_routes, workspace_routes
+from . import catchup_routes, groups_to_projects, memory_page_routes, pins_routes, tree_routes, workspace_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -198,6 +198,10 @@ def make_server(
     ops = WorkspaceOps(store, Workspaces(chat_dirs, guard_home), bound_rules, chat_dirs) if chat_dirs is not None and isinstance(bound_rules, ConversationRules) else None
     if ops is not None:
         ops.recover()  # a move that was cut off is finished before the first request (workspace_ops.py)
+        try:
+            groups_to_projects.convert(store, ops)  # sidebar groups became projects (Q2): each group with chats is a project now, and the group is gone
+        except (OSError, ValueError) as error:
+            sourcelog.write("workspaces", "group.convert_failed", error=type(error).__name__)
     # the model observer for automatic pins (pin_observer.py, P7): the summary-writer choice, only while the chat model is idle; without an idle check it never runs
     observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), providers) if model_idle is not None else None
     auto_pins = AutoPins(pin_store, prefs, observer=observer) if pin_store is not None else None  # automatic pins: code rules, then the model observer (autopins.py)
