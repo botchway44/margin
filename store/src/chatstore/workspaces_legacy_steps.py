@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -101,7 +102,12 @@ def same_file(a: Path, b: Path) -> bool:
     """Two DIFFERENT files with the same bytes. Never one file reached by two names (a link on the way): removing it would remove the only copy."""
     if not (a.is_file() and b.is_file()) or a.is_symlink() or b.is_symlink():
         return False
-    return os.path.realpath(a) != os.path.realpath(b) and a.read_bytes() == b.read_bytes()
+    try:
+        if os.path.samefile(a, b):  # device and inode: true for a case-variant name on a case-insensitive disk and for a hard link, which realpath text misses
+            return False
+    except OSError:
+        return False
+    return a.read_bytes() == b.read_bytes()
 
 
 def sweep_old_folders(root: Path, plan: Plan, out: LegacyResult, dry: bool) -> None:
@@ -132,7 +138,7 @@ def remove_files(root: Path, out: LegacyResult, dry: bool) -> None:
     backups = root / "schedule-backups"
     if real_dir(backups):
         sweep(root, backups, out, dry, take=lambda _f: True)
-    for name in ("workspace.json", "MIGRATED"):
+    for name in ("MIGRATED",):
         path = root / name
         if path.is_file() and not path.is_symlink():
             out.drop(name)
@@ -199,20 +205,21 @@ def same_setting(old: str, new: str) -> bool:
     (toolsources/mcp.py still reads the server list from LlamaUi.config when Margin.config has none)."""
     if old == new:
         return True
-    try:
-        return bool(json.loads(old) == json.loads(new))
+    try:  # compared as canonical text, so true and 1 (equal in Python) stay different
+        return json.dumps(json.loads(old), sort_keys=True) == json.dumps(json.loads(new), sort_keys=True)
     except ValueError:
         return False
 
 
 def write_private(path: Path, text: str) -> None:
     """A temp file with owner-only permissions, then a rename (as prefs.py does): a crash leaves the old file or the new one, never a 0644 copy."""
-    tmp = path.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")  # a name of its own: a stale temp file's mode cannot leak in
+    os.fchmod(fd, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(text)
         handle.flush()
         os.fsync(handle.fileno())
+    tmp = Path(name)
     os.replace(tmp, path)
 
 

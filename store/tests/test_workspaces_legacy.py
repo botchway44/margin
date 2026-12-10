@@ -7,6 +7,8 @@ touches ~/.margin or any real data folder, and no store is started.
 import json
 import os
 import shutil
+import stat
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -18,11 +20,12 @@ from chatstore import ed25519
 from chatstore.approval import approve_message
 from chatstore.instance import acquire_lock
 from chatstore.workspaces_legacy import describe, remove_legacy
+from chatstore.workspaces_legacy_steps import same_file, same_setting
 from chatstore.workspaces_legacy_checks import check_backup, record_confirmation
 from chatstore.workspaces_migrate import Refused, SimulatedCrash, dry_run, main
 
 REMOVED = {
-    "MIGRATED", "workspace.json", "chats", f"chats/{CS_ONE}", "chats/44444444-4444-4444-8444-444444444444",
+    "MIGRATED", "chats", f"chats/{CS_ONE}", "chats/44444444-4444-4444-8444-444444444444",
     "chats/77777777-7777-4777-8777-777777777777", "chats/88888888-8888-4888-8888-888888888888",
     "episodes", "episodes/55555555-5555-4555-8555-555555555555", "episodes/search.sqlite",
     "memory/MOVED.txt", "memory/progress.md", "notebooks/search.sqlite",
@@ -66,6 +69,7 @@ def test_removes_exactly_the_listed_paths_and_nothing_else(rd: Ready):
     for path, value in before.items():  # every workspace, me/, schedule job file, database and chat file is byte-identical
         if path.startswith(("workspaces/", "me/", "schedule/jobs.json", "chats.db", "cache/")) and path not in REMOVED:
             assert after[path] == value, path
+    assert after["workspace.json"] == before["workspace.json"]  # the store and the desktop app still read and write it: never removed
     assert rd.elsewhere.read_bytes() == outside  # memory/ linked into a repo: the link went, the repo's file did not
     assert json.loads((rd.fx.root / "prefs.json").read_text()) == {"Margin.theme": "dark", "LlamaUi.theme": "light", "LlamaUi.only": "kept", "Margin.keep": "1", "Margin.cfg": "{\"a\": 1}"}  # only equal twins went
     assert (rd.fx.root / "prefs.json.before-legacy").stat().st_mode & 0o777 == 0o600 == (rd.fx.root / "prefs.json").stat().st_mode & 0o777
@@ -399,3 +403,121 @@ def test_a_rerun_with_a_different_archive_at_the_same_path_is_checked_in_full_ag
     record_confirmation(rd.fx.root, rd.plan_id, rd.backup)  # even confirmed again
     with pytest.raises(Refused, match="not a full archive"):
         go(rd)
+
+
+# ---- the second review (PR 185): hostile cases, each red before its fix ---------------------------------------
+
+def test_a_killed_run_finished_later_refuses_a_file_made_after_the_backup(rd: Ready):
+    with pytest.raises(SimulatedCrash):
+        go(rd, crash_after_action=1)
+    new = rd.fx.root / "schedule-backups" / "made-after-backup.json"
+    write(new, "precious, never archived\n")
+    with pytest.raises(Refused, match="not a full archive"):
+        go(rd)
+    assert new.read_text() == "precious, never archived\n"
+
+
+def test_a_finished_run_is_checked_in_full_again_when_something_new_appears(rd: Ready):
+    go(rd)
+    new = rd.fx.root / "schedule-backups" / "later.json"
+    write(new, "made weeks later\n")
+    with pytest.raises(Refused, match="not a full archive"):
+        go(rd)
+    assert new.exists()
+
+
+def test_the_global_workspace_file_written_after_a_run_survives_a_rerun(rd: Ready):
+    go(rd)
+    ws = rd.fx.root / "workspace.json"
+    write(ws, json.dumps({"path": "/Users/x/proj", "recent": ["/Users/x/proj"]}))  # the desktop menu writes it
+    assert go(rd).nothing_to_do and ws.exists()
+
+
+@pytest.mark.parametrize("kind", [tarfile.LNKTYPE, tarfile.SYMTYPE])
+def test_a_link_entry_in_the_archive_is_not_a_backup_of_a_real_file(rd: Ready, tmp_path: Path, kind: bytes):
+    root, bad = rd.fx.root, tmp_path / "backups" / "bad.tar"
+    with tarfile.open(bad, "w") as tar:
+        for current, dirs, files in os.walk(root):
+            for name in [*files, *[d for d in dirs if (Path(current) / d).is_symlink()]]:  # links to folders too, so only the file below is in question
+                full = Path(current) / name
+                rel = str(full.relative_to(root.parent))
+                if rel == f"{root.name}/schedule-backups/jobs.json.pre-backfill":
+                    info = tarfile.TarInfo(rel)
+                    info.type, info.linkname = kind, "nowhere/at/all"
+                    tar.addfile(info)
+                else:
+                    tar.add(full, arcname=rel, recursive=False)
+    record_confirmation(root, rd.plan_id, bad)
+    with pytest.raises(Refused, match="not a full archive"):
+        remove_legacy(root, rd.plan_id, bad)
+
+
+def test_a_real_hard_link_in_the_folder_is_backed_up_by_its_link_entry(rd: Ready):
+    write(rd.fx.root / "me" / "h.md", "h\n")
+    os.link(rd.fx.root / "me" / "h.md", rd.fx.root / "memory" / "h.md")
+    rebackup(rd)  # tar stores the second name as a hard link entry whose target IS in the archive
+    go(rd)
+    assert (rd.fx.root / "me" / "h.md").read_text() == "h\n"
+
+
+def test_same_file_sees_one_file_under_two_names_even_by_case(tmp_path: Path):
+    write(tmp_path / "memory" / "a.md", "x\n")
+    try:
+        os.symlink("MEMORY", tmp_path / "me")
+        if not (tmp_path / "MEMORY").exists():
+            pytest.skip("this disk tells upper and lower case apart")
+    except OSError:
+        pytest.skip("no links")
+    assert not same_file(tmp_path / "memory" / "a.md", tmp_path / "me" / "a.md")
+
+
+def test_a_case_variant_pool_link_never_deletes_the_only_copy(rd: Ready):
+    shutil.rmtree(rd.fx.root / "cache" / "outputs")
+    os.symlink("../OUTPUTS", rd.fx.root / "cache" / "outputs")
+    rebackup(rd)
+    go(rd)
+    assert (rd.fx.root / "outputs" / "pool1.txt").exists() or (rd.fx.root / "cache" / "outputs" / "pool1.txt").exists()
+
+
+def test_a_stale_loose_temp_file_cannot_make_prefs_readable_by_others(rd: Ready):
+    os.chmod(rd.fx.root / "prefs.json", 0o600)
+    stale = rd.fx.root / "prefs.json.tmp"
+    stale.write_text("stale")
+    os.chmod(stale, 0o644)
+    rebackup(rd)
+    go(rd)
+    assert stat.S_IMODE((rd.fx.root / "prefs.json").stat().st_mode) == 0o600 == stat.S_IMODE((rd.fx.root / "prefs.json.before-legacy").stat().st_mode)
+
+
+def test_true_and_1_are_not_the_same_setting():
+    assert not same_setting("true", "1") and not same_setting("1", "1.0") and same_setting('{"a":1,"b":2}', '{"b": 2, "a": 1}')
+
+
+def test_a_folder_that_can_be_listed_but_not_entered_is_a_clean_refusal(rd: Ready):
+    locked = rd.fx.root / "me" / "locked"
+    write(locked / "secret.md", "s\n")
+    rebackup(rd)
+    os.chmod(locked, 0o444)
+    try:
+        with pytest.raises(Refused, match="cannot be read"):
+            go(rd)
+    finally:
+        os.chmod(locked, 0o755)
+
+
+def test_the_archive_is_fingerprinted_in_the_same_read_that_lists_it(rd: Ready):
+    from chatstore.workspaces_legacy_checks import file_id, open_backup
+
+    assert open_backup(rd.fx.root, rd.backup).identity == file_id(rd.backup)
+
+
+def test_a_link_stored_as_the_file_it_points_to_is_not_a_backup_of_the_link(rd: Ready, tmp_path: Path):
+    deref = tmp_path / "backups" / "deref.tar.gz"
+    with tarfile.open(deref, "w:gz", dereference=True) as tar:  # tar -h: every link is archived as a copy of its target
+        tar.add(rd.fx.root, arcname=rd.fx.root.name)
+    record_confirmation(rd.fx.root, rd.plan_id, deref)
+    from chatstore.workspaces_legacy_checks import lacking_in, open_backup
+
+    assert any("a symlink on disk, a file in the archive" in why for why in lacking_in(rd.fx.root, open_backup(rd.fx.root, deref).held))
+    with pytest.raises(Refused, match="not a full archive"):
+        remove_legacy(rd.fx.root, rd.plan_id, deref)
