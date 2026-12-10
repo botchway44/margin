@@ -8,7 +8,7 @@ import pytest
 from test_pin_observer import Rig as ObserverRig  # noqa: F401  (fixtures below build on it)
 from test_pin_observer import fake_cli, rig  # noqa: F401
 
-from chatstore.autopin_deny import denied
+from chatstore.autopin_deny import denied, outside_unsafe
 from chatstore.autopin_rules import health_related
 from chatstore.autopins import AutoPins
 from chatstore.chatdirs import ChatDirs
@@ -20,7 +20,8 @@ CONV = "9ad6d2a6-aaaa-bbbb-cccc-0123456789ab"
 NEUTRAL = "We are planning the Accra office move for early spring."  # 10 words, nothing the code rules pin
 PHRASES = ["My date-of-birth is 4/5/90.", "My date of birth is 4 May 1990.", "The code word for the vault is pineapple, remember it.", "Our safe word is banana, remember that.",
            "I take metformin twice every day.", "I take Adderall daily.", "I'm on lexapro.", "I have high blood pressure.", "My blood type is O negative.",
-           "My passport number is on the blue form.", "My ghana card number is with my lawyer.", "My bank account number is at the Accra branch.", "My password is a long phrase about rivers."]
+           "I take lamotrigine every morning.", "I take Quorbexin every morning.", "I'm on Velmatrex now.", "I'm on Ozempic now.", "I use an EpiPen.", "I see a counsellor weekly.", "SSN: 123-45-6789.", "Passport: G1234567.", "My PIN is 4821.",
+           "Her passport number is G1234567.", "My passport number is on the blue form.", "My ghana card number is with my lawyer.", "My bank account number is at the Accra branch.", "My password is a long phrase about rivers."]
 
 
 def msg(role: str, text: str, mid: str, ts: int) -> dict:
@@ -58,7 +59,7 @@ def test_the_model_path_never_pins_it_and_never_sees_it(pair, phrase: str):
     assert out["made"] == [] and observer.shown == [NEUTRAL]  # asked once, with only the clean sentence
 
 
-@pytest.mark.parametrize("phrase", PHRASES[:9])
+@pytest.mark.parametrize("phrase", PHRASES[:15])
 def test_an_outside_writer_never_receives_it(rig, tmp_path: Path, phrase: str):  # noqa: F811
     script, marker = fake_cli(tmp_path, "claude", {})
     rig.providers.binaries = {"claude": str(script)}
@@ -88,3 +89,33 @@ def test_somebodys_own_id_words_are_denied(line: str):
 def test_medicine_and_condition_words_are_health_words():
     assert all(health_related(t) for t in ["I take metformin daily.", "I'm on lexapro.", "I have high blood pressure.", "My blood type is O negative.", "I take Adderall."])
     assert not health_related("We are planning the Accra office move for early spring.")
+
+
+# a sentence that only an outside writer must not see, for the ones the narrow deny rule leaves to the person: "I use", "I see"
+@pytest.mark.parametrize("line", ["I use vim for everything.", "I'm on Python 3.12 now.", "I use docker compose for the stack.", "I take the config from src/app.py."])
+def test_code_like_sentences_are_not_treated_as_health(line: str):
+    assert not denied(line) and not outside_unsafe(line)
+
+
+@pytest.mark.parametrize("line", ["I take the bus to work.", "I see a doctor monthly.", "My therapist is on leave."])
+def test_ordinary_words_that_could_be_medical_stay_away_from_an_outside_writer(line: str):
+    assert outside_unsafe(line)  # "I take the bus" is harmless, but dropping it before an outside writer is accepted: a word list of drugs can never be complete
+
+
+FALSE_POSITIVES = ["Never store passwords in plain text.", "Always run the password reset tests before merging.", "Always run flutter doctor before every build.",
+                   "Always use the diagnostics endpoint, never the logs.", "Our client is Korle Bu hospital and the app is for their clinic.", "The symptom is a 500 on /login after deploy.",
+                   "The doctor command lives in bin/doctor", "We deploy to the clinic app", "Set timeout to 500 mg-ms", "The credit card form uses Paystack inline.",
+                   "The account number column is a string, never an int.", "Use the birthday field from the profile API.", "Store the code word list in config/words.yml.",
+                   "Keep the visual aids folder in docs/aids.", "The disorder in the logs comes from two writers.", "Passwords are hashed with argon2id in auth/hash.py."]
+
+
+@pytest.mark.parametrize("line", FALSE_POSITIVES)
+def test_work_sentences_that_only_share_a_word_are_not_denied(line: str):
+    assert not denied(line) and not outside_unsafe(line)
+
+
+@pytest.mark.parametrize("line", ["Never store passwords in plain text.", "Always run flutter doctor before every build.",
+                                  "Always use the diagnostics endpoint, never the logs."])  # ("...password reset tests..." is still held back by the older secret-shape rule `sensitive`)
+def test_those_rules_are_pinned(pair, line: str):
+    store, prefs = pair
+    assert [m["pin"]["text"] for m in AutoPins(store, prefs).observe(CONV, [msg("user", line, "u1", 1), msg("assistant", "Ok.", "a1", 2)])["made"]] == [line]

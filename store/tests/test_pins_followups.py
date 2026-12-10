@@ -89,6 +89,26 @@ def test_a_correction_that_repeats_the_undone_value_does_not_lift_the_block(rig:
     assert rig.pins.blocked_keys(CONV) == {"budget"}
 
 
+SAME_VALUE = ["My budget is now 48,500 cedis.", "My budget is 48,500 cedis, actually.", "My budget is actually 48,500 cedis.", "Actually my budget is still 48,500 cedis.",
+              "Actually, the budget is 48,500 cedis.", "No, my budget is 48,500 cedis.", "My budget is just 48,500 cedis."]
+
+
+@pytest.mark.parametrize("line", SAME_VALUE)
+def test_saying_the_undone_value_again_in_other_words_does_not_lift_the_block(rig: Rig, line: str):
+    first = rig.auto.observe(CONV, [user(BUDGET), reply()])
+    rig.pins.remove(CONV, first["made"][0]["pin"]["id"])
+    assert rig.auto.observe(CONV, [user(line, "u2"), reply("Ok.", "a2")])["made"] == []
+    assert rig.pins.blocked_keys(CONV) == {"budget"}
+
+
+@pytest.mark.parametrize("line", ["My budget is 50,000 cedis.", "Actually, my budget is 50,000 cedis.", "My budget is now 52,000 cedis, actually."])
+def test_a_genuinely_new_value_is_pinned_and_lifts_the_block(rig: Rig, line: str):
+    first = rig.auto.observe(CONV, [user(BUDGET), reply()])
+    rig.pins.remove(CONV, first["made"][0]["pin"]["id"])
+    assert made(rig.auto.observe(CONV, [user(line, "u2"), reply("Ok.", "a2")])) == [line]
+    assert rig.pins.blocked_keys(CONV) == set()
+
+
 def test_a_correction_with_no_room_does_not_lift_the_block(rig: Rig):
     first = rig.auto.observe(CONV, [user(BUDGET), reply()])
     rig.pins.remove(CONV, first["made"][0]["pin"]["id"])
@@ -202,6 +222,7 @@ def test_the_saved_count_does_not_touch_another_reply(rig: Rig):
 
 # ---------------------------------------------------------------- (4) turns with no message ids
 
+# The app always sends a real timestamp (ui pin-auto.ts), so the time tells two id-less turns apart; a message with no timestamp at all is the only case that cannot be.
 # The app sends ONLY the latest turn (the person's message and what follows it), so the person's message is always first in the list.
 
 def test_two_turns_without_ids_are_both_observed(rig: Rig):

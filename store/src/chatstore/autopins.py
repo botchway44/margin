@@ -25,8 +25,8 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from . import sourcelog
-from .autopin_deny import denied
-from .autopin_rules import asks, asks_about_text, health_related, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
+from .autopin_deny import denied, outside_unsafe
+from .autopin_rules import asks, asks_about_text, is_correction, is_error_code, is_address, is_hex_id, is_location, key_of, path_ok, prose_like, same_topic, sensitive, sentences_of, states_a_rule, token_ok, tool_text
 from .chat_locks import ChatLocks
 from .chatdirs import check_id
 from .ledger import build_ledger
@@ -233,7 +233,7 @@ class AutoPins:
             if ask is None:
                 return self._finish(conv, mark, user_id, spent, out)
         # the model observer runs OUTSIDE the lock (it may wait for a quiet moment): the rules found nothing for this reply, and this is the one call it gets
-        proposal, external = ask.observer.propose(ask.sentences, lambda: self._chat_ok(conv), lambda shown: [t for t in shown if not health_related(t)])
+        proposal, external = ask.observer.propose(ask.sentences, lambda: self._chat_ok(conv), lambda shown: [t for t in shown if not outside_unsafe(t)])
         with self._observing.hold(conv):
             if proposal is not None and not self._chat_ok(conv):
                 proposal = None  # made private or switched off while the model was answering: nothing is pinned
@@ -264,7 +264,7 @@ class AutoPins:
                 continue  # it was pinned, then made room for a newer pin: not offered again
             spec = {"text": cand.text, "kind": "auto", "origin": cand.origin, "from": cand.source, "tool": cand.tool, "quote": cand.quote, "ref": cand.ref, "key": cand.key}
             try:
-                result = self.pins.add(conv, spec, reply=user_id, correction=cand.fixes)
+                result = self.pins.add(conv, spec, reply=user_id, correction=cand.fixes or (cand.source == "you" and cand.origin == "auto-rule"))  # the person's own sentence on a topic: a new VALUE for an undone topic is let through
             except PinsFull:
                 out["full"].append(cand.text)
                 continue

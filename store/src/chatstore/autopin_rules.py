@@ -233,16 +233,20 @@ def tool_text(token: str, tool: str, failed: bool) -> str:
     return f"{token} from {tool_name(tool)}"
 
 
+# Health words that are about health wherever they appear: a medicine, a named condition, a health measure.
 _HEALTH = re.compile(
-    r"\b(?:medication|medicine|medicines|diagnos\w*|prescri\w*|doctor|physician|nurse|therap\w*|psychiatr\w*|psycholog\w*|depress\w*|anxiety|anxious|bipolar|schizo\w*|"
-    r"mental health|cancer|tumou?r|chemo\w*|hiv|aids|diabet\w*|insulin|asthma|epilep\w*|pregnan\w*|surgery|illness|disease|disorder|symptoms?|"
-    r"hospital|clinic|sertraline|antidepressants?|sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab|"
-    r"metformin|adderall|lexapro|prozac|zoloft|ritalin|xanax|valium|lisinopril|atorvastatin|statins?|amlodipine|omeprazole|warfarin|levothyroxine|ibuprofen|"
-    r"blood (?:pressure|type|group|sugar|test)|cholesterol|hypertens\w*|arthritis|migraines?|adhd|autis\w*|ptsd|ocd|eczema|sickle|inhaler|dialysis|"
-    r"heart (?:disease|condition|attack)|thyroid|vaccin\w*|menopaus\w*|contracepti\w*|\d+ ?mg|"
-    r"i(?:'m| am) on (?:medication|meds|treatment))\b", re.I)
+    r"\b(?:medication|medicine|medicines|depress\w*|anxiety|anxious|bipolar|schizo\w*|mental health|cancer|tumou?r|chemo\w*|hiv|diabet\w*|insulin|asthma|epilep\w*|pregnan\w*|"
+    r"sertraline|antidepressants?|metformin|adderall|lexapro|prozac|zoloft|ritalin|xanax|valium|lisinopril|atorvastatin|statins?|amlodipine|omeprazole|warfarin|levothyroxine|"
+    r"ibuprofen|lamotrigine|ozempic|epipen|insulin|blood (?:pressure|type|group|sugar|test)|cholesterol|hypertens\w*|arthritis|migraines?|adhd|autis\w*|ptsd|ocd|eczema|sickle|"
+    r"inhaler|dialysis|heart (?:disease|condition|attack)|thyroid|i(?:'m| am) on (?:medication|meds|treatment))\b", re.I)
+# Words that also name things in software work ("flutter doctor", "the clinic app", "a 500 symptom"): health only when the sentence is about the person (I, me, my).
+_HEALTH_GENERAL = re.compile(
+    r"\b(?:diagnos\w*|prescri\w*|doctor|physician|nurse|therap\w*|psychiatr\w*|psycholog\w*|counsel\w*|dentist|surgery|illness|disease|disorder|symptoms?|hospital|clinic|"
+    r"sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab|aids|vaccin\w*|menopaus\w*|contracepti\w*|\d+ ?mg)\b", re.I)
+_ABOUT_ME = re.compile(r"\b(?:i|me|my|myself)\b", re.I)
 
 
 def health_related(sentence: str) -> bool:
-    """A sentence about the person's health. Kept from an OUTSIDE writer (claude, codex) before anything is sent; whether to keep it from the local model too is an owner decision."""
-    return bool(_HEALTH.search(sentence))
+    """A sentence about the person's health: a medicine, a condition or a health measure, or a medical word in a sentence about the person (I, me, my). Kept from an
+    OUTSIDE writer (claude, codex) and from the pins."""
+    return bool(_HEALTH.search(sentence) or (_HEALTH_GENERAL.search(sentence) and _ABOUT_ME.search(sentence)))

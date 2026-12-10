@@ -37,9 +37,20 @@ def _key(key: str | None) -> str | None:
     return key.casefold().strip() if isinstance(key, str) and key.strip() else None
 
 
+_FILLER = frozenset("""actually now still just really simply the a an my our your is are was were will be should it its that this so well
+    no nope yes sorry oops wait correction meant mean what i to clear""".split())
+
+
+def value_of(text: str) -> str | None:
+    """The VALUE a sentence states: its words in order without filler (actually, now, still, just, the, my, is, no, sorry, correction...), as a digest. "My budget is
+    now 48,500 cedis", "Actually, the budget is 48,500 cedis" and "My budget is 48,500 cedis, actually" all give the same value."""
+    words = tuple(w for w in fold_words(text) if w not in _FILLER)
+    return hashlib.sha1(" ".join(words).encode()).hexdigest() if words else None
+
+
 def make_mark(text: str, key: str | None, quote: str | None) -> dict:
     """The tombstone of an undone automatic pin."""
-    return {"key": _key(key), "w": _digest(text), "q": _digest(quote)}
+    return {"key": _key(key), "w": _digest(text), "q": _digest(quote), "v": value_of(text)}
 
 
 def matches(mark: dict, text: str, key: str | None, quote: str | None = None) -> bool:
@@ -48,17 +59,16 @@ def matches(mark: dict, text: str, key: str | None, quote: str | None = None) ->
     return bool(mark["w"] and mark["w"] == mine) or bool(_key(key) and mark["key"] == _key(key)) or bool(said and mark["q"] == said)
 
 
-_LEAD = re.compile(r"^(?:(?:actually|no|nope|sorry|oops|wait|correction|i meant|i mean|what i meant)\b\W*)+", re.I)
-
-
 def verdict(marks: list[dict], text: str, key: str | None, quote: str | None, correction: bool) -> tuple[bool, bool]:
     """For an automatic pin: (is it blocked, must the topic's tombstones be lifted once it is saved). A correction is let through on its topic only when its words,
-    without the correction word ("actually", "no", "sorry"...), DIFFER from the undone pin's words; the same words again stay blocked."""
+    The person's own new statement on a topic is let through only when its VALUE (the words without filler) DIFFERS from the undone pin's value, however it is reworded;
+    the same value again stays blocked. A tombstone from an older file has no value: the whole words are compared."""
     hit = [m for m in marks if matches(m, text, key, quote)]
     if not hit:
         return False, False
     k = _key(key)
-    if correction and k and _digest(_LEAD.sub("", text.strip())) not in {m["w"] for m in marks if m["key"] == k}:
+    now = value_of(text)
+    if correction and k and now not in {m.get("v") or m["w"] for m in marks if m["key"] == k}:
         if all(m["key"] == k for m in hit):
             return False, True
     return True, False
@@ -92,14 +102,14 @@ def clean_marks(raw: object) -> list[dict] | None:
         return None
     marks: list[dict] = []
     for row in raw:  # one malformed tombstone is dropped alone; the rest of the line is kept
-        if not isinstance(row, dict) or set(row) != {"key", "w", "q"}:
+        if not isinstance(row, dict) or not {"key", "w", "q"} <= set(row) <= {"key", "w", "q", "v"}:
             continue
-        key, w, q = row["key"], row["w"], row["q"]
+        key, w, q, v = row["key"], row["w"], row["q"], row.get("v")
         if key is not None and (not isinstance(key, str) or not key or len(key) > PIN_KEY_CHARS):
             continue
-        if any(d is not None and (not isinstance(d, str) or not _HEX.fullmatch(d)) for d in (w, q)):
+        if any(d is not None and (not isinstance(d, str) or not _HEX.fullmatch(d)) for d in (w, q, v)):
             continue
-        marks.append({"key": key, "w": w, "q": q})
+        marks.append({"key": key, "w": w, "q": q, "v": v})
     return marks[-MARKS_MAX:]
 
 
