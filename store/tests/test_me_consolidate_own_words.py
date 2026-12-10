@@ -135,6 +135,7 @@ QUOTE = "I want to speak Spanish regularly and hold a conversation"
     "Should only want to speak Spanish regularly and hold a conversation.",
     "They have been there.",
     "",
+    "Wants to speak Spanish regularly, ненавидит Испанию.",
 ])
 def test_the_strict_check_refuses_hyphen_prefix_filler_and_empty_tricks(line: str):
     assert not fully_supported(line, QUOTE)
@@ -162,3 +163,17 @@ def test_permanent_refusals_survive_the_cap(tmp_path: Path):
     for i in range(520):
         changes.decline(f"Undone line number {i} about something", "undo")
     assert ("never", "suggest", "i", "take", "notes", "by", "hand", "for", "good") in changes.ever_declined()
+
+
+@pytest.mark.parametrize(("line", "said"), [
+    ("Needs to finish the thesis after June.", "I need to finish the thesis before June"),
+    ("Likes country music, hates jazz.", "I like jazz and I hate country music"),
+    ("Prefers coffee over tea in the morning.", "I prefer tea over coffee in the morning"),
+])
+def test_the_strict_check_refuses_a_flipped_order_or_swapped_words(line: str, said: str):
+    assert not fully_supported(line, said)
+
+
+def test_the_strict_check_accepts_a_faithful_line_in_the_persons_order():
+    assert fully_supported("Is vegetarian and prefers short answers.", "I am vegetarian and I prefer short answers")
+    assert fully_supported("Prefers tea over coffee in the morning.", "I prefer tea over coffee in the morning")
