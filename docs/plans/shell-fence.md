@@ -149,7 +149,7 @@ UI tests (`vitest`): `approvalPlan` with `fenced=false` never returns `auto` for
 | return `True` from `fence_available()` without running the canary | the canary test with a fake `sandbox-exec` that allows everything |
 | `links_leaving` returns `[]` | C-207 tests |
 | `approvalPlan` ignores `fenced` | the vitest case |
-| S2: drop the `os.path.samestat` check in `_private_reads` (readable_private) | the case-changed data-folder test (`test_readable_private_drops_the_data_folder_in_any_spelling`) |
+| S2: drop the `os.path.samestat` check in `_private_reads` (readable_private) | `test_samestat_alone_drops_the_data_folder_when_the_disk_spelling_lookup_misses` (the disk-spelling lookup is switched off there, so only samestat can catch it) |
 | S2: drop the canonical chat-folder check (link, `..`, shape) in `_own_work` | the four S2 chat-folder tests below |
 | S2: drop the data-folder exclusion in `_private_reads` | `test_readable_private_only_inside_the_data_folder` |
 
