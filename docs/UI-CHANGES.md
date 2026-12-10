@@ -79,6 +79,7 @@ Code: `utils/midrun-compaction.ts`, hooked in `inferenceClient` in `stores/agent
 - The cut falls between steps. The kept part never starts with a tool result, so each tool call keeps its result.
 - The newest step always stays. The system messages (notes, the pins block) stay too.
 - The summary is reapplied to every later call of the run. The start of the request stays the same, so the server cache keeps working.
+- The summary and the stubbed tool results are also saved on the chat's record (`midRun`), so a reload in the middle of a run does not summarize again when the run is continued (`utils/midrun-record.ts`, `services/midrun-persist.ts`; real-app check `desktop/test/midrun-reload.mjs`). A stale, foreign, corrupt or oversize record is ignored.
 - When the run fills the window again, the old summary and the next old part are summarized together.
 - If the summary writer is the chat model, or it fails, the request goes out as it was (the older trimming still applies).
 - Unit-tested (14 cases). One case checks that the newest step survives a tiny budget. A test found that the cut could land after the last message.

@@ -19,6 +19,7 @@
 import { COMPACTION } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
+import { fingerprint } from './text-fingerprint';
 import { tokenScale } from './token-scale';
 
 /** Trim down to this share of the limit, so the next several requests fit without trimming again. */
@@ -70,7 +71,27 @@ function toolResultIndexes(messages: ApiChatMessageData[]): number[] {
 // Keyed by tool call id + length + first characters, so another chat that reuses an id is not touched. Bounded.
 const stubbedBefore = new Set<string>();
 const MAX_REMEMBERED = 2000;
-const memoryKey = (m: ApiChatMessageData, text: string) => `${m.tool_call_id ?? ''}|${text.length}|${text.slice(0, 64)}`;
+const memoryKey = (m: ApiChatMessageData, text: string) => `${m.tool_call_id ?? ''}|${text.length}|${fingerprint(text.slice(0, 64))}`;
+
+/** The keys of the tool results in THESE messages that are stubbed now: what a chat saves, so a reload stubs the same ones. Only this list's own results, never another chat's. */
+export function stubbedKeysIn(messages: ApiChatMessageData[]): string[] {
+	return messages.flatMap((m) => {
+		if (m.role !== MessageRole.TOOL || typeof m.content !== 'string' || !m.tool_call_id) return [];
+
+		const key = memoryKey(m, m.content);
+
+		return stubbedBefore.has(key) ? [key] : [];
+	});
+}
+
+/** Puts back keys a chat saved (see stubbedKeysIn): its tool results are stubbed again, as before. */
+export function rememberStubs(keys: readonly string[]): void {
+	for (const key of keys) {
+		if (stubbedBefore.size >= MAX_REMEMBERED) break;
+
+		stubbedBefore.add(key);
+	}
+}
 
 export function resetTrimMemory(): void {
 	stubbedBefore.clear();

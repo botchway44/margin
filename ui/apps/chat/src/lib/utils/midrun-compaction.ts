@@ -20,6 +20,7 @@ import { COMPACTION } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
 import { estimateApiMessageTokens, estimateRequestTokens } from './context-fit';
+import { type CompactionRecord, replacedHash } from './midrun-record';
 
 /** At least this much has to be replaced for a summary to be worth writing. */
 export const MIN_TOKENS_TO_SUMMARIZE = 2000;
@@ -133,6 +134,8 @@ export interface MidRunDeps {
 	/** Writes the summary of these messages (throws when it cannot). */
 	summarize: (messages: ApiChatMessageData[]) => Promise<string>;
 	onEvent?: (kind: string, data: object, convId: string) => void;
+	/** A new summary now stands for the older part of the run: save it (utils/midrun-record.ts). A failure here never fails the call. */
+	onSaved?: (convId: string, record: CompactionRecord) => Promise<void> | void;
 }
 
 export class MidRunCompactor {
@@ -140,9 +143,37 @@ export class MidRunCompactor {
 
 	constructor(private deps: MidRunDeps) {}
 
+	/** True when this chat has a summary in force. */
+	active(convId: string): boolean {
+		return this.states.has(convId);
+	}
+
 	/** A new run starts: forget the last one's summary. */
 	reset(convId: string): void {
 		this.states.delete(convId);
+	}
+
+	/**
+	 * Takes back a summary saved before a reload, if it still describes this run: the messages it replaced are exactly the ones in this list
+	 * (same fingerprint) and the kept part does not start inside a step. Anything else is refused (false) and the run summarizes again when it has to.
+	 */
+	restore(convId: string, messages: ApiChatMessageData[], saved: CompactionRecord): boolean {
+		try {
+			const systemEnd = leadingSystemCount(messages);
+			const replacedUpTo = systemEnd + saved.replaced;
+
+			if (saved.replaced < 1 || replacedUpTo >= messages.length) return false;
+
+			if (messages[replacedUpTo].role === MessageRole.TOOL) return false;
+
+			if (replacedHash(messages, systemEnd, replacedUpTo) !== saved.prefixHash) return false;
+
+			this.states.set(convId, { replacedUpTo, summary: saved.summary });
+
+			return true;
+		} catch {
+			return false;
+		}
 	}
 
 	/** The messages to send for this model call. Never throws: a failure sends the messages as they were. */
@@ -185,6 +216,7 @@ export class MidRunCompactor {
 
 			this.states.set(convId, next);
 			current = applyState(messages, next);
+			await this.save(convId, messages, next);
 			this.deps.onEvent?.(
 				'compaction.midrun_ok',
 				{ after: size(), ms: Date.now() - started, summaryChars: summary.length },
@@ -199,5 +231,19 @@ export class MidRunCompactor {
 		}
 
 		return current;
+	}
+
+	private async save(convId: string, messages: ApiChatMessageData[], state: RunState): Promise<void> {
+		try {
+			const systemEnd = leadingSystemCount(messages);
+
+			await this.deps.onSaved?.(convId, {
+				prefixHash: replacedHash(messages, systemEnd, state.replacedUpTo),
+				replaced: state.replacedUpTo - systemEnd,
+				summary: state.summary
+			});
+		} catch {
+			/* a failed save costs one more summary after a reload; the run goes on */
+		}
 	}
 }
