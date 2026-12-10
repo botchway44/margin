@@ -31,9 +31,9 @@
                                          plus `retry`: {phase idle|retrying|gave_up, attempt, of, nextInSeconds} (model_retry.py)
     POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
     POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
-    GET  /api/workspace                             the opened folder, a description of it, its `parts` (offsets into the text) and its git `branch`; POST {path} sets it (null clears)
-    GET  /api/defaults                              the built-in default principles text (one source: principles.py)
-    GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/ plus that chat's own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text
+    GET  /api/workspace/remembered                  the folder the desktop menu opened, the recent ones and its status (names only: no description, no notes); POST /api/workspace {path} sets it (null clears)
+    GET  /api/defaults                              the built-in default principles text (principles.py) and the memory limits the page needs (limits.py `served`: the notes split, the folder caps)
+    GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/, that chat's workspace notes (a project only) and its own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text; `folderText` and `folders`: the description of the folders attached to THAT chat's workspace (memory_folders.py)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
@@ -69,13 +69,13 @@ from .notify_send import send_notification
 from .model_activity import ModelActivity
 from .model_gate import ModelGate
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError
-from . import webtools
+from . import limits, webtools
 from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read
 from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
-from .fts import MARKS
+from .fts import MARKS, Scope
 from .memory import load_memory_parts, write_indexes
 from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
@@ -108,8 +108,9 @@ from .tasks import TaskError
 from .approval import ApprovalError
 from .updates import Updates
 from .sandbox import Sandbox, SandboxError
-from .gitbranch import git_branch
-from .workspace import WorkspaceFile, describe_parts
+from .memory_folders import chat_folders, describe_folders
+from .memory_scopes import placement
+from .workspace import WorkspaceFile
 from .workspaces import ConversationRules, Workspaces
 from .worknotes import allowed_paths, ensure as ensure_notes, folder_dir, snapshot
 from .folderguard import GRANTS_KEY, FolderAccess, GuardRoots, check as guard_check
@@ -274,7 +275,7 @@ def make_server(
             if parts == ["health"]:
                 return self._send(200, {"ok": True, "build": build_id, "started": started_at})
             if parts == ["api", "defaults"]:
-                return self._send(200, {"principles": CHAT_PRINCIPLES})
+                return self._send(200, {"principles": CHAT_PRINCIPLES, "limits": limits.served()})
             if parts == ["api", "memory"]:
                 return self._memory_get(url.query)
             if parts == ["api", "memory", "tree"]:
@@ -285,22 +286,12 @@ def make_server(
                 return self._send(*pins_routes.get(pin_store, url.query, auto_pins))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
             if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words"):
                 return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
-            if parts == ["api", "workspace"]:
-                folder = workspace.current() if workspace else None
-                text, pieces = describe_parts(Path(folder), notes_dir) if folder else ("", [])
-                return self._send(
-                    200,
-                    {
-                        "path": folder,
-                        "text": text,
-                        "parts": pieces,  # what the text is made of, as offsets into it (workspace.py describe_parts)
-                        "branch": git_branch(Path(folder)) if folder else None,  # read from .git/HEAD, no git process (gitbranch.py)
-                        "notesDir": str(folder_dir(notes_dir, Path(folder))) if folder and notes_dir else None,
-                        "recent": workspace.recent() if workspace else [],
-                        "saved": workspace.saved() if workspace else None,  # the folder that was opened, even if it is gone now
-                        "status": folder_status(saved) if (saved := workspace.saved() if workspace else None) else "none",
-                    },
-                )
+            if parts == ["api", "workspace", "remembered"]:
+                # the folder the desktop menu opened and the folders it opened before: names only, no description and no notes (what a chat is told about its folders is
+                # `GET /api/memory?conv=`, per chat). W4 replaces this with "open a folder as a project".
+                saved = workspace.saved() if workspace else None
+                return self._send(200, {"path": workspace.current() if workspace else None, "recent": workspace.recent() if workspace else [], "saved": saved,
+                                        "status": folder_status(saved) if saved else "none"})
             if parts == ["api", "episodes"]:
                 return self._episode_notes(url.query)
             if parts == ["api", "episodes", "consolidate"]:
@@ -699,7 +690,14 @@ def make_server(
                     raise ValueError("kind is any or message")
                 marks = ("\x02", "\x03") if query.get("hl") == ["1"] else MARKS
                 args = (query.get("q", [""])[0], convs, moment("from"), moment("to"), query.get("limit", [None])[0], query.get("cursor", [None])[0], marks)
-                page = store.search_chats(*args, messages_only=kind == "message") if group == "chat" else store.search_messages(*args)
+                scope = None
+                if "scope" in query:  # the `search_chats` tool: only the chats of the asking chat's own workspace (owner Q3). A chat the store does not know finds nothing.
+                    asker = store.get_many("conversations", [query["scope"][0]])[0]
+                    if asker is None:
+                        return self._send(200, {"items": [], "nextCursor": None, "hasMore": False})
+                    own = asker.get("workspaceId")
+                    scope = Scope(own if isinstance(own, str) else None)
+                page = store.search_chats(*args, messages_only=kind == "message", scope=scope) if group == "chat" else store.search_messages(*args, scope=scope)
             except ValueError as error:  # a bad number, limit or cursor (BadCursor is a ValueError)
                 return self._send(400, {"error": str(error)})
             self._send(200, page)
@@ -1160,7 +1158,7 @@ def make_server(
             `window` is the model's window in tokens (32k when missing).
             A GET that WRITES: it moves that chat's old folders (first open), copies the old notes into me/ and refreshes ME.md/CHAT.md."""
             if chat_dirs is None:
-                return self._send(200, {"text": "", "files": [], "parts": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None, "allowed": [], "aliases": []})
+                return self._send(200, {"text": "", "files": [], "parts": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None, "workspaceDir": None, "workspaceId": None, "project": False, "folderText": "", "folders": [], "allowed": [], "aliases": []})
             query = parse_qs(query_string)
             conv = query.get("conv", [None])[0]
             window = query.get("window", [""])[0]  # the model's window in tokens: the notes may use NOTES_SHARE of it (limits.py)
@@ -1169,11 +1167,18 @@ def make_server(
                 write_indexes(chat_dirs, conv)
                 chat_folder = chat_dirs.chat(conv) if conv is not None else None
                 episodes = str(chat_dirs.episodes(conv)) if conv is not None else None  # the first time a chat is opened, its old folders move
+                place = placement(chat_dirs, conv)
+                found = store.get_many("conversations", [conv]) if conv is not None else []
+                cwd = found[0].get("cwd") if found and found[0] is not None else None
+                # the folders attached to THIS chat's workspace (and the chat's own `cwd`), described: the only folder text a request carries
+                folder_text, folder_parts = describe_folders(chat_folders(chat_dirs, conv, cwd if isinstance(cwd, str) else None, guard_home))
             except BadChatId:
                 return self._send(400, {"error": "bad conversation id"})
             used = [f"{p['scope']}/{p['file']}" for p in pieces if p["scope"] != "frame"]
             self._send(200, {"text": text, "files": used, "parts": pieces, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
                              "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root),
+                             "workspaceDir": str(place.directory) if place.directory else None, "workspaceId": place.ws, "project": place.project,
+                             "folderText": folder_text, "folders": folder_parts,
                              # what the page's pre-check of a tool call may let through inside the data folder: the list the guard uses (guardscope.py; for a chat with no workspace the guard adds the opened folder's old notes)
                              "allowed": [str(p) for p in private_allowed(conv, None)] if conv is not None and data_root is not None else [str(chat_dirs.me)],
                              "aliases": [str(p) for p in data_aliases(chat_dirs.root)]})
