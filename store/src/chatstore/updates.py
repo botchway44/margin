@@ -6,6 +6,8 @@ An item comes from two places: the report at the end of a run (depending on the 
 notify_me call the job's model makes DURING a run when it sees what it was told to watch for. Each item has: run (the id of the run that made it, "" when there is none or the item is old: the page then uses the job's latest run),
 read (the person has seen it) and notified (a notification was sent, so it is not sent twice).
 
+Optional per-item fields: handled ("done" or "opened"), handledAt (timestamp), and laterUntil (timestamp). A missing field means not handled.
+
 The desktop app polls GET /api/updates and sends the native notification and Dock badge itself. When it has not
 polled for ACTIVE_SECONDS (the app is closed), the store sends a plain macOS notification instead.
 """
@@ -21,6 +23,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from . import needs_you
 from . import sourcelog
 from .pager import paginate
 
@@ -62,7 +65,11 @@ class Updates:
     def _write(self, items: list[dict]) -> None:
         self.file.parent.mkdir(parents=True, exist_ok=True)
         temp = self.file.with_suffix(".tmp")
-        temp.write_text(json.dumps(items[-MAX_ITEMS:], indent=1), encoding="utf-8")
+        kept = list(reversed(needs_you.trim(list(reversed(items)), MAX_ITEMS, self.clock())))
+        with open(temp, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(kept, indent=1))
+            handle.flush()
+            os.fsync(handle.fileno())
         os.chmod(temp, 0o600)
         os.replace(temp, self.file)
 
@@ -116,3 +123,26 @@ class Updates:
             keep = [] if everything else [i for i in items if i["id"] not in wanted]
             self._write(keep)
         return len(items) - len(keep)
+
+    def handle(self, update_id: str, how: str, until: float | None = None) -> dict | None:
+        """Mark an update as done, opened, or later. Returns the updated item or None if not found."""
+        with self._lock:
+            items = self._read()
+            item = next((i for i in items if i.get("id") == update_id), None)
+            if item is None:
+                return None
+            if how in ("done", "opened"):
+                item["handled"] = how
+                item["handledAt"] = self.clock()
+                item["read"] = True
+            elif how == "later":
+                item["laterUntil"] = until
+            self._write(items)
+            sourcelog.write("updates", "handled", id=update_id, how=how)
+            return item
+
+    def needs(self, limit: int = 3) -> dict:
+        """Return the open urgent items (newest first) with a total count."""
+        now = self.clock()
+        open_items = [i for i in reversed(self._read()) if needs_you.is_open(i, now)]
+        return {"items": open_items[:limit], "total": len(open_items)}
