@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import http.server
 import threading
+import urllib.request
 from collections.abc import Iterator
+from http.client import HTTPMessage
 from pathlib import Path
 
 import pytest
@@ -39,6 +42,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if isinstance(self.server, _Server):
             self.server.last_range = self.headers.get("Range")
             self.server.requests += 1
+        if self.mode == "redirect-evil":
+            self.send_response(302)
+            self.send_header("Location", "http://evil.example.com/model.bin")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.mode == "416":
             self.send_response(416)
             self.send_header("Content-Length", "0")
@@ -286,3 +295,60 @@ def test_check_url_refuses_http() -> None:
     """check_url refuses http:// to non-localhost."""
     with pytest.raises(DownloadError, match="Only secure"):
         check_url("http://example.com/file.bin")
+
+def test_full_part_is_verified_without_a_request(server: _Server, tmp_path: Path) -> None:
+    """A saved .part already exactly the expected size is verified and finished: no Range request, no 416 delete."""
+    dest = tmp_path / "model.bin"
+    dest.with_name(dest.name + ".part").write_bytes(PAYLOAD)
+    url = f"http://127.0.0.1:{server.server_port}/model.bin"
+    assert fetch(url, dest, len(PAYLOAD), PAYLOAD_SHA, chunk=CHUNK) == dest
+    assert dest.read_bytes() == PAYLOAD
+    assert not dest.with_name(dest.name + ".part").exists()
+    assert server.requests == 0
+
+
+def test_full_part_with_wrong_content_starts_over(server: _Server, tmp_path: Path) -> None:
+    """A full-size .part that fails the checksum is thrown away and the file is fetched again from the start."""
+    dest = tmp_path / "model.bin"
+    dest.with_name(dest.name + ".part").write_bytes(bytes(len(PAYLOAD)))
+    url = f"http://127.0.0.1:{server.server_port}/model.bin"
+    assert fetch(url, dest, len(PAYLOAD), PAYLOAD_SHA, chunk=CHUNK) == dest
+    assert dest.read_bytes() == PAYLOAD
+    assert server.last_range is None
+
+
+def test_redirect_from_https_to_http_is_refused() -> None:
+    """A redirect that downgrades https to http (even to localhost) is refused in plain words."""
+    handler = downloads.SafeRedirect()
+    req = urllib.request.Request("https://huggingface.co/a")
+    with pytest.raises(DownloadError, match="secure"):
+        handler.redirect_request(req, io.BytesIO(b""), 302, "Found", HTTPMessage(), "http://127.0.0.1:9/a")
+
+
+def test_redirect_to_other_host_scheme_is_refused() -> None:
+    """A redirect to a scheme or host check_url does not allow is refused."""
+    handler = downloads.SafeRedirect()
+    req = urllib.request.Request("http://127.0.0.1:1/a")
+    with pytest.raises(DownloadError):
+        handler.redirect_request(req, io.BytesIO(b""), 302, "Found", HTTPMessage(), "http://evil.example.com/a")
+
+
+def test_redirect_to_https_is_followed() -> None:
+    """A redirect from https to another https URL is followed."""
+    handler = downloads.SafeRedirect()
+    req = urllib.request.Request("https://huggingface.co/a")
+    nxt = handler.redirect_request(req, io.BytesIO(b""), 302, "Found", HTTPMessage(), "https://cdn.example.com/a")
+    assert nxt is not None and nxt.full_url == "https://cdn.example.com/a"
+
+
+def test_redirect_to_a_bad_host_stops_a_real_download(server: _Server, tmp_path: Path) -> None:
+    """End to end: the server redirects to http://evil.example.com; fetch fails with a plain message and writes nothing."""
+    _Handler.mode = "redirect-evil"
+    try:
+        dest = tmp_path / "model.bin"
+        url = f"http://127.0.0.1:{server.server_port}/model.bin"
+        with pytest.raises(DownloadError, match="secure"):
+            fetch(url, dest, len(PAYLOAD), PAYLOAD_SHA, chunk=CHUNK)
+        assert not dest.exists()
+    finally:
+        _Handler.mode = "normal"

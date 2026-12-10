@@ -22,6 +22,7 @@ import urllib.request
 from urllib.parse import urlparse
 from collections.abc import Callable
 from pathlib import Path
+from typing import IO
 
 CHUNK = 1 << 20  # 1 MiB read chunks
 HEADROOM = 1 << 30  # 1 GiB minimum free space after download
@@ -48,6 +49,28 @@ def check_url(url: str) -> None:
     if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost"):
         return
     raise DownloadError("Only secure (https) downloads are allowed.")
+
+
+class SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only to places check_url allows, and never from https down to http."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: http.client.HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        """Refuse a downgrade or a disallowed target; otherwise the normal redirect."""
+        if urlparse(req.full_url).scheme == "https" and urlparse(newurl).scheme != "https":
+            raise DownloadError("The download tried to switch to an insecure connection, so it was stopped.")
+        check_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(SafeRedirect)
 
 
 def _sha256_file(path: Path) -> str:
@@ -90,6 +113,12 @@ def fetch(
         size = part.stat().st_size
         if size > expected_bytes:
             part.unlink()
+        elif size == expected_bytes:
+            # everything is already here (the last run stopped before the check): verify, never ask for a Range past the end
+            if _sha256_file(part) == expected_sha256:
+                os.replace(part, dest)
+                return dest
+            part.unlink()
         else:
             start = size
 
@@ -101,7 +130,7 @@ def fetch(
     req = urllib.request.Request(url, headers=headers)
 
     try:
-        resp = urllib.request.urlopen(req)  # noqa: S310
+        resp = _OPENER.open(req)
     except urllib.error.HTTPError as exc:
         if exc.code == 416:
             part.unlink(missing_ok=True)

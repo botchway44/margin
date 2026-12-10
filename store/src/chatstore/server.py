@@ -15,6 +15,7 @@
     GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, `parentTitle`, null once that chat is deleted, and `parentProject`, the name of the project that chat is in (null for a chat in no project);
                           ?parent= keeps only that chat's jobs; `recoverable` counts job folders that have no entry when the list is empty) and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
+    GET  /api/downloads/status | POST /api/downloads/start {id} | pause | resume | cancel {deleteFile}   the one model download: state, bytes, speed, plain-words message; the POSTs need x-margin-ui (downloads_routes.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
@@ -68,6 +69,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .datadir import data_dir
+from .downloads_api import DownloadManager
 from .notify_guard import fallback_for
 from .notify_send import send_notification
 from .model_activity import ModelActivity
@@ -96,7 +98,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, tree_routes, updates_routes, workspace_routes
+from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, tree_routes, updates_routes, workspace_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -177,6 +179,7 @@ def make_server(
     health: HealthChecker | None = None,
     permissions: ConnectorPermissions | None = None,
     node_writer: NodeWriter | None = None,
+    downloads: DownloadManager | None = None,
     tree_background: bool = True,
 ) -> StoreHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
@@ -208,6 +211,7 @@ def make_server(
 
     pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
     bound_rules = store.rules
+    model_downloads = downloads if downloads is not None else DownloadManager((data_root or data_dir()) / "models")
     ops = WorkspaceOps(store, Workspaces(chat_dirs, guard_home), bound_rules, chat_dirs) if chat_dirs is not None and isinstance(bound_rules, ConversationRules) else None
     if ops is not None:
         ops.recover()  # a move that was cut off is finished before the first request (workspace_ops.py)
@@ -398,6 +402,8 @@ def make_server(
                     return self._send(400, {"error": str(error)})
             if parts == ["api", "updates", "needs"]:
                 return self._send(*updates_routes.needs(scheduler.updates if scheduler else None, url.query))
+            if parts[:2] == ["api", "downloads"]:
+                return self._send(*downloads_routes.get(model_downloads, parts))
             if parts[:2] == ["api", "catchup"]:
                 return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:
@@ -548,6 +554,8 @@ def make_server(
                 return self._bridge_post(parts[2])
             if len(parts) == 4 and parts[:3] == ["api", "schedule", "approver"] and parts[3] in ("challenge", "replace"):
                 return self._approver_replace(parts[3])
+            if len(parts) == 3 and parts[:2] == ["api", "downloads"] and parts[2] in downloads_routes.ACTIONS:
+                return self._ui_post(downloads_routes.MAX_BODY, lambda raw: downloads_routes.post(model_downloads, parts[2], raw))
             if parts[:2] == ["api", "catchup"]:
                 return self._catchup_post(parts)
             if len(parts) == 3 and parts[:2] == ["api", "schedule"]:
