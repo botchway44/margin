@@ -92,7 +92,7 @@ def test_overlapping_uses_share_one_process_and_it_stays_until_the_last_one_fini
     thread = threading.Thread(target=long_user)
     try:
         thread.start()
-        assert inside.wait(30), "the first start took more than 30 s"  # the first start can be slow on a busy CI machine
+        assert inside.wait(120), "the first start took more than 120 s"  # a new executable script is scanned by macOS on its first run: slow on a busy CI machine; the server itself waits up to 180 s
         assert not failures, f"the first user could not start the server: {failures[0]!r}"
         with server.use():  # a second request while the first is still running
             pass
