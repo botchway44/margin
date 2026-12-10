@@ -250,7 +250,7 @@ class AgentRunner:
         raw_context = job.get("context")
         context: dict = raw_context if isinstance(raw_context, dict) else {}
         v2 = is_v2(job)  # a job with `tools` has exactly those: none of the default connectors
-        state: dict = {"run": f"{job.get('id', 'job')}-{secrets.token_hex(8)}", "waited": 0.0, "job": job.get("id"), "home": context.get("home"), "progress": context.get("progress"),
+        state: dict = {"run": f"{job.get('id', 'job')}-{secrets.token_hex(8)}", "waited": 0.0, "job": job.get("id"), "home": context.get("home"), "jobDir": context.get("jobDir"), "progress": context.get("progress"),
                        "access": [] if v2 else self.connectors.grants_of(job),
                        "run_tools": prepare_run(job, self.catalog, context.get("reportToolChanges")) if v2 else None,
                        "system_tools": self.system_tools.get(str(job.get("system")))}
