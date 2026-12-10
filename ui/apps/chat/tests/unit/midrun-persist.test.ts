@@ -6,12 +6,14 @@ interface Row {
 	currNode: string | null;
 	midRun?: object | null;
 	branch: string[];
+	/** the newest settled message (defaults to the last one on the branch) */
+	last?: string;
 }
 
 function fake(rows: Record<string, Row>) {
 	const writes: { id: string; value: object | undefined }[] = [];
 	const deps: PersistDeps = {
-		branch: async (id) => new Set(rows[id]?.branch ?? []),
+		branch: async (id) => ({ ids: new Set(rows[id]?.branch ?? []), last: rows[id]?.last ?? rows[id]?.branch.at(-1) ?? null }),
 		read: async (id) => (rows[id] ? { currNode: rows[id].currNode, midRun: rows[id].midRun } : undefined),
 		write: async (id, value) => {
 			writes.push({ id, value });
@@ -29,6 +31,17 @@ describe('MidRunPersistence', () => {
 
 		expect(await new MidRunPersistence(deps).load('a')).toBeNull();
 		expect(writes).toEqual([]);
+	});
+
+	it('keeps the newest SETTLED message, so a reply still to be written (replaced by "continue") does not make the state stale', async () => {
+		const { deps, rows } = fake({ a: { branch: ['m1', 'm2', 'pending'], currNode: 'pending', last: 'm2' } });
+
+		await new MidRunPersistence(deps).saveCompaction('a', comp);
+		expect(rows.a.midRun).toMatchObject({ lastMessageId: 'm2' });
+
+		rows.a.branch = ['m1', 'm2', 'newreply']; // "continue" branched a new reply from m2; `pending` is on another branch now
+		rows.a.currNode = 'newreply';
+		expect((await new MidRunPersistence(deps).load('a'))?.compaction).toEqual(comp);
 	});
 
 	it('saves the compaction with the chat\'s current message, and loads it back', async () => {

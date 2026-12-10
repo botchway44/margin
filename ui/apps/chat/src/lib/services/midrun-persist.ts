@@ -7,8 +7,11 @@ import { type CompactionRecord, type MidRunRecord, buildRecord, parseRecord, rec
 export interface PersistDeps {
 	/** The chat's row: its current message and the stored `midRun` (any shape: it is checked here). Undefined when the chat is gone. */
 	read: (convId: string) => Promise<{ currNode: string | null; midRun?: object | null } | undefined>;
-	/** The ids of the messages on the chat's active branch. */
-	branch: (convId: string, currNode: string) => Promise<ReadonlySet<string>>;
+	/**
+	 * The chat's active branch up to `currNode`: the ids on it, and the newest SETTLED message (not an empty assistant reply that is still to be written:
+	 * a "continue" after a reload starts a new reply beside that one, so an id kept on it would look stale).
+	 */
+	branch: (convId: string, currNode: string) => Promise<{ ids: ReadonlySet<string>; last: string | null }>;
 	/** Sets the row's `midRun`; undefined removes the field. */
 	write: (convId: string, value: MidRunRecord | undefined) => Promise<void>;
 }
@@ -28,8 +31,8 @@ export class MidRunPersistence {
 			if (!row || row.midRun == null) return null;
 
 			const parsed = parseRecord(row.midRun);
-			const branch = row.currNode ? await this.deps.branch(convId, row.currNode) : new Set<string>();
-			const valid = recordFor(parsed, convId, branch);
+			const branch = row.currNode ? await this.deps.branch(convId, row.currNode) : { ids: new Set<string>(), last: null };
+			const valid = recordFor(parsed, convId, branch.ids);
 
 			if (!valid) {
 				await this.deps.write(convId, undefined).catch(() => undefined);
@@ -73,10 +76,13 @@ export class MidRunPersistence {
 			if (!row?.currNode) return;
 
 			const branch = await this.deps.branch(convId, row.currNode);
-			const existing = recordFor(parseRecord(row.midRun), convId, branch);
+
+			if (!branch.last) return;
+
+			const existing = recordFor(parseRecord(row.midRun), convId, branch.ids);
 			const compaction = patch.compaction !== undefined ? patch.compaction : existing?.compaction;
 			const stubbed = patch.stubbed ?? existing?.stubbed ?? [];
-			const record = buildRecord({ compaction, convId, lastMessageId: row.currNode, stubbed });
+			const record = buildRecord({ compaction, convId, lastMessageId: branch.last, stubbed });
 
 			if (!record.compaction && record.stubbed.length === 0) {
 				if (row.midRun != null) await this.deps.write(convId, undefined);

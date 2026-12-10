@@ -21,7 +21,7 @@ const run = (steps: number, chars: number) => distinct([msg('system', 350), msg(
 function db() {
 	const row: { branch: string[]; currNode: string | null; midRun?: object | null } = { branch: ['u1', 'a1'], currNode: 'a1' };
 	const deps: PersistDeps = {
-		branch: async () => new Set(row.branch),
+		branch: async () => ({ ids: new Set(row.branch), last: row.branch.at(-1) ?? null }),
 		read: async () => ({ currNode: row.currNode, midRun: row.midRun }),
 		write: async (_id, value) => {
 			row.midRun = value ? JSON.parse(JSON.stringify(value)) : undefined; // a real round trip through JSON
