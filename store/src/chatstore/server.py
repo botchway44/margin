@@ -139,6 +139,12 @@ GOOGLE_SOURCE = "google"  # the tool source the Google chat tools belong to (con
 DRAIN_CAP = 8 * 1024 * 1024  # a refused request body is read and discarded up to this much, so the refusal reaches a client that is still sending (see _refuse_unread)
 
 
+class StoreHTTPServer(ThreadingHTTPServer):
+    # The stdlib backlog is 5. The app opens ~8 requests at once whenever Home or a list loads; when the accept loop is busy the
+    # extras overflow the queue and the OS resets them, which the app reports as "Can't reach the chat store" (C-250).
+    request_queue_size = 128
+
+
 def make_server(
     store: Store,
     port: int = 0,
@@ -172,7 +178,7 @@ def make_server(
     permissions: ConnectorPermissions | None = None,
     node_writer: NodeWriter | None = None,
     tree_background: bool = True,
-) -> ThreadingHTTPServer:
+) -> StoreHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
     build_id = build or source_build_id(Path(__file__).parent)  # which code this process loaded (buildid.py)
@@ -1579,7 +1585,7 @@ def make_server(
         def log_message(self, format: str, *args: object) -> None:
             pass
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return StoreHTTPServer(("127.0.0.1", port), Handler)
 
 
 def import_command(argv: list[str]) -> None:
