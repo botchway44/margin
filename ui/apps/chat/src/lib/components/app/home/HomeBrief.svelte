@@ -7,6 +7,8 @@
 	import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon';
 	
 	interface Props {
+		/** urgent updates waiting in Needs you */
+		needs?: number;
 		todos: number;
 		topics: number;
 		/** false until the first answer from the store: the line is a skeleton, not a wrong zero */
@@ -22,9 +24,9 @@
 		onopenrun: (runId: string) => void;
 	}
 
-	let { failed = false, loaded, notice, onapprove, onopenrun, onrefresh, pill, todos, topics }: Props = $props();
+	let { failed = false, loaded, needs = 0, notice, onapprove, onopenrun, onrefresh, pill, todos, topics }: Props = $props();
 
-	const parts = $derived(briefLine(todos, topics));
+	const parts = $derived(briefLine(todos, topics, needs));
 </script>
 
 <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4" data-testid="home-header">
@@ -38,7 +40,7 @@
 				<SkeletonBlock class="inline-block h-5 w-64 max-w-full align-middle" />
 				<SkeletonBlock class="mt-1 hidden h-6 w-40 max-sm:block" />
 			{:else}
-				{#each parts as part, i (i)}{#if part.strong}<strong class="font-medium text-primary" data-testid={part.text.includes('topic') ? 'brief-topics' : 'brief-todos'}>{part.text}</strong>{:else}{part.text}{/if}{/each}
+				{#each parts as part, i (i)}{#if part.strong}<strong class="font-medium text-primary" data-testid={part.text.includes('urgent') ? 'brief-needs' : part.text.includes('topic') ? 'brief-topics' : 'brief-todos'}>{part.text}</strong>{:else}{part.text}{/if}{/each}
 			{/if}
 		</p>
 	</div>

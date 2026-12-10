@@ -18,8 +18,8 @@ const files = svelteFiles(root).map((path) => ({ path: path.slice(root.length), 
 const using = (needle: string) => files.filter((f) => f.text.includes(needle)).map((f) => f.path).sort();
 
 describe('the shared status-and-actions card layout', () => {
-	it('is rendered by exactly three components: HomeRow, the Home For you card and a connector\'s own page header', () => {
-		expect(using('<StatusActions')).toEqual(['connectors/ConnectorDetail.svelte', 'home/ForYouCard.svelte', 'home/HomeRow.svelte']);
+	it('is rendered by exactly four components: HomeRow, the Home For you and Needs you cards and a connector\'s own page header', () => {
+		expect(using('<StatusActions')).toEqual(['connectors/ConnectorDetail.svelte', 'home/ForYouCard.svelte', 'home/HomeRow.svelte', 'home/NeedsYouCard.svelte']);
 	});
 
 	it('is reached by every place that gives HomeRow an actions snippet', () => {
