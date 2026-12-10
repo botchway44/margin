@@ -1,0 +1,5 @@
+sha1: license text copied unchanged from llama.cpp b13146, vendor/hash/sha1/sha1.h (header comment: Steve Reid, 100% public domain)
+
+SHA-1 in C
+By Steve Reid <steve@edmweb.com>
+100% Public Domain

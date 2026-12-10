@@ -1,4 +1,5 @@
 // Small pure helpers, kept apart from Electron so they can be tested with plain node.
+const fs = require('node:fs');
 const path = require('node:path');
 
 /**
@@ -151,9 +152,21 @@ function checkSetup(env, fsApi) {
 	const has = (file) => fsApi.existsSync(file);
 	const firstIn = (dirs, name) => dirs.map((d) => path.join(d, name)).find(has) || null;
 
+	// run.sh tests these with -x, so a file that exists but cannot run does not count (a fake fs without accessSync: existence)
+	const canRun = (file) => {
+		if (!file || !has(file)) return false;
+		if (typeof fsApi.accessSync !== 'function') return true;
+		try {
+			fsApi.accessSync(file, fs.constants.X_OK);
+
+			return true;
+		} catch {
+			return false;
+		}
+	};
 	const bundled = bundledPaths(env.MARGIN_RUNTIME);
-	const bundledLlama = bundled.llama && has(bundled.llama) ? bundled.llama : null;
-	const bundledPython = env.MARGIN_PYTHON && has(env.MARGIN_PYTHON) ? env.MARGIN_PYTHON : bundled.python && has(bundled.python) ? bundled.python : null;
+	const bundledLlama = canRun(bundled.llama) ? bundled.llama : null;
+	const bundledPython = canRun(env.MARGIN_PYTHON) ? env.MARGIN_PYTHON : canRun(bundled.python) ? bundled.python : null;
 	// The user's own llama-server first (LLAMA_SERVER, PATH, ~/.local, Homebrew); the one inside the app only when there is none.
 	const server = env.LLAMA_SERVER
 		? has(env.LLAMA_SERVER) ? env.LLAMA_SERVER : null

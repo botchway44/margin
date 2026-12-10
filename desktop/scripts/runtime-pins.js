@@ -22,7 +22,14 @@ function validate(pins) {
 		if (!SHA.test(p.sha256)) throw new Error(`runtime-pins.json: ${key}.sha256 must be 64 hex digits`);
 		if (!Number.isInteger(p.bytes) || p.bytes <= 0) throw new Error(`runtime-pins.json: ${key}.bytes must be a positive number`);
 		if (!p.license || !p.topDir || !p.version) throw new Error(`runtime-pins.json: ${key} needs version, license and topDir`);
+		if (!p.licenseSource || !Array.isArray(p.licenseSource.files) || !p.licenseSource.files.length) throw new Error(`runtime-pins.json: ${key}.licenseSource needs files`);
 	}
+	// the committed license texts must come from the same release as the binaries
+	const ls = pins.python.licenseSource;
+
+	if (ls.version !== pins.python.version || ls.release !== pins.python.release) throw new Error('runtime-pins.json: python.licenseSource is not the pinned Python version and release');
+	if (!SHA.test(ls.sha256) || !ls.archive.includes(`${ls.version}+${ls.release}`)) throw new Error('runtime-pins.json: python.licenseSource needs the full archive name and its sha256');
+	if (pins.llama.licenseSource.tag !== pins.llama.version) throw new Error('runtime-pins.json: llama.licenseSource.tag is not the pinned llama.cpp build');
 
 	return pins;
 }
@@ -38,14 +45,90 @@ function get(pins, dotted) {
 	return v;
 }
 
-module.exports = { load, validate, get };
+/**
+ * The llama-server flags run.sh passes: the words that start with - in the llama-server command line and in the
+ * spec_args / mm_args / tool_args lists. One place, so the staging check cannot drift from run.sh.
+ */
+function flagsPassedByRunSh(text) {
+	const flags = new Set();
+	const lines = text.split('\n');
+	const take = (chunk) => {
+		for (const m of chunk.replace(/\$\{[^}]*\}/g, '').matchAll(/(?:^|[\s(])(--?[A-Za-z][A-Za-z0-9-]*)(?=[\s)]|$)/g)) flags.add(m[1]);
+	};
+
+	for (let i = 0; i < lines.length; i++) {
+		const list = lines[i].match(/\b(?:spec|mm|tool)_args\+?=\((.*?)\)/);
+
+		if (list) take(list[1]);
+		if (/^"\$LLAMA_SERVER" -m /.test(lines[i])) {
+			let j = i;
+
+			for (; j < lines.length; j++) {
+				take(lines[j].replace(/^"\$LLAMA_SERVER"/, '').replace(/>\s*>\(.*$/, ''));
+				if (!lines[j].trimEnd().endsWith('\\')) break;
+			}
+		}
+	}
+
+	return [...flags].sort();
+}
+
+/** Flags (whole words, so --tools-runtime does not stand in for --tools) and values missing from `llama-server --help`. */
+function missingFromHelp(help, flags, values = {}) {
+	const words = new Set(help.split(/[\s,[\]|=<>()]+/).filter(Boolean));
+	const missing = flags.filter((f) => !words.has(f));
+
+	for (const [flag, value] of Object.entries(values)) if (!words.has(value)) missing.push(`${flag} ${value}`);
+
+	return missing;
+}
+
+/** Symlinks under dir that point outside it (absolute targets, or ../ past dir). Returns "link -> target" strings. */
+function unsafeLinks(dir) {
+	const bad = [];
+	const root = fs.realpathSync(dir);
+	const walk = (d) => {
+		for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+			const full = path.join(d, e.name);
+
+			if (e.isSymbolicLink()) {
+				const target = fs.readlinkSync(full);
+				const resolved = path.resolve(path.dirname(full), target);
+
+				if (path.isAbsolute(target) || !(resolved === root || resolved.startsWith(root + path.sep))) bad.push(`${path.relative(root, full)} -> ${target}`);
+			} else if (e.isDirectory()) walk(full);
+		}
+	};
+
+	walk(root);
+
+	return bad;
+}
+
+module.exports = { load, validate, get, flagsPassedByRunSh, missingFromHelp, unsafeLinks };
 
 if (require.main === module) {
 	try {
 		const [cmd, key] = process.argv.slice(2);
 		const pins = validate(load());
 
-		if (cmd !== 'get' || !key) throw new Error('usage: runtime-pins.js get <key>');
+		if (cmd === 'check-help') {
+			// stdin: the output of llama-server --help; key: the run.sh whose flags must all be known
+			const missing = missingFromHelp(fs.readFileSync(0, 'utf8'), flagsPassedByRunSh(fs.readFileSync(key, 'utf8')), pins.llama.requiredFlagValues);
+
+			if (missing.length) throw new Error(`this llama-server build does not know: ${missing.join(' ')} (run.sh passes it). Pick another build in runtime-pins.json.`);
+
+			return;
+		}
+		if (cmd === 'check-links') {
+			const bad = unsafeLinks(key);
+
+			if (bad.length) throw new Error(`${key} has symlinks that leave it: ${bad.join('; ')}`);
+
+			return;
+		}
+		if (cmd === 'flags') return console.log(flagsPassedByRunSh(fs.readFileSync(key, 'utf8')).join('\n'));
+		if (cmd !== 'get' || !key) throw new Error('usage: runtime-pins.js get <key> | flags <run.sh> | check-help <run.sh> | check-links <dir>');
 		const v = get(pins, key);
 
 		console.log(Array.isArray(v) ? v.join('\n') : String(v));

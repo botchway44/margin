@@ -11,7 +11,45 @@
     "license": "PSF-2.0",
     "source": "https://github.com/astral-sh/python-build-standalone/releases/tag/20261210",
     "topDir": "python",
-    "remove": ["include", "share", "lib/pkgconfig", "lib/tcl9", "lib/tcl9.0", "lib/tk9.0", "lib/itcl4.3.9", "lib/thread3.0.7", "lib/libtcl9.0.dylib", "lib/libtcl9tk9.0.dylib", "lib/python3.12/site-packages", "lib/python3.12/idlelib", "lib/python3.12/tkinter", "lib/python3.12/turtledemo", "lib/python3.12/turtle.py", "lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so"]
+    "remove": [
+      "include",
+      "share",
+      "lib/pkgconfig",
+      "lib/tcl9",
+      "lib/tcl9.0",
+      "lib/tk9.0",
+      "lib/itcl4.3.9",
+      "lib/thread3.0.7",
+      "lib/libtcl9.0.dylib",
+      "lib/libtcl9tk9.0.dylib",
+      "lib/python3.12/site-packages",
+      "lib/python3.12/idlelib",
+      "lib/python3.12/tkinter",
+      "lib/python3.12/turtledemo",
+      "lib/python3.12/turtle.py",
+      "lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so"
+    ],
+    "licenseSource": {
+      "archive": "cpython-3.12.16+20261210-aarch64-apple-darwin-pgo+lto-full.tar.zst",
+      "version": "3.12.16",
+      "release": "20261210",
+      "sha256": "5fc77f6d23a9fa75d4537c5a2ac7df610a97b0bc22e6f8e6bef2a79885de0171",
+      "files": [
+        "LICENSE.python-bzip2.txt",
+        "LICENSE.python-cpython.txt",
+        "LICENSE.python-expat.txt",
+        "LICENSE.python-libedit.txt",
+        "LICENSE.python-libffi.txt",
+        "LICENSE.python-liblzma.txt",
+        "LICENSE.python-libuuid.txt",
+        "LICENSE.python-mpdecimal.txt",
+        "LICENSE.python-ncurses.txt",
+        "LICENSE.python-openssl-3.txt",
+        "LICENSE.python-sqlite.txt",
+        "LICENSE.python-zlib-ng.txt",
+        "LICENSE.python-zlib.txt"
+      ]
+    }
   },
   "llama": {
     "name": "llama.cpp llama-server",
@@ -23,7 +61,33 @@
     "source": "https://github.com/ggml-org/llama.cpp/releases/tag/b13146",
     "topDir": "llama-b13146",
     "keepBinary": "llama-server",
-    "dropDylibs": ["libllama-batched-bench-impl", "libllama-bench-impl", "libllama-cli-impl", "libllama-completion-impl", "libllama-fit-params-impl", "libllama-perplexity-impl", "libllama-quantize-impl"],
-    "requiredFlags": ["--tools", "--spec-type", "--spec-draft-model", "--spec-draft-n-max", "--no-reasoning-preserve", "--slot-save-path", "--cache-ram", "-cms", "--cache-type-k", "--cache-type-v", "--mmproj", "--path", "-fa", "-ngl", "-np"]
+    "dropDylibs": [
+      "libllama-batched-bench-impl",
+      "libllama-bench-impl",
+      "libllama-cli-impl",
+      "libllama-completion-impl",
+      "libllama-fit-params-impl",
+      "libllama-perplexity-impl",
+      "libllama-quantize-impl"
+    ],
+    "licenseSource": {
+      "tag": "b13146",
+      "about": "vendor/ code compiled into the macOS build (checked by symbols in the binaries): the archive itself carries only llama.cpp's LICENSE",
+      "files": [
+        "LICENSE.llama-cpp-httplib.txt",
+        "LICENSE.llama-nlohmann-json.txt",
+        "LICENSE.llama-subprocess-h.txt",
+        "LICENSE.llama-stb-image.txt",
+        "LICENSE.llama-miniaudio.txt",
+        "LICENSE.llama-xxhash.txt",
+        "LICENSE.llama-sha256.txt",
+        "LICENSE.llama-sha1.txt",
+        "LICENSE.llama-rotate-bits.txt"
+      ]
+    },
+    "requiredFlagValues": {
+      "--spec-type": "draft-mtp"
+    },
+    "flagsFrom": "run.sh"
   }
 }

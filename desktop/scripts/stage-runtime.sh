@@ -22,7 +22,7 @@ if [ "$DRY" = 1 ]; then
   done
   echo "would copy  python -> $RT/python (minus: $(pin python.remove | tr '\n' ' '))"
   echo "would copy  llama-server and its libraries -> $RT/llama (minus: $(pin llama.dropDylibs | tr '\n' ' '))"
-  echo "would check llama-server --help lists: $(pin llama.requiredFlags | tr '\n' ' ')"
+  echo "would check llama-server --help lists: $(node "$HERE/runtime-pins.js" flags "$HERE/../../run.sh" | tr '\n' ' ') (read from run.sh) and --spec-type draft-mtp ($(pin llama.requiredFlagValues.--spec-type))"
   echo "would copy  license texts -> $RT/licenses"
   exit 0
 fi
@@ -42,7 +42,7 @@ fetch() {
   fi
   if [ ! -f "$file" ]; then
     echo "downloading $url" >&2
-    curl -fL --proto '=https' --tlsv1.2 --retry 3 -sS -o "$file.part" "$url"
+    curl -fL --proto '=https' --tlsv1.2 --retry 3 -sS -o "$file.part" "$url" || { rm -f "$file.part"; echo "could not download $url" >&2; exit 1; }
     mv "$file.part" "$file"
   fi
   got="$(sha_of "$file")"
@@ -53,10 +53,11 @@ fetch() {
   printf '%s\n' "$file"
 }
 
-# unpack <archive> <dir>: refuses absolute or ../ paths before extracting anything.
+# unpack <archive> <dir>: refuses absolute or ../ paths before extracting anything, and symlinks that point outside afterwards.
 unpack() {
   if tar -tzf "$1" | grep -qE '(^/|(^|/)\.\.(/|$))'; then echo "$1 has unsafe paths. Stopping." >&2; exit 1; fi
   rm -rf "$2"; mkdir -p "$2"; tar -xzf "$1" -C "$2"
+  node "$HERE/runtime-pins.js" check-links "$2" || { rm -rf "$2"; exit 1; }
 }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/margin-runtime.XXXXXX")"
@@ -85,11 +86,10 @@ for f in "$LL_SRC"/*.dylib; do
 done
 chmod 755 "$RT/llama/llama-server"
 
-# Every flag run.sh passes must exist in this build, or the model would refuse to start on a clean Mac.
+# Every flag run.sh passes (read from run.sh itself, whole words only) must exist in this build, or the model would refuse
+# to start on a clean Mac. A build that cannot even start (a missing library) fails here too.
 HELP="$("$RT/llama/llama-server" --help 2>&1 || true)"
-while IFS= read -r flag; do
-  grep -qF -- "$flag" <<<"$HELP" || { echo "this llama-server build does not know $flag (run.sh passes it). Pick another build in runtime-pins.json." >&2; exit 1; }
-done < <(pin llama.requiredFlags)
+printf '%s\n' "$HELP" | node "$HERE/runtime-pins.js" check-help "$HERE/../../run.sh" || exit 1
 
 # --- license texts (MIT and PSF require them to travel with the binaries) ---
 mkdir -p "$RT/licenses"
@@ -99,9 +99,24 @@ cp "$PY_SRC/lib/python3.12/LICENSE.txt" "$RT/licenses/LICENSE.python.txt"
 # The texts of the libraries inside that Python (OpenSSL, SQLite, libffi, bzip2, ...) come from python-build-standalone's
 # own licenses folder and are kept in desktop/runtime-licenses (source: its full 3.12.16+20261210 archive).
 LICENSE_SRC="$HERE/../runtime-licenses"
-ls "$LICENSE_SRC"/LICENSE.python-*.txt >/dev/null 2>&1 || { echo "desktop/runtime-licenses is missing the Python library licenses" >&2; exit 1; }
-cp "$LICENSE_SRC"/LICENSE.python-*.txt "$RT/licenses/"
+for k in python llama; do
+  while IFS= read -r f; do
+    [ -s "$LICENSE_SRC/$f" ] || { echo "desktop/runtime-licenses/$f is missing (listed in runtime-pins.json)" >&2; exit 1; }
+    cp "$LICENSE_SRC/$f" "$RT/licenses/"
+  done < <(pin $k.licenseSource.files)
+done
+# The versions of the libraries inside this Python, printed and recorded (the notices quote them).
+VERS="$("$RT/python/bin/python3" -I -c "
+import ssl, sqlite3, pyexpat, zlib, _decimal
+print('OpenSSL', ssl.OPENSSL_VERSION)
+print('SQLite', sqlite3.sqlite_version)
+print('expat', pyexpat.EXPAT_VERSION)
+print('zlib', zlib.ZLIB_RUNTIME_VERSION)
+print('mpdecimal', _decimal.__libmpdec_version__)
+")"
 { echo "Margin bundles two programs it did not write. Texts and credits: THIRD_PARTY_NOTICES.md, section (b)."
   echo "Python $(pin python.version) (python-build-standalone $(pin python.release)): $(pin python.source)"
-  echo "llama.cpp llama-server $(pin llama.version): $(pin llama.source)"; } > "$RT/licenses/README.txt"
+  echo "llama.cpp llama-server $(pin llama.version): $(pin llama.source)"
+  echo "Inside this Python:"; printf '%s\n' "$VERS" | sed 's/^/  /'; } > "$RT/licenses/README.txt"
+printf 'versions inside the staged Python:\n%s\n' "$VERS"
 echo "runtime staged: $(du -sh "$RT" | cut -f1) in $RT"

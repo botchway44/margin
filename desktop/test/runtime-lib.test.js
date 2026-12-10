@@ -75,3 +75,14 @@ test("checkSetup: the user's own llama-server and model win over the bundle", ()
 	// a LLAMA_SERVER that does not exist is reported missing, never silently replaced by the bundle
 	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MARGIN_RUNTIME: RT, LLAMA_SERVER: '/mine/gone' }, fakeFs(new Set(BUNDLE))).items[0].ok, false);
 });
+
+test('checkSetup: a MARGIN_PYTHON or bundled file that cannot run does not count (run.sh tests -x)', () => {
+	const files = new Set([...BUNDLE, MODEL]);
+	const noExec = (blocked) => ({ ...fakeFs(files), accessSync: (f) => { if (blocked.includes(f)) throw new Error('EACCES'); } });
+	const env = { HOME: '/h', PATH: '/usr/bin', MARGIN_RUNTIME: RT };
+
+	assert.equal(checkSetup(env, noExec([])).ok, true);
+	assert.equal(checkSetup(env, noExec([`${RT}/python/bin/python3`])).items.find((i) => i.id === 'uv').ok, false);
+	assert.equal(checkSetup(env, noExec([`${RT}/llama/llama-server`])).items.find((i) => i.id === 'llama-server').ok, false);
+	assert.equal(checkSetup({ ...env, MARGIN_PYTHON: '/mine/py' }, { ...noExec(['/mine/py']), existsSync: (p) => p === '/mine/py' || fakeFs(files).existsSync(p) }).items.find((i) => i.id === 'uv').found, `${RT}/python/bin/python3`);
+});
