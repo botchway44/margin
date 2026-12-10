@@ -230,7 +230,7 @@
 			<section data-testid="job-learned">
 				<h2 class="mb-2 text-title">What changed</h2>
 
-				<LearnedChanges />
+				<LearnedChanges from="scheduled" />
 			</section>
 		{/if}
 

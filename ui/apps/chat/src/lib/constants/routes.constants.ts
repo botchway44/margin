@@ -32,6 +32,10 @@ export const ROUTES = {
 	MEMORY: '/memory',
 	/** What the daily consolidation learned from your chats: the lines it added (with Undo) and the ones waiting for you. */
 	MEMORY_LEARNED: '/memory/learned',
+	/** Every line of what Margin knows about you (me/notes.md), each a row that opens its own page. */
+	MEMORY_LEARNED_LINES: '/memory/learned/lines',
+	/** One line of what Margin knows about you: where it came from, and Remove. */
+	MEMORY_LEARNED_LINE: '/memory/learned/line/[id]',
 	/** One line the consolidation is not sure about: what you have, what a chat says, and the one question. */
 	MEMORY_PROPOSAL: '/memory/learned/proposal/[run]/[pid]',
 	/** One of your own notes (rules, progress): the one editor. */

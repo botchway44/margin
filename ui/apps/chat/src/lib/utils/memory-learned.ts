@@ -1,5 +1,5 @@
 /** Words of the "Learned from your chats" screens, in one place: the one line under the Memory row, who wrote it, and which file a proposal disagrees with. */
-import type { Learned, LearnedProposal, LearnedRun } from '#lib/services/memory-learned.service.ts';
+import type { Learned, LearnedLine, LearnedProposal, LearnedRun } from '#lib/services/memory-learned.service.ts';
 import { whenText } from '#lib/utils/memory-page.ts';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -9,7 +9,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
  * them, which says so.
  */
 export function newestRun(data: Learned): LearnedRun | null {
-	const did = data.runs.filter((run) => run.added.length > 0 || run.proposals.length > 0);
+	const did = data.runs.filter((run) => run.added.length > 0 || run.proposals.length > 0 || run.removed.length > 0);
 
 	return did.find((run) => !run.undone) ?? did[0] ?? null;
 }
@@ -54,7 +54,7 @@ export function writerWords(run: Pick<LearnedRun, 'external' | 'writerLabel'>): 
 }
 
 /** which file a proposal disagrees with, in the person's words */
-export function againstWords(file: LearnedProposal['against']['file']): string {
+export function againstWords(file: 'rules.md' | 'progress.md' | 'notes.md'): string {
 	if (file === 'rules.md') return 'In your rules';
 
 	if (file === 'progress.md') return 'In your progress';
@@ -62,7 +62,25 @@ export function againstWords(file: LearnedProposal['against']['file']): string {
 	return 'In what Margin knows about you';
 }
 
-/** where a line came from, in one short phrase */
-export function sourceWords(scope: string): string {
-	return scope === 'me' ? 'From one of your chats' : 'From a chat in a project';
+/** where a line came from, in one short phrase: the chat's name, and the project when there is one */
+export function sourceWords(line: Pick<LearnedLine, 'chatName' | 'project'>): string {
+	const chat = line.chatName ? `the chat "${line.chatName}"` : 'a chat you deleted';
+
+	return line.project ? `From ${chat}, in the project ${line.project}` : `From ${chat}`;
+}
+
+/** the one line under a proposal's title: why it was not written */
+export function whyWords(proposal: Pick<LearnedProposal, 'why'>): string {
+	if (proposal.why === 'differs') return 'It says something different from what you have, so it was not written.';
+
+	if (proposal.why === 'project') return 'It was learned inside a project, so it was not written for all your chats.';
+
+	if (proposal.why === 'full') return 'What Margin knows about you is full, so it could not be added. Remove a line first, then use this one.';
+
+	return 'Only the notes of that chat say it, not your own words, so it was not written.';
+}
+
+/** the changes a person can still undo are the newest ones: said once, plainly */
+export function keepWords(keepRuns: number): string {
+	return `Only the last ${keepRuns} changes can be undone; older text stays in the file's history.`;
 }

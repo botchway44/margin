@@ -10,13 +10,19 @@ export interface LearnedLine {
 	id: string;
 	text: string;
 	quote: string;
-	/** `me` for loose chats, `project` for a line learned inside a project */
+	/** `me` for a loose chat, otherwise the id of the project the chat was in */
 	scope: string;
+	/** the chat it came from, the chat's name ("" when it was deleted) and the project's name (null for a loose chat) */
+	chat: string;
+	chatName: string;
+	project: string | null;
 }
 
 export interface LearnedProposal extends LearnedLine {
-	/** what is already there and says something different: which file, and the line */
-	against: { file: 'rules.md' | 'progress.md' | 'notes.md'; line: string };
+	/** what is already there and says something different: which file, and the line; null when nothing is (the line is only not sure) */
+	against: { file: 'rules.md' | 'progress.md' | 'notes.md'; line: string } | null;
+	/** why it was not written: only the notes say it, it came from a project, it differs from a line, or the file is full */
+	why: 'notes' | 'project' | 'differs' | 'full';
 	status: 'pending' | 'used' | 'kept';
 }
 
@@ -24,7 +30,7 @@ export interface LearnedRun {
 	run: string;
 	/** seconds since 1970 */
 	at: number;
-	kind: 'run' | 'proposal';
+	kind: 'run' | 'proposal' | 'remove';
 	writer: string | null;
 	/** the words for who wrote it: "Margin's small model", "Claude" */
 	writerLabel: string | null;
@@ -38,6 +44,22 @@ export interface LearnedRun {
 	/** seconds since 1970 when it was undone, or null */
 	undone: number | null;
 	replaced: string | null;
+	/** the lines a Remove took out */
+	removed: { id: string; text: string }[];
+	/** the file was full, so nothing could be added */
+	full: boolean;
+}
+
+/** one line of what Margin knows about you; quote, chat and run only when a run of the consolidation wrote it */
+export interface LearnedNote {
+	id: string;
+	text: string;
+	quote: string | null;
+	chat: string | null;
+	chatName: string;
+	project: string | null;
+	scope: string | null;
+	run: string | null;
 }
 
 export interface LearnedJob {
@@ -57,7 +79,10 @@ export interface Learned {
 	/** newest first */
 	runs: LearnedRun[];
 	pending: { run: string; proposal: LearnedProposal }[];
-	file: { exists: boolean; chars: number };
+	lines: LearnedNote[];
+	file: { exists: boolean; chars: number; max: number };
+	/** how many changes can still be undone (older ones are tidied away) */
+	keepRuns: number;
 }
 
 export async function getLearned(): Promise<Learned> {
@@ -85,3 +110,6 @@ export const undoLearned = (run: string) => post('learned-undo', { run });
 
 export const answerLearned = (run: string, proposal: string, answer: 'use' | 'keep') =>
 	post('learned-answer', { answer, proposal, run });
+
+/** Takes one line out of me/notes.md as a change of its own, which Undo can put back. */
+export const removeLearned = (line: string) => post('learned-remove', { line });

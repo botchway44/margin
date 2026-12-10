@@ -11,15 +11,19 @@
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { getLearned, type LearnedRun, undoLearned } from '#lib/services/memory-learned.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
-	import { againstWords, learnedLine, newestRun, sourceWords, writerWords } from '#lib/utils/memory-learned.ts';
+	import { againstWords, keepWords, learnedLine, newestRun, sourceWords, whyWords, writerWords } from '#lib/utils/memory-learned.ts';
 	import { createMemoryLoad } from '#lib/utils/memory-load.svelte.ts';
 	import { memoryLinks, whenText } from '#lib/utils/memory-page.ts';
 	import { goto } from '#lib/utils/navigation.ts';
+	import ListIcon from 'phosphor-svelte/lib/ListIcon';
 	import ArrowCounterClockwiseIcon from 'phosphor-svelte/lib/ArrowCounterClockwiseIcon';
 	import CloudArrowUpIcon from 'phosphor-svelte/lib/CloudArrowUpIcon';
 	import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
 	import { onMount } from 'svelte';
+
+	/** `scheduled`: shown on the built-in job's page, so a proposal opened from here returns here */
+	let { from }: { from?: 'scheduled' } = $props();
 
 	const learned = createMemoryLoad(getLearned);
 	let busy = $state(false);
@@ -87,12 +91,28 @@
 							<li class="border-b border-border py-2" data-line={line.id}>
 								<p class="text-body-sm" data-testid="learned-line">{line.text}</p>
 
-								<p class="text-caption text-muted-foreground">{sourceWords(line.scope)}</p>
+								<p class="text-caption text-muted-foreground">{sourceWords(line)}
+									{#if line.chat}<a class="underline" data-testid="learned-chat-link" href={memoryLinks.chat(line.chat)}>Open the chat</a>{/if}
+								</p>
+
+								<p class="text-caption text-muted-foreground" data-testid="learned-quote">Your notes said: "{line.quote}"</p>
+							</li>
+						{/each}
+					</ul>
+				{:else if run.removed.length}
+					<ul class="flex flex-col" data-testid="learned-removed">
+						{#each run.removed as line (line.id)}
+							<li class="border-b border-border py-2" data-line={line.id}>
+								<p class="text-body-sm" data-testid="learned-removed-line">Removed: {line.text}</p>
 							</li>
 						{/each}
 					</ul>
 				{:else}
 					<p class="text-body-sm text-muted-foreground" data-testid="learned-none-added">This run added nothing.</p>
+				{/if}
+
+				{#if run.full}
+					<p class="text-body-sm text-destructive" data-testid="learned-full">What Margin knows about you is full, so nothing was added. Remove some lines below, then the lines waiting can be used.</p>
 				{/if}
 			</section>
 		{/if}
@@ -105,15 +125,27 @@
 					<HomeRow
 						data={{ 'data-pid': item.proposal.id, 'data-run': item.run }}
 						icon={QuestionIcon}
-						onopen={() => goto(memoryLinks.proposal(item.run, item.proposal.id))}
+						onopen={() => goto(memoryLinks.proposal(item.run, item.proposal.id, from === 'scheduled'))}
 						status={{ icon: QuestionIcon, text: 'To decide', tone: 'attention' }}
-						subtitle={`${againstWords(item.proposal.against.file)}: ${item.proposal.against.line}`}
+						subtitle={item.proposal.against ? `${againstWords(item.proposal.against.file)}: ${item.proposal.against.line}` : whyWords(item.proposal)}
 						testid="learned-proposal-row"
 						title={item.proposal.text}
 					/>
 				{/each}
 			</section>
 		{/if}
+
+		<section class="flex flex-col gap-1" data-testid="learned-lines-section">
+			<HomeRow
+				icon={ListIcon}
+				onopen={() => goto(memoryLinks.learnedLines())}
+				subtitle={`${learned.data.lines.length} line${learned.data.lines.length === 1 ? '' : 's'} · ${learned.data.file.chars.toLocaleString()} of ${learned.data.file.max.toLocaleString()} characters`}
+				testid="learned-lines-row"
+				title="What Margin knows about you"
+			/>
+
+			<p class="text-caption text-muted-foreground" data-testid="learned-keep">{keepWords(learned.data.keepRuns)}</p>
+		</section>
 
 		{#if !run && !pending.length}
 			<p class="text-body-sm text-muted-foreground" data-testid="learned-empty">

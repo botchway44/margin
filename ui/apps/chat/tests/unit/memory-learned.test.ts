@@ -1,15 +1,17 @@
 import { ROUTES } from '#lib/constants/routes.constants.ts';
-import type { Learned, LearnedRun } from '#lib/services/memory-learned.service.ts';
+import type { Learned, LearnedProposal, LearnedRun } from '#lib/services/memory-learned.service.ts';
 import { ACTION_ICONS } from '#lib/utils/action-icons.ts';
-import { againstWords, learnedLine, newestRun, pendingCount, sourceWords, writerWords } from '#lib/utils/memory-learned.ts';
+import { againstWords, keepWords, learnedLine, newestRun, pendingCount, sourceWords, whyWords, writerWords } from '#lib/utils/memory-learned.ts';
 import { describe, expect, it } from 'vitest';
 
 const run = (over: Partial<LearnedRun> = {}): LearnedRun => ({
-	added: [{ id: 'a1', quote: 'I want to speak Spanish regularly', scope: 'me', text: 'Wants to speak Spanish regularly.' }],
+	added: [{ chat: 'c-a', chatName: 'Spanish plan', id: 'a1', project: null, quote: 'I want to speak Spanish regularly', scope: 'me', text: 'Wants to speak Spanish regularly.' }],
 	at: 1_800_000_000,
 	external: false,
 	kind: 'run',
+	full: false,
 	proposals: [],
+	removed: [],
 	replaced: null,
 	run: '1800000000000',
 	scopes: [{ chats: 1, scope: 'me' }],
@@ -20,7 +22,9 @@ const run = (over: Partial<LearnedRun> = {}): LearnedRun => ({
 	...over
 });
 const data = (over: Partial<Learned> = {}): Learned => ({
-	file: { chars: 0, exists: false },
+	file: { chars: 0, exists: false, max: 20_000 },
+	keepRuns: 30,
+	lines: [],
 	job: { approved: true, enabled: true, id: 'j-c0150d8e', lastAnswer: '', lastRun: null, lastStatus: null, nextRun: null, schedule: '0 3 * * *', state: 'ready' },
 	pending: [],
 	runs: [],
@@ -35,7 +39,7 @@ describe('the Learned from your chats words', () => {
 	});
 
 	it('counts what was added and what is left to decide', () => {
-		const proposal = { against: { file: 'notes.md' as const, line: 'x' }, id: 'p1', quote: 'q', scope: 'me', status: 'pending' as const, text: 't' };
+		const proposal: LearnedProposal = { against: { file: 'notes.md', line: 'x' }, chat: 'c-a', chatName: 'Spanish plan', id: 'p1', project: null, quote: 'q', scope: 'me', status: 'pending', text: 't', why: 'differs' };
 		const line = learnedLine(data({ pending: [{ proposal, run: 'r' }], runs: [run({ proposals: [proposal] })] }));
 
 		expect(line).toContain('1 line added');
@@ -59,11 +63,27 @@ describe('the Learned from your chats words', () => {
 		expect(againstWords('rules.md')).toBe('In your rules');
 		expect(againstWords('progress.md')).toBe('In your progress');
 		expect(againstWords('notes.md')).toContain('Margin knows');
-		expect(sourceWords('me')).toContain('your chats');
-		expect(sourceWords('alpha')).toContain('project');
+		expect(sourceWords({ chatName: 'Spanish plan', project: null })).toBe('From the chat "Spanish plan"');
+		expect(sourceWords({ chatName: 'Plan', project: 'Alpha' })).toContain('in the project Alpha');
+		expect(sourceWords({ chatName: '', project: null })).toContain('deleted');
 	});
 
-	it('has an Undo icon and the two routes', () => {
+	it('says why a line was not written, and how far back Undo goes', () => {
+		for (const why of ['notes', 'project', 'differs', 'full'] as const) expect(whyWords({ why }).length).toBeGreaterThan(20);
+
+		expect(whyWords({ why: 'notes' })).toContain('not your own words');
+		expect(keepWords(30)).toContain('last 30 changes');
+	});
+
+	it('shows a removal as something that was done, so Undo has a run to belong to', () => {
+		const removal = run({ added: [], kind: 'remove', removed: [{ id: 'r1', text: 'Likes tea.' }] });
+
+		expect(newestRun(data({ runs: [removal] }))?.kind).toBe('remove');
+	});
+
+	it('has an Undo icon and the routes', () => {
+		expect(ROUTES.MEMORY_LEARNED_LINES).toBe('/memory/learned/lines');
+		expect(ROUTES.MEMORY_LEARNED_LINE).toBe('/memory/learned/line/[id]');
 		expect(ACTION_ICONS.undo).toBeDefined();
 		expect(ROUTES.MEMORY_LEARNED).toBe('/memory/learned');
 		expect(ROUTES.MEMORY_PROPOSAL).toBe('/memory/learned/proposal/[run]/[pid]');
