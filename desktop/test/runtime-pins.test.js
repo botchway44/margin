@@ -77,12 +77,34 @@ test('the committed license texts are tied to the pins, the notices and each oth
 	for (const f of [...ps.files, ...pins.llama.licenseSource.files]) {
 		assert.ok(fs.statSync(path.join(dir, f)).size > 100, `${f} is missing or empty`);
 	}
+	// every vendored component has its own words in the notices (a missing row turns this red)
+	const words = pins.llama.licenseSource.noticeWords;
+
+	assert.deepEqual(Object.keys(words).sort(), [...pins.llama.licenseSource.files].sort(), 'noticeWords must cover exactly the llama license files');
+	for (const [file, word] of Object.entries(words)) assert.ok(notices.toLowerCase().includes(word.toLowerCase()), `${file}: THIRD_PARTY_NOTICES.md has no row mentioning "${word}"`);
 	// the dir holds exactly the files the pins list: no stray text, no unlisted component
 	assert.deepEqual(fs.readdirSync(dir).sort(), [...ps.files, ...pins.llama.licenseSource.files].sort());
 	for (const f of pins.llama.licenseSource.files) assert.ok(fs.readFileSync(path.join(dir, f), 'utf8').includes(`llama.cpp ${pins.llama.version}`), `${f} does not say which llama.cpp tag it came from`);
 	// the versions the notices quote are the ones staging recorded
 	assert.match(notices, /OpenSSL[^\n]*\| 3\.5\.10 \|/);
 	assert.match(notices, /SQLite[^\n]*\| 3\.55\.0 \|/);
+});
+
+test('unsafeLinks resolves chains: a link that reaches outside through another link is refused', () => {
+	const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-chain-'));
+	const top = path.join(parent, 'top');
+
+	try {
+		fs.mkdirSync(path.join(top, 'x/y'), { recursive: true });
+		fs.symlinkSync('../..', path.join(top, 'x/y/d')); // d is top (inside)
+		fs.symlinkSync('d/../../q', path.join(top, 'x/y/e')); // through d, then ../.. : <parent>/q, outside
+		const bad = unsafeLinks(top);
+
+		assert.ok(bad.some((b) => b.startsWith('x/y/e')), `e escapes: ${bad.join('; ')}`);
+		assert.ok(!bad.some((b) => b.startsWith('x/y/d')), 'd itself stays inside');
+	} finally {
+		fs.rmSync(parent, { recursive: true, force: true });
+	}
 });
 
 test('a version mismatch between the license source and the binaries is refused', () => {

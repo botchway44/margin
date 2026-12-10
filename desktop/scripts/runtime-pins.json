@@ -82,8 +82,25 @@
         "LICENSE.llama-xxhash.txt",
         "LICENSE.llama-sha256.txt",
         "LICENSE.llama-sha1.txt",
-        "LICENSE.llama-rotate-bits.txt"
-      ]
+        "LICENSE.llama-rotate-bits.txt",
+        "LICENSE.llama-boringssl.txt",
+        "LICENSE.llama-base64.txt",
+        "LICENSE.llama-ui-chat.txt"
+      ],
+      "noticeWords": {
+        "LICENSE.llama-cpp-httplib.txt": "cpp-httplib",
+        "LICENSE.llama-nlohmann-json.txt": "nlohmann/json",
+        "LICENSE.llama-subprocess-h.txt": "subprocess.h",
+        "LICENSE.llama-stb-image.txt": "stb_image",
+        "LICENSE.llama-miniaudio.txt": "miniaudio",
+        "LICENSE.llama-xxhash.txt": "xxHash",
+        "LICENSE.llama-sha256.txt": "SHA-256",
+        "LICENSE.llama-sha1.txt": "SHA-1",
+        "LICENSE.llama-rotate-bits.txt": "rotate-bits",
+        "LICENSE.llama-boringssl.txt": "BoringSSL",
+        "LICENSE.llama-base64.txt": "base64.hpp",
+        "LICENSE.llama-ui-chat.txt": "web page"
+      }
     },
     "requiredFlagValues": {
       "--spec-type": "draft-mtp"

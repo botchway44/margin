@@ -83,7 +83,42 @@ function missingFromHelp(help, flags, values = {}) {
 	return missing;
 }
 
-/** Symlinks under dir that point outside it (absolute targets, or ../ past dir). Returns "link -> target" strings. */
+/**
+ * Where a path really ends up (joined as text, never normalised first, because ".." after a link means the link's folder): every component is looked at, and a symlink met on the way (not only the last one) is
+ * followed, so "d/../../q" through a link d is placed where the OS would place it. A part that does not exist yet is kept as text.
+ */
+function realPath(start, hops = 0) {
+	if (hops > 40) return null;
+	let current = path.parse(start).root;
+
+	for (const part of start.slice(current.length).split(path.sep).filter(Boolean)) {
+		if (part === '.') continue;
+		if (part === '..') {
+			current = path.dirname(current);
+			continue;
+		}
+		const next = path.join(current, part);
+		let target = null;
+
+		try {
+			if (fs.lstatSync(next).isSymbolicLink()) target = fs.readlinkSync(next);
+		} catch {
+			target = null; // does not exist (yet): plain text from here on
+		}
+		if (target === null) {
+			current = next;
+			continue;
+		}
+		const resolved = realPath(path.isAbsolute(target) ? target : `${current}${path.sep}${target}`, hops + 1);
+
+		if (resolved === null) return null;
+		current = resolved;
+	}
+
+	return current;
+}
+
+/** Symlinks under dir that point outside it (absolute targets, or any route that really ends outside). "link -> target" strings. */
 function unsafeLinks(dir) {
 	const bad = [];
 	const root = fs.realpathSync(dir);
@@ -93,9 +128,9 @@ function unsafeLinks(dir) {
 
 			if (e.isSymbolicLink()) {
 				const target = fs.readlinkSync(full);
-				const resolved = path.resolve(path.dirname(full), target);
+				const real = path.isAbsolute(target) ? null : realPath(`${d}${path.sep}${target}`);
 
-				if (path.isAbsolute(target) || !(resolved === root || resolved.startsWith(root + path.sep))) bad.push(`${path.relative(root, full)} -> ${target}`);
+				if (real === null || !(real === root || real.startsWith(root + path.sep))) bad.push(`${path.relative(root, full)} -> ${target}`);
 			} else if (e.isDirectory()) walk(full);
 		}
 	};
