@@ -7,7 +7,7 @@
  */
 
 import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
-import { defaultPrinciplesText, learningMemoryText, workspaceText } from './learning-memory';
+import { defaultPrinciplesText, learningFolderText, learningMemoryText } from './learning-memory';
 import { describeTail, logEvent } from './runlog';
 import {
 	API_CHAT,
@@ -129,8 +129,8 @@ export function isOwnSystemMessage(first: { content?: unknown; role?: string } |
 /**
  * The parts of the notes at the start of the system message, for the chat `convId`. The request joins them
  * (`withLearningNotes`) and the Context tab counts them one by one: one function, so the tab shows what is sent.
- * Same text on every request, so the server's cache stays valid: it changes only when the desktop app opens another
- * folder (it reloads the page then).
+ * Same text on every request, so the server's cache stays valid: it changes only when the chat's notes are read again
+ * (a new chat, a compaction, or the person moving the chat or attaching a folder).
  */
 export function notePartsFor(
 	first: { content?: unknown; role?: string } | undefined,
@@ -143,7 +143,7 @@ export function notePartsFor(
 
 	return promptNoteParts({
 		fallback,
-		folder: workspaceText(),
+		folder: learningFolderText(convId),
 		google,
 		jobConnectors,
 		learning: settingsStore.config.learningMemory === false ? '' : learningMemoryText(convId),

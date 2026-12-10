@@ -31,10 +31,9 @@ import { saveEpisode, toEpisodeMessage } from '#lib/services/episodes.ts';
 import { findFolders, transferFiles } from '#lib/services/folder-transfer.ts';
 import {
 	ensureLearningMemory,
+	learningFolderText,
 	learningMemoryText,
-	refreshChatMemory,
-	refreshWorkspace,
-	workspaceText
+	refreshChatMemory
 } from '#lib/services/learning-memory.ts';
 import { syncNotebook } from '#lib/services/notebook.service.ts';
 import { pinAsWeGo } from '#lib/services/pin-auto.service.ts';
@@ -1715,7 +1714,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	private estimateBranchTokens(extraChars = 0): number {
 		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
 		const notes =
-			learningMemoryText(conversationsStore.activeConversation?.id).length + workspaceText().length;
+			learningMemoryText(conversationsStore.activeConversation?.id).length +
+			learningFolderText(conversationsStore.activeConversation?.id).length;
 
 		return (
 			view.reduce((sum, m) => sum + estimateMessageTokens(m), 0) +
@@ -2230,13 +2230,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					await DatabaseService.updateMessage(node.id, saved);
 				}
 
-				try {
-					await refreshWorkspace();
-				} finally {
-					// the chat's own notes may have changed too: a compaction rewrites the prompt after the system message anyway. The pins block is rebuilt here
-					// (even if the workspace read failed); until it is, the kept steps keep their pin notes (pins.service.ts foldPinNotes).
-					await refreshChatMemory(convId);
-				}
+				// the notes and the folder description are read again (the assistant edits them while it works): a compaction rewrites the prompt after the system message anyway.
+				// The pins block is rebuilt here too; until it is, the kept steps keep their pin notes (pins.service.ts foldPinNotes).
+				await refreshChatMemory(convId);
 
 				// One episode has nothing to merge with.
 				if (episodeNumber >= 2 && settingsStore.config.compactionMergeWithClaude === true) {

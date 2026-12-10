@@ -11,11 +11,8 @@ import { MessageRole } from '#lib/enums/index.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { ConversationTransferService } from '#lib/services/conversation-transfer.service.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
-import {
-	ensureLearningMemory,
-	refreshWorkspace,
-	workspacePath
-} from '#lib/services/learning-memory.ts';
+import { workspaceState } from '#lib/services/folder-guard.ts';
+import { ensureLearningMemory } from '#lib/services/learning-memory.ts';
 import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 import { loadConversationPage } from '#lib/services/conversation-pages.ts';
 import { MigrationService } from '#lib/services/migration.service.ts';
@@ -355,17 +352,17 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		const conversationName = name || `Chat ${new Date().toLocaleString()}`;
 
 		// The desktop app's opened folder is the default working directory of a new chat,
-		// so the file tools start in the project without a pick each time.
+		// so the file tools start in the project without a pick each time. It is only a
+		// default for this chat's `cwd`: the folder is never described to any other chat.
 		await ensureLearningMemory();
-		// The assistant's working notes may have changed since the page loaded.
-		await refreshWorkspace();
+		const opened = this.preferences.pendingCwd ?? (await workspaceState())?.path ?? undefined;
 		// The tool policy is seeded from the current defaults: edits made inside
 		// the conversation afterwards live on its row and do not flow back into
 		// the defaults. Working directory picked on the new-chat screen gets
 		// threaded in here too, then cleared so it doesn't bleed onto subsequent
 		// new chats.
 		const conversation = await DatabaseService.createConversation(conversationName, {
-			cwd: this.preferences.pendingCwd ?? workspacePath() ?? undefined,
+			cwd: opened,
 			groupId: this.preferences.pendingGroupId ?? undefined,
 			reasoningEffort: this.preferences.pendingReasoningEffort,
 			...this.preferences.getToolPolicySnapshot()

@@ -7,7 +7,7 @@ import { COMPACTION } from '#lib/constants/index.ts';
 import { memoryLinks } from '#lib/utils/memory-page.ts';
 import type { MemoryUsage } from '#lib/utils/memory-budget.ts';
 
-export type MemoryScopeKey = 'me' | 'chat' | 'job' | 'tree';
+export type MemoryScopeKey = 'me' | 'workspace' | 'chat' | 'job' | 'tree';
 
 export interface MemoryFileCount {
 	/** True when the file was cut to its share of the window (the full copy is kept on disk). */
@@ -15,8 +15,8 @@ export interface MemoryFileCount {
 	exact: boolean;
 	/** The file's name, as `rules.md`. */
 	file: string;
-	/** Where the store read it from: me/, this chat's folder, or (in a run chat) the parent chat's or the job's. */
-	scope: 'me' | 'chat' | 'parent' | 'job';
+	/** Where the store read it from: me/, this chat's project (workspace), this chat's folder, or (in a run chat) the parent chat's or the job's. */
+	scope: 'me' | 'workspace' | 'chat' | 'parent' | 'job';
 	tokens: number;
 }
 
@@ -42,6 +42,7 @@ const SCOPE_TEXT: Record<MemoryScopeKey, { label: string; line: string }> = {
 	chat: { label: 'This chat', line: 'Its rules and progress' },
 	job: { label: 'Job notes', line: 'The job and its parent chat' },
 	me: { label: 'About you', line: 'Your notes, in every chat' },
+	workspace: { label: 'This project', line: 'Its notes, shared by the chats in it' },
 	tree: { label: 'Earlier parts', line: 'The list of stored parts' }
 };
 
@@ -51,6 +52,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 export function memoryScopes(files: MemoryFileCount[], manifest: { exact: boolean; tokens: number } | null): MemoryScopeRow[] {
 	const groups: Array<[MemoryScopeKey, MemoryFileCount[]]> = [
 		['me', files.filter((f) => f.scope === 'me')],
+		['workspace', files.filter((f) => f.scope === 'workspace')],
 		['chat', files.filter((f) => f.scope === 'chat')],
 		['job', files.filter((f) => f.scope === 'parent' || f.scope === 'job')]
 	];

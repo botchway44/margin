@@ -49,9 +49,9 @@ import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
 import {
 	ensureLearningMemory,
+	learningFolderText,
 	learningMemoryText,
-	learningPrivateScope,
-	workspaceText
+	learningPrivateScope
 } from '#lib/services/learning-memory.ts';
 import { executeNotebookTool } from '#lib/services/notebook.service.ts';
 import { executeOutputTool } from '#lib/services/output.service.ts';
@@ -223,7 +223,7 @@ class AgenticStore {
 		enabled: () => autoCompactFraction(settingsStore.config) !== null,
 		threshold: () => autoCompactFraction(settingsStore.config) ?? COMPACTION.AUTO_THRESHOLD,
 		extraTokens: (convId) =>
-			Math.ceil(((learningMemoryText(convId).length + workspaceText().length) / 3.5) * tokenScale()) +
+			Math.ceil(((learningMemoryText(convId).length + learningFolderText(convId).length) / 3.5) * tokenScale()) +
 			1500,
 		onEvent: (kind, data, convId) => {
 			logEvent(kind, convId, data);

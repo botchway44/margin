@@ -6,7 +6,7 @@
  * cached, so after a reply only the new messages cost a call.
  */
 import { collectContextInputs } from '#lib/services/context-inputs.ts';
-import { ensureLearningMemory, learningMemoryFiles, learningMemoryPieces, workspaceBranch, workspaceGuideFiles, workspacePath } from '#lib/services/learning-memory.ts';
+import { ensureLearningMemory, learningFolders, learningMemoryFiles, learningMemoryPieces } from '#lib/services/learning-memory.ts';
 import { tokenCounter } from '#lib/services/token-count.ts';
 import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 import { contextStatsStore } from '#lib/stores/chat/context-stats.svelte.ts';
@@ -144,9 +144,10 @@ class ContextPanelStore {
 			: null;
 		this.roughReason = contextStatsStore.isActiveModelLoaded ? null : 'the model is not loaded';
 		this.environment = {
-			branch: workspaceBranch(),
-			folder: workspacePath(),
-			instructions: workspaceGuideFiles(),
+			// the first folder attached to this chat's workspace (or the chat's own folder): the Context tab shows one
+			branch: learningFolders(conv.id)[0]?.branch ?? null,
+			folder: learningFolders(conv.id)[0]?.path ?? null,
+			instructions: learningFolders(conv.id)[0]?.guides ?? [],
 			notes: learningMemoryFiles(conv.id).length
 		};
 

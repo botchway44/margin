@@ -141,7 +141,7 @@ export async function folderStatuses(paths: string[]): Promise<Record<string, Fo
 
 export async function workspaceState(): Promise<WorkspaceState | null> {
 	try {
-		const response = await fetch(`${STORE_URL}/api/workspace`);
+		const response = await fetch(`${STORE_URL}/api/workspace/remembered`);
 		const body: object | null = response.ok ? await response.json() : null;
 
 		if (!isRecord(body)) return null;

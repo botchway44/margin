@@ -1,6 +1,6 @@
 /**
  * Whether the folders the person opened are still there. The answer comes from the chat store (nothing is kept in the
- * browser): the opened folder is read from `/api/workspace`, a chat's folder is looked up with `/api/folders/status`.
+ * browser): the folder the desktop menu opened is read from `/api/workspace/remembered`, a chat's folder is looked up with `/api/folders/status`.
  *
  * Only problems are kept. A folder that is fine leaves no trace, so a problem that is fixed (the folder came back, or the
  * person chose another) disappears on the next look.
