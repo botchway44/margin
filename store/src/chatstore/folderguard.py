@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import link_scan
+from .link_scan import contained as contained
 from .prefs import Prefs
 
 FILE_TOOLS = {"read_file", "write_file", "edit_file", "file_glob_search", "grep_search", "read_media"}
@@ -63,29 +64,6 @@ class GuardRoots:
 
 def _real(path: str | Path) -> str:
     return os.path.realpath(path)
-
-
-def contained(path: str | Path, root: str | Path) -> bool:
-    """Is `path` the same place as `root`, or under it, once links and `..` are followed (and case, where the disk ignores it)?"""
-    p, r = _real(path), _real(root)
-    if p == r or p.startswith(r.rstrip("/") + "/"):
-        return True
-    try:
-        root_stat = os.stat(r)
-    except OSError:
-        return False
-    # another spelling of the same place (a case-insensitive disk): ask the disk, from the nearest part of the path that exists
-    q = p
-    while True:
-        try:
-            if os.path.samestat(os.stat(q), root_stat):
-                return True
-        except OSError:
-            pass
-        parent = os.path.dirname(q)
-        if parent == q:
-            return False
-        q = parent
 
 
 def _fold(name: str) -> str:
@@ -215,7 +193,7 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
         elif in_private and roots.refuse is not None and roots.refuse(real, writes, search):
             blocked.append(real)  # a job's own files inside an allowed folder (jobguard.py)
         elif in_private or contained(real, folder) or any(contained(real, r) for r in roots.inside):
-            walked += [real] if search and not in_private else []
+            walked += [real] if search else []
             continue
         elif not shell and any(contained(real, g) for g in granted):
             walked += [real] if search else []
@@ -225,12 +203,17 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
             remember = remember and where != "/"
             if not any(item["path"] == real for item in ask):
                 ask.append({"path": real, "dir": where})
+    if search and not any(isinstance(args.get(k), str) and str(args[k]).strip() for k in PATH_KEYS):
+        walked.append(_real(folder))  # a search with no path starts in the opened folder
     link_reason = ""
     for real in walked:
         links = link_scan.links_leaving(Path(real), inside=[folder, *roots.inside, *granted], data_dir=roots.data_dir, allowed_private=roots.allowed_private)
-        if links is None or any(f.private for f in links):
-            blocked.append(real)  # a link inside it leads into the private folder, or the folder could not be checked fully
-            link_reason = "a link inside that folder leads into private data, or the folder is too big to check for links."
+        if links is None:
+            blocked.append(real)  # the folder could not be checked fully: never let an unchecked folder through
+            link_reason = "too many files to check, or a folder that could not be read; pick a smaller folder."
+        elif any(f.private for f in links):
+            blocked.append(real)
+            link_reason = "a link inside that folder leads into Margin's private data."
         for f in links or []:
             if not f.private and not any(item["path"] == f.leads_to for item in ask):
                 ask.append({"path": f.leads_to, "dir": _folder_of(f.leads_to)})

@@ -10,6 +10,19 @@ caller refuses. It never lets an unchecked folder through.
 
 A link whose target does not exist is ignored (the search cannot read it), unless the place it names is inside the private folder, where
 it could start to exist later: that one counts. Mount points are not detected (the plan does not ask for it).
+
+Places are compared with `contained` (the disk decides, so `~/.MARGIN` and a differently spelled `~/café` are the same place as the
+real one), never by comparing text.
+
+Hard links: a file has no path of its own, so a hard link to a private file looks like any other file. The walk checks every file with
+more than one link against the files directly inside the private folder (the database, settings, server.env, approver.json ...), by
+device and inode. A hard link to a file deeper in the private folder (a chat's notes) is NOT found: a remaining gap (docs/SECURITY.md).
+
+This scan does not close the race by itself: a link can be made after the scan and before the search runs. Wrapping llama-server in
+the macOS sandbox (plan E1, docs/plans/shell-fence.md) is the backstop for that.
+
+The search tools' own source is not in this repository, so it is not known whether they skip `.git` or `node_modules`; the scan skips
+nothing, and a folder with more than `LIMIT` entries is refused ("pick a smaller folder").
 """
 
 from __future__ import annotations
@@ -31,8 +44,41 @@ class LinkFinding:
     private: bool  # leads into the private folder (or to a folder holding it), outside what this chat may use
 
 
-def _under(path: str, root: str) -> bool:
-    return path == root or path.startswith(root.rstrip("/") + "/")
+def contained(path: str | Path, root: str | Path) -> bool:
+    """Is `path` the same place as `root`, or under it, once links and `..` are followed (and case, where the disk ignores it)?"""
+    p, r = os.path.realpath(path), os.path.realpath(root)
+    if p == r or p.startswith(r.rstrip("/") + "/"):
+        return True
+    try:
+        root_stat = os.stat(r)
+    except OSError:
+        return False
+    # another spelling of the same place (a case-insensitive disk): ask the disk, from the nearest part of the path that exists
+    q = p
+    while True:
+        try:
+            if os.path.samestat(os.stat(q), root_stat):
+                return True
+        except OSError:
+            pass
+        parent = os.path.dirname(q)
+        if parent == q:
+            return False
+        q = parent
+
+
+def _private_files(data_dir: Path, allowed: list[str]) -> dict[tuple[int, int], str]:
+    """(device, inode) -> path, for the files directly in the private folder that this chat may not use."""
+    found: dict[tuple[int, int], str] = {}
+    try:
+        with os.scandir(data_dir) as it:
+            for entry in it:
+                if entry.is_file(follow_symlinks=False) and not any(contained(entry.path, a) for a in allowed):
+                    st = entry.stat(follow_symlinks=False)
+                    found[(st.st_dev, st.st_ino)] = entry.path
+    except OSError:
+        pass
+    return found
 
 
 def links_leaving(
@@ -53,9 +99,10 @@ def links_leaving(
     base = os.path.realpath(start)
     if not os.path.isdir(base):
         return []
-    homes = [base] + [os.path.realpath(p) for p in inside]
+    homes: list[str | Path] = [base, *inside, *allowed_private]  # a link to the chat's own folders is fine
     data = os.path.realpath(data_dir)
     allowed = [os.path.realpath(p) for p in allowed_private]
+    hard = _private_files(Path(data), allowed)
     found: list[LinkFinding] = []
     seen = 0
     stack: list[tuple[str, int]] = [(base, 0)]
@@ -75,12 +122,16 @@ def links_leaving(
             try:
                 if entry.is_symlink():
                     target = os.path.realpath(entry.path)
-                    private = (_under(target, data) and not any(_under(target, a) for a in allowed)) or _under(data, target)
-                    if private or not any(_under(target, h) for h in homes):
+                    private = (contained(target, data) and not any(contained(target, a) for a in allowed)) or contained(data, target)
+                    if private or not any(contained(target, h) for h in homes):
                         if private or os.path.lexists(target):
                             found.append(LinkFinding(link=entry.path, leads_to=target, private=private))
                 elif entry.is_dir(follow_symlinks=False):
                     stack.append((entry.path, depth + 1))
+                elif hard and entry.is_file(follow_symlinks=False):
+                    st = entry.stat(follow_symlinks=False)
+                    if st.st_nlink > 1 and (own := hard.get((st.st_dev, st.st_ino))) is not None:
+                        found.append(LinkFinding(link=entry.path, leads_to=own, private=True))
             except OSError:
                 return None
     return found

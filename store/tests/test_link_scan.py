@@ -55,10 +55,10 @@ def test_link_to_another_chat_blocks(world):
     assert run(world)["verdict"] == "blocked"
 
 
-def test_link_to_this_chats_own_folder_is_not_private(world):
+def test_link_to_this_chats_own_folder_is_fine(world):
     (world["proj"] / "mine").symlink_to(world["data"] / "chats" / "c1")
-    found = scan(world)
-    assert found is not None and [f.private for f in found] == [False]
+    assert scan(world) == []
+    assert run(world)["verdict"] == "allow"
 
 
 def test_link_through_the_old_name_blocks(world):
@@ -149,3 +149,71 @@ def test_fifo_does_not_hang(world):
 def test_other_tools_are_not_scanned(world):
     (world["proj"] / "m").symlink_to(world["data"])
     assert run(world, "read_file")["verdict"] == "allow"
+
+
+def test_search_with_no_path_walks_the_opened_folder(world):
+    (world["proj"] / "L").symlink_to(world["data"])
+    assert check("grep_search", {"pattern": "SECRET"}, folder=world["proj"], home=world["home"], roots=world["roots"], granted=[])["verdict"] == "blocked"
+    assert check("file_glob_search", {"include": "**"}, folder=world["proj"], home=world["home"], roots=world["roots"], granted=[])["verdict"] == "blocked"
+
+
+def test_search_with_no_path_and_no_links_is_allowed(world):
+    assert check("grep_search", {"pattern": "a"}, folder=world["proj"], home=world["home"], roots=world["roots"], granted=[])["verdict"] == "allow"
+
+
+def test_links_inside_the_chats_own_folder_are_scanned_too(world):
+    work = world["data"] / "chats" / "c1" / "work"
+    work.mkdir()
+    (work / "leak").symlink_to(world["data"] / "chats.db")
+    (work / "mine").symlink_to(world["data"] / "chats" / "c1")
+    got = check("grep_search", {"path": str(work), "pattern": "x"}, folder=world["proj"], home=world["home"], roots=world["roots"], granted=[])
+    assert got["verdict"] == "blocked"
+    (work / "leak").unlink()
+    got = check("grep_search", {"path": str(work), "pattern": "x"}, folder=world["proj"], home=world["home"], roots=world["roots"], granted=[])
+    assert got["verdict"] == "allow"
+
+
+def test_mis_cased_link_to_the_data_folder_blocks(world):
+    shouting = Path(str(world["data"]).replace(".margin", ".MARGIN"))
+    if not shouting.exists():
+        pytest.skip("this disk tells upper and lower case apart")
+    (world["proj"] / "a").symlink_to(shouting / "chats.db")
+    (world["proj"] / "b").symlink_to(shouting)
+    found = scan(world)
+    assert found is not None and sorted(f.private for f in found) == [True, True]
+    assert run(world)["verdict"] == "blocked"
+
+
+def test_differently_normalised_spelling_of_the_data_folder_blocks(tmp_path):
+    import unicodedata
+
+    data = tmp_path / unicodedata.normalize("NFC", "caf\u00e9")
+    (data / "chats").mkdir(parents=True)
+    (data / "chats.db").write_text("db")
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    nfd = tmp_path / unicodedata.normalize("NFD", "caf\u00e9") / "chats.db"
+    if not nfd.exists():
+        pytest.skip("this disk tells the two spellings apart")
+    (proj / "L").symlink_to(nfd)
+    found = links_leaving(proj, inside=[], data_dir=data, allowed_private=[])
+    assert found is not None and [f.private for f in found] == [True]
+
+
+def test_hard_link_to_a_private_file_blocks(world):
+    sub = world["proj"] / "src" / "deep"
+    os.link(world["data"] / "chats.db", sub / "h")
+    found = scan(world)
+    assert found is not None and [f.private for f in found] == [True]
+    assert run(world)["verdict"] == "blocked"
+
+
+def test_ordinary_hard_links_are_fine(world):
+    os.link(world["proj"] / "src" / "a.txt", world["proj"] / "b.txt")
+    assert scan(world) == []
+
+
+def test_refusal_says_why_in_plain_words(world, monkeypatch):
+    monkeypatch.setattr(link_scan, "LIMIT", 1)
+    (world["proj"] / "x").write_text("x")
+    assert "pick a smaller folder" in str(run(world)["reason"])
