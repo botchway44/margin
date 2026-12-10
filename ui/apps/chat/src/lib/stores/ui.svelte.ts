@@ -19,7 +19,6 @@ import { SidebarAction } from '#lib/enums/index.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import { deviceStore } from '#lib/stores/device.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
-import type { Group } from '#lib/types/groups.js';
 import { remToPx } from '#lib/utils/css.ts';
 import { goto } from '#lib/utils/navigation.ts';
 import { browser } from '$app/env';
@@ -32,19 +31,6 @@ interface ConversationShareOptions {
 	conversationId: string;
 	/** The message a share can end at, when it was started from one. */
 	messageId?: string;
-}
-
-interface GroupDialogOptions {
-	/** Group to rename; without it the dialog creates a new one. */
-	groupId?: string;
-	/** Called with the new group after the dialog creates one. */
-	onCreate?: (group: Group) => void;
-}
-
-interface GroupPickerOptions {
-	/** Group ticked in the list: the one the chat is in. */
-	currentGroupId?: string | null;
-	onSelect: (groupId: string) => void;
 }
 
 /** Sidebar sections the user folded, read once on load. */
@@ -101,12 +87,6 @@ class UiStore {
 	discoverModelsOpen = $state(false);
 	/** Sidebar sections showing all their chats past the preview, for this session. */
 	expandedSidebarSections = new SvelteSet<string>();
-
-	/** Open state of the group dialog, `null` while closed. */
-	groupDialog = $state<GroupDialogOptions | null>(null);
-
-	/** Open state of the group picker, a phone's stand-in for the group submenus. */
-	groupPicker = $state<GroupPickerOptions | null>(null);
 
 	/** Whether the main chat form is expanded into its large editor. */
 	isComposerExpanded = $state(false);
@@ -233,16 +213,6 @@ class UiStore {
 	/** Share a conversation to Hugging Face, from any of its menus or from a message. */
 	openConversationShare(options: ConversationShareOptions): void {
 		this.conversationShare = options;
-	}
-
-	/** Open the group dialog to create a group, or to rename `groupId`. */
-	openGroupDialog(options: GroupDialogOptions = {}): void {
-		this.groupDialog = options;
-	}
-
-	/** Open the group picker, which calls `onSelect` with the picked group. */
-	openGroupPicker(options: GroupPickerOptions): void {
-		this.groupPicker = options;
 	}
 
 	/** Open the MCP servers dialog. */

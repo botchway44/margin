@@ -1,15 +1,13 @@
 <script lang="ts">
 	import SidebarNavigationConversationItem from './SidebarNavigationConversationItem.svelte';
 	import SidebarNavigationDropZone from './SidebarNavigationDropZone.svelte';
-	import SidebarNavigationGroupSection from './SidebarNavigationGroupSection.svelte';
 	import SidebarNavigationSectionHeading from './SidebarNavigationSectionHeading.svelte';
 	import SidebarNavigationSelectionBar from './SidebarNavigationSelectionBar.svelte';
 	import SidebarNavigationShowMore from './SidebarNavigationShowMore.svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
-	import { FolderPlus, MoreHorizontal, Pin } from '@lucide/svelte';
-	import { ContextMenuActions, DropdownMenuActions } from '#lib/components/app/index.ts';
+	import { Pin } from '@lucide/svelte';
 	import {
 		PINNED_SECTION_PREVIEW,
 		SIDEBAR_ROW_SLIDE_MS,
@@ -20,12 +18,9 @@
 	import { SidebarSectionKind } from '#lib/enums/index.ts';
 	import {
 		conversationsStore,
-		deviceStore,
-		groupsStore,
 		sidebarDragStore,
 		uiStore
 	} from '#lib/stores/index.ts';
-	import type { MenuAction } from '#lib/types/index.ts';
 	import { buildConversationTree } from '#lib/utils/index.ts';
 	import { flip } from 'svelte/animate';
 	import { slide } from 'svelte/transition';
@@ -80,36 +75,9 @@
 		visibleCount
 	}: Props = $props();
 
-	let recentMenuOpen = $state(false);
-	let recentDropdownOpen = $state(false);
-	let listMenuOpen = $state(false);
-
-	// the Recent heading's "more actions" dropdown and its right-click menu, and
-	// a right-click anywhere else in the list that no row or heading takes
-	const recentActions: MenuAction[] = [
-		{ icon: FolderPlus, label: 'New group', onclick: () => uiStore.openGroupDialog() }
-	];
-
 	// a scheduled run's chat lives on its job's page, not in Recents
 	const conversations = $derived(allConversations.filter((conversation) => !conversation.scheduledRun));
 	let conversationTree = $derived(buildConversationTree(conversations));
-
-	// beside group sections it holds the chats in none of them
-	let recentLabel = $derived(groupsStore.groups.length > 0 ? 'Ungrouped' : 'Recent conversations');
-
-	// Every group is a section of its own, between Pinned and Recent. A pinned
-	// chat stays in Pinned; any other chat in a group shows in its section only,
-	// with its forks nested under it as in Recent. None of them show a filed-away
-	// chat: the search dialog is where those are found.
-	let groupSections = $derived(
-		groupsStore.groups.map((group) => ({
-			group,
-			items: conversationTree.filter(
-				({ conversation }) =>
-					conversation.groupId === group.id && !conversation.pinned && !conversation.archived
-			)
-		}))
-	);
 
 	let pinnedConversations = $derived(
 		conversationTree.filter(({ conversation }) => conversation.pinned && !conversation.archived)
@@ -117,8 +85,7 @@
 
 	let unpinnedConversations = $derived(
 		conversationTree.filter(
-			({ conversation }) =>
-				!conversation.pinned && !conversation.archived && !groupsStore.groupIdOf(conversation)
+			({ conversation }) => !conversation.pinned && !conversation.archived
 		)
 	);
 
@@ -148,17 +115,12 @@
 	/** How long the other sections take to slide aside for a moved one. */
 	const SECTION_MOVE_MS = 200;
 
-	// Pinned, the groups, then Recent; dragging a heading reorders them
+	// Pinned, then Recent; dragging a heading reorders them
 	let savedSections = $derived(
 		uiStore.orderSidebarSections([
 			...(pinnedConversations.length > 0
 				? [{ id: SIDEBAR_SECTION_IDS.PINNED as string, kind: SidebarSectionKind.PINNED as const }]
 				: []),
-			...groupSections.map((section) => ({
-				...section,
-				id: `${SIDEBAR_SECTION_IDS.GROUP_PREFIX}${section.group.id}`,
-				kind: SidebarSectionKind.GROUP as const
-			})),
 			{ id: SIDEBAR_SECTION_IDS.RECENT as string, kind: SidebarSectionKind.RECENT as const }
 		])
 	);
@@ -199,16 +161,11 @@
 		return Boolean(conversation?.pinned && !conversation.archived);
 	}
 
-	// the chats Ungrouped shows: not pinned, not archived, not in a group that is still there
-	function isUngrouped(convId: string): boolean {
+	// the chats Recent shows: not pinned, not archived
+	function isRecent(convId: string): boolean {
 		const conversation = findConversation(convId);
 
-		return Boolean(
-			conversation &&
-			!conversation.pinned &&
-			!conversation.archived &&
-			!groupsStore.groupIdOf(conversation)
-		);
+		return Boolean(conversation && !conversation.pinned && !conversation.archived);
 	}
 
 	/** Dropping on Pinned brings the chat back and pins it, wherever it came from. */
@@ -222,7 +179,7 @@
 		if (!conversation.pinned) await conversationsStore.toggleConversationPin(convId);
 	}
 
-	/** Dropping on Recent unpins the chat, takes it out of its group and back from the archive. */
+	/** Dropping on Recent unpins the chat, and takes it back from the archive. */
 	async function handleDropRecent(convId: string) {
 		const conversation = conversationsStore.conversations.find((item) => item.id === convId);
 
@@ -230,15 +187,10 @@
 
 		if (conversation.pinned) await conversationsStore.toggleConversationPin(convId);
 
-		if (conversation.groupId) await conversationsStore.setConversationGroup(convId, null);
-
 		if (conversation.archived) await conversationsStore.setConversationArchived(convId, false);
 	}
 </script>
 
-<!-- rows and headings open their own menus; anywhere else, down to the empty
-     space under the last section, offers the same actions as the Recent heading -->
-<ContextMenuActions bind:open={listMenuOpen} actions={recentActions} disabled={isSelectionMode}>
 	<!-- a phone spaces its sections a little wider than the rows inside them -->
 	<div class="flex flex-1 flex-col gap-7 md:gap-4">
 		{#each sections as section (section.id)}
@@ -260,13 +212,6 @@
 			>
 				{#if section.kind === SidebarSectionKind.PINNED}
 					{@render pinnedSection()}
-				{:else if section.kind === SidebarSectionKind.GROUP}
-					<SidebarNavigationGroupSection
-						class={className}
-						conversationRow={conversationItem}
-						group={section.group}
-						items={section.items}
-					/>
 				{:else}
 					{@render recentSection()}
 				{/if}
@@ -292,7 +237,6 @@
 			/>
 		{/if}
 	</div>
-</ContextMenuActions>
 
 {#snippet showMore(sectionId: string, total: number)}
 	{#if total > SIDEBAR_SECTION_PREVIEW_COUNT}
@@ -312,11 +256,11 @@
 			archived: conversation.archived,
 			currNode: conversation.currNode,
 			forkedFromConversationId: conversation.forkedFromConversationId,
-			groupId: conversation.groupId,
 			id: conversation.id,
 			lastModified: conversation.lastModified,
 			name: conversation.name,
-			pinned: conversation.pinned
+			pinned: conversation.pinned,
+			workspaceId: conversation.workspaceId
 		}}
 		{depth}
 		isActive={currentChatId === conversation.id}
@@ -371,38 +315,17 @@
 {#snippet recentSection()}
 	<SidebarNavigationDropZone
 		class="flex flex-col whitespace-nowrap {className}"
-		holds={(convId) => isUngrouped(convId)}
+		holds={(convId) => isRecent(convId)}
 		onDrop={handleDropRecent}
 		sectionId={SIDEBAR_SECTION_IDS.RECENT}
 	>
 		{#snippet heading()}
-			<!-- shown even with no chats yet: its menu is where a group is created -->
-			<ContextMenuActions bind:open={recentMenuOpen} actions={recentActions}>
-				<SidebarNavigationSectionHeading
-					dragId={SIDEBAR_SECTION_IDS.RECENT}
-					highlighted={recentMenuOpen || recentDropdownOpen}
-					label={recentLabel}
-					onToggle={() => uiStore.toggleSidebarSection(SIDEBAR_SECTION_IDS.RECENT)}
-					open={uiStore.isSidebarSectionOpen(SIDEBAR_SECTION_IDS.RECENT)}
-				>
-					{#snippet trailing()}
-						<!-- shown on hover, and always on a phone, which has none -->
-						<div
-							class="opacity-0 transition-opacity group-focus-within/heading:opacity-100 group-hover/heading:opacity-100 {recentDropdownOpen ||
-							deviceStore.isMobile
-								? 'opacity-100'
-								: ''}"
-						>
-							<DropdownMenuActions
-								bind:open={recentDropdownOpen}
-								actions={recentActions}
-								triggerIcon={MoreHorizontal}
-								triggerTooltip="{recentLabel} actions"
-							/>
-						</div>
-					{/snippet}
-				</SidebarNavigationSectionHeading>
-			</ContextMenuActions>
+			<SidebarNavigationSectionHeading
+				dragId={SIDEBAR_SECTION_IDS.RECENT}
+				label="Recent conversations"
+				onToggle={() => uiStore.toggleSidebarSection(SIDEBAR_SECTION_IDS.RECENT)}
+				open={uiStore.isSidebarSectionOpen(SIDEBAR_SECTION_IDS.RECENT)}
+			/>
 		{/snippet}
 
 		<Collapsible.Root open={uiStore.isSidebarSectionOpen(SIDEBAR_SECTION_IDS.RECENT)}

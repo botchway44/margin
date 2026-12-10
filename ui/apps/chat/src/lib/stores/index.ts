@@ -44,8 +44,7 @@ export { conversationsStore } from './conversations/index.svelte';
 // MCP
 export { mcpStore } from './mcp/index.svelte';
 
-// GROUPS (named sidebar sections for chats)
-export { groupsStore } from './groups.svelte';
+export { projectsStore } from './projects.svelte';
 
 // HUGGING FACE ACCOUNT (sharing conversations as traces)
 export { huggingFace } from './huggingface.svelte';

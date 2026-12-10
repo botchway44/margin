@@ -84,6 +84,7 @@ import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { folderState } from '#lib/stores/folder-state.svelte.ts';
+import { projectsStore } from '#lib/stores/projects.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
@@ -1235,6 +1236,8 @@ class AgenticStore {
 
 						if (refused) toast.warning(`Allowed this time only. ${refused}`);
 					}
+
+					void projectsStore.refresh(); // the folder is attached now: a lone chat with a folder is a project (workspace_ops.py)
 				}
 			}
 		}
