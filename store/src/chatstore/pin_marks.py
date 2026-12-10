@@ -25,7 +25,7 @@ _HEX = re.compile(r"[0-9a-f]{40}")
 def fold_words(text: str) -> tuple[str, ...]:
     """The words of a text in order and nothing else: punctuation, spacing and case are gone ("short answers, with examples!" and "Short answers with examples" are
     the same; "tea over coffee" and "coffee over tea" are not). Used to decide that an automatic pin the person undid (or that moved to Older pins) is the same one again."""
-    return tuple(re.findall(r"\w+", unicodedata.normalize("NFC", text).casefold()))
+    return tuple(re.findall(r"\w+", unicodedata.normalize("NFKC", text).casefold()))
 
 
 def _digest(text: str | None) -> str | None:
@@ -39,16 +39,21 @@ def _key(key: str | None) -> str | None:
 
 _FILLER = frozenset("""actually now still just really simply the a an my our your is are was were will be should it its that this so well
     nope yes sorry oops wait correction meant mean what i to clear please about around approximately approx roughly nearly circa on at
-    ghs cedis cedi usd eur gbp ngn dollars dollar euros pounds naira gh""".split())
-_NUMBER_COMMAS = re.compile(r"(?<=\d)[,\u00a0](?=\d{3}\b)")
-_LEAD_NO = re.compile(r"^\W*(?:no|nope)\b\W+", re.I)  # "No, my budget is ..." is a correction word at the start; "use no semicolons" is meaning
+    ghs ghc ghana ok okay like has been thanks thank pls cedis cedi usd eur gbp ngn dollars dollar euros pounds naira gh""".split())
+_NUMBER_COMMAS = re.compile(r"(?<=\d)[, \u00a0](?=\d{3}\b)")
+_ZERO_CENTS = re.compile(r"(?<=\d)\.0+\b")
+_LETTER_DIGIT = re.compile(r"(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])")
+_POSSESSIVE = re.compile(r"(?<=\w)['\u2019]s\b")
+_LEAD_NO = re.compile(r"^\W*(?:(?:no|nope|ok|okay)\b\W+)+", re.I)  # "No, my budget is ..." is a correction word at the start; "use no semicolons" is meaning
 
 
 def value_of(text: str) -> str | None:
     """The VALUE a sentence states: its words in order, without filler: no filler (actually, now, still, just, the, my, is, about, on, sorry,
     please...), no currency words (cedis, GHS, usd...), thousands commas gone ("48,500" is "48500"), a leading "No," dropped; the other words kept in order, so
     "Please always use tabs" and "Always use tabs please" agree. "My budget is now 48,500 cedis" and "Actually, the budget is GHS 48500" give the same value."""
-    words = [w for w in fold_words(_NUMBER_COMMAS.sub("", _LEAD_NO.sub("", text.strip()))) if w not in _FILLER]  # in order: "tea over coffee" is not "coffee over tea"
+    plain = _POSSESSIVE.sub("", unicodedata.normalize("NFKC", text).strip())
+    plain = _LETTER_DIGIT.sub(" ", _ZERO_CENTS.sub("", _NUMBER_COMMAS.sub("", _LEAD_NO.sub("", plain))))
+    words = [w for w in fold_words(plain) if w not in _FILLER]  # in order: "tea over coffee" is not "coffee over tea"
     return hashlib.sha1(" ".join(words).encode()).hexdigest() if words else None
 
 

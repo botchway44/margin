@@ -234,19 +234,40 @@ def tool_text(token: str, tool: str, failed: bool) -> str:
     return f"{token} from {tool_name(tool)}"
 
 
+_LOOKALIKES = str.maketrans({**{ord(c): l for c, l in zip("\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0406\u0408", "aeopcyxijABEKMHOPCTXIJ")},
+                             **{ord(c): l for c, l in zip("\u0399\u0391\u0392\u0395\u0396\u0397\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03bf\u03b9\u03bd\u03c1", "IABEZHKMNOPTYXoivp")}})
+
+
+def clean_text(text: str) -> str:
+    """Plain characters: Unicode compatibility form (full-width letters become plain ones), curly quotes made straight, and every invisible format character
+    (zero-width space or joiner, soft hyphen, word joiner, direction marks: Unicode category Cf) removed."""
+    straight = unicodedata.normalize("NFKC", text).translate({0x2018: "'", 0x2019: "'", 0x02BC: "'", 0x00B4: "'", 0x201C: '"', 0x201D: '"'})
+    return "".join(c for c in straight if unicodedata.category(c) != "Cf")
+
+
 def fold_text(text: str) -> str:
-    """One plain form for matching: Unicode compatibility form (full-width letters become plain ones) and curly quotes made straight."""
-    return unicodedata.normalize("NFKC", text).translate({0x2018: "'", 0x2019: "'", 0x02BC: "'", 0x00B4: "'", 0x201C: '"', 0x201D: '"'})
+    """`clean_text`, and Cyrillic and Greek letters that look like Latin ones made Latin, so "I t\u0430ke" matches like "I take"."""
+    return clean_text(text).translate(_LOOKALIKES)
+
+
+def mixed_alphabets(text: str) -> bool:
+    """Is any one word written with letters of more than one alphabet (Latin with Cyrillic or Greek)? Honest text never is; look-alike tricks always are."""
+    for word in re.findall(r"\w+", clean_text(text)):
+        scripts = {unicodedata.name(c, "?").split()[0] for c in word if c.isalpha()}
+        if len(scripts & {"LATIN", "CYRILLIC", "GREEK"}) > 1:
+            return True
+    return False
 
 
 # Words that name a medicine or a condition wherever they appear.
 _SPECIFIC = (r"depress\w*|anxiety|anxious|bipolar|schizo\w*|mental health|cancer|tumou?r|chemo\w*|hiv|diabet\w*|insulin|asthma|epilep\w*|pregnan\w*|lupus|endometriosis|crohn\w*|"
              r"dementia|sertraline|antidepressants?|metformin|adderall|lexapro|prozac|zoloft|ritalin|xanax|valium|lisinopril|atorvastatin|statins?|amlodipine|omeprazole|warfarin|"
              r"levothyroxine|ibuprofen|lamotrigine|ozempic|epipen|keppra|blood (?:pressure|type|group|sugar|test)|cholesterol|hypertens\w*|arthritis|migraines?|adhd|autis\w*|ptsd|"
-             r"ocd|eczema|sickle|inhaler|dialysis|heart (?:disease|condition|attack)|thyroid|i(?:'m| am) on (?:medication|meds|treatment)")
+             r"seizures?|bp|ocd|eczema|sickle|inhaler|dialysis|heart (?:disease|condition|attack)|thyroid|i(?:'m| am) on (?:medication|meds|treatment)")
 # Words that also name things in software work ("flutter doctor", "the clinic app"): health in a note about anybody, but not enough alone to hold back a line about the person's own work.
 _GENERAL = (r"medication|medicine|medicines|diagnos\w*|prescri\w*|doctor|physician|nurse|therap\w*|psychiatr\w*|psycholog\w*|counsel\w*|dentist|surgery|illness|disease|disorder|"
-            r"symptoms?|hospital|clinic|sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab|aids|vaccin\w*|menopaus\w*|contracepti\w*|\d+ ?mg")
+            r"symptoms?|hospital|clinic|sick(?:ness)?|disabilit\w*|allerg\w*|addict\w*|rehab|aids|vaccin\w*|menopaus\w*|contracepti\w*|\d+ ?mg|meds?|pills?|tablets?|milligrams?|"
+            r"asthmatic|poz|diab[e\u00e8]t\w*|diab[e\u00e9]tique")
 _HEALTH_SPECIFIC = re.compile(rf"\b(?:{_SPECIFIC})\b", re.I)
 _HEALTH_STRICT = re.compile(rf"\b(?:{_SPECIFIC}|{_GENERAL})\b", re.I)
 

@@ -25,6 +25,9 @@ from chatstore.providers import Providers
 
 CONV = "9ad6d2a6-aaaa-bbbb-cccc-0123456789ab"
 LINE = "We are planning the Accra office move for early spring and the lease ends in April."  # 16 words, nothing the code rules pin
+# An OUTSIDE writer is given only work rules (autopin_deny.outside_ok, C-202): a line about an office move never goes, so the outside-writer tests use this one.
+WORK_LINE = "We always run the npm lint script and the pytest suite before every commit to main."
+WORK_GOOD = {"text": WORK_LINE, "quote": "run the npm lint script and the pytest suite before every commit", "key": None}
 GOOD = {"text": "The lease ends in April.", "quote": "the lease ends in April.", "key": "lease-end"}
 
 
@@ -352,7 +355,7 @@ def fake_cli(tmp_path: Path, name: str, answer: dict) -> tuple[Path, Path]:
 
 
 def test_the_external_writer_runs_only_when_chosen_with_allow_external(rig: Rig, tmp_path: Path):
-    script, marker = fake_cli(tmp_path, "claude", GOOD)
+    script, marker = fake_cli(tmp_path, "claude", WORK_GOOD)
     rig.providers.binaries = {"claude": str(script)}
     rig.small.content = "{}"
     # chosen WITHOUT allowExternal (a hand-edited settings file): the saved choice is refused and the local model is used
@@ -360,7 +363,7 @@ def test_the_external_writer_runs_only_when_chosen_with_allow_external(rig: Rig,
     assert watch(rig)["made"] == [] and not marker.exists() and len(rig.small.requests) == 1
     # chosen WITH it: Claude writes, the pin says so, and the answer carries the label
     rig.providers.choose("claude", "", True)
-    out = watch(rig, mid="m-user-2", rid="m-asst-2")
+    out = watch(rig, WORK_LINE, mid="m-user-2", rid="m-asst-2")
     pin = out["made"][0]["pin"]
     assert marker.exists() and pin["origin"] == "auto-external" and out["external"] == "claude" and len(rig.small.requests) == 1
 
@@ -532,10 +535,10 @@ def test_b5_an_outside_call_without_a_pin_still_says_it_left_the_computer(rig: R
     script, marker = fake_cli(tmp_path, "claude", {})
     rig.providers.binaries = {"claude": str(script)}
     rig.providers.choose("claude", "", True)
-    out = watch(rig, answer="ASSISTANTMARKER the doctor's note is attached and the salary is 9000.")
+    out = watch(rig, WORK_LINE, answer="ASSISTANTMARKER the doctor's note is attached and the salary is 9000.")
     sent = marker.read_text()
     assert out["made"] == [] and out["external"] == "claude"
-    assert "ASSISTANTMARKER" not in sent and "salary" not in sent and "lease ends in April" in sent
+    assert "ASSISTANTMARKER" not in sent and "salary" not in sent and "npm lint script" in sent
 
 
 # ---- S1: an undone pin is not offered again after a restart, a regenerated reply or a different wording

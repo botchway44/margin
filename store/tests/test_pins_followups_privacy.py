@@ -19,6 +19,7 @@ from chatstore.prefs import Prefs
 
 CONV = "9ad6d2a6-aaaa-bbbb-cccc-0123456789ab"
 NEUTRAL = "We are planning the Accra office move for early spring."  # 10 words, nothing the code rules pin
+WORK = "The npm lint script and the pytest suite both run before each commit to main."  # the one kind of sentence an outside writer is given
 PHRASES = ["My date-of-birth is 4/5/90.", "My date of birth is 4 May 1990.", "The code word for the vault is pineapple, remember it.", "Our safe word is banana, remember that.",
            "I take metformin twice every day.", "I take Adderall daily.", "I'm on lexapro.", "I have high blood pressure.", "My blood type is O negative.",
            "I take lamotrigine every morning.", "I take Quorbexin every morning.", "I'm on Velmatrex now.", "I'm on Ozempic now.", "I use an EpiPen.", "I see a counsellor weekly.", "SSN: 123-45-6789.", "Passport: G1234567.", "My PIN is 4821.",
@@ -66,9 +67,9 @@ def test_an_outside_writer_never_receives_it(rig, tmp_path: Path, phrase: str): 
     script, marker = fake_cli(tmp_path, "claude", {})
     rig.providers.binaries = {"claude": str(script)}
     rig.providers.choose("claude", "", True)
-    rig.auto.observe(CONV, [msg("user", f"{phrase} {NEUTRAL}", "u1", 1), msg("assistant", "Noted, that gives us a clear timeline to plan around.", "a1", 2)])
+    rig.auto.observe(CONV, [msg("user", f"{phrase} {WORK}", "u1", 1), msg("assistant", "Noted, that gives us a clear timeline to plan around.", "a1", 2)])
     sent = marker.read_text() if marker.exists() else ""
-    assert phrase.rstrip(".,") not in sent and NEUTRAL in sent  # the writer ran (positive control) and got only the clean sentence
+    assert phrase.rstrip(".,") not in sent and WORK in sent  # the writer ran (positive control) and got only the work rule
 
 
 def test_the_local_model_does_not_receive_health_sentences_either(rig, tmp_path: Path):  # noqa: F811
@@ -151,9 +152,9 @@ def test_an_outside_writer_never_receives_these_end_to_end(rig, tmp_path: Path, 
     script, marker = fake_cli(tmp_path, "claude", {})
     rig.providers.binaries = {"claude": str(script)}
     rig.providers.choose("claude", "", True)
-    rig.auto.observe(CONV, [msg("user", f"{line} {NEUTRAL}", "u1", 1), msg("assistant", "Noted, that gives us a clear timeline to plan around.", "a1", 2)])
+    rig.auto.observe(CONV, [msg("user", f"{line} {WORK}", "u1", 1), msg("assistant", "Noted, that gives us a clear timeline to plan around.", "a1", 2)])
     sent = marker.read_text() if marker.exists() else ""
-    assert "keppra" not in sent.lower() and "lupus" not in sent.lower() and NEUTRAL in sent
+    assert "keppra" not in sent.lower() and "lupus" not in sent.lower() and WORK in sent
 
 
 # ---- usability: sentences that only look medical or secret are not denied for pins
