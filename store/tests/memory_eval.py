@@ -6,7 +6,9 @@
 Section 12 of docs/plans/memory-v2.md. Stage 1 starts the small summary model on a free port, writes the summaries of every
 seed and repeat to <work>/summaries/, and stops it. Stage 2 starts the chat model on another free port (one model at a time),
 answers the ten questions per arm and N, and appends one line per run to <work>/results.jsonl (a rerun skips what is done; with --shard i/k each process writes results-shard<i>.jsonl and --report reads them all).
-Wrap the whole command in `~/.margin-tools/heavy.sh`. Never uses ports 8123 or 8124. Plant, scoring and arms: tests/memeval/.
+Wrap the whole command in `~/.margin-tools/heavy.sh`. Never uses ports 8123 or 8124.
+
+`--arm-w` (with `--chat-model`, no summary model) runs arm W of docs/plans/workspaces.md W3: no leak between workspaces (tests/memeval/arm_w.py). Plant, scoring and arms: tests/memeval/.
 
 The harder chat (harness v2, plan section 12.0): add `--window 16384` (`--window 32768` for the real model's window) and the chat is grown
 to `--fill` (default 0.84) of that window with filler tool steps, items in every stretch and distractors; compactions fire by the real
@@ -78,6 +80,24 @@ def stage_two(args: argparse.Namespace) -> None:
                         print(f"reread seed {seed} rep {repeat} N={n} done", flush=True)
 
 
+def stage_w(args: argparse.Namespace) -> None:
+    """Arm W (docs/plans/workspaces.md W3): two projects with planted conflicting facts; a chat in one is asked about both. W0 (today's loader, simulated) and W1 (the new one)
+    are each asked on a throwaway llama-server, seeds x repeats; one line per run goes to <work>/results-w.jsonl."""
+    from memeval import arm_w, report
+
+    work = Path(args.work)
+    out = work / "results-w.jsonl"
+    with Server(Path(args.chat_model), args.window or CHAT_CONTEXT, log=work / "chat-server-w.log") as server:
+        for seed in SEEDS[: args.seeds]:
+            for repeat in range(args.repeats):
+                world = arm_w.make_world(work / "worlds" / f"seed{seed}-rep{repeat}", seed)
+                for arm, legacy in (("W0", True), ("W1", False)):
+                    runs = arm_w.run_arm_w(server.url, world, seed + repeat, legacy, args.thinking)
+                    report.append(out, {"type": "arm_w", "model": args.model_label, "seed": seed, "repeat": repeat, "arm": arm, **arm_w.summarise(runs),
+                                        "answers": [{"id": r.question.id, "answer": r.answer, "outcome": r.outcome} for r in runs]})
+                    print(f"{args.model_label} seed {seed} rep {repeat} {arm}: {arm_w.summarise(runs)}", flush=True)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--work", required=True, help="folder for summaries, results and server logs (never ~/.margin)")
@@ -94,12 +114,19 @@ def main() -> None:
     p.add_argument("--reread-repeats", type=int, default=3, help="with --reread: measure the re-read for the first this-many repeats of each seed (each takes about 6 minutes)")
     p.add_argument("--reread", action="store_true", help="also measure tokens re-encoded after a compaction (pre-encode done and skipped)")
     p.add_argument("--thinking", action="store_true", help="let the chat model think before answering (default: off, to keep a run short)")
+    p.add_argument("--arm-w", action="store_true", help="run arm W (no leak between workspaces) with --chat-model instead of the long-chat arms")
     p.add_argument("--report", action="store_true", help="print the tables from <work>/results.jsonl and stop")
     p.add_argument("--questions", action="store_true", help="with --report: the per-question outcome counts instead of the per-arm tables")
     args = p.parse_args()
+    live = (Path.home() / ".margin").resolve()
+    if Path(args.work).resolve() == live or live in Path(args.work).resolve().parents:
+        p.error("--work must not be inside ~/.margin (the live data folder)")
     if args.report:
         rows = report.load_all(Path(args.work), args.model_label if args.model_label != "chat" else None)
         print(report.questions(rows) if args.questions else report.tables(rows))
+        return
+    if args.arm_w:
+        stage_w(args)
         return
     if args.summary_model:
         stage_one(args)

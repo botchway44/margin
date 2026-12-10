@@ -10,17 +10,17 @@ from __future__ import annotations
 import sqlite3
 import threading
 
-from .fts import MARKS, _filters, match_query, ranking, score_of, snippets
+from .fts import MARKS, Scope, _filters, match_query, ranking, score_of, snippets
 from .pager import BadCursor, clamp_limit, decode_cursor, encode_cursor
 
 
 def search_chats(db: sqlite3.Connection, lock: threading.Lock, text: str, convs: list[str] | None = None, since: float | None = None,
                  until: float | None = None, limit: object = None, cursor: str | None = None, marks: tuple[str, str] = MARKS,
-                 messages_only: bool = False) -> dict:
+                 messages_only: bool = False, scope: Scope | None = None) -> dict:
     """One page of chats, best first, by keyset on (best rank, chat). Words are ANDed; if that finds nothing on the first
     page, any word will do. messages_only leaves chat names out. Each row is the chat's best hit: a message (or the chat's name) with a marked snippet."""
     size = clamp_limit(limit, 20)
-    extra, extra_params = _filters(convs, since, until)
+    extra, extra_params = _filters(convs, since, until, scope)
     if messages_only:  # a chat's name is not what was said in it
         extra += " AND kind='message'"
     empty = {"items": [], "nextCursor": None, "hasMore": False}

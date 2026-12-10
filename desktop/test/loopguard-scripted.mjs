@@ -19,7 +19,7 @@ const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'lgs-proj-'));
 fs.writeFileSync(path.join(proj, 'README.md'), '# nothing to find here\n');
-const previous = (await get('/api/workspace')).path;
+const previous = (await get('/api/workspace/remembered')).path;
 const wsBase = path.join(dataDir(), 'workspaces');
 const wsBefore = new Set(fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []);
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));
@@ -91,5 +91,5 @@ try {
 	for (const n of fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []) if (!wsBefore.has(n)) fs.rmSync(path.join(wsBase, n), { recursive: true, force: true });
 	for (const d of [proj, profile]) fs.rmSync(d, { recursive: true, force: true });
 }
-console.log('restored: workspace =', (await get('/api/workspace')).path, '|', (await get('/api/conversations')).length, 'conversations');
+console.log('restored: workspace =', (await get('/api/workspace/remembered')).path, '|', (await get('/api/conversations')).length, 'conversations');
 process.exit(results.every(Boolean) ? 0 : 1);

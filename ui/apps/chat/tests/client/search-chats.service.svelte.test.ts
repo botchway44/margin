@@ -12,7 +12,8 @@ function makeConversation(
 	id: string,
 	name: string,
 	turns: [MessageRole, string][],
-	lastModified: number
+	lastModified: number,
+	workspaceId?: string
 ): ExportedConversation {
 	const messages = turns.map(([role, content], i) => ({
 		children: i + 1 < turns.length ? [`${id}-m${i + 1}`] : [],
@@ -26,10 +27,19 @@ function makeConversation(
 	}));
 
 	return {
-		conv: { currNode: messages.at(-1)!.id, id, lastModified, name },
+		conv: {
+			currNode: messages.at(-1)!.id,
+			id,
+			lastModified,
+			name,
+			...(workspaceId ? { workspaceId } : {})
+		},
 		messages
 	} as unknown as ExportedConversation;
 }
+
+/** The store gives every chat its own workspace; these chats share the first one's (search_chats looks only inside the asking chat's workspace), and `elsewhere` is in another. */
+let shared = '';
 
 beforeEach(async () => {
 	await DatabaseService.importConversations([
@@ -43,7 +53,10 @@ beforeEach(async () => {
 				[MessageRole.ASSISTANT, 'About 2 euros.']
 			],
 			1000
-		),
+		)
+	]);
+	shared = (await DatabaseService.getConversation('paris'))?.workspaceId ?? '';
+	await DatabaseService.importConversations([
 		makeConversation(
 			'search',
 			'list my chats',
@@ -52,7 +65,17 @@ beforeEach(async () => {
 				[MessageRole.TOOL, `=> [{"name":"let's think about paris"}]`],
 				[MessageRole.ASSISTANT, 'You have two chats.']
 			],
-			2000
+			2000,
+			shared
+		),
+		makeConversation(
+			'elsewhere',
+			'paris in another project',
+			[
+				[MessageRole.USER, 'secret plan for Paris in another project'],
+				[MessageRole.ASSISTANT, 'Noted.']
+			],
+			3000
 		)
 	]);
 });
@@ -89,7 +112,7 @@ describe('search_chats service', () => {
 	it('finds chats with messages in a time range through the timestamp index', async () => {
 		const reply = await SearchChatsService.executeTool(
 			{ from_timestamp: formatLocalIso(new Date(2000)), limit_messages: 1 },
-			'other'
+			'paris'
 		);
 
 		expect(reply.content).toContain('1 chat(s) from');
@@ -97,8 +120,34 @@ describe('search_chats service', () => {
 		expect(reply.content).toContain('#1 user');
 	});
 
+	it('never finds, lists or reads a chat of another workspace', async () => {
+		expect(shared).not.toBe('');
+		expect((await DatabaseService.getConversation('elsewhere'))?.workspaceId).not.toBe(shared);
+
+		const word = await SearchChatsService.executeTool({ by_matches: ['%secret plan%'] }, 'paris');
+		const everything = await SearchChatsService.executeTool({ limit_messages: 1 }, 'paris');
+		const byId = await SearchChatsService.executeTool({ by_conv_ids: ['elsewhere'] }, 'paris');
+
+		for (const reply of [word, everything, byId]) {
+			expect(reply.content).not.toContain('conv_id: elsewhere');
+			expect(reply.content).not.toContain('Noted.'); // the other chat's reply
+		}
+
+		expect(byId.content).toContain('not found: elsewhere'); // the same answer as for a chat that does not exist
+		expect(everything.content).toContain('conv_id: search');
+		expect(
+			(await SearchChatsService.executeTool({ by_matches: ['%secret plan%'] }, 'elsewhere')).content
+		).toContain('secret plan');
+	});
+
+	it('searches nothing without an asking chat', async () => {
+		const reply = await SearchChatsService.executeTool({ by_matches: ['%paris%'] });
+
+		expect(reply.isError).toBe(true);
+	});
+
 	it('returns parameter errors to the model', async () => {
-		const reply = await SearchChatsService.executeTool({ order_timestamp: 'esc' });
+		const reply = await SearchChatsService.executeTool({ order_timestamp: 'esc' }, 'paris');
 
 		expect(reply.isError).toBe(true);
 		// the error line comes first, then the how-to-use text the tool appends to every parameter error

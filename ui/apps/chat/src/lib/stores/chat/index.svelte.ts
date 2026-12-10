@@ -31,17 +31,22 @@ import { saveEpisode, toEpisodeMessage } from '#lib/services/episodes.ts';
 import { findFolders, transferFiles } from '#lib/services/folder-transfer.ts';
 import {
 	ensureLearningMemory,
+	learningFolderText,
 	learningMemoryText,
-	refreshChatMemory,
-	refreshWorkspace,
-	workspaceText
+	refreshChatMemory
 } from '#lib/services/learning-memory.ts';
 import { syncNotebook } from '#lib/services/notebook.service.ts';
 import { pinAsWeGo } from '#lib/services/pin-auto.service.ts';
-import { addPin, type PinNote,readPins, removePin, takePinDelta } from '#lib/services/pins.service.ts';
+import {
+	addPin,
+	type PinNote,
+	readPins,
+	removePin,
+	takePinDelta
+} from '#lib/services/pins.service.ts';
 import { logEvent } from '#lib/services/runlog.ts';
 import { describeError, reportStoreError } from '#lib/services/store-error.ts';
-import { summarizeViaStore,SummaryError } from '#lib/services/summary.ts';
+import { summarizeViaStore, SummaryError } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
 import { reportModelFailure } from '#lib/services/systems.service.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
@@ -70,7 +75,11 @@ import type {
 } from '#lib/types/index.ts';
 import { afterRecord, beforeRecord } from '#lib/utils/compaction-record.ts';
 import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
-import { describeTransfer, filesWrittenBy, parseTransferArgument } from '#lib/utils/folder-transfer.ts';
+import {
+	describeTransfer,
+	filesWrittenBy,
+	parseTransferArgument
+} from '#lib/utils/folder-transfer.ts';
 import {
 	appendNotes,
 	canAppendNotes,
@@ -89,7 +98,8 @@ import {
 	observeRealTokens,
 	preserveWithinBudget,
 	sliceAtLastCompaction,
-	tokenScale} from '#lib/utils/index.ts';
+	tokenScale
+} from '#lib/utils/index.ts';
 import { memoryLinks } from '#lib/utils/memory-page.ts';
 import { isModelFailure } from '#lib/utils/model-health.ts';
 import { goto } from '#lib/utils/navigation.ts';
@@ -705,13 +715,17 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			if (!conv) {
 				setPendingFacts(result.facts); // a new chat with no message yet: given to it when it is made
 
-				return void toast.success(`Pinned (${pinsUsage(result.facts)}). It goes into every request and survives compaction.`);
+				return void toast.success(
+					`Pinned (${pinsUsage(result.facts)}). It goes into every request and survives compaction.`
+				);
 			}
 
 			const view = await addPin(conv.id, fact);
 
 			logEvent('pin.changed', conv.id, { count: view.pins.length });
-			toast.success(`Pinned (${pinsUsage(view.pins.map((p) => p.text))}). It goes to the model with your next message and survives compaction.`);
+			toast.success(
+				`Pinned (${pinsUsage(view.pins.map((p) => p.text))}). It goes to the model with your next message and survives compaction.`
+			);
 		} catch (error) {
 			toast.warning(describeError(error));
 		}
@@ -983,7 +997,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			}
 
 			// Pins that changed since the held pins block ride on this message, so the system message (and the server's cache) stays as it is.
-			const pin = await takePinDelta(currentConv.id, conversationsStore.activeMessages).catch(() => null);
+			const pin = await takePinDelta(currentConv.id, conversationsStore.activeMessages).catch(
+				() => null
+			);
 			const userMessage = await this.addMessage(
 				MessageRole.USER,
 				content,
@@ -1076,7 +1092,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 	showErrorDialog(state: ErrorDialogState | null): void {
 		// a model that is alive but cannot answer: tell the store at once, so Systems and Home say so too (model_health.py)
-		if (state && !state.contextInfo && isModelFailure(state.message)) reportModelFailure(state.message);
+		if (state && !state.contextInfo && isModelFailure(state.message))
+			reportModelFailure(state.message);
 
 		this.errorDialogState = state;
 	}
@@ -1381,7 +1398,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				if (onComplete) onComplete(streamedContent);
 
 				// write the chat down in its notebook (only the new messages are added)
-				if (settingsStore.config.notebookTools !== false && conversationsStore.activeConversation?.id === convId) {
+				if (
+					settingsStore.config.notebookTools !== false &&
+					conversationsStore.activeConversation?.id === convId
+				) {
 					void syncNotebook(convId, conversationsStore.activeMessages);
 				}
 
@@ -1594,13 +1614,18 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		const { all, text } = parseTransferArgument(argument);
 
-		if (!text) return void toast.warning(`Say where: /${mode} Github/my-project   (add "all" to bring every file)`);
+		if (!text)
+			return void toast.warning(
+				`Say where: /${mode} Github/my-project   (add "all" to bring every file)`
+			);
 
 		try {
 			const found = await findFolders(text);
 
 			if (found.length === 0) {
-				return void toast.warning(`No folder found for "${text}". Give the full path, like ~/Documents/Github/my-project.`);
+				return void toast.warning(
+					`No folder found for "${text}". Give the full path, like ~/Documents/Github/my-project.`
+				);
 			}
 
 			if (found.length > 1) {
@@ -1622,8 +1647,14 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			await conversationsStore.preferences.setCwd(target);
 			await this.recordCwdChange(target);
-			logEvent('folder.transfer', conv.id, { copied: result.done.length, mode, skipped: result.skipped.length });
-			toast.success(describeTransfer(mode, target, result.done, result.skipped), { duration: 12000 });
+			logEvent('folder.transfer', conv.id, {
+				copied: result.done.length,
+				mode,
+				skipped: result.skipped.length
+			});
+			toast.success(describeTransfer(mode, target, result.done, result.skipped), {
+				duration: 12000
+			});
 		} catch (error) {
 			reportStoreError(error, () => void this.transferFolder(mode, argument));
 		}
@@ -1636,7 +1667,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		try {
 			if (!conv) {
 				const pending = pendingFacts();
-				const result = unpinTargets(pending.map((_, i) => ({ id: String(i) })), argument);
+				const result = unpinTargets(
+					pending.map((_, i) => ({ id: String(i) })),
+					argument
+				);
 
 				if (!result.ok) return void toast.warning(result.reason);
 
@@ -1644,7 +1678,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 				setPendingFacts(left);
 
-				return void toast.success(left.length ? `Removed. ${left.length} still pinned.` : 'Nothing is pinned now.');
+				return void toast.success(
+					left.length ? `Removed. ${left.length} still pinned.` : 'Nothing is pinned now.'
+				);
 			}
 
 			const current = (await readPins(conv.id)).pins;
@@ -1715,7 +1751,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	private estimateBranchTokens(extraChars = 0): number {
 		const view = sliceAtLastCompaction([...conversationsStore.activeMessages]);
 		const notes =
-			learningMemoryText(conversationsStore.activeConversation?.id).length + workspaceText().length;
+			learningMemoryText(conversationsStore.activeConversation?.id).length +
+			learningFolderText(conversationsStore.activeConversation?.id).length;
 
 		return (
 			view.reduce((sum, m) => sum + estimateMessageTokens(m), 0) +
@@ -1922,7 +1959,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		// canCompact trims the chat to the last summary itself: give it the whole branch, never an
 		// already trimmed one (trimming twice breaks it from the second compaction on).
 		if (!this.canCompact([...conversationsStore.activeMessages])) {
-
 			return false;
 		}
 
@@ -1931,9 +1967,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			0
 		);
 
-		return (
-			this.estimateBranchTokens(content.length + attached) > contextSize * autoAt
-		);
+		return this.estimateBranchTokens(content.length + attached) > contextSize * autoAt;
 	}
 
 	/**
@@ -1956,7 +1990,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			prompt_n: estimate,
 			...(summaryTimings ? { compaction: summaryTimings } : {})
 		} as ChatMessageTimings;
-		const updates: Partial<DatabaseMessage> = { timings: stamped, ...afterRecord(estimate, true, this.compactionBeforeApproximate.get(nodeId) ?? false) };
+		const updates: Partial<DatabaseMessage> = {
+			timings: stamped,
+			...afterRecord(estimate, true, this.compactionBeforeApproximate.get(nodeId) ?? false)
+		};
 
 		this.compactionBeforeApproximate.delete(nodeId);
 		await DatabaseService.updateMessage(nodeId, updates);
@@ -2167,7 +2204,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			}
 
 			// the size before is recorded here, beside `kept`; the size after, once the re-encoded summary or an estimate gives it (below)
-			const sizeBefore = beforeRecord(compactionTokensBefore([...conversationsStore.activeMessages], node), estimatedBefore);
+			const sizeBefore = beforeRecord(
+				compactionTokensBefore([...conversationsStore.activeMessages], node),
+				estimatedBefore
+			);
 			const stored: Partial<DatabaseMessage> = {
 				content: append ? appendNotes(earlier, summary) : summary,
 				kept: preserve,
@@ -2230,13 +2270,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					await DatabaseService.updateMessage(node.id, saved);
 				}
 
-				try {
-					await refreshWorkspace();
-				} finally {
-					// the chat's own notes may have changed too: a compaction rewrites the prompt after the system message anyway. The pins block is rebuilt here
-					// (even if the workspace read failed); until it is, the kept steps keep their pin notes (pins.service.ts foldPinNotes).
-					await refreshChatMemory(convId);
-				}
+				// the notes and the folder description are read again (the assistant edits them while it works): a compaction rewrites the prompt after the system message anyway.
+				// The pins block is rebuilt here too; until it is, the kept steps keep their pin notes (pins.service.ts foldPinNotes).
+				await refreshChatMemory(convId);
 
 				// One episode has nothing to merge with.
 				if (episodeNumber >= 2 && settingsStore.config.compactionMergeWithClaude === true) {
@@ -2342,7 +2378,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			// the real size the compaction left (what the re-encoded prompt held), recorded beside the time and `kept`
 			const updates: Partial<DatabaseMessage> = {
 				timings: stamped,
-				...afterRecord((timings.prompt_n ?? 0) + (timings.cache_n ?? 0), false, this.compactionBeforeApproximate.get(nodeId) ?? false)
+				...afterRecord(
+					(timings.prompt_n ?? 0) + (timings.cache_n ?? 0),
+					false,
+					this.compactionBeforeApproximate.get(nodeId) ?? false
+				)
 			};
 
 			this.compactionBeforeApproximate.delete(nodeId);

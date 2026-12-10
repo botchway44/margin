@@ -23,6 +23,8 @@ export interface DatabaseConversation {
 	thinkingEnabled?: boolean;
 	reasoningEffort?: ReasoningEffort;
 	cwd?: string;
+	/** The workspace (project) the chat lives in; the store sets it when the chat is made. A chat stored before workspaces has none. */
+	workspaceId?: string;
 	/** Tool keys disabled for this conversation, incl. server-scoped MCP group keys (`mcp:<serverId>`) */
 	disabledTools?: string[];
 	/** Tool categories disabled for this conversation */

@@ -1,4 +1,4 @@
-"""The folder the user is working in, described for the model.
+"""A folder the user is working in, described for the model (several can be attached to one workspace: memory_folders.py joins them under one cap).
 
 The desktop app lets you pick a folder. The model then needs to know three things without being
 asked: where the folder is (so its file tools get real paths), what is in it (a short map), and what
@@ -14,9 +14,11 @@ Rules that keep it safe and cheap:
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
+from .limits import FOLDER_DESCRIPTION_MAX_CHARS, FOLDER_GUIDE_MAX_CHARS, FOLDER_TREE_DEPTH, FOLDER_TREE_LINES
 from .textunits import utf16_len
 
 SKIP_DIRS = {
@@ -24,10 +26,10 @@ SKIP_DIRS = {
     ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".gradle", "Pods",
 }
 GUIDE_FILES = ("AGENTS.md", "CLAUDE.md", "README.md")
-MAX_GUIDE_CHARS = 2500
-MAX_TOTAL_CHARS = 9000
-MAX_TREE_LINES = 70
-TREE_DEPTH = 2
+MAX_GUIDE_CHARS = FOLDER_GUIDE_MAX_CHARS  # the numbers live in limits.py (served by GET /api/defaults)
+MAX_TOTAL_CHARS = FOLDER_DESCRIPTION_MAX_CHARS
+MAX_TREE_LINES = FOLDER_TREE_LINES
+TREE_DEPTH = FOLDER_TREE_DEPTH
 CUT_MARKER = "\n[working folder notes cut off]"  # what the size limit appends; the parts and their tests match it by this name
 SECRET_NAMES = {".env", ".npmrc", ".pypirc", "id_rsa", "id_ed25519", "credentials.json"}
 
@@ -91,13 +93,25 @@ def _git(root: Path) -> str:
     return f"branch {branch}, {state}"
 
 
-def _sections(root: Path) -> list[tuple[str, Path | None, str]]:
-    """The pieces of the description, in order: (name, the file it came from or None, text)."""
+def _inside_private(path: Path, private: Path | None) -> bool:
+    """A guide file (README.md and the like) whose real place is inside, or is, the app's data folder: a link to another workspace's notes. It is never read.
+    A link to another file of the project itself (CLAUDE.md -> AGENTS.md) is fine."""
+    if private is None:
+        return False
+    real, base = os.path.realpath(path), os.path.realpath(private)
+    return real == base or real.startswith(base.rstrip("/") + "/")
+
+
+def _sections(root: Path, label: str | None = None, private: Path | None = None) -> list[tuple[str, Path | None, str]]:
+    """The pieces of the description, in order: (name, the file it came from or None, text). `label` names an attached folder of a project
+    (several can be described together); without it the text is the one the opened folder always had."""
+    heading = "## Working folder" if label is None else f"## Attached folder: {label}"
+    opened = "The user opened this folder" if label is None else "This folder is attached to the project"
     sections: list[tuple[str, Path | None, str]] = [
         (
             "Working folder",
             None,
-            f"## Working folder\n\nThe user opened this folder: {root}\n"
+            f"{heading}\n\n{opened}: {root}\n"
             f"Git: {_git(root)}\n"
             "Use this absolute path with your file tools. Read files before you change them. "
             "Do not touch anything outside this folder unless the user asks.",
@@ -106,7 +120,7 @@ def _sections(root: Path) -> list[tuple[str, Path | None, str]]:
     ]
     for name in GUIDE_FILES:
         path = root / name
-        if path.is_file():
+        if path.is_file() and not _inside_private(path, private):
             try:
                 text = path.read_text(encoding="utf-8", errors="replace").strip()
             except OSError:
@@ -117,7 +131,7 @@ def _sections(root: Path) -> list[tuple[str, Path | None, str]]:
     return sections
 
 
-def describe_parts(root: Path, notes_base: Path | None = None) -> tuple[str, list[dict[str, object]]]:
+def describe_parts(root: Path, notes_base: Path | None = None, limit: int = MAX_TOTAL_CHARS, label: str | None = None, private: Path | None = None) -> tuple[str, list[dict[str, object]]]:
     """-> (the text for the system message, one entry per piece of it). The entries cover the text exactly, in order, with no gap:
     {scope: "folder", file: name, path: the project file or None, start, end, cut}; start and end are UTF-16 offsets into the text
     (see textunits.py). The last piece the size limit reaches is marked `cut` and takes the cut-off line."""
@@ -125,7 +139,7 @@ def describe_parts(root: Path, notes_base: Path | None = None) -> tuple[str, lis
     if not root.is_dir():
         return "", []
     root = root.resolve()
-    sections = _sections(root)
+    sections = _sections(root, label, private)
     text = "\n\n".join(body for _, _, body in sections)
     # character offset where each section's separator-and-text begins
     starts: list[int] = []
@@ -133,15 +147,15 @@ def describe_parts(root: Path, notes_base: Path | None = None) -> tuple[str, lis
     for index, (_, _, body) in enumerate(sections):
         starts.append(at)
         at += len(body) + (2 if index < len(sections) - 1 else 0)
-    limit = len(text) > MAX_TOTAL_CHARS
-    if limit:
-        text = text[:MAX_TOTAL_CHARS] + CUT_MARKER
+    cut_here = len(text) > limit
+    if cut_here:
+        text = text[:limit] + CUT_MARKER
     pieces: list[dict[str, object]] = []
     for index, (name, path, _) in enumerate(sections):
-        if limit and starts[index] >= MAX_TOTAL_CHARS:
+        if cut_here and starts[index] >= limit:
             break
         reaches = starts[index + 1] if index + 1 < len(sections) else len(text)
-        last_here = limit and (index + 1 == len(sections) or starts[index + 1] >= MAX_TOTAL_CHARS)
+        last_here = cut_here and (index + 1 == len(sections) or starts[index + 1] >= limit)
         end = len(text) if last_here else reaches
         pieces.append({"scope": "folder", "file": name, "path": str(path) if path else None, "start": utf16_len(text[: starts[index]]), "end": utf16_len(text[:end]), "cut": bool(last_here)})
     if notes_base is not None:

@@ -24,7 +24,8 @@ def test_the_store_serves_the_one_text():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/api/defaults") as r:
-            assert json.load(r) == {"principles": CHAT_PRINCIPLES}
+            body = json.load(r)
+            assert body["principles"] == CHAT_PRINCIPLES and set(body) == {"principles", "limits"}  # the limits are the numbers the page may read (limits.py `served`)
     finally:
         server.shutdown()
 

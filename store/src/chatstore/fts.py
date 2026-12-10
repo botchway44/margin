@@ -11,6 +11,7 @@ plain words and cannot raise an error.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import re
 import sqlite3
 import threading
@@ -127,8 +128,19 @@ def snippets(db: sqlite3.Connection, query: str, rids: list[int], marks: tuple[s
     return found
 
 
-def _filters(convs: list[str] | None, since: float | None, until: float | None) -> tuple[str, list[object]]:
+@dataclass(frozen=True)
+class Scope:
+    """Only the chats of one workspace (docs/plans/workspaces.md 6.7, owner Q3): what the `search_chats` tool may see. `workspace` is the chat's `workspaceId`;
+    None means the chats that have none yet (stored before workspaces). The person's own search dialog sends no scope and searches every chat."""
+
+    workspace: str | None
+
+
+def _filters(convs: list[str] | None, since: float | None, until: float | None, scope: Scope | None = None) -> tuple[str, list[object]]:
     sql, params = "", []
+    if scope is not None:  # in SQL, not a list of ids: a workspace may hold more chats than MAX_CONVS, and `IS ?` also matches "no workspace"
+        sql += " AND conv IN (SELECT id FROM docs WHERE tbl='conversations' AND json_extract(data, '$.workspaceId') IS ?)"
+        params.append(scope.workspace)
     if convs:
         if len(convs) > MAX_CONVS:
             raise ValueError(f"at most {MAX_CONVS} chats at a time")
@@ -144,11 +156,11 @@ def _filters(convs: list[str] | None, since: float | None, until: float | None) 
 
 
 def search(db: sqlite3.Connection, lock: threading.Lock, text: str, convs: list[str] | None = None, since: float | None = None,
-           until: float | None = None, limit: object = None, cursor: str | None = None, marks: tuple[str, str] = MARKS) -> dict:
+           until: float | None = None, limit: object = None, cursor: str | None = None, marks: tuple[str, str] = MARKS, scope: Scope | None = None) -> dict:
     """One page of hits, best first (bm25), by keyset: after the (score, row) of the last hit shown. Words are ANDed; if
     that finds nothing on the first page, any word will do. Each hit is a message or a chat name with a marked snippet."""
     size = clamp_limit(limit, 20)
-    extra, extra_params = _filters(convs, since, until)
+    extra, extra_params = _filters(convs, since, until, scope)
     empty = {"items": [], "nextCursor": None, "hasMore": False}
     after = decode_cursor(cursor) if cursor else None
     if after is not None and (len(after) != 3 or after[2] not in ("all", "any")):

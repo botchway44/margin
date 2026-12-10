@@ -17,7 +17,7 @@ const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-proj-'));
 const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-outside-'));
 fs.writeFileSync(path.join(outside, 'OUTSIDE-MARKER.txt'), 'x');
 const db = path.join(dataDir(), 'chats.db');
-const previous = (await get('/api/workspace')).path;
+const previous = (await get('/api/workspace/remembered')).path;
 const wsBase = path.join(dataDir(), 'workspaces');
 const wsBefore = new Set(fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []);
 const existing = new Set((await get('/api/conversations')).map((c) => c.id));

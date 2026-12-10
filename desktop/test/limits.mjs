@@ -26,7 +26,7 @@ fs.writeFileSync(path.join(outside, 'secret.txt'), `The outside secret is ${secr
 const home = dataDir();
 const wsBase = path.join(home, 'workspaces');
 const wsBefore = new Set(fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []);
-const previousWorkspace = (await get('/api/workspace')).path;
+const previousWorkspace = (await get('/api/workspace/remembered')).path;
 const summarizerFile = path.join(home, 'summarizer.json');
 const summarizerBefore = fs.existsSync(summarizerFile) ? fs.readFileSync(summarizerFile, 'utf8') : null;
 const convId = crypto.randomUUID();
@@ -124,5 +124,5 @@ try {
 	fs.rmSync(path.dirname(episodesDir), { recursive: true, force: true });
 	for (const d of [proj, outside, profile]) fs.rmSync(d, { recursive: true, force: true });
 }
-console.log('restored: workspace =', (await get('/api/workspace')).path, '| summarizer =', (await get('/api/summarizer')).provider, '|', (await get('/api/conversations')).length, 'conversations');
+console.log('restored: workspace =', (await get('/api/workspace/remembered')).path, '| summarizer =', (await get('/api/summarizer')).provider, '|', (await get('/api/conversations')).length, 'conversations');
 process.exit(results.every(Boolean) ? 0 : 1);

@@ -1,14 +1,33 @@
 // Memory v2 slice 3a: the notes in a request are the person's own folder (me/) plus THAT chat's folder, never another
 // chat's. They are fetched when a chat opens and held for it, so opening another chat swaps them in the next request.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ME = 'ME-RULES: worked example first';
-const A = { text: `${ME}\n\nMATHS-GRADE-6-FRACTIONS`, episodesDir: '/d/chats/A/episodes', memoryDir: '/d/me', chatDir: '/d/chats/A', dataDir: '/d', allowed: ['/d/me', '/d/chats/A', '/d/workspaces/w/notes.md'], aliases: ['/old/d'] };
-const B = { text: `${ME}\n\nTHERMODYNAMICS-ENTROPY`, episodesDir: '/d/chats/B/episodes', memoryDir: '/d/me', chatDir: '/d/chats/B', dataDir: '/d', allowed: ['/d/me', '/d/chats/B'], aliases: [] };
-const MEONLY = { text: ME, episodesDir: null, memoryDir: '/d/me', chatDir: null, dataDir: '/d' };
-const chat = [{ role: MessageRole.USER, content: 'explain this again' }] as ApiChatMessageData[];
+const A = {
+	aliases: ['/old/d'],
+	allowed: ['/d/me', '/d/chats/A', '/d/workspaces/w/notes.md'],
+	chatDir: '/d/chats/A',
+	dataDir: '/d',
+	episodesDir: '/d/chats/A/episodes',
+	folderText: 'FOLDER-OF-PROJECT-A',
+	memoryDir: '/d/me',
+	text: `${ME}\n\nMATHS-GRADE-6-FRACTIONS`
+};
+const B = {
+	aliases: [],
+	allowed: ['/d/me', '/d/chats/B'],
+	chatDir: '/d/chats/B',
+	dataDir: '/d',
+	episodesDir: '/d/chats/B/episodes',
+	folderText: 'FOLDER-OF-PROJECT-B',
+	memoryDir: '/d/me',
+	text: `${ME}\n\nWORKSPACE-B-NOTES THERMODYNAMICS-ENTROPY`
+};
+const MEONLY = { chatDir: null, dataDir: '/d', episodesDir: null, memoryDir: '/d/me', text: ME };
+const chat = [{ content: 'explain this again', role: MessageRole.USER }] as ApiChatMessageData[];
+
 let urls: string[] = [];
 
 beforeEach(() => {
@@ -19,9 +38,18 @@ beforeEach(() => {
 		vi.fn(async (url: string) => {
 			urls.push(url);
 
-			const body = url.includes('conv=A') ? A : url.includes('conv=B') ? B : url.includes('/api/memory') ? MEONLY : {};
+			const body = url.includes('conv=A')
+				? A
+				: url.includes('conv=B')
+					? B
+					: url.includes('/api/memory')
+						? MEONLY
+						: {};
 
-			return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+			return new Response(JSON.stringify(body), {
+				headers: { 'content-type': 'application/json' },
+				status: 200
+			});
 		})
 	);
 });
@@ -88,7 +116,7 @@ describe('notes per chat', () => {
 
 	it('keeps each chat folder: the chat folder and its episodes, and the shared me/ folder', async () => {
 		const m = await import('#lib/services/learning-memory.ts');
-		const { episodesDir, dataDir } = await import('#lib/utils/episodes-dir.ts');
+		const { dataDir, episodesDir } = await import('#lib/utils/episodes-dir.ts');
 
 		await m.ensureLearningMemory('A');
 		await m.ensureLearningMemory('B');
@@ -107,7 +135,10 @@ describe('notes per chat', () => {
 		await m.ensureLearningMemory('A');
 		await m.ensureLearningMemory('B');
 
-		expect(m.learningPrivateScope('A')).toEqual({ aliases: ['/old/d'], allowed: ['/d/me', '/d/chats/A', '/d/workspaces/w/notes.md'] });
+		expect(m.learningPrivateScope('A')).toEqual({
+			aliases: ['/old/d'],
+			allowed: ['/d/me', '/d/chats/A', '/d/workspaces/w/notes.md']
+		});
 		expect(m.learningPrivateScope('B').allowed).toEqual(['/d/me', '/d/chats/B']);
 		expect(m.learningPrivateScope('never-loaded')).toEqual({ aliases: [], allowed: [] });
 	});
@@ -126,5 +157,22 @@ describe('notes per chat', () => {
 		expect(forA).not.toContain('THERMODYNAMICS');
 		expect(forB).toContain('THERMODYNAMICS-ENTROPY');
 		expect(forB).not.toContain('MATHS');
+	});
+
+	it("a request for a chat carries its own workspace's folder text and none of another's (byte check)", async () => {
+		const m = await import('#lib/services/learning-memory.ts');
+		const { withLearningNotes } = await import('#lib/services/chat.service.ts');
+
+		await m.ensureLearningMemory('A');
+		await m.ensureLearningMemory('B');
+
+		const forA = JSON.stringify(withLearningNotes(chat, '', '', '', 'A'));
+		const forB = JSON.stringify(withLearningNotes(chat, '', '', '', 'B'));
+
+		expect(forA).toContain('FOLDER-OF-PROJECT-A');
+		expect(forA).not.toContain('PROJECT-B');
+		expect(forA).not.toContain('WORKSPACE-B-NOTES');
+		expect(forB).toContain('FOLDER-OF-PROJECT-B');
+		expect(forB).not.toContain('PROJECT-A');
 	});
 });
