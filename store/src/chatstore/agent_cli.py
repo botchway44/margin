@@ -26,7 +26,9 @@ from .folderguard import GuardRoots, check
 MODEL = "http://127.0.0.1:8123"
 TOOL_NAMES = ("read_file", "file_glob_search", "grep_search", "write_file", "edit_file", "exec_shell_command", "get_info")
 WRITING = ("write_file", "edit_file")
-RESULT_CHARS = 12_000
+RESULT_CHARS = 6_000
+KEEP_FULL = 6  # the newest tool results sent whole; older ones are shortened so a long job never outgrows the model's window
+OLD_RESULT_CHARS = 300
 SYSTEM = (
     "You are a careful coding agent working in one folder through tools. Read the code before you write. Write small, correct code. "
     "Run the tests and fix failures. Nobody can answer a question: choose sensibly. When you are finished and the checks pass, reply with a "
@@ -114,6 +116,19 @@ def run_tool(model: str, tool: str, args: dict[str, object], limits: Limits) -> 
     return (text if isinstance(text, str) else json.dumps(data))[:RESULT_CHARS]
 
 
+def compact(messages: list[dict[str, object]]) -> list[dict[str, object]]:
+    """The messages to send: every tool result but the newest KEEP_FULL cut to OLD_RESULT_CHARS."""
+    tool_at = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
+    old = set(tool_at[:-KEEP_FULL] if len(tool_at) > KEEP_FULL else [])
+    out: list[dict[str, object]] = []
+    for i, message in enumerate(messages):
+        content = message.get("content")
+        if i in old and isinstance(content, str) and len(content) > OLD_RESULT_CHARS:
+            message = {**message, "content": content[:OLD_RESULT_CHARS] + "\n[older output shortened]"}
+        out.append(message)
+    return out
+
+
 def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
     """Work on the task. -> 'DONE ...', 'STUCK ...' or 'LIMIT'. Everything is written to the transcript."""
     tools = tool_definitions(model)
@@ -126,8 +141,11 @@ def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
             handle.write(text + "\n")
 
     note(f"# TASK ({limits.folder})\n{task}\n")
+    wrote = False
     for step in range(1, limits.max_steps + 1):
-        reply = _post(f"{model}/v1/chat/completions", {"messages": messages, "tools": tools, "temperature": 0.2, "max_tokens": 4000, "stream": False, "chat_template_kwargs": {"enable_thinking": False}})
+        if step == max(2, limits.max_steps // 3) and not wrote:
+            messages.append({"role": "user", "content": f"You have used {step - 1} of {limits.max_steps} steps and written nothing. Stop searching: write the code now with write_file or edit_file, then run the tests."})
+        reply = _post(f"{model}/v1/chat/completions", {"messages": compact(messages), "tools": tools, "temperature": 0.2, "max_tokens": 4000, "stream": False, "chat_template_kwargs": {"enable_thinking": False}})
         choices = reply.get("choices")
         message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
         if not isinstance(message, dict):
@@ -145,6 +163,7 @@ def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
                 args = json.loads(function.get("arguments") or "{}")
             except ValueError:
                 args = None
+            wrote = wrote or name in WRITING
             result = run_tool(model, name, args, limits) if isinstance(args, dict) and name in TOOL_NAMES else "refused: unknown tool or arguments that are not an object"
             note(f"## step {step} {name} {json.dumps(args)[:240]}\n{result[:1500]}")
             messages.append({"role": "tool", "tool_call_id": call.get("id", "") if isinstance(call, dict) else "", "content": result})

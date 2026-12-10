@@ -18,10 +18,11 @@ class FakeModel:
         self.script = list(script)
         self.ran: list[tuple[str, dict, str]] = []  # (tool, params, x-tool-cwd)
         self.sent_messages: list[list[dict]] = []
+        self.result_text = ""
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args: object) -> None:
+            def log_message(self, format: str, *args: object) -> None:
                 pass
 
             def _send(self, body: object) -> None:
@@ -39,7 +40,7 @@ class FakeModel:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/tools":
                     owner.ran.append((body["tool"], body["params"], self.headers.get("x-tool-cwd", "")))
-                    self._send({"plain_text_response": f"ran {body['tool']}"})
+                    self._send({"plain_text_response": owner.result_text or f"ran {body['tool']}"})
                 else:
                     owner.sent_messages.append(body["messages"])
                     self._send({"choices": [{"message": owner.script.pop(0) if owner.script else {"role": "assistant", "content": "DONE out of script"}}]})
@@ -94,8 +95,8 @@ def test_a_read_inside_the_folder_runs_with_the_folder_as_cwd_and_the_run_ends_d
 def test_only_the_offered_tools_are_given_to_the_model(world) -> None:
     _, _, _, make, _ = world
     model = make([done()])
-    names = [d["function"]["name"] for d in agent_cli.tool_definitions(model.url)]
-    assert "secret_tool" not in names and "read_file" in names
+    listing = json.dumps(agent_cli.tool_definitions(model.url))
+    assert "secret_tool" not in listing and "read_file" in listing
 
 
 def test_a_path_outside_the_folder_is_refused_and_never_reaches_the_server(world, tmp_path: Path) -> None:
@@ -168,3 +169,38 @@ def test_main_returns_zero_on_done_and_nonzero_otherwise(world) -> None:
     assert agent_cli.main([*base, "--model", make([done()]).url]) == 0
     assert agent_cli.main([*base, "--model", make([done("STUCK no idea")]).url]) == 1
     assert agent_cli.main(["--folder", str(folder / "missing"), "--task", str(task)]) == 2
+
+
+def test_older_tool_results_are_shortened_but_the_newest_stay_whole() -> None:
+    long = "x" * 2000
+    messages: list[dict[str, object]] = [{"role": "system", "content": "s"}, *({"role": "tool", "content": long} for _ in range(10))]
+    sent = agent_cli.compact(messages)
+    sizes = [len(str(m["content"])) for m in sent[1:]]
+    assert all(size < 400 for size in sizes[:-agent_cli.KEEP_FULL])
+    assert all(size == 2000 for size in sizes[-agent_cli.KEEP_FULL:])
+    assert len(str(messages[1]["content"])) == 2000  # the stored history is not changed
+
+
+def test_a_model_that_only_searches_is_told_once_to_start_writing(world) -> None:
+    _, _, limits, make, log = world
+    model = make([call("get_info")] * 5 + [done()])
+    run("task", Limits(limits.folder, limits.write_ok, limits.shell_ok, limits.data_dir, 9), log, model.url)
+    nudges = [m for batch in model.sent_messages[-1:] for m in batch if m.get("role") == "user" and "written nothing" in str(m.get("content"))]
+    assert len(nudges) == 1
+
+
+def test_no_nudge_once_a_file_was_written(world) -> None:
+    _, _, limits, make, log = world
+    model = make([call("write_file", path="tests/t.py", content="x")] + [call("get_info")] * 4 + [done()])
+    run("task", Limits(limits.folder, limits.write_ok, limits.shell_ok, limits.data_dir, 9), log, model.url)
+    assert not any("written nothing" in str(m.get("content")) for batch in model.sent_messages for m in batch)
+
+
+def test_the_loop_sends_older_tool_results_shortened(world) -> None:
+    folder, _, limits, make, log = world
+    model = make([call("read_file", path="src/a.py")] * 10 + [done()])
+    model.result_text = "z" * 3000
+    run("task", Limits(folder, limits.write_ok, limits.shell_ok, limits.data_dir, 14), log, model.url)
+    sent = [m for m in model.sent_messages[-1] if m.get("role") == "tool"]
+    assert len(sent) == 10
+    assert sum(len(str(m["content"])) > 1000 for m in sent) == agent_cli.KEEP_FULL
