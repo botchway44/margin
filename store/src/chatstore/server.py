@@ -118,6 +118,7 @@ from .sandbox import Sandbox, SandboxError
 from .memory_folders import chat_folders, describe_folders, legacy_folder
 from .memory_scopes import placement
 from .workspace import WorkspaceFile
+from .jobmoves import record_done, record_intent
 from .workspace_ops import WorkspaceOps
 from .workspaces import ConversationRules, Workspaces
 from .workspace_notes import ensure as ensure_notes, legacy_allowed, snapshot
@@ -203,6 +204,11 @@ def make_server(
     ops = WorkspaceOps(store, Workspaces(chat_dirs, guard_home), bound_rules, chat_dirs) if chat_dirs is not None and isinstance(bound_rules, ConversationRules) else None
     if ops is not None:
         ops.recover()  # a move that was cut off is finished before the first request (workspace_ops.py)
+        if scheduler is not None:
+            if scheduler.book.folders is not None:
+                scheduler.book.folders.bind_chats(lambda conv: store.get_many("conversations", [conv])[0] is not None)
+            ops.detach_jobs = lambda ids: scheduler.detach_chats(ids, ops.keeps_jobs)
+            scheduler.finish_recorded_detaches(store, ops.keeps_jobs)  # a chat delete that was cut off before its jobs moved is finished (jobmoves.py)
         try:
             groups_to_projects.convert(store, ops)  # sidebar groups became projects (Q2): each group with chats is a project now, and the group is gone
         except (OSError, ValueError) as error:
@@ -589,9 +595,12 @@ def make_server(
                     store.add(table, body["docs"])
                     return self._send(200, {"ok": True})
                 if action == "delete":
+                    recorded = record_intent(scheduler.book.folders.dirs, [c for c in body["ids"] if isinstance(c, str)]) if table == "conversations" and scheduler is not None and scheduler.book.folders is not None else None
                     store.delete(table, body["ids"])
                     if table == "conversations" and scheduler is not None:
-                        scheduler.detach_chats(body["ids"])  # a deleted chat keeps its scheduled jobs: they move to me/jobs (jobfolders.py)
+                        scheduler.detach_chats(body["ids"], ops.keeps_jobs if ops is not None else None)  # a deleted chat keeps its scheduled jobs: they move to its project's jobs/, else me/jobs/ (jobmoves.py)
+                        if recorded is not None and scheduler.book.folders is not None and not any(j.get("parent") in body["ids"] for j in scheduler.book.list()):
+                            record_done(scheduler.book.folders.dirs, recorded)  # a delete whose jobs could not move stays recorded; the next start finishes it
                     return self._send(200, {"ok": True})
                 if action == "query":
                     return self._send(
@@ -600,7 +609,7 @@ def make_server(
                 if action == "delete-where":
                     n = store.delete_where(table, body["field"], body["op"], body["value"])
                     if table == "conversations" and scheduler is not None:
-                        scheduler.detach_missing_chats(store)
+                        scheduler.detach_missing_chats(store, ops.keeps_jobs if ops is not None else None)
                     return self._send(200, {"deleted": n})
                 return self._send(404, {"error": f"unknown action: {action}"})
             except Conflict as error:

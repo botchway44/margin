@@ -30,6 +30,7 @@ from pathlib import Path
 from . import sourcelog
 from .chatdirs import JOB_ID, SAFE_ID, ChatDirs
 from .db import Store
+from .jobmoves import held_by_project
 from .jobparent import backfill_parents
 from .jobrecord import check_record, is_number
 from .safefile import copy_private, write_private
@@ -58,6 +59,11 @@ def _verified(before: dict[str, str], after: dict[str, str]) -> bool:
 class JobFolders:
     def __init__(self, dirs: ChatDirs) -> None:
         self.dirs = dirs
+        self._chat_exists: Callable[[str], bool] | None = None
+
+    def bind_chats(self, chat_exists: Callable[[str], bool]) -> None:
+        """Tell the folders how to ask the store whether a chat still exists: a job is never renamed into a chat that does not (an in-flight run's copy of the job still names its deleted chat)."""
+        self._chat_exists = chat_exists
 
     # ---- where a job's folder is ----------------------------------------------------------------
 
@@ -70,6 +76,16 @@ class JobFolders:
         """No link anywhere between the data folder and this path: a link could send a write or a read somewhere else."""
         root = self.dirs.root
         return not any(p.is_symlink() for p in (path, *path.parents) if p == root or root in p.parents)
+
+    def _chat_gone(self, chat: str) -> bool:
+        """True when the store says the chat is gone, or cannot say (a locked or failing database counts as gone: the job then stays where it was found)."""
+        if self._chat_exists is None:
+            return False
+        try:
+            return not self._chat_exists(chat)
+        except Exception as error:  # the store's own errors (sqlite3) are not OSError; none may stop a run from being recorded
+            sourcelog.write("scheduler", "job.chat_check_failed", error=type(error).__name__)
+            return True
 
     def find(self, job_id: str) -> Path | None:
         """The job's folder wherever it is now (its chat's or me/jobs), or None."""
@@ -94,6 +110,11 @@ class JobFolders:
         if target.is_dir():
             return target
         found = self.find(job_id)
+        if found is not None and self.parent_of(job) is None and held_by_project(self.dirs, found) is not None:
+            return found  # a job kept by a project (its chat was deleted) stays there; only a project delete or the person moves it
+        parent = self.parent_of(job)
+        if found is not None and parent is not None and self._chat_gone(parent):
+            return found  # the chat is gone: the job stays where the delete put it
         if found is not None and not target.exists():
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -158,7 +179,7 @@ class JobFolders:
     def scan(self) -> Iterator[tuple[Path, str | None]]:
         """(job folder, the chat it sits in or None for me/jobs) for every folder named like a job id. Links are never entered."""
         for root in self.dirs.job_roots():
-            place = None if root.parent == self.dirs.me else root.parent.name
+            place = None if root.parent == self.dirs.me or root.parent.parent == self.dirs.workspaces else root.parent.name  # a project's own jobs/ has no chat
             if not root.is_dir() or not self._clean(root):
                 continue
             for folder in sorted(root.iterdir()):
@@ -251,6 +272,10 @@ class JobFolders:
                 if text := self.read_note(self.dirs.chats / parent / name):
                     parts.append((f"chat/{name} (the chat this job was made in)", text))
         folder = self.where(job)
+        held = held_by_project(self.dirs, folder) if parent is None else None
+        for name in ("rules.md", "progress.md") if held is not None else ():  # a job its project kept (its chat was deleted) still reads the project's notes
+            if text := self.read_note(self.dirs.workspace(held) / name):
+                parts.append((f"workspace/{name} (the project this job is kept in; the job's own win where they differ)", text))
         for name in ("rules.md", "progress.md"):
             if text := self.read_note(folder / name):
                 parts.append((f"job/{name} (this job; it wins where it differs from the chat's)", text))
