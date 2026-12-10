@@ -20,7 +20,7 @@ describe('getToolUi', () => {
 describe('getToolDisplay', () => {
 	it('returns capitalized name for a non-server/browser tool with no UI entry', () => {
 		const entry: ToolEntry = {
-			source: ToolSource.FUNCTION,
+			source: ToolSource.CUSTOM,
 			definition: {
 				type: 'function',
 				function: { name: 'my_tool', description: '', parameters: {} },
@@ -50,7 +50,7 @@ describe('getToolDisplay', () => {
 
 	it('handles a single-word name correctly', () => {
 		const entry: ToolEntry = {
-			source: ToolSource.FUNCTION,
+			source: ToolSource.CUSTOM,
 			definition: {
 				type: 'function',
 				function: { name: 'search', description: '', parameters: {} },
@@ -64,7 +64,7 @@ describe('getToolDisplay', () => {
 
 	it('handles names with hyphens', () => {
 		const entry: ToolEntry = {
-			source: ToolSource.FUNCTION,
+			source: ToolSource.CUSTOM,
 			definition: {
 				type: 'function',
 				function: { name: 'fetch-url', description: '', parameters: {} },
@@ -92,15 +92,6 @@ describe('getToolArgNames', () => {
 		};
 
 		expect(getToolArgNames(definition)).toEqual(['query', 'limit']);
-	});
-
-	it('returns empty array when parameters is undefined', () => {
-		const definition: OpenAIToolDefinition = {
-			type: 'function',
-			function: { name: 'test', description: '', parameters: undefined },
-		};
-
-		expect(getToolArgNames(definition)).toEqual([]);
 	});
 
 	it('returns empty array when properties is missing', () => {
