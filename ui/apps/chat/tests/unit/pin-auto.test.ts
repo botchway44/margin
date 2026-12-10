@@ -204,6 +204,22 @@ describe('autoWords (the quiet line under the reply)', () => {
 		});
 	});
 
+	it('a pin an outside writer made says that the words left this computer', () => {
+		const one = autoWords({
+			external: 'claude',
+			full: [],
+			items: [item('My lease ends in April.')],
+			moved: 0
+		});
+
+		expect(one.note).toBe('written by claude: your words left this computer');
+		expect(
+			autoWords({ full: [], items: [item('My lease ends in April.')], moved: 0 }).note
+		).toBeNull();
+		expect(parseObserve({ external: 'claude', made: [] }).external).toBe('claude');
+		expect(parseObserve({ external: 5, made: [] })).not.toHaveProperty('external');
+	});
+
 	it('a full list says so and what was not pinned', () => {
 		expect(autoWords({ full: ['My budget is 4000'], items: [], moved: 0 })).toEqual({
 			note: 'Unpin one to make room.',

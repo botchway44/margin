@@ -97,7 +97,7 @@ export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Bo
 	fs.mkdirSync(path.join(data, 'logs'), { recursive: true });
 	const storeLog = fs.openSync(path.join(data, 'logs', 'store.log'), 'a');
 
-	kids.push(spawn('uv', ['run', '-q', 'chatstore', '--port', String(storePort), ...(sandbox ? [] : ['--no-sandbox']), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI, '--allow-origin', `http://localhost:${uiPort}`, ...storeArgs], { cwd: path.join(root, 'store'), env, stdio: ['ignore', storeLog, storeLog] }));
+	kids.push(spawn('uv', ['run', '-q', 'chatstore', '--port', String(storePort), ...(sandbox ? [] : ['--no-sandbox']), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI, '--allow-origin', `http://localhost:${uiPort}`, ...storeArgs, ...(process.env.MARGIN_STACK_STORE_ARGS ? JSON.parse(process.env.MARGIN_STACK_STORE_ARGS) : [])], { cwd: path.join(root, 'store'), env, stdio: ['ignore', storeLog, storeLog] }));
 	kids.push(spawn('llama-server', ['--models-dir', path.join(tmp, 'models'), '--path', path.join(tmp, 'dist'), '--port', String(modelPort), '--tools', tools], { env, stdio: 'ignore' }));
 	let front = null;
 

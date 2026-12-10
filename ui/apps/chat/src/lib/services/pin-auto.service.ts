@@ -35,7 +35,12 @@ export async function pinAsWeGo(conv: string): Promise<void> {
 		const first = outcome.items[0];
 
 		pinLine.show({
-			auto: { full: outcome.full, items: outcome.items, moved: outcome.moved },
+			auto: {
+				...(outcome.external ? { external: outcome.external } : {}),
+				full: outcome.full,
+				items: outcome.items,
+				moved: outcome.moved
+			},
 			conv,
 			id: first?.id ?? null,
 			kind: 'auto',
