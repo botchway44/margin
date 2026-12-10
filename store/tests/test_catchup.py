@@ -86,7 +86,7 @@ def test_the_job_exists_from_the_start_and_waits_for_the_persons_ok(tmp_path):
     assert job["name"] == "Catch me up" and job["system"] == "catchup" and job["schedule"] == CATCHUP_SCHEDULE == "every 2h"
     assert job["approved"] is False and job["nextRun"] is None and job["report"] == "never"
     sched.ensure_system_jobs()
-    assert len(sched.book.list()) == 1  # again changes nothing
+    assert sorted(j["system"] for j in sched.book.list()) == ["catchup", "consolidate"]  # the built-in jobs, again changes nothing
 
 
 def test_the_job_cannot_be_deleted_or_reworded_but_can_be_paused_and_given_another_interval(tmp_path):

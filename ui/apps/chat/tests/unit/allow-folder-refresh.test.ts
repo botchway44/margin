@@ -14,6 +14,8 @@ beforeEach(() => {
 		vi.fn(async (url: string) => {
 			urls.push(url);
 
+			if (url.includes('/api/ui-token')) return new Response('{"token":"t"}', { status: 200 });
+
 			return url.includes('/api/folderguard/allow')
 				? new Response(JSON.stringify(allowStatus === 200 ? {} : { error: 'no' }), {
 						status: allowStatus

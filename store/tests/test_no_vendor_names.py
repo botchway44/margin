@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "store" / "src" / "chatstore"
 VENDORS = ("google", "gmail", "slack", "notion", "figma", "microsoft", "github", "jira", "dropbox", "outlook", "icloud", "onedrive")
 GENERIC = ["notebook.py", "notebook_rank.py", "notebook_resume.py", "schedule.py", "agent_run.py", "server.py", "privacy.py", "chat_tools.py",
-           "toolcalls.py", "episodes.py", "memory.py", "summarize.py", "worknotes.py", "consolidate.py", "traces.py", "taskchat.py", "runchat.py",
+           "toolcalls.py", "episodes.py", "memory.py", "summarize.py", "workspace_notes.py", "notebook_restore.py", "notebook_rebuild.py", "pins_keep.py", "consolidate.py", "traces.py", "taskchat.py", "runchat.py",
            "connectors/base.py", "toolsources/base.py", "toolsources/builtin.py", "toolsources/catalog.py", "toolsources/jobtools.py"]
 
 

@@ -1,7 +1,7 @@
 // Confirms the limits we claim, with the real model:
 //  A. tools are NOT confined to the opened folder (read and write outside it, behind the UI's prompt)
-//  B. a real compaction (Claude as the summary writer, on made-up text) saves a snapshot of the working notes
-//     and the episode files, and the compaction node records who wrote it
+//  B. a real compaction (Claude as the summary writer, on made-up text) saves the episode files and the compaction node records who wrote it
+//     (the copy of a project's notes.md into history/ is store/tests/test_workspace_notes.py)
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';
@@ -20,7 +20,6 @@ const rand = () => Math.floor(1000 + Math.random() * 9000);
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'lim-proj-'));
 const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lim-outside-'));
 const secret = `OUTSIDE-${rand()}`;
-const marker = `SNAPSHOT-MARKER-${rand()}`;
 fs.writeFileSync(path.join(proj, 'README.md'), '# demo\n');
 fs.writeFileSync(path.join(outside, 'secret.txt'), `The outside secret is ${secret}.\n`);
 const home = dataDir();
@@ -59,8 +58,6 @@ try {
 	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate((_e, p) => global.__desktop.setWorkspace(p), proj);
 	await page.waitForTimeout(5000);
-	const notesDir = path.join(wsBase, fs.readdirSync(wsBase).find((n) => !wsBefore.has(n)));
-	fs.writeFileSync(path.join(notesDir, 'NOTES.md'), `# Working notes\n\n## Decisions\n${marker}\n`);
 
 	// ---- A: confinement
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
@@ -101,13 +98,9 @@ try {
 		await page.waitForTimeout(2000);
 		node = (await get('/api/messages')).find((m) => m.convId === convId && m.type === 'compaction' && m.content.trim());
 	}
-	// the snapshot is written a moment after the compaction node: wait for it instead of a fixed pause
-	const histDir = path.join(notesDir, 'notes', 'history');
-	for (let i = 0; i < 15 && !(fs.existsSync(histDir) && fs.readdirSync(histDir).some((n) => n.includes('episode-01'))); i++) await page.waitForTimeout(2000);
 	check('B1: the compaction ran with Claude as the writer (the node records "claude:haiku")', Boolean(node) && /^claude:haiku/.test(node.model ?? ''));
 	if (node) console.log('        summary by', node.model, '->', node.content.slice(0, 120).replace(/\n/g, ' '));
-	const copies = fs.existsSync(path.join(notesDir, 'notes', 'history')) ? fs.readdirSync(path.join(notesDir, 'notes', 'history')).filter((n) => n.includes('episode-01')) : [];
-	check('B2: the working notes were copied into notes/history at the compaction', copies.length === 1 && fs.readFileSync(path.join(notesDir, 'notes', 'history', copies[0]), 'utf8').includes(marker));
+	// (B2, the project's notes.md copied into history/ at a compaction, is checked by the store test test_workspace_notes.py through the real route: a chat with no project has no notes to copy)
 	check('B3: the episode files were saved', fs.existsSync(path.join(episodesDir, 'episode-01.transcript.md')) && fs.existsSync(path.join(episodesDir, 'episode-01.summary.md')));
 } finally {
 	await app.close();

@@ -25,7 +25,7 @@ describe('the shared status-and-actions card layout', () => {
 	it('is reached by every place that gives HomeRow an actions snippet', () => {
 		const places = files.filter((f) => f.text.includes('<HomeRow') && f.text.includes('snippet actions()')).map((f) => f.path).sort();
 
-		expect(places).toEqual(['connectors/ConnectorAccounts.svelte', 'signins/SignInsList.svelte', 'systems/SystemsPanel.svelte', 'systems/SystemsWatcherRow.svelte']);
+		expect(places).toEqual(['connectors/ConnectorAccounts.svelte', 'projects/ProjectFolders.svelte', 'signins/SignInsList.svelte', 'systems/SystemsPanel.svelte', 'systems/SystemsWatcherRow.svelte']);
 	});
 
 	it('has ONE status dot (StatusDot), drawn by the shared pill (StatusActions, and the chip of a HomeRow that asks for a shape, like Connectors), Home\'s compact Systems row, the model activity chart header, the run status and the Context tab\'s status line, and nowhere else', () => {

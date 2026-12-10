@@ -128,7 +128,7 @@
 
 				<Tabs.Trigger data-testid="tab-schedule" value="schedule">Schedule</Tabs.Trigger>
 
-				<Tabs.Trigger data-testid="tab-access" value="access">Access</Tabs.Trigger>
+				{#if job.system !== 'consolidate'}<Tabs.Trigger data-testid="tab-access" value="access">Access</Tabs.Trigger>{/if}
 
 				<Tabs.Trigger data-testid="tab-updates" value="updates">Updates</Tabs.Trigger>
 			</Tabs.List>
@@ -140,7 +140,7 @@
 
 						<Textarea bind:value={draft.prompt} class="min-h-64 text-body-sm" data-testid="edit-prompt" readonly={Boolean(job.system)} />
 
-					{#if job.system}<p class="text-caption text-muted-foreground" data-testid="edit-built-in">This task is built in, so its wording is fixed. You can change how often it runs and what it may read.</p>{/if}
+					{#if job.system}<p class="text-caption text-muted-foreground" data-testid="edit-built-in">This task is built in, so its wording is fixed. {job.system === 'consolidate' ? 'You can change how often it runs. It reads only the notes and progress files of your recent chats, so there is nothing to grant.' : 'You can change how often it runs and what it may read.'}</p>{/if}
 					</label>
 
 					<p class="mt-1 flex justify-between text-caption {promptError ? 'text-destructive' : 'text-muted-foreground'}" data-testid="edit-prompt-count">

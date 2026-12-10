@@ -108,15 +108,18 @@ export async function readPins(conv: string): Promise<PinsView> {
 
 /** One write to the store: the answer's record (outcome, pin, pins) and the list after it. An edit is the one change that is not a POST: `PATCH /api/pins {conv, id, text}`. */
 async function send(
-	action: 'add' | 'auto' | 'copy' | 'edit' | 'observe' | 'remove' | 'undo',
+	action: 'add' | 'auto' | 'copy' | 'edit' | 'keep' | 'observe' | 'remove' | 'undo',
 	body: object,
 	retried = false
 ): Promise<{ record: Record<string, unknown>; view: PinsView }> {
-	const response = await storeFetch(`${STORE_URL}/api/pins${action === 'edit' ? '' : `/${action}`}`, {
-		body: JSON.stringify(body),
-		headers: { 'content-type': 'application/json', [UI_TOKEN_HEADER]: await uiToken.get() },
-		method: action === 'edit' ? 'PATCH' : 'POST'
-	});
+	const response = await storeFetch(
+		`${STORE_URL}/api/pins${action === 'edit' ? '' : `/${action}`}`,
+		{
+			body: JSON.stringify(body),
+			headers: { 'content-type': 'application/json', [UI_TOKEN_HEADER]: await uiToken.get() },
+			method: action === 'edit' ? 'PATCH' : 'POST'
+		}
+	);
 
 	if (response.status === 403 && !retried) {
 		uiToken.reset(); // the store was restarted: it has a new page token
@@ -138,8 +141,10 @@ async function send(
 	return { record, view };
 }
 
-const write = async (action: 'add' | 'remove' | 'undo' | 'copy' | 'edit', body: object): Promise<PinsView> =>
-	(await send(action, body)).view;
+const write = async (
+	action: 'add' | 'remove' | 'undo' | 'copy' | 'edit',
+	body: object
+): Promise<PinsView> => (await send(action, body)).view;
 
 /** What the person's own pin is made of: the words, the exact quote, where they came from and the link back (docs/plans/pins.md section 3). */
 export interface HandPinSpec {
@@ -492,4 +497,21 @@ export async function takePinDelta(
 	const note = pinDeltaNote(added, removed, now.length);
 
 	return note ? { pinDelta: note, pinSeen: JSON.stringify(now.map(slim)) } : null;
+}
+
+/** Where a pin's words can be kept past this chat: the project's notes, or the notes for every chat. */
+export type KeepPlace = 'me' | 'project';
+
+/**
+ * Keep for this project / Keep for all chats (docs/plans/workspaces.md, slice 7): copies the pin's words into the notes once. The pin stays; nothing moves up without this call.
+ * `already` = the words were in those notes before. The store says in plain words when it will not (the chat is not in a project, the notes are too long).
+ */
+export async function keepPin(
+	conv: string,
+	id: string,
+	to: KeepPlace
+): Promise<'already' | 'kept'> {
+	const { record } = await send('keep', { conv, id, to });
+
+	return record.outcome === 'already' ? 'already' : 'kept';
 }

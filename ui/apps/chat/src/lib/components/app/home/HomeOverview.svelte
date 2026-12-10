@@ -10,6 +10,7 @@
 	import HomeBrief from './HomeBrief.svelte';
 	import HomeFold from './HomeFold.svelte';
 	import HomeForYou from './HomeForYou.svelte';
+	import HomeProjects from './HomeProjects.svelte';
 	import HomeRow from './HomeRow.svelte';
 	import HomeSystemsRow from './HomeSystemsRow.svelte';
 	import HomeTopics from './HomeTopics.svelte';
@@ -295,6 +296,8 @@
 				{/each}
 			</HomeFold>
 		{/if}
+
+		<HomeProjects />
 
 		<HomeFold bind:open={opened.chats} id="chats" summary={chatsSummary(chats, relative)} title="Recent chats">
 			{#if !loaded}

@@ -11,7 +11,7 @@
     GET  /api/connectors/permissions | /api/connectors/<id>/permissions | /api/connectors/<id>/tools/<name>   what the assistant may do with each connector's tools (connectors/permissions.py)
     PUT  /api/connectors/<id>/permissions {groups?, tools?}   Blocked, Needs approval or Always allow; needs x-margin-ui
     GET  /api/connectors      what a task may be given access to (connectors/): id, label, description, readOnly, accounts you can tick, what it switches off
-    GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, and `parentTitle`, null once that chat is deleted;
+    GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, `parentTitle`, null once that chat is deleted, and `parentProject`, the name of the project that chat is in (null for a chat in no project);
                           ?parent= keeps only that chat's jobs; `recoverable` counts job folders that have no entry when the list is empty) and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
@@ -19,7 +19,7 @@
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=   the chat model's speed and context use, last 24 h (model_activity.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
-    GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
+    GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/rebuild {conv} (a short or lost log is rebuilt from chats.db; sync and every read do it too) | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
@@ -35,7 +35,9 @@
     GET  /api/defaults                              the built-in default principles text (principles.py) and the memory limits the page needs (limits.py `served`: the notes split, the folder caps)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/, that chat's workspace notes (a project only) and its own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text; `folderText` and `folders`: the description of the folders attached to THAT chat's workspace (memory_folders.py)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
+    GET  /api/memory/learned | POST /api/memory/learned-undo {run} | learned-answer {run, proposal, answer} | learned-remove {line} (need x-margin-ui)   what the scheduled consolidation changed in me/notes.md, Undo, and the answer to a proposed line (me_consolidate_routes.py)
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
+    GET  /api/workspaces | one?id= | of?conv= | with-folder?path= ; POST /api/workspaces/create|promote|move|leave|delete|attach|detach   the Projects pages (workspace_routes.py); the POSTs need x-margin-ui
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/<table>?order=<field>&desc=1        every document
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
@@ -69,6 +71,7 @@ from .notify_send import send_notification
 from .model_activity import ModelActivity
 from .model_gate import ModelGate
 from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError
+from .notebook_restore import restore as restore_notebook, synced as synced_notebook
 from . import limits, webtools
 from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read
 from .pager import clamp_limit
@@ -90,7 +93,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, memory_page_routes, pins_routes, tree_routes
+from . import catchup_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, tree_routes, workspace_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -102,7 +105,7 @@ from .pin_observer import PinObserver
 from .pins import PinStore
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
-from .jobparent import check_parent, parent_title
+from .jobparent import check_parent, parent_project, parent_title
 from .runchat import NotFound, open_run
 from .taskchat import open_task_chat
 from .approval import ApprovalError
@@ -113,8 +116,9 @@ from .sandbox import Sandbox, SandboxError
 from .memory_folders import chat_folders, describe_folders, legacy_folder
 from .memory_scopes import placement
 from .workspace import WorkspaceFile
+from .workspace_ops import WorkspaceOps
 from .workspaces import ConversationRules, Workspaces
-from .worknotes import allowed_paths, ensure as ensure_notes, folder_dir, snapshot
+from .workspace_notes import ensure as ensure_notes, legacy_allowed, snapshot
 from .folderguard import GRANTS_KEY, WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
@@ -180,7 +184,7 @@ def make_server(
     def private_allowed(conv_id: str, folder: str | None) -> list[Path]:
         """What this chat's file tools may reach inside the data folder (guardscope.py): the guard route and the page's pre-check both call this (the same list for a chat with a workspace)."""
         assert data_root is not None
-        old_notes = [path for p in {folder} if p and notes_dir is not None for path in allowed_paths(notes_dir, Path(p))]
+        old_notes = [path for p in {folder} if p and notes_dir is not None for path in legacy_allowed(notes_dir, Path(p))]
         return allowed_private(chat_dirs or ChatDirs.at(data_root), conv_id, data_root, old_notes)
 
     def chat_names(ids: list[str]) -> dict[str, str]:
@@ -193,6 +197,14 @@ def make_server(
         return None if not found or found[0] is None else found[0].get("pinnedFacts", [])
 
     pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
+    bound_rules = store.rules
+    ops = WorkspaceOps(store, Workspaces(chat_dirs, guard_home), bound_rules, chat_dirs) if chat_dirs is not None and isinstance(bound_rules, ConversationRules) else None
+    if ops is not None:
+        ops.recover()  # a move that was cut off is finished before the first request (workspace_ops.py)
+        try:
+            groups_to_projects.convert(store, ops)  # sidebar groups became projects (Q2): each group with chats is a project now, and the group is gone
+        except (OSError, ValueError) as error:
+            sourcelog.write("workspaces", "group.convert_failed", error=type(error).__name__)
     # the model observer for automatic pins (pin_observer.py, P7): the summary-writer choice, only while the chat model is idle; without an idle check it never runs
     observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), providers) if model_idle is not None else None
     auto_pins = AutoPins(pin_store, prefs, observer=observer) if pin_store is not None else None  # automatic pins: code rules, then the model observer (autopins.py)
@@ -288,8 +300,12 @@ def make_server(
                 return self._send(*tree_routes.node_get(chat_dirs, url.query))
             if parts == ["api", "pins"]:
                 return self._send(*pins_routes.get(pin_store, url.query, auto_pins))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
+            if parts == ["api", "memory", "learned"]:
+                return self._send(*me_consolidate_routes.get(chat_dirs, scheduler, chat_names))  # what the scheduled consolidation changed in me/notes.md (me_consolidate_routes.py)
             if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words", "files", "file", "version"):
                 return self._send(*memory_page_routes.get(chat_dirs, chat_names, parts[2], url.query))  # the Memory page (memory_page.py)
+            if parts[:2] == ["api", "workspaces"] and len(parts) <= 3 and (len(parts) == 2 or parts[2] in ("one", "of", "with-folder")):
+                return self._send(*workspace_routes.get(ops, parts[2] if len(parts) == 3 else "", url.query))
             if parts == ["api", "workspace", "remembered"]:
                 # the folder the desktop menu opened and the folders it opened before: names only, no description and no notes (what a chat is told about its folders is
                 # `GET /api/memory?conv=`, per chat). W4 replaces this with "open a folder as a project".
@@ -525,10 +541,16 @@ def make_server(
                 return self._tools_suggest()
             if parts == ["api", "notebook", "sync"]:
                 return self._notebook_sync()
+            if parts == ["api", "notebook", "rebuild"]:
+                return self._notebook_rebuild()
             if parts == ["api", "memory", "backfill"]:
                 return self._memory_backfill()
             if parts == ["api", "memory", "me-note"]:
                 return self._memory_me_note()
+            if parts in (["api", "memory", "learned-undo"], ["api", "memory", "learned-answer"], ["api", "memory", "learned-remove"]):
+                return self._memory_learned(parts[2].removeprefix("learned-"))
+            if len(parts) == 3 and parts[:2] == ["api", "workspaces"] and parts[2] in workspace_routes.ACTIONS:
+                return self._workspaces_post(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "pins"] and parts[2] in pins_routes.ACTIONS:
                 return self._pins_post(parts[2])
             if parts == ["api", "memory", "migrate"]:
@@ -645,10 +667,19 @@ def make_server(
             if scheduler is None:
                 return self._send(404, {"error": "scheduled jobs are not enabled"})
             running = set(scheduler.running())
+
+            def project_name_of(conv: str) -> str | None:
+                """The name of the project the chat is in; None for a chat with no workspace or one that is not a project (an implicit workspace)."""
+                if chat_dirs is None:
+                    return None
+                ws = chat_dirs.workspace_of(conv)
+                record = Workspaces(chat_dirs).read(ws) if ws is not None else None
+                return record.name if record is not None and record.project else None
+
             if what == "":
                 jobs = [
                     {**j, "approved": ok, "nextRun": j.get("nextRun") if ok else None, "running": j["id"] in running, "lastRuns": scheduler.book.runs(j["id"], 3),
-                     "parent": j.get("parent"), "parentTitle": parent_title(store, j)}
+                     "parent": j.get("parent"), "parentTitle": parent_title(store, j), "parentProject": parent_project(j, project_name_of)}
                     for j in scheduler.book.list()
                     for ok in [scheduler.is_approved(j)]
                     if not query.get("parent") or j.get("parent") == query["parent"][0]  # ?parent=<chat id>: only the jobs that chat made
@@ -712,6 +743,7 @@ def make_server(
             q = parse_qs(query)
             conv, what = q.get("conv", [""])[0], q.get("what", ["index"])[0]
             try:
+                restore_notebook(notebook, store, conv)  # a log that was lost or is short is rebuilt from chats.db before it is read (notebook_restore.py)
                 if what == "index":
                     return self._send(200, {"index": notebook.index(conv)})
                 if what == "page":
@@ -763,9 +795,21 @@ def make_server(
                 return self._send(404, {"error": "the notebook is not enabled"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                return self._send(200, notebook.sync(body.get("conv"), body.get("messages")))
+                conv = notebook_routes.conv_of(body)
+                if conv is None:
+                    return self._send(400, notebook_routes.NO_CHAT)
+                answer = synced_notebook(notebook, conv, body.get("messages"))
+                restore_notebook(notebook, store, conv)  # the page sends only the latest 200: the older messages come from chats.db when the log is short
+                return self._send(200, answer)
             except (NotebookError, ValueError, AttributeError) as error:
                 return self._send(400, {"error": str(error)})
+
+        def _notebook_rebuild(self) -> None:
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            if notebook is None:
+                return self._send(404, {"error": "the notebook is not enabled"})
+            self._send(*notebook_routes.rebuild(notebook, store, self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _web_post(self, action: str) -> None:
             """Read a page or search the web as text (webtools.py); the answer is a plain string, failures included."""
@@ -1172,6 +1216,8 @@ def make_server(
                 chat_folder = chat_dirs.chat(conv) if conv is not None else None
                 episodes = str(chat_dirs.episodes(conv)) if conv is not None else None  # the first time a chat is opened, its old folders move
                 place = placement(chat_dirs, conv)
+                if place.project and place.directory is not None:
+                    ensure_notes(place.directory)  # a project's notes.md exists from the template as soon as one of its chats is opened (never over a file that is there)
                 found = store.get_many("conversations", [conv]) if conv is not None else []
                 cwd = found[0].get("cwd") if found and found[0] is not None else None
                 # the folders attached to THIS chat's workspace (and the chat's own `cwd`), described: the only folder text a request carries
@@ -1204,6 +1250,28 @@ def make_server(
             if length < 0 or length > memory_page_routes.MAX_BODY:
                 return self._refuse_unread(413, {"error": "That note is too big."}, length)
             self._send(*memory_page_routes.save_me_note(chat_dirs, self.rfile.read(length)))
+
+        def _memory_learned(self, action: str) -> None:
+            """POST {run} (undo) or {run, proposal, answer} (answer): the consolidation's changes to me/notes.md. Needs the page token (me_consolidate_routes.py)."""
+            self._ui_post(me_consolidate_routes.MAX_BODY, lambda raw: me_consolidate_routes.post(chat_dirs, action, raw, chat_names))
+
+        def _workspaces_post(self, action: str) -> None:
+            """POST /api/workspaces/<action>: make, move, delete, attach (workspace_ops.py). Needs the page token."""
+            self._ui_post(workspace_routes.MAX_BODY, lambda raw: workspace_routes.post(ops, action, raw))
+
+        def _ui_post(self, limit: int, route) -> None:
+            """The checks these JSON posts share: the page token, JSON, a bounded body; then route(raw) -> the reply."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > limit:
+                return self._refuse_unread(413, {"error": "That request is too big."}, length)
+            self._send(*route(self.rfile.read(length)))
 
         def _pins_post(self, action: str) -> None:
             """POST /api/pins/{add,remove,undo,copy}: how pins are added and removed (pins.py). Needs the page token."""
@@ -1309,9 +1377,9 @@ def make_server(
             paths["manifest"] = tree["manifest"]
             if tree["pending"] and upgrader is not None:
                 upgrader.submit(str(body["convId"]))  # the model's pass: later, in the background, when the chat model is idle
-            if notes_dir is not None and workspace is not None and (current := workspace.current()):
-                # Keep a copy of the working notes as they were at this compaction.
-                snapshot(folder_dir(notes_dir, Path(current)), f"episode-{body['index']:02d}")
+            if chat_dirs is not None and (place := placement(chat_dirs, str(body["convId"]))).project and place.directory is not None:
+                # Keep a copy of the project's notes.md as it was at this compaction, in its history/ (never another workspace's)
+                snapshot(place.directory, f"episode-{int(body['index']):02d}")
             self._send(200, paths)
 
         def _json_body(self) -> dict | None:
@@ -1340,6 +1408,8 @@ def make_server(
 
         def _folder_guard(self, action: str) -> None:
             """check: may this tool call run? allow: attach a folder the person said "always allow" for to the chat's workspace (folders.json)."""
+            if action == "allow" and not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})  # only a click on the permission card may add a grant
             body = self._json_body()
             if body is None:
                 return
@@ -1400,8 +1470,6 @@ def make_server(
                     workspace.clear()
                     return self._send(200, {"path": None})
                 chosen = workspace.set(str(body["path"]))
-                if notes_dir is not None:
-                    ensure_notes(notes_dir, Path(chosen))  # the notes folder exists as soon as a folder is opened
                 return self._send(200, {"path": chosen})
             except (ValueError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
@@ -1596,6 +1664,7 @@ def main() -> None:
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
     sourcelog.configure(Path(args.log_dir))  # the sandbox, scheduler, browser, tools, summaries and updates write their own logs here (sourcelog.py)
     scheduler = None
+    providers = Providers(Path(args.summarizer_file), dirs.claude_run(), local_available=bool(args.summary_model or args.summary_url))  # the summary-writer choice: read by the tree, the pins and the consolidation
     bridge = SignedInBrowser()
     prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
@@ -1634,7 +1703,14 @@ def main() -> None:
             sourcelog.write("scheduler", "jobs.migrate_failed", error=type(error).__name__)
         finally:
             chats_db.close()
-        scheduler = Scheduler(job_book, AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}),
+        from .me_consolidate import MeConsolidation, chat_allowed
+        from .me_owner import owner_words, pin_texts
+        from .me_job import RoutingRunner
+
+        owner_said = owner_words(lambda conv: chat_store.query("messages", "convId", "eq", conv), pin_texts(dirs))
+        consolidation = MeConsolidation(dirs, lambda cutoff: chat_store.query("conversations", "lastModified", "gte", cutoff), gate.is_free,
+                                        lambda: make_writer(providers, local_of(on_demand, args.summary_url)), providers, chat_allowed(prefs_book.all), owner_said)  # the built-in "Learn from my chats" job (me_job.py)
+        scheduler = Scheduler(job_book, RoutingRunner(AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}), consolidation),
                               Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
         scheduler.model_state = lambda: gate.health.check()["state"]
@@ -1646,7 +1722,7 @@ def main() -> None:
         chat_store, args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,
         Path(args.workspace_file),
         Consolidator(dirs),
-        Providers(Path(args.summarizer_file), dirs.claude_run(), local_available=bool(args.summary_model or args.summary_url)),
+        providers,
         Path(args.notes_dir),
         Path(args.log_dir),
         sandbox,

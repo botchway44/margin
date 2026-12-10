@@ -116,7 +116,7 @@ def describe_folders(folders: list[ChatFolder], limit: int = FOLDER_DESCRIPTION_
 
 
 def legacy_folder(dirs: ChatDirs, cwd: str | None, notes_base: Path | None, home: Path | None) -> tuple[str, list[dict[str, object]]]:
-    """A chat with NO workspace yet (stored before workspaces, until the migration places it): the description and the old working notes (`NOTES.md`) of THAT chat's own
+    """A chat with NO workspace yet (stored before workspaces, until the migration places it): the description and the old working notes (`NOTES.md`, read-only, nothing created) of THAT chat's own
     `cwd` folder, under the old cap, exactly as the opened folder was described before. Never the app-wide opened folder and never another chat's folder: a chat with no `cwd`
     gets nothing. A chat that has a workspace never comes here (its folders and notes are the workspace's)."""
     real = usable(cwd, dirs, home) if cwd else None

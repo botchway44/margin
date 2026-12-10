@@ -44,6 +44,8 @@ export interface JobRow {
 	parent?: string | null;
 	/** That chat's name from the store; empty when the chat was deleted. */
 	parentTitle?: string | null;
+	/** The project this job's parent chat belongs to, or null when the chat has no project. */
+	parentProject?: string | null;
 }
 
 export interface RunRow {

@@ -134,10 +134,18 @@ def test_workspace_parts_cover_the_text_exactly(tmp_path: Path):
     assert next(p for p in parts if p["file"] == "AGENTS.md")["path"] == str((tmp_path / "p").resolve() / "AGENTS.md")
 
 
-def test_workspace_parts_with_working_notes(tmp_path: Path):
-    text, parts = describe_parts(project(tmp_path / "p"), tmp_path / "notes")
+def test_workspace_parts_with_old_working_notes(tmp_path: Path):
+    from chatstore.workspaces_plan import legacy_folder_dir
+
+    root = project(tmp_path / "p")
+    old = legacy_folder_dir(tmp_path / "notes", root)
+    old.mkdir(parents=True)
+    (old / "NOTES.md").write_text("old deploy note")
+    text, parts = describe_parts(root, tmp_path / "notes")
     assert_exact_cover(text, parts)
-    assert parts[-1]["scope"] == "notes" and "## Working notes" in cut(text, parts[-1])
+    assert parts[-1]["scope"] == "notes" and "## Old working notes" in cut(text, parts[-1]) and "old deploy note" in cut(text, parts[-1])
+    assert describe_parts(project(tmp_path / "q"), tmp_path / "notes")[1][-1]["scope"] == "folder"  # no old notes: nothing is added, nothing is made
+    assert sorted(p.name for p in old.iterdir()) == ["NOTES.md"]
 
 
 def test_workspace_parts_when_the_size_limit_cuts(tmp_path: Path):

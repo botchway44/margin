@@ -31,7 +31,7 @@ def test_restorable_normal_case(tmp_path):
         record,
         parent="parent_job",
         approval=("fp1", "sig1"),
-        builtin=("builtin_id", "builtin_sys"),
+        builtin=(("builtin_id", "builtin_sys"),),
         report_modes=("always", "never"),
     )
     assert result["id"] == "job1"
@@ -62,7 +62,7 @@ def test_restorable_tools_and_invalid_report(tmp_path):
         record,
         parent=None,
         approval=None,
-        builtin=("builtin_id", "builtin_sys"),
+        builtin=(("builtin_id", "builtin_sys"),),
         report_modes=("always", "never"),
     )
     assert result["tools"] == {"tool1": {}}
@@ -79,7 +79,7 @@ def test_restorable_paused_by_failure(tmp_path):
         record,
         parent=None,
         approval=None,
-        builtin=("bid", "bsys"),
+        builtin=(("bid", "bsys"),),
         report_modes=("always",),
     )
     assert result["enabled"] is False
@@ -92,7 +92,7 @@ def test_restorable_builtin_system_set(tmp_path):
         record,
         parent=None,
         approval=None,
-        builtin=("builtin_id", "builtin_sys"),
+        builtin=(("builtin_id", "builtin_sys"),),
         report_modes=("always",),
     )
     assert result["system"] == "builtin_sys"
@@ -104,7 +104,7 @@ def test_restorable_bad_input_missing_fields(tmp_path):
         record,
         parent=None,
         approval=None,
-        builtin=("bid", "bsys"),
+        builtin=(("bid", "bsys"),),
         report_modes=("always",),
     )
     assert result["runs"] == 0

@@ -106,12 +106,18 @@ export const memoryLinks = {
 	chat: (id: string) => resolve(ROUTES.MEMORY_CHAT, { id }),
 	file: (id: string, path: string) => resolve(ROUTES.MEMORY_FILE, { id, path: asRoute(path) }),
 	files: (id: string) => resolve(ROUTES.MEMORY_FILES, { id }),
+	learned: () => resolve(ROUTES.MEMORY_LEARNED),
+	learnedLine: (id: string) => resolve(ROUTES.MEMORY_LEARNED_LINE, { id }),
+	learnedLines: () => resolve(ROUTES.MEMORY_LEARNED_LINES),
 	list: () => resolve(ROUTES.MEMORY),
 	node: (id: string, nid: string) => resolve(ROUTES.MEMORY_NODE, { id, nid }),
 	note: (id: string, key: NoteKey) => resolve(ROUTES.MEMORY_NOTE, { id, key }),
 	olderPins: (id: string) => resolve(ROUTES.MEMORY_OLDER_PINS, { id }),
 	pin: (id: string, pid: string) => resolve(ROUTES.MEMORY_PIN, { id, pid }),
 	pinEdit: (id: string, pid: string) => resolve(ROUTES.MEMORY_PIN_EDIT, { id, pid }),
+	/** `fromScheduled`: the person came from the built-in job's page, so the answer returns there */
+	proposal: (run: string, pid: string, fromScheduled = false) =>
+		`${resolve(ROUTES.MEMORY_PROPOSAL, { pid, run })}${fromScheduled ? '?from=scheduled' : ''}`,
 	version: (id: string, n: number | 'latest', path: string) =>
 		resolve(ROUTES.MEMORY_VERSION, { id, n: String(n), path: asRoute(path) }),
 	words: (id: string, nid: string) => resolve(ROUTES.MEMORY_WORDS, { id, nid })

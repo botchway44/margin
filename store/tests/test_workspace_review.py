@@ -14,7 +14,8 @@ from test_workspace_isolation import Served
 from chatstore.memory_folders import ChatFolder, describe_folders
 from chatstore.workspace import describe_parts
 from chatstore.workspaces import Workspaces
-from chatstore.worknotes import folder_dir, prompt_block
+from chatstore.workspace_notes import legacy_block
+from chatstore.workspaces_plan import legacy_folder_dir
 
 
 def served(tmp_path: Path) -> Served:
@@ -55,11 +56,15 @@ def test_b2_a_chat_with_no_workspace_gets_its_own_cwd_folder_and_notes_exactly_a
     s, folder = _unplaced(tmp_path, cwd=True)
     try:
         base = s.world.dirs.root / "workspaces"
+        old = legacy_folder_dir(base, folder)
+        old.mkdir(parents=True)
+        (old / "NOTES.md").write_text("OLD-NOTES-TEXT")
         expected = describe_parts(folder, base)[0]  # what main built for that folder
         body = s.get("/api/memory?conv=old-chat")
-        assert body["folderText"] == expected and "OLD-PROJECT-README" in expected and "Working notes" in expected
+        assert body["folderText"] == expected and "OLD-PROJECT-README" in expected and "OLD-NOTES-TEXT" in expected and "read-only" in expected
         assert [f["path"] for f in body["folders"]] == [str(folder.resolve())]
-        assert prompt_block(base, folder) in body["folderText"]
+        assert legacy_block(base, folder) in body["folderText"]
+        assert (old / "NOTES.md").read_text() == "OLD-NOTES-TEXT" and sorted(p.name for p in old.iterdir()) == ["NOTES.md"]  # read, never written
         for project in arm_w.PROJECTS:
             assert s.world.facts[project]["marker"] not in body["folderText"] + body["text"]
     finally:
@@ -72,7 +77,7 @@ def test_b2_no_cwd_means_no_folder_and_a_chat_with_a_workspace_never_uses_the_fa
         assert s.get("/api/memory?conv=old-chat")["folderText"] == ""
         w = s.world
         body = s.get(f"/api/memory?conv={w.chats['alpha']}")
-        assert "Working notes" not in body["folderText"]  # the old NOTES.md block is the fallback's alone
+        assert "Old working notes" not in body["folderText"]  # the old NOTES.md block is the fallback's alone
     finally:
         s.server.shutdown()
 
@@ -88,8 +93,11 @@ def test_b2_the_guard_allows_a_chats_own_old_notes_and_not_the_app_wide_folders(
         urllib.request.urlopen(req).read()  # the app-wide opened folder is some other folder
         allowed = s.get("/api/memory?conv=old-chat")["allowed"]
         assert not any("otherapp" in p for p in allowed)
-        assert not any(str(folder_dir(base, other)) == p for p in allowed)
-        assert any(str(folder_dir(base, folder)) == p for p in allowed)
+        old = legacy_folder_dir(base, folder)
+        old.mkdir(parents=True)
+        allowed = s.get("/api/memory?conv=old-chat")["allowed"]
+        assert not any(str(legacy_folder_dir(base, other)) == p for p in allowed)
+        assert any(str(old) == p for p in allowed)
     finally:
         s.server.shutdown()
 

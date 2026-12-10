@@ -18,7 +18,13 @@ from chatstore.workspaces import ConversationRules, Workspaces
 
 
 def call(base: str, path: str, body: dict | None = None):
-    req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), headers={"content-type": "application/json"} if body is not None else {})
+    """Like the page: a POST carries the page token (x-margin-ui), which the store hands to its own page."""
+    headers = {"content-type": "application/json"} if body is not None else {}
+    if body is not None:
+        probe = urllib.request.Request(base + "/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})
+        with urllib.request.urlopen(probe) as r:
+            headers["x-margin-ui"] = json.load(r)["token"]
+    req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), headers=headers)
     with urllib.request.urlopen(req) as r:
         return json.load(r)
 
@@ -95,7 +101,7 @@ class World:
             "solo": str(self.dirs.chat("solo")),
             **{c: str(self.dirs.chat(c)) for c in ("a1", "a2", "a10", "a3", "b1", "ab1")},
         }
-        self.server = make_server(self.store, chat_dirs=self.dirs, notes_dir=d / "workspaces", prefs=Prefs(d / "prefs.json"), workspace_file=d / "workspace.json", data_root=d, home=h, tree_background=False)
+        self.server = make_server(self.store, chat_dirs=self.dirs, notes_dir=d / "workspaces", prefs=Prefs(d / "prefs.json"), workspace_file=d / "workspace.json", data_root=d, home=h, tree_background=False, allowed_origins={"http://app.local"})
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.server.server_port}"
 

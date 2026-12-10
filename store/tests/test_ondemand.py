@@ -78,16 +78,22 @@ def test_the_next_use_loads_it_again(fake):
 def test_overlapping_uses_share_one_process_and_it_stays_until_the_last_one_finishes(fake):
     server = OnDemandServer(*fake, idle_seconds=0.3, extra_args=())
     inside, release = threading.Event(), threading.Event()
+    failures: list[BaseException] = []
 
     def long_user():
-        with server.use():
+        try:
+            with server.use():
+                inside.set()
+                release.wait(60)
+        except BaseException as error:  # a start that failed must show WHY, not only that the wait ran out
+            failures.append(error)
             inside.set()
-            release.wait(60)
 
     thread = threading.Thread(target=long_user)
     try:
         thread.start()
-        assert inside.wait(30)  # the first start can be slow on a busy CI machine
+        assert inside.wait(120), "the first start took more than 120 s"  # a new executable script is scanned by macOS on its first run: slow on a busy CI machine; the server itself waits up to 180 s
+        assert not failures, f"the first user could not start the server: {failures[0]!r}"
         with server.use():  # a second request while the first is still running
             pass
         time.sleep(0.8)  # longer than the idle time: still running, the first user is not done
@@ -178,6 +184,7 @@ def run_helper(tmp_path: Path, fake, signals: str, after: str):
     src = str(Path(__file__).resolve().parents[1] / "src")
     code = HELPER.format(src=src, binary=fake[0], model=fake[1], pid=str(tmp_path / "pid"), signals=signals, after=after)
     proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    assert proc.stdout is not None
     return proc, int(proc.stdout.readline())
 
 
