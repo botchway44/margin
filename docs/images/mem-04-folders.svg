@@ -174,7 +174,7 @@
       <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip6)"/>
     </g>
     <g transform="translate(96, 398.5)">
-      <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">notes.md notes.jsonl</tspan></text>
+      <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">notes.md</tspan></text>
     </g>
     <g transform="translate(275, 399)">
       <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">notes you kept</tspan></text>
