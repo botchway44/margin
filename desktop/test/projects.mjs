@@ -4,7 +4,7 @@
 // /health and serves dist, and a dead model address (:8343). The model is not used at all.
 //
 // The flow, at 1440, 1024, 768 and 390: no project yet (the list says so); New project asks one question (the name) and opens the new project's page; a chat's
-// menu "Make this a project" names the chat's own workspace (sidebar widths); two chats and a folder are in the project and its Chats and Folders tabs list them;
+// menu "Make this a project" names the chat's own workspace (sidebar widths); two chats and a folder are in the project and its Chats, Files and Folders tabs list them;
 // Rename; Delete asks one question that says exactly what happens, and then the chats are separate chats again (each in its own new workspace, every file where it
 // was, the attached folder untouched, the project's notes in trash/). Cmd+8 opens the list; the sidebar shows the project.
 //
@@ -174,6 +174,19 @@ try {
 		check(`4${at}: the Chats tab lists the two chats, each a row that opens its chat`, (await page.getByTestId('project-chat-row').count()) === 2 && (await page.locator(`[data-chat="${A}"]`).count()) === 1);
 		check(`4b${at}: the page says "2 chats · 1 folder" and has no horizontal overflow`, (await page.getByTestId('project-line').innerText()).includes('2 chats · 1 folder') && (await noOverflow()));
 		if (touch) check(`4c${at}: the tabs, a chat row and the menu key are at least 44px tall`, (await tall('project-tab-folders')) && (await tall('row-open')) && (await tall('project-menu')));
+		await post('/api/messages/put', { docs: [{ id: 'm-files-1', convId: A, type: 'message', timestamp: Date.now(), role: 'user', content: 'see file', parent: null, children: [], extra: [{ type: 'PDF', name: 'paper.pdf', size: 2048, base64Data: 'QUJD', content: 'x', processedAsImages: false }] }] }, false);
+		await page.reload();
+		await page.getByTestId('project-chats').waitFor({ timeout: 30000 });
+		const apiFiles = (await get(`/api/workspaces/files?id=${ws}`)).files;
+		check(`4f${at}: STATE: the store lists the attached PDF (with its chat) and the model-made files of both chats, and nothing of another project`, apiFiles.some((f) => f.name === 'paper.pdf' && f.chatId === A && f.kind === 'attached') && apiFiles.filter((f) => f.kind === 'made').length === 2 && apiFiles.every((f) => [A, B].includes(f.chatId)));
+		await page.getByTestId('project-tab-files').click();
+		await page.getByTestId('project-files').waitFor({ timeout: 10000 });
+		check(`4g${at}: the Files tab lists them (3 rows), the header counts files, and there is no horizontal overflow`, (await page.getByTestId('project-file-row').count()) === 3 && (await page.getByTestId('project-line').innerText()).includes('3 files') && (await noOverflow()));
+		if (touch) check(`4g2${at}: a file row and the tabs are at least 44px tall`, (await tall('project-file-row')) && (await tall('project-tab-files')));
+		await page.locator('[data-testid=project-file-row][data-file="paper.pdf"] [data-testid=row-open]').click();
+		check(`4g3${at}: a file row opens the chat it belongs to`, Boolean(await wait(async () => (await hash()).includes(`/chat/${A}`))));
+		await page.goBack();
+		await page.getByTestId('project-chats').waitFor({ timeout: 20000 });
 		await page.getByTestId('project-tab-folders').click();
 		await page.getByTestId('project-folders').waitFor({ timeout: 10000 });
 		check(`4d${at}: the Folders tab lists the folder with its level in words (asks each time)`, (await page.getByTestId('project-folder-row').count()) === 1 && (await page.getByTestId('project-folder-row').innerText()).includes('Asks each time'));

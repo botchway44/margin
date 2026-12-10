@@ -264,7 +264,7 @@ One decision per screen; a row is a title, one short line and at most one status
 | Screen | What it asks or shows |
 |---|---|
 | **Projects** `/projects` (like Scheduled) | one row per project: tile, name, "4 chats · 2 folders", one status only when something is wrong (red dot "Folder missing", from `folderstate.py`). Empty: "No projects yet". Shortcut `go-projects` (Cmd+8: Memory holds Cmd+7) in the one registry, with a handler and a sidebar row |
-| **Project** `/projects/[id]` (like a Scheduled job page) | tabs: Chats (rows open the chat), Folders (rows; "Attach a folder"), Notes (one row per notes file; opens the Memory page section for it, the one editor), Jobs (rows open the Scheduled job) |
+| **Project** `/projects/[id]` (like a Scheduled job page) | tabs: Chats (rows open the chat), Files (the files of its chats: attached to messages and made in work folders; rows open the chat), Folders (rows; "Attach a folder"), Notes (one row per notes file; opens the Memory page section for it, the one editor), Jobs (rows open the Scheduled job) |
 | **Attach a folder** | the folder picker, then one screen: "Attach CS329Z to this project? Every chat in it can read and change files in this folder." [Attach]. One line "Also attached to Spanish" when true |
 | **Make this a project** (chat menu) | one screen: "Name this project" [Create]. Then the chat shows the tile in its header |
 | **Move to project** (chat menu) | a list: projects (tile, name, one line), then "New project". Picking one moves the chat. A run chat or task chat has no such item |

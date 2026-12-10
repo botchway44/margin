@@ -1,18 +1,19 @@
 <script lang="ts">
 	/**
-	 * One project: its name, one short line, and two tabs, Chats and Folders. A chat row opens the chat. Rename and Delete are on the page's menu.
+	 * One project: its name, one short line, and three tabs, Chats, Files and Folders (each shows one kind of thing). A chat row opens the chat. Rename and Delete are on the page's menu.
 	 * Nothing expands inside a row; each row navigates. Deleting asks ONE question and says exactly what goes and what stays.
 	 */
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import ProjectDeleteDialog from './ProjectDeleteDialog.svelte';
+	import ProjectFiles from './ProjectFiles.svelte';
 	import ProjectFolders from './ProjectFolders.svelte';
 	import ProjectNameDialog from './ProjectNameDialog.svelte';
 	import ProjectTile from './ProjectTile.svelte';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { deleteProject, getProject, promoteProject, type ProjectDetail } from '#lib/services/workspaces.service.ts';
+	import { deleteProject, getProject, getProjectFiles, promoteProject, type ProjectDetail, type ProjectFiles as ProjectFilesList } from '#lib/services/workspaces.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { describeError, StoreError } from '#lib/services/store-error.ts';
 	import { replyingWords } from '#lib/utils/replying-guard.ts';
@@ -20,7 +21,8 @@
 	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import { agoText, projectLine } from '#lib/utils/project-label.ts';
+	import { agoText } from '#lib/utils/project-label.ts';
+	import { filesLine } from '#lib/utils/project-files.ts';
 	import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import { resolve } from '$app/paths';
@@ -31,7 +33,9 @@
 	let detail = $state<ProjectDetail | null>(null);
 	let loadError = $state('');
 	let gone = $state(false);
-	let tab = $state<'chats' | 'folders'>('chats');
+	let tab = $state<'chats' | 'files' | 'folders'>('chats');
+	let files = $state<ProjectFilesList | null>(null);
+	let filesError = $state('');
 	let renaming = $state(false);
 	let deleting = $state(false);
 	let busy = $state(false);
@@ -50,7 +54,20 @@
 		}
 	}
 
-	onMount(() => void load());
+	/** The Files tab and the header count. A failure here never hides the project: the Files tab says so and offers Retry. */
+	async function loadFiles() {
+		try {
+			files = await getProjectFiles(id);
+			filesError = '';
+		} catch (error) {
+			filesError = describeError(error);
+		}
+	}
+
+	onMount(() => {
+		void load();
+		void loadFiles();
+	});
 
 	async function rename(name: string) {
 		busy = true;
@@ -94,6 +111,7 @@
 
 	const tabs = $derived([
 		{ id: 'chats' as const, label: `Chats (${detail?.chats.length ?? 0})` },
+		{ id: 'files' as const, label: `Files (${files?.total ?? 0})` },
 		{ id: 'folders' as const, label: `Folders (${detail?.folders.length ?? 0})` }
 	]);
 </script>
@@ -119,7 +137,7 @@
 				<div class="min-w-0">
 					<h1 class="font-serif text-display font-normal tracking-tight break-words" data-testid="project-title">{detail.name}</h1>
 
-					<p class="text-body-sm text-muted-foreground" data-testid="project-line">{projectLine(detail.chats.length, detail.folders.length)}</p>
+					<p class="text-body-sm text-muted-foreground" data-testid="project-line">{filesLine(detail.chats.length, detail.folders.length, files?.total ?? null)}</p>
 				</div>
 			</div>
 
@@ -151,6 +169,14 @@
 						<HomeRow data={{ 'data-chat': chat.id }} icon={ChatCircleIcon} onopen={() => goto(RouterService.chat(chat.id))} subtitle={agoText(chat.lastModified)} testid="project-chat-row" title={chat.name || 'Untitled chat'} />
 					{/each}
 				</div>
+			{/if}
+		{:else if tab === 'files'}
+			{#if files}
+				<ProjectFiles {files} />
+			{:else if filesError}
+				<LoadError back={false} onretry={loadFiles} testid="project-files" what="this project’s files" />
+			{:else}
+				<div aria-busy="true" data-testid="project-files-loading"><SkeletonRows count={3} gapClass="gap-0" rowClass="h-[4.25rem] rounded-none border-b border-border" /></div>
 			{/if}
 		{:else}
 			<ProjectFolders chatIds={detail.chats.map((chat) => chat.id)} folders={detail.folders} onchange={load} projectId={detail.id} />
