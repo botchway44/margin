@@ -290,3 +290,43 @@ def test_a_run_that_outgrows_its_window_saves_an_episode_through_the_memory(worl
     run("task", Limits(folder, limits.write_ok, limits.shell_ok, limits.data_dir, 14, window=6000, memory=memory), log, model.url)
     assert model.summaries >= 1
     assert "SUMMARY BY MODEL" in (memory.dirs.episodes(memory.conv) / "episode-01.summary.md").read_text()
+
+
+def test_a_long_result_arrives_with_a_pointer_and_is_saved_in_the_private_folder(world) -> None:
+    _, _, limits, make, log = world
+    model = make([call("read_file", path="src/a.py"), done()])
+    model.result_text = "q" * 20000
+    run("task", limits, log, model.url)
+    tool_message = next(m for m in model.sent_messages[-1] if m.get("role") == "tool")
+    assert "output_read id=" in str(tool_message["content"]) and len(str(tool_message["content"])) < 8000
+    assert any((log.parent / (log.stem + "-outputs")).iterdir())
+
+
+def test_the_model_can_read_the_rest_of_a_long_result_with_output_read(world) -> None:
+    _, _, limits, make, log = world
+    model = make([call("read_file", path="src/a.py")])
+    model.result_text = "r" * 20000
+    run("task", Limits(limits.folder, limits.write_ok, limits.shell_ok, limits.data_dir, 1), log, model.url)
+    saved = next((log.parent / (log.stem + "-outputs")).iterdir())
+    second = make([call("output_read", id=saved.stem, offset=100, length=50), done()])
+    run("task", limits, log, second.url)
+    reply = next(m for m in second.sent_messages[-1] if m.get("role") == "tool")
+    assert "r" * 20 in str(reply["content"])
+
+
+def test_output_read_with_a_bad_id_is_a_plain_message(world) -> None:
+    _, _, limits, make, log = world
+    model = make([call("output_read", id="../nope"), done()])
+    run("task", limits, log, model.url)
+    assert "output_read" not in model.ran and any(m.get("role") == "tool" for m in model.sent_messages[-1])
+
+
+def test_nothing_is_saved_in_the_real_data_folder(world, tmp_path: Path, monkeypatch) -> None:
+    _, _, limits, make, log = world
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    model = make([call("read_file", path="src/a.py"), done()])
+    model.result_text = "w" * 20000
+    run("task", limits, log, model.url)
+    assert list(home.rglob("*")) == []

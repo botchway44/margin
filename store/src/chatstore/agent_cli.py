@@ -22,7 +22,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import digest
 from .agent_memory import RunMemory
+from .digest import OutputStore
 from .folderguard import GuardRoots, check
 
 MODEL = "http://127.0.0.1:8123"
@@ -78,6 +80,24 @@ def _post(url: str, body: dict[str, object], headers: dict[str, str] | None = No
     return data
 
 
+OUTPUT_READ_DEFINITION: dict[str, object] = {
+    "type": "function",
+    "function": {
+        "name": "output_read",
+        "description": "Read more of a long tool result by its id (from a '[full text: output_read id=...]' line).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "offset": {"type": "integer"},
+                "length": {"type": "integer"}
+            },
+            "required": ["id"]
+        }
+    }
+}
+
+
 def tool_definitions(model: str) -> list[dict[str, object]]:
     """The model server's tools, limited to the ones this command offers."""
     try:
@@ -89,6 +109,7 @@ def tool_definitions(model: str) -> list[dict[str, object]]:
     for item in listing if isinstance(listing, list) else []:
         if isinstance(item, dict) and item.get("tool") in TOOL_NAMES and isinstance(item.get("definition"), dict):
             out.append(item["definition"])
+    out.append(OUTPUT_READ_DEFINITION)
     return out
 
 
@@ -130,7 +151,7 @@ def run_tool(model: str, tool: str, args: dict[str, object], limits: Limits) -> 
     if "error" in data:
         return f"error: {data['error']}"
     text = data.get("plain_text_response", data.get("plainText"))  # the server's field; the app's own name for it is plainText
-    return (text if isinstance(text, str) else json.dumps(data))[:RESULT_CHARS]
+    return digest.clip_with_ref(text if isinstance(text, str) else json.dumps(data), RESULT_CHARS)
 
 
 def tokens(messages: list[dict[str, object]]) -> int:
@@ -195,6 +216,15 @@ class Compactor:
 
 def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
     """Work on the task. -> 'DONE ...', 'STUCK ...' or 'LIMIT'. Everything is written to the transcript."""
+    digest.configure(OutputStore(transcript.parent / (transcript.stem + "-outputs")))
+    try:
+        return _run(task, limits, transcript, model)
+    finally:
+        digest.configure(None)
+
+
+def _run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
+    """Work on the task. -> 'DONE ...', 'STUCK ...' or 'LIMIT'. Everything is written to the transcript."""
     tools = tool_definitions(model)
     if not tools:
         raise AgentError("the model server offers none of the tools this command uses")
@@ -242,6 +272,8 @@ def run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str:
             seen[key] = seen.get(key, 0) + 1
             if key and seen[key] > MAX_SAME_CALL:
                 result = f"refused: you already ran this exact call {MAX_SAME_CALL} times. Your earlier outputs are above; use them, or write the code now."
+            elif name == "output_read" and isinstance(args, dict):
+                result = digest.output_read(args.get("id"), args.get("offset", 0), args.get("length", 4000))
             elif isinstance(args, dict) and name in TOOL_NAMES:
                 result = run_tool(model, name, args, limits)
             else:
