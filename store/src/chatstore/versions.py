@@ -44,7 +44,7 @@ MAX_PART = 255
 MAX_DEPTH = 32
 MAX_TRACKED = 5000
 NUMBER = re.compile(r"^v(\d{4,})$")
-RESERVED = re.compile(r"^_*(v\d+|versions\.jsonl|archive|\.lock)$")
+RESERVED = re.compile(r"^_*(v\d+|versions\.jsonl|archive|\.lock)$", re.IGNORECASE)  # the disk may ignore case: `.LOCK` is `.lock`, `ARCHIVE` is `archive`
 TEMP = re.compile(r"^\.pending-[0-9a-f]+\.tmp$")
 
 
@@ -289,10 +289,25 @@ class Versions:
         assert archive is not None
         for number in live[:excess]:
             name = f"v{number:04d}"
-            os.link(folder / name, archive / name)  # an existing name is never replaced
+            try:
+                os.link(folder / name, archive / name)  # an existing name is never replaced
+            except FileExistsError:
+                self._same_or_keep(folder / name, archive / name)  # a crash left the version in both places: finish the move
+                continue
+            self._step("archive-linked")
             os.unlink(folder / name)
         self._sync(archive)
         self._sync(folder)
+
+    @staticmethod
+    def _same_or_keep(live: Path, archived: Path) -> None:
+        """Both names exist (a crash between the link and the removal): when they are the same file, or hold the same bytes, the live name is
+        removed; when they differ nothing is touched (both stay, nothing is lost)."""
+        try:
+            if os.path.samestat(os.lstat(live), os.lstat(archived)) or live.read_bytes() == archived.read_bytes():
+                os.unlink(live)
+        except OSError:
+            pass
 
     # ---------------------------------------------------------------- reading
 

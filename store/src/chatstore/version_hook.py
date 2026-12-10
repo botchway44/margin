@@ -2,15 +2,14 @@
 
 A path is a WORK file when (judged from where it really leads, links followed) it sits in:
   `work/` of a chat, of one of its jobs (`jobs/<job>/work/`), or of a job's run chat (`jobs/<job>/runs/<run>/work/`), in a workspace or at the old place, or in `me/jobs/...`;
-  or directly in the folder of an OLD chat that works in its own folder (it has no `work/` folder), except the files and folders the app keeps there
-  (chatdirs.OWN_NAMES, `pins.*`). Those old files are not moved or renamed: the history goes in `<chat folder>/.versions/`, and the first write through the
-  app starts keeping versions.
+  or directly in the chat's folder (an older chat worked there; a later `work/` folder does not change that), except the files and folders the app keeps
+  there (chatdirs.OWN_NAMES, `pins.*`); dotfiles are files like any other. Those files are not moved or renamed: the history goes in
+  `<chat folder>/.versions/`, and the first write through the app starts keeping versions.
 Anything else (an attached project folder, `me/`, the shell) is not versioned: the person's own folders are theirs, and the shell cannot be held (board C-166).
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from . import limits
@@ -22,7 +21,7 @@ from .versions import HISTORY, VersionError, Versions
 _OWN = frozenset(_fold(n) for n in OWN_NAMES)
 
 
-def _shape(tail: list[str], chat_has_work: bool) -> int | None:
+def _shape(tail: list[str]) -> int | None:
     """How many leading parts of `tail` (the parts below a chat or job folder) lead to the work folder's root; None when it is not a work file."""
     lowered = [_fold(p) for p in tail]
     if len(tail) >= 2 and lowered[0] == "work":
@@ -32,8 +31,8 @@ def _shape(tail: list[str], chat_has_work: bool) -> int | None:
     if len(tail) >= 6 and lowered[0] == "jobs" and lowered[2] == "runs" and lowered[4] == "work":
         return 5
     first = lowered[0] if lowered else ""
-    if tail and not chat_has_work and first not in _OWN and not first.startswith(("pins.", ".")):
-        return 0
+    if tail and first not in _OWN and not first.startswith("pins."):
+        return 0  # a file the chat's own folder holds for the model (an older chat worked here; so may a newer one): dotfiles too, with or without a work/ folder
     return None
 
 
@@ -43,14 +42,13 @@ def work_file(dirs: ChatDirs, real: str) -> tuple[Path, str] | None:
     zone = _zone(dirs, real)
     if zone is not None:
         tail = zone[1]
-        chat_folder = path.parents[len(tail) - 1] if tail else path
-        k = _shape(tail, os.path.isdir(chat_folder / "work"))
+        k = _shape(tail)
     else:
         mine = _below(real, dirs.me)
         if not mine or _fold(mine[0]) != "jobs":
             return None
         tail = mine
-        k = _shape(tail, True) if len(tail) >= 4 else None
+        k = _shape(tail) if len(tail) >= 4 else None
         if k == 0:
             k = None
     if k is None:
@@ -87,7 +85,7 @@ def keep_before_write(dirs: ChatDirs, tool: str, args: dict[str, object], folder
     return None
 
 
-HISTORY_REASON = "the .versions folder holds the earlier versions of your files, kept by Margin. You can read them, but not change them. To go back to one, write its content to the file again."
+HISTORY_REASON = "the .versions folder holds the earlier versions of your files and only Margin writes there. To go back to an earlier version, read it and write its content to the file again."
 
 
 def history_reason(blocked: object) -> str:

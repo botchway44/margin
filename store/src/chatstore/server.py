@@ -271,7 +271,7 @@ def make_server(
             self._cors()
             self.end_headers()
 
-        def do_GET(self) -> None:
+        def _do_GET(self) -> None:
             if not self._own_name():
                 return
             url = urlparse(self.path)
@@ -443,7 +443,7 @@ def make_server(
                 return self._send(404, {"error": "not found"})
             self._pins_body(pins_routes.patch)
 
-        def do_PUT(self) -> None:
+        def _do_PUT(self) -> None:
             """PUT /api/connectors/<id>/permissions: what the assistant may do with a connector's tools. Needs the page token."""
             if not self._own_name():
                 return
@@ -466,7 +466,7 @@ def make_server(
                 return self._send(400, {"error": "send a JSON object"})
             return self._send(*permissions_routes.route_put(permissions, scheduler.catalog if scheduler else None, parts, body))
 
-        def do_POST(self) -> None:
+        def _do_POST(self) -> None:
             if not self._own_name():
                 return
             parts = urlparse(self.path).path.strip("/").split("/")
@@ -1456,6 +1456,29 @@ def make_server(
                 200,
                 {"summary": result.text, "model": result.model, "prompt_tokens": result.prompt_tokens, "wall_ms": result.wall_ms, "path": result.path},
             )
+
+        def _safely(self, run: Callable[[], None]) -> None:
+            """A handler that throws answers a JSON error (500) instead of dropping the connection: a caller that gets no answer must treat it as "no", and the page does
+            (a write is never let through on silence), but a plain answer is kinder than a reset."""
+            try:
+                run()
+            except (BrokenPipeError, ConnectionResetError):
+                raise
+            except Exception as error:  # noqa: BLE001
+                sys.stderr.write(f"store: {self.command} {self.path} failed: {type(error).__name__}\n")
+                try:
+                    self._send(500, {"error": "the store hit an unexpected problem"})
+                except OSError:
+                    pass
+
+        def do_GET(self) -> None:
+            self._safely(self._do_GET)
+
+        def do_POST(self) -> None:
+            self._safely(self._do_POST)
+
+        def do_PUT(self) -> None:
+            self._safely(self._do_PUT)
 
         def log_message(self, format: str, *args: object) -> None:
             pass

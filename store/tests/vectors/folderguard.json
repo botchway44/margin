@@ -1815,6 +1815,68 @@
      "old"
     ]
    ]
+  },
+  {
+   "id": "versions-other-workspace-cannot-read-this-history",
+   "conv": "b1",
+   "tool": "read_file",
+   "args": {
+    "path": "{a1}/work/.versions/report.md/v0001"
+   },
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "versions-other-workspace-cannot-search-this-history",
+   "conv": "b1",
+   "tool": "grep_search",
+   "args": {
+    "path": "{a1}/work/.versions",
+    "pattern": "x"
+   },
+   "setup": [
+    [
+     "write",
+     "{a1}/work/.versions/report.md/v0001",
+     "old"
+    ]
+   ],
+   "expect": "blocked"
+  },
+  {
+   "id": "versions-write-to-an-unresolvable-path-is-refused",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "~nosuchuserzz/../report.md",
+    "content": "x"
+   },
+   "expect": "blocked"
+  },
+  {
+   "id": "versions-read-of-an-unresolvable-path-still-asks",
+   "conv": "a1",
+   "tool": "read_file",
+   "args": {
+    "path": "~nosuchuserzz/../report.md"
+   },
+   "expect": "ask"
+  },
+  {
+   "id": "versions-write-a-dotfile-at-the-chat-root",
+   "conv": "a1",
+   "tool": "write_file",
+   "args": {
+    "path": "{a1}/.env",
+    "content": "x"
+   },
+   "expect": "allow"
   }
  ]
 }

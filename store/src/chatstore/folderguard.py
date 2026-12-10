@@ -190,11 +190,15 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
     search = tool in SEARCH_TOOLS
     writes = tool in WRITE_TOOLS or shell  # the shell may write anywhere it names
     blocked: list[str] = []
+    unresolved: list[str] = []
     ask: list[dict[str, str]] = []
     remember = not shell
     for raw in raw_paths:
         real = _resolve(raw, folder, home) if raw != "?" else None
         if real is None:
+            if tool in WRITE_TOOLS:  # a write to a place that cannot be worked out is never a question: it could be a file the store keeps versions of
+                unresolved.append(raw)
+                continue
             ask.append({"path": raw if raw != "?" else "a path with a wildcard in front of ..", "dir": raw})
             remember = False
             continue
@@ -219,6 +223,8 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
                 ask.append({"path": real, "dir": where})
     if blocked:
         return {"verdict": "blocked", "paths": [], "blocked": sorted(set(blocked)), "canRemember": False}
+    if unresolved:
+        return {"verdict": "blocked", "paths": [], "blocked": sorted(set(unresolved)), "canRemember": False, "reason": "that path could not be worked out to a real place, so the file was not written. Use a plain path inside your working folder."}
     if ask:
         return {"verdict": "ask", "paths": ask, "blocked": [], "canRemember": remember}
     return {"verdict": "allow", "paths": [], "blocked": [], "canRemember": False}
