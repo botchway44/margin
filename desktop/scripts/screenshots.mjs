@@ -79,9 +79,9 @@ const model = http.createServer((req, res) => {
 		if (tools.length === 1) {
 			const seen = JSON.parse(tools[0].content);
 			const calls = [
-				call('c2', 'add_topic', { title: 'Two mails need a reply', summary: 'The dentist wants a yes for Thursday at 10:00, and the gym has a renewal question.', source: `update:${seen.updates[0].id}` }),
+				call('c2', 'add_topic', { title: 'Two mails need a reply', summary: 'The dentist wants a yes for Thursday at 10:00, and the gym has a renewal question.', source: `update:${seen.updates.find((u) => u.title.includes('2 mails')).id}` }),
 				call('c3', 'add_topic', { title: 'Budget check is waiting for you', summary: 'The Lisbon trip comes to 1,020 so far. The assistant wants your OK on the hotel line.', source: `task:${seen.tasks[0].id}` }),
-				call('c4', 'add_topic', { title: 'Rain this evening', summary: 'Showers are expected after 6 pm, so the evening walk may need to move.', source: `update:${seen.updates[seen.updates.length - 1].id}` }),
+				call('c4', 'add_topic', { title: 'Rain this evening', summary: 'Showers are expected after 6 pm, so the evening walk may need to move.', source: `update:${seen.updates.find((u) => u.title.includes('showers')).id}` }),
 				call('c5', 'add_todo', { title: 'Confirm the dentist for Thursday', note: 'They need an answer by tonight.', status: 'review' })
 			];
 			return res.end(JSON.stringify({ choices: [{ message: { content: '', tool_calls: calls } }] }));
@@ -165,12 +165,14 @@ try {
 	]);
 	const budget = await makeJob({ name: 'Friday budget check', prompt: 'Add up this week in trip-budget.csv and say if it is over 1,000.', schedule: '0 17 * * 5', report: 'always' }, [[5 * 86400, 'The trip budget comes to 1,020. That is 20 over the limit.']]);
 	const weather = await makeJob({ name: 'Weather before the walk', prompt: 'Tell me if it will rain this evening.', schedule: 'every 1d', report: 'always' }, [[7200, 'Showers are expected after 6 pm.']]);
-	const update = (n, age, job, runId, title, body, read) => ({ id: `u-d3a0000${n}`, time: now - age, job: job.id, jobName: job.name, run: runId, kind: 'report', urgent: false, title, body, read, notified: true });
+	const update = (n, age, job, runId, title, body, read, urgent = false) => ({ id: `u-d3a0000${n}`, time: now - age, job: job.id, jobName: job.name, run: runId, kind: 'report', urgent, title, body, read, notified: true });
 	fs.writeFileSync(path.join(tmp, 'schedule', 'updates.json'), JSON.stringify([
 		update(1, 3500, inbox.job, inbox.ids[1], 'Morning inbox summary: 2 mails need a reply', 'Dentist: confirm Thursday at 10:00. Maple Street Gym: the membership renewal question.', false),
 		update(2, 7000, weather.job, weather.ids[0], 'Weather before the walk: showers after 6 pm', 'Showers are expected after 6 pm. Take an umbrella.', false),
 		update(3, 5 * 86400 - 600, budget.job, budget.ids[0], 'Friday budget check: 20 over', 'The trip budget comes to 1,020. That is 20 over the limit.', true),
-		update(4, 90000, inbox.job, inbox.ids[0], 'Morning inbox summary: nothing to reply to', 'Two newsletters and a shipping notice.', true)
+		update(4, 90000, inbox.job, inbox.ids[0], 'Morning inbox summary: nothing to reply to', 'Two newsletters and a shipping notice.', true),
+		update(5, 1800, budget.job, budget.ids[0], 'Hotel booking: confirm the Lisbon room by Friday', 'The hotel holds the room until Friday noon. Reply to keep it.', false, true),
+		update(6, 2400, budget.job, budget.ids[0], 'Flight check-in opens tonight: Lisbon on Friday', 'Check in before 9 pm to pick your seats.', false, true)
 	]));
 	const job = inbox.job;
 
@@ -251,9 +253,10 @@ try {
 		await go('#/home', theme);
 		await need('home', 'home-header');
 		await need('home', 'topic-card');
+		await need('home', 'home-needs-you'); // the Needs you row: urgent updates that stay until handled
 		await shot('home', theme);
-		await size(1440, 900);
 		await shot('catchup', theme, 'catchup');
+		await size(1440, 900);
 
 		await go(`#/chat/${errorChat}`, theme);
 		await page.getByText('What the error means').first().waitFor({ timeout: 15000 }).catch(() => { throw new Error('chat: the rendered answer never showed'); });

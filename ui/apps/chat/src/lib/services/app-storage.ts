@@ -92,21 +92,46 @@ async function load(): Promise<void> {
 	}
 }
 
-function send(key: string, value: string | null): void {
-	if (!saving) return;
+/** Queues one write; the promise says whether the store confirmed it (false: refused, unreachable, or nothing is saved this session). */
+function send(key: string, value: string | null): Promise<boolean> {
+	if (!saving) return Promise.resolve(false);
 
-	queue = queue
+	const done = queue
 		.then(() => call('/api/prefs', { key, value }))
-		.then(() => void failed.delete(key))
+		.then(() => {
+			failed.delete(key);
+
+			return true;
+		})
 		.catch((error: unknown) => {
 			failed.set(key, { problem: describeError(error), value });
 			console.error(`Could not save the setting "${key}":`, error);
+
+			return false;
 		});
+
+	queue = done;
+
+	return done;
 }
 
 export const appStorage = {
+	/** One value the browser may still hold from before a key moved to the file (null if none). For a one-time move: read it, keep it with setItem, then retireBrowserCopy. */
+	browserCopy(key: string): string | null {
+		if (typeof window === 'undefined' || !window.localStorage) return null;
+
+		try {
+			return window.localStorage.getItem(key);
+		} catch {
+			return null;
+		}
+	},
 	getItem(key: string): string | null {
 		return items.get(key) ?? null;
+	},
+	/** Every key held now that starts with `prefix` (for housekeeping over a family of keys). */
+	keys(prefix: string): string[] {
+		return [...items.keys()].filter((k) => k.startsWith(prefix));
 	},
 	/** True when changes reach the settings file (false when the store was not reachable at start). */
 	get persistent(): boolean {
@@ -116,15 +141,28 @@ export const appStorage = {
 		if (!items.has(key)) return;
 
 		items.delete(key);
-		send(key, null);
+		void send(key, null);
 	},
 	/** Tests only: forget everything in memory (the file is not touched). */
 	resetForTests(): void {
 		items.clear();
 	},
+	/**
+	 * Deletes the browser's copy of a key, but only once the file is the place the value is kept (a store that could not be reached at start
+	 * saves nothing, so the browser copy stays as the only one).
+	 */
+	retireBrowserCopy(key: string): void {
+		if (!saving || typeof window === 'undefined' || !window.localStorage) return;
+
+		try {
+			window.localStorage.removeItem(key);
+		} catch {
+			/* no browser storage: nothing to remove */
+		}
+	},
 	/** Sends every write that failed again (a later success of the same key removes it from the list). */
 	retryFailed(): void {
-		for (const [key, entry] of [...failed]) send(key, entry.value);
+		for (const [key, entry] of [...failed]) void send(key, entry.value);
 	},
 	setItem(key: string, value: string): void {
 		const text = String(value);
@@ -132,7 +170,15 @@ export const appStorage = {
 		if (items.get(key) === text) return;
 
 		items.set(key, text);
-		send(key, text);
+		void send(key, text);
+	},
+	/** Like setItem, but says whether the store confirmed the write (so the caller can then delete another copy). */
+	setItemConfirmed(key: string, value: string): Promise<boolean> {
+		const text = String(value);
+
+		items.set(key, text);
+
+		return send(key, text);
 	},
 	/** Resolves once every write so far has reached the file: null when all did, otherwise why one did not. */
 	async settled(): Promise<string | null> {
