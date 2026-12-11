@@ -110,7 +110,7 @@
       <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">Where everything is kept</tspan></text>
     </g>
     <g transform="translate(40, 79.42)">
-      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.32">One data folder, ~/.margin. A prompt reads me/, its own project&apos;s notes and its own chat&apos;s folder, never another chat&apos;s. Dashed is planned.</tspan></text>
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.32">One data folder, ~/.margin. A prompt reads me/, its own project&apos;s notes and its own chat&apos;s folder, never another chat&apos;s.</tspan></text>
     </g>
     <g transform="translate(40, 150)">
       <rect width="530" height="34" rx="9" ry="9" fill="#FFFFFF"/>
