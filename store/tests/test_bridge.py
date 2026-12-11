@@ -274,7 +274,7 @@ def test_the_http_routes_check_the_token_and_cannot_enqueue(tmp_path):
         assert send("GET", "/api/bridge/next?wait=0", token="x" * 32)[0] == 403
         assert send("GET", "/api/bridge/next?wait=0", token=TOKEN) == (200, {"request": None})
         assert send("POST", "/api/bridge/result", {"token": "x" * 32, "id": "a", "reply": {}})[0] == 403
-        assert send("POST", "/api/bridge/enqueue", {"token": TOKEN, "action": "open"})[0] in (404, 400)  # there is no way in over HTTP
+        assert send("POST", "/api/bridge/enqueue", {"token": TOKEN, "action": "open"})[0] in (403, 404, 400)  # there is no way in over HTTP
         result: list[dict] = []
         thread = threading.Thread(target=lambda: result.append(bridge.run({"action": "snapshot"}, timeout=10)))
         thread.start()

@@ -18,13 +18,14 @@ def boot(tmp_path: Path):
     store = Store(str(tmp_path / "c.db"))
     store.put("conversations", [{"id": CHAT, "name": "Spanish lessons", "lastModified": 5, "currNode": "m"}])
     sched = Scheduler(JobBook(tmp_path / "sched"), lambda job, stop: None, Updates(tmp_path / "u.json"))
-    server = make_server(store, 0, scheduler=sched)
+    server = make_server(store, 0, {"http://127.0.0.1:8123"}, scheduler=sched)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, store, sched, f"http://127.0.0.1:{server.server_port}"
 
 
-def call(base: str, path: str, body: dict | None = None) -> tuple[int, dict]:
-    req = urllib.request.Request(base + path, json.dumps(body).encode() if body is not None else None, {"content-type": "application/json"})
+def call(base: str, path: str, body: dict | None = None, headers: dict | None = None) -> tuple[int, dict]:
+    h = {"content-type": "application/json", **(headers or {})}
+    req = urllib.request.Request(base + path, json.dumps(body).encode() if body is not None else None, h)
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, json.load(r)
@@ -110,7 +111,8 @@ def test_deleting_the_chat_keeps_its_jobs(tmp_path: Path) -> None:
     server, _, sched, base = boot(tmp_path)
     try:
         job = call(base, "/api/schedule/create", {**JOB, "parent": CHAT})[1]["job"]
-        assert call(base, "/api/conversations/delete", {"ids": [CHAT]})[0] == 200
+        token = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/ui-token", headers={"Origin": "http://127.0.0.1:8123", "Sec-Fetch-Site": "same-origin"})))['token']
+        assert call(base, "/api/conversations/delete", {"ids": [CHAT]}, {"x-margin-ui": token})[0] == 200
         listed = call(base, "/api/schedule")[1]["jobs"]
         assert [j["id"] for j in listed] == [job["id"]]
         assert listed[0]["parent"] is None and listed[0]["parentTitle"] is None  # the job keeps running and loses only the link (it moves to me/jobs, slice 3c)

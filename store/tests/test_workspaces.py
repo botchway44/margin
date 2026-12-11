@@ -271,11 +271,14 @@ def test_the_page_makes_a_chat_over_http_and_its_folder_is_in_its_workspace(tmp_
     from chatstore.server import make_server
 
     store, dirs, _ = rig(tmp_path)
-    server = make_server(store, chat_dirs=dirs)
+    server = make_server(store, chat_dirs=dirs, allowed_origins={"http://app.local"})
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
+    base = f"http://127.0.0.1:{server.server_port}"
+    token = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})))['token']
+
     def post(path: str, body: dict) -> dict:
-        req = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=json.dumps(body).encode(), headers={"content-type": "application/json"})
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"content-type": "application/json", "x-margin-ui": token})
         with urllib.request.urlopen(req) as r:
             return json.load(r)
 

@@ -190,6 +190,7 @@ def make_server(
     guard_home = home or Path.home()
     folder_access = FolderAccess(prefs, data_root, guard_home) if prefs is not None and data_root is not None else None
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
+    read_only_token = secrets.token_urlsafe(32)  # C-184: model-callable tools get this; only reads allowed on generic table CRUD
     # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
     upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), model_idle,
                         background=tree_background) if chat_dirs is not None else None
@@ -233,7 +234,7 @@ def make_server(
             origin = self.headers.get("Origin")
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui")
+                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui, x-margin-readonly")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
@@ -425,6 +426,11 @@ def make_server(
                 if allowed_origins is None or not origin or origin not in allowed_origins or self.headers.get("Sec-Fetch-Site") not in ("same-origin", "same-site"):
                     return self._send(403, {"error": "the page token is only given to the app's own page"})
                 return self._send(200, {"token": ui_token})
+            if parts == ["api", "read-only-token"]:
+                origin = self.headers.get("Origin")
+                if allowed_origins is None or not origin or origin not in allowed_origins or self.headers.get("Sec-Fetch-Site") not in ("same-origin", "same-site"):
+                    return self._send(403, {"error": "the read-only token is only given to the app's own page"})
+                return self._send(200, {"token": read_only_token})
             if parts == ["api", "watcher"]:
                 return self._watcher_info()
             if parts == ["api", "search", "config"]:
@@ -603,6 +609,16 @@ def make_server(
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             _, table, action = parts
+            # C-184: defence in depth — generic table CRUD requires a token.
+            # x-margin-ui (page token) allows all actions; x-margin-readonly allows only reads.
+            ui_header = self.headers.get("x-margin-ui")
+            ro_header = self.headers.get("x-margin-readonly")
+            has_ui = ui_header is not None and hmac.compare_digest(ui_header, ui_token)
+            has_ro = ro_header is not None and hmac.compare_digest(ro_header, read_only_token)
+            if not has_ui and not has_ro:
+                return self._send(403, {"error": "missing or invalid token (x-margin-ui or x-margin-readonly)"})
+            if has_ro and not has_ui and action not in ("get", "query"):
+                return self._send(403, {"error": "read-only token cannot perform write actions"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
                 if action == "get":

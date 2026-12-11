@@ -287,7 +287,8 @@ def test_the_delete_route_keeps_the_jobs_of_a_deleted_chat(tmp_path: Path) -> No
 
     try:
         job = post("/api/schedule/create", {"name": "Words", "prompt": "teach", "schedule": "every 2h", "parent": CHAT})["job"]
-        assert post("/api/conversations/delete", {"ids": [CHAT]}) == {"ok": True}
+        token = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/ui-token", headers={"Origin": "http://127.0.0.1:8123", "Sec-Fetch-Site": "same-site"})))['token']
+        assert post("/api/conversations/delete", {"ids": [CHAT]}, {"x-margin-ui": token}) == {"ok": True}
         assert (dirs.me / "jobs" / job["id"] / "job.json").is_file()
         assert sched.book.get(job["id"])["parent"] is None
         sched.book.file.unlink()  # and it is rebuildable from me/jobs

@@ -229,7 +229,9 @@ def test_the_delete_route_moves_the_job_to_the_project(w: World) -> None:
     server = make_server(w.store, 0, {"http://127.0.0.1:8123"}, scheduler=w.sched, chat_dirs=w.dirs)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        req = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/conversations/delete", json.dumps({"ids": [chat]}).encode(), {"content-type": "application/json"})
+        base = f"http://127.0.0.1:{server.server_port}"
+        token = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/ui-token", headers={"Origin": "http://127.0.0.1:8123", "Sec-Fetch-Site": "same-origin"})))['token']
+        req = urllib.request.Request(base + "/api/conversations/delete", json.dumps({"ids": [chat]}).encode(), {"content-type": "application/json", "x-margin-ui": token})
         assert json.load(urllib.request.urlopen(req)) == {"ok": True}
         assert (w.dirs.workspace(ws) / "jobs" / job / "job.json").is_file()
         assert w.sched.book.get(job)["parent"] is None
