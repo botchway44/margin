@@ -8,6 +8,10 @@ Margin is a chat app that runs an AI model on your own Mac. Your chats stay on y
 
 > **Which build is this page for?** The release that carries its own runtime: `llama-server` (the program that runs the model) and Python are inside the app, so you do not install them. The only thing you bring is a model file (step 4). A build made with `--no-runtime` is for developers and still needs `llama-server` and `uv` installed: see [Developer builds](#developer-builds-without-the-bundled-runtime).
 
+The path from the download to the first chat, and what the setup screen does when there is no model file:
+
+[![From the download to the first chat: first open, the model check and the setup screen](images/install-01-first-run.png)](images/install-01-first-run.svg)
+
 ## 1. Download
 
 1. Open the Releases page of the Margin project on GitHub.
