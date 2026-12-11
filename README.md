@@ -8,7 +8,7 @@ Margin is a local-first agent harness for your Mac. It gives you chat, tools, a 
 
 - **Chat with a model that runs on your Mac.** Your chats, notes and tasks are saved in a database on your disk (`~/.margin/chats.db`), not in the browser.
 - **Let the model work in a folder you choose.** It can read and edit files and run shell commands. The shell is fenced by a macOS sandbox, and, by default, the app asks before it does things outside the folder (see [Privacy and safety](#privacy-and-safety)).
-- **Keep a memory that lasts.** Each chat is written down as a searchable notebook. Long chats are folded into short summaries. You can pin facts to keep them in front of the model, and a built-in job can suggest lines for notes about you, which you accept or decline.
+- **Keep a memory that lasts.** It works like a student's notebook (see [Memory](#memory-a-students-notebook)). Each chat is written down as a searchable notebook. Long chats are folded into short summaries. You can pin facts to keep them in front of the model, and a built-in job can suggest lines for notes about you, which you accept or decline.
 - **See what needs you.** Home shows a "Needs you" row (urgent updates that stay until you handle them), a catch-up written from your updates, tasks and files, and your list of work waiting for review.
 - **Schedule jobs.** Ask for something on a timer, such as "every weekday at 9, summarise this page". A job does not run until you approve its exact text in a native Mac dialog.
 - **Group work in Projects.** A project holds chats and attached folders. Deleting a project keeps its chats.
@@ -35,6 +35,28 @@ Margin follows your Mac's light or dark setting, and so do these pictures.
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/side-panel-browser.png"><img alt="The side-panel browser showing example.com next to Home" src="docs/images/side-panel-browser-light.png"></picture><br><sub><b>Side-panel browser.</b> A page the assistant can use, next to your work.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/connectors.png"><img alt="Connectors: Google with a demo account, connected" src="docs/images/connectors-light.png"></picture><br><sub><b>Connectors.</b> Google with a demo account, read-only, shown as connected.</sub> |
 
 All screenshots use invented demo content. They are made by `desktop/scripts/screenshots.mjs`, which stops with an error if a page does not show what it should, so a picture cannot show an error page.
+
+## Memory: a student's notebook
+
+Margin's memory is built like a good student's notebook. A student takes notes while the class runs, writes a short summary of each lesson, and reviews the notes later. When a question comes up, the student looks it up and does not try to hold everything in mind. The model has a small working memory (its context window), so Margin does the same.
+
+[![What Margin remembers and who writes each piece](docs/images/mem-01-layers.png)](docs/images/mem-01-layers.svg)
+
+| The student | In Margin | What it is |
+|---|---|---|
+| Takes notes as you work | **Pins** | Short facts kept in front of the model in that chat. You pin by hand (select words, press Pin, or type `/pin`). Margin also pins some as the chat goes, with an Undo under the reply. |
+| Writes a short summary of each lesson | **Summaries** | When a chat nears full (70% by default), the old part is folded into a short summary, and the exact words are kept in a file. |
+| Reviews the notes later | **A daily job, "Learn from my chats"** | At 03:00 it reads the pins and notes of chats you used in the last 14 days and adds lasting facts about you (goals, how you like to work). |
+| Looks things up when needed | **The notebook** | Every chat is also written down, page by page, and the model can search it for an old detail. |
+
+- **Where it lives.** On your Mac, in `~/.margin`. Each chat has its own folder for its pins, summaries and notebook. One shared folder holds what Margin learned about you. A prompt reads only that shared folder and the current chat's folder.
+- **See and change it.** The Memory page shows each chat's pins, which you can edit or remove, and the lines about you, which you can open and remove. Every change the daily job makes keeps the old text and has an Undo.
+- **You decide what is added.** A line goes in by itself only if it is your own words from a chat outside a project. Anything else is shown to you to accept or decline. The job is a scheduled job, so it waits for your approval like any other.
+- **Privacy.** Automatic pins skip dates of birth, ID, passport, bank and card numbers, passwords and health details. You can still pin them by hand. Pins replaced the old per-chat `notes.md` files. The daily job and the pin observer use only the small model on your Mac, and never send chat text to Claude or Codex.
+- **Limits.** One chat holds at most 30 pins, 500 characters each and 6,000 in all. Summaries are written by a small local model by default. If you choose Claude or Codex as the writer, the text being summarized leaves your Mac.
+- **Not done yet.** Summaries are still written when you hit the limit, so a long chat can pause for it. Writing the summary early in the background is planned, and only its rules exist so far. Also not built: an eval of how often the model finds an old fact through search.
+
+More: [docs/ARCHITECTURE-MEMORY.md](docs/ARCHITECTURE-MEMORY.md) (the map, with six pictures), [docs/NOTEBOOK.md](docs/NOTEBOOK.md), [docs/plans/pins.md](docs/plans/pins.md) and [docs/plans/memory-v2.md](docs/plans/memory-v2.md).
 
 ## Install and run
 
