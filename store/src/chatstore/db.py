@@ -220,6 +220,28 @@ class Store:
                                    (conv, *roles)).fetchone()
         return int(row[0])
 
+    def count_messages_bulk(self, conv_ids: list[str]) -> dict[str, int]:
+        """Count messages for many conversations in one query. Returns {id: count} for every requested id.
+
+        Unknown ids get 0. Raises ValueError if more than 500 ids are given.
+        """
+        if len(conv_ids) > 500:
+            raise ValueError(f"count_messages_bulk: at most 500 ids allowed, got {len(conv_ids)}")
+        if not conv_ids:
+            return {}
+        marks = ",".join("?" * len(conv_ids))
+        with self._lock:
+            rows = self._db.execute(
+                f"SELECT json_extract(data, '$.convId') AS cid, COUNT(*) AS n FROM docs WHERE tbl = 'messages' AND json_extract(data, '$.convId') IN ({marks}) GROUP BY cid",
+                tuple(conv_ids),
+            ).fetchall()
+        counts: dict[str, int] = {cid: int(n) for cid, n in rows}
+        # Ensure every requested id is present (0 if not found)
+        for cid in conv_ids:
+            if cid not in counts:
+                counts[cid] = 0
+        return counts
+
     def root_message_id(self, conv: str) -> str | None:
         """The id of a chat's root marker (type root, no parent), or None. One pass over the chat's index entries, nothing parsed but two fields."""
         with self._lock:
