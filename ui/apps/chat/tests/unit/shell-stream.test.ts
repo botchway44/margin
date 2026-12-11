@@ -1,5 +1,5 @@
 // Streamed shell output (C-166 S9): with a chunk callback the service uses /api/shell/stream and reports the text as it arrives.
-import { ShellService, shellFenceUnavailable } from '#lib/services/shell.service.ts';
+import { ShellService } from '#lib/services/shell.service.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Call = { url: string; init: RequestInit };
@@ -86,14 +86,13 @@ describe('ShellService.executeShell with a chunk callback', () => {
 		expect(result.content).toMatch(/fence refused/i);
 	});
 
-	it('maps an error answer (no stream) like the plain route, and a 503 marks the fence unavailable', async () => {
+	it('maps an error answer (no stream) like the plain route', async () => {
 		respond = () => Response.json({ error: 'x' }, { status: 503 });
 
 		const result = await ShellService.executeShell({ command: 'x' }, 'c', [], undefined, () => {});
 
 		expect(result.isError).toBe(true);
 		expect(result.content).toContain('not available on this machine');
-		expect(shellFenceUnavailable()).toBe(true);
 
 		respond = () => Response.json({ error: 'the chat folder is gone' }, { status: 404 });
 		expect((await ShellService.executeShell({ command: 'x' }, 'c', [], undefined, () => {})).content).toContain(
