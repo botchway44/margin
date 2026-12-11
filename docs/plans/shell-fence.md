@@ -91,7 +91,7 @@ The page's text scan stays as an early hint that shows the card. Option C was no
 ### Layer 1: what the fenced shell may do
 
 - Write only in the opened folder (or the chat's `work/` when none is open), the chat's `work/`, folders set to *always*, folders you allowed once for this call, and a fresh scratch folder. Never the chat folder itself (pins, episodes and jobs stay store-only).
-- Read nothing private in `~/.margin` except this chat's folder and its workspace's notes. Job state is refused by name: any `job.json`, and the run records and notebook under `me/jobs/<job>/`.
+- Read nothing private in `~/.margin` except this chat's folder, `me/` and its workspace's notes (the same list the file tools get, `guardscope.py`). Job state is refused by name even inside those: any `job.json`, and the run records and notebook under `me/jobs/<job>/`.
 - No connection to `localhost`, no local unix sockets (except name lookups), no Apple Events, no `open`. The internet stays open.
 - The profile is built from the conversation in the store. The page may add only `once` folders, and each must be one the guard asked about for that exact command.
 - A folder name with `"`, `\`, `(`, `)` or a control character is refused, never escaped. The scope never lists `/`, your home, the data folder or a folder holding it.
@@ -101,13 +101,13 @@ The page's text scan stays as an early hint that shows the card. Option C was no
 
 `run.sh` starts llama-server under a profile from `llama_profile.py`. Default deny: every write is refused except in the temp folders, the devices and the named project folders.
 
-The project folders are the open and recent folders, folders attached to a workspace, and `MARGIN_WRITABLE_DIRS`. A list of refused folders would leave every other one open. Your home as a whole is not allowed back. A folder chosen later is writable only after a restart (C-268).
+The project folders are the open and recent folders, folders attached to a workspace, and `MARGIN_WRITABLE_DIRS`, plus the git worktrees of each (C-285, `llama_worktrees.py`): the ones `git worktree list` names that point back to the repository, and a folder that holds nothing but such worktrees, so one made there later needs no restart. This includes worktrees of Margin's own repository, because the local agent edits Margin's code in one. Git runs with a clean environment and no hook or config command; a folder above a protected one is never allowed as a worktree parent. A list of refused folders would leave every other one open. Your home as a whole is not allowed back. A folder chosen later is writable only after a restart (C-268).
 
 On top of that:
 
 - In the data folder it writes only what the file tools may write (a mirror of `jobguard.py`), and reads none of the database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/` or any `job.json`.
 - No writes to login files, launch-agent folders, `~/.ssh`, program folders, Margin's code or the llama.cpp binary (Homebrew's `bin/` and library folders included), and none that moves a folder above them.
-- No write in any `.git`, in any spelling. A worktree's shared `.git` is protected too.
+- No write in any `.git`, in any spelling. A worktree's shared `.git` is protected too, and so is the checkout the app runs from (the code-folder deny stays on top of every worktree rule).
 - No connection to `localhost`, no Apple Events, no `open`. llama-server never calls the store, so nothing it needs is lost.
 - If `sandbox-exec` is missing or the profile fails, `run.sh` starts it unwrapped and says why.
 
@@ -204,7 +204,7 @@ All built. Each file is at most 300 lines, with pure parts apart from process pa
 | S5 | A canary that proves the fence works here | `STORE/fence_probe.py` |
 | S6 | The store route `POST /api/shell/run` | `STORE/shell_routes.py` |
 | S7 | The app uses the fenced shell; llama-server serves none | `run.sh`, `UI/services/shell.service.ts`, `UI/utils/shell-tool.ts` |
-| S8 | Wrap llama-server (layer 2) | `STORE/llama_profile.py`, `STORE/llama_projects.py`, `run.sh` |
+| S8 | Wrap llama-server (layer 2); worktrees writable (C-285) | `STORE/llama_profile.py`, `STORE/llama_projects.py`, `STORE/llama_worktrees.py`, `run.sh` |
 | S9 | Streamed output, Stop kills the command | `STORE/fence_stream.py` |
 | S10 | Background commands | `STORE/fence_jobs.py`, `STORE/shell_jobs_routes.py` |
 | S11 | C-207 link scan | `STORE/link_scan.py` |
@@ -231,6 +231,7 @@ All built. Each file is at most 300 lines, with pure parts apart from process pa
 - **A command that builds a path while it runs** is stopped when it writes, not when it reads.
 - **A failing write inside a command that still exits 0** is blocked but reports `fence_refused` false.
 - **A daemon that double-forked** cannot be found and keeps running. If the store is killed with SIGKILL, its commands keep running and the next start does not look for them.
+- **A file planted in a worktree runs later.** llama-server's file tools can write in a project's worktrees, so a `run.sh` or `conftest.py` put there runs the next time someone runs that worktree. It is the same trust as editing any allowed project.
 - **The llama-server profile cannot tell chats apart.** Another chat's `rules.md` stays writable by its file tools. The store guard refuses it.
 - **Links in a searched folder.** A hard link to a file deeper in `~/.margin` and a link made after the walk are not caught (the llama-server sandbox is the backstop). A link swapped between check and open is a narrow open window.
 - **`agent_cli.py`** still sends `exec_shell_command` to llama-server's `/tools` behind a prefix allowlist, not to the fence.

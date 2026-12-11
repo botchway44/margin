@@ -1,4 +1,4 @@
-"""Shell-fence bypass cases 1-14 and 19-23 (board C-166, docs/plans/shell-fence.md section 6). Cases 15-18 are in test_shell_fence_system.py.
+"""Shell-fence bypass cases 1-14 and 19-23 (board C-166, docs/history/shell-fence-history.md, "Tests (was section 6)"). Cases 15-18 are in test_shell_fence_system.py.
 
 Each bypass runs twice. `unfenced` is what llama-server does today (a plain zsh as the user): the case MUST see the protected file change there, which
 is the positive control and documents the hole. `fenced` runs it through S4's `run_fenced`; it is skipped ("needs S4 fence_run") until that module

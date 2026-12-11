@@ -206,7 +206,7 @@ else
   wrap_real="$(real_dir "$LLAMA_SERVER")"
   case "$wrap_real" in */Cellar/*/*/bin) wrap_real="$(dirname "$wrap_real")" ;; esac
   # the only places llama-server may write besides its temp folders and the chat folders: the slot-save folder, and the project folders the store knows now
-  # (llama_projects.py: the open folder, the recent ones, those attached to a workspace, and MARGIN_WRITABLE_DIRS)
+  # (llama_projects.py: the open folder, the recent ones, those attached to a workspace, and MARGIN_WRITABLE_DIRS, plus the git worktrees of each)
   mkdir -p "$HOME/.cache/llama-slots" 2>/dev/null || true
   wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE" --code-dir "$LLAMA_SERVER" --allow-dir "$HOME/.cache/llama-slots")
   [ -n "$wrap_real" ] && wrap_args+=(--code-dir "$wrap_real")
