@@ -14,6 +14,7 @@ from chatstore.firstrun_state import FirstRun
 
 def take_fresh_lock(lock: Path) -> int:
     """Stands in for a second writer: replaces the stale lock with a live one (this process's id) and returns its inode."""
+    os.link(lock, lock.with_name(lock.name + ".keep"))  # keep the old file alive: Linux hands a freed inode number straight to the next new file
     lock.unlink()
     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.write(fd, f"{os.getpid()}\n".encode())
@@ -46,6 +47,7 @@ def test_release_leaves_a_lock_that_is_not_ours(tmp_path: Path) -> None:
 
     env_file, lock = tmp_path / "server.env", tmp_path / "server.env.lock"
     with env_lock(env_file):
+        os.link(lock, lock.with_name(lock.name + ".keep"))  # keep our file alive so the next one cannot get its inode number back (Linux reuses freed ones)
         lock.unlink()  # broken by someone else while we were slow
         lock.write_text(f"{os.getpid()}\n")  # and a new writer holds it now
         theirs = lock.stat().st_ino

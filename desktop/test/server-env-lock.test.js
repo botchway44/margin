@@ -28,6 +28,7 @@ test('a fresh lock taken during the stale-check gap is not broken (no double hol
 	const exited = new Promise((resolve) => child.on('exit', resolve));
 
 	await sleep(300); // the writer has judged the old lock stale and is in the gap
+	fs.linkSync(lock, `${lock}.keep`); // keep the old file alive: Linux hands a freed inode number straight to the next new file
 	fs.rmSync(lock);
 	fs.writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' }); // a second writer, alive, now holds it
 	const held = fs.statSync(lock).ino;
@@ -47,6 +48,7 @@ test('release leaves a lock that is not ours (our own was broken as stale)', () 
 	let theirs;
 
 	withEnvLock(file, () => {
+		fs.linkSync(lock, `${lock}.keep`); // keep our file alive so the next one cannot get its inode number back (Linux reuses freed ones)
 		fs.rmSync(lock); // broken by someone else while we were slow
 		fs.writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' }); // the next writer holds it now
 		theirs = fs.statSync(lock).ino;
