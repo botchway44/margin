@@ -27,6 +27,7 @@
 	} from '#lib/constants/index.ts';
 	import { AgenticSectionType, AttachmentType } from '#lib/enums/index.ts';
 	import { backgroundTasksStore, settingsStore } from '#lib/stores/index.ts';
+	import { fenceNoteFor } from '#lib/utils/fence-words.ts';
 	import type { AgenticSection, DatabaseMessageExtra, ToolResultLine } from '#lib/types/index.ts';
 	import {
 		type ExecShellExitStatus,
@@ -100,6 +101,7 @@
 		isStreaming && isPreResult && !isParsableJson(section.toolArgs)
 	);
 
+	const fenceNote = $derived(fenceNoteFor(section.toolResult));
 	const execShellMeta = $derived(parseExecShellCommandMeta(section));
 	const execShellError = $derived(parseExecShellCommandError(section.toolResult));
 	const execShellExitStatus: ExecShellExitStatus | undefined = $derived(
@@ -349,6 +351,10 @@
 </ToolCallBlock>
 
 <!-- outside the block, so it shows whether or not the block is open -->
+{#if fenceNote}
+	<p class="-mt-1 mb-2 text-caption text-muted-foreground" data-testid="fence-note">{fenceNote}</p>
+{/if}
+
 {#if canDetach}
 	<div class="-mt-1 mb-2 flex">
 		<Button
