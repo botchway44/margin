@@ -26,6 +26,8 @@ accounts = google.GoogleAccounts(memory)
 client_id = "000000000000-demo.apps.googleusercontent.com"
 accounts.set_client(json.dumps({"installed": {"client_id": client_id, "project_id": "margin-demo", "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token"}}))
 accounts.connect("demo@example.com", "demo-refresh-token", ["gmail", "calendar", "drive"], client_id)
+# the invented account must read as signed in WITHOUT asking Google (the connector check would otherwise call the network with an invented token and show "Failed")
+google.GoogleAccounts.access_token = lambda self, email, *a, **k: "demo-access-token"  # type: ignore[method-assign]
 google.GoogleAccounts = lambda *a, **k: accounts  # type: ignore[assignment,misc]
 
 for cls in (sandbox.Sandbox, browser.HeadlessBrowser):
