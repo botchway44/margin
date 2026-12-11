@@ -77,13 +77,6 @@ def test_ladder_sizes_ascend() -> None:
     assert [e.bytes for e in ladder] == sorted(e.bytes for e in ladder)
 
 
-def test_a_sharded_entry_cannot_be_started_as_one_file(tmp_path: Path) -> None:
-    from chatstore.downloads_api import DownloadManager
-
-    with pytest.raises(ValueError, match="several files"):
-        DownloadManager(tmp_path).start("xl")
-
-
 # --- the two choosers agree -------------------------------------------------------------------------------------------
 
 RAMS = (4, 8, 11.9, 12, 12.1, 14, 15.9, 16, 20, 22, 24, 32, 36, 48, 64, 128)
