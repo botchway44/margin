@@ -140,7 +140,13 @@ describe('shell routing', () => {
 		const shell = vi.spyOn(ShellService, 'executeShell');
 
 		play('exec_shell_command', { command: 'echo hi' });
-		await run();
+
+		const flow = run();
+
+		// the page cannot tell a container from the host: llama-server's own shell asks every time (shell-llama-served.test.ts)
+		await vi.waitFor(() => expect(agenticStore.getPendingPermissionRequest(CONV)).toBeTruthy());
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ONCE);
+		await flow;
 
 		expect(shell).not.toHaveBeenCalled();
 		expect(executeTool).toHaveBeenCalledTimes(1);
