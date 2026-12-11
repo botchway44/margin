@@ -92,16 +92,27 @@ async function load(): Promise<void> {
 	}
 }
 
-function send(key: string, value: string | null): void {
-	if (!saving) return;
+/** Queues one write; the promise says whether the store confirmed it (false: refused, unreachable, or nothing is saved this session). */
+function send(key: string, value: string | null): Promise<boolean> {
+	if (!saving) return Promise.resolve(false);
 
-	queue = queue
+	const done = queue
 		.then(() => call('/api/prefs', { key, value }))
-		.then(() => void failed.delete(key))
+		.then(() => {
+			failed.delete(key);
+
+			return true;
+		})
 		.catch((error: unknown) => {
 			failed.set(key, { problem: describeError(error), value });
 			console.error(`Could not save the setting "${key}":`, error);
+
+			return false;
 		});
+
+	queue = done;
+
+	return done;
 }
 
 export const appStorage = {
@@ -118,6 +129,10 @@ export const appStorage = {
 	getItem(key: string): string | null {
 		return items.get(key) ?? null;
 	},
+	/** Every key held now that starts with `prefix` (for housekeeping over a family of keys). */
+	keys(prefix: string): string[] {
+		return [...items.keys()].filter((k) => k.startsWith(prefix));
+	},
 	/** True when changes reach the settings file (false when the store was not reachable at start). */
 	get persistent(): boolean {
 		return saving;
@@ -126,7 +141,7 @@ export const appStorage = {
 		if (!items.has(key)) return;
 
 		items.delete(key);
-		send(key, null);
+		void send(key, null);
 	},
 	/** Tests only: forget everything in memory (the file is not touched). */
 	resetForTests(): void {
@@ -147,7 +162,7 @@ export const appStorage = {
 	},
 	/** Sends every write that failed again (a later success of the same key removes it from the list). */
 	retryFailed(): void {
-		for (const [key, entry] of [...failed]) send(key, entry.value);
+		for (const [key, entry] of [...failed]) void send(key, entry.value);
 	},
 	setItem(key: string, value: string): void {
 		const text = String(value);
@@ -155,7 +170,15 @@ export const appStorage = {
 		if (items.get(key) === text) return;
 
 		items.set(key, text);
-		send(key, text);
+		void send(key, text);
+	},
+	/** Like setItem, but says whether the store confirmed the write (so the caller can then delete another copy). */
+	setItemConfirmed(key: string, value: string): Promise<boolean> {
+		const text = String(value);
+
+		items.set(key, text);
+
+		return send(key, text);
 	},
 	/** Resolves once every write so far has reached the file: null when all did, otherwise why one did not. */
 	async settled(): Promise<string | null> {

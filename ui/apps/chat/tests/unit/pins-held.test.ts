@@ -45,6 +45,8 @@ let localWrites: string[];
 /** The chat store's prefs file (what appStorage keeps), by key. */
 let prefs: Record<string, string>;
 let prefsDown = false;
+/** A prefs key whose WRITE the fake store refuses (reads still work). */
+let failKey: string | null = null;
 
 const pin = (text: string, over: Partial<FakePin> = {}): FakePin => ({
 	edited: false,
@@ -93,6 +95,7 @@ beforeEach(() => {
 	localWrites = [];
 	prefs = { 'Margin.somethingElse': '1' };
 	prefsDown = false;
+	failKey = null;
 	warnings.length = 0;
 	vi.resetModules();
 
@@ -129,6 +132,8 @@ beforeEach(() => {
 				if (method === 'GET') return json({ items: prefs });
 
 				const w: { key: string; value: string | null } = JSON.parse(body);
+
+				if (w.key === failKey) return json({ error: 'disk full' }, 500);
 
 				if (w.value === null) delete prefs[w.key];
 				else prefs[w.key] = w.value;
@@ -282,6 +287,40 @@ describe('the held block lives in the settings file, never in the browser (AGENT
 		expect(local.has(HELD_KEY('A'))).toBe(true);
 	});
 
+	it('the browser copy is deleted only after the settings-file write is confirmed; if the write fails it stays, and a later load moves it', async () => {
+		local.set(HELD_KEY('A'), legacy('old pin', 'OLD-BLOCK-BYTES'));
+		failKey = HELD_KEY('A');
+		const m = await import('#lib/services/pins.service.ts');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await m.ensureHeldPins('A');
+		await appStorage.settled();
+
+		expect(prefs[HELD_KEY('A')]).toBeUndefined(); // the file refused it
+		expect(local.has(HELD_KEY('A'))).toBe(true); // so the browser copy is still the only copy
+		expect(m.heldPinsBlock('A')).toBe('OLD-BLOCK-BYTES');
+
+		failKey = null; // the file works again: the next load moves it
+		vi.resetModules();
+		const m2 = await import('#lib/services/pins.service.ts');
+		const again = await import('#lib/services/app-storage.ts');
+
+		await m2.ensureHeldPins('A');
+		await again.appStorage.settled();
+
+		expect(prefs[HELD_KEY('A')]).toContain('OLD-BLOCK-BYTES');
+		expect(local.has(HELD_KEY('A'))).toBe(false);
+	});
+
+	it('the browser copy is not deleted before the write has finished (still there while the write is in flight)', async () => {
+		local.set(HELD_KEY('A'), legacy('old pin', 'OLD-BLOCK-BYTES'));
+		const m = await import('#lib/services/pins.service.ts');
+
+		await m.ensureHeldPins('A'); // the write has been started, not awaited
+
+		expect(local.has(HELD_KEY('A'))).toBe(true);
+	});
+
 	it('a deleted chat loses its held block from the prefs file (and any browser copy)', async () => {
 		store.A = [pin('first')];
 		const m = await import('#lib/services/pins.service.ts');
@@ -306,6 +345,61 @@ describe('the held block lives in the settings file, never in the browser (AGENT
 
 		expect(src).not.toMatch(/localStorage|sessionStorage/);
 		expect(src).not.toMatch(/addEventListener\(\s*['"]storage/);
+	});
+});
+
+describe('held blocks can never push the prefs file past its cap (C-292, option A)', () => {
+	const big = (at: number) => JSON.stringify({ at, block: 'x'.repeat(200_000), snapshot: [] });
+
+	it('the total held size is capped: the oldest blocks go first, the newest stays, and other settings still save', async () => {
+		// six old 200 KB blocks (1.2 MB): over the cap on their own (seeded before the app loads its settings)
+		for (let i = 1; i <= 6; i++) prefs[HELD_KEY(`old${i}`)] = big(i * 1000);
+
+		prefs['Margin.keepMe'] = 'kept';
+		store.NEW = [pin('fresh')];
+
+		const m = await import('#lib/services/pins.service.ts');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await m.ensureHeldPins('NEW');
+		appStorage.setItem('Margin.laterSetting', 'saved');
+		expect(await appStorage.settled()).toBeNull();
+
+		const heldKeys = Object.keys(prefs).filter((k) => k.startsWith('margin.pins.held.v1.'));
+		const total = heldKeys.reduce((n, k) => n + prefs[k].length, 0);
+
+		expect(m.HELD_BLOCKS_MAX_CHARS).toBeGreaterThan(0);
+		expect(total).toBeLessThanOrEqual(m.HELD_BLOCKS_MAX_CHARS);
+		expect(prefs[HELD_KEY('NEW')]).toContain('fresh'); // the block just written is never the one evicted
+		expect(prefs[HELD_KEY('old1')]).toBeUndefined(); // oldest first
+		expect(prefs[HELD_KEY('old6')]).toBeDefined(); // newest of the old ones survives
+		expect(prefs['Margin.keepMe']).toBe('kept');
+		expect(prefs['Margin.laterSetting']).toBe('saved');
+		// eviction order is by `at`, oldest first: whatever is left is a suffix of old1..old6
+		const left = [1, 2, 3, 4, 5, 6].filter((i) => prefs[HELD_KEY(`old${i}`)] !== undefined);
+
+		expect(left).toEqual(left.slice().sort((a, b) => a - b));
+		expect(left[left.length - 1]).toBe(6);
+		expect(left.length).toBeLessThan(6);
+	});
+
+	it('an evicted chat just rebuilds its block from the store next time (one cache miss, same pins)', async () => {
+		for (let i = 1; i <= 6; i++) prefs[HELD_KEY(`old${i}`)] = big(i * 1000);
+
+		store.old1 = [pin('still pinned')];
+		store.NEW = [pin('fresh')];
+		const m = await import('#lib/services/pins.service.ts');
+
+		await m.ensureHeldPins('NEW');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await appStorage.settled();
+		vi.resetModules();
+		const m2 = await import('#lib/services/pins.service.ts');
+
+		await m2.ensureHeldPins('old1');
+
+		expect(m2.heldPinsBlock('old1')).toContain('still pinned');
 	});
 });
 

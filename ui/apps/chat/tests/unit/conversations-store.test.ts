@@ -5,8 +5,17 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('#lib/services/pins.service.ts', () => ({
+	addPin: vi.fn(),
+	copyPins: vi.fn(),
+	forgetHeldPins: vi.fn()
+}));
+
 vi.mock('#lib/services/database.service.ts', () => ({
 	DatabaseService: {
+		bulkDeleteConversations: vi.fn(),
+		deleteConversation: vi.fn(),
+		getAllConversations: vi.fn(),
 		getConversation: vi.fn(),
 		getConversationMessages: vi.fn(),
 		updateConversation: vi.fn(),
@@ -21,6 +30,7 @@ vi.mock('#lib/services/chat-path.service.ts', () => ({
 
 import { fetchPathPage } from '#lib/services/chat-path.service.ts';
 import { DatabaseService } from '#lib/services/database.service.ts';
+import { forgetHeldPins } from '#lib/services/pins.service.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import type { DatabaseConversation, DatabaseMessage } from '#lib/types/database.js';
 
@@ -124,5 +134,54 @@ describe('active conversation identity', () => {
 
 		expect(conversationsStore.activeConversation).toBe(before);
 		expect(conversationsStore.activeConversation?.lastModified).toBeGreaterThan(1000);
+	});
+});
+
+describe('a deleted chat loses its held pins block (C-292)', () => {
+	beforeEach(() => {
+		vi.mocked(forgetHeldPins).mockReset();
+		vi.mocked(DatabaseService.bulkDeleteConversations).mockResolvedValue(undefined);
+		vi.mocked(DatabaseService.deleteConversation).mockResolvedValue(undefined);
+	});
+
+	it('single delete forgets that chat', async () => {
+		await conversationsStore.deleteConversation('s1');
+
+		expect(vi.mocked(forgetHeldPins).mock.calls.map((c) => c[0])).toEqual(['s1']);
+	});
+
+	it('bulk delete forgets every deleted chat', async () => {
+		await conversationsStore.bulkDeleteConversations(['b1', 'b2', 'b3']);
+
+		expect(
+			vi
+				.mocked(forgetHeldPins)
+				.mock.calls.map((c) => c[0])
+				.sort()
+		).toEqual(['b1', 'b2', 'b3']);
+	});
+
+	it('delete all forgets every chat', async () => {
+		vi.mocked(DatabaseService.getAllConversations).mockResolvedValue([
+			makeConversation({ id: 'a1' }),
+			makeConversation({ id: 'a2' })
+		]);
+
+		await conversationsStore.deleteAll();
+
+		expect(
+			vi
+				.mocked(forgetHeldPins)
+				.mock.calls.map((c) => c[0])
+				.sort()
+		).toEqual(['a1', 'a2']);
+	});
+
+	it('a failed bulk delete forgets nothing', async () => {
+		vi.mocked(DatabaseService.bulkDeleteConversations).mockRejectedValue(new Error('no'));
+
+		await conversationsStore.bulkDeleteConversations(['x1']);
+
+		expect(forgetHeldPins).not.toHaveBeenCalled();
 	});
 });

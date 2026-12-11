@@ -274,7 +274,7 @@ export interface NoteMessage {
 const held = new Map<string, Held>();
 const loads = new Map<string, Promise<void>>();
 const warned = new Set<string>();
-const keyOf = (conv: string) => `margin.pins.held.v1.${conv}`;
+const keyOf = (conv: string) => `${HELD_PREFIX}${conv}`;
 const slim = (p: BlockPin): BlockPin => ({
 	from: p.from,
 	id: p.id,
@@ -295,9 +295,42 @@ function warnOnce(conv: string, error: unknown): void {
 	);
 }
 
+const HELD_PREFIX = 'margin.pins.held.v1.';
+
+/**
+ * The most the held blocks may take in the settings file, all chats together (characters). A full block is about 13-16 KB; the file as a whole
+ * is capped at 4 MB (store/src/chatstore/prefs.py MAX_TOTAL) and a save over it is refused for EVERY setting, so pins must never be able to fill it.
+ * Over the cap the OLDEST blocks (by `at`, when each was built) are deleted first; the one just written is never the one removed. A chat whose block
+ * was removed rebuilds it from the store the next time (one prompt-cache miss, the same pins).
+ */
+export const HELD_BLOCKS_MAX_CHARS = 1024 * 1024;
+
+function evictOldHeld(keep: string): void {
+	const blocks = appStorage
+		.keys(HELD_PREFIX)
+		.map((key) => {
+			const text = appStorage.getItem(key) ?? '';
+
+			return { at: parseHeld(text)?.at ?? 0, key, size: text.length };
+		})
+		.sort((a, b) => a.at - b.at);
+
+	let total = blocks.reduce((n, b) => n + b.size, 0);
+
+	for (const b of blocks) {
+		if (total <= HELD_BLOCKS_MAX_CHARS) break;
+
+		if (b.key === keep) continue;
+
+		appStorage.removeItem(b.key);
+		total -= b.size;
+	}
+}
+
 /** Keeps the block for the chat. If the settings file cannot be written the block is rebuilt on the next load, which costs one cache miss. */
 function remember(conv: string, h: Held): void {
 	appStorage.setItem(keyOf(conv), JSON.stringify(h));
+	evictOldHeld(keyOf(conv));
 }
 
 function parseSlim(list: unknown): BlockPin[] | null {
@@ -328,7 +361,7 @@ function parseHeld(text: string | null): Held | null {
 
 /**
  * The block kept for the chat: the settings file's, else (once) the one an older version kept in the browser, which is copied to the file and then
- * deleted from the browser. A browser copy that cannot be read is deleted too. Nothing else here touches the browser's storage.
+ * deleted from the browser once the file has confirmed the write. A browser copy that cannot be read is deleted too. Nothing else here touches the browser's storage.
  */
 function recall(conv: string): Held | null {
 	const key = keyOf(conv);
@@ -339,9 +372,15 @@ function recall(conv: string): Held | null {
 
 	const moved = kept ?? parseHeld(old);
 
-	if (!kept && moved) appStorage.setItem(key, old);
-
-	appStorage.retireBrowserCopy(key);
+	if (kept || !moved) {
+		appStorage.retireBrowserCopy(key); // the file already has it, or the copy is unreadable
+	} else {
+		// the browser copy goes ONLY once the file confirms the write; if it fails the copy stays and the next load tries again
+		void appStorage.setItemConfirmed(key, old).then((saved) => {
+			if (saved) appStorage.retireBrowserCopy(key);
+		});
+		evictOldHeld(key);
+	}
 
 	return moved;
 }
