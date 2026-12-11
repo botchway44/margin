@@ -4,7 +4,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 
 ## Start here
 
-- [INSTALL](INSTALL.md): how to install Margin and what it needs, with a first-run diagram.
+- [INSTALL](INSTALL.md): how to install Margin and what it needs.
 - [ARCHITECTURE](ARCHITECTURE.md): what is in each folder, how the parts work together, and nine diagrams (system map, a message's journey, tool approval, memory, scheduled jobs, connectors, what leaves the Mac, restarts, code versus judgment).
 - [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md): the map of knowledge, memory and compaction as built today, with six diagrams (layers, one compaction, what the model reads after it, the folder tree, how notes reach the prompt, how the model looks back) and code references.
 - [DEVELOPMENT](DEVELOPMENT.md): run Margin from source, run the tests, import chats.
@@ -24,7 +24,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 
 - [UI-CHANGES](UI-CHANGES.md): what the chat app does that a plain llama.cpp chat does not (compaction, memory, tools, connectors, projects, logs), by topic. Dated notes and test logs: [UI changes history](history/ui-changes-history.md).
 - [PERFORMANCE](PERFORMANCE.md): swap and slow replies, measured.
-- [plans/memory-v2](plans/memory-v2.md): plan for the summary tree, the actions ledger and live learning notes.
+- [plans/memory-v2](plans/memory-v2.md): decisions and reasons for the actions ledger, the summary tree and per-chat folders (built; history in [history/memory-v2-history](history/memory-v2-history.md)).
 - [plans/workspaces](plans/workspaces.md): plan for workspaces and projects, the duplicate audit of the data folder and its one structure.
 - [RELEASE](RELEASE.md): how to build a release, with a pipeline diagram.
 - [NOTIFICATIONS](NOTIFICATIONS.md): what notifies you, open or closed, and what a click opens, with a diagram.

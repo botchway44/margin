@@ -131,7 +131,8 @@ from .jobmoves import record_done, record_intent
 from .workspace_ops import WorkspaceOps
 from .workspaces import ConversationRules, Workspaces
 from .workspace_notes import ensure as ensure_notes, legacy_allowed, snapshot
-from .folderguard import GRANTS_KEY, WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
+from .folderguard import WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
+from . import prefs_routes
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
@@ -949,20 +950,7 @@ def make_server(
         def _prefs_post(self, importing: bool) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            if prefs is None:
-                return self._send(404, {"error": "settings are not kept here"})
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                if not isinstance(body, dict):
-                    raise PrefsError("send an object")
-                if importing:
-                    return self._send(200, {"imported": prefs.import_once(body.get("items"))})
-                if body.get("key") == GRANTS_KEY:  # only a click on the permission card may add to it (folderguard.py)
-                    raise PrefsError("that setting is changed from the permission card only")
-                prefs.set(body.get("key"), body.get("value"))
-                return self._send(200, {"ok": True})
-            except (PrefsError, ValueError) as error:
-                return self._send(400, {"error": str(error)})
+            self._send(*prefs_routes.change(prefs, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), importing))
 
         def _tasks_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":

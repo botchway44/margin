@@ -1,4 +1,4 @@
-"""JOB.md: the short index the CODE writes into every job folder (C-258 slice 1, docs/plans/memory-v2.md "job folder").
+"""JOB.md: the short index the CODE writes into every job folder (C-258 slice 1, docs/plans/memory-v2.md 3.2).
 
 Like CHAT.md and ME.md it says what a folder is and what is in it. The store writes it when a job is saved (a run's end is a save too:
 the scheduler records lastRun and lastStatus with `JobBook.update`), and the model's file tools never write it (jobguard.py).
