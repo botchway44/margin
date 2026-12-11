@@ -56,6 +56,7 @@ export function listClientTests(dir) {
 	/** @type {string[]} */
 	const results = [];
 
+	/** @param {string} currentDir */
 	function walk(currentDir) {
 		const entries = readdirSync(currentDir);
 
