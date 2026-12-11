@@ -63,7 +63,7 @@ def test_a_writable_folder_outside_the_data_folder_gets_no_metadata_rule() -> No
 def test_the_metadata_rule_comes_after_every_data_deny_and_before_the_code_folder_deny() -> None:
     lines = rules(profile_for(scope(), Path("/tmp/s")))
     idx = [i for i, ln in enumerate(lines) if "file-read-metadata" in ln]
-    last_data_deny = max(i for i, ln in enumerate(lines) if ln.startswith("(deny file-") and ('"/h/.margin"' in ln or '"/h/.llama-ui-lab"' in ln))
+    last_data_deny = max(i for i, ln in enumerate(lines) if ln.startswith("(deny file-") and "regex" not in ln and ('"/h/.margin"' in ln or '"/h/.llama-ui-lab"' in ln))
     code_deny = next(i for i, ln in enumerate(lines) if '"/code/margin"' in ln)
     assert idx and min(idx) > last_data_deny and max(idx) < code_deny
 

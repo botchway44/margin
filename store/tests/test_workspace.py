@@ -84,31 +84,46 @@ def test_workspace_file_remembers_and_validates(tmp_path: Path):
     assert ws.current() is None and ws.recent() == [str(a.resolve())]
 
 
-def _call(url: str, body: dict | None = None, content_type: str = "application/json"):
+def _token(base: str) -> str:
+    req = urllib.request.Request(base + "/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})
+    with urllib.request.urlopen(req) as r:
+        return json.load(r)["token"]
+
+
+def _call(url: str, body: dict | None = None, content_type: str = "application/json", token: str | None = None):
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(url, data=data, headers={"content-type": content_type} if data else {})
+    headers = {"content-type": content_type} if data else {}
+    if token:
+        headers["x-margin-ui"] = token
+    req = urllib.request.Request(url, data=data, headers=headers)
     with urllib.request.urlopen(req) as r:
         return json.load(r)
 
 
 def test_workspace_over_http(tmp_path: Path):
     root = make_project(tmp_path / "proj")
-    server = make_server(Store(":memory:"), workspace_file=tmp_path / "ws.json")
+    server = make_server(Store(":memory:"), workspace_file=tmp_path / "ws.json", allowed_origins={"http://app.local"})
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}/api/workspace"
+    token = _token(f"http://127.0.0.1:{server.server_port}")
     remembered = base + "/remembered"  # GET /api/workspace is gone (W3): what a chat is told about folders is per chat, in GET /api/memory?conv=
     try:
         assert _call(remembered) == {"path": None, "recent": [], "saved": None, "status": "none"}
-        assert _call(base, {"path": str(root)})["path"] == str(root.resolve())
+        assert _call(base, {"path": str(root)}, token=token)["path"] == str(root.resolve())
         got = _call(remembered)
         assert got["path"] == str(root.resolve()) and got["status"] == "ok" and set(got) == {"path", "recent", "saved", "status"}  # no description, no notes
         with pytest.raises(urllib.error.HTTPError) as e:
-            _call(base, {"path": str(tmp_path / "missing")})
+            _call(base, {"path": str(tmp_path / "missing")}, token=token)
         assert e.value.code == 400
         with pytest.raises(urllib.error.HTTPError) as e:  # a web page cannot set it with a simple POST
-            _call(base, {"path": str(root)}, content_type="text/plain")
+            _call(base, {"path": str(root)}, content_type="text/plain", token=token)
         assert e.value.code == 415
-        _call(base, {"path": None})
+        _call(base, {"path": None}, token=token)
         assert _call(remembered)["path"] is None
+        for bad in (None, "wrong"):  # C-265 D: the shell's opened folder is decided here, so the page token is needed
+            with pytest.raises(urllib.error.HTTPError) as e:
+                _call(base, {"path": str(root)}, token=bad)
+            assert e.value.code == 403
+        assert _call(remembered)["path"] is None  # the refused calls changed nothing
     finally:
         server.shutdown()
