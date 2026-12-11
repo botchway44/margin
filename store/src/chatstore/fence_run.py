@@ -58,10 +58,11 @@ def _kill_group(proc: subprocess.Popen[str]) -> None:
         pass
 
 
-def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None) -> ShellResult:
+def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None, sandbox_exec: str | None = None) -> ShellResult:
     """Run `command` in zsh under sandbox-exec, starting in `scope.cwd`. `env` replaces the base environment (tests pass a fake home); by default the store's own."""
     started = time.monotonic()
-    if not os.access(SANDBOX_EXEC, os.X_OK):
+    sandbox_exec = SANDBOX_EXEC if sandbox_exec is None else sandbox_exec  # looked up per call so tests can repoint the constant
+    if not os.access(sandbox_exec, os.X_OK):
         return _refusal("the macOS sandbox (sandbox-exec) is not available.", started)
     scratch = Path(tempfile.mkdtemp(prefix="margin-fence-")).resolve()
     try:
@@ -69,7 +70,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
             profile = profile_for(scope, scratch)
         except ProfileError as err:
             return _refusal(str(err), started)
-        argv = [SANDBOX_EXEC, "-p", profile, "/bin/zsh", "-c", command]
+        argv = [sandbox_exec, "-p", profile, "/bin/zsh", "-c", command]
         try:
             proc = subprocess.Popen(
                 argv,
