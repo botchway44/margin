@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import threading
 import urllib.error
@@ -57,5 +58,36 @@ def test_an_unknown_what_is_a_400_with_the_choices(tmp_path: Path) -> None:
         status, answer = ask(server, "/api/notebook?conv=c-1&what=nope")
         assert status == 400
         assert answer == {"error": "what is index, page, search or resume"}
+    finally:
+        server.shutdown()
+
+
+def bad_length(server, path: str) -> tuple[int, dict]:
+    """POST with a Content-Length that is not a number (http.client sends the header as given)."""
+    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+    try:
+        connection.putrequest("POST", path)
+        connection.putheader("content-type", "application/json")
+        connection.putheader("x-margin-ui", "1")
+        connection.putheader("content-length", "abc")
+        connection.endheaders()
+        response = connection.getresponse()
+        return response.status, json.loads(response.read())
+    finally:
+        connection.close()
+
+
+def test_sync_with_a_bad_content_length_is_the_400_main_gives(tmp_path: Path) -> None:
+    server = serve(tmp_path)
+    try:
+        assert bad_length(server, "/api/notebook/sync") == (400, {"error": "invalid literal for int() with base 10: 'abc'"})
+    finally:
+        server.shutdown()
+
+
+def test_summarize_with_a_bad_content_length_is_the_400_main_gives(tmp_path: Path) -> None:
+    server = serve(tmp_path)
+    try:
+        assert bad_length(server, "/api/notebook/summarize") == (400, {"error": "invalid literal for int() with base 10: 'abc'"})
     finally:
         server.shutdown()

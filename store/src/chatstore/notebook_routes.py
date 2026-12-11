@@ -1,4 +1,4 @@
-"""POST /api/notebook/rebuild {conv}: rebuild a chat's notebook log from its current path in chats.db when the log is short (notebook_restore.py). Returns (status, body)."""
+"""The notebook routes, each returning (status, body): GET /api/notebook?conv=&what=index|page|search|resume (`read`), POST /api/notebook/sync {conv, messages} (`sync`), POST /api/notebook/summarize {conv} (`summarize_pages`) and POST /api/notebook/rebuild {conv} (`rebuild`: a chat's log is rebuilt from its current path in chats.db when it is short, notebook_restore.py). server.py checks the content type and that the notebook is on, then hands the request over."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def _small_model(summary_server: OnDemandServer | None, summary_url: str | None)
 
 def summarize_pages(
     notebook: Notebook,
-    raw: bytes,
+    read_body: Callable[[], bytes],
     model_idle: Callable[[], bool] | None,
     notebook_summarizer: Callable[[str], str] | None,
     summary_server: OnDemandServer | None,
@@ -86,7 +86,7 @@ def summarize_pages(
 ) -> tuple[int, dict]:
     """POST /api/notebook/summarize {conv}: up to 3 pages get a summary from the small model, only while the chat model is idle."""
     try:
-        body = json.loads(raw or b"{}")
+        body = json.loads(read_body() or b"{}")  # read inside the try: a Content-Length that is not a number is a 400, as it was in server.py
         conv = body.get("conv")
         notebook.index(conv)  # checks the id
         if model_idle is None or not model_idle():
@@ -102,10 +102,10 @@ def summarize_pages(
         return 400, {"error": str(error)}
 
 
-def sync(notebook: Notebook, store: Store, raw: bytes) -> tuple[int, dict]:
+def sync(notebook: Notebook, store: Store, read_body: Callable[[], bytes]) -> tuple[int, dict]:
     """POST /api/notebook/sync {conv, messages}."""
     try:
-        body = json.loads(raw or b"{}")
+        body = json.loads(read_body() or b"{}")  # read inside the try, as in summarize_pages
         conv = conv_of(body)
         if conv is None:
             return 400, NO_CHAT

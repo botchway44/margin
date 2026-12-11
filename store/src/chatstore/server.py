@@ -876,15 +876,14 @@ def make_server(
                 return self._send(415, {"error": "content-type must be application/json"})
             if notebook is None:
                 return self._send(404, {"error": "the notebook is not enabled"})
-            raw = self.rfile.read(int(self.headers.get("content-length", 0)))
-            self._send(*notebook_routes.summarize_pages(notebook, raw, model_idle, notebook_summarizer, summary_server, summary_url))
+            self._send(*notebook_routes.summarize_pages(notebook, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), model_idle, notebook_summarizer, summary_server, summary_url))
 
         def _notebook_sync(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if notebook is None:
                 return self._send(404, {"error": "the notebook is not enabled"})
-            self._send(*notebook_routes.sync(notebook, store, self.rfile.read(int(self.headers.get("content-length", 0)))))
+            self._send(*notebook_routes.sync(notebook, store, lambda: self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _notebook_rebuild(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
