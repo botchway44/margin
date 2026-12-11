@@ -51,7 +51,9 @@ describe('the fence line under "Approve tool calls"', () => {
 		withFencedShell([tool('write_file')]);
 		const base = SETTING_CONFIG_INFO[SETTINGS_KEYS.TOOL_APPROVAL];
 
-		expect(settingHelp(SETTINGS_KEYS.TOOL_APPROVAL, base)).toBe(`${base} ${fenceSettingsLine(true)}`);
+		expect(settingHelp(SETTINGS_KEYS.TOOL_APPROVAL, base)).toBe(
+			`${base} ${fenceSettingsLine(true)}`
+		);
 		expect(settingHelp(SETTINGS_KEYS.SANDBOX_MACHINE, 'other')).toBe('other');
 	});
 

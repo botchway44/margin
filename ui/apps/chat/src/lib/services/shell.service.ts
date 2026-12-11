@@ -25,6 +25,11 @@ export function shellFenceUnavailable(): boolean {
 	return fenceUnavailable;
 }
 
+/** For the settings page and for tests: set or clear the "the fence cannot run here" state by hand. */
+export function setFenceUnavailable(value: boolean): void {
+	fenceUnavailable = value;
+}
+
 interface ShellAnswer {
 	background?: boolean;
 	detached?: boolean;
