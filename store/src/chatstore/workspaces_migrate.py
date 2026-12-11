@@ -250,13 +250,22 @@ def database_edits(op: Op, old: dict[str, dict[str, object]]) -> dict[str, dict[
 
 
 def backup_database(root: Path, plan_id: str, resumed: bool = False) -> None:
-    """Back up chats.db; on a fresh apply replace a leftover, on a crash rerun keep the original."""
+    """Back up chats.db; on a fresh apply move a leftover aside, on a crash rerun keep the original."""
     source, target = root / "chats.db", record_dir(root) / f"chats.db.before-{plan_id}"
     if not source.is_file():
         return
     if target.exists() and resumed:
         return  # crash rerun: the existing backup is the only copy of the pre-apply state
     target.parent.mkdir(parents=True, exist_ok=True)
+    # On a fresh re-apply, move the old backup aside to .1, .2, etc.
+    if target.exists():
+        n = 1
+        while True:
+            moved = target.with_name(f"{target.name}.{n}")
+            if not moved.exists():
+                os.replace(target, moved)
+                break
+            n += 1
     temp = target.with_name(target.name + ".tmp")
     temp.unlink(missing_ok=True)
     src = sqlite3.connect(source)

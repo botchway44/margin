@@ -425,7 +425,7 @@ def test_a_file_that_changes_in_the_move_is_reported_not_trusted(fx: Fixture, mo
 # ---- backup_database: leftover vs crash rerun -----------------------------------------------------------------
 
 def test_fresh_apply_replaces_leftover_backup(fx: Fixture):
-    """A leftover backup with no journal begin for the plan: a new apply replaces it with the current database."""
+    """A leftover backup with no journal begin for the plan: a new apply moves it aside and writes a fresh backup under the usual name."""
     from chatstore.workspaces_migrate import backup_database, record_dir
 
     record = record_dir(fx.root)
@@ -436,10 +436,120 @@ def test_fresh_apply_replaces_leftover_backup(fx: Fixture):
     leftover.write_bytes(b"OLD BACKUP CONTENT")
     # No journal exists (fresh apply)
     assert not (record / "journal.jsonl").exists()
-    # Call backup_database directly — it should replace the leftover
+    # Call backup_database directly — it should move the leftover aside and write a fresh backup
     backup_database(fx.root, plan.plan_id)
+    # The old backup is moved aside to .1
+    moved_aside = record / f"chats.db.before-{plan.plan_id}.1"
+    assert moved_aside.is_file()
+    assert moved_aside.read_bytes() == b"OLD BACKUP CONTENT"  # exact old bytes preserved
+    # The new backup is under the usual name with exact new bytes (a real SQLite backup)
     assert leftover.is_file()
-    assert leftover.read_bytes() != b"OLD BACKUP CONTENT"  # replaced with a real SQLite backup
+    assert leftover.read_bytes() != b"OLD BACKUP CONTENT"  # not the old bytes
+    # Verify it's a valid SQLite database (starts with SQLite format header)
+    assert leftover.read_bytes()[:16] == b"SQLite format 3\x00"
+
+
+def test_reapply_moves_old_backup_aside_and_rollback_restores(fx: Fixture):
+    """Whole cycle: apply, rollback, change database, re-apply with same plan id → both backups exist, rollback restores from usual name."""
+    from chatstore.db import Store
+    from chatstore.workspaces_migrate import record_dir
+
+    record = record_dir(fx.root)
+    
+    # First apply
+    plan = dry_run(fx.root)
+    apply(fx.root, confirm=plan.plan_id)
+    
+    # Rollback
+    rollback(fx.root)
+    
+    # Change the database (add a new conversation)
+    store = Store(str(fx.root / "chats.db"))
+    store.put("conversations", [{"id": "new-conv", "name": "New", "lastModified": 9999}])
+    store.close()
+    
+    # Re-apply with the same plan id
+    apply(fx.root, confirm=plan.plan_id)
+    
+    # Both backups should exist
+    usual_backup = record / f"chats.db.before-{plan.plan_id}"
+    moved_backup = record / f"chats.db.before-{plan.plan_id}.1"
+    
+    assert usual_backup.is_file(), "usual-name backup should exist"
+    assert moved_backup.is_file(), "moved-aside backup should exist"
+    
+    # The moved-aside backup should have the old bytes (from before the database change)
+    # We can't check exact bytes easily, but we can verify they're different from the new backup
+    assert usual_backup.read_bytes() != moved_backup.read_bytes(), "backups should have different content"
+    
+    # Both should be valid SQLite databases
+    assert usual_backup.read_bytes()[:16] == b"SQLite format 3\x00"
+    assert moved_backup.read_bytes()[:16] == b"SQLite format 3\x00"
+    
+    # Rollback should restore the database matching the usual-name backup
+    before_rollback = conversations(fx.root)
+    rollback(fx.root)
+    after_rollback = conversations(fx.root)
+    
+    # The new conversation should be gone after rollback (restored to pre-apply state)
+    assert "new-conv" not in after_rollback
+    assert before_rollback != after_rollback
+
+
+def test_second_reapply_moves_to_dot_two(fx: Fixture):
+    """A second re-apply moves aside to .2, never overwrites .1."""
+    from chatstore.db import Store
+    from chatstore.workspaces_migrate import record_dir
+
+    record = record_dir(fx.root)
+    
+    # First apply
+    plan = dry_run(fx.root)
+    apply(fx.root, confirm=plan.plan_id)
+    
+    # Rollback
+    rollback(fx.root)
+    
+    # Change the database
+    store = Store(str(fx.root / "chats.db"))
+    store.put("conversations", [{"id": "conv-v2", "name": "V2", "lastModified": 8888}])
+    store.close()
+    
+    # First re-apply
+    apply(fx.root, confirm=plan.plan_id)
+    
+    usual_backup = record / f"chats.db.before-{plan.plan_id}"
+    first_moved = record / f"chats.db.before-{plan.plan_id}.1"
+    
+    assert usual_backup.is_file()
+    assert first_moved.is_file()
+    first_moved_bytes = first_moved.read_bytes()
+    
+    # Rollback again
+    rollback(fx.root)
+    
+    # Change the database again
+    store = Store(str(fx.root / "chats.db"))
+    store.put("conversations", [{"id": "conv-v3", "name": "V3", "lastModified": 7777}])
+    store.close()
+    
+    # Second re-apply
+    apply(fx.root, confirm=plan.plan_id)
+    
+    # Now we should have .1 and .2
+    second_moved = record / f"chats.db.before-{plan.plan_id}.2"
+    
+    assert usual_backup.is_file()
+    assert first_moved.is_file()
+    assert second_moved.is_file()
+    
+    # The .1 backup should not have been overwritten
+    assert first_moved.read_bytes() == first_moved_bytes
+    
+    # All three should be valid SQLite databases
+    assert usual_backup.read_bytes()[:16] == b"SQLite format 3\x00"
+    assert first_moved.read_bytes()[:16] == b"SQLite format 3\x00"
+    assert second_moved.read_bytes()[:16] == b"SQLite format 3\x00"
 
 
 def test_crash_rerun_keeps_original_backup(fx: Fixture):
@@ -458,3 +568,108 @@ def test_crash_rerun_keeps_original_backup(fx: Fixture):
     # Call backup_database with resumed=True — it should keep the original
     backup_database(fx.root, plan.plan_id, resumed=True)
     assert original.read_bytes() == b"ORIGINAL BACKUP KEEP ME"
+
+
+# ---- backup_database: re-apply moves old backup aside -----------------------------------------------------------------
+
+def test_reapply_moves_old_backup_aside_and_rollback_restores(fx: Fixture):
+    """Whole cycle: apply, rollback, change database, re-apply with same plan id → both backups exist, rollback restores from usual name."""
+    from chatstore.db import Store
+    from chatstore.workspaces_migrate import record_dir
+
+    record = record_dir(fx.root)
+    
+    # First apply
+    plan = dry_run(fx.root)
+    apply(fx.root, confirm=plan.plan_id)
+    
+    # Rollback
+    rollback(fx.root)
+    
+    # Change the database (add a new conversation)
+    store = Store(str(fx.root / "chats.db"))
+    store.put("conversations", [{"id": "new-conv", "name": "New", "lastModified": 9999}])
+    store.close()
+    
+    # Re-apply with the same plan id
+    apply(fx.root, confirm=plan.plan_id)
+    
+    # Both backups should exist
+    usual_backup = record / f"chats.db.before-{plan.plan_id}"
+    moved_backup = record / f"chats.db.before-{plan.plan_id}.1"
+    
+    assert usual_backup.is_file(), "usual-name backup should exist"
+    assert moved_backup.is_file(), "moved-aside backup should exist"
+    
+    # The moved-aside backup should have the old bytes (from before the database change)
+    # We can't check exact bytes easily, but we can verify they're different from the new backup
+    assert usual_backup.read_bytes() != moved_backup.read_bytes(), "backups should have different content"
+    
+    # Both should be valid SQLite databases
+    assert usual_backup.read_bytes()[:16] == b"SQLite format 3\x00"
+    assert moved_backup.read_bytes()[:16] == b"SQLite format 3\x00"
+    
+    # Rollback should restore the database matching the usual-name backup
+    before_rollback = conversations(fx.root)
+    rollback(fx.root)
+    after_rollback = conversations(fx.root)
+    
+    # The new conversation should be gone after rollback (restored to pre-apply state)
+    assert "new-conv" not in after_rollback
+    assert before_rollback != after_rollback
+
+
+def test_second_reapply_moves_to_dot_two(fx: Fixture):
+    """A second re-apply moves aside to .2, never overwrites .1."""
+    from chatstore.db import Store
+    from chatstore.workspaces_migrate import record_dir
+
+    record = record_dir(fx.root)
+    
+    # First apply
+    plan = dry_run(fx.root)
+    apply(fx.root, confirm=plan.plan_id)
+    
+    # Rollback
+    rollback(fx.root)
+    
+    # Change the database
+    store = Store(str(fx.root / "chats.db"))
+    store.put("conversations", [{"id": "conv-v2", "name": "V2", "lastModified": 8888}])
+    store.close()
+    
+    # First re-apply
+    apply(fx.root, confirm=plan.plan_id)
+    
+    usual_backup = record / f"chats.db.before-{plan.plan_id}"
+    first_moved = record / f"chats.db.before-{plan.plan_id}.1"
+    
+    assert usual_backup.is_file()
+    assert first_moved.is_file()
+    first_moved_bytes = first_moved.read_bytes()
+    
+    # Rollback again
+    rollback(fx.root)
+    
+    # Change the database again
+    store = Store(str(fx.root / "chats.db"))
+    store.put("conversations", [{"id": "conv-v3", "name": "V3", "lastModified": 7777}])
+    store.close()
+    
+    # Second re-apply
+    apply(fx.root, confirm=plan.plan_id)
+    
+    # Now we should have .1 and .2
+    second_moved = record / f"chats.db.before-{plan.plan_id}.2"
+    
+    assert usual_backup.is_file()
+    assert first_moved.is_file()
+    assert second_moved.is_file()
+    
+    # The .1 backup should not have been overwritten
+    assert first_moved.read_bytes() == first_moved_bytes
+    
+    # All three should be valid SQLite databases
+    assert usual_backup.read_bytes()[:16] == b"SQLite format 3\x00"
+    assert first_moved.read_bytes()[:16] == b"SQLite format 3\x00"
+    assert second_moved.read_bytes()[:16] == b"SQLite format 3\x00"
