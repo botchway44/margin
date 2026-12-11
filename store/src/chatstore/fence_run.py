@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import os
 import shutil
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -14,7 +16,7 @@ from pathlib import Path
 
 from .fence_profile import ProfileError, profile_for
 from .fence_scope import FenceScope
-from .sandbox import cut_output
+from .sandbox import MAX_OUTPUT_CHARS, cut_output
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 GRACE = 3  # seconds to wait for output after the kill
@@ -46,12 +48,48 @@ def _refusal(message: str, started: float) -> ShellResult:
     return ShellResult(None, f"The command was not run: {message}", False, True, time.monotonic() - started)
 
 
-def _text(data: str | bytes | None) -> str:
-    """`TimeoutExpired.output` is bytes even for a text-mode pipe."""
-    return data.decode("utf-8", "replace") if isinstance(data, bytes) else data or ""
+HEAD_BYTES = MAX_OUTPUT_CHARS * 2 // 5 * 4  # what cut_output keeps from the start (in characters), with room for 4-byte characters
+TAIL_BYTES = MAX_OUTPUT_CHARS * 3 // 5 * 4
 
 
-def _kill_group(proc: subprocess.Popen[str]) -> None:
+class _Keeper:
+    """Reads a pipe in chunks and keeps only the start and the end of what came, so memory stays flat however much a command prints."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._head = bytearray()
+        self._tail = bytearray()
+        self._total = 0
+
+    def read(self, pipe: io.RawIOBase) -> None:
+        try:
+            while chunk := pipe.read(65536):
+                with self._lock:
+                    self._total += len(chunk)
+                    room = HEAD_BYTES - len(self._head)
+                    if room > 0:
+                        self._head += chunk[:room]
+                        chunk = chunk[room:]
+                    self._tail += chunk
+                    if len(self._tail) > 2 * TAIL_BYTES:
+                        del self._tail[:-TAIL_BYTES]
+        except (OSError, ValueError):
+            pass
+        finally:
+            pipe.close()
+
+    def text(self) -> str:
+        """The output as `cut_output` would give it for the same text (the number left out is counted in bytes when the middle was dropped)."""
+        with self._lock:
+            head, tail, total = bytes(self._head), bytes(self._tail[-TAIL_BYTES:]), self._total
+        if total <= len(head) + len(tail):
+            return cut_output((head + tail).decode("utf-8", "replace"))
+        first = head.decode("utf-8", "replace")[: MAX_OUTPUT_CHARS * 2 // 5]
+        last = tail.decode("utf-8", "replace")[-(MAX_OUTPUT_CHARS * 3 // 5) :]
+        return f"{first}\n[... {max(total - len(first.encode()) - len(last.encode()), 0)} characters left out ...]\n{last}"
+
+
+def _kill_group(proc: subprocess.Popen[bytes]) -> None:
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except OSError:  # gone (ESRCH), or only an unreaped zombie leader is left (EPERM on macOS)
@@ -79,33 +117,30 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                text=True,
-                errors="replace",
+                bufsize=0,
                 start_new_session=True,
             )
         except OSError as err:
             return _refusal(f"the sandbox would not start ({err.strerror or err}).", started)
-        timed_out = False
-        try:
-            out, _ = proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired as late:
-            timed_out = True
+        if proc.stdout is None:
             _kill_group(proc)
-            out = _text(late.output)
-            try:
-                out, _ = proc.communicate(timeout=GRACE)
-            except subprocess.TimeoutExpired as stuck:  # a setsid'd descendant still holds the pipe: take what was read and stop waiting
-                out = _text(stuck.output) or out
-                for pipe in (proc.stdout, proc.stdin):
-                    if pipe is not None:
-                        pipe.close()
-                try:
-                    proc.wait(timeout=GRACE)
-                except subprocess.TimeoutExpired:
-                    pass
+            return _refusal("the sandbox gave no output pipe.", started)
+        keeper = _Keeper()
+        reader = threading.Thread(target=keeper.read, args=(proc.stdout,), daemon=True)
+        reader.start()
+        reader.join(timeout)
+        timed_out = reader.is_alive()
+        if timed_out:
+            _kill_group(proc)
+            reader.join(GRACE)  # a setsid'd descendant may still hold the pipe: take what was read and stop waiting (the daemon thread ends when it lets go)
+        try:
+            proc.wait(timeout=GRACE)
+        except subprocess.TimeoutExpired:
+            _kill_group(proc)
         _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
         code = None if timed_out else proc.returncode
+        out = keeper.text()
         refused = code is not None and code != 0 and REFUSED in out.lower()
-        return ShellResult(code, cut_output(out or ""), timed_out, refused, time.monotonic() - started)
+        return ShellResult(code, out, timed_out, refused, time.monotonic() - started)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

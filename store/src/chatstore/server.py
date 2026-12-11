@@ -234,7 +234,7 @@ def make_server(
             origin = self.headers.get("Origin")
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui")
+                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui, x-conversation-id")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
