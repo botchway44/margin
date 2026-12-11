@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 
+from .chatdirs import ChatDirs
 from .fence_profile import ProfileError, sbpl_quote
 
 
@@ -42,7 +43,7 @@ def _candidates(data_dir: Path) -> list[str]:
     if isinstance(state, dict):
         recent = state.get("recent")
         found += [p for p in [state.get("path"), *(recent if isinstance(recent, list) else [])] if isinstance(p, str)]
-    spaces = data_dir / "workspaces"
+    spaces = ChatDirs.at(data_dir).workspaces  # the one place that builds the data folder's paths
     try:
         folders_files = sorted(spaces.glob("*/folders.json"))
     except OSError:
