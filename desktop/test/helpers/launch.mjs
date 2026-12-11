@@ -6,7 +6,7 @@
 // MARGIN_TEST_VISIBLE=1 turns the quiet mode off (only for the positive control of prove-quiet.mjs).
 // A spec that needs a visible window must say so with { visible: true } AND be listed in VISIBLE_SPECS (the reason is
 // next to it); the unit test checks that list.
-import { _electron } from 'playwright-core';
+import { _electron, chromium } from 'playwright-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,3 +35,20 @@ export const electron = {
 		return _electron.launch({ executablePath: EXE, ...rest, args: withProfile, env });
 	}
 };
+
+/** Newest headless Chromium that Playwright installed on this machine (a newer Playwright may have fetched another build). */
+function installedChromium() {
+	const shells = path.join(os.homedir(), 'Library/Caches/ms-playwright');
+
+	if (!fs.existsSync(shells)) return undefined;
+
+	return fs.readdirSync(shells).filter((d) => d.startsWith('chromium_headless_shell-')).sort().reverse().map((d) => path.join(shells, d, 'chrome-headless-shell-mac-arm64/chrome-headless-shell')).find((p) => fs.existsSync(p));
+}
+
+/**
+ * The ONE way a spec starts plain headless Chromium (no Electron), for a spec that serves a built page itself from a throwaway mock store.
+ * It never opens a window and has no profile of the person's: a fresh anonymous context per page. CHROMIUM_PATH overrides the browser.
+ */
+export async function launchChromium() {
+	return chromium.launch({ executablePath: process.env.CHROMIUM_PATH || installedChromium() });
+}
