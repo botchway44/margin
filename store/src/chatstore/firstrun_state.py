@@ -14,7 +14,6 @@ import contextlib
 import json
 import os
 import re
-import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -56,6 +55,33 @@ def _stale_inode(lock: Path) -> int | None:
     except OSError:
         return None
     return None
+
+
+def _pid_is_gone(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def _sweep_temp_files(server_env: Path) -> None:
+    """Remove `server.env.<pid>.<time>.tmp` files a killed writer left behind: only those of a process that is gone and older than the stale age."""
+    pattern = re.compile(rf"^{re.escape(server_env.name)}\.(\d+)\.\d+\.tmp$")
+    try:
+        names = os.listdir(server_env.parent)
+    except OSError:
+        return
+    for name in names:
+        match = pattern.match(name)
+        if match is None or not _pid_is_gone(int(match.group(1))):
+            continue
+        with contextlib.suppress(OSError):
+            path = server_env.parent / name
+            if time.time() - path.stat().st_mtime > LOCK_STALE_SECONDS:
+                path.unlink()
 
 
 def _test_gap() -> None:
@@ -101,6 +127,7 @@ def env_lock(server_env: Path) -> Iterator[None]:
     try:
         os.write(fd, f"{os.getpid()}\n".encode())
         os.close(fd)
+        _sweep_temp_files(server_env)
         yield
     finally:
         # only the lock this writer made: after being broken as stale, the file at this path may be the next writer's
@@ -121,7 +148,8 @@ def has_gguf_magic(path: Path) -> bool:
 def write_atomic(path: Path, data: bytes, mode: int = 0o600) -> None:
     """Temp file in the same folder, flushed to disk, renamed over `path`. On any failure the old file is untouched and the temp file is removed."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
+    tmp = str(path.parent / f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp")  # the process id lets a later writer sweep what a killed one left
+    fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)

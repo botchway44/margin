@@ -53,3 +53,20 @@ test('release leaves a lock that is not ours (our own was broken as stale)', () 
 	});
 	assert.equal(fs.existsSync(lock) && fs.statSync(lock).ino, theirs);
 });
+
+test('taking the lock removes old temp files of dead writers only', () => {
+	const dir = tmpDir();
+	const file = path.join(dir, 'server.env');
+	const dead = require('node:child_process').spawnSync(process.execPath, ['-e', '0']).pid; // a process id that is gone
+	const oldTime = new Date(Date.now() - 100_000);
+	const goneOld = path.join(dir, `server.env.${dead}.1700000000000.tmp`);
+	const freshDead = path.join(dir, `server.env.${dead}.1800000000000.tmp`);
+	const liveOld = path.join(dir, `server.env.${process.pid}.1700000000000.tmp`);
+	const other = path.join(dir, 'server.env.keep');
+
+	for (const f of [goneOld, freshDead, liveOld, other]) fs.writeFileSync(f, 'x');
+	for (const f of [goneOld, liveOld]) fs.utimesSync(f, oldTime, oldTime);
+	withEnvLock(file, () => {});
+	assert.equal(fs.existsSync(goneOld), false);
+	assert.deepEqual([freshDead, liveOld, other].map((f) => fs.existsSync(f)), [true, true, true]);
+});

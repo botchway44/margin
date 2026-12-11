@@ -136,6 +136,34 @@ function testGap() {
 	if (process.env.MARGIN_TEST === '1' && ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/** Remove `<file>.<pid>.<time>.tmp` files a killed writer left behind: only those of a process that is gone and older than the stale age. */
+function sweepTempFiles(file) {
+	const dir = path.dirname(file);
+	const prefix = `${path.basename(file)}.`;
+	let names = [];
+
+	try {
+		names = fs.readdirSync(dir);
+	} catch {
+		return;
+	}
+	for (const name of names) {
+		const match = name.startsWith(prefix) ? /^(\d+)\.\d+\.tmp$/.exec(name.slice(prefix.length)) : null;
+
+		if (!match) continue;
+		try {
+			process.kill(Number.parseInt(match[1], 10), 0);
+		} catch (error) {
+			if (error.code !== 'ESRCH') continue;
+			try {
+				if (Date.now() - fs.statSync(path.join(dir, name)).mtimeMs > LOCK_STALE_MS) fs.rmSync(path.join(dir, name), { force: true });
+			} catch {
+				/* already gone */
+			}
+		}
+	}
+}
+
 /** The inode of the lock file when it is stale (older than the limit, or held by a process that is gone), else null. */
 function staleInode(lock) {
 	try {
@@ -197,6 +225,8 @@ function withEnvLock(file, work) {
 		}
 	}
 	try {
+		sweepTempFiles(file);
+
 		return work();
 	} finally {
 		// only the lock this writer made: after being broken as stale, the file at this path may be the next writer's

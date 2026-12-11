@@ -50,3 +50,23 @@ def test_release_leaves_a_lock_that_is_not_ours(tmp_path: Path) -> None:
         lock.write_text(f"{os.getpid()}\n")  # and a new writer holds it now
         theirs = lock.stat().st_ino
     assert lock.exists() and lock.stat().st_ino == theirs
+
+
+def test_taking_the_lock_removes_old_temp_files_of_dead_writers_only(tmp_path: Path) -> None:
+    import subprocess
+
+    done = subprocess.Popen(["true"])
+    done.wait()
+    dead = done.pid  # a process id that is gone
+    old = time.time() - 100
+    gone_old = tmp_path / f"server.env.{dead}.1700000000000.tmp"  # a kill -9 left this one
+    fresh_dead = tmp_path / f"server.env.{dead}.1800000000000.tmp"  # could still be a write in flight
+    live_old = tmp_path / f"server.env.{os.getpid()}.1700000000000.tmp"  # its process is alive
+    other = tmp_path / "server.env.keep"
+    for path in (gone_old, fresh_dead, live_old, other):
+        path.write_text("x")
+    for path in (gone_old, live_old):
+        os.utime(path, (old, old))
+    FirstRun(tmp_path, server_env=tmp_path / "server.env").set_server_env("MODEL_FILE", "a.gguf")
+    assert not gone_old.exists()
+    assert fresh_dead.exists() and live_old.exists() and other.exists()
