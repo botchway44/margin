@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
-const { createServicesController } = require('../services/controller');
+const { createServicesController, fromPage } = require('../services/controller');
 
 const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 
@@ -58,4 +58,9 @@ test('stopping the model never kills a program on its port that is not llama-ser
 		assert.equal(other.exitCode, null, 'the other program is still running');
 		assert.deepEqual(r.starts(), [], 'nothing was started either');
 	} finally { other.kill('SIGKILL'); fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('the chat page cannot ask for a quiet restart: only the app\'s own code can', () => {
+	assert.deepEqual(fromPage({ name: 'model', quiet: true }), { name: 'model' });
+	assert.deepEqual(fromPage(undefined), {});
 });

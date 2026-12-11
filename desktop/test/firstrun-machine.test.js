@@ -189,3 +189,9 @@ test('every screen has plain words only: no screen data carries "brew", "uv", "l
 	const screens = [look(idle()), look(idle(), { view: 'choose' }), look(store({ state: 'downloading' }, { state: 'queued' })), look(store({ state: 'done' }, { state: 'failed', message: 'x' }))];
 	for (const r of screens) assert.doesNotMatch(JSON.stringify(r), /\bbrew\b|\buv\b|llama\.cpp|Terminal/);
 });
+
+test('"model did not start" carries the reason in words, empty when there is none', () => {
+	const done = store({ state: 'done' });
+	assert.equal(look(done, { modelFailed: true }).data.reason, '');
+	assert.equal(look(done, { modelFailed: true, modelReason: 'Something else is answering on the chat model\'s port.' }).data.reason, 'Something else is answering on the chat model\'s port.');
+});

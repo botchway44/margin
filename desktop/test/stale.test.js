@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { sourceBuildId, decideBuild, verifiedStorePids, verifiedModelPids, restartFailureText, STORE_SRC, staleDialogOptions } = require('../stale');
+const { sourceBuildId, decideBuild, verifiedStorePids, verifiedModelPids, lsofPath, restartFailureText, STORE_SRC, staleDialogOptions } = require('../stale');
 
 test('the build id matches the one the store computes for the same source', () => {
 	const buildid = path.join(STORE_SRC(path.resolve(__dirname, '..', '..')), 'buildid.py');
@@ -82,4 +82,9 @@ test('verifiedModelPids keeps only llama-server on that port, never another prog
 
 	assert.deepEqual(out.ok, [11, 44]);
 	assert.deepEqual(out.foreign.sort(), [22, 33]);
+});
+
+test('lsof is called by its full path when it is there (a Finder launch has no /usr/sbin on PATH), else by name', () => {
+	assert.equal(lsofPath(() => true), '/usr/sbin/lsof');
+	assert.equal(lsofPath(() => false), 'lsof');
 });

@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { dataDir } = require('../datadir');
-const { decideBuild, verifiedStorePids, verifiedModelPids } = require('../stale');
+const { decideBuild, verifiedStorePids, verifiedModelPids, lsofPath } = require('../stale');
 
 // Phoenix (trace viewer): published on this Mac only. UI and OTLP/HTTP share the one port.
 const PHOENIX = { container: 'llama-phoenix', image: 'arizephoenix/phoenix:latest', port: 6026, inner: 6006 };
@@ -282,7 +282,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 	const pidsOn = (port) =>
 		new Promise((resolve) =>
-			execFile('lsof', ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], (error, stdout) =>
+			execFile(lsofPath(), ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], (error, stdout) =>
 				resolve(error ? [] : stdout.split('\n').map(Number).filter((n) => n > 0))
 			)
 		);
@@ -577,4 +577,11 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 }
 
-module.exports = { withEnvLock, elapsedSeconds, createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };
+/** What the chat page may ask of the control panel: everything except `quiet`, which only the app's own first-run code uses (it keeps the window where it is). */
+function fromPage(args) {
+	const { quiet, ...rest } = args ?? {};
+
+	return rest;
+}
+
+module.exports = { fromPage, withEnvLock, elapsedSeconds, createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };
