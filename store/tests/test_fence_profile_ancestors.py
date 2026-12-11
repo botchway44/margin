@@ -18,11 +18,11 @@ REALPATH = "/bin/realpath"
 WORK = "/h/.margin/workspaces/w/chats/a/work"
 
 
-def scope(writable: tuple[str, ...] = (WORK,), names: tuple[str, ...] = ("/h/.margin", "/h/.llama-ui-lab"), extra: tuple[str, ...] = ("/code/margin",)) -> FenceScope:
+def scope(writable: tuple[str, ...] = (WORK,), private: tuple[str, ...] = ("/h/.margin/workspaces/w/chats/a", "/h/.margin/workspaces/w/rules.md"), names: tuple[str, ...] = ("/h/.margin", "/h/.llama-ui-lab"), extra: tuple[str, ...] = ("/code/margin",)) -> FenceScope:
     return FenceScope(
         cwd=Path(writable[0]),
         writable=tuple(Path(p) for p in writable),
-        readable_private=(Path("/h/.margin/workspaces/w/chats/a"), Path("/h/.margin/workspaces/w/rules.md")),
+        readable_private=tuple(Path(p) for p in private),
         data_names=tuple(Path(p) for p in names),
         deny_write_extra=tuple(Path(p) for p in extra),
     )
@@ -57,7 +57,7 @@ def test_nothing_else_gets_a_metadata_rule_not_a_sibling_chat_not_home_not_root(
 
 
 def test_a_writable_folder_outside_the_data_folder_gets_no_metadata_rule() -> None:
-    assert metadata_rules(profile_for(scope(writable=("/proj/work",)), Path("/tmp/s"))) == []
+    assert metadata_rules(profile_for(scope(writable=("/proj/work",), private=()), Path("/tmp/s"))) == []
 
 
 def test_the_metadata_rule_comes_after_every_data_deny_and_before_the_code_folder_deny() -> None:
