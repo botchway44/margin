@@ -7,6 +7,7 @@
  */
 import { STORE_URL } from './remote-db';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
+import { fenceModelText, firstRefusedPath } from '#lib/utils/fence-words.ts';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 
 const uiToken = createUiToken(STORE_URL);
@@ -37,9 +38,7 @@ function readable(answer: ShellAnswer): ToolExecutionResult {
 	if (answer.timed_out) lines.push('[The command timed out and was stopped.]');
 
 	if (answer.fence_refused) {
-		lines.push(
-			'[The fence refused a write outside the chat folder and the folders the person approved. Nothing was changed there.]'
-		);
+		lines.push(fenceModelText(firstRefusedPath(answer.output ?? '')));
 	}
 
 	lines.push(`[exit code ${answer.exit_code ?? 'unknown'}]`);

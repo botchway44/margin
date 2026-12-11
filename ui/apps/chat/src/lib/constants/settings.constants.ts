@@ -7,6 +7,7 @@ import { PDF_RENDERING } from './supported-file-types.constants';
 import { TITLE_GENERATION } from './title-generation.constants';
 import { VOICE_TRANSCRIPTION_MODEL_AUTO } from './voice.constants';
 import { FILE_GLOB_SEARCH_PICKERS } from './working-directory.constants';
+import { fenceSettingsLine } from '#lib/utils/fence-words.ts';
 import { TOOL_CALL_SHOWN_ARG_DEFAULT } from '@ggml-org/llama-harness';
 import { VOICE_MICROPHONE_AUTO } from '@ggml-org/llama-voice';
 import AudioLines from '@lucide/svelte/icons/audio-lines';
@@ -665,7 +666,7 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: 'all',
-				help: "How much to ask before a tool runs. 'Ask' prompts before each tool and when a call leaves the opened folder. 'Inside the folder' runs tools in the opened folder without asking and still asks when a call leaves it. 'Everything' runs every tool without asking. At every level the chat app's private files stay blocked, a repeating model is stopped, and tools from MCP servers keep their own prompts.",
+				help: `How much to ask before a tool runs. 'Ask' prompts before each tool and when a call leaves the opened folder. 'Inside the folder' runs tools in the opened folder without asking and still asks when a call leaves it. 'Everything' runs every tool without asking. At every level the chat app's private files stay blocked, a repeating model is stopped, and tools from MCP servers keep their own prompts. ${fenceSettingsLine(true)}`,
 				key: SETTINGS_KEYS.TOOL_APPROVAL,
 				label: 'Approve tool calls',
 				options: [

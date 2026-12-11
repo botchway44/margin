@@ -6,9 +6,15 @@
 	import { ChevronDown, ShieldQuestion } from '@lucide/svelte';
 	import { ChatMessageActionCard } from '#lib/components/app/index.ts';
 	import { TOOL_SERVER_LABELS } from '#lib/constants/index.ts';
-	import { ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
+	import { BuiltInTool, ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
 	import type { OutsideRequest } from '#lib/types/agentic.js';
+	import {
+		FENCE_ALWAYS_LABEL,
+		FENCE_ONCE_LABEL,
+		FENCE_REJECT_LABEL,
+		fenceOutsideQuestion
+	} from '#lib/utils/fence-words.ts';
 	import { alwaysLabel, signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
@@ -37,11 +43,19 @@
 		signedIn,
 		toolName
 	}: Props = $props();
+
+	// the shell has its own plain question: one folder, one decision (docs/plans/shell-fence.md section 7)
+	const isShell = $derived(toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND);
+	const fenceFolder = $derived(outside?.dirs[0] ?? outside?.paths[0] ?? '');
 </script>
 
 <ChatMessageActionCard icon={ShieldQuestion}>
 	{#snippet message()}
-		{#if outside}
+		{#if outside && isShell}
+			<span class="font-semibold" data-testid="fence-question"
+				>{fenceOutsideQuestion(fenceFolder)}</span
+			>
+		{:else if outside}
 			<span class="font-semibold">{toolName}</span> wants to use a place outside the opened folder.
 		{:else if signedIn}
 			<span class="font-semibold" data-testid="signedin-card">Your signed-in browser.</span>
@@ -54,7 +68,7 @@
 	{/snippet}
 
 	{#snippet detail()}
-		{#if outside}
+		{#if outside && !isShell}
 			<div class="mb-3 space-y-1 text-caption text-muted-foreground" data-testid="outside-detail">
 				{#each outside.paths as path (path)}
 					<p class="break-all">Path: <span class="font-mono text-foreground">{path}</span></p>
@@ -90,7 +104,7 @@
 				size="sm"
 				variant="outline"
 			>
-				Allow once
+				{FENCE_ONCE_LABEL}
 			</Button>
 
 			{#if outside.canRemember && outside.dirs.length > 0}
@@ -101,7 +115,7 @@
 					size="sm"
 					variant="outline"
 				>
-					Always allow for this project
+					{FENCE_ALWAYS_LABEL}
 				</Button>
 			{/if}
 		{:else if signedIn}
@@ -197,7 +211,7 @@
 			size="sm"
 			variant="destructive"
 		>
-			Reject
+			{FENCE_REJECT_LABEL}
 		</Button>
 	{/snippet}
 </ChatMessageActionCard>
