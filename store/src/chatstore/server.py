@@ -50,6 +50,9 @@
     POST /api/<table>/delete  {"ids": [...]}
     POST /api/<table>/query   {"field","op":"eq|in|gte|lt|between","value","sort"?}  -> [doc, ...]
     POST /api/<table>/delete-where {"field","op","value"}        -> {"deleted": n}
+
+A request with the header `x-margin-access: read` (the assistant's read tools) is refused (403) on every POST, PUT and
+PATCH except /api/<table>/get and /api/<table>/query; any other value of the header is 400 (read_channel.py).
 """
 
 from __future__ import annotations
@@ -131,6 +134,7 @@ from .guardscope import aliases as data_aliases, allowed_private, attached_alway
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
 from .transfer import TransferError, find_folders, transfer
+from . import read_channel
 from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
 from .workspaces_migrate import migration_half_done
@@ -234,7 +238,7 @@ def make_server(
             origin = self.headers.get("Origin")
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui, x-conversation-id")
+                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui, x-conversation-id, x-margin-access")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
@@ -474,6 +478,10 @@ def make_server(
             self._send(404, {"error": "not found"})
 
         def do_PATCH(self) -> None:
+            if not self._read_channel_refused():
+                self._do_PATCH()
+
+        def _do_PATCH(self) -> None:
             """PATCH /api/pins: edit the words of one pin (pins.py). Needs the page token."""
             if not self._own_name():
                 return
@@ -1603,11 +1611,22 @@ def make_server(
         def do_GET(self) -> None:
             self._safely(self._do_GET)
 
+        def _read_channel_refused(self) -> bool:
+            """A request marked x-margin-access: read may only read (read_channel.py): answers and returns True when refused."""
+            verdict = read_channel.check(self.headers, self.command, urlparse(self.path).path.strip("/").split("/"))
+            if verdict is None:
+                return False
+            sys.stderr.write(f"store: read channel refused {self.command} {urlparse(self.path).path}\n")
+            self._refuse_unread(verdict[0], verdict[1], int(self.headers.get("content-length") or 0))
+            return True
+
         def do_POST(self) -> None:
-            self._safely(self._do_POST)
+            if not self._read_channel_refused():
+                self._safely(self._do_POST)
 
         def do_PUT(self) -> None:
-            self._safely(self._do_PUT)
+            if not self._read_channel_refused():
+                self._safely(self._do_PUT)
 
         def log_message(self, format: str, *args: object) -> None:
             pass
