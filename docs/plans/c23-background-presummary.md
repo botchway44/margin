@@ -175,4 +175,4 @@ Decided by the owner, 2026-12-11:
 
 3. **Memory short for two models at once: skip silently.** Slice 2 measures free memory with the chat model and the summary model both loaded and sets the limit. Below it the draft is not started. Nothing appears in the chat and no toast; the skip is a log line, and the Context tab row may say why ("not prepared: memory is low") for anyone who looks. The next compaction then waits for the summary as it does today.
 
-A smaller point to confirm while reading: the default of the new setting stays Off until slice 5 has numbers from a real long chat.
+4. **Default Off (owner, 2026-12-11).** The new setting ships Off. Slice 5 measures memory, draft time and the effect on reply speed on a real long chat; it turns the default On only if those numbers hold.
