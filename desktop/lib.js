@@ -109,7 +109,7 @@ function findModels(dir, fsApi, depth = 4) {
 			}
 			if (isDir) {
 				if (left > 0) walk(full, left - 1);
-			} else if (/\.gguf$/i.test(e.name) && !GGUF_EXTRA.test(e.name) && !/-0*([2-9]|[1-9]\d+)-of-\d+\.gguf$/i.test(e.name) && isGgufFile(full, fsApi)) {
+			} else if (/\.gguf$/i.test(e.name) && !GGUF_EXTRA.test(e.name) && !/-0*([2-9]|[1-9]\d+)-of-\d+\.gguf$/i.test(e.name) /* same rule as run.sh and store firstrun_state.py _SHARD */ && isGgufFile(full, fsApi)) {
 				found.push(full);
 			}
 		}
@@ -119,7 +119,7 @@ function findModels(dir, fsApi, depth = 4) {
 	return found.sort();
 }
 
-/** The data folder run.sh uses (store/src/chatstore/datadir.py): MARGIN_DATA_DIR, else ~/.margin, else the old ~/.llama-ui-lab while that is the only one. */
+/** The data folder run.sh uses (store/src/chatstore/datadir.py; desktop/datadir.js holds the same rule on the real file system, this one takes an injected fs so tests can fake it, and checks existsSync where datadir.js checks isDirectory): MARGIN_DATA_DIR, else ~/.margin, else the old ~/.llama-ui-lab while that is the only one. */
 function dataFolder(env, fsApi) {
 	if (env.MARGIN_DATA_DIR) return env.MARGIN_DATA_DIR;
 	const home = env.HOME || '';

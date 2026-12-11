@@ -72,3 +72,38 @@ def test_taking_the_lock_removes_old_temp_files_of_dead_writers_only(tmp_path: P
     FirstRun(tmp_path, server_env=tmp_path / "server.env").set_server_env("MODEL_FILE", "a.gguf")
     assert not gone_old.exists()
     assert fresh_dead.exists() and live_old.exists() and other.exists()
+
+
+HUGE_PID = 2**32 + 1  # no process can have this id; os.kill refuses it with OverflowError
+
+
+def test_a_temp_file_with_an_impossible_process_id_does_not_break_saving(tmp_path: Path) -> None:
+    old = time.time() - 100
+    odd_old = tmp_path / f"server.env.{HUGE_PID}.1.tmp"
+    odd_fresh = tmp_path / f"server.env.{HUGE_PID + 1}.1.tmp"
+    for path in (odd_old, odd_fresh):
+        path.write_text("x")
+    os.utime(odd_old, (old, old))
+    FirstRun(tmp_path, server_env=tmp_path / "server.env").set_server_env("MODEL_FILE", "a.gguf")
+    assert "MODEL_FILE=a.gguf" in (tmp_path / "server.env").read_text()
+    assert not odd_old.exists(), "no process can own it and it is old: swept"
+    assert odd_fresh.exists(), "a fresh one is left alone like any other"
+
+
+@pytest.mark.parametrize("content", [f"{HUGE_PID}\n", "99999999999999999999999\n", "-1\n", "0\n"])
+def test_a_lock_holding_an_impossible_process_id_does_not_break_saving(tmp_path: Path, content: str) -> None:
+    lock = tmp_path / "server.env.lock"
+    lock.write_text(content)
+    old = time.time() - 100  # a nonsense id with an old file is stale by age at the latest
+    os.utime(lock, (old, old))
+    FirstRun(tmp_path, server_env=tmp_path / "server.env").set_server_env("MODEL_FILE", "a.gguf")
+    assert "MODEL_FILE=a.gguf" in (tmp_path / "server.env").read_text()
+
+
+def test_a_fresh_lock_with_a_process_id_nothing_can_have_is_broken(tmp_path: Path) -> None:
+    lock = tmp_path / "server.env.lock"
+    lock.write_text(f"{HUGE_PID}\n")
+    start = time.monotonic()
+    FirstRun(tmp_path, server_env=tmp_path / "server.env").set_server_env("MODEL_FILE", "a.gguf")
+    assert time.monotonic() - start < 5
+    assert "MODEL_FILE=a.gguf" in (tmp_path / "server.env").read_text()

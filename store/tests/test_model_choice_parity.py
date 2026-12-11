@@ -95,7 +95,28 @@ def first_shard_is_picked(home: Path, data: Path) -> str:
     return ""
 
 
+def last_line_without_newline(home: Path, data: Path) -> str:
+    gguf(data / "models" / "a-first.gguf")
+    gguf(data / "models" / "mine.gguf")
+    return "MODEL_FILE=mine.gguf"  # no final newline
+
+
+def upper_case_later_shard_is_never_first(home: Path, data: Path) -> str:
+    gguf(data / "models" / "a-00002-OF-00003.gguf")
+    gguf(data / "models" / "z.gguf")
+    return ""
+
+
+def upper_case_first_shard_is_picked(home: Path, data: Path) -> str:
+    gguf(data / "models" / "a-00002-OF-00003.GGUF")
+    gguf(data / "models" / "a-00001-OF-00003.GGUF")
+    return ""
+
+
 CASES: list[Setup] = [
+    last_line_without_newline,
+    upper_case_later_shard_is_never_first,
+    upper_case_first_shard_is_picked,
     later_shards_are_never_first_shards,
     first_shard_is_picked,
     upper_extension_search,
@@ -112,6 +133,9 @@ CASES: list[Setup] = [
 
 # What both must pick, where the case is about a rule and not only about agreeing (the file name, not the whole path).
 EXPECTED = {
+    "last_line_without_newline": "mine.gguf",
+    "upper_case_later_shard_is_never_first": "z.gguf",
+    "upper_case_first_shard_is_picked": "a-00001-OF-00003.GGUF",
     "upper_extension_search": "Big.GGUF",
     "upper_extension_model_file": "Mine.GGUF",
     "bad_first_line_then_good": "mine.gguf",

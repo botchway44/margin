@@ -259,3 +259,13 @@ def test_a_stale_lock_file_does_not_block_a_save(tmp_path: Path) -> None:
     os.utime(lock, (1, 1))
     make(tmp_path).set_server_env("MODEL_FILE", "a.gguf")
     assert "MODEL_FILE=a.gguf" in (tmp_path / "server.env").read_text() and not lock.exists()
+
+
+def test_an_upper_case_shard_name_follows_the_same_rule(tmp_path: Path) -> None:
+    folder = tmp_path / "shards"
+    shards = [gguf(folder / f"Big-0000{n}-OF-00003.GGUF") for n in (1, 2, 3)]
+    with pytest.raises(RefusedFile):
+        make(tmp_path).use_existing_file(shards[1])
+    name = make(tmp_path).use_existing_file(shards[0])
+    assert name == "Big-00001-OF-00003.GGUF"
+    assert sorted(p.name for p in (tmp_path / "models").iterdir()) == sorted(s.name for s in shards)

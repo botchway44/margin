@@ -23,7 +23,8 @@ PART_STATES = ("queued", "downloading", "paused", "checking", "done", "failed", 
 SOURCES = ("download", "file")
 ENV_KEYS = ("MODEL_FILE", "SUMMARY_FILE")
 _NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
-_SHARD = re.compile(r"^(?P<stem>.+)-(?P<n>\d{5})-of-(?P<m>\d{5})\.gguf$")
+# A shard name, any letter case of "of" and ".gguf". The same rule is in run.sh (the "a shard after the first" test) and desktop/lib.js (findChatModel): change all three together.
+_SHARD = re.compile(r"^(?P<stem>.+)-(?P<n>\d{5})-(?P<of>of)-(?P<m>\d{5})(?P<ext>\.gguf)$", re.IGNORECASE)
 MAX_NAME = 200
 GGUF_MAGIC = b"GGUF"
 LOCK_STALE_SECONDS = 10.0  # a lock older than this, or held by a process that is gone, is broken
@@ -48,19 +49,16 @@ def _stale_inode(lock: Path) -> int | None:
         pid = int(lock.read_text().split()[0])
     except (OSError, ValueError, IndexError):
         return None
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return info.st_ino
-    except OSError:
-        return None
-    return None
+    return info.st_ino if _pid_is_gone(pid) else None
 
 
 def _pid_is_gone(pid: int) -> bool:
+    """True only when no process has this id. A number no process can have (too big for the system) is gone; zero or negative is not an id at all, so unknown (False)."""
+    if pid <= 0:
+        return False
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, OverflowError):
         return True
     except OSError:
         return False
@@ -111,7 +109,11 @@ def env_lock(server_env: Path) -> Iterator[None]:
                 try:
                     os.rename(lock, broken)  # atomic: of two breakers only one succeeds
                     if os.stat(broken).st_ino != stale:
-                        # a fresh lock took the stale one's place before we moved it: put it back (fails harmlessly if yet another one exists)
+                        # a fresh lock took the stale one's place before we moved it: put it back. Known limits (the algorithm is kept on purpose):
+                        # between the rename-away and the hard link the lock path is EMPTY. A third writer can take it in that moment; the put-back then
+                        # fails and the original holder loses its lock while it is still working. That needs a stale lock plus three writers within
+                        # microseconds. Also, on Linux a freed inode number can be reused, so the inode check can be fooled (release builds are macOS).
+                        # A `server.env.lock.broken.<pid>` file left by a breaker killed mid-break is not swept.
                         with contextlib.suppress(OSError):
                             os.link(broken, lock)
                     broken.unlink(missing_ok=True)
@@ -238,7 +240,7 @@ class FirstRun:
             if int(shard["n"]) != 1:
                 raise RefusedFile("That is one part of a larger model. Choose the first part (the one ending in 00001).")
             total = int(shard["m"])
-            links = [real.with_name(f"{shard['stem']}-{n:05d}-of-{total:05d}.gguf") for n in range(1, total + 1)]
+            links = [real.with_name(f"{shard['stem']}-{n:05d}-{shard['of']}-{total:05d}{shard['ext']}") for n in range(1, total + 1)]  # the siblings keep this name's letter case
             if not all(p.is_file() for p in links):
                 raise RefusedFile("A part of that model is missing next to it, so Margin cannot use it.")
         if not all(has_gguf_magic(p) for p in links):

@@ -72,3 +72,32 @@ test('taking the lock removes old temp files of dead writers only', () => {
 	assert.equal(fs.existsSync(goneOld), false);
 	assert.deepEqual([freshDead, liveOld, other].map((f) => fs.existsSync(f)), [true, true, true]);
 });
+
+const HUGE_PID = 2 ** 32 + 1; // no process can have this id
+
+test('a temp file with an impossible process id is swept only when old, and never breaks saving', () => {
+	const dir = tmpDir();
+	const file = path.join(dir, 'server.env');
+	const oldTime = new Date(Date.now() - 100_000);
+	const odd = path.join(dir, `server.env.${HUGE_PID}.1.tmp`);
+	const oddFresh = path.join(dir, `server.env.${HUGE_PID + 1}.1.tmp`);
+
+	for (const f of [odd, oddFresh]) fs.writeFileSync(f, 'x');
+	fs.utimesSync(odd, oldTime, oldTime);
+	assert.equal(withEnvLock(file, () => 'done'), 'done');
+	assert.equal(fs.existsSync(odd), false);
+	assert.equal(fs.existsSync(oddFresh), true);
+});
+
+for (const content of [`${HUGE_PID}\n`, '99999999999999999999999\n']) {
+	test(`a fresh lock holding the impossible process id ${content.trim()} is broken, not waited on`, () => {
+		const dir = tmpDir();
+		const file = path.join(dir, 'server.env');
+
+		fs.writeFileSync(`${file}.lock`, content);
+		const start = Date.now();
+
+		assert.equal(withEnvLock(file, () => 'done'), 'done');
+		assert.ok(Date.now() - start < 5000);
+	});
+}

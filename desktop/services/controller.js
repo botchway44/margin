@@ -136,6 +136,19 @@ function testGap() {
 	if (process.env.MARGIN_TEST === '1' && ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/** True only when no process has this id. A number no process can have (out of range for the system) is gone; zero or negative is not an id at all, so unknown (false). */
+function pidIsGone(pid) {
+	if (!Number.isInteger(pid) || pid <= 0) return false;
+	try {
+		process.kill(pid, 0);
+	} catch (error) {
+		// a positive whole number that node refuses (ERR_INVALID_ARG_TYPE or ERR_OUT_OF_RANGE, depending on the version) is bigger than any process id
+		return error.code === 'ESRCH' || error.code === 'ERR_INVALID_ARG_TYPE' || error.code === 'ERR_OUT_OF_RANGE';
+	}
+
+	return false;
+}
+
 /** Remove `<file>.<pid>.<time>.tmp` files a killed writer left behind: only those of a process that is gone and older than the stale age. */
 function sweepTempFiles(file) {
 	const dir = path.dirname(file);
@@ -150,16 +163,11 @@ function sweepTempFiles(file) {
 	for (const name of names) {
 		const match = name.startsWith(prefix) ? /^(\d+)\.\d+\.tmp$/.exec(name.slice(prefix.length)) : null;
 
-		if (!match) continue;
+		if (!match || !pidIsGone(Number.parseInt(match[1], 10))) continue;
 		try {
-			process.kill(Number.parseInt(match[1], 10), 0);
-		} catch (error) {
-			if (error.code !== 'ESRCH') continue;
-			try {
-				if (Date.now() - fs.statSync(path.join(dir, name)).mtimeMs > LOCK_STALE_MS) fs.rmSync(path.join(dir, name), { force: true });
-			} catch {
-				/* already gone */
-			}
+			if (Date.now() - fs.statSync(path.join(dir, name)).mtimeMs > LOCK_STALE_MS) fs.rmSync(path.join(dir, name), { force: true });
+		} catch {
+			/* already gone */
 		}
 	}
 }
@@ -170,16 +178,8 @@ function staleInode(lock) {
 		const info = fs.statSync(lock);
 
 		if (Date.now() - info.mtimeMs > LOCK_STALE_MS) return info.ino;
-		const pid = Number.parseInt(fs.readFileSync(lock, 'utf8'), 10);
 
-		if (!Number.isInteger(pid) || pid <= 0) return null;
-		try {
-			process.kill(pid, 0);
-		} catch (error) {
-			return error.code === 'ESRCH' ? info.ino : null;
-		}
-
-		return null;
+		return pidIsGone(Number.parseInt(fs.readFileSync(lock, 'utf8'), 10)) ? info.ino : null;
 	} catch {
 		return null;
 	}
@@ -212,7 +212,11 @@ function withEnvLock(file, work) {
 
 				try {
 					fs.renameSync(lock, broken); // atomic: of two breakers only one succeeds
-					// a fresh lock took the stale one's place before we moved it: put it back (fails harmlessly if yet another one exists)
+					// a fresh lock took the stale one's place before we moved it: put it back. Known limits (the algorithm is kept on purpose):
+					// between the rename-away and the hard link the lock path is EMPTY. A third writer can take it in that moment; the put-back then
+					// fails and the original holder loses its lock while it is still working. That needs a stale lock plus three writers within
+					// microseconds. Also, on Linux a freed inode number can be reused, so the inode check can be fooled (release builds are macOS).
+					// A `server.env.lock.broken.<pid>` file left by a breaker killed mid-break is not swept.
 					if (fs.statSync(broken).ino !== stale) fs.linkSync(broken, lock);
 				} catch {
 					/* someone else broke it first, or a newer lock already exists */

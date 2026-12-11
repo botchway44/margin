@@ -52,7 +52,7 @@ link_end() {
 SERVER_ENV="${SERVER_ENV:-$DATA_DIR/server.env}"
 REFUSED_NAME=""  # a MODEL_FILE value the name check refused (kept so the model search below can skip it too)
 if [ -f "$SERVER_ENV" ]; then
-  while IFS='=' read -r key value; do
+  while IFS='=' read -r key value || [ -n "$key" ]; do  # `|| [ -n "$key" ]`: the last line counts even without a final newline
     case "$key" in
       CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE|UBATCH|DRAFT_N|CACHE_RAM|CHECKPOINT_STEP)
         [[ "$value" =~ ^[A-Za-z0-9_.]+$ ]] || continue
@@ -102,7 +102,7 @@ if [ -z "${MODEL:-}" ]; then
     MODEL=""
     while IFS= read -r candidate; do
       [ "$candidate" = "$REFUSED_MODEL" ] && continue
-      [[ "${candidate##*/}" =~ -0*([2-9]|[1-9][0-9]+)-of-[0-9]+\.[gG][gG][uU][fF]$ ]] && continue  # a shard after the first (same rule as the desktop check)
+      [[ "${candidate##*/}" =~ -0*([2-9]|[1-9][0-9]+)-[oO][fF]-[0-9]+\.[gG][gG][uU][fF]$ ]] && continue  # a shard after the first (same rule as the desktop check, desktop/lib.js, and the store, firstrun_state.py _SHARD)
       is_gguf_file "$candidate" || continue
       MODEL="$candidate"; break
     done < <(find -L "$d" -maxdepth 5 -iname '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' 2>/dev/null | LC_ALL=C sort)
