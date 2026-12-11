@@ -204,3 +204,26 @@ def test_through_the_real_server(world: World, dirs: ChatDirs, monkeypatch: pyte
     finally:
         server.shutdown()
         server.server_close()
+
+
+@needs_fence
+def test_server_preflight_allows_the_conversation_header_and_ignores_body_cwd(world: World, dirs: ChatDirs, monkeypatch: pytest.MonkeyPatch) -> None:
+    rec = Recorder()
+    monkeypatch.setattr(shell_routes, "run_fenced", rec)
+    monkeypatch.setattr(shell_routes, "fence_available", lambda: True)
+    server = make_server(Store(":memory:"), 0, {ORIGIN}, chat_dirs=dirs, data_root=world.data, home=world.home)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        token = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/ui-token", headers={"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"})))["token"]
+        pre = urllib.request.Request(base + "/api/shell/run", method="OPTIONS", headers={"Origin": ORIGIN, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-conversation-id, x-margin-ui, content-type"})
+        with urllib.request.urlopen(pre) as response:
+            allowed = [h.strip().lower() for h in response.headers["Access-Control-Allow-Headers"].split(",")]
+        assert {"x-conversation-id", "x-margin-ui", "content-type"} <= set(allowed)
+        body = {"command": "ls", "cwd": str(world.elsewhere), "opened": str(world.elsewhere), "folder": str(world.elsewhere)}
+        request = urllib.request.Request(base + "/api/shell/run", json.dumps(body).encode(), {"content-type": "application/json", "x-margin-ui": token, "x-conversation-id": "a"})
+        assert urllib.request.urlopen(request).status == 200
+        assert rec.calls[0][1].cwd == world.work.resolve() and world.elsewhere.resolve() not in rec.calls[0][1].writable
+    finally:
+        server.shutdown()
+        server.server_close()
