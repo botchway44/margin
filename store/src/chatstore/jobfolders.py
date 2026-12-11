@@ -4,6 +4,7 @@
                                         <data>/workspaces/<ws>/chats/<chat>/, or <data>/chats/<chat>/ until it is moved)
     <data>/me/jobs/<job>/               a job with no chat (built-in, from a task, or its chat's jobs kept after the chat was deleted)
         job.json                        the job's own record, written by the same code that saves jobs.json (0600)
+        JOB.md                          an index written by the code only (jobindex.py), rewritten on every save; the model never writes it
         rules.md  progress.md           how this job should behave; where it is (the person's or the model's own notes)
         notebook/runs.jsonl             what each run did, so the next run starts knowing it
         runs/<t>.json                   the run records (the last KEEP_RUNS), and runs/<t>/ for a run opened as a chat
@@ -30,6 +31,7 @@ from pathlib import Path
 from . import sourcelog
 from .chatdirs import JOB_ID, SAFE_ID, ChatDirs
 from .db import Store
+from .jobindex import write_index
 from .jobmoves import held_by_project
 from .jobparent import backfill_parents
 from .jobrecord import check_record, is_number
@@ -139,6 +141,7 @@ class JobFolders:
             folder = self.folder(job)
             if folder is not None:
                 write_private(folder / "job.json", json.dumps({k: v for k, v in job.items() if k != "context"}, indent=1).encode())
+                write_index(folder, job)  # JOB.md: the index the code writes (jobindex.py); a problem with it never stops the save
         except OSError as error:
             sourcelog.write("scheduler", "job.folder_failed", job=str(job.get("id")), error=type(error).__name__)
 
