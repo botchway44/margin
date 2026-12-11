@@ -8,10 +8,10 @@ in the schedule folder (notes/<job>.txt), and a run that writes to the new place
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
+from ..safefile import write_private
 from .base import Connector, ToolReply, tool_definition
 
 MAX_NOTES = 4000
@@ -78,10 +78,7 @@ class Memory(Connector):
         if len(text) > MAX_NOTES:
             return f"The notes are {len(text)} characters: keep them under {MAX_NOTES} and send them again.", False
         path.parent.mkdir(parents=True, exist_ok=True)
-        temp = path.with_suffix(".tmp")
-        temp.write_text(text, encoding="utf-8")
-        os.chmod(temp, 0o600)
-        os.replace(temp, path)
+        write_private(path, text.encode("utf-8"))  # atomic, 0600 from the first byte, never through a link a chat's model put at the temp name
         if own is not None:  # the notes moved into the job's folder: the old file in the schedule folder is not read again
             old = notes_path(state.get("home"), state.get("job"))
             if old is not None:

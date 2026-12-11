@@ -4,7 +4,7 @@ Scheduled jobs keep their folders there (`<chat folder>/jobs/<job>/`, `me/jobs/<
 must never change or read freely: `job.json` (the approval signature and the fields a rebuild restores), the run records (tool results
 that may be mail), the run notebook. So, for any path in a job zone:
 
-  write   refused (`JOB.md` always: the store writes that index), except `rules.md` and `progress.md` of a job whose PARENT (from jobs.json, which only the store writes) is the chat
+  write   refused (`JOB.md` always: the store writes that index), except `rules.md`, `progress.md` and `notes.md` of a job whose PARENT (from jobs.json, which only the store writes) is the chat
           the folder sits in. Nothing under `me/jobs/` is writable from a chat at all (built-in, task and detached jobs have no editor yet:
           an editor for the notes of `me/jobs` is a follow-up). The one other exception: a run opened as a chat keeps working in its own folder (`jobs/<job>/runs/<run>/`).
   read    in a chat's own jobs, allowed. Under `me/jobs/`, only `rules.md` and `progress.md`: run records, job.json and notebooks are refused,
@@ -52,6 +52,7 @@ from pathlib import Path
 from .chatdirs import PIN_NAMES, WORKSPACE_NOTE_FILES, ChatDirs
 
 EDITABLE = ("rules.md", "progress.md")
+JOB_EDITABLE = (*EDITABLE, "notes.md")  # what a chat's model may write in the folder of a job that chat made (never for me/, whose notes.md is the store's)
 CODE_WRITTEN = ("job.md",)  # JOB.md (jobindex.py): the store writes it; folded names, never writable by the model
 
 
@@ -206,7 +207,7 @@ def make_refuse(dirs: ChatDirs, parent_of: Callable[[str], str | None], conv: st
                     return False
                 if sub and _fold(sub[-1]) in CODE_WRITTEN:
                     return True  # JOB.md is the code's index, at any depth of a job folder
-                return not (len(sub) == 2 and _fold(sub[1]) in EDITABLE and (parent_of(sub[0].lower()) or "").lower() == chat.lower())
+                return not (len(sub) == 2 and _fold(sub[1]) in JOB_EDITABLE and (parent_of(sub[0].lower()) or "").lower() == chat.lower())
             return False
         return write and _workspace_write_refused(dirs, real)
 
