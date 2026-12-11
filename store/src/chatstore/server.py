@@ -1,6 +1,6 @@
 """HTTP API for the UI. Listens on 127.0.0.1 only. Standard library only.
 
-    POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files
+    POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files (episode_routes.py, with GET /api/episodes and /api/episodes/consolidate)
     POST /api/browser/run {action, ...}   the headless browser (browser.py)
     GET  /api/search/config | POST /api/search/config {ownUrl?, braveKey?, clearBrave?}   which search engine is used; the POST needs x-margin-ui, the Brave key goes to the Keychain and is never returned
     POST /api/web/fetch {url, maxChars} | /api/web/search {query, count}   read a page / search the web as text (webtools.py)
@@ -29,7 +29,7 @@
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
-    POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
+    POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary (summarize_routes.py)
     GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py),
                                          plus `retry`: {phase idle|retrying|gave_up, attempt, of, nextInSeconds} (model_retry.py)
     POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
@@ -67,7 +67,6 @@ import secrets
 from collections.abc import Callable
 import time
 import os
-import shutil
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -91,11 +90,11 @@ from .fence_jobs import JOBS, Job
 from .fts import MARKS, Scope
 from .memory import load_memory_parts, write_indexes
 from .principles import CHAT_PRINCIPLES
-from .consolidate import Consolidator, notes_for
+from .consolidate import Consolidator
 from .chatdirs import SAFE_ID, BadChatId, ChatDirs
-from .episodes import save_episode
 from . import runlog, sourcelog, traces
-from .providers import PROVIDERS, ProviderError, Providers
+from . import summarize_routes
+from .providers import Providers
 from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
 from .connectors import permissions_routes
@@ -104,7 +103,6 @@ from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, C
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
 from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tree_routes, updates_routes, workspace_routes
-from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -118,6 +116,7 @@ from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
 from .jobparent import check_parent, parent_project, parent_title
 from .runchat import NotFound, open_run
+from . import episode_routes
 from .taskchat import open_task_chat
 from .approval import ApprovalError
 from .tasks import TaskError
@@ -130,7 +129,7 @@ from .workspace import WorkspaceFile
 from .jobmoves import record_done, record_intent
 from .workspace_ops import WorkspaceOps
 from .workspaces import ConversationRules, Workspaces
-from .workspace_notes import ensure as ensure_notes, legacy_allowed, snapshot
+from .workspace_notes import ensure as ensure_notes, legacy_allowed
 from .folderguard import WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
 from . import prefs_routes
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
@@ -142,7 +141,6 @@ from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
 from .workspaces_migrate import migration_half_done
 from .launchagent import Launchd
-from .summarize import SummaryTruncated, SummaryUnavailable, note_fallback, summarize
 
 
 GOOGLE_SOURCE = "google"  # the tool source the Google chat tools belong to (connectors/google_access.py)
@@ -1333,76 +1331,20 @@ def make_server(
             self._send(200, {"moved": moved})
 
         def _episode_notes(self, query_string: str) -> None:
-            query = parse_qs(query_string)
-            conv_id = query.get("convId", [""])[0]
-            try:
-                expect = int(query.get("expect", ["0"])[0])
-            except ValueError:
-                expect = 0
-            if chat_dirs is None or not SAFE_ID.fullmatch(conv_id):
-                return self._send(200, {"usable": False})
-            self._send(200, notes_for(chat_dirs.episodes(conv_id), expect))
+            self._send(*episode_routes.notes(chat_dirs, query_string))
 
         def _merge_status(self, query_string: str) -> None:
-            conv_id = parse_qs(query_string).get("convId", [""])[0]
-            if consolidator is None or not SAFE_ID.fullmatch(conv_id):
-                return self._send(200, {"available": False, "running": False, "error": None})
-            self._send(
-                200,
-                {
-                    "available": shutil.which("claude") is not None,
-                    "running": consolidator.running(conv_id),
-                    "error": consolidator.last_error.get(conv_id),
-                },
-            )
+            self._send(*episode_routes.merge_status(consolidator, query_string))
 
         def _consolidate(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            if consolidator is None or chat_dirs is None:
-                return self._send(404, {"error": "consolidation is not enabled"})
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                conv_id = str(body["convId"])
-                if not SAFE_ID.fullmatch(conv_id):
-                    raise ValueError("bad conversation id")
-            except (ValueError, KeyError, json.JSONDecodeError) as error:
-                return self._send(400, {"error": f"bad request: {error}"})
-            # The summary text leaves this machine: only when the request says the person agreed.
-            if body.get("allowExternal") is not True:
-                return self._send(403, {"error": "this sends your chat text to Claude: the request must say allowExternal"})
-            if shutil.which("claude") is None and consolidator.command is None:
-                return self._send(404, {"error": "the claude command is not installed"})
-            self._send(202, {"started": consolidator.start(conv_id)})
+            self._send(*episode_routes.consolidate(consolidator, chat_dirs, lambda: self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _save_episode(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            if chat_dirs is None:
-                return self._send(404, {"error": "episodes are not enabled"})
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                messages = body["messages"]
-                if not isinstance(messages, list):
-                    raise ValueError("messages must be a list")
-                paths = save_episode(
-                    chat_dirs, str(body["convId"]), body["index"], messages, str(body.get("summary", "")), str(body.get("title", "")),
-                    keep_private=(prefs.all().get(KEEP_MAIL_PREF) != "0") if prefs else True,
-                )
-            except (ValueError, KeyError, json.JSONDecodeError) as error:
-                return self._send(400, {"error": f"bad request: {error}"})
-            try:
-                tree = record_episode(chat_dirs, str(body["convId"]), body["index"], messages, str(body.get("summary", "")))  # the node and the manifest, made by code now
-            except OSError as error:  # the episode is saved; a tree that could not be written must not fail the compaction (the next save or open makes it)
-                sourcelog.write("memory-tree", "tree.failed", conv=str(body["convId"]), error=type(error).__name__)
-                tree = {"manifest": "", "pending": False}
-            paths["manifest"] = tree["manifest"]
-            if tree["pending"] and upgrader is not None:
-                upgrader.submit(str(body["convId"]))  # the model's pass: later, in the background, when the chat model is idle
-            if chat_dirs is not None and (place := placement(chat_dirs, str(body["convId"]))).project and place.directory is not None:
-                # Keep a copy of the project's notes.md as it was at this compaction, in its history/ (never another workspace's)
-                snapshot(place.directory, f"episode-{int(body['index']):02d}")
-            self._send(200, paths)
+            self._send(*episode_routes.save(chat_dirs, prefs, upgrader, lambda: self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _json_body(self) -> dict | None:
             """The request's JSON object, or None after answering with the reason it is not one."""
@@ -1501,53 +1443,7 @@ def make_server(
         def _summarize(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
-                messages, prompt = body["messages"], body["prompt"]
-                if not isinstance(messages, list) or not isinstance(prompt, str) or not prompt.strip():
-                    raise ValueError("need messages (a list) and prompt (text)")
-            except (ValueError, KeyError, json.JSONDecodeError) as error:
-                return self._send(400, {"error": f"bad request: {error}"})
-            chosen = providers.current() if providers is not None else {"provider": "local-small", "model": ""}
-            asked = time.monotonic()
-
-            def logged(outcome: str, turns: int = len(messages), **more: object) -> None:  # a line in summaries.log: who, how long, how it ended (never the chat)
-                sourcelog.write("summaries", "summary." + outcome, provider=chosen["provider"], turns=turns, seconds=time.monotonic() - asked, **more)
-
-            if chosen["provider"] == "chat-model":
-                logged("refused", reason="the chat model is chosen to write summaries")
-                return self._send(503, {"error": "the chat model is chosen to write summaries", "fallback": True})
-            if chosen["provider"] in PROVIDERS and PROVIDERS[chosen["provider"]].binary:
-                try:
-                    started = time.monotonic()
-                    text, who = providers.summarize(chosen["provider"], chosen["model"], messages, prompt)  # type: ignore[union-attr]
-                except ProviderError as error:
-                    logged("failed", reason=str(error)[:120])
-                    return self._send(502, {"error": str(error), "fallback": False})
-                logged("done", chars=len(text))
-                return self._send(200, {"summary": text, "model": who, "prompt_tokens": 0, "wall_ms": int((time.monotonic() - started) * 1000)})
-            try:
-                if summary_server is not None:  # load the small model now, unload it when idle
-                    with summary_server.use() as url:
-                        result = summarize(url, messages, prompt)
-                else:
-                    result = summarize(summary_url, messages, prompt)
-            except SummaryUnavailable as error:
-                # "fallback" is true only when no summary model is set up at all. If one is set up
-                # and failed, the chat must not quietly switch to the big model: it would block the
-                # user's chat for minutes.
-                no_model = summary_server is None and summary_url is None
-                logged("failed", reason=str(error)[:120])
-                return self._send(503, {"error": str(error), "fallback": no_model})
-            except SummaryTruncated as error:
-                note_fallback()
-                logged("failed", reason=str(error)[:120])
-                return self._send(502, {"error": str(error)})
-            logged("done", chars=len(result.text), prompt_tokens=result.prompt_tokens)
-            self._send(
-                200,
-                {"summary": result.text, "model": result.model, "prompt_tokens": result.prompt_tokens, "wall_ms": result.wall_ms, "path": result.path},
-            )
+            self._send(*summarize_routes.handle(lambda: self.rfile.read(int(self.headers.get("content-length", 0))), providers, summary_server, summary_url))
 
         def _safely(self, run: Callable[[], None]) -> None:
             """A handler that throws answers a JSON error (500) instead of dropping the connection: a caller that gets no answer must treat it as "no", and the page does
