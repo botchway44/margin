@@ -84,6 +84,7 @@ def test_the_page_leaving_kills_the_command(served: tuple[World, int, str]) -> N
                  {"content-type": "application/json", "x-conversation-id": "a", "x-margin-ui": token})
     response = conn.getresponse()
     pid = int(json.loads(response.readline())["text"].split()[0])
+    response.close()
     conn.close()  # what Stop does: the page aborts its request
     end = time.monotonic() + 10
     while time.monotonic() < end:

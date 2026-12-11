@@ -7,15 +7,20 @@ command, and nothing runs unless the fence passed its canary (`fence_available`)
 
 from __future__ import annotations
 
+import json
 import os
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import sourcelog
 from .chatdirs import SAFE_ID, ChatDirs
 from .fence_probe import fence_available
 from .fence_profile import ProfileError
-from .fence_run import run_fenced
-from .fence_scope import fence_scope
+from .fence_run import ShellResult, run_fenced
+from .fence_stream import Chunk, stream_fenced
+from .fence_scope import FenceScope, fence_scope
 from .folderguard import GuardRoots, check
 from .guardscope import allowed_private, attached_always
 
@@ -50,12 +55,30 @@ def handle(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path
     return shell_run(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once)
 
 
+def handle_stream(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None) -> Answer | Prepared:
+    """The checks of `handle`, but a command that passes is returned for `stream_run` instead of being run."""
+    once = once_paths(body.get("once"))
+    if once is None:
+        return _no(400, "once is a short list of full folder paths.")
+    return prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once)
+
+
 def _asked(command: str, folder: Path, *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, always: list[Path]) -> dict[str, object]:
     roots = GuardRoots(data_dir=data_dir, allowed_private=allowed_private(dirs, conv, data_dir), inside=always, legacy=dirs.legacy_roots())
     return check("exec_shell_command", {"command": command}, folder=folder, home=home, roots=roots, granted=[])
 
 
-def shell_run(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path]) -> Answer:
+@dataclass(frozen=True)
+class Prepared:
+    """A command that passed every check: what to run, where, for how long."""
+
+    command: str
+    scope: FenceScope
+    timeout: int
+
+
+def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path]) -> Answer | Prepared:
+    """All the checks of a run, in order, ending with the scope. An `Answer` is a refusal: nothing was run or made."""
     command, timeout = body.get("command"), body.get("timeout", DEFAULT_TIMEOUT)
     if not isinstance(command, str) or not command.strip() or "\x00" in command:
         return _no(400, "Send the command to run as text.")
@@ -85,7 +108,43 @@ def shell_run(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: P
     except (ProfileError, ValueError) as error:
         return _no(400, f"The command was not run: {error}")
     scope.cwd.mkdir(parents=True, exist_ok=True)  # a new chat's work/ is made on the first command
-    result = run_fenced(command, scope, timeout=timeout)
+    return Prepared(command, scope, timeout)
+
+
+def answer_of(result: ShellResult, command: str) -> dict[str, object]:
+    """The JSON of a finished command (also the last line of a stream); the log keeps the program's name only."""
     sourcelog.write("sandbox", "shell.run", program=sourcelog.program_of(command), exit=result.exit_code if result.exit_code is not None else "none",
                     timed_out=result.timed_out, refused=result.fence_refused, seconds=round(result.seconds, 2), chars=len(result.output))
-    return 200, {"exit_code": result.exit_code, "output": result.output, "timed_out": result.timed_out, "fence_refused": result.fence_refused, "seconds": round(result.seconds, 2)}
+    return {"exit_code": result.exit_code, "output": result.output, "timed_out": result.timed_out, "fence_refused": result.fence_refused, "seconds": round(result.seconds, 2)}
+
+
+def shell_run(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path]) -> Answer:
+    ready = prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once)
+    if not isinstance(ready, Prepared):
+        return ready
+    result = run_fenced(ready.command, ready.scope, timeout=ready.timeout)
+    return 200, answer_of(result, ready.command)
+
+
+def stream_run(ready: Prepared, write: Callable[[bytes], None], gone: Callable[[], bool] = lambda: False) -> None:
+    """Run a prepared command and `write` one JSON line per piece of output as it comes, then `{"done": ...}`. When `write` fails the page has left (Stop, a reload):
+    the command's process group is killed and nothing more is sent. A silent command writes nothing, so `gone()` (the page closed the connection) is polled too."""
+    stop = threading.Event()
+
+    def watch() -> None:
+        while not stop.wait(0.3):
+            if gone():
+                stop.set()
+
+    threading.Thread(target=watch, daemon=True).start()
+    events = stream_fenced(ready.command, ready.scope, timeout=ready.timeout, stop=stop)
+    try:
+        for event in events:
+            line = {"text": event.text} if isinstance(event, Chunk) else {"done": answer_of(event, ready.command)}
+            try:
+                write(json.dumps(line).encode() + b"\n")
+            except OSError:
+                return
+    finally:
+        stop.set()
+        events.close()

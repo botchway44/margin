@@ -59,6 +59,8 @@ from datetime import datetime, timezone
 import hmac
 import re
 import json
+import socket
+import select
 import secrets
 from collections.abc import Callable
 import time
@@ -547,6 +549,8 @@ def make_server(
                 return self._sandbox(parts[2])
             if parts == ["api", "shell", "run"]:
                 return self._shell()
+            if parts == ["api", "shell", "stream"]:
+                return self._shell(stream=True)
             if parts == ["api", "browser", "run"]:
                 return self._headless()
             if len(parts) == 3 and parts[:2] == ["api", "google"] and parts[2] in ("exchange", "disconnect", "tool", "client"):
@@ -669,8 +673,8 @@ def make_server(
                 return self._send(400, {"error": f"bad request: {error}"})
             self._send(200, {"path": str(folder.resolve())})
 
-        def _shell(self) -> None:
-            """POST /api/shell/run: the page token, then the body (bounded) and the conversation header go to shell_routes."""
+        def _shell(self, stream: bool = False) -> None:
+            """POST /api/shell/run (or /stream, output line by line as it comes): the page token, then the body (bounded) and the conversation header go to shell_routes."""
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
                 return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if data_root is None:
@@ -682,8 +686,34 @@ def make_server(
             if body is None:
                 return
             folder = workspace.current() if workspace else None
-            self._send(*shell_routes.handle(body, conv=self.headers.get("x-conversation-id") or "", dirs=chat_dirs or ChatDirs.at(data_root),
-                                            data_dir=data_root, home=guard_home, opened=Path(folder) if folder else None))
+            args = {"conv": self.headers.get("x-conversation-id") or "", "dirs": chat_dirs or ChatDirs.at(data_root), "data_dir": data_root, "home": guard_home,
+                    "opened": Path(folder) if folder else None}
+            if not stream:
+                return self._send(*shell_routes.handle(body, **args))
+            ready = shell_routes.handle_stream(body, **args)
+            if not isinstance(ready, shell_routes.Prepared):
+                return self._send(*ready)
+            self.send_response(200)
+            self._cors()
+            self.send_header("content-type", "application/x-ndjson")
+            self.send_header("cache-control", "no-store")
+            self.send_header("connection", "close")  # no content-length: the stream ends when the connection does
+            self.end_headers()
+            self.close_connection = True
+
+            def write(data: bytes) -> None:
+                self.wfile.write(data)
+                self.wfile.flush()
+
+            def gone() -> bool:
+                """The page closed its end (Stop, a reload): readable with nothing to read."""
+                try:
+                    readable, _, _ = select.select([self.connection], [], [], 0)
+                    return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+                except OSError:
+                    return True
+
+            shell_routes.stream_run(ready, write, gone)
 
         def _sandbox(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":

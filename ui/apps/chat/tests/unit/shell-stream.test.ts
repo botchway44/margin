@@ -63,6 +63,7 @@ describe('ShellService.executeShell with a chunk callback', () => {
 
 	it('delivers the first piece while the command is still running', async () => {
 		let release!: () => void;
+
 		const gate = new Promise<void>((resolve) => (release = resolve));
 
 		respond = () => ndjson([{ text: 'first\n' }, { done: { ...DONE, output: 'first\n' } }], gate);

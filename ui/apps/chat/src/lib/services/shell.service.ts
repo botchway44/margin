@@ -14,6 +14,7 @@ const uiToken = createUiToken(STORE_URL);
 export const SHELL_UNAVAILABLE =
 	'The shell is not available on this machine: the fence that keeps commands inside the chat folder cannot run here. The command was not run.';
 const NOT_RUN = 'The command was not run.';
+const MAYBE_RAN = 'It may have run, in part: look at what it was meant to change before running it again.';
 
 interface ShellAnswer {
 	error?: string;
@@ -59,17 +60,71 @@ function wholeSeconds(timeout: number | undefined): number | undefined {
 	return seconds >= 1 ? seconds : undefined;
 }
 
+/** One JSON object per line: `{text}` while the command runs, `{done: {...}}` last. A stream that ends without `done` is an error, never a success. */
+async function readStream(
+	body: ReadableStream<Uint8Array>,
+	onChunk: (text: string) => void,
+	signal?: AbortSignal
+): Promise<ToolExecutionResult> {
+	const reader = body.getReader();
+	const decoder = new TextDecoder();
+
+	let pending = '';
+	let done: ShellAnswer | null = null;
+
+	const take = (line: string) => {
+		if (!line.trim()) return;
+
+		try {
+			const event = JSON.parse(line) as { done?: ShellAnswer; text?: string };
+
+			if (typeof event.text === 'string') onChunk(event.text);
+			else if (event.done) done = event.done;
+		} catch {
+			// a damaged line is skipped: the result still comes from `done`
+		}
+	};
+
+	try {
+		for (;;) {
+			const { done: finished, value } = await reader.read();
+
+			if (finished) break;
+
+			pending += decoder.decode(value, { stream: true });
+
+			const lines = pending.split('\n');
+
+			pending = lines.pop() ?? '';
+			lines.forEach(take);
+		}
+
+		take(pending);
+	} catch (error) {
+		if (signal?.aborted || (error instanceof DOMException && error.name === 'AbortError'))
+			throw error;
+
+		return failure(`The command's output stopped before it finished. ${MAYBE_RAN}`);
+	}
+
+	if (!done) return failure(`The command's output ended before it finished. ${MAYBE_RAN}`);
+
+	return readable(done);
+}
+
 export class ShellService {
 	static async executeShell(
 		args: { command: string; timeout?: number },
 		conversationId: string,
 		once: string[],
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		/** Given, the output is streamed: called with each new piece while the command runs (the result is the same as without it). */
+		onChunk?: (text: string) => void
 	): Promise<ToolExecutionResult> {
 		let response: Response;
 
 		try {
-			response = await fetch(`${STORE_URL}/api/shell/run`, {
+			response = await fetch(`${STORE_URL}/api/shell/${onChunk ? 'stream' : 'run'}`, {
 				body: JSON.stringify({ command: args.command, once, timeout: wholeSeconds(args.timeout) }),
 				headers: {
 					'content-type': 'application/json',
@@ -85,6 +140,8 @@ export class ShellService {
 
 			return failure(`The chat store could not be reached. ${NOT_RUN}`);
 		}
+
+		if (onChunk && response.ok && response.body) return readStream(response.body, onChunk, signal);
 
 		const answer: ShellAnswer = await response.json().catch(() => ({}));
 		const reason = typeof answer.error === 'string' ? answer.error : '';
