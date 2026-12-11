@@ -124,3 +124,19 @@ def test_nohup_background_and_disown_are_cut_off_by_the_timeout(world: World) ->
         start = time.monotonic()
         res = _run(world, cmd, timeout=2)
         assert res.timed_out and time.monotonic() - start < 2 + 5, cmd
+
+
+def test_sandbox_exec_argument_is_used(world: World, tmp_path: Path) -> None:
+    marker = tmp_path / "ran"
+    wrapper = tmp_path / "wrap"
+    wrapper.write_text(f'#!/bin/sh\ntouch "{marker}"\nexec /usr/bin/sandbox-exec "$@"\n')
+    wrapper.chmod(0o755)
+    result = run_fenced("echo hi", fenced_scope(world), timeout=20, env=command_env(world), sandbox_exec=str(wrapper))
+    assert marker.exists() and "hi" in result.output
+
+
+def test_bad_sandbox_exec_runs_nothing(world: World, tmp_path: Path) -> None:
+    marker = tmp_path / "ran"
+    result = run_fenced(f"touch {marker}", fenced_scope(world), timeout=20, env=command_env(world), sandbox_exec=str(tmp_path / "nope"))
+    assert result.fence_refused and result.exit_code is None
+    assert not marker.exists()

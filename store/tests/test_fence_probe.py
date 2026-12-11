@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -26,6 +28,38 @@ def test_true_with_the_real_fence() -> None:
 
 def test_false_when_sandbox_exec_path_is_wrong() -> None:
     assert fence_probe.fence_available("/nonexistent/sandbox-exec") is False
+
+
+def _script(path: Path, body: str) -> str:
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return str(path)
+
+
+@needs_fence
+def test_custom_path_is_really_tested(tmp_path: Path) -> None:
+    marker = tmp_path / "ran"
+    wrapper = _script(tmp_path / "wrap", f'touch "{marker}"\nexec {SANDBOX_EXEC} "$@"\n')
+    assert fence_probe.fence_available(wrapper) is True
+    assert marker.exists()
+
+
+@needs_fence
+def test_false_when_the_given_sandbox_ignores_the_profile(tmp_path: Path) -> None:
+    fake = _script(tmp_path / "fake", 'shift 2\nexec "$@"\n')  # drops -p PROFILE, runs the command unfenced
+    assert fence_probe.fence_available(fake) is False
+
+
+def test_missing_custom_path_is_false_without_raising(tmp_path: Path) -> None:
+    assert fence_probe.fence_available(str(tmp_path / "nope")) is False
+
+
+@needs_fence
+def test_cache_is_per_path(tmp_path: Path) -> None:
+    fake = _script(tmp_path / "fake", 'shift 2\nexec "$@"\n')
+    assert fence_probe.fence_available() is True
+    assert fence_probe.fence_available(fake) is False
+    assert fence_probe.fence_available() is True
 
 
 def test_false_when_the_fence_does_not_refuse(monkeypatch: pytest.MonkeyPatch) -> None:
