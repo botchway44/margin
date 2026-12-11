@@ -32,11 +32,11 @@ async function scenario(name, opts, body) {
 	let app = null;
 
 	try {
-		app = await world.launch();
+		app = await world.open();
 		const page = await app.firstWindow();
 		const t = pageTools(page, results, SHOTS, name);
 
-		await body({ world, app, page, t, relaunch: async () => { await app.close().catch(() => {}); killPorts(); await sleep(1500); app = await world.launch(); return app.firstWindow(); } });
+		await body({ world, app, page, t, relaunch: async () => { await app.close().catch(() => {}); killPorts(); await sleep(1500); app = await world.open(); return app.firstWindow(); } });
 	} catch (error) {
 		console.log('FAIL', name, error.message);
 		results.push(false);

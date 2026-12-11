@@ -42,7 +42,7 @@ HTTPServer(('127.0.0.1', int(sys.argv[1])), H).serve_forever()
 `;
 
 /**
- * makeWorld({ chatMiB, summaryMiB, pace, dataDir, readyTimeoutMs }) -> { tmp, data, hf, flag, launch(), status(), modelsDir, stop() }
+ * makeWorld({ chatMiB, summaryMiB, pace, dataDir, readyTimeoutMs }) -> { tmp, data, hf, flag, open(), status(), modelsDir, stop() }
  * `flag`: write this file and the fake model answers /health 200 (until then it answers 503, "loading").
  */
 export async function makeWorld({ chatMiB = 2, summaryMiB = 3, pace = 120, dataDir = null, readyTimeoutMs = 600000 } = {}) {
@@ -74,7 +74,7 @@ esac
 
 	return {
 		tmp, data, hf, flag, modelsDir: path.join(data, 'models'),
-		launch: () => electron.launch({
+		open: () => electron.launch({
 			args: [dir],
 			env: {
 				...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin`, LLAMA_UI_URL: `http://127.0.0.1:${UI}`, LLAMA_STORE_URL: `http://127.0.0.1:${STORE}`, LLAMA_RUN_SH: runSh, LLAMA_READY_TIMEOUT_MS: String(readyTimeoutMs),
