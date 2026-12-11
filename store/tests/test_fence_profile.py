@@ -119,7 +119,7 @@ def test_the_scratch_folder_is_writable() -> None:
 def test_private_reads_are_allowed_after_the_data_folder_read_deny() -> None:
     text = profile_for(scope(), Path("/tmp/s"))
     ls = lines(text)
-    deny = max(i for i, ln in enumerate(ls) if "deny file-read*" in ln)
+    deny = max(i for i, ln in enumerate(ls) if "deny file-read*" in ln and "regex" not in ln)  # the job-state denies (C-265) come after the allows on purpose
     allow = [i for i, ln in enumerate(ls) if "allow file-read*" in ln and "/h/.margin/workspaces/w/chats/a" in ln]
     assert allow and allow[0] > deny
 

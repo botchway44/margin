@@ -80,13 +80,26 @@ def redact(text: str) -> str:
     return text
 
 
+# The only program names the log may carry. A command can start with anything, including a pasted key or token, so a first word that is not
+# on this list is logged as "other": never the raw word.
+KNOWN_PROGRAMS = frozenset({
+    "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "find", "sed", "awk", "sort", "uniq", "wc", "cut", "tr", "diff", "patch", "tee", "xargs",
+    "echo", "printf", "pwd", "cd", "env", "which", "whoami", "date", "sleep", "true", "false", "test", "touch", "mkdir", "rmdir", "cp", "mv", "rm", "ln",
+    "chmod", "stat", "file", "du", "df", "tar", "zip", "unzip", "gzip", "gunzip", "open", "ps", "kill", "lsof", "make", "cmake", "sh", "bash", "zsh",
+    "git", "gh", "npm", "npx", "pnpm", "yarn", "node", "bun", "deno", "tsc", "python", "python3", "pip", "pip3", "uv", "uvx", "pytest", "ruff", "pyright",
+    "mypy", "cargo", "rustc", "go", "swift", "swiftc", "xcodebuild", "java", "javac", "gradle", "mvn", "ruby", "gem", "bundle", "php", "composer",
+    "curl", "wget", "ssh", "scp", "rsync", "docker", "brew", "jq", "sqlite3", "sandbox-exec", "ollama", "llama-server", "llama-cli", "ffmpeg", "convert",
+})
+
+
 def program_of(command: str) -> str:
-    """Only the program a shell command starts with ('pip', 'git'), never its arguments."""
+    """The program a shell command starts with, only if it is a well-known one ('pip', 'git'); any other first word is 'other', so a pasted key or
+    token at the start of a command never reaches the log. Never the arguments."""
     for word in command.split():
         if "=" in word and not word.startswith(("/", ".")):
             continue  # VAR=value prefix
         name = word.rsplit("/", 1)[-1]
-        return re.sub(r"[^A-Za-z0-9._+-]", "", name)[:30] or "?"
+        return name if name in KNOWN_PROGRAMS else "other"
     return "?"
 
 

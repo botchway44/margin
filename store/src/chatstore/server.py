@@ -34,7 +34,7 @@
                                          plus `retry`: {phase idle|retrying|gave_up, attempt, of, nextInSeconds} (model_retry.py)
     POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
     POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
-    GET  /api/workspace/remembered                  the folder the desktop menu opened, the recent ones and its status (names only: no description, no notes); POST /api/workspace {path} sets it (null clears)
+    GET  /api/workspace/remembered                  the folder the desktop menu opened, the recent ones and its status (names only: no description, no notes); POST /api/workspace {path} sets it (null clears; needs x-margin-ui)
     GET  /api/defaults                              the built-in default principles text (principles.py) and the memory limits the page needs (limits.py `served`: the notes split, the folder caps)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/, that chat's workspace notes (a project only) and its own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text; `folderText` and `folders`: the description of the folders attached to THAT chat's workspace (memory_folders.py)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
@@ -1595,6 +1595,8 @@ def make_server(
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 
         def _set_workspace(self) -> None:
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):  # the opened folder decides where the shell starts and what it may write (C-265)
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if workspace is None:
