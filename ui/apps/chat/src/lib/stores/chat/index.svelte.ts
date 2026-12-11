@@ -858,7 +858,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			await DatabaseService.deleteMessage(messageId);
 			const systemIndex = conversationsStore.findMessageIndex(messageId);
 
-			if (systemIndex !== -1) conversationsStore.activeMessages.splice(systemIndex, 1);
+			if (systemIndex !== -1) {
+				conversationsStore.paging.supersede(); // a load still on its way must not put the removed prompt back
+				conversationsStore.activeMessages.splice(systemIndex, 1);
+			}
 
 			if (conversationsStore.paging.system?.id === messageId)
 				conversationsStore.paging.system = null;
