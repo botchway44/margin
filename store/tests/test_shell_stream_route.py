@@ -69,6 +69,7 @@ def test_lines_arrive_while_the_command_runs_and_the_last_is_done(served: tuple[
     start = time.monotonic()
     response = _post(port, token, "a", {"command": "echo one; sleep 1.5; echo two"})
     assert response.status == 200 and "ndjson" in response.getheader("content-type", "")
+    assert isinstance(json.loads(response.readline())["job"], int), "the first line names the job (so the page can move it to the background)"
     first = json.loads(response.readline())
     assert first["text"].startswith("one") and time.monotonic() - start < 1.2
     rest = [json.loads(line) for line in response.read().splitlines() if line.strip()]
@@ -83,6 +84,7 @@ def test_the_page_leaving_kills_the_command(served: tuple[World, int, str]) -> N
     conn.request("POST", "/api/shell/stream", json.dumps({"command": "sleep 300 & echo $!; echo go; sleep 300"}),
                  {"content-type": "application/json", "x-conversation-id": "a", "x-margin-ui": token})
     response = conn.getresponse()
+    json.loads(response.readline())  # the job line
     pid = int(json.loads(response.readline())["text"].split()[0])
     response.close()
     conn.close()  # what Stop does: the page aborts its request

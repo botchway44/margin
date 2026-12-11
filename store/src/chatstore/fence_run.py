@@ -19,6 +19,7 @@ from .fence_scope import FenceScope
 from .sandbox import MAX_OUTPUT_CHARS, cut_output
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+BACKGROUND_SECONDS = 4 * 3600  # the longest a background command may run
 GRACE = 3  # seconds to wait for output after the kill
 REFUSED = "operation not permitted"  # zsh prints it lower-case, other tools capitalised: compare folded
 
@@ -92,6 +93,38 @@ class _Keeper:
         return f"{first}\n[... {max(total - len(first.encode()) - len(last.encode()), 0)} characters left out ...]\n{last}"
 
 
+def _descendants(root: int) -> list[int]:
+    """Every process below `root` that is still linked to it by parent (a child that called setsid is still its parent's child). Best effort: empty if `ps` fails."""
+    try:
+        listing = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    children: dict[int, list[int]] = {}
+    for line in listing.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            children.setdefault(int(parts[1]), []).append(int(parts[0]))
+    found: list[int] = []
+    queue = [root]
+    while queue:
+        for child in children.get(queue.pop(), []):
+            if child not in found:
+                found.append(child)
+                queue.append(child)
+    return found
+
+
+def _kill_tree(proc: subprocess.Popen[bytes]) -> None:
+    """End everything the command started: its descendants first (found while the leader is alive, so a child that left the group with setsid is found too), then the group.
+    A daemon that double-forked and whose parent already exited cannot be found (its parent is launchd): that one survives."""
+    for pid in _descendants(proc.pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    _kill_group(proc)
+
+
 def _kill_group(proc: subprocess.Popen[bytes]) -> None:
     try:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -100,9 +133,10 @@ def _kill_group(proc: subprocess.Popen[bytes]) -> None:
 
 
 def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None, sandbox_exec: str | None = None,
-               on_chunk: Callable[[bytes], None] | None = None, stop: threading.Event | None = None) -> ShellResult:
+               on_chunk: Callable[[bytes], None] | None = None, stop: threading.Event | None = None, longer: threading.Event | None = None) -> ShellResult:
     """Run `command` in zsh under sandbox-exec, starting in `scope.cwd`. `env` replaces the base environment (tests pass a fake home); by default the store's own.
-    `on_chunk` sees each piece of output as it is read (S9, see fence_stream.py); `stop`, once set, kills the process group like a timeout does (but `timed_out` stays False)."""
+    `on_chunk` sees each piece of output as it is read (S9, see fence_stream.py); `stop`, once set, kills the process group like a timeout does (but `timed_out` stays False).
+    `longer`, once set (the command moved to the background), restarts the time limit as `BACKGROUND_SECONDS` from then."""
     started = time.monotonic()
     sandbox_exec = SANDBOX_EXEC if sandbox_exec is None else sandbox_exec  # looked up per call so tests can repoint the constant
     if not os.access(sandbox_exec, os.X_OK):
@@ -134,17 +168,20 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         reader = threading.Thread(target=keeper.read, args=(proc.stdout,), daemon=True)
         reader.start()
         deadline = time.monotonic() + timeout
+        extended = False
         while reader.is_alive() and time.monotonic() < deadline and not (stop and stop.is_set()):
             reader.join(0.1)
+            if longer is not None and longer.is_set() and not extended:
+                extended, deadline = True, time.monotonic() + BACKGROUND_SECONDS
         stopped = bool(stop and stop.is_set()) and reader.is_alive()
         timed_out = reader.is_alive() and not stopped
         if timed_out or stopped:
-            _kill_group(proc)
+            _kill_tree(proc)
             reader.join(GRACE)  # a setsid'd descendant may still hold the pipe: take what was read and stop waiting (the daemon thread ends when it lets go)
         try:
             proc.wait(timeout=GRACE)
         except subprocess.TimeoutExpired:
-            _kill_group(proc)
+            _kill_tree(proc)
         _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
         code = None if timed_out or stopped else proc.returncode
         out = keeper.text()

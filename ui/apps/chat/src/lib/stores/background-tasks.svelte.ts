@@ -1,13 +1,13 @@
 /**
  * backgroundTasksStore - The commands the agent left running in this conversation
  *
- * llama-server runs every `exec_shell_command` as a task, and a task moved to the background
- * belongs to the conversation that started it. This store follows the running tasks of the
- * conversation the chat is on over the server's event stream, reads what they print, moves a
+ * The chat store runs every fenced shell command as a job (fence_jobs.py), and a job moved to the
+ * background belongs to the conversation that started it. This store follows the running tasks of the
+ * conversation the chat is on (the service polls the store's list), reads what they print, moves a
  * command that is still running to the background, and stops one. The chat form lists them; a
  * command still attached to its call is detached from its own row in the trace.
  *
- * The server owns the list and the processes: this only reads the stream, and a conversation
+ * The store owns the list and the processes: this only reads the stream, and a conversation
  * keeps its tasks when the user goes back to it.
  */
 
@@ -17,12 +17,12 @@ import {
 	BACKGROUND_TASKS_RETRY_MAX_MS,
 	BACKGROUND_TASKS_RETRY_MS
 } from '#lib/constants/index.ts';
-import { BackgroundTasksServerEvent, BackgroundTaskStatus, BuiltInTool } from '#lib/enums/index.ts';
+import { BackgroundTasksServerEvent, BackgroundTaskStatus } from '#lib/enums/index.ts';
 import { BackgroundTasksService } from '#lib/services/background-tasks.service.ts';
 import { agenticMode } from '#lib/stores/agentic-mode.svelte.ts';
-import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import type { BackgroundTask, BackgroundTaskLog, BackgroundTasksEvent } from '#lib/types/index.ts';
 import { appendTaskOutput, emptyTaskLog, sleep } from '#lib/utils/index.ts';
+import { fencedShellActive } from '#lib/utils/shell-tool.ts';
 import { untrack } from 'svelte';
 import { toast } from 'svelte-sonner';
 
@@ -50,9 +50,9 @@ class BackgroundTasksStore {
 	// tasks that printed again while a read was in flight: read once more when it lands
 	private stale = new Set<number>();
 
-	/** The server runs commands, and keeps the ones that outlive their call */
+	/** The app's fenced shell is offered: the chat store runs the commands, and keeps the ones that outlive their call */
 	get available(): boolean {
-		return agenticMode.enabled && toolsStore.hasServerTool(BuiltInTool.SERVER_BACKGROUND_TASK);
+		return agenticMode.enabled && fencedShellActive();
 	}
 
 	/** The conversation's running tasks, the newest first */

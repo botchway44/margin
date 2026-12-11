@@ -275,6 +275,8 @@ Code: `services/learning-memory.ts`, and `withLearningNotes` in `services/chat.s
 
 ### Approve tool calls
 
+A shell command's output shows live while it runs, and Stop ends the command (C-166 S9). A command can be moved to the background from its row (or the model starts one with `background: true`); background commands are listed under the chat form, run for up to 4 hours and have a Stop button, and a command you stop shows as stopped there, one that ended on its own as exited (S10, C-275). Honest limits: reads are not fenced; a daemon that double-forked before Stop survives it; a store killed with SIGKILL or a crash leaves its running commands behind.
+
 Code: setting "Approve tool calls", `utils/tool-approval.ts`. **A new install starts at "Inside the opened folder"** (C-166 S12). An install that never set it keeps "Everything": the first start after the update stores it and shows one note. On a Mac where the fence cannot run, a shell command asks every time at every level, with no "always allow". There are three levels:
 
 - *Ask*: a prompt before each tool (until "always allow"), and the "reaches outside the opened folder" card.
