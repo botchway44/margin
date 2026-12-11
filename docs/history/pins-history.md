@@ -16,7 +16,7 @@ Read this page as a log. Where it disagrees with the code, the code and the plan
 - **The old section 2 table** says what existed at c3dfc8e. PR #113 is long merged, the Context row is the folding Pins row (C-205), and the Memory page has its Pins section.
 - **Old section 5's example block** is not the shipped text. The shipped block is described in the plan (section 5) and tested word for word in `ui/apps/chat/tests/unit/pins-block.test.ts`.
 - **Wording the plan dropped on purpose.** The chip texts of old section 7 ("Pinned ... · 1 older pin moved to Memory", "Pins are full (30 of 30): not pinned ... · Open pins", "differs from your pin: ...") became the shipped strings ("1 older pin moved to Memory", "Pins are full, not pinned", "differs from your pin: <text>", "replaces: <text>"). The example tool pin quote "build failed: error E-4471 in step link" is now just the token, `E-4471` (no free tool text is stored). A pin is not marked `promoted` when kept: the notes file gets a marker line, which is what the page reads. The label "this leaves your computer" belonged to outside writers, which pins no longer use. The shorthand `PinStore._add/_remove/_restore` is spelled out in the plan's follow-up 1.
-- **Not built, and the plan says so:** P6, P9, the reply-line Keep offer, Go to source for a web pin. The held block in `localStorage` (P2 choice 3) breaks the "No `localStorage`" rule in AGENTS.md.
+- **Not built, and the plan says so:** P6, P9, the reply-line Keep offer, Go to source for a web pin. (The held block was first kept in `localStorage`, which broke the "No `localStorage`" rule in AGENTS.md; C-292 moved it to the settings file.)
 
 ## What existed when the plan was written (old section 2, checked against `origin/main` c3dfc8e)
 

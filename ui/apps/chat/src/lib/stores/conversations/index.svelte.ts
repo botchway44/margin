@@ -254,6 +254,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 
 			await DatabaseService.bulkDeleteConversations([...idsToRemove]);
 
+			for (const id of idsToRemove) forgetHeldPins(id);
+
 			this.conversations = this.conversations.filter((c) => !idsToRemove.has(c.id));
 			this.notifyConversationsDeleted([...idsToRemove]);
 
@@ -476,6 +478,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			const allIds = allConversations.map((c) => c.id);
 
 			await DatabaseService.bulkDeleteConversations(allIds);
+			for (const id of allIds) forgetHeldPins(id);
 
 			this.clearActiveConversation();
 			this.conversations = [];
