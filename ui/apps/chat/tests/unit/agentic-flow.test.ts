@@ -279,35 +279,6 @@ describe('agentic flow', () => {
 		expect(requests[1][2]).toMatchObject({ content: 'Error: no such file', role: 'tool' });
 	});
 
-	it('shows the output of a streaming tool while it runs', async () => {
-		mockTools(ToolSource.SERVER, BuiltInTool.SERVER_EXEC_SHELL_COMMAND);
-		vi.spyOn(ToolsService, 'streamTool').mockImplementation(async function* () {
-			yield { chunk: 'one\n', done: false };
-			await new Promise((resolve) => setTimeout(resolve, 0));
-			yield { chunk: 'two\n', done: false };
-			await new Promise((resolve) => setTimeout(resolve, 0));
-			yield { chunk: null, done: true };
-		});
-
-		const requests = mockTurns(
-			(options) => options.onToolCallChunk?.(toolCalls(BuiltInTool.SERVER_EXEC_SHELL_COMMAND)),
-			(options) => options.onChunk?.('done')
-		);
-		const { callbacks, named } = recorder();
-
-		await runFlow(callbacks);
-
-		// created empty when the tool starts, then rewritten in place: never created twice
-		expect(named('createToolResultMessage').map((call) => call.slice(1))).toEqual([
-			['call_0', '', undefined, undefined]
-		]);
-		expect(named('updateToolResultMessage').map((call) => call.slice(1))).toEqual([
-			['msg_0', 'one\n'],
-			['msg_0', 'one\ntwo\n']
-		]);
-		expect(requests[1][2]).toMatchObject({ content: 'one\ntwo\n', role: 'tool' });
-	});
-
 	it('takes an image out of a tool result and sends it to a model with vision', async () => {
 		mockTools(ToolSource.SERVER, 'screenshot');
 		vi.spyOn(ToolsService, 'executeTool').mockResolvedValue({

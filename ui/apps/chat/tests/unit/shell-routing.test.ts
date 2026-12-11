@@ -1,0 +1,194 @@
+// The agentic store sends the shell tool to the fenced service and every other tool where it went before.
+import { ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
+import { ChatService } from '#lib/services/chat.service.ts';
+import { ShellService } from '#lib/services/shell.service.ts';
+import { ToolsService } from '#lib/services/tools.service.ts';
+import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
+import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
+import { permissionsStore } from '#lib/stores/permissions.svelte.ts';
+import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
+import { toolsStore } from '#lib/stores/tools.svelte.ts';
+import type { AgenticFlowCallbacks } from '#lib/types/agentic.js';
+import type { ApiChatMessageData } from '#lib/types/api.js';
+import type { DatabaseMessage } from '#lib/types/database.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: {} }));
+
+const guardAnswer = vi.hoisted(() => ({ value: null as object | null }));
+
+vi.mock('#lib/services/folder-guard.ts', async (original) => ({
+	...(await original<object>()),
+	checkToolCall: async () => guardAnswer.value
+}));
+
+const CONV = 'conv-shell';
+
+type StreamOptions = { onChunk?: (c: string) => void; onToolCallChunk?: (s: string) => void };
+
+function callOf(name: string, args: object): string {
+	return JSON.stringify([{ function: { arguments: JSON.stringify(args), name }, id: 'call_0' }]);
+}
+
+function play(name: string, args: object): ApiChatMessageData[][] {
+	const requests: ApiChatMessageData[][] = [];
+	const turns: ((o: StreamOptions) => void)[] = [
+		(o) => o.onToolCallChunk?.(callOf(name, args)),
+		(o) => o.onChunk?.('done')
+	];
+
+	vi.spyOn(ChatService, 'sendMessage').mockImplementation(async (messages, options) => {
+		requests.push(structuredClone(messages) as ApiChatMessageData[]);
+		turns[requests.length - 1]?.(options as StreamOptions);
+	});
+	vi.spyOn(toolsStore, 'getEnabledToolsForLLM').mockReturnValue([
+		{ function: { name, parameters: {} }, type: 'function' }
+	]);
+	vi.spyOn(toolsStore, 'getToolSource').mockReturnValue(ToolSource.SERVER);
+
+	return requests;
+}
+
+function callbacks(): AgenticFlowCallbacks {
+	let id = 0;
+
+	const create = async () => ({ id: `m${id++}` }) as DatabaseMessage;
+
+	return {
+		createAssistantMessage: create,
+		createToolResultMessage: create,
+		onAssistantTurnComplete: async () => {},
+		onChunk: () => {},
+		onError: () => {},
+		onFlowComplete: () => {},
+		onReasoningChunk: () => {},
+		onToolCallsStreaming: () => {},
+		onTurnComplete: () => {},
+		updateToolResultMessage: async () => {}
+	};
+}
+
+const run = () =>
+	agenticStore.runAgenticFlow({
+		callbacks: callbacks(),
+		conversationId: CONV,
+		messages: [{ content: 'hi', role: 'user' }]
+	});
+
+let streamTool: ReturnType<typeof vi.spyOn>;
+let executeTool: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+	vi.restoreAllMocks();
+	agenticStore.clearSession(CONV);
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(ChatService, 'normalizeMessagesForApi').mockImplementation(
+		async (m) => m as ApiChatMessageData[]
+	);
+	vi.spyOn(toolsStore, 'fetchServerTools').mockResolvedValue();
+	vi.spyOn(toolsStore, 'getToolServerLabel').mockReturnValue('Server');
+	vi.spyOn(toolsStore, 'getPermissionKey').mockReturnValue('k');
+	vi.spyOn(permissionsStore, 'hasTool').mockReturnValue(true);
+	streamTool = vi.spyOn(ToolsService, 'streamTool').mockImplementation(async function* () {
+		yield { chunk: 'UNFENCED', done: true };
+	});
+	executeTool = vi
+		.spyOn(ToolsService, 'executeTool')
+		.mockResolvedValue({ content: 'file text', isError: false });
+});
+
+describe('shell routing', () => {
+	it('runs exec_shell_command through the fenced service and never through llama-server', async () => {
+		const shell = vi
+			.spyOn(ShellService, 'executeShell')
+			.mockResolvedValue({ content: 'hi\n[exit code 0]', isError: false });
+		const requests = play('exec_shell_command', { command: 'echo hi', timeout: 20 });
+
+		await run();
+
+		expect(shell).toHaveBeenCalledTimes(1);
+		expect(shell.mock.calls[0][0]).toEqual({ command: 'echo hi', timeout: 20 });
+		expect(shell.mock.calls[0][1]).toBe(CONV);
+		expect(Array.isArray(shell.mock.calls[0][2])).toBe(true);
+		expect(streamTool).not.toHaveBeenCalled();
+		expect(executeTool).not.toHaveBeenCalled();
+		expect(requests[1].at(-1)).toMatchObject({
+			content: expect.stringContaining('hi'),
+			role: 'tool'
+		});
+	});
+
+	it('does not touch the shell service for another tool', async () => {
+		const shell = vi.spyOn(ShellService, 'executeShell');
+
+		play('read_file', { path: 'a.txt' });
+		await run();
+
+		expect(shell).not.toHaveBeenCalled();
+		expect(executeTool).toHaveBeenCalledTimes(1);
+	});
+
+	it('refuses with the plain sentence when the fence is not available, and runs nothing else', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string) =>
+				url.endsWith('/api/ui-token')
+					? Response.json({ token: 't' })
+					: Response.json({ error: 'x' }, { status: 503 })
+			)
+		);
+		const requests = play('exec_shell_command', { command: 'echo hi' });
+
+		await run();
+		vi.unstubAllGlobals();
+
+		expect(String(requests[1].at(-1)?.content)).toContain('not available on this machine');
+		expect(streamTool).not.toHaveBeenCalled();
+		expect(executeTool).not.toHaveBeenCalled();
+	});
+
+	it('sends the folders approved in the outside card as `once`, and none when nothing was outside', async () => {
+		const shell = vi
+			.spyOn(ShellService, 'executeShell')
+			.mockResolvedValue({ content: 'ok', isError: false });
+
+		vi.spyOn(conversationsStore, 'activeConversation', 'get').mockReturnValue({
+			currNode: null,
+			cwd: '/work/chat',
+			id: CONV,
+			lastModified: 0,
+			name: 'chat'
+		});
+		guardAnswer.value = {
+			blocked: [],
+			canRemember: true,
+			folderStatus: 'ok',
+			paths: [{ dir: '/other/dir', path: '/other/dir/x.txt' }],
+			reason: '',
+			verdict: 'ask'
+		};
+		settingsStore.config.toolApproval = 'ask';
+		play('exec_shell_command', { command: 'touch /other/dir/x.txt' });
+
+		const flow = run();
+
+		await vi.waitFor(() => expect(agenticStore.getPendingPermissionRequest(CONV)).not.toBeNull());
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ONCE);
+		await flow;
+		expect(shell.mock.calls[0][2]).toEqual(['/other/dir']);
+
+		shell.mockClear();
+		guardAnswer.value = {
+			blocked: [],
+			canRemember: true,
+			folderStatus: 'ok',
+			paths: [],
+			reason: '',
+			verdict: 'allow'
+		};
+		play('exec_shell_command', { command: 'ls' });
+		await run();
+		expect(shell.mock.calls[0][2]).toEqual([]);
+		delete (settingsStore.config as Record<string, unknown>).toolApproval;
+	});
+});

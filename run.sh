@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Start everything for the chat app: the chat store (SQLite) and llama-server serving the UI.
-#   ./run.sh                     ALL 8 tools: read_file, file_glob_search, grep_search, get_info,
-#                                write_file, edit_file, exec_shell_command, background_task
-#                                (they run on THIS machine)
+#   ./run.sh                     ALL tools: read_file, file_glob_search, grep_search, get_info,
+#                                write_file, edit_file (llama-server serves these six, on THIS machine),
+#                                plus the shell, which the chat app runs through the chat store's fence
+#                                (POST /api/shell/run), not through llama-server
 #   TOOLS=readonly ./run.sh      only the four that cannot change anything
 #   TOOLS=none ./run.sh          no tools
 #   TOOLS_RUNTIME=docker:ubuntu ./run.sh   run the tools inside a container instead of on this Mac
@@ -136,6 +137,8 @@ tool_args=()
 case "$TOOLS" in
   none) ;;
   readonly) tool_args=(--tools read_file,file_glob_search,grep_search,get_info) ;;
+  # the shell is not served by llama-server: the app runs it through the store's fence (C-166 S7)
+  all) tool_args=(--tools read_file,file_glob_search,grep_search,get_info,write_file,edit_file) ;;
   *) tool_args=(--tools "$TOOLS") ;;
 esac
 [ -n "$TOOLS_RUNTIME" ] && [ "$TOOLS" != "none" ] && tool_args+=(--tools-runtime "$TOOLS_RUNTIME")
@@ -192,6 +195,6 @@ echo "chat app:   http://127.0.0.1:$PORT   (loading the model takes a few minute
 echo "chat store: http://127.0.0.1:$STORE_PORT   database: $DATA_DIR/chats.db"
 echo "logs:       ./logs.sh follows $DATA_DIR/logs (errors and what the app did)"
 echo "tools:      $TOOLS${TOOLS_RUNTIME:+ (in $TOOLS_RUNTIME)}"
-[ "$TOOLS" = "all" ] && echo "            the model can write files and run shell commands here; the UI asks first"
+[ "$TOOLS" = "all" ] && echo "            the model can write files here and run shell commands inside the fence; the UI asks first"
 [ "$SUMMARIZER" = "1" ] && echo "summaries:  small model, loaded when needed, unloaded after ${SUMMARY_IDLE}s idle" || echo "summaries:  main model"
 wait

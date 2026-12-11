@@ -17,6 +17,7 @@ import {
 	lastPathSegment
 } from '#lib/utils/index.ts';
 import { serverUrl } from '#lib/utils/server-config.ts';
+import { withFencedShell } from '#lib/utils/shell-tool.ts';
 import { parseSseJsonStream, type SseJsonEvent } from '#lib/utils/sse.ts';
 
 export class ToolsService {
@@ -90,7 +91,7 @@ export class ToolsService {
 	 * @returns Array of tool definitions in OpenAI-compatible format
 	 */
 	static async list(): Promise<ServerToolInfo[]> {
-		return apiFetch<ServerToolInfo[]>(API_TOOLS.LIST);
+		return withFencedShell(await apiFetch<ServerToolInfo[]>(API_TOOLS.LIST));
 	}
 
 	/**

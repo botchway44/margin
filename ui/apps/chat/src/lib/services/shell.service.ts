@@ -1,0 +1,94 @@
+/**
+ * The shell tool, through the chat store's fence: POST /api/shell/run (store/src/chatstore/shell_routes.py).
+ * The command runs in a sandbox that can write only in the chat's folder and the folders the person
+ * approved for this command (`once`). If the fence cannot run on this machine the store answers 503 and
+ * the command is NOT run: there is no unfenced fallback here or in the store.
+ * Every failure comes back as a tool error the model can read; only an abort is thrown.
+ */
+import { STORE_URL } from './remote-db';
+import type { ToolExecutionResult } from '#lib/types/index.ts';
+import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
+
+const uiToken = createUiToken(STORE_URL);
+
+export const SHELL_UNAVAILABLE =
+	'The shell is not available on this machine: the fence that keeps commands inside the chat folder cannot run here. The command was not run.';
+const NOT_RUN = 'The command was not run.';
+
+interface ShellAnswer {
+	error?: string;
+	exit_code?: number;
+	fence_refused?: boolean;
+	output?: string;
+	timed_out?: boolean;
+}
+
+function failure(content: string): ToolExecutionResult {
+	return { content, isError: true };
+}
+
+function withNotRun(reason: string): string {
+	return /not run/i.test(reason) ? reason : `${reason} ${NOT_RUN}`;
+}
+
+function readable(answer: ShellAnswer): ToolExecutionResult {
+	const lines = [answer.output ?? ''];
+
+	if (answer.timed_out) lines.push('[The command timed out and was stopped.]');
+
+	if (answer.fence_refused) {
+		lines.push(
+			'[The fence refused a write outside the chat folder and the folders the person approved. Nothing was changed there.]'
+		);
+	}
+
+	lines.push(`[exit code ${answer.exit_code ?? 'unknown'}]`);
+
+	return {
+		content: lines.filter((line) => line !== '').join('\n'),
+		isError: answer.exit_code !== 0 || answer.timed_out === true || answer.fence_refused === true
+	};
+}
+
+export class ShellService {
+	static async executeShell(
+		args: { command: string; timeout?: number },
+		conversationId: string,
+		once: string[],
+		signal?: AbortSignal
+	): Promise<ToolExecutionResult> {
+		let response: Response;
+
+		try {
+			response = await fetch(`${STORE_URL}/api/shell/run`, {
+				body: JSON.stringify({ command: args.command, once, timeout: args.timeout }),
+				headers: {
+					'content-type': 'application/json',
+					[UI_TOKEN_HEADER]: await uiToken.get(signal),
+					'x-conversation-id': conversationId
+				},
+				method: 'POST',
+				signal
+			});
+		} catch (error) {
+			if (signal?.aborted || (error instanceof DOMException && error.name === 'AbortError'))
+				throw error;
+
+			return failure(`The chat store could not be reached. ${NOT_RUN}`);
+		}
+
+		const answer: ShellAnswer = await response.json().catch(() => ({}));
+		const reason = typeof answer.error === 'string' ? answer.error : '';
+
+		if (response.status === 503) return failure(SHELL_UNAVAILABLE);
+
+		if (response.status === 413) return failure(`The command is too long. ${NOT_RUN}`);
+
+		if (response.status === 403) uiToken.reset(); // a restarted store answers 403 to the old token
+
+		if (!response.ok)
+			return failure(withNotRun(reason || `The store refused the command (${response.status}).`));
+
+		return readable(answer);
+	}
+}
