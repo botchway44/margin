@@ -53,12 +53,3 @@ export function dayLabel(day: Date, locale?: string): string {
 
 	return `${part({ weekday: 'long' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })}`;
 }
-
-/** the store request: the live range (no `end`), or one whole past day ending at its midnight */
-export function activityQuery(args: { day: Date | null; live: number; points: number }): string {
-	if (!args.day) return `window=${args.live}&points=${args.points}`;
-
-	const { end, start } = dayRange(args.day);
-
-	return `window=${end - start}&points=${args.points}&end=${end}`;
-}

@@ -2,16 +2,17 @@
 	/**
 	 * The chat model's activity: how fast it writes (tokens per second), how fast it reads the chat before an answer,
 	 * and how full its context is. The store records it all the time (30 days), so the time-range buttons go back
-	 * past this page's life (up to 24 hours) and, in the big view, a date picker shows any day of the last 30 days. `big` is the expanded view.
+	 * past this page's life (up to 24 hours) and, in the big view, a calendar picks a range of up to 30 days (ActivityRangePicker). `big` is the expanded view.
 	 */
-	import ActivityDayPicker from './ActivityDayPicker.svelte';
+	import ActivityRangePicker from './ActivityRangePicker.svelte';
 	import DayChart from './DayChart.svelte';
 	import LiveLine from './LiveLine.svelte';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
-	import { activityQuery, dayLabel, dayRange } from '#lib/utils/activity-days.ts';
 	import { getModelHealth } from '#lib/services/systems.service.ts';
-	import { FAILING_WORDS, type ModelHealth, modelDot } from '#lib/utils/model-health.ts';
+	import { isSameDay } from '#lib/utils/activity-days.ts';
+	import { type ActivityRange, rangeEnd, rangePoints, rangeQuery, rangeSpan, shortDay } from '#lib/utils/activity-range.ts';
+	import { FAILING_WORDS, modelDot,type ModelHealth } from '#lib/utils/model-health.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
 
 	interface Props {
@@ -46,51 +47,71 @@
 	/** the store's real answer: a model can be reachable and still fail every request */
 	let health = $state<ModelHealth | null>(null);
 	let timer: ReturnType<typeof setInterval> | undefined;
-	/** big view only: a past day to look at (local midnight to midnight); null is live */
-	let day = $state<Date | null>(null);
+	/** big view only: the days to look at (local midnight of the first to local midnight after the last); null is live */
+	let day = $state<ActivityRange | null>(null);
 	/** the store's sentence when it cannot answer a day */
 	let problem = $state('');
 	/** false from picking a day until the store answers, so "Recorded 100%" never flashes over an empty chart */
 	let answered = $state(false);
 	let request = 0;
+	/** the end (unix seconds) of the request whose answer is on screen: the chart and the percentage use THIS, never the clock now, so a refresh moves the right edge */
+	let shownEnd = $state(0);
 
 	async function load() {
 		const mine = ++request;
 
 		try {
-			const response = await fetch(`${STORE_URL}/api/model/activity?${activityQuery({ day, live: span, points: untrack(() => (big ? 400 : 200)) })}`);
+			const nowSecs = Date.now() / 1000;
+			const asked = day ? rangeEnd(day, nowSecs) : 0;
+			const query = day ? rangeQuery(day, rangePoints(day), nowSecs) : `window=${span}&points=${untrack(() => (big ? 400 : 200))}`;
+			const response = await fetch(`${STORE_URL}/api/model/activity?${query}`);
 			const data: { error?: string; gaps?: Gap[]; points?: Point[]; reachable?: boolean } = await response.json();
 
 			if (mine !== request) return; // a newer day was asked for meanwhile
 
 			answered = true;
+			shownEnd = asked;
 			problem = response.ok ? '' : (data.error ?? 'The store could not show that day.');
 			points = data.points ?? [];
 			gaps = data.gaps ?? [];
 			reachable = data.reachable !== false;
+
 			if (!day) health = (await getModelHealth())?.state ?? null;
 		} catch {
 			reachable = false;
 		}
 	}
 
-	function pickDay(next: Date | null) {
+	function pickRange(next: ActivityRange | null) {
 		day = next;
 		answered = false;
+		shownEnd = 0;
 		points = [];
 		gaps = [];
 		void load();
 	}
 
+	let ticks = 0;
+
 	onMount(() => {
 		void load();
 		timer = setInterval(() => {
-			if (!day) void load(); // a finished day does not change
+			ticks++;
+
+			// live every 2 s; a range whose last answer stopped before its final midnight (it reaches today) is refreshed every 30 s; finished days do not change
+			if (!day || (ticks % 15 === 0 && shownEnd > 0 && shownEnd < rangeSpan(day).end)) void load();
 		}, 2000);
 	});
 	onDestroy(() => clearInterval(timer));
 
-	const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+	const several = $derived(day ? !isSameDay(day.from, day.to) : false);
+	// over several days a time alone is ambiguous ("9:00 AM" of which day?), so it carries its date
+	const clock = (t: number) => {
+		const at = new Date(t * 1000);
+		const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+		return several ? `${shortDay(at)} ${time}` : time;
+	};
 	// Time nothing was recording (the store or the model was off): said in words, because the chart can only join dots.
 	const gapNote = $derived(
 		gaps.length
@@ -100,7 +121,8 @@
 					.join(', ')}${gaps.length > 3 ? ` (and ${gaps.length - 3} earlier)` : ''}`
 			: ''
 	);
-	const range = $derived(day ? dayRange(day) : null);
+	/** the seconds the chart shows: from the first midnight to the end of the last answer (the last midnight, or the moment asked when the range reaches today) */
+	const range = $derived(day ? { end: shownEnd || rangeSpan(day).end, start: rangeSpan(day).start } : null);
 	const recorded = $derived(range ? Math.max(0, Math.round((1 - gaps.reduce((sum, g) => sum + g.to - g.from, 0) / (range.end - range.start)) * 100)) : 0);
 	const failing = $derived(reachable && health === 'failing');
 	const latest = $derived(points.at(-1));
@@ -113,12 +135,13 @@
 </script>
 
 <div class="flex flex-col gap-2" data-testid="model-activity">
-	{#if big}<ActivityDayPicker {day} onpick={pickDay} />{/if}
+	{#if big}<ActivityRangePicker onpick={pickRange} range={day} />{/if}
 
 	<div class="flex flex-wrap items-center justify-between gap-2 text-muted-foreground {big ? 'text-body' : 'text-caption'}">
 		<span class="flex items-center gap-1.5">
 			{#if day}
-				<span class="text-foreground" data-testid="model-activity-day">{dayLabel(day)}</span>
+				<!-- the days are named once, on the picker's button above -->
+				<span class="tabular-nums" data-testid="model-activity-recorded">{answered && !problem ? `Recorded ${recorded}% of the time` : ''}</span>
 			{:else if failing}
 				<StatusDot state={modelDot('failing')} />{FAILING_WORDS}
 			{:else}
@@ -132,7 +155,7 @@
 		</span>
 
 		<span class="tabular-nums">
-			{#if day}{answered && !problem ? `Recorded ${recorded}% of the day` : ''}{:else}{latest?.wrote ?? 0} tok/s written · {latest?.read ?? 0} read · context {Math.round((latest?.context ?? 0) * 100)}%{/if}
+			{#if !day}{latest?.wrote ?? 0} tok/s written · {latest?.read ?? 0} read · context {Math.round((latest?.context ?? 0) * 100)}%{/if}
 		</span>
 	</div>
 

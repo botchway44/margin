@@ -1,5 +1,5 @@
+import { clampDay, dayLabel, dayRange, fromInputValue, HISTORY_DAYS, isSameDay, shiftDay, toInputValue } from '#lib/utils/activity-days.ts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { activityQuery, clampDay, dayLabel, dayRange, fromInputValue, HISTORY_DAYS, isSameDay, shiftDay, toInputValue } from '#lib/utils/activity-days.ts';
 
 // C-237: the big model-activity dialog can look at a past day. These are the day maths (local days, not 24-hour blocks).
 const originalTz = process.env.TZ;
@@ -75,12 +75,4 @@ describe('labels and the request', () => {
 		expect(isSameDay(new Date(2026, 11, 8), new Date(2026, 11, 9))).toBe(false);
 	});
 
-	it('asks for the live window with no end, and a past day with its whole span and end', () => {
-		expect(activityQuery({ day: null, live: 600, points: 400 })).toBe('window=600&points=400');
-		process.env.TZ = 'Africa/Accra';
-
-		const { end } = dayRange(new Date(2026, 11, 8));
-
-		expect(activityQuery({ day: new Date(2026, 11, 8, 10), live: 600, points: 400 })).toBe(`window=86400&points=400&end=${end}`);
-	});
 });

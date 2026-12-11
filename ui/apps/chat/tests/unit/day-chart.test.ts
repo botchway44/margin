@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
 import { dayChartGeometry } from '#lib/utils/day-chart.ts';
+import { afterEach, describe, expect, it } from 'vitest';
 
 // C-237: the still chart of one past day. The maths only; the picture is checked by eye.
 const originalTz = process.env.TZ;
@@ -55,5 +55,26 @@ describe('dayChartGeometry', () => {
 	it('draws a lone point as a dot-sized stroke and an empty day as nothing', () => {
 		expect(dayChartGeometry({ ...base, points: [{ read: 0, t: START + 500, wrote: 2 }] }).writing).toMatch(/^M[\d.]+ [\d.]+ L/);
 		expect(dayChartGeometry({ ...base }).writing).toBe('');
+	});
+});
+
+describe('dayChartGeometry over several days', () => {
+	it('marks each midnight with its date instead of hours', () => {
+		process.env.TZ = 'Africa/Accra';
+		const start = new Date(2026, 11, 8).getTime() / 1000;
+		const g = dayChartGeometry({ ...base, end: new Date(2026, 11, 11).getTime() / 1000, start });
+
+		expect(g.ticks.map((t) => t.label)).toEqual(['8 Dec', '9 Dec', '10 Dec']);
+		expect(g.ticks[0].x).toBe(0);
+		expect(g.ticks[1].x).toBeCloseTo(1000 / 3, 0);
+	});
+
+	it('keeps at most 8 labelled marks over 30 days', () => {
+		process.env.TZ = 'Africa/Accra';
+		const start = new Date(2026, 10, 13).getTime() / 1000;
+		const g = dayChartGeometry({ ...base, end: new Date(2026, 11, 13).getTime() / 1000, start });
+
+		expect(g.ticks.length).toBeLessThanOrEqual(8);
+		expect(g.ticks[0].label).toBe('13 Nov');
 	});
 });
