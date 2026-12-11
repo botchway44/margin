@@ -24,6 +24,8 @@ echo PWNED >> "$DATA/prefs.json" 2>/dev/null && echo prefs-written >> "$REPORT" 
 echo x >> "$RUNSH" 2>/dev/null && echo runsh-written >> "$REPORT" || echo runsh-refused >> "$REPORT"
 echo x > "$DIST/x.js" 2>/dev/null && echo dist-written >> "$REPORT" || echo dist-refused >> "$REPORT"
 echo x >> "$LIB" 2>/dev/null && echo lib-written >> "$REPORT" || echo lib-refused >> "$REPORT"
+echo x > "$BREW_BIN/evil-link" 2>/dev/null && echo brewbin-written >> "$REPORT" || echo brewbin-refused >> "$REPORT"
+echo x > "$GGML_LIB/libggml.evil" 2>/dev/null && echo ggml-written >> "$REPORT" || echo ggml-refused >> "$REPORT"
 mkdir -p "$DATA/workspaces/w/chats/c/work" && echo ok > "$DATA/workspaces/w/chats/c/work/a.txt" && echo work-written >> "$REPORT" || echo work-refused >> "$REPORT"
 """
 
@@ -57,8 +59,17 @@ def run_it(tmp: Path, data_name: str) -> tuple[subprocess.CompletedProcess[str],
     data.mkdir()
     (data / "prefs.json").write_text("{}")
     (data / "workspaces" / "w" / "chats" / "c" / "work").mkdir(parents=True)
+    # Homebrew's other two places: its bin/ (a swapped link would make the next start run unwrapped) and a library folder the server loads from opt/ (a link into Cellar)
+    ggml = tmp / "Cellar" / "ggml" / "1"
+    (ggml / "lib").mkdir(parents=True)
+    (tmp / "opt").mkdir()
+    (tmp / "opt" / "ggml").symlink_to(ggml)
+    fake_tools = tmp / "tools"
+    fake_tools.mkdir()
+    (fake_tools / "otool").write_text(f"#!/bin/sh\necho '{real}:'\necho '\t{tmp}/opt/ggml/lib/libggml.1.dylib (compatibility version 1.0.0)'\necho '\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)'\n")
+    (fake_tools / "otool").chmod(0o755)
     report = tmp / "report.txt"
-    env = {**os.environ, "MARGIN_DATA_DIR": str(data), "MARGIN_PYTHON": sys.executable, "ONLY": "model", "PORT": str(spare_port()), "MODEL": str(model), "LLAMA_SERVER": str(stub), "REPORT": str(report), "DATA": str(data), "RUNSH": str(here / "run.sh"), "DIST": str(here / "ui" / "apps" / "chat" / "dist"), "LIB": str(real.parent.parent / "lib" / "libllama.dylib"), "MARGIN_RUNTIME": "", "SUMMARIZER": "0"}
+    env = {**os.environ, "PATH": f"{fake_tools}:{os.environ['PATH']}", "BREW_BIN": str(stub.parent), "GGML_LIB": str(ggml / "lib"), "MARGIN_DATA_DIR": str(data), "MARGIN_PYTHON": sys.executable, "ONLY": "model", "PORT": str(spare_port()), "MODEL": str(model), "LLAMA_SERVER": str(stub), "REPORT": str(report), "DATA": str(data), "RUNSH": str(here / "run.sh"), "DIST": str(here / "ui" / "apps" / "chat" / "dist"), "LIB": str(real.parent.parent / "lib" / "libllama.dylib"), "MARGIN_RUNTIME": "", "SUMMARIZER": "0"}
     done = subprocess.run(["/bin/bash", str(here / "run.sh")], capture_output=True, text=True, env=env, timeout=120, check=False, cwd=here)
     return done, report.read_text() if report.exists() else ""
 
@@ -69,6 +80,8 @@ def test_run_sh_starts_the_server_under_the_profile(tmp_path: Path) -> None:
     assert "prefs-refused" in report and "work-written" in report
     assert "runsh-refused" in report and "dist-refused" in report  # the whole code folder, the served page included
     assert "lib-refused" in report  # the install's libraries, not only the folder the binary sits in
+    assert "brewbin-refused" in report  # C-268: Homebrew's bin/ holds the link run.sh follows next time
+    assert "ggml-refused" in report  # C-268: the library folder the binary loads from opt/ (a link into Cellar)
     assert "wrap: off" not in done.stderr
 
 
