@@ -8,7 +8,8 @@ The pictures in `docs/images/` (`arch-*`, `mem-*`, `browser-*`, `watcher-*`, `no
 2. Click a box to change its text or colour. Move a box and the connectors attached to it follow. Change a colour by editing the variable, not each box.
 3. Export the picture's top frame twice, with the same name as the page: PNG about 2400 px wide to `docs/images/<name>.png`, and SVG to `docs/images/<name>.svg`.
 4. Open the PNG at full size and read it: look for clipped text and arrows that miss a box.
-5. Commit the `.fig` and both exports together. Never edit an exported SVG by hand.
+5. Before you save, open every page of the file once (the app saves only the pages it has loaded; a save after touching two pages once emptied six). After the save run `cd store && uv run pytest -q tests/test_diagram_sources.py`: it compares the text of each page in the `.fig` with its SVG and names the page that lost text.
+6. Commit the `.fig` and both exports together. Never edit an exported SVG by hand.
 
 ## Files and pages
 
@@ -20,7 +21,7 @@ The pictures in `docs/images/` (`arch-*`, `mem-*`, `browser-*`, `watcher-*`, `no
 | `guides.fig` | `install-01-first-run`, `release-01-build-pipeline`, `google-01-connect-and-use`, `security-01-trust-boundaries` |
 | `memory-v2.fig` | `memory-v2-architecture` |
 
-`store/tests/test_diagrams.py` checks that every image a doc links exists, is not empty, and that every `.fig` here is listed in this file.
+`store/tests/test_diagrams.py` checks that every image a doc links exists, is not empty, and that every `.fig` here is listed in this file. `store/tests/test_diagram_sources.py` reads the `.fig` files (standard library only: `figtext.py`, with a small zstd reader in `zstd_pure.py`) and fails when a page holds fewer text strings than its SVG, or other words.
 
 ## Scripting
 

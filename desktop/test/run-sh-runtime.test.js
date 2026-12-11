@@ -185,6 +185,6 @@ test('run.sh names python3 and uv in one place each: the default and the old sto
 	const rest = code.replace('PY="${BUNDLED_PY:-python3}"', '').replaceAll('"$MARGIN_RUNTIME/python/bin/python3"', '');
 
 	assert.ok(!/\bpython3\b/.test(rest), `a bare python3 is called in run.sh: ${(rest.match(/.*\bpython3\b.*/) || [''])[0]}`);
-	assert.equal((code.match(/"\$PY" "\$DATADIR_PY"/g) || []).length, 2, 'both datadir.py calls (the move and --print) must use $PY');
+	assert.equal((code.match(/"\$PY"(?: -s)? "\$DATADIR_PY"/g) || []).length, 2, 'both datadir.py calls (the move and --print) must use $PY');
 	assert.equal((rest.match(/\buv run\b/g) || []).length, 1);
 });

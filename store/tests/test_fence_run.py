@@ -1,4 +1,4 @@
-"""S4 `fence_run` (board C-166, docs/plans/shell-fence.md section 4, S4). Real `sandbox-exec` tests skip only when it is missing."""
+"""S4 `fence_run` (board C-166, docs/plans/shell-fence.md section 4, and the S4 notes in docs/history/shell-fence-history.md). Real `sandbox-exec` tests skip only when it is missing."""
 
 from __future__ import annotations
 

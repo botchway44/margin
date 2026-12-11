@@ -29,9 +29,9 @@ if [ -n "${MARGIN_PYTHON:-}" ] && [ -x "$MARGIN_PYTHON" ]; then BUNDLED_PY="$MAR
 elif [ -n "${MARGIN_RUNTIME:-}" ] && [ -x "$MARGIN_RUNTIME/python/bin/python3" ]; then BUNDLED_PY="$MARGIN_RUNTIME/python/bin/python3"; fi
 PY="${BUNDLED_PY:-python3}"
 if [ "${STORE_PORT:-8124}" = "8124" ] && [ "${ONLY:-}" != "model" ] && [ -z "${MARGIN_DATA_DIR:-}" ]; then
-  "$PY" "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true
+  "$PY" -s "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true
 fi
-DATA_DIR="$("$PY" "$DATADIR_PY" --print)"
+DATA_DIR="$("$PY" -s "$DATADIR_PY" --print)"
 
 # Settings saved from the desktop app's control panel (Home > Systems > Chat model > Configure):
 # ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
@@ -205,8 +205,39 @@ else
   # the binary by its own name (a link stays a link), and the folder it really lives in with the libraries it loads (Homebrew: the version folder above bin)
   wrap_real="$(real_dir "$LLAMA_SERVER")"
   case "$wrap_real" in */Cellar/*/*/bin) wrap_real="$(dirname "$wrap_real")" ;; esac
-  wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE" --code-dir "$LLAMA_SERVER")
+  # the only places llama-server may write besides its temp folders and the chat folders: the slot-save folder, and the project folders the store knows now
+  # (llama_projects.py: the open folder, the recent ones, those attached to a workspace, and MARGIN_WRITABLE_DIRS, plus the git worktrees of each)
+  mkdir -p "$HOME/.cache/llama-slots" 2>/dev/null || true
+  wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE" --code-dir "$LLAMA_SERVER" --allow-dir "$HOME/.cache/llama-slots")
   [ -n "$wrap_real" ] && wrap_args+=(--code-dir "$wrap_real")
+  # Homebrew (C-268): the version folder is not all of it. bin/ holds the link run.sh follows (a swapped link would make the next start run unwrapped), and the
+  # server loads libraries from opt/<name>/lib, which links into Cellar. Each of those folders is read-only too.
+  case "$wrap_real" in
+    */Cellar/*/*)
+      brew_prefix="${wrap_real%%/Cellar/*}"
+      [ -d "$brew_prefix/bin" ] && wrap_args+=(--code-dir "$(cd "$brew_prefix/bin" && pwd -P)")
+      while IFS= read -r lib; do
+        [ -n "$lib" ] && lib_dir="$(cd "$(dirname "$lib")/.." 2>/dev/null && pwd -P)" && [ -n "$lib_dir" ] && wrap_args+=(--code-dir "$lib_dir")
+      done < <(otool -L "$LLAMA_SERVER" 2>/dev/null | awk -v p="$brew_prefix/opt/" 'index($1, p) == 1 { print $1 }')
+      ;;
+  esac
+  # a git worktree keeps its config and hooks in the main repository's .git, outside this folder: `core.hooksPath` or a hook written there runs the next time
+  # anyone commits, so all of it is read-only (C-268). The profile also refuses any `.git/config` and `.git/hooks`, wherever they are.
+  git_common="$(git -C "$HERE" rev-parse --git-common-dir 2>/dev/null || true)"
+  case "$git_common" in /*) ;; ?*) git_common="$HERE/$git_common" ;; esac
+  if [ -n "$git_common" ] && [ -d "$git_common" ]; then
+    git_real="$(cd "$git_common" && pwd -P)"
+    case "$git_real" in "$(cd "$HERE" && pwd -P)"/*) ;; *) wrap_args+=(--code-dir "$git_real") ;; esac  # inside this folder it is protected already
+  fi
+  # the programs this script starts next: the folder each is found in AND the folder it really lives in are read-only, or a swapped file there makes the next
+  # start run unwrapped. (Writes are refused everywhere except temp, devices and the named project folders; this is a second line for the folders these programs live in.)
+  for prog in "$PY" uv git node npm; do
+    prog_path="$(command -v "$prog" 2>/dev/null || true)"
+    [ -n "$prog_path" ] || continue
+    for prog_dir in "$(dirname "$prog_path")" "$(real_dir "$prog_path")"; do
+      [ -n "$prog_dir" ] && [ "$prog_dir" != "$HOME" ] && [ "$prog_dir" != / ] && wrap_args+=(--code-dir "$prog_dir")
+    done
+  done
   wrap_err="$(mktemp 2>/dev/null || echo /dev/null)"
   if [ -n "$BUNDLED_PY" ]; then
     wrap_profile="$(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -m chatstore.llama_profile "${wrap_args[@]}" 2>"$wrap_err")" || wrap_profile=""

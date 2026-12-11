@@ -1,4 +1,4 @@
-"""JOB.md (C-258 slice 1, docs/plans/memory-v2.md "job folder"): an index the CODE writes into every job folder.
+"""JOB.md (C-258 slice 1, docs/plans/memory-v2.md 3.2): an index the CODE writes into every job folder.
 
 The model never writes it (the folder guard), a job.json decides what a rebuild restores (never JOB.md), and a JOB.md the code did not
 write (no marker line) is never overwritten.

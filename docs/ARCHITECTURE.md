@@ -17,7 +17,7 @@ We use it as a learning chat. Later it can be the front end for tools such as em
 - `desktop/` and `desktop.sh` are the Electron app. See [Desktop app](DESKTOP.md).
 - `run.sh` starts the store and llama-server together (with vision, the MTP drafter and the UI).
 - `browser/` holds the hidden browser's daemon and page script. See [Browsers and computer control](BROWSER-AND-COMPUTER.md).
-- `scripts/` holds `logs.py` and `memory.sh`.
+- `scripts/` holds `logs.py`, `memory.sh`, the release scripts (`release.sh`, `release_scan.py`), the type-check scripts (`typecheck.sh`, `typecheck-store.sh`) and `ci/` (license, secret and svelte-check gates).
 
 ## How the parts talk
 
@@ -57,7 +57,7 @@ Where in the code: `stores/agentic/index.svelte.ts` (`blockedPrivate`, loop guar
 
 [![Memory and compaction](images/arch-04-memory-compaction.png)](images/arch-04-memory-compaction.svg)
 
-A long chat is folded into three things (a summary, episode files and a ledger) before it fills the window. This is the short version. The full table with code lines is [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md), and the planned folder layout is the memory-v2 picture there.
+A long chat is folded into three things (a summary, episode files and a ledger) before it fills the window. This is the short version. The full table with code names is [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md), with the folder layout.
 
 Where in the code: `utils/compaction.ts`, `constants/compaction.constants.ts`, `store/src/chatstore/{summarize,providers,episodes,ledger,notebook}.py`.
 

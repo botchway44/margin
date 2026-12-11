@@ -4,9 +4,12 @@ llama-server's own tools (`write_file`, `edit_file`, `exec_shell_command`) run a
 can reach port 8123 can write `~/.margin/prefs.json`, Margin's code, `~/.zshrc` or the llama-server binary. The store's folder guard runs in the page, not here.
 
 The profile is fixed when the server starts, so it cannot know which folders a chat opens later, and the file tools must keep writing in the user's own
-projects wherever they are. So it is a DENYLIST (the per-call allowlist is the fenced shell, `fence_profile.py`):
+projects. So writes are refused EVERYWHERE first (a list of refused folders leaves every other folder open: a `.pth` file in the python libraries, the
+Homebrew folders `run.sh` finds `uv`, `node` and `git` in, ~/.local/bin; Opus review of #499), then allowed back ONLY for the temp
+folders, the devices and the named project folders (the open folder, the recent ones, those attached to a workspace and `MARGIN_WRITABLE_DIRS`:
+`llama_projects.py`), and then the denylist below applies on top of that (the per-call allowlist is the fenced shell, `fence_profile.py`):
 
-1. everything is allowed;
+1. everything is allowed except writes (`(deny file-write*)`), and writes are allowed back only under the temp folders, the devices and the named project folders above;
 2. every write inside the data folder (and every alias of it, `~/.llama-ui-lab`) is refused, then the names the file tools may write are allowed back with
    ONE regex per name (`writable_regex`, a mirror of what `jobguard.py` lets a chat write; `jobguard` still refuses the finer cases);
 3. reads of the store's private files are refused (database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`, and every
@@ -33,9 +36,15 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from .fence_profile import ProfileError, sbpl_quote
+from .llama_projects import project_folders
 
 LOGIN_FILES = (".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".cshrc", ".tcshrc", ".gitconfig", ".npmrc")  # run commands later as you
-HOME_FOLDERS = ("Library/LaunchAgents", ".ssh", ".config/fish", ".config/git")  # launch agents, keys, shell and git config
+HOME_FOLDERS = (  # launch agents, keys, shell and git config, and the places in home that hold programs a later start runs (home itself is writable: the user's projects)
+    "Library/LaunchAgents", ".ssh", ".config/fish", ".config/git", ".config/gh",
+    ".local/bin", ".local/share/uv", ".local/share/llama.cpp", ".cargo", ".rustup", ".bun", ".deno", ".volta", ".pyenv", ".rbenv", ".nvm", ".asdf", ".npm-global", "bin", "go/bin",
+)
+WRITABLE_ALWAYS = (Path("/private/tmp"), Path("/private/var/folders"), Path("/private/var/tmp"), Path("/dev"))  # temp and devices; everything else is a named folder
+GIT_NEVER = "^(.*/)?\\.[gG][iI][tT](/.*)?$"  # a repository's `.git` (config and hooks run commands: core.hooksPath, core.fsmonitor), in any case: no write in it, none that moves, replaces or makes one
 LAUNCH_FOLDERS = (Path("/Library/LaunchAgents"), Path("/Library/LaunchDaemons"))
 PRIVATE_FOLDERS = ("schedule", "index", "cache", "trash", "migrations")
 PRIVATE_FILES = ("prefs.json", "server.env", "chats.db", "chats.db-wal", "chats.db-shm", "chats.db-journal")
@@ -95,26 +104,32 @@ def read_regex(data_dir: Path) -> str:
     return "^" + _escaped(str(data_dir).rstrip("/")) + "/(.*/)?job\\.json$"
 
 
-def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path], home: Path) -> str:
+def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path], home: Path, project_dirs: list[Path] | None = None) -> str:
     """The profile for llama-server. Same input, same text. `ProfileError` for a name that is not absolute or holds a quote, backslash, bracket or control character,
     for a data folder or a code folder that is `/` or the home folder, and for a code folder that holds the data folder."""
     names = _unique([data_dir, *aliases])
     code = _unique(code_dirs)
-    for folder in (*names, *code, home):
+    projects = _unique(project_dirs or [])
+    for folder in (*names, *code, *projects, home):
         sbpl_quote(str(folder))
+    for folder in projects:
+        if str(folder).rstrip("/") in ("", str(home).rstrip("/")) or _holds(folder, home) or any(_holds(folder, name) or _holds(name, folder) for name in names):
+            raise ProfileError("A project folder must not be `/`, the home folder, a folder holding it or the data folder, or inside the data folder.")
     for folder in (data_dir, *code):
         if str(folder).rstrip("/") == "" or str(folder).rstrip("/").casefold() == str(home).rstrip("/").casefold():
             raise ProfileError("The data folder and a code folder must not be `/` or the home folder.")
     for folder in code:
         if any(_holds(folder, name) for name in names):
             raise ProfileError("A code folder must not hold the data folder.")
-    out = ["(version 1)", "(allow default)"]
+    out = ["(version 1)", "(allow default)", "(deny file-write*)"]
+    out += [f"(allow file-write* (subpath {sbpl_quote(str(p))}))" for p in (*WRITABLE_ALWAYS, *projects)]
     out += [f"(deny file-write* (subpath {sbpl_quote(str(n))}))" for n in names]
     out += [f'(allow file-write* (regex #"{writable_regex(n)}"))' for n in names]
     out += [f"(deny file-read* (subpath {sbpl_quote(str(n / sub))}))" for n in names for sub in PRIVATE_FOLDERS]
     out += [f"(deny file-read* (literal {sbpl_quote(str(n / leaf))}))" for n in names for leaf in PRIVATE_FILES]
     out += [f'(deny file-read* (regex #"{read_regex(n)}"))' for n in names]
     out += [f"(deny file-write* (literal {sbpl_quote(str(home / name))}))" for name in LOGIN_FILES]
+    out += [f'(deny file-write* (regex #"{GIT_NEVER}"))']
     guarded = [home / rel for rel in HOME_FOLDERS] + [*LAUNCH_FOLDERS, *code]
     out += [f"(deny file-write* (subpath {sbpl_quote(str(p))}))" for p in guarded]
     out += [f"(deny file-write-unlink (literal {sbpl_quote(str(p))}))" for p in _above([*names, *guarded, *(home / n for n in LOGIN_FILES)])]
@@ -139,6 +154,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--alias", action="append", default=[])
     parser.add_argument("--code-dir", action="append", default=[])
+    parser.add_argument("--allow-dir", action="append", default=[], help="a folder the server may write in, besides the ones the store knows (llama_projects.py)")
     parser.add_argument("--home", default=str(Path.home()))
     args = parser.parse_args(argv)
     if not args.show:
@@ -150,6 +166,7 @@ def main(argv: list[str]) -> int:
             aliases=[Path(args.data_dir), *(_real(a) for a in args.alias), *(Path(a) for a in args.alias)],
             code_dirs=[*(_real(c) for c in args.code_dir), *(Path(c) for c in args.code_dir)],
             home=_real(args.home),
+            project_dirs=project_folders(Path(args.data_dir), Path(args.home), args.allow_dir, args.code_dir),
         )
     except ProfileError as err:
         print(f"llama_profile: {err}", file=sys.stderr)

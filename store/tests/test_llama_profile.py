@@ -41,8 +41,8 @@ def test_profile_starts_with_version_and_allow_default_and_is_deterministic() ->
     assert text == profile()
 
 
-def test_it_is_a_denylist_there_is_no_global_write_deny() -> None:
-    """file tools write in the user's own project folders anywhere: a global `deny file-write*` would break them."""
+def test_there_is_no_require_not_form() -> None:
+    """The projects live in the home folder (allowed back), so the profile has no `require-not` form; the default deny is tested in test_llama_profile_default_deny.py."""
     assert not any(ln.startswith("(deny file-write* (require-not") for ln in lines(profile()))
 
 
