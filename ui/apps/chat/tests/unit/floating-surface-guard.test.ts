@@ -108,6 +108,18 @@ describe('floating surfaces are solid', () => {
 		expect(offenders).toEqual([]);
 	});
 
+	it('the scrims over live content have no backdrop blur (a blurred layer over a repainting chart flickers the window)', () => {
+		const offenders: string[] = [];
+
+		for (const name of ['dialog', 'alert-dialog', 'drawer']) {
+			const source = readFileSync(join(LIB_SRC, `lib/components/ui/${name}/${name}-overlay.svelte`), 'utf8');
+
+			if (/backdrop-blur|backdrop-filter/.test(source)) offenders.push(`${name}-overlay.svelte`);
+		}
+
+		expect(offenders).toEqual([]);
+	});
+
 	it('the sidebar is solid and has no backdrop filter (it flickered over a scrolling page)', () => {
 		const surfaces = readFileSync(join(STYLES, 'surfaces.css'), 'utf8');
 		const start = surfaces.indexOf('@utility sidebar-surface {');

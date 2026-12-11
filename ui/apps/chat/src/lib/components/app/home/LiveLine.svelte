@@ -7,6 +7,7 @@
 	import { Liveline } from 'liveline';
 	import { createElement } from 'react';
 	import { createRoot, type Root } from 'react-dom/client';
+	import { modalOpen } from '#lib/stores/modal-open.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 
 	interface Props {
@@ -30,15 +31,30 @@
 	let root = $state.raw<Root | null>(null);
 	let dark = $state(false);
 	let observer: MutationObserver | undefined;
+	/** this chart is inside a dialog itself, so a dialog being open does not cover it */
+	let inModal = $state(false);
+	// A chart UNDER a modal is covered but would still draw every frame (the library's `paused` only freezes the data, its
+	// frame loop keeps running), and the window repaints with it. Not rendering it ends the loop; it draws again on close.
+	const covered = $derived(modalOpen.open && !inModal);
 
 	onMount(() => {
+		inModal = host.closest('[role="dialog"], [role="alertdialog"]') !== null;
+		const stopWatching = modalOpen.watch();
 		root = createRoot(host);
 		dark = document.documentElement.classList.contains('dark');
 		observer = new MutationObserver(() => (dark = document.documentElement.classList.contains('dark')));
 		observer.observe(document.documentElement, { attributeFilter: ['class'], attributes: true });
+
+		return stopWatching;
 	});
 
 	$effect(() => {
+		if (covered) {
+			root?.render(null);
+
+			return;
+		}
+
 		root?.render(
 			createElement(Liveline, {
 				badge: !series, // with several lines the legend names them; end labels would sit on top of each other
