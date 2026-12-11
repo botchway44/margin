@@ -18,4 +18,22 @@ function isFirstRunUrl(href) {
 	return /^file:\/\/[^?#]*\/firstrun\/firstrun\.html(?:[?#].*)?$/.test(String(href));
 }
 
-module.exports = { startRoute, isFirstRunUrl };
+/**
+ * What first run does about the chat model's port when the model is wanted. `here` is main.js's probe of the port: 'down' | 'up' | 'alive'.
+ *   down   nothing listens: start it (`start()`, quietly)
+ *   up     it answers: nothing to do
+ *   alive  something listens but is not "ok": a model that is still LOADING (or slow) looks exactly like this, so if ANY listener is llama-server we keep
+ *          waiting and touch nothing; only when EVERY listener is some other program do we say so (and leave it alone).
+ * Returns undefined, or { ok: false, error } for the screen's reason.
+ */
+async function modelPortAnswer({ here, port, listeners, start }) {
+	if (here === 'down') return start();
+	if (here !== 'alive') return undefined;
+	const { ok: models } = await listeners(port);
+
+	if (models.length) return undefined;
+
+	return { ok: false, error: `Something else is answering on the chat model's port (${port}), so Margin did not start the model there.` };
+}
+
+module.exports = { startRoute, isFirstRunUrl, modelPortAnswer };

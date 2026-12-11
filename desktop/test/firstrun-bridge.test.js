@@ -118,3 +118,20 @@ test('the handler takes a probe from outside, so the answer does not depend on t
 
 	try { assert.equal((await f.handle({ sender: webContents }, 'state')).screen, 'unsupported'); } finally { f.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('the model port: down starts it, up does nothing, a LOADING llama-server (503) is waited for, only a stranger is named as the reason', async () => {
+	const { modelPortAnswer } = require('../firstrun/gate');
+	const started = [];
+	const start = async () => { started.push(1); return { ok: true }; };
+	const only = (ok, foreign) => async () => ({ ok, foreign });
+
+	assert.deepEqual(await modelPortAnswer({ here: 'down', port: '8123', listeners: only([], []), start }), { ok: true });
+	assert.equal(started.length, 1);
+	assert.equal(await modelPortAnswer({ here: 'up', port: '8123', listeners: only([], []), start }), undefined);
+	assert.equal(await modelPortAnswer({ here: 'alive', port: '8123', listeners: only([11], []), start }), undefined, 'a loading llama-server: keep waiting');
+	assert.equal(await modelPortAnswer({ here: 'alive', port: '8123', listeners: only([11], [22]), start }), undefined, 'ANY llama-server on the port is enough');
+	const stranger = await modelPortAnswer({ here: 'alive', port: '8123', listeners: only([], [22]), start });
+	assert.equal(stranger.ok, false);
+	assert.match(stranger.error, /Something else is answering/);
+	assert.equal(started.length, 1, 'nothing was started for any of the alive cases');
+});
