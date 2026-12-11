@@ -55,12 +55,12 @@ describe('fence words', () => {
 		);
 	});
 
-	it('puts the fenced settings line under Approve tool calls', () => {
+	it('leaves the fence line out of the fixed help of Approve tool calls (it is added live, see fence-state-line.test.ts)', () => {
 		const help = SETTINGS_REGISTRY.flatMap((section) => section.settings).find(
 			(entry) => entry.key === SETTINGS_KEYS.TOOL_APPROVAL
 		);
 
-		expect(help && 'help' in help ? help.help : '').toContain(fenceSettingsLine(true));
+		expect(help && 'help' in help ? help.help : '').not.toContain(fenceSettingsLine(true));
 	});
 
 	it('uses no jargon', () => {

@@ -9,7 +9,10 @@
 	import { FlaskConical, RotateCcw } from '@lucide/svelte';
 	import SettingsDefaultPrinciples from './SettingsDefaultPrinciples.svelte';
 	import McpLogo from '#lib/components/app/mcp/McpLogo.svelte';
-	import { SettingsChatParameterSourceIndicator, SettingsEditedMark } from '#lib/components/app/settings/index.ts';
+	import {
+		SettingsChatParameterSourceIndicator,
+		SettingsEditedMark
+	} from '#lib/components/app/settings/index.ts';
 	import {
 		ICON_CLASS_DEFAULT,
 		ICON_CLASS_SM,
@@ -20,6 +23,7 @@
 	import { SettingsFieldType } from '#lib/enums/settings.enums.ts';
 	import { useSettingsFieldDefaults } from '#lib/hooks/use-settings-field-defaults.svelte.ts';
 	import { settingsStore, uiStore } from '#lib/stores/index.ts';
+	import { settingHelp } from '#lib/utils/fence-state.ts';
 	import { normalizeFloatingPoint } from '#lib/utils/precision.ts';
 	import { isExplicitKey } from '#lib/utils/settings-save.ts';
 	import type { Component } from 'svelte';
@@ -77,8 +81,10 @@
 								}
 							: {}}
 						class="w-full {isCustomRealTime ? 'pr-8' : ''}"
-						onchange={(e) => !isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
-						oninput={(e) => isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
+						onchange={(e) =>
+							!isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
+						oninput={(e) =>
+							isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
 						placeholder={currentModelParams[field.key] != null
 							? `Default: ${normalizeFloatingPoint(currentModelParams[field.key])}`
 							: (field.placeholder ?? '')}
@@ -124,8 +130,10 @@
 				<Textarea
 					class="min-h-40 w-full md:max-w-3xl"
 					id={field.key}
-					onchange={(e) => !isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
-					oninput={(e) => isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
+					onchange={(e) =>
+						!isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
+					oninput={(e) =>
+						isExplicitKey(field.key) && onConfigChange(field.key, e.currentTarget.value)}
 					placeholder={field.placeholder ?? ''}
 					value={String(localConfig[field.key] ?? '')}
 				/>
@@ -235,7 +243,7 @@
 
 				{#if field.help || SETTING_CONFIG_INFO[field.key]}
 					<p class="mt-1 text-caption text-muted-foreground">
-						{field.help || SETTING_CONFIG_INFO[field.key]}
+						{settingHelp(field.key, field.help || SETTING_CONFIG_INFO[field.key])}
 					</p>
 				{/if}
 			{:else if field.type === SettingsFieldType.RADIO && field.radioOptions}
