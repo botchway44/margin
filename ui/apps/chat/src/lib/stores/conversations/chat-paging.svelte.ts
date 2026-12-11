@@ -164,8 +164,7 @@ export class ChatPaging {
 
 		if (!convId) return;
 
-		this.supersede();
-
+		// It changes no message, so it does not cancel a load that is under way (a jump above the window): it only drops its own answer when another chat is opened.
 		const generation = this.generation;
 		const oldest =
 			this.window.get().find((m) => m.type !== 'root' && m.role !== 'system')?.id ?? null;
@@ -173,7 +172,7 @@ export class ChatPaging {
 		try {
 			const page = await this.fetchPage(convId, { limit: CHAT_PAGE_SIZE, through: oldest });
 
-			if (generation !== this.generation) return;
+			if (this.convId !== convId) return;
 
 			this.siblings.clear();
 
@@ -236,8 +235,8 @@ export class ChatPaging {
 		return this.siblings.get(messageId) ?? null;
 	}
 
-	/** What was asked before this moment is out of date (the branch is about to change): its answer must not land. */
-	private supersede(): void {
+	/** What was asked before this moment is out of date (the window was changed by hand, or the branch is about to change): its answer must not land. */
+	supersede(): void {
 		this.generation++;
 		this.inFlight = null;
 		this.loadingOlder = false;

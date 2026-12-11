@@ -122,7 +122,7 @@ describe('a sibling refresh while a jump loads (C-243 item 6)', () => {
 	let hold: Promise<void> | null = null;
 
 	const fetcher: PathFetcher = async (_c, request) => {
-		if (request.through && hold) await hold;
+		if (request.cursor && request.through && hold) await hold; // only the jump (it has a cursor) waits
 
 		const end = request.cursor ? path.findIndex((m) => m.id === request.cursor) + 1 : path.length;
 		let start = Math.max(0, end - (request.limit ?? 50));

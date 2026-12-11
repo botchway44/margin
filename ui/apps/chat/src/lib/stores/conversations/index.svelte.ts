@@ -139,6 +139,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 * Adds a message to the active messages array
 	 */
 	addMessageToActive(message: DatabaseMessage): void {
+		this.paging.supersede(); // a branch switch still loading must not put the old window back over this
 		this.activeMessages.push(message);
 	}
 
@@ -785,6 +786,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 */
 	removeMessageAtIndex(index: number): DatabaseMessage | undefined {
 		if (index !== -1) {
+			this.paging.supersede();
+
 			return this.activeMessages.splice(index, 1)[0];
 		}
 
@@ -816,6 +819,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 * Removes messages from active messages starting at an index
 	 */
 	sliceActiveMessages(startIndex: number): void {
+		this.paging.supersede();
 		this.activeMessages = this.activeMessages.slice(0, startIndex);
 	}
 
