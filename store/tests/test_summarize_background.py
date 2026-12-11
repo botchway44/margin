@@ -8,10 +8,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import pytest
-
 from chatstore.db import Store
-from chatstore.providers import Providers
 from chatstore.server import make_server
 
 from test_providers import fake_claude, make
@@ -33,12 +30,13 @@ class SlowModel:
             def do_POST(self) -> None:
                 self.rfile.read(int(self.headers["content-length"]))
                 outer.calls += 1
+                pieces = outer.pieces  # read before `started` is set: the test changes `pieces` for the next call once this one has started
                 outer.started.set()
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
                 self.end_headers()
                 try:
-                    for i in range(outer.pieces):
+                    for i in range(pieces):
                         chunk = {"model": "gemma.gguf", "choices": [{"delta": {"content": f"w{i} "}, "finish_reason": None}]}
                         self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
                         self.wfile.flush()
@@ -102,7 +100,7 @@ def test_the_store_closes_the_small_models_call_within_two_seconds_when_the_app_
 
 
 def test_a_foreground_summary_made_while_a_draft_runs_cancels_the_draft_and_is_answered_in_about_its_own_time():
-    slow, quick = SlowModel(pieces=300), None
+    slow = SlowModel(pieces=300)
     server = serve(summary_url=slow.url)
     token = token_of(server)
     try:
@@ -115,6 +113,9 @@ def test_a_foreground_summary_made_while_a_draft_runs_cancels_the_draft_and_is_a
         draft.join(5)
         assert status == 200 and body["summary"].startswith("w0") and took < 3
         assert drafted[0][0] == 409 and drafted[0][1]["reason"] == "cancelled"
+        deadline = time.monotonic() + 2  # the fake notices the close only when its next write fails
+        while slow.closed_at is None and time.monotonic() < deadline:
+            time.sleep(0.05)
         assert slow.closed_at is not None  # the store closed the draft's call itself
     finally:
         server.shutdown()
