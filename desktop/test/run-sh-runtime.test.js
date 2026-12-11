@@ -31,7 +31,7 @@ function setup(c) {
 	fs.mkdirSync(home, { recursive: true });
 	fs.writeFileSync(log, '');
 	fs.writeFileSync(path.join(root, 'shims.log'), '');
-	fs.writeFileSync(path.join(data, 'models', 'test.gguf'), 'x');
+	fs.writeFileSync(path.join(data, 'models', 'test.gguf'), 'GGUF');
 	// a copy of the app folder: the real run.sh, store and scripts, plus an empty built UI (the real one is not built here).
 	// run.sh puts the maker's Homebrew folders first on PATH; on a Mac that has llama-server there it would hide every case
 	// below, so the copy drops those two folders from that one line. Nothing else in the script is changed.
