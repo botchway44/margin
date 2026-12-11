@@ -147,7 +147,7 @@ def read_conversations(root: Path) -> dict[str, dict]:
     source = root / "chats.db"
     if not source.is_file():
         return {}
-    src = sqlite3.connect(source)
+    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
     dst = sqlite3.connect(":memory:")
     try:
         src.backup(dst)
