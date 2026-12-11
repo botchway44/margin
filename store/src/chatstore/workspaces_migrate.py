@@ -13,7 +13,7 @@ There is no default folder: it can never be pointed at ~/.margin by accident, an
 can undo each step from what the journal recorded. chats.db is copied first (SQLite's backup API) to `chats.db.before-<plan id>`; rollback never restores
 it wholesale, it puts back only the fields it changed, so chats made since are kept. Applying the same plan id again (after a rollback, with the database
 changed in a way the plan does not cover) moves the older copy aside to `chats.db.before-<plan id>.1` (the lowest free number: `.2`, `.3`, ... later), never
-overwrites it and never deletes it: each is a full copy of the database, kept for good, so they take disk space until a person removes them.
+overwrites it and never deletes it (a copy that already equals the database is left alone): each is a full copy of the database, kept for good, so they take disk space until a person removes them.
 """
 
 from __future__ import annotations
@@ -254,9 +254,9 @@ def database_edits(op: Op, old: dict[str, dict[str, object]]) -> dict[str, dict[
 def same_content(first: Path, second: Path) -> bool:
     """True when both files are SQLite databases holding the same rows (a backup is not byte-equal to its source). Unreadable counts as different."""
     texts: list[str] = []
-    for path in (first, second):
+    for path, flags in ((first, "mode=ro&immutable=1"), (second, "mode=ro")):  # the old backup is a finished file: immutable leaves no -shm or -wal beside it
         try:
-            db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            db = sqlite3.connect(f"file:{path}?{flags}", uri=True)
             try:
                 texts.append("\n".join(db.iterdump()))
             finally:

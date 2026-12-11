@@ -593,3 +593,19 @@ def test_a_backup_that_already_equals_the_database_is_not_copied_again(fx: Fixtu
     backup_database(fx.root, plan.plan_id)
     assert target.read_bytes() == first
     assert not (record / f"chats.db.before-{plan.plan_id}.1").exists()
+
+
+def test_a_backup_with_the_same_row_count_but_other_content_is_not_taken_for_current(fx: Fixture):
+    """Equal number of rows is not equal content: the old backup is moved aside, and the compare leaves no -shm or -wal behind."""
+    from chatstore.workspaces_migrate import backup_database, record_dir
+
+    record = record_dir(fx.root)
+    set_outside_plan(fx.root, "aaaa")
+    plan = dry_run(fx.root)
+    backup_database(fx.root, plan.plan_id)
+    set_outside_plan(fx.root, "bbbb")  # the same row replaced: same tables, same row counts, other content
+    backup_database(fx.root, plan.plan_id)
+    target = record / f"chats.db.before-{plan.plan_id}"
+    assert sorted(p.name for p in record.glob("chats.db.before-*")) == [target.name, target.name + ".1"]  # no side files (checked before the test itself opens them)
+    assert backup_notes(target) == {"text": "bbbb"}
+    assert backup_notes(record / f"chats.db.before-{plan.plan_id}.1") == {"text": "aaaa"}
