@@ -26,17 +26,24 @@ function freePort(): Promise<number> {
 }
 
 async function startStore(): Promise<void> {
-	server = spawn(
-		'uv',
-		['run', '-q', 'chatstore', '--port', String(port), '--db', dbFile, '--allow-origin', 'http://localhost'],
-		{
-			cwd: STORE_DIR,
-			// a throwaway data folder: every default folder (chats, me, notebooks, episodes, memory, prefs) is inside it, never the real ~/.margin
-			env: { ...process.env, MARGIN_DATA_DIR: dataDir, MARGIN_NO_MIGRATE: '1' },
-			stdio: 'ignore'
+	const child = server;
+	if (!child) return;
+
+	let exited = false;
+	let exitOutput = '';
+	child.stdout?.setEncoding('utf8');
+	child.stderr?.setEncoding('utf8');
+	child.stdout?.on('data', (chunk: string) => { exitOutput += chunk; });
+	child.stderr?.on('data', (chunk: string) => { exitOutput += chunk; });
+	child.once('exit', (code) => {
+		exited = true;
+		exitOutput += `\nProcess exited with code ${code}`;
+	});
+
+	for (let i = 0; i < 200; i++) {
+		if (exited) {
+			throw new Error(`chatstore exited before becoming healthy:\n${exitOutput}`);
 		}
-	);
-	for (let i = 0; i < 100; i++) {
 		try {
 			if ((await fetch(`http://127.0.0.1:${port}/health`)).ok) return;
 		} catch {
@@ -58,9 +65,28 @@ async function stopStore(): Promise<void> {
 }
 
 beforeAll(async () => {
-	port = await freePort();
-	vi.stubEnv('VITE_STORE_URL', `http://127.0.0.1:${port}`);
-	await startStore();
+	for (let attempt = 0; attempt < 3; attempt++) {
+		port = await freePort();
+		vi.stubEnv('VITE_STORE_URL', `http://127.0.0.1:${port}`);
+		server = spawn(
+			'uv',
+			['run', '-q', 'chatstore', '--port', String(port), '--db', dbFile, '--allow-origin', 'http://localhost'],
+			{
+				cwd: STORE_DIR,
+				// a throwaway data folder: every default folder (chats, me, notebooks, episodes, memory, prefs) is inside it, never the real ~/.margin
+				env: { ...process.env, MARGIN_DATA_DIR: dataDir, MARGIN_NO_MIGRATE: '1' },
+				stdio: 'pipe'
+			}
+		);
+		try {
+			await startStore();
+			return;
+		} catch (err) {
+			await stopStore();
+			if (attempt === 2) throw err;
+			// retry with a new free port
+		}
+	}
 }, 30000);
 
 afterAll(stopStore);
