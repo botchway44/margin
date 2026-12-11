@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 import tracemalloc
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 from fence_world import World, build_world, command_env, fenced_scope
 
+from chatstore.fence_jobs import RING_BYTES
 from chatstore.fence_run import SANDBOX_EXEC, ShellResult
 from chatstore.fence_stream import Chunk, stream_fenced
 
@@ -67,22 +69,48 @@ def test_a_character_split_across_two_reads_comes_out_whole(world: World) -> Non
     assert "".join(e.text for e in events if isinstance(e, Chunk)) == "é"
 
 
+EMITTED = 120_000_000  # bytes `yes | head -c` prints: the one number that does not depend on how fast the machine is
+LEFT_OUT = re.compile(r"\n\[\.\.\. (\d+) characters left out \.\.\.\]\n")
+
+
 @REAL
 def test_yes_stays_flat(world: World) -> None:
+    """The page is a reader that can fall behind (the job keeps only its last RING_BYTES), so how many bytes it SEES depends on machine speed (runs 48804880789 and an
+    earlier one saw 81.8 MB and 89.5 MB of 120 MB). What does not depend on speed: the store counted every byte (the cut's number), the page saw the start and,
+    once the command ended, the end, and memory stayed flat."""
     tracemalloc.start()
     try:
-        total, final = 0, None
-        for event in _stream(world, "yes | head -c 120000000", timeout=60):
+        total, head, tail, final = 0, "", "", None
+        for event in _stream(world, "yes | head -c 120000000", timeout=300):
             if isinstance(event, Chunk):
                 total += len(event.text)
+                head = head or event.text[:200]
+                tail = (tail + event.text)[-200:]  # only the end is kept: the test itself must not grow with the output
             else:
                 final = event
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
-    assert total >= 100_000_000, "the page still sees everything that was printed"
-    assert final is not None and "characters left out" in final.output, "the result handed to the model is cut as before"
+    assert final is not None and not final.timed_out, "the command did not finish in time: nothing can be said about its whole output"
+    cut = LEFT_OUT.search(final.output)
+    assert cut is not None, "the result handed to the model is cut as before"
+    shown = final.output[: cut.start()] + final.output[cut.end() :]
+    assert int(cut.group(1)) + len(shown) == EMITTED, "the store counted every byte the command printed"
+    assert head == "y\ny\n" * 50 and tail == "y\ny\n" * 50, "the page saw the start, and the end once the command was over"
+    assert 0 < total <= EMITTED, "the page saw output, never more than was printed"
     assert peak < 40_000_000, f"memory grew with the output ({peak} bytes)"
+
+
+@REAL
+def test_the_page_sees_everything_when_the_output_fits_the_buffer(world: World) -> None:
+    """Nothing is dropped when the output fits `RING_BYTES`, however slowly the page reads (a slow reader here only waits)."""
+    size = RING_BYTES - 1000
+    seen = ""
+    for event in _stream(world, f"yes | head -c {size}"):
+        if isinstance(event, Chunk):
+            time.sleep(0.05)  # a slow page
+            seen += event.text
+    assert len(seen) == size and seen == "y\n" * (size // 2)
 
 
 @REAL
