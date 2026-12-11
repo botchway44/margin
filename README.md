@@ -2,15 +2,21 @@
 
 [![CI](https://github.com/botchway44/margin/actions/workflows/ci.yml/badge.svg)](https://github.com/botchway44/margin/actions/workflows/ci.yml)
 
-Margin is an AI chat app that runs on your Mac. The model runs on your own computer (through llama.cpp). Nothing leaves your Mac unless you ask.
+Margin is a local-first agent harness for your Mac. It gives you chat, tools, a sandboxed shell and scheduled jobs. It also has a memory that works like a student's notebook: it takes notes as you work, writes short summaries, and reviews them later. A daily Home page shows what needs you. The model runs on your own computer through llama.cpp, and your chats and files stay on your machine by default.
 
-- Your chats, notes and tasks are saved in a database on your disk, not in the browser.
-- The model can work in a folder you choose. It can read and edit files and run commands. The app asks you before each kind of action.
-- A notebook, a home page with your tasks and activity, and a side panel with a browser the model can use.
-- Projects: a name, a folder or two chats together. Open Projects (Cmd+8), make one from any chat's menu, and delete one without losing its chats.
-- Scheduled jobs (like a cron job, a task that runs on a timer). You approve each one once, in a native Mac dialog.
-- An optional Google connector (Gmail, Calendar, Drive, Contacts, Tasks). It is read-only, and you create the Google client yourself.
-- Web search and a code sandbox, using optional containers on your Mac.
+## What you can do
+
+- **Chat with a model that runs on your Mac.** Your chats, notes and tasks are saved in a database on your disk (`~/.margin/chats.db`), not in the browser.
+- **Let the model work in a folder you choose.** It can read and edit files and run shell commands. The shell is fenced by a macOS sandbox, and the app asks before it does things outside the folder (see [Privacy and safety](#privacy-and-safety)).
+- **Keep a memory that lasts.** Each chat is written down as a searchable notebook. Long chats are folded into short summaries. You can pin facts to keep them in front of the model, and a built-in job can suggest lines for notes about you, which you accept or decline.
+- **See what needs you.** Home shows a "Needs you" row (urgent updates that stay until you handle them), a catch-up written from your updates, tasks and files, and your list of work waiting for review.
+- **Schedule jobs.** Ask for something on a timer, such as "every weekday at 9, summarise this page". A job does not run until you approve its exact text in a native Mac dialog.
+- **Group work in Projects.** A project holds chats and attached folders. Deleting a project keeps its chats.
+- **Mark up and annotate.** Draw on an image, a web page or a PDF, or add notes to a text file, then send the result to the model.
+- **Use a browser beside the chat.** A side-panel browser the model can use, with a hidden browser in a container for pages nobody needs to watch. Computer control of Mac apps is off by default.
+- **Connect Google, read-only.** Gmail, Calendar, Drive, Contacts and Tasks, with a Google client you create yourself.
+- **Watch the parts.** The Systems page shows the model, the store and the optional services with a status dot and a chart of model activity over a date range you pick.
+- **Search the web and run code in a sandbox,** using optional containers (OrbStack or Docker).
 
 ## Screenshots
 
@@ -28,32 +34,38 @@ Margin follows your Mac's light or dark setting, and so do these pictures.
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-job.png"><img alt="A scheduled job with its run history and instructions" src="docs/images/scheduled-job-light.png"></picture><br><sub><b>A scheduled task.</b> History, instructions, schedule and permissions.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-run.png"><img alt="A scheduled run opened as a chat, with the Runs tab in the side panel" src="docs/images/scheduled-run-light.png"></picture><br><sub><b>A run, as a chat.</b> Open any run and keep talking. Runs tab on the right.</sub> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/side-panel-browser.png"><img alt="The side-panel browser showing example.com next to Home" src="docs/images/side-panel-browser-light.png"></picture><br><sub><b>Side-panel browser.</b> A page the assistant can use, next to your work.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/connectors.png"><img alt="Connectors: Google with a demo account, connected" src="docs/images/connectors-light.png"></picture><br><sub><b>Connectors.</b> Google with a demo account, read-only, shown as connected.</sub> |
 
-All screenshots use invented demo content, made by `desktop/scripts/screenshots.mjs` (then shrunk by `desktop/scripts/optimise-images.py`). The script stops with an error if a page does not show what it should, so a picture can not show an error page.
+All screenshots use invented demo content. They are made by `desktop/scripts/screenshots.mjs`, which stops with an error if a page does not show what it should, so a picture cannot show an error page.
 
-## Quick start
+## Install and run
 
-**Download a release.** Margin needs llama.cpp, a model file and uv on your Mac. The release is for macOS (Apple Silicon) only, and it is unsigned, so macOS asks you to click "Open Anyway" once. Steps: [docs/INSTALL.md](docs/INSTALL.md). Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+**Download a release.** The release is for Macs with Apple silicon (M1 or newer) on macOS 12 or later. It is **unsigned**: there is no Apple Developer ID, so macOS blocks the first open and you click **Open Anyway** once in System Settings. The steps are in [docs/INSTALL.md](docs/INSTALL.md).
 
-**Run from source.**
+**You also need a model file.** Margin does not ship one, because they are large (4.6 GB to 32.9 GB). Today you download a `.gguf` file yourself and put it in `~/.margin/models`; [docs/INSTALL.md](docs/INSTALL.md) says which models Margin suggests for how much memory your Mac has (Gemma 4 is the default family) and gives the exact commands. A first run that picks and downloads a model for you is being built. It is not in the app yet. Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md), which lists what the 0.1.0 download needs.
 
-    cd ui/apps/chat && npm ci && npm run build      # once, Node 24
+**Run from source** (for developers; needs Node 24, uv and llama.cpp):
+
+    cd ui/apps/chat && npm ci && npm run build      # once
     ./run.sh                                         # then open http://127.0.0.1:8123
     ./desktop.sh                                     # or the Electron app
 
-Your chats are saved in `~/.margin/chats.db`. By default the model can write files and run shell commands. The chat asks you before each tool, until you choose "always allow". More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## Docs
+## Privacy and safety
 
-| Doc | What is in it |
-|---|---|
-| [docs/INSTALL.md](docs/INSTALL.md) | How to install Margin and what it needs |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The folders (`ui/`, `store/`, `desktop/`) and how they work together |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running from source, tests, importing chats, known limits |
-| [docs/SECURITY.md](docs/SECURITY.md) | Where your data is kept, what asks first, privacy, known limits |
+- **Local by default.** The model runs on your Mac. Margin itself sends nothing anywhere. Everything lives in `~/.margin`, and it is not encrypted, so treat that folder as private.
+- **What can leave your Mac, and when.** Downloading a model fetches it from Hugging Face. Google data is fetched only if you connect an account. The browsers and web search reach public sites only when the model uses them, and private network addresses are refused. Nothing else is sent.
+- **The shell is fenced.** The shell tool runs inside a macOS `sandbox-exec` profile. It can write only in the chat's own folder, the folder you opened, folders you set to always allow, and folders you approved for that one command. If the fence cannot run, the command is refused. It does not run unfenced.
+- **The app asks first.** The setting "Approve tool calls" sets how much asks: before each tool, only outside the opened folder (the default for a new install), or never. Scheduled jobs wait for your approval, and computer control asks before using an app.
+- **Secrets stay in the Keychain.** Google sign-in tokens and the job-approval key are kept in the macOS Keychain, and files that look secret are never read into the model's context.
+- **Known limits are listed openly.** Reads outside `~/.margin` are not fenced, and other programs running as you can reach the Keychain and the local page token. Read [docs/SECURITY.md](docs/SECURITY.md) for the full list. To report a problem privately: [SECURITY.md](SECURITY.md).
 
-More guides (each feature has its own): [docs/README.md](docs/README.md)
+## How it is put together
 
-Built with the help of Claude Code (Anthropic).
+Three parts run on your Mac: a Svelte chat app (`ui/`), a small Python store that owns the database and the chat features (`store/`), and an Electron desktop shell (`desktop/`). `run.sh` starts the store and llama-server (the llama.cpp program that runs the model) together. The store answers only requests addressed to `127.0.0.1` or `localhost`. The folders, ports and nine diagrams are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Every feature has its own guide, listed in [docs/README.md](docs/README.md).
+
+## Contributing
+
+Run the tests and send a pull request to `main`. [CONTRIBUTING.md](CONTRIBUTING.md) has the short version, [AGENTS.md](AGENTS.md) the rules, and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) how to run everything from source. Please be kind: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Credits
 
@@ -70,5 +82,3 @@ Everything else, with licenses and copyright notices: [THIRD_PARTY_NOTICES.md](T
 ## License
 
 MIT ([LICENSE](LICENSE)). The chat UI comes from llama.cpp's UI. A copy of it is in `ui/` (see `ui/LICENSE.llama.cpp`). See also [NOTICE.md](NOTICE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md).
