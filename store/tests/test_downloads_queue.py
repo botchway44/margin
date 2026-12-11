@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -77,6 +78,13 @@ def until(check: Callable[[], bool], seconds: float = 20) -> None:
             return
         time.sleep(0.01)
     raise AssertionError("timed out")
+
+
+def summary_of(status: dict[str, object]) -> dict[str, object]:
+    """The `summary` part of a status, narrowed to a dict (a test that reads it expects one)."""
+    summary = status["summary"]
+    assert isinstance(summary, dict)
+    return summary
 
 
 def states(m: DownloadManager) -> tuple[str, str]:
@@ -152,7 +160,7 @@ def test_pause_the_chat_model_holds_the_summary_and_resume_carries_on_with_a_ran
 def test_pause_resume_cancel_the_summary_alone_leave_the_chat_model_done(world: World) -> None:
     m = world.manager()
     m.start("chat", "helper")
-    until(lambda: states(m)[0] == "done" and states(m)[1] == "downloading" and m.status()["summary"]["doneBytes"] > 0)  # type: ignore[index]
+    until(lambda: states(m)[0] == "done" and states(m)[1] == "downloading" and summary_of(m.status())["doneBytes"] > 0)
     m.pause("summary")
     until(lambda: states(m)[1] == "paused")
     assert states(m)[0] == "done"
@@ -167,7 +175,7 @@ def test_pause_resume_cancel_the_summary_alone_leave_the_chat_model_done(world: 
 def test_cancel_the_summary_deletes_only_the_summary_part(world: World) -> None:
     m = world.manager()
     m.start("chat", "helper")
-    until(lambda: states(m)[1] == "downloading" and m.status()["summary"]["doneBytes"] > 0)  # type: ignore[index]
+    until(lambda: states(m)[1] == "downloading" and summary_of(m.status())["doneBytes"] > 0)
     m.cancel(True, "summary")
     m.wait(10)
     assert states(m) == ("done", "cancelled")
@@ -214,7 +222,7 @@ def test_skip_the_summary_while_the_chat_model_downloads_never_asks_for_it(world
 def test_skip_a_running_summary_keeps_its_part_and_it_can_be_resumed_later(world: World) -> None:
     m = world.manager()
     m.start("chat", "helper")
-    until(lambda: states(m)[1] == "downloading" and m.status()["summary"]["doneBytes"] > 0)  # type: ignore[index]
+    until(lambda: states(m)[1] == "downloading" and summary_of(m.status())["doneBytes"] > 0)
     m.skip()
     until(lambda: states(m)[1] == "skipped")
     m.wait(10)
@@ -238,7 +246,7 @@ def test_a_summary_that_fails_leaves_the_chat_model_done_and_chatting_working(wo
     m.start("chat", "helper")
     m.wait(30)
     s = m.status()
-    assert states(m) == ("done", "failed") and s["summary"]["message"]  # type: ignore[index]
+    assert states(m) == ("done", "failed") and summary_of(s)["message"]
     assert "MODEL_FILE=chat.gguf" in world.env() and "SUMMARY_FILE" not in world.env()
     saved = json.loads((world.tmp / "data" / "firstrun.json").read_text())
     assert saved["state"] == "done" and saved["chat"]["state"] == "done" and saved["summary"]["state"] == "failed"
@@ -313,7 +321,7 @@ def test_shards_resume_after_the_store_died_mid_shard(world: World) -> None:
     world.hf.requests.clear()
     fresh = world.manager(crash)
     first = fresh.status()  # a killed store comes back paused, with the bytes it had
-    assert first["state"] == "paused" and first["doneBytes"] >= 3 * MIB + kept and "helper" in str(first["summary"]["id"])  # type: ignore[index]
+    assert first["state"] == "paused" and first["doneBytes"] >= 3 * MIB + kept and "helper" in str(summary_of(first)["id"])
     fresh.resume()
     fresh.wait(30)
     assert states(fresh) == ("done", "done")
@@ -368,7 +376,7 @@ def test_the_summary_is_checked_for_room_when_its_turn_comes(world: World) -> No
     chat_file = world.tmp / "data" / "models" / "chat.gguf"
     world.free_fn = lambda: 1_000 if chat_file.exists() else PLENTY  # the disk is full by the time the chat model is down
     m.wait(30)
-    assert states(m) == ("done", "paused") and "space" in str(m.status()["summary"]["message"]).lower()  # type: ignore[index]
+    assert states(m) == ("done", "paused") and "space" in str(summary_of(m.status())["message"]).lower()
     assert world.hf.asked_for("helper.gguf") == []
     world.free_fn = lambda: PLENTY
     m.resume("summary")
@@ -379,14 +387,14 @@ def test_the_summary_is_checked_for_room_when_its_turn_comes(world: World) -> No
 def test_low_disk_in_the_middle_pauses_keeps_the_part_and_resumes(world: World) -> None:
     attempts = {"n": 0}
 
-    def flaky(url: str, dest: Path, expected_bytes: int, expected_sha256: str, progress: Callable[[int, int], None] | None = None, stop: object | None = None, free_bytes: Callable[[], int] | None = None) -> Path:
+    def flaky(url: str, dest: Path, expected_bytes: int, expected_sha256: str, progress: Callable[[int, int], None] | None = None, stop: threading.Event | None = None, free_bytes: Callable[[], int] | None = None) -> Path:
         attempts["n"] += 1
         part = dest.with_name(dest.name + ".part")
         if attempts["n"] == 1:
             dest.parent.mkdir(parents=True, exist_ok=True)
             part.write_bytes(world.hf.files["chat.gguf"][:100])
             raise LowDisk(part)
-        return downloads.fetch(url, dest, expected_bytes, expected_sha256, progress, stop, free_bytes)  # type: ignore[arg-type]
+        return downloads.fetch(url, dest, expected_bytes, expected_sha256, progress, stop, free_bytes)
 
     m = world.manager(fetch=flaky)
     m.start("chat")
