@@ -33,8 +33,8 @@ if [ "${STORE_PORT:-8124}" = "8124" ] && [ "${ONLY:-}" != "model" ] && [ -z "${M
 fi
 DATA_DIR="$("$PY" -s "$DATADIR_PY" --print)"
 
-# A model file NAME (MODEL_FILE, SUMMARY_FILE): letters, digits, _ . - only, no slash, no "..", not starting with a dot or dash, ending in .gguf.
-file_name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*\.gguf$ ]] && [[ "$1" != *..* ]] && [ "${#1}" -le 200 ]; }
+# A model file NAME (MODEL_FILE, SUMMARY_FILE): letters, digits, _ . - only, no slash, no "..", not starting with a dot or dash, ending in .gguf (any letter case, like the store and the desktop app).
+file_name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*\.[gG][gG][uU][fF]$ ]] && [[ "$1" != *..* ]] && [ "${#1}" -le 200 ]; }
 # The file a chain of links ends at, "" if it does not end at a regular file (a dangling link, a folder).
 link_end() {
   local f="$1" t n=0
@@ -85,7 +85,7 @@ is_gguf_file() { [ -f "$1" ] && [ "$(head -c 4 "$1" 2>/dev/null)" = "GGUF" ]; }
 if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}" ] && file_name_ok "$MODEL_FILE"; then
   picked="$DATA_DIR/models/$MODEL_FILE"
   end="$(link_end "$picked")"
-  case "$end" in *.gguf|*.GGUF) if is_gguf_file "$picked"; then MODEL="$picked"; else echo "MODEL_FILE=$MODEL_FILE is not a GGUF model file: ignored" >&2; fi ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
+  case "$end" in *.[gG][gG][uU][fF]) if is_gguf_file "$picked"; then MODEL="$picked"; else echo "MODEL_FILE=$MODEL_FILE is not a GGUF model file: ignored" >&2; fi ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
 fi
 # What the name check refused must not come back through the search below (a link to /etc/passwd named a.gguf is still "a .gguf" to find).
 REFUSED_MODEL=""
@@ -104,7 +104,7 @@ if [ -z "${MODEL:-}" ]; then
       [ "$candidate" = "$REFUSED_MODEL" ] && continue
       is_gguf_file "$candidate" || continue
       MODEL="$candidate"; break
-    done < <(find -L "$d" -maxdepth 5 -name '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' ! -name '*-000[0-9][2-9]-of-*' ! -name '*-000[1-9]0-of-*' 2>/dev/null | sort)
+    done < <(find -L "$d" -maxdepth 5 -iname '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' ! -name '*-000[0-9][2-9]-of-*' ! -name '*-000[1-9]0-of-*' 2>/dev/null | LC_ALL=C sort)
     if [ -n "$MODEL" ]; then echo "model: using $MODEL (set MODEL=/path/to/file.gguf to choose another)" >&2; break; fi
   done
   MODEL="${MODEL:-${MODELS:-$DATA_DIR/models}/model.gguf}"

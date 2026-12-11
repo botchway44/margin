@@ -1,0 +1,124 @@
+"""run.sh and the desktop app's first-run check (desktop/lib.js findChatModel) must pick the SAME chat model from the same folders.
+
+Each case builds one throwaway home and data folder, runs the real run.sh (stubbed llama-server) and the real node findChatModel on it, and compares."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from test_run_sh_model_files import REPO, gguf, model_arg, run
+
+NODE = shutil.which("node") or "/opt/homebrew/opt/node@24/bin/node"
+SCRIPT = """
+const { findChatModel } = require(process.argv[1]);
+const env = JSON.parse(process.argv[2]);
+const found = findChatModel(env, require('node:fs'));
+process.stdout.write(found ?? '');
+"""
+
+Setup = Callable[[Path, Path], str]  # (home, data) -> contents of server.env
+
+
+def junk(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"not a model")
+    return path
+
+
+def upper_extension_search(home: Path, data: Path) -> str:
+    gguf(data / "models" / "Big.GGUF")
+    return ""
+
+
+def upper_extension_model_file(home: Path, data: Path) -> str:
+    gguf(data / "models" / "a-first.gguf")
+    gguf(data / "models" / "Mine.GGUF")
+    return "MODEL_FILE=Mine.GGUF\n"
+
+
+def bad_first_line_then_good(home: Path, data: Path) -> str:
+    gguf(data / "models" / "a-first.gguf")
+    gguf(data / "models" / "mine.gguf")
+    return "MODEL_FILE=../bad.gguf\nMODEL_FILE=mine.gguf\n"
+
+
+def good_first_line_then_other(home: Path, data: Path) -> str:
+    gguf(data / "models" / "a-first.gguf")
+    gguf(data / "models" / "mine.gguf")
+    gguf(data / "models" / "other.gguf")
+    return "MODEL_FILE=mine.gguf\nMODEL_FILE=other.gguf\n"
+
+
+def only_bad_lines(home: Path, data: Path) -> str:
+    gguf(data / "models" / "a-first.gguf")
+    return "MODEL_FILE=a/b.gguf\nMODEL_FILE=-x.gguf\n"
+
+
+def data_folder_before_lm_studio(home: Path, data: Path) -> str:
+    gguf(home / ".lmstudio" / "models" / "x" / "x.gguf")
+    gguf(data / "models" / "y.gguf")
+    return ""
+
+
+def home_margin_folder_is_not_searched_when_data_is_elsewhere(home: Path, data: Path) -> str:
+    gguf(home / ".margin" / "models" / "z.gguf")
+    gguf(home / ".lmstudio" / "models" / "x.gguf")
+    return ""
+
+
+def junk_first_then_real(home: Path, data: Path) -> str:
+    junk(data / "models" / "a-junk.gguf")
+    gguf(data / "models" / "b-real.gguf")
+    return ""
+
+
+def falls_through_to_cache_folder(home: Path, data: Path) -> str:
+    junk(data / "models" / "a-junk.gguf")
+    gguf(home / ".cache" / "llama.cpp" / "c.gguf")
+    return ""
+
+
+CASES: list[Setup] = [
+    upper_extension_search,
+    upper_extension_model_file,
+    bad_first_line_then_good,
+    good_first_line_then_other,
+    only_bad_lines,
+    data_folder_before_lm_studio,
+    home_margin_folder_is_not_searched_when_data_is_elsewhere,
+    junk_first_then_real,
+    falls_through_to_cache_folder,
+]
+
+
+# What both must pick, where the case is about a rule and not only about agreeing (the file name, not the whole path).
+EXPECTED = {
+    "upper_extension_search": "Big.GGUF",
+    "upper_extension_model_file": "Mine.GGUF",
+    "bad_first_line_then_good": "mine.gguf",
+    "good_first_line_then_other": "mine.gguf",
+    "data_folder_before_lm_studio": "y.gguf",
+    "home_margin_folder_is_not_searched_when_data_is_elsewhere": "x.gguf",
+}
+
+
+@pytest.mark.parametrize("setup", CASES, ids=lambda f: f.__name__)
+def test_run_sh_and_the_desktop_check_pick_the_same_model(tmp_path: Path, setup: Setup) -> None:
+    if not Path(NODE).exists():
+        pytest.skip("node is not installed")
+    home, data = tmp_path / "home", tmp_path / "data"
+    home.mkdir()
+    data.mkdir()
+    env_text = setup(home, data)
+    args, err, _ = run(tmp_path, env_text)
+    from_run_sh = model_arg(args)
+    env_json = f'{{"HOME": "{home}", "MARGIN_DATA_DIR": "{data}"}}'
+    from_desktop = subprocess.run([NODE, "-e", SCRIPT, str(REPO / "desktop" / "lib.js"), env_json], capture_output=True, text=True, check=True).stdout
+    assert from_desktop == from_run_sh, (from_desktop, from_run_sh, err)
+    assert from_run_sh != "", err  # every case here has a usable model
+    if setup.__name__ in EXPECTED:
+        assert Path(from_run_sh).name == EXPECTED[setup.__name__], from_run_sh

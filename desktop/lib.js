@@ -119,31 +119,46 @@ function findModels(dir, fsApi, depth = 4) {
 	return found.sort();
 }
 
-/** Folders searched for a chat model, in order. run.sh searches the same list. */
-function modelDirs(env) {
+/** The data folder run.sh uses (store/src/chatstore/datadir.py): MARGIN_DATA_DIR, else ~/.margin, else the old ~/.llama-ui-lab while that is the only one. */
+function dataFolder(env, fsApi) {
+	if (env.MARGIN_DATA_DIR) return env.MARGIN_DATA_DIR;
 	const home = env.HOME || '';
+	const current = path.join(home, '.margin');
+	const old = path.join(home, '.llama-ui-lab');
 
-	return [env.MODELS, path.join(home, '.margin/models'), path.join(home, '.llama-ui-lab/models'), path.join(home, '.lmstudio/models'), path.join(home, '.cache/llama.cpp'), path.join(home, 'Library/Caches/llama.cpp')].filter(Boolean);
+	return fsApi && !fsApi.existsSync(current) && fsApi.existsSync(old) ? old : current;
 }
 
-const MODEL_FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.gguf$/;
-
-/** The first MODEL_FILE line of server.env (run.sh keeps the first line of a key), or null. */
-function modelFileName(env, fsApi) {
+/** Folders searched for a chat model, in order. run.sh searches the same list in the same order: MODELS, the data folder's models/, then the other apps' folders. */
+function modelDirs(env, fsApi) {
 	const home = env.HOME || '';
-	const data = env.MARGIN_DATA_DIR || path.join(home, '.margin');
+
+	return [env.MODELS, path.join(dataFolder(env, fsApi), 'models'), path.join(home, '.lmstudio/models'), path.join(home, '.cache/llama.cpp'), path.join(home, 'Library/Caches/llama.cpp')].filter(Boolean);
+}
+
+const MODEL_FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.gguf$/i; // the .gguf ending in any letter case, like run.sh and the store
+
+/** The MODEL_FILE of server.env the way run.sh reads it: the first line whose name passes the name check wins; `refused` is the first line that did not (kept so the search skips it). */
+function modelFileName(env, fsApi) {
+	const data = dataFolder(env, fsApi);
 	let text;
 
 	try {
 		text = fsApi.readFileSync(env.SERVER_ENV || path.join(data, 'server.env'), 'utf8');
 	} catch {
-		return { data, name: null };
+		return { data, name: null, refused: null };
 	}
+	let refused = null;
+
 	for (const line of String(text).split('\n')) {
-		if (line.startsWith('MODEL_FILE=')) return { data, name: line.slice('MODEL_FILE='.length) };
+		if (!line.startsWith('MODEL_FILE=')) continue;
+		const value = line.slice('MODEL_FILE='.length);
+
+		if (MODEL_FILE_NAME.test(value) && !value.includes('..') && value.length <= 200) return { data, name: value, refused };
+		refused ??= value;
 	}
 
-	return { data, name: null };
+	return { data, name: null, refused };
 }
 
 /** The chat model run.sh would use: MODEL if it exists, else MODEL_FILE inside the data folder's models/, else the first real .gguf in modelDirs, else null. */
@@ -151,17 +166,15 @@ function findChatModel(env, fsApi) {
 	if (env.MODEL) return fsApi.existsSync(env.MODEL) ? env.MODEL : null;
 
 	// MODEL_FILE (the first-run download or "a file I already have"): a plain name inside models/, ending at a real model file. A refused one is not found again by the search.
-	const { data, name } = modelFileName(env, fsApi);
-	let refused = null;
+	const { data, name, refused: refusedName } = modelFileName(env, fsApi);
+	const shown = name ?? refusedName;
+	const refused = shown ? path.join(data, 'models', shown) : null;
 
 	if (name) {
-		refused = path.join(data, 'models', name);
-		if (MODEL_FILE_NAME.test(name) && !name.includes('..') && name.length <= 200) {
-			try {
-				if (/\.gguf$/i.test(fsApi.realpathSync(refused)) && isGgufFile(refused, fsApi)) return refused;
-			} catch {
-				/* a dangling link: refused */
-			}
+		try {
+			if (/\.gguf$/i.test(fsApi.realpathSync(refused)) && isGgufFile(refused, fsApi)) return refused;
+		} catch {
+			/* a dangling link: refused */
 		}
 	}
 
@@ -170,7 +183,7 @@ function findChatModel(env, fsApi) {
 
 	if (!env.MODELS && fsApi.existsSync(legacy)) return legacy;
 
-	for (const dir of [...modelDirs(env), path.join(data, 'models')]) {
+	for (const dir of modelDirs(env, fsApi)) {
 		const first = findModels(dir, fsApi).find((f) => f !== refused);
 
 		if (first) return first;

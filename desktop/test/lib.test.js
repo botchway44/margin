@@ -204,3 +204,33 @@ test('the dev app (renamed Electron started with a folder) is not the packaged a
 	assert.equal(isPackagedApp({ isPackaged: false }, {}), false); // plain electron .
 	assert.equal(isPackagedApp(undefined, {}), false);
 });
+
+// findChatModel agrees with run.sh (store/tests/test_model_choice_parity.py runs both on the same folders)
+const { findChatModel, modelDirs } = require('../lib');
+
+test('findChatModel: the .gguf ending counts in any letter case, in MODEL_FILE and in the search', () => {
+	const env = { HOME: '/h', MARGIN_DATA_DIR: '/d' };
+
+	assert.equal(findChatModel(env, fakeFs(new Set(['/d/models/Big.GGUF']))), '/d/models/Big.GGUF');
+	assert.equal(findChatModel(env, fakeFs(new Set(['/d/models/a.gguf', '/d/models/Mine.GGUF']), { texts: { '/d/server.env': 'MODEL_FILE=Mine.GGUF\n' } })), '/d/models/Mine.GGUF');
+});
+
+test('findChatModel: the first MODEL_FILE line with a good name wins, a bad line before it is skipped, and later lines never win', () => {
+	const env = { HOME: '/h', MARGIN_DATA_DIR: '/d' };
+	const files = new Set(['/d/models/a.gguf', '/d/models/mine.gguf', '/d/models/other.gguf']);
+
+	assert.equal(findChatModel(env, fakeFs(files, { texts: { '/d/server.env': 'MODEL_FILE=../bad.gguf\nMODEL_FILE=mine.gguf\n' } })), '/d/models/mine.gguf');
+	assert.equal(findChatModel(env, fakeFs(files, { texts: { '/d/server.env': 'MODEL_FILE=mine.gguf\nMODEL_FILE=other.gguf\n' } })), '/d/models/mine.gguf');
+});
+
+test('findChatModel: the data folder models/ is searched right after MODELS and before the other apps folders; ~/.margin is not searched when the data folder is elsewhere', () => {
+	assert.deepEqual(modelDirs({ HOME: '/h', MARGIN_DATA_DIR: '/d', MODELS: '/m' }, fakeFs(new Set())), ['/m', '/d/models', '/h/.lmstudio/models', '/h/.cache/llama.cpp', '/h/Library/Caches/llama.cpp']);
+	assert.equal(findChatModel({ HOME: '/h', MARGIN_DATA_DIR: '/d' }, fakeFs(new Set(['/h/.lmstudio/models/x.gguf', '/d/models/y.gguf', '/h/.margin/models/z.gguf']))), '/d/models/y.gguf');
+});
+
+test('findChatModel: with no MARGIN_DATA_DIR the data folder is ~/.margin, or the old ~/.llama-ui-lab while that is the only one (like datadir.py)', () => {
+	const env = { HOME: '/h' };
+
+	assert.equal(findChatModel(env, fakeFs(new Set(['/h/.llama-ui-lab/models/old.gguf']))), '/h/.llama-ui-lab/models/old.gguf');
+	assert.equal(findChatModel(env, fakeFs(new Set(['/h/.llama-ui-lab/models/old.gguf', '/h/.margin/models/new.gguf']))), '/h/.margin/models/new.gguf');
+});
