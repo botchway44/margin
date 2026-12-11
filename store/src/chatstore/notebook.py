@@ -26,6 +26,7 @@ from pathlib import Path
 
 from . import notebook_rank
 from .chatdirs import BadChatId, ChatDirs
+from .small_lane import LaneBusy
 from .fts_files import FileIndex
 from .limits import MESSAGE_CHARS
 from .privacy import PRIVATE_MARK, ToolTraffic, is_private, redact_private_tool_output
@@ -282,11 +283,14 @@ class Notebook:
         latest = max(e["page"] for e in entries)
         private = {e["page"] for e in entries if e.get("private")}
         todo = [p for p in sorted({e["page"] for e in entries}) if p != latest and p not in private and not self._summary_path(folder, p).exists()]
-        done, failed = 0, False
+        done, failed, busy = 0, False, False
         for page in todo[: max(0, limit)]:
             try:
                 sent = self.page(conv, page)[:SUMMARY_INPUT]
                 reply = summarizer(sent)
+            except LaneBusy:  # the small model is taken by another job (small_lane.py): not a failure, the pages are tried again next time
+                busy = True
+                break
             except Exception:  # noqa: BLE001  any failure of the model stops the run; the page is tried again next time
                 failed = True
                 break
@@ -306,7 +310,7 @@ class Notebook:
         if done:
             with self.lock:
                 self._write_index(folder, self._entries(folder))
-        return {"summarized": done, "pending": len(todo) - done, "failed": failed}
+        return {"summarized": done, "pending": len(todo) - done, "failed": failed, **({"busy": True} if busy else {})}
 
     def resume(self, conv: object, open_tasks: list[dict] | None = None) -> str:
         """'Where we were', built from the log with no model (see notebook_resume.py)."""

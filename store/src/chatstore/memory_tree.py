@@ -30,6 +30,8 @@ from .ledger import entries_of
 from .limits import GROUP_KEEP_LEAVES, GROUP_SIZE, MANIFEST_MAX_LINES, NODE_COVERS_CHARS, NODE_MODEL_TRIES, NODE_TITLE_CHARS
 from .node_writer import NodeWriter
 from .safefile import write_private
+from .small_lane import LaneBusy
+from .summarize import SummaryCancelled
 from .tree_nodes import PROMPT, code_node, model_input, read_transcript, with_model
 from .tree_render import manifest_text, render_group, render_node
 
@@ -222,6 +224,8 @@ def upgrade(dirs: ChatDirs, conv: str, index: int, writer: NodeWriter) -> bool:
         reply = writer.write(model_input(transcript, entries_of(folder, index), writer.input_chars), PROMPT)
         improved = with_model(node, reply, transcript, writer.name)
         reason = "" if improved else "the reply was not usable JSON"
+    except (LaneBusy, SummaryCancelled):  # the small model was taken by another job, or a person's own call took it: not this node's fault, no try is spent
+        return False
     except Exception as error:  # the writer can fail in many ways (server down, provider error, timeout); the node stays code-made
         reason = type(error).__name__
     with _lock(folder):
