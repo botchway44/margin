@@ -5,7 +5,7 @@
     GET  /api/search/config | POST /api/search/config {ownUrl?, braveKey?, clearBrave?}   which search engine is used; the POST needs x-margin-ui, the Brave key goes to the Keychain and is never returned
     POST /api/web/fetch {url, maxChars} | /api/web/search {query, count}   read a page / search the web as text (webtools.py)
     POST /api/outputs/read {id, offset, length}   a piece of a long tool result that was saved whole (digest.py), page token needed
-    GET  /api/tasks | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
+    GET  /api/tasks[?open=1] | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
     GET  /api/updates/needs?limit=3 | POST /api/updates/<id>/handle {how: done|opened|later, until?}   the urgent updates still waiting on you, and answering one; the POST needs x-margin-ui (updates_routes.py)
     GET  /api/connectors/health[?fresh=1]   the status of each Google account and MCP server (connectors/health.py): connected, sign_in_expired, not_responding, needs_setup, stopped, failed
@@ -101,7 +101,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tree_routes, updates_routes, workspace_routes
+from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -432,9 +432,7 @@ def make_server(
             if parts[:2] == ["api", "catchup"]:
                 return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:
-                if scheduler is None or scheduler.tasks is None:
-                    return self._send(404, {"error": "tasks are not enabled"})
-                return self._send(200, {"tasks": scheduler.tasks.list()})
+                return self._send(*tasks_routes.get(scheduler.tasks if scheduler else None, url.query))
             if parts == ["api", "google", "client"]:
                 if google is None:
                     return self._send(404, {"error": "Google accounts are not enabled"})
