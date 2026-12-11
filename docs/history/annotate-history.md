@@ -2,7 +2,7 @@
 
 The plan is [docs/plans/annotate.md](../plans/annotate.md). This page keeps the plan as it stood before C-283, so the new plan can be short: what was planned before the slices were built, with the file lists, wireframes, test plans, measuring brief and risks.
 
-Word for word: the old sections 1 to 11 and the old section 13 (items 1 to 6), copied from the plan as it stood on main before C-283 (the 398-line file). Only their headings changed: each is one level lower and starts with "Old section". The header lines (status, owner request), the owner answers (old section 12, which is kept in the plan as it was) and the naming note at the end of the old file are in the plan, not here.
+Word for word: the old sections 1 to 11 and the old section 13 (items 1 to 6), copied from the plan as it stood on main before C-283 (the 398-line file). Only their headings changed: each is one level lower and starts with "Old section". The old section 12 (owner answers, all seven rows including 2a) is at the end of this page, also word for word. The header lines (status, owner request) and the naming note at the end of the old file are in the plan, not here.
 
 Not word for word: nothing. The new plan is a rewrite and a shortening of these sections, in the plan's own words. The old wording of everything is here.
 
@@ -394,3 +394,14 @@ Each slice also updates `docs/UI-CHANGES.md` (one short section "Mark up") and, 
 5. Servers started are stopped by PID; worktree removed after merge.
 6. Not verified is listed only if physically impossible.
 
+## Old section 12. Owner answers (2026-12-09)
+
+| # | Decision |
+|---|---|
+| 1 | Inside a chat, Send adds to that chat; from anywhere else it starts a new chat. |
+| 2 | **Image and Browser are built together** (not image first). |
+| 2a | Consequence: the image slice and the Browser slice are dispatched back to back and shipped as one feature; the shared layer is built once. |
+| 3 | No special private tagging (decided 2026-12-08). |
+| 4 | No copy in "Made for you"; only in the chat, plus one "Save a copy" button. |
+| 5 | Text and code files: marks become quoted text notes, picture optional. |
+| 6 | All 6 tools: pin, box, arrow, highlight, pen, text. |

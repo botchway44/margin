@@ -79,7 +79,7 @@ Mark 3 (note): (no note)
 
 | Opened from | Send does | Why |
 |---|---|---|
-| A chat (an image in it, or the side panel while it is open) | **Adds to that chat's box**: picture attached, notes typed in (`draftMessagesStore.saveDraftMessage`). What was already typed stays. | The person was already talking about it. A new chat would lose that. |
+| A chat (an image in it, or the side panel while it is open) | **Adds to that chat's box**: picture attached and notes handed to that chat's own box by `annotateStore.deliverToChat` (called from `deliver` in `UI/utils/annotate/send.ts`; `ChatScreenForm` takes it from the store's inbox). What was already typed stays. | The person was already talking about it. A new chat would lose that. |
 | Home, the Files tab with no chat, any other page | **New chat** (`createConversation(undefined, {message, files})`), then `goto(RouterService.chat(id))` so Back works. | Matches "answers open a chat". |
 
 Either way the model is NOT called until the person presses Send in the box. The button says **Send to the model** (paper-plane icon). After it, the layer closes and the chat is on screen. The marks are kept for the session, so Back returns to them, and are dropped on Discard or quit.
@@ -200,7 +200,8 @@ Each slice updates the "Mark up" section of [UI-CHANGES](../UI-CHANGES.md). The 
 | # | Decision |
 |---|---|
 | 1 | Inside a chat, Send adds to that chat. From anywhere else it starts a new chat. |
-| 2 | **Image and Browser are built together** (not image first). The shared layer is built once. |
+| 2 | **Image and Browser are built together** (not image first). |
+| 2a | Consequence: the image slice and the Browser slice are dispatched back to back and shipped as one feature; the shared layer is built once. |
 | 3 | No special private tagging (decided 2026-12-08). |
 | 4 | No copy in "Made for you". Only in the chat, plus one "Save a copy" button (not built). |
 | 5 | Text and code files: marks become quoted text notes, picture optional. |
