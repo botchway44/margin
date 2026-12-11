@@ -1,6 +1,9 @@
 // Streamed shell output (C-166 S9): with a chunk callback the service uses /api/shell/stream and reports the text as it arrives.
+import { NEWER_SERVICE_TEXT, resetStoreStaleForTests } from '#lib/services/store-stale.ts';
 import { ShellService } from '#lib/services/shell.service.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('svelte-sonner', () => ({ toast: { custom: vi.fn(() => 1), dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn() } }));
 
 type Call = { url: string; init: RequestInit };
 
@@ -99,6 +102,19 @@ describe('ShellService.executeShell with a chunk callback', () => {
 		expect((await ShellService.executeShell({ command: 'x' }, 'c', [], undefined, () => {})).content).toContain(
 			'The command was not run.'
 		);
+	});
+
+	it('says the background service is older when the store does not know the stream route (never a raw error, never a fallback to /run)', async () => {
+		resetStoreStaleForTests();
+		respond = () => Response.json({ error: 'unknown action: stream' }, { status: 404 });
+
+		const result = await ShellService.executeShell({ command: 'x' }, 'c', [], undefined, () => {});
+
+		expect(result.isError).toBe(true);
+		expect(result.content).toContain(NEWER_SERVICE_TEXT);
+		expect(result.content).toContain('The command was not run.');
+		expect(result.content).not.toMatch(/unknown action/i);
+		expect(calls.some((c) => c.url.endsWith('/api/shell/run'))).toBe(false);
 	});
 
 	it('reports a stream that ends without a result as an error, never as success', async () => {

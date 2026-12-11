@@ -7,7 +7,7 @@ from __future__ import annotations
 import itertools
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from .fence_run import BACKGROUND_SECONDS, ShellResult, run_fenced
 from .fence_scope import FenceScope
@@ -17,6 +17,8 @@ RING_BYTES = 1_000_000  # what a job keeps of its output: the end of it
 MAX_RUNNING = 8  # commands running at once in the whole store
 PER_CONVERSATION = 4
 KEEP_FINISHED = 600  # seconds a finished job can still be read
+MAX_FINISHED = 40  # finished jobs kept at once in the whole store (oldest dropped first)
+MAX_FINISHED_BYTES = 16_000_000  # what all finished jobs together may keep of their output
 
 
 def _whole(data: bytes) -> bytes:
@@ -31,7 +33,8 @@ def _whole(data: bytes) -> bytes:
 
 
 class Job:
-    def __init__(self, job_id: int, conv: str, command: str, cwd: str, background: bool) -> None:
+    def __init__(self, job_id: int, conv: str, command: str, cwd: str, background: bool, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
         self.id, self.conv, self.command, self.cwd = job_id, conv, command, cwd
         self.started_at = time.time()
         self.background = background
@@ -53,6 +56,12 @@ class Job:
         return "running" if not self.finished else "stopped" if self.stopped else "exited"
 
     @property
+    def size(self) -> int:
+        """Bytes of output this job holds."""
+        with self._cond:
+            return len(self._ring)
+
+    @property
     def offset(self) -> int:
         with self._cond:
             return self._base + len(self._ring)
@@ -69,7 +78,7 @@ class Job:
     def finish(self, result: ShellResult) -> None:
         with self._cond:
             self.result = result
-            self._finished_at = time.monotonic()
+            self._finished_at = self._clock()
             self._cond.notify_all()
 
     def read_bytes(self, start: int) -> tuple[bytes, int, int]:
@@ -98,20 +107,29 @@ class Job:
         return cut_output(self.read(0)[0])
 
     def expired(self) -> bool:
-        return self.finished and time.monotonic() - self._finished_at > KEEP_FINISHED
+        return self.finished and self._clock() - self._finished_at > KEEP_FINISHED
 
 
 class JobManager:
-    def __init__(self, max_running: int = MAX_RUNNING, per_conversation: int = PER_CONVERSATION) -> None:
+    def __init__(self, max_running: int = MAX_RUNNING, per_conversation: int = PER_CONVERSATION, *, max_finished: int = MAX_FINISHED,
+                 max_finished_bytes: int = MAX_FINISHED_BYTES, clock: Callable[[], float] = time.monotonic) -> None:
         self._max, self._per = max_running, per_conversation
+        self._max_finished, self._max_finished_bytes, self._clock = max_finished, max_finished_bytes, clock
         self._lock = threading.Lock()
         self._jobs: dict[int, Job] = {}
         self._ids = itertools.count(1)
         self._threads: list[threading.Thread] = []
 
     def _sweep(self) -> None:
+        """Drop finished jobs that expired, then the oldest finished ones while there are too many or they hold too many bytes. A running job is never dropped."""
         for job_id in [i for i, job in self._jobs.items() if job.expired()]:
             del self._jobs[job_id]
+        finished = sorted((job for job in self._jobs.values() if job.finished), key=lambda job: job._finished_at)
+        total = sum(job.size for job in finished)
+        while finished and (len(finished) > self._max_finished or total > self._max_finished_bytes):
+            oldest = finished.pop(0)
+            total -= oldest.size
+            del self._jobs[oldest.id]
         self._threads = [t for t in self._threads if t.is_alive()]
 
     def start(self, conv: str, command: str, scope: FenceScope, *, timeout: int, background: bool, env: Mapping[str, str] | None = None,
@@ -122,11 +140,17 @@ class JobManager:
             live = [job for job in self._jobs.values() if not job.finished]
             if len(live) >= self._max or sum(job.conv == conv for job in live) >= self._per:
                 return None
-            job = Job(next(self._ids), conv, command, str(scope.cwd), background)
+            job = Job(next(self._ids), conv, command, str(scope.cwd), background, self._clock)
             self._jobs[job.id] = job
 
             def work() -> None:
-                job.finish(run_fenced(command, scope, timeout=timeout, env=env, sandbox_exec=sandbox_exec, on_chunk=job.feed, stop=job.stop_event, longer=job.longer))
+                try:
+                    result = run_fenced(command, scope, timeout=timeout, env=env, sandbox_exec=sandbox_exec, on_chunk=job.feed, stop=job.stop_event, longer=job.longer)
+                except Exception as error:  # noqa: BLE001 - a worker that fails must still end its job, or every reader waits for ever
+                    result = ShellResult(None, f"The command was not run: the fence failed ({type(error).__name__}).", False, True, 0.0)
+                job.finish(result)
+                with self._lock:
+                    self._sweep()  # a finished job is cleaned up when it ends, not only when someone asks
 
             thread = threading.Thread(target=work, daemon=True)
             self._threads.append(thread)

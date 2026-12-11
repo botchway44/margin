@@ -93,6 +93,38 @@ class _Keeper:
         return f"{first}\n[... {max(total - len(first.encode()) - len(last.encode()), 0)} characters left out ...]\n{last}"
 
 
+def _descendants(root: int) -> list[int]:
+    """Every process below `root` that is still linked to it by parent (a child that called setsid is still its parent's child). Best effort: empty if `ps` fails."""
+    try:
+        listing = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    children: dict[int, list[int]] = {}
+    for line in listing.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            children.setdefault(int(parts[1]), []).append(int(parts[0]))
+    found: list[int] = []
+    queue = [root]
+    while queue:
+        for child in children.get(queue.pop(), []):
+            if child not in found:
+                found.append(child)
+                queue.append(child)
+    return found
+
+
+def _kill_tree(proc: subprocess.Popen[bytes]) -> None:
+    """End everything the command started: its descendants first (found while the leader is alive, so a child that left the group with setsid is found too), then the group.
+    A daemon that double-forked and whose parent already exited cannot be found (its parent is launchd): that one survives."""
+    for pid in _descendants(proc.pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    _kill_group(proc)
+
+
 def _kill_group(proc: subprocess.Popen[bytes]) -> None:
     try:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -144,12 +176,12 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         stopped = bool(stop and stop.is_set()) and reader.is_alive()
         timed_out = reader.is_alive() and not stopped
         if timed_out or stopped:
-            _kill_group(proc)
+            _kill_tree(proc)
             reader.join(GRACE)  # a setsid'd descendant may still hold the pipe: take what was read and stop waiting (the daemon thread ends when it lets go)
         try:
             proc.wait(timeout=GRACE)
         except subprocess.TimeoutExpired:
-            _kill_group(proc)
+            _kill_tree(proc)
         _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
         code = None if timed_out or stopped else proc.returncode
         out = keeper.text()

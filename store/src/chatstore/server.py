@@ -736,6 +736,7 @@ def make_server(
             self.send_header("connection", "close")  # no content-length: the stream ends when the connection does
             self.end_headers()
             self.close_connection = True
+            self.connection.settimeout(shell_routes.SEND_TIMEOUT)  # a write that blocks this long fails (OSError): stream_run then stops the command
 
             def write(data: bytes) -> None:
                 self.wfile.write(data)

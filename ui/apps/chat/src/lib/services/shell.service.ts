@@ -6,6 +6,7 @@
  * Every failure comes back as a tool error the model can read; only an abort is thrown.
  */
 import { STORE_URL } from './remote-db';
+import { explainStoreError } from './store-stale';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 
@@ -192,7 +193,8 @@ export class ShellService {
 			return readStream(response.body, onChunk, onJob, signal);
 
 		const answer: ShellAnswer = await response.json().catch(() => ({}));
-		const reason = typeof answer.error === 'string' ? answer.error : '';
+		// an older store does not know a route (404 "unknown action"): the same plain sentence as everywhere else, never the raw error
+		const reason = explainStoreError(response.status, typeof answer.error === 'string' ? answer.error : '');
 
 		if (response.status === 503) return failure(SHELL_UNAVAILABLE);
 

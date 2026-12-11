@@ -65,8 +65,14 @@ def stream_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: M
     job = Job(next(_unlisted), "", command, str(scope.cwd), False)
     if stop is not None:
         job.stop_event = stop
-    worker = threading.Thread(
-        target=lambda: job.finish(run_fenced(command, scope, timeout=timeout, env=env, sandbox_exec=sandbox_exec, on_chunk=job.feed, stop=job.stop_event)), daemon=True)
+    def work() -> None:
+        try:
+            result = run_fenced(command, scope, timeout=timeout, env=env, sandbox_exec=sandbox_exec, on_chunk=job.feed, stop=job.stop_event)
+        except Exception as error:  # noqa: BLE001 - a worker that fails must still end its job, or the reader waits for ever
+            result = ShellResult(None, f"The command was not run: the fence failed ({type(error).__name__}).", False, True, 0.0)
+        job.finish(result)
+
+    worker = threading.Thread(target=work, daemon=True)
     worker.start()
     try:
         for event in follow(job):

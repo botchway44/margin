@@ -29,6 +29,7 @@ MAX_COMMAND = 20_000  # characters
 DEFAULT_TIMEOUT = 120
 MAX_TIMEOUT = 600  # seconds
 MAX_ONCE = 20
+SEND_TIMEOUT = 30.0  # seconds one write of the stream may block: a page that stops reading must not hold a request thread (and its command) for ever
 UNAVAILABLE = "The shell fence is not available on this Mac, so the shell is off. Restart Margin to retry."
 Answer = tuple[int, dict[str, object]]
 
