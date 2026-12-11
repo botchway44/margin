@@ -102,9 +102,10 @@ if [ -z "${MODEL:-}" ]; then
     MODEL=""
     while IFS= read -r candidate; do
       [ "$candidate" = "$REFUSED_MODEL" ] && continue
+      [[ "${candidate##*/}" =~ -0*([2-9]|[1-9][0-9]+)-of-[0-9]+\.[gG][gG][uU][fF]$ ]] && continue  # a shard after the first (same rule as the desktop check)
       is_gguf_file "$candidate" || continue
       MODEL="$candidate"; break
-    done < <(find -L "$d" -maxdepth 5 -iname '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' ! -name '*-000[0-9][2-9]-of-*' ! -name '*-000[1-9]0-of-*' 2>/dev/null | LC_ALL=C sort)
+    done < <(find -L "$d" -maxdepth 5 -iname '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' 2>/dev/null | LC_ALL=C sort)
     if [ -n "$MODEL" ]; then echo "model: using $MODEL (set MODEL=/path/to/file.gguf to choose another)" >&2; break; fi
   done
   MODEL="${MODEL:-${MODELS:-$DATA_DIR/models}/model.gguf}"

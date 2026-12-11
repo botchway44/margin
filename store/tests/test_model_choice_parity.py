@@ -82,7 +82,22 @@ def falls_through_to_cache_folder(home: Path, data: Path) -> str:
     return ""
 
 
+def later_shards_are_never_first_shards(home: Path, data: Path) -> str:
+    for n in (2, 9, 10, 11, 15, 19, 20, 99, 100, 150):
+        gguf(data / "models" / f"a-{n:05d}-of-00200.gguf")
+    gguf(data / "models" / "z-single.gguf")
+    return ""
+
+
+def first_shard_is_picked(home: Path, data: Path) -> str:
+    for n in (1, 11, 12):
+        gguf(data / "models" / f"big-{n:05d}-of-00012.gguf")
+    return ""
+
+
 CASES: list[Setup] = [
+    later_shards_are_never_first_shards,
+    first_shard_is_picked,
     upper_extension_search,
     upper_extension_model_file,
     bad_first_line_then_good,
@@ -101,6 +116,8 @@ EXPECTED = {
     "upper_extension_model_file": "Mine.GGUF",
     "bad_first_line_then_good": "mine.gguf",
     "good_first_line_then_other": "mine.gguf",
+    "later_shards_are_never_first_shards": "z-single.gguf",
+    "first_shard_is_picked": "big-00001-of-00012.gguf",
     "data_folder_before_lm_studio": "y.gguf",
     "home_margin_folder_is_not_searched_when_data_is_elsewhere": "x.gguf",
 }
