@@ -19,7 +19,7 @@ const { createComputerController } = require('./computer/controller');
 const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
-const { createServicesController } = require('./services/controller');
+const { createServicesController, fromPage } = require('./services/controller');
 const { createServiceKeeper } = require('./store-keeper');
 const { dataDir } = require('./datadir');
 const { postWorkspace } = require('./store-token');
@@ -425,7 +425,12 @@ async function startUp() {
 			win, dataDir: DATA, storeUrl: STORE_URL, uiUrl: UI_URL, app, dialog, packaged: isPackagedApp(app), log, modelTimeoutMs: READY_TIMEOUT_MS,
 			keepStore: () => storeKeeper.ensure(),
 			// quiet: this app's first-run page stays up (the control panel's loading screen and its reload of the chat would replace it and load the chat twice)
-			keepModel: async () => { if ((await probe(`${UI_URL}/health`)) === 'down') await services.startPart('model', true); },
+			keepModel: async () => {
+				const here = await probe(`${UI_URL}/health`);
+
+				if (here === 'down') return services.startPart('model', true);
+				if (here === 'alive') return { ok: false, error: `Something else is answering on the chat model's port (${new URL(UI_URL).port}), so Margin did not start the model there.` };
+			},
 			restartModel: () => services.run('restart', { name: 'model', quiet: true }), // a model this app started before is replaced, not kept; quiet: the first-run page stays (no loading screen, no second page load)
 			openLog: () => shell.openPath(path.join(DATA, 'logs', 'llama-server.log')),
 			onReady: openChat
@@ -478,7 +483,7 @@ ipcMain.handle('desktop:services', async (event, action, args) => {
 		agentBrowser.menu.show(); // the agent's visible browser window, brought up from the side panel
 		return { ok: true };
 	}
-	const result = await services.run(String(action), args ?? {});
+	const result = await services.run(String(action), fromPage(args));
 	if (result.ok && args?.name === 'logs') shell.openPath(result.path);
 	return result;
 });

@@ -116,7 +116,7 @@ function afterChat(store, ui) {
 		return result('summary-failed', { data: { role: 'summary', state: summary.state, message: summary.message, steps }, actions: ['continue', 'resume'] });
 	}
 	if (ui.modelHealth === 'up') return result('ready', { data: { steps } });
-	if (ui.modelFailed) return result('model-failed', { data: { waitedSeconds: ui.modelWaitedSeconds || 0, timeoutSeconds: ui.modelTimeoutSeconds || 0 }, actions: ['tryAgain', 'chooseSmaller', 'openLog'] });
+	if (ui.modelFailed) return result('model-failed', { data: { waitedSeconds: ui.modelWaitedSeconds || 0, timeoutSeconds: ui.modelTimeoutSeconds || 0, reason: ui.modelReason || '' }, actions: ['tryAgain', 'chooseSmaller', 'openLog'] });
 
 	return result('starting', { data: { waitedSeconds: ui.modelWaitedSeconds || 0, steps }, wantsModel: true });
 }
@@ -126,10 +126,10 @@ function afterChat(store, ui) {
  *  probe  { ramBytes, freeDiskBytes, arch, chip }
  *  store  the body of GET /api/downloads/status, or null when the store does not answer
  *  ui     { inApplications = true, view = 'suggest' | 'choose', picked, summaryAck, modelHealth = 'up' | 'alive' | 'down',
- *           modelFailed, modelWaitedSeconds, modelTimeoutSeconds, launchResumed }
+ *           modelFailed, modelReason (why the model could not be started, in words), modelWaitedSeconds, modelTimeoutSeconds, launchResumed }
  */
 function describe({ probe, store, ui = {} }) {
-	/** @type {{ inApplications: boolean, view: string, picked?: string | null, summaryAck?: boolean, modelHealth?: string, modelFailed?: boolean, modelWaitedSeconds?: number, modelTimeoutSeconds?: number, launchResumed?: boolean }} */
+	/** @type {{ inApplications: boolean, view: string, picked?: string | null, summaryAck?: boolean, modelHealth?: string, modelFailed?: boolean, modelReason?: string, modelWaitedSeconds?: number, modelTimeoutSeconds?: number, launchResumed?: boolean }} */
 	const state = { inApplications: true, view: 'suggest', ...ui };
 
 	if (!state.inApplications) return result('move', { actions: ['moveToApplications'] });

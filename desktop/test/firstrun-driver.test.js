@@ -332,3 +332,39 @@ test('the page token never reaches the first-run page: not in any screen the dri
 		assert.ok(!rig.logs.join('\n').includes(token), 'the log carries the page token');
 	} finally { await rig.stop(); }
 });
+
+test('a program that is not llama-server holds the model port: Try again says WHY (the screen carries the reason, the log has it) and nothing is killed', async () => {
+	const rig = await rigFor({ chatMiB: 2, summaryMiB: 1 });
+	const net = require('node:net');
+	const { spawn } = require('node:child_process');
+	const { createServicesController } = require('../services/controller');
+	const port = await new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => resolve(p)); }); });
+	const other = spawn('python3', ['-c', `import http.server\nhttp.server.HTTPServer(('127.0.0.1',${port}),http.server.BaseHTTPRequestHandler).serve_forever()`], { stdio: 'ignore' });
+	const runSh = path.join(rig.tmp, 'run.sh');
+
+	fs.writeFileSync(runSh, '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+	const panel = createServicesController({ runSh, logDir: rig.tmp, uiUrl: `http://127.0.0.1:${port}`, storeUrl: rig.storeUrl, configFile: path.join(rig.tmp, 'server.env'), docker: '/nonexistent' });
+	const own = path.join(rig.tmp, 'mine.gguf');
+
+	fs.writeFileSync(own, Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(4096)]));
+	const d = rig.driver({
+		modelTimeoutMs: 60000, pickFile: async () => own,
+		startModel: async () => ({ ok: false, error: `Something else is answering on the chat model's port (${port}), so Margin did not start the model there.` }), // what main.js's keepModel answers for a port that answers but is not ok
+		restartModel: () => panel.run('restart', { name: 'model', quiet: true }),
+		modelHealth: async () => 'alive'
+	});
+
+	try {
+		for (let i = 0; i < 40 && other.exitCode === null; i++) { if (await new Promise((res) => net.connect(port, '127.0.0.1').on('connect', function () { this.destroy(); res(true); }).on('error', () => res(false)))) break; await new Promise((r) => setTimeout(r, 100)); }
+		await d.state();
+		await d.run('chooseAnother');
+		await d.run('pickFile');
+		const first = await rig.until(d, (x) => x.screen === 'model-failed', 10);
+		assert.match(first.data.reason, /Something else is answering/);
+		await d.run('tryAgain');
+		const second = await rig.until(d, (x) => x.screen === 'model-failed' && /not the chat model/.test(x.data.reason), 15);
+		assert.match(second.data.reason, /left it alone/);
+		assert.ok(rig.logs.some((l) => /not the chat model/.test(l)), 'the reason is in the log');
+		assert.equal(other.exitCode, null, 'the other program is still running');
+	} finally { other.kill('SIGKILL'); await rig.stop(); }
+});

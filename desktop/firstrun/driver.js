@@ -20,7 +20,7 @@ function createFirstRun(deps) {
 	const now = deps.now || Date.now;
 	const log = deps.log || (() => {});
 	const modelTimeoutMs = deps.modelTimeoutMs || 15 * 60 * 1000;
-	const ui = { inApplications: true, view: 'suggest', picked: null, summaryAck: false, modelHealth: 'down', modelFailed: false, launchResumed: false, modelWaitedSeconds: 0, modelTimeoutSeconds: Math.round(modelTimeoutMs / 1000) };
+	const ui = { inApplications: true, view: 'suggest', picked: null, summaryAck: false, modelHealth: 'down', modelFailed: false, modelReason: '', launchResumed: false, modelWaitedSeconds: 0, modelTimeoutSeconds: Math.round(modelTimeoutMs / 1000) };
 	let last = null;
 	let modelStartedAt = null;
 	let storeAsked = false;
@@ -59,10 +59,19 @@ function createFirstRun(deps) {
 			modelStartedAt = now();
 			ui.modelFailed = false;
 			log('firstrun: starting the chat model');
+			/** @type {() => unknown} */
 			const start = modelEverStarted && deps.restartModel ? deps.restartModel : deps.startModel;
 
 			modelEverStarted = true;
-			void Promise.resolve(start()).catch((error) => log(`firstrun: the chat model did not start: ${error?.message || error}`));
+			ui.modelReason = '';
+			// the control panel answers { ok: false, error } instead of throwing: either way the reason is kept and shown (a program that holds the model's port, say)
+			const failed = (why) => { ui.modelReason = String(why); ui.modelFailed = true; log(`firstrun: the chat model did not start: ${why}`); };
+
+			void (async () => {
+				const answer = await start();
+
+				if (typeof answer === 'object' && answer !== null && 'ok' in answer && answer.ok === false) failed('error' in answer && answer.error ? answer.error : 'it did not start');
+			})().catch((error) => failed(error?.message || error));
 		}
 		ui.modelWaitedSeconds = Math.round((now() - modelStartedAt) / 1000);
 		if (now() - modelStartedAt > modelTimeoutMs) ui.modelFailed = true;
@@ -144,7 +153,7 @@ function createFirstRun(deps) {
 				break;
 			}
 			case 'continue': ui.summaryAck = true; break;
-			case 'tryAgain': modelStartedAt = null; ui.modelFailed = false; break;
+			case 'tryAgain': modelStartedAt = null; ui.modelFailed = false; ui.modelReason = ''; break;
 			case 'chooseAnother': case 'chooseSmaller': ui.view = 'choose'; break;
 			case 'back': ui.view = 'suggest'; ui.picked = null; break;
 			case 'pick': {

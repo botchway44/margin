@@ -34,7 +34,7 @@ try {
 	app = await electron.launch({
 		args: [dir],
 		env: {
-			...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin`, LLAMA_UI_URL: 'http://127.0.0.1:18123', LLAMA_STORE_URL: 'http://127.0.0.1:18124', LLAMA_RUN_SH: fake,
+			...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, LLAMA_UI_URL: 'http://127.0.0.1:18123', LLAMA_STORE_URL: 'http://127.0.0.1:18124', LLAMA_RUN_SH: fake,
 			MARGIN_DATA_DIR: path.join(tmp, 'data'), MARGIN_TEST: '1', MARGIN_PROBE: JSON.stringify({ ramBytes: 24 * 1024 ** 3, freeDiskBytes: 212 * 1024 ** 3, arch: 'arm64', chip: 'Apple M2' })
 		}
 	});

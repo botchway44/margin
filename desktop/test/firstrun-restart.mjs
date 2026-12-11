@@ -52,7 +52,7 @@ try {
 	const launch = () => electron.launch({
 		args: [dir],
 		env: {
-			...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin`, LLAMA_UI_URL: 'http://127.0.0.1:18123', LLAMA_STORE_URL: 'http://127.0.0.1:18124', LLAMA_RUN_SH: fake, LLAMA_READY_TIMEOUT_MS: '3000',
+			...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, LLAMA_UI_URL: 'http://127.0.0.1:18123', LLAMA_STORE_URL: 'http://127.0.0.1:18124', LLAMA_RUN_SH: fake, LLAMA_READY_TIMEOUT_MS: '3000',
 			MARGIN_DATA_DIR: path.join(tmp, 'data'), MARGIN_STALE_ANSWER: 'later', MARGIN_TEST: '1', MARGIN_PROBE: JSON.stringify({ ramBytes: 24 * 1024 ** 3, freeDiskBytes: 212 * 1024 ** 3, arch: 'arm64', chip: 'Apple M2' })
 		}
 	});
@@ -69,8 +69,14 @@ try {
 	check('the model never answers: "model did not start" with its three actions', await until(on('model-failed'), 30000) && JSON.stringify((await screen()).actions) === JSON.stringify(['tryAgain', 'chooseSmaller', 'openLog']));
 	urls.length = 0;
 	for (const n of [1, 2]) {
+		const before = pidsOn(18123)[0];
+
+		check(`before Try again (${n}) a model is listening`, Boolean(before));
 		await page.evaluate(() => window.desktop.firstrun.go('tryAgain'));
 		check(`Try again (${n}): the model is restarted (ONLY=model again)`, await until(async () => starts().filter((x) => x === 'model').length === 1 + n, 30000));
+		const after = pidsOn(18123)[0];
+
+		check(`Try again (${n}): the OLD model was really stopped and a NEW one listens (the listener's process changed)`, Boolean(after) && after !== before);
 		check(`Try again (${n}) fails again: still the first-run page, showing model-failed with its actions`, await until(on('model-failed'), 30000) && page.url().endsWith('/firstrun/firstrun.html') && (await screen()).actions.length === 3);
 	}
 	check('no loading screen and no chat load happened in between', urls.every((u) => !u.includes('loading.html') && !u.startsWith('http://127.0.0.1:18123')));
