@@ -61,7 +61,7 @@
 
 	// Shrinking the branch is the feature's own headline, so the finished
 	// toggle reports the context size it compacted.
-	const tokensBefore = $derived(compactionTokensBefore(conversationsStore.activeMessages, message));
+	const tokensBefore = $derived(compactionTokensBefore(conversationsStore.branchForCounts, message));
 
 	const completedLabel = $derived(
 		tokensBefore === null

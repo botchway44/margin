@@ -4,6 +4,18 @@ import { FakeChatDb } from './helpers/fake-chat-db';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = new FakeChatDb();
+const observed = vi.hoisted(() => ({ turns: [] as unknown[][] }));
+
+vi.mock('#lib/services/pins.service', () => ({
+	observeReply: async (_conv: string, turn: unknown[]) => {
+		observed.turns.push(turn);
+
+		return { items: [], full: [], external: null };
+	},
+	readAutoOn: async () => true,
+	removePin: async () => {},
+	setAutoOn: async () => {}
+}));
 
 vi.mock('#lib/services/database.service.ts', () => ({
 	DatabaseService: new Proxy(
@@ -16,6 +28,8 @@ vi.mock('#lib/services/chat-path.service.ts', () => ({
 	fetchPathPage: (conv: string, request: object) => db.fetchPage(conv, request)
 }));
 
+import { pinAsWeGo } from '#lib/services/pin-auto.service.ts';
+import { mediaGalleryStore } from '#lib/stores/media-gallery.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 
 const ids = () => conversationsStore.branchForCounts.map((m) => m.id);
@@ -80,7 +94,7 @@ describe('the whole branch for counting', () => {
 		expect(reads).not.toHaveBeenCalled();
 	});
 
-	it('another chat opened drops the old chat\'s older messages', async () => {
+	it("another chat opened drops the old chat's older messages", async () => {
 		db.seed(120, { system: true });
 		await conversationsStore.loadConversation('long');
 		await settle();
@@ -98,8 +112,46 @@ describe('the whole branch for counting', () => {
 		await settle();
 
 		expect(ids().some((id) => db.messages.get(id)?.type === 'compaction')).toBe(true);
-		expect(
-			conversationsStore.activeMessages.some((m) => m.type === 'compaction')
-		).toBe(false);
+		expect(conversationsStore.activeMessages.some((m) => m.type === 'compaction')).toBe(false);
+	});
+});
+
+describe('the readers that took the window (C-243 item 6)', () => {
+	it('the media gallery holds an image from above the window', async () => {
+		db.seed(120, { system: true });
+
+		const old = { name: 'old.png', base64Url: 'data:image/png;base64,AAAA', type: 'IMAGE' };
+		const recent = { name: 'new.png', base64Url: 'data:image/png;base64,BBBB', type: 'IMAGE' };
+
+		db.messages.get('m0003')!.extra = [old] as never;
+		db.messages.get('m0118')!.extra = [recent] as never;
+		await conversationsStore.loadConversation('long');
+		await settle();
+		mediaGalleryStore.show(recent as never);
+
+		expect(mediaGalleryStore.items.map((i) => (i as { name: string }).name)).toEqual([
+			'old.png',
+			'new.png'
+		]);
+		expect(mediaGalleryStore.index).toBe(1);
+	});
+});
+
+describe('pin as we go on a long turn (C-243 item 6)', () => {
+	it('a turn that began above the window is seen from its first message', async () => {
+		db.seed(120, { system: true });
+
+		// the person spoke at m0031 only; everything after is the reply's own steps
+		for (const [id, m] of db.messages) {
+			if (m.role === 'user' && id !== 'm0031') m.role = 'assistant' as never;
+		}
+
+		observed.turns.length = 0;
+		await conversationsStore.loadConversation('long');
+		await settle();
+		await pinAsWeGo('long');
+
+		expect(observed.turns).toHaveLength(1);
+		expect((observed.turns[0][0] as { id?: string; content?: string }).content).toMatch(/^text 31 /);
 	});
 });
