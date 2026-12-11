@@ -33,6 +33,19 @@ if [ "${STORE_PORT:-8124}" = "8124" ] && [ "${ONLY:-}" != "model" ] && [ -z "${M
 fi
 DATA_DIR="$("$PY" -s "$DATADIR_PY" --print)"
 
+# A model file NAME (MODEL_FILE, SUMMARY_FILE): letters, digits, _ . - only, no slash, no "..", not starting with a dot or dash, ending in .gguf.
+file_name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*\.gguf$ ]] && [[ "$1" != *..* ]] && [ "${#1}" -le 200 ]; }
+# The file a chain of links ends at, "" if it does not end at a regular file (a dangling link, a folder).
+link_end() {
+  local f="$1" t n=0
+  while [ -L "$f" ]; do
+    n=$((n + 1)); [ "$n" -le 10 ] || return 0
+    t="$(readlink "$f")"; case "$t" in /*) f="$t" ;; *) f="$(dirname "$f")/$t" ;; esac
+  done
+  [ -f "$f" ] && printf '%s' "$f"
+  return 0
+}
+
 # Settings saved from the desktop app's control panel (Home > Systems > Chat model > Configure):
 # ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
 # A variable set in the environment wins over the file.
@@ -42,6 +55,10 @@ if [ -f "$SERVER_ENV" ]; then
     case "$key" in
       CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE|UBATCH|DRAFT_N|CACHE_RAM|CHECKPOINT_STEP)
         [[ "$value" =~ ^[A-Za-z0-9_.]+$ ]] || continue
+        [ -n "${!key:-}" ] || export "$key=$value" ;;
+      # The two file names the chat store writes after a download (store/src/chatstore/firstrun_state.py): a plain name only, never a path.
+      MODEL_FILE|SUMMARY_FILE)
+        file_name_ok "$value" || continue
         [ -n "${!key:-}" ] || export "$key=$value" ;;
     esac
   done < "$SERVER_ENV"
@@ -60,6 +77,13 @@ fi
 # The chat model: MODEL if set, else the first .gguf (not a vision or drafter file, first shard only) under MODELS.
 # MODELS defaults to ~/.margin/models, then ~/.lmstudio/models.
 # (A model that was already set up in LM Studio's folder under its old default name is still preferred.)
+# MODEL_FILE (set by the first-run download or "a model file I already have"): a name that run.sh finds only inside $DATA_DIR/models. That entry may be a link
+# (the person's own file is linked, not copied), but only one that ends at a regular .gguf file; anything else is ignored and the search below runs as before.
+if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}" ] && file_name_ok "$MODEL_FILE"; then
+  picked="$DATA_DIR/models/$MODEL_FILE"
+  end="$(link_end "$picked")"
+  case "$end" in *.gguf|*.GGUF) MODEL="$picked" ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
+fi
 LEGACY_MODEL="$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
 if [ -z "${MODEL:-}" ] && [ -z "${MODELS:-}" ] && [ -e "$LEGACY_MODEL" ]; then MODEL="$LEGACY_MODEL"; fi
 if [ -z "${MODEL:-}" ]; then
@@ -81,6 +105,10 @@ if [ -z "${MTP:-}" ]; then MTP="$(find "$MODELS" -maxdepth 1 -iname 'mtp*.gguf' 
 # A small model writes compaction summaries. The chat store loads it only when a summary is needed
 # and unloads it SUMMARY_IDLE seconds later, so it takes no memory the rest of the time.
 # SUMMARIZER=0 turns it off (summaries then use the main model).
+# SUMMARY_FILE (the first-run download): a real file (not a link) inside $DATA_DIR/models-summary, a folder the chat-model search never looks in.
+if [ -z "${SUMMARY_MODEL:-}" ] && [ -n "${SUMMARY_FILE:-}" ] && file_name_ok "$SUMMARY_FILE" && [ -f "$DATA_DIR/models-summary/$SUMMARY_FILE" ] && [ ! -L "$DATA_DIR/models-summary/$SUMMARY_FILE" ]; then
+  SUMMARY_MODEL="$DATA_DIR/models-summary/$SUMMARY_FILE"
+fi
 SUMMARY_MODEL="${SUMMARY_MODEL:-$HOME/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf}"
 SUMMARY_IDLE="${SUMMARY_IDLE:-120}"
 SUMMARIZER="${SUMMARIZER:-1}"

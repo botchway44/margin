@@ -63,7 +63,7 @@ class Clock:
 
 def make(tmp_path: Path, fake: Fake | None = None, clock: Clock | None = None) -> tuple[DownloadManager, Fake]:
     fake = fake or Fake()
-    return DownloadManager(tmp_path / "models", fake, clock or Clock()), fake
+    return DownloadManager(tmp_path / "models", fake, clock or Clock(), free_bytes=lambda: 10**13), fake
 
 
 def test_start_reports_progress_speed_and_time_left(tmp_path: Path) -> None:
@@ -159,7 +159,7 @@ def test_pause_resume_cancel_with_nothing_running_are_refused(tmp_path: Path) ->
 class Api:
     def __init__(self, tmp_path: Path) -> None:
         self.fake = Fake()
-        self.manager = DownloadManager(tmp_path / "models", self.fake)
+        self.manager = DownloadManager(tmp_path / "models", self.fake, free_bytes=lambda: 10**13)
         self.server = make_server(Store(":memory:"), downloads=self.manager, tree_background=False, allowed_origins={"http://app.local"})
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.server.server_port}"

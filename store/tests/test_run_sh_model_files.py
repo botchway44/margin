@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import shutil
+import socket
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,53 +15,52 @@ REPO = Path(__file__).resolve().parents[2]
 STUB = '#!/bin/sh\nprintf "%s\\n" "$@" > "$REPORT"\n'
 
 
-def run(tmp: Path, env_lines: str, *, extra: dict[str, str] | None = None, setup: str = "") -> tuple[str, str, str]:
-    """Returns (llama-server arguments, run.sh stderr, store arguments). ONLY=model for the model, then ONLY=store for the summary flags."""
+PYWRAP = """#!/bin/sh
+# stands in for the bundled python: the store start is recorded, every other call (datadir.py, the profile builder) runs the real one
+case "$*" in
+  *chatstore.server*) printf "%s\\n" "$@" > "$STORE_REPORT"; exit 0 ;;
+esac
+exec "$REAL_PY" "$@"
+"""
+
+
+def run(tmp: Path, env_lines: str, *, extra: dict[str, str] | None = None) -> tuple[str, str, str]:
+    """Returns (llama-server arguments, run.sh stderr, the store's arguments): run.sh is run twice, ONLY=model then ONLY=store, with stubs for both programs."""
     here, data = tmp / "here", tmp / "data"
     (here / "store").mkdir(parents=True, exist_ok=True)
     (here / "scripts").mkdir(exist_ok=True)
     (here / "ui" / "apps" / "chat" / "dist").mkdir(parents=True, exist_ok=True)
+    if not (here / "store" / "src").exists():
+        (here / "store" / "src").symlink_to(REPO / "store" / "src")
     shutil.copy(REPO / "run.sh", here / "run.sh")
     (here / "scripts" / "memory.sh").write_text("#!/bin/sh\nexit 0\n")
     stub = tmp / "bin" / "llama-server"
     stub.parent.mkdir(exist_ok=True)
     stub.write_text(STUB)
     stub.chmod(0o755)
+    pywrap = tmp / "bin" / "python3"
+    pywrap.write_text(PYWRAP)
+    pywrap.chmod(0o755)
     data.mkdir(exist_ok=True)
     (data / "server.env").write_text(env_lines)
-    if setup:
-        subprocess.run(["/bin/sh", "-c", setup], check=True, cwd=tmp, env={**os.environ, "DATA": str(data)})
-    report = tmp / "report.txt"
-    env = {**os.environ, "HOME": str(tmp / "home"), "MARGIN_DATA_DIR": str(data), "ONLY": "model", "PORT": "1", "LLAMA_SERVER": str(stub), "REPORT": str(report), "MARGIN_RUNTIME": "",
-           "SUMMARIZER": "1", "TOOLS": "none", "MARGIN_PYTHON": "python3", **(extra or {})}
     (tmp / "home").mkdir(exist_ok=True)
-    for var in ("MODEL", "MODELS", "SUMMARY_MODEL", "SUMMARY_FILE", "MODEL_FILE"):
-        env.pop(var, None) if not extra or var not in extra else None
-    done = subprocess.run(["/bin/bash", str(here / "run.sh")], capture_output=True, text=True, env=env, timeout=60, check=False, cwd=here)
-    args = report.read_text() if report.exists() else ""
-    return args, done.stderr, summary_args(tmp, env_lines, extra, here, data)
-
-
-def summary_args(tmp: Path, env_lines: str, extra: dict[str, str] | None, here: Path, data: Path) -> str:
-    """What run.sh would hand the store: the resolved SUMMARY_MODEL, read from run.sh's own echo of it (a dry run of the store command)."""
-    store_stub = tmp / "store-stub"
-    store_stub.mkdir(exist_ok=True)
-    uv = store_stub / "uv"
-    uv.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$STORE_REPORT"\nexit 0\n')
-    uv.chmod(0o755)
-    report = tmp / "store-report.txt"
+    report, store_report = tmp / "report.txt", tmp / "store-report.txt"
+    base = {**os.environ, "HOME": str(tmp / "home"), "MARGIN_DATA_DIR": str(data), "LLAMA_SERVER": str(stub), "REPORT": str(report), "STORE_REPORT": str(store_report),
+            "MARGIN_RUNTIME": "", "MARGIN_PYTHON": str(pywrap), "REAL_PY": sys.executable, "TOOLS": "none", "STORE_PORT": str(spare_port())}
+    for var in ("MODEL", "MODELS", "SUMMARY_MODEL", "SUMMARY_FILE", "MODEL_FILE", "SUMMARIZER", "SERVER_ENV"):
+        base.pop(var, None)
+    env = {**base, **(extra or {})}
     report.unlink(missing_ok=True)
-    env = {**os.environ, "HOME": str(tmp / "home"), "MARGIN_DATA_DIR": str(data), "ONLY": "store", "STORE_PORT": "1", "MARGIN_RUNTIME": "", "SUMMARIZER": "1", "STORE_REPORT": str(report),
-           "PATH": f"{store_stub}:{os.environ['PATH']}", "MARGIN_PYTHON": "", **(extra or {})}
-    for var in ("MODEL", "MODELS", "SUMMARY_MODEL", "SUMMARY_FILE", "MODEL_FILE"):
-        if not extra or var not in extra:
-            env.pop(var, None)
-    subprocess.run(["/bin/bash", str(here / "run.sh")], capture_output=True, text=True, env=env, timeout=60, check=False, cwd=here)
-    for _ in range(50):
-        if report.exists() and report.read_text():
-            break
-        subprocess.run(["sleep", "0.1"], check=False)
-    return report.read_text() if report.exists() else ""
+    store_report.unlink(missing_ok=True)
+    model = subprocess.run(["/bin/bash", str(here / "run.sh")], capture_output=True, text=True, env={**env, "ONLY": "model", "PORT": str(spare_port())}, timeout=60, check=False, cwd=here)
+    subprocess.run(["/bin/bash", str(here / "run.sh")], capture_output=True, text=True, env={**env, "ONLY": "store"}, timeout=60, check=False, cwd=here)
+    return (report.read_text() if report.exists() else ""), model.stderr, (store_report.read_text() if store_report.exists() else "")
+
+
+def spare_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 def model_arg(args: str) -> str:

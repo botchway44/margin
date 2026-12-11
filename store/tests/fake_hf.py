@@ -1,0 +1,103 @@
+"""A local stand-in for Hugging Face: serves named byte strings over http on 127.0.0.1 with Range support, for the download tests and the real run.
+
+Options per file name: `pace` (seconds slept after each 64 KB block, so a pause can land mid-file), `drop_after` (close the connection after that many body bytes),
+`corrupt` (same length, wrong bytes), `missing` (404). `requests` lists (name, first byte asked for) in order.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import http.server
+import threading
+from pathlib import Path
+
+BLOCK = 1 << 16
+
+
+class FakeHF:
+    def __init__(self, files: dict[str, bytes], pace: float = 0.0) -> None:
+        self.files = files
+        self.pace = pace
+        self.drop_after: dict[str, int] = {}
+        self.corrupt: set[str] = set()
+        self.missing: set[str] = set()
+        self.requests: list[tuple[str, int]] = []
+        self.lock = threading.Lock()
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self) -> None:  # noqa: N802 (http.server's name)
+                name = self.path.lstrip("/").split("?")[0]
+                if name in outer.missing or name not in outer.files:
+                    self.send_response(404)
+                    self.send_header("content-length", "0")
+                    self.end_headers()
+                    return
+                data = outer.files[name]
+                if name in outer.corrupt:
+                    data = bytes((b ^ 0xFF) for b in data)
+                start = 0
+                rng = self.headers.get("Range")
+                if rng and rng.startswith("bytes="):
+                    start = int(rng[6:].split("-")[0])
+                with outer.lock:
+                    outer.requests.append((name, start))
+                body = data[start:]
+                self.send_response(206 if rng else 200)
+                if rng:
+                    self.send_header("content-range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                limit = outer.drop_after.get(name)
+                sent = 0
+                try:
+                    for at in range(0, len(body), BLOCK):
+                        block = body[at : at + BLOCK]
+                        if limit is not None and sent + len(block) > limit:
+                            self.wfile.write(block[: limit - sent])
+                            self.wfile.flush()
+                            self.close_connection = True
+                            return
+                        self.wfile.write(block)
+                        sent += len(block)
+                        if outer.pace:
+                            threading.Event().wait(outer.pace)
+                except (BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+    def asked_for(self, name: str) -> list[int]:
+        with self.lock:
+            return [start for n, start in self.requests if n == name]
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def blob(seed: int, size: int) -> bytes:
+    """Deterministic, non-repeating-looking bytes."""
+    out = bytearray()
+    block = hashlib.sha256(str(seed).encode()).digest()
+    while len(out) < size:
+        block = hashlib.sha256(block).digest()
+        out += block
+    return bytes(out[:size])
+
+
+def write_catalog(path: Path, entries: list[dict[str, object]]) -> None:
+    import json
+
+    path.write_text(json.dumps({"comment": "test", "entries": entries}))
