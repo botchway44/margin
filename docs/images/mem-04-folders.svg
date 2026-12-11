@@ -440,19 +440,16 @@
       <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">planned, not built (dashed)</tspan></text>
     </g>
     <g transform="translate(40, 838)">
-      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Built: workspaces (every chat lives in one), the one-time migration, project notes, the summary tree, pins, work versions, jobs, a job&apos;s JOB.md and notes.md.</tspan><tspan x="0" y="33.18">A job follows its chat: if the chat is deleted its job folder moves to the project&apos;s jobs/, or to me/jobs/ when the workspace is no longer a project.</tspan><tspan x="0" y="52.78">margin-agent --memory-dir &lt;folder&gt; keeps the same notebook, episodes, progress.md and runs/ in &lt;folder&gt;/chats/cli-&lt;name&gt;/ and writes nothing outside it.</tspan><tspan x="0" y="72.38">Planned (dashed): a job&apos;s own work/. See docs/plans/workspaces.md and docs/plans/memory-v2.md.</tspan></text>
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.58">Built: workspaces (every chat lives in one), the one-time migration, project notes, the summary tree, pins, work versions, jobs, a job&apos;s JOB.md, notes.md, work/.</tspan><tspan x="0" y="33.18">A job follows its chat: if the chat is deleted its job folder moves to the project&apos;s jobs/, or to me/jobs/ when the workspace is no longer a project.</tspan><tspan x="0" y="52.78">margin-agent --memory-dir &lt;folder&gt; keeps the same notebook, episodes, progress.md and runs/ in &lt;folder&gt;/chats/cli-&lt;name&gt;/ and writes nothing outside it.</tspan><tspan x="0" y="72.38">Nothing in a job folder is planned any more. See docs/plans/job-folder.md and docs/plans/memory-v2.md.</tspan></text>
     </g>
     <g transform="translate(666, 750)">
-      <rect width="486" height="34" rx="9" ry="9" fill="#E6E3D8"/>
-      <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="6 5" clip-path="url(#clip33)"/>
+      <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
+      <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip33)"/>
       <g transform="translate(12, 8.5)">
         <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="12">work/</tspan></text>
       </g>
       <g transform="translate(198.9, 9)">
-        <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="9.88">a job&apos;s own files</tspan></text>
-      </g>
-      <g transform="translate(367, 9.5)">
-        <text font-family="Helvetica" font-size="12" font-weight="700" fill="#66635B" xml:space="preserve"><tspan x="61" y="9.24">planned</tspan></text>
+        <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="9.88">files the job makes</tspan></text>
       </g>
     </g>
   </g>

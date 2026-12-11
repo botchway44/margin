@@ -136,3 +136,12 @@ def test_a_rebuild_keeps_the_work_files_and_their_versions(tmp_path: Path) -> No
     (sched.book.home / "jobs.json").unlink()
     assert [r["id"] for r in sched.rebuild()["restored"]] == [job["id"]]
     assert (work / "list.txt").read_text(encoding="utf-8") == "kept" and (work / ".versions").is_dir()
+
+
+def test_a_work_folder_that_is_itself_a_link_to_a_protected_place_gives_no_way_in(tmp_path: Path) -> None:
+    sched, dirs, _ = rig(tmp_path)
+    job = sched.create("Words", "teach", "every 2h", parent=CHAT)
+    folder = _folder(sched, job)
+    (folder / "runs").mkdir(exist_ok=True)
+    (folder / "work").symlink_to(folder / "runs")
+    assert _verdict(sched, dirs, tmp_path, CHAT, folder / "work" / "1700000000000.json") != "allow"
