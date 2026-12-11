@@ -56,7 +56,7 @@
       <text font-family="Georgia" font-size="36" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="35.06">How your notes reach the prompt</tspan></text>
     </g>
     <g transform="translate(40, 79.42)">
-      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The notes are plain files. They share one budget, 12% of the model&apos;s window, so they can never crowd out the chat. They are read when a </tspan><tspan x="0" y="37.44">chat opens, not on every message. Shown: a chat in a project. A plain chat gives me/ a third and itself two thirds.</tspan></text>
+      <text font-family="Helvetica" font-size="16" fill="#66635B" xml:space="preserve"><tspan x="0" y="15.36">The notes are plain files. They share one budget, 12% of the model&apos;s window, so they can never crowd out the chat. They are read when a</tspan><tspan x="0" y="37.44">chat opens, not on every message. Shown: a chat in a project. A plain chat gives me/ a third and itself two thirds.</tspan></text>
     </g>
     <g transform="translate(40, 150)">
       <rect width="250" height="158.78" rx="14" ry="14" fill="#C6613F"/>
@@ -64,7 +64,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">1  A chat opens</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The page asks the store: GET /api/</tspan><tspan x="0" y="32.76">memory?conv=&lt;chat&gt;.</tspan></text>
       </g>
     </g>
@@ -74,7 +74,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">2  The store reads files</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">me/ first, then the project&apos;s notes </tspan><tspan x="0" y="32.76">(a chat in a project only), then this </tspan><tspan x="0" y="52.08">chat&apos;s folder. Each: rules.md, </tspan><tspan x="0" y="71.4">progress.md, notes.md. Nothing </tspan><tspan x="0" y="90.72">else.</tspan></text>
       </g>
     </g>
@@ -84,7 +84,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">3  They share the budget</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Each part cuts what does not fit. </tspan><tspan x="0" y="32.76">What me/ or the project leaves </tspan><tspan x="0" y="52.08">unused goes to the chat.</tspan></text>
       </g>
     </g>
@@ -94,7 +94,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">4  System message</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">Held for that chat so the cache is </tspan><tspan x="0" y="32.76">kept. Attached folders are </tspan><tspan x="0" y="52.08">described beside it (9,000 </tspan><tspan x="0" y="71.4">characters, outside this budget).</tspan></text>
       </g>
     </g>
@@ -112,7 +112,7 @@
       <rect width="67.2" height="44" rx="10" ry="10" fill="#C6613F"/>
     </g>
     <g transform="translate(186.4, 398.27)">
-      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">the rest of the window: the chat, the frame, the tools and the answer</tspan></text>
+      <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">the rest of the window: the chat, the frame, the tools and the answer</tspan></text>
     </g>
     <g transform="translate(40, 439.31)">
       <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">whole window = 100%</tspan></text>
@@ -123,7 +123,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">me/: a quarter</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">3% of the window, about 3,400 characters. Applies </tspan><tspan x="0" y="32.76">to every chat.</tspan></text>
       </g>
     </g>
@@ -133,7 +133,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">This chat: a half</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">6% of the window, about 6,900 characters. Only this </tspan><tspan x="0" y="32.76">chat.</tspan></text>
       </g>
     </g>
@@ -141,10 +141,10 @@
       <rect width="360" height="115.71" rx="14" ry="14" fill="#5F5C54"/>
       <path d="M14 0L346 0A14 14 0 0 1 360 14L360 101.71A14 14 0 0 1 346 115.71L14 115.71A14 14 0 0 1 0 101.71L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#5F5C54" stroke-width="3" clip-path="url(#clip7)"/>
       <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5" fill="#FFFFFF">Project notes: a quarter</tspan></text>
+        <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">Project notes: a quarter</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44" fill="#E4E1D6">3% of the window. The project&apos;s rules.md, </tspan><tspan x="0" y="32.76" fill="#E4E1D6">progress.md, notes.md and notes/&lt;folder&gt;.md. Only </tspan><tspan x="0" y="52.08" fill="#E4E1D6">this project.</tspan></text>
+      <g transform="translate(16, 41.25)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">3% of the window. The project&apos;s rules.md, </tspan><tspan x="0" y="32.76">progress.md, notes.md and notes/&lt;folder&gt;.md. Only </tspan><tspan x="0" y="52.08">this project.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 625.06)">
@@ -156,7 +156,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">A file over its share</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Cut at the limit with a line telling the model to tidy it </tspan><tspan x="0" y="32.76">now. A full copy is saved in history/.</tspan></text>
       </g>
     </g>
@@ -166,8 +166,8 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Pinned facts</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.28">/pin: up to 30 facts, 500 characters each, 6000 in all.</tspan></text>
+      <g transform="translate(16, 41.25)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">/pin: up to 30 facts, 500 characters each, 6000 in all.</tspan></text>
       </g>
     </g>
     <g transform="translate(800, 666.49)">
@@ -176,7 +176,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="18.5">Read again when</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">A new chat opens, and at each compaction. Edit a </tspan><tspan x="0" y="32.76">file mid-chat and the model sees it then.</tspan></text>
       </g>
     </g>
@@ -185,7 +185,7 @@
     </g>
     <g transform="translate(294.75, 229.39)">
       <g>
-        <path d="M0 0L18.61 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M0 0L32.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M32.11 0L17.11 -8.66L17.11 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-33.95, -50)">
@@ -194,7 +194,7 @@
     </g>
     <g transform="translate(584.75, 229.39)">
       <g>
-        <path d="M0 0L18.61 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M0 0L32.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M32.11 0L17.11 -8.66L17.11 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-33.95, -50)">
@@ -203,7 +203,7 @@
     </g>
     <g transform="translate(874.75, 229.39)">
       <g>
-        <path d="M0 0L18.61 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M0 0L32.11 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M32.11 0L17.11 -8.66L17.11 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-33.95, -50)">

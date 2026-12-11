@@ -28,7 +28,7 @@ It never tags, uploads or publishes. It does these steps and stops at the first 
 1. Proves the scanner can find planted problems (`scripts/release_scan.py selftest`).
 2. Builds the chat UI from a clean environment (no `VITE_*`, no test ports) and asserts that only `127.0.0.1:8124` is baked in, and no Llama mark or name.
 3. Runs the tests: the brand guard, the desktop node tests, and the store tests.
-4. Stages run.sh, store/, browser/, scripts/, the UI, docs and licenses, then runs electron-builder (unsigned dmg and zip, Apple Silicon).
+4. Stages run.sh, store/, browser/, scripts/, the UI, docs, licenses and the bundled runtime (Python and llama-server), then runs electron-builder (unsigned dmg and zip, Apple Silicon).
 5. Scans the packaged app: no personal files (`.env`, `.db`, `.venv`, `client_secret*`, keys), no secrets, no Llama mark, and `LICENSE`, `NOTICE.md`, `THIRD_PARTY_NOTICES.md` inside. It also checks the ad-hoc signature and that there is no Developer ID.
 6. Mounts the dmg, checks `Margin.app` is in it and scans it again, and checks the zip holds the notices.
 7. Starts the packaged app on a throwaway HOME, user-data folder and spare ports (18123/18124) and checks that it opens on the setup screen.
@@ -50,7 +50,7 @@ The **release** workflow (`.github/workflows/release.yml`) runs the same script 
 
 ## What is inside the app
 
-- Everything the app needs at runtime is in `Margin.app/Contents/Resources/margin`: run.sh, store/, browser/, scripts/, ui/apps/chat/dist, docs/ and licenses.
+- Everything the app needs at runtime is in `Margin.app/Contents/Resources/margin`: run.sh, store/, browser/, scripts/, ui/apps/chat/dist, docs/, licenses and the `runtime/` folder (Python and llama-server).
 - The app's own code is in `Resources/app`.
 - When packaged, `desktop/main.js` finds run.sh there. In development it uses the repository. `LLAMA_RUN_SH` overrides both.
 - The store's Python environment is created in `~/.margin/venv`, not inside the app.
@@ -70,10 +70,10 @@ Do these in order. A release is blocked if any step fails. Never tag or publish 
 ### A. Before building
 
 1. Check the pieces this release depends on are merged to `main`:
-   - the bundled runtime (llama-server and Python in the app; PR #179). **After PR #179** the build stages them; today `desktop/scripts/stage-release.sh` stages only run.sh, store, browser, scripts, UI, docs and licences.
-   - the model downloads (PR #178).
-   - the first-run screens (the `feature/first-run` PR).
-   If any is missing, the section 8 test below cannot pass, because the app still needs llama.cpp, uv and a model installed by hand.
+   - the bundled runtime (llama-server and Python in the app): merged (PR #179). `desktop/scripts/stage-release.sh` stages it (`stage-runtime.sh`) unless you pass `--no-runtime`, which `scripts/release.sh` does not.
+   - the model downloads: merged (PR #178).
+   - the first-run screens: **not built yet**. The model catalog and the chooser (C-90 step 1) are merged; the screens are the later steps in `docs/plans/zero-setup-first-run.md`.
+   Until the first-run screens exist, the section C test below cannot pass, because a person still has to install a model by hand.
 2. Set `version` in `desktop/package.json` (the file names come from it: `Margin-<version>-mac-arm64.dmg` and `.zip`).
 3. Update `RELEASE_NOTES.md` (it becomes the release text) and make sure [INSTALL.md](INSTALL.md) matches the build, including real screenshots in place of every `[SCREENSHOT: ...]` placeholder.
 
@@ -84,7 +84,7 @@ Do these in order. A release is blocked if any step fails. Never tag or publish 
 
 It stops at the first failure and prints `output: <folder>`. Needs Apple Silicon, Node 24, uv and python3. Keep the folder: it holds the dmg, zip, `SHA256SUMS` and `RELEASE-NOTES-DRAFT.md`. (`scripts/release.sh` calls `stage-release.sh` itself; `npm run dist` in `desktop/` runs the same staging without the checks.)
 
-### C. The clean-Mac test with a non-developer (after PR #178, #179 and first-run)
+### C. The clean-Mac test with a non-developer (needs the first-run screens)
 
 Source: `docs/plans/zero-setup-first-run.md`, section 8. Use a **fresh macOS user account** (standard user, no Homebrew or developer tools) or a clean macOS VM restored from a snapshot before each run. Do one run on an 8 GB machine or VM and one on 16 GB or more. Copy the dmg onto it from the release folder (the real flow downloads it in Safari from a GitHub release page, so for the final check use the draft release). The observer only watches and writes things down.
 

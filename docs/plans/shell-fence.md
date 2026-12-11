@@ -123,7 +123,7 @@ On top of that:
 
 - Still works: build, test, git, `npm install`, `pip install` and `uv` inside the project, and reading anything outside `~/.margin`. Caches go to the scratch folder (`TMPDIR`, `TMPPREFIX`, `npm_config_cache`, `PIP_CACHE_DIR`, `UV_CACHE_DIR`, `XDG_CACHE_HOME`).
 - Stops working: writing outside the chat's folders, starting apps with `open`, and talking to local servers (a dev server, a local database). The output then carries a plain note (section 7).
-- Output streams while the command runs. A running command can be moved to the background, and the model can start one with `background: true`. You see and stop them under the chat form.
+- Output streams while the command runs. A command keeps only its last 1 MB of output for the page to read; if the page reads more slowly than the command prints, the stream says so where the output is missing, as its own `{"gap": N}` line with the exact number of bytes (never inside the output text, so output cannot imitate it), and the page shows "[... N bytes of output not shown: ...]" instead of dropping it silently (C-291). The model's result is not changed by this. A running command can be moved to the background, and the model can start one with `background: true`. You see and stop them under the chat form.
 - **Stop** kills the process group and every descendant found by parent. Closing the page's connection does the same.
 
 ### Limits of the running commands

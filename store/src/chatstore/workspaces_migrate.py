@@ -11,7 +11,9 @@ There is no default folder: it can never be pointed at ~/.margin by accident, an
 (the store's lock is held for the whole move). Only folders are renamed, nothing is copied, overwritten or deleted. Every step is written to
 `migrations/workspaces-v1/journal.jsonl` BEFORE it is done and again AFTER, so a crash is finished by running `--apply` again, and `--rollback`
 can undo each step from what the journal recorded. chats.db is copied first (SQLite's backup API) to `chats.db.before-<plan id>`; rollback never restores
-it wholesale, it puts back only the fields it changed, so chats made since are kept.
+it wholesale, it puts back only the fields it changed, so chats made since are kept. Applying the same plan id again (after a rollback, with the database
+changed in a way the plan does not cover) moves the older copy aside to `chats.db.before-<plan id>.1` (the lowest free number: `.2`, `.3`, ... later), never
+overwrites it and never deletes it (a copy that already equals the database is left alone): each is a full copy of the database, kept for good, so they take disk space until a person removes them.
 """
 
 from __future__ import annotations
@@ -249,11 +251,38 @@ def database_edits(op: Op, old: dict[str, dict[str, object]]) -> dict[str, dict[
     return {c: e for c, e in edits.items() if c in old}
 
 
+def same_content(first: Path, second: Path) -> bool:
+    """True when both files are SQLite databases holding the same rows (a backup is not byte-equal to its source). Unreadable counts as different."""
+    texts: list[str] = []
+    for path, flags in ((first, "mode=ro&immutable=1"), (second, "mode=ro")):  # the old backup is a finished file: immutable leaves no -shm or -wal beside it
+        try:
+            db = sqlite3.connect(f"file:{path}?{flags}", uri=True)
+            try:
+                texts.append("\n".join(db.iterdump()))
+            finally:
+                db.close()
+        except sqlite3.Error:
+            return False
+    return texts[0] == texts[1]
+
+
 def backup_database(root: Path, plan_id: str) -> None:
+    """Back up chats.db to chats.db.before-<id>. This runs before any step has changed chats.db (also on a resume), so it can always be made again:
+    an older copy under that name is moved aside to the lowest free .1, .2, ... (never overwritten), unless it already holds the current database."""
     source, target = root / "chats.db", record_dir(root) / f"chats.db.before-{plan_id}"
-    if not source.is_file() or target.exists():
+    if not source.is_file():
         return
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        if same_content(target, source):
+            return  # already the copy of this very state (a crash between the copy and its done line)
+        n = 1
+        while True:
+            moved = target.with_name(f"{target.name}.{n}")
+            if not moved.exists():
+                os.replace(target, moved)
+                break
+            n += 1
     temp = target.with_name(target.name + ".tmp")
     temp.unlink(missing_ok=True)
     src = sqlite3.connect(source)

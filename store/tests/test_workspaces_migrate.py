@@ -440,3 +440,172 @@ def test_a_file_that_changes_in_the_move_is_reported_not_trusted(fx: Fixture, mo
     result = run_apply(fx)
     assert not result.ok and any(m.endswith(f"chats/{CS_ONE}/rules.md") for m in result.missing)
     assert result.verified_files >= 10  # the rest still checked clean
+
+
+# ---- backup_database: leftover vs crash rerun -----------------------------------------------------------------
+
+def test_fresh_apply_replaces_leftover_backup(fx: Fixture):
+    """A leftover backup with no journal begin for the plan: a new apply moves it aside and writes a fresh backup under the usual name."""
+    from chatstore.workspaces_migrate import backup_database, record_dir
+
+    record = record_dir(fx.root)
+    record.mkdir(parents=True, exist_ok=True)
+    plan = dry_run(fx.root)
+    # Simulate a leftover backup from a previous attempt (different content from current chats.db)
+    leftover = record / f"chats.db.before-{plan.plan_id}"
+    leftover.write_bytes(b"OLD BACKUP CONTENT")
+    # No journal exists (fresh apply)
+    assert not (record / "journal.jsonl").exists()
+    # Call backup_database directly — it should move the leftover aside and write a fresh backup
+    backup_database(fx.root, plan.plan_id)
+    # The old backup is moved aside to .1
+    moved_aside = record / f"chats.db.before-{plan.plan_id}.1"
+    assert moved_aside.is_file()
+    assert moved_aside.read_bytes() == b"OLD BACKUP CONTENT"  # exact old bytes preserved
+    # The new backup is under the usual name with exact new bytes (a real SQLite backup)
+    assert leftover.is_file()
+    assert leftover.read_bytes() != b"OLD BACKUP CONTENT"  # not the old bytes
+    # Verify it's a valid SQLite database (starts with SQLite format header)
+    assert leftover.read_bytes()[:16] == b"SQLite format 3\x00"
+
+
+def set_outside_plan(root: Path, text: str) -> None:
+    """Change the database in a way the plan does not read: a row of another table. The plan id covers only the conversations."""
+    db = sqlite3.connect(root / "chats.db")
+    try:
+        db.execute("INSERT OR REPLACE INTO docs (tbl, id, data) VALUES ('notes', 'n1', ?)", (json.dumps({"text": text}),))
+        db.commit()
+    finally:
+        db.close()
+
+
+def backup_notes(path: Path) -> object:
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return json.loads(db.execute("SELECT data FROM docs WHERE tbl='notes' AND id='n1'").fetchone()[0])
+    finally:
+        db.close()
+
+
+def backup_conversations(path: Path) -> dict[str, dict]:
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return {r[0]: json.loads(r[1]) for r in db.execute("SELECT id, data FROM docs WHERE tbl='conversations'")}
+    finally:
+        db.close()
+
+
+def test_reapply_moves_old_backup_aside_and_rollback_restores(fx: Fixture):
+    """apply, rollback, change the database outside the plan body (same plan id), re-apply: the old backup is kept as .1 byte for byte, the new one is under the usual name."""
+    from chatstore.workspaces_migrate import record_dir
+
+    record = record_dir(fx.root)
+    set_outside_plan(fx.root, "first")
+    plan = dry_run(fx.root)
+    apply(fx.root, confirm=plan.plan_id)
+    usual = record / f"chats.db.before-{plan.plan_id}"
+    old_bytes = usual.read_bytes()
+    assert rollback(fx.root).ok
+
+    set_outside_plan(fx.root, "second")
+    again = dry_run(fx.root)
+    assert again.plan_id == plan.plan_id  # a real same-id re-apply
+    apply(fx.root, confirm=again.plan_id)
+
+    moved = record / f"chats.db.before-{plan.plan_id}.1"
+    assert moved.read_bytes() == old_bytes  # the old backup, untouched
+    assert usual.read_bytes() != old_bytes  # the new backup holds the new database
+    db = sqlite3.connect(f"file:{usual}?mode=ro", uri=True)
+    try:
+        assert json.loads(db.execute("SELECT data FROM docs WHERE tbl='notes' AND id='n1'").fetchone()[0]) == {"text": "second"}
+    finally:
+        db.close()
+    assert not (record / f"chats.db.before-{plan.plan_id}.2").exists()
+
+    assert rollback(fx.root).ok
+    assert conversations(fx.root, normalize=False) == backup_conversations(usual)  # the database is back to what the usual-name backup holds
+
+
+def test_second_reapply_moves_to_dot_two(fx: Fixture):
+    """A second same-id re-apply moves the previous backup to .2 and never overwrites .1."""
+    from chatstore.workspaces_migrate import record_dir
+
+    record = record_dir(fx.root)
+    set_outside_plan(fx.root, "v1")
+    plan = dry_run(fx.root)
+    apply(fx.root, confirm=plan.plan_id)
+    usual = record / f"chats.db.before-{plan.plan_id}"
+    first = usual.read_bytes()
+    assert rollback(fx.root).ok
+
+    set_outside_plan(fx.root, "v2")
+    assert dry_run(fx.root).plan_id == plan.plan_id
+    apply(fx.root, confirm=plan.plan_id)
+    second = usual.read_bytes()
+    assert second != first
+    one = record / f"chats.db.before-{plan.plan_id}.1"
+    assert one.read_bytes() == first
+    assert rollback(fx.root).ok
+
+    set_outside_plan(fx.root, "v3")
+    assert dry_run(fx.root).plan_id == plan.plan_id
+    apply(fx.root, confirm=plan.plan_id)
+    assert one.read_bytes() == first  # .1 was not overwritten
+    assert (record / f"chats.db.before-{plan.plan_id}.2").read_bytes() == second
+    assert usual.read_bytes() not in (first, second)
+
+
+def test_crash_after_backup_intent_on_a_reapply_makes_the_new_backup(fx: Fixture):
+    """A re-apply (database changed outside the plan body) that crashes right after the backup's intent line: the resume moves the old backup to .1 and writes the new one."""
+    from chatstore.workspaces_migrate import SimulatedCrash, record_dir
+
+    record = record_dir(fx.root)
+    set_outside_plan(fx.root, "old")
+    plan = dry_run(fx.root)
+    apply(fx.root, confirm=plan.plan_id)
+    usual = record / f"chats.db.before-{plan.plan_id}"
+    old_bytes = usual.read_bytes()
+    assert rollback(fx.root).ok
+
+    set_outside_plan(fx.root, "new")
+    again = dry_run(fx.root)
+    assert again.plan_id == plan.plan_id
+    with pytest.raises(SimulatedCrash):
+        apply(fx.root, confirm=again.plan_id, crash_after_line=2)  # line 1 begin, line 2 the backup's intent: the old backup is still in place
+    assert usual.read_bytes() == old_bytes
+    assert apply(fx.root).resumed
+
+    assert (record / f"chats.db.before-{plan.plan_id}.1").read_bytes() == old_bytes
+    assert usual.read_bytes() != old_bytes
+    assert backup_notes(usual) == {"text": "new"}
+    assert not (record / f"chats.db.before-{plan.plan_id}.2").exists()
+
+
+def test_a_backup_that_already_equals_the_database_is_not_copied_again(fx: Fixture):
+    """The backup step run twice on an unchanged database (a crash between making the backup and its done line): the file stays as it is and no .1 appears."""
+    from chatstore.workspaces_migrate import backup_database, record_dir
+
+    record = record_dir(fx.root)
+    plan = dry_run(fx.root)
+    backup_database(fx.root, plan.plan_id)
+    target = record / f"chats.db.before-{plan.plan_id}"
+    first = target.read_bytes()
+    backup_database(fx.root, plan.plan_id)
+    assert target.read_bytes() == first
+    assert not (record / f"chats.db.before-{plan.plan_id}.1").exists()
+
+
+def test_a_backup_with_the_same_row_count_but_other_content_is_not_taken_for_current(fx: Fixture):
+    """Equal number of rows is not equal content: the old backup is moved aside, and the compare leaves no -shm or -wal behind."""
+    from chatstore.workspaces_migrate import backup_database, record_dir
+
+    record = record_dir(fx.root)
+    set_outside_plan(fx.root, "aaaa")
+    plan = dry_run(fx.root)
+    backup_database(fx.root, plan.plan_id)
+    set_outside_plan(fx.root, "bbbb")  # the same row replaced: same tables, same row counts, other content
+    backup_database(fx.root, plan.plan_id)
+    target = record / f"chats.db.before-{plan.plan_id}"
+    assert sorted(p.name for p in record.glob("chats.db.before-*")) == [target.name, target.name + ".1"]  # no side files (checked before the test itself opens them)
+    assert backup_notes(target) == {"text": "bbbb"}
+    assert backup_notes(record / f"chats.db.before-{plan.plan_id}.1") == {"text": "aaaa"}

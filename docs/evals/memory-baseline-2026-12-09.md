@@ -1,6 +1,6 @@
 # Memory recall baseline, 2026-12-09
 
-The numbers behind the "Baseline" section of [`docs/NOTEBOOK.md`](../NOTEBOOK.md) (memory v2 slice 2, PR #92). This is a summary of the raw results, not the raw file (144 run lines, answers included, kept outside the repo).
+The numbers behind the "Baseline" section of the [notebook history](../history/notebook-history.md) (summarised in [`docs/NOTEBOOK.md`](../NOTEBOOK.md)) (memory v2 slice 2, PR #92). This is a summary of the raw results, not the raw file (144 run lines, answers included, kept outside the repo).
 
 ## Setup
 

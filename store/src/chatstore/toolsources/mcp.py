@@ -1,6 +1,6 @@
 """The MCP servers the person added in Margin's settings, as tool sources. One source per enabled server.
 
-The app keeps the list inside its settings (prefs key `LlamaUi.config`, field `mcpServers`). `parse_servers` is the ONE place the
+The app keeps the list inside its settings (prefs key `Margin.config`, or the older `LlamaUi.config` when the new one has no server list; field `mcpServers`). `parse_servers` is the ONE place the
 store knows that shape. Adding a server grants nothing: a task gets a server's tools only when the person approves them.
 
 Only the Streamable HTTP transport can run in a task (mcp_client.py). A WebSocket server or an older `/sse` server is listed

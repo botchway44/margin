@@ -3,7 +3,8 @@
 #   1. the lines this commit adds must not hold your own home folder (scripts/precommit/staged_check.py)
 #   2. secret scan of the staged changes, with gitleaks when it is installed (CI runs the same rules on every PR)
 #   3. staged store/*.py files must be ruff-formatted (new files, or files already formatted at HEAD; skipped when ruff is missing)
-#   4. the existing UI hook for staged files under ui/apps/chat (format and type check)
+#   4. staged Python files in the lint-clean folders must pass ruff check (scripts/precommit/lint_check.py; skipped when ruff is missing)
+#   5. the existing UI hook for staged files under ui/apps/chat (format and type check)
 set -u
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
@@ -17,6 +18,7 @@ else
 fi
 
 python3 -I scripts/precommit/format_check.py || exit 1
+python3 -I scripts/precommit/lint_check.py || exit 1
 
 UI_HOOK="ui/apps/chat/scripts/git-hooks/pre-commit.sh"
 if [ -f "$UI_HOOK" ]; then

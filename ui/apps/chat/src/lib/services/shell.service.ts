@@ -96,7 +96,12 @@ function wholeSeconds(timeout: number | undefined): number | undefined {
 	return seconds >= 1 ? seconds : undefined;
 }
 
-/** One JSON object per line: `{text}` while the command runs, `{done: {...}}` last. A stream that ends without `done` is an error, never a success. */
+/** What the person reads where the store dropped output: it only ever comes from a `{gap: N}` line (a number from the store), never from text a command printed. */
+export function gapNotice(skipped: number): string {
+	return `\n[... ${skipped} ${skipped === 1 ? 'byte' : 'bytes'} of output not shown: the command printed faster than the page could read ...]\n`;
+}
+
+/** One JSON object per line: `{text}` while the command runs, `{gap: N}` where N bytes of output were left out, `{done: {...}}` last. A stream that ends without `done` is an error, never a success. */
 async function readStream(
 	body: ReadableStream<Uint8Array>,
 	onChunk: (text: string) => void,
@@ -113,10 +118,12 @@ async function readStream(
 		if (!line.trim()) return;
 
 		try {
-			const event = JSON.parse(line) as { done?: ShellAnswer; job?: number; text?: string };
+			const event = JSON.parse(line) as { done?: ShellAnswer; gap?: number; job?: number; text?: string };
 
 			if (typeof event.job === 'number') onJob?.(event.job);
 			else if (typeof event.text === 'string') onChunk(event.text);
+			else if (typeof event.gap === 'number' && Number.isSafeInteger(event.gap) && event.gap > 0)
+				onChunk(gapNotice(event.gap));
 			else if (event.done) done = event.done;
 		} catch {
 			// a damaged line is skipped: the result still comes from `done`

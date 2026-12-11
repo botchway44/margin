@@ -1,6 +1,6 @@
 # Plan: zero-setup first run (C-90) and the release gate (C-91)
 
-Status: plan. The runtime bundle, the downloader and the pure chooser are merged; **step 1 (one JSON catalog, the probe, the chooser with the summary model) is merged; step 2 (the store downloads both models, `run.sh` finds them) is built, PR open (`feat/firstrun-step2`)**; the first-run screens are not built. Section 9 splits what is left into builder-sized PRs.
+Status: plan. The runtime bundle, the downloader and the pure chooser are merged; **step 1 (one JSON catalog, the probe, the chooser with the summary model) is built and merged (PR #538); step 2 (the store downloads both models, `run.sh` finds them) is built, PR open (`feat/firstrun-step2`)**; the first-run screens are not built. Section 9 splits what is left into builder-sized PRs.
 
 ## Owner decisions
 
@@ -30,8 +30,8 @@ Status: plan. The runtime bundle, the downloader and the pure chooser are merged
 | Resumable, checksummed fetch (https only, `.part` + Range, 200-to-Range restarts, SHA-256 before rename, safe redirects, disk check every 256 MB) | built, PR #173 | `store/src/chatstore/downloads.py` |
 | Download manager and routes (`GET /api/downloads/status`, `POST start/pause/resume/cancel`, page token) | built, PR #178; **step 2 extends it to a two-item queue with shards, `skip`, `use-file` and a restart that resumes** | `downloads_api.py`, `downloads_items.py`, `downloads_routes.py`, wired in `server.py` |
 | Low disk pauses instead of failing | built, PR #494 | `downloads.LowDisk` |
-| One catalog: nine rows (Gemma 4 ladder, Qwen4 35B, four Qwen3, the summary row), read by Python and JS | step 1, PR open (replaces the four Qwen3 entries of PR #170) | `store/src/chatstore/model_catalog.json`, `model_catalog.py` |
-| Pure chooser (fits in 55% of RAM, disk room + a 2 GB decimal margin, context by RAM, summary helper, Intel refusal, refusal on an unreadable memory, disk or chip) and `probe.js` | built, PR #175; extended by step 1 (PR open) | `desktop/firstrun/choose.js`, `desktop/test/firstrun-choose.test.js` |
+| One catalog: nine rows (Gemma 4 ladder, Qwen4 35B, four Qwen3, the summary row), read by Python and JS | built, step 1 (PR #538, merged; replaced the four Qwen3 entries of PR #170) | `store/src/chatstore/model_catalog.json`, `model_catalog.py` |
+| Pure chooser (fits in 55% of RAM, disk room + a 2 GB decimal margin, context by RAM, summary helper, Intel refusal, refusal on an unreadable memory, disk or chip) and `probe.js` | built, PR #175; extended by step 1 (PR #538, merged) | `desktop/firstrun/choose.js`, `desktop/test/firstrun-choose.test.js` |
 | Hugging Face search, store function only | built, PR #472 | `model_catalog.search()`. **No route and no Settings page use it.** The Hugging Face pages in the chat UI are upstream llama.cpp router-mode screens; Margin runs single-model, so they do nothing and stay hidden. A Settings search is C-156 steps 3-4, not this plan. |
 | Step 2 (PR open): two downloads in one run, sharded files, `MODEL_FILE`/`SUMMARY_FILE` in `server.env`, `firstrun.json`, a link to a model file I already have | built | `firstrun_state.py`, `downloads_api.py`, `run.sh` |
 | Not built | | the desktop first-run state machine and bridge (step 3), screens A/B/C, the returning-user screen, the Open Anyway screen, the quarantine test |
