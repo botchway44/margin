@@ -67,9 +67,11 @@ def run_in_repo(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_the_script_on_a_real_staged_change(tmp_path: Path) -> None:
-    git = lambda *a: subprocess.run(
-        ["git", *a], cwd=tmp_path, check=True, capture_output=True
-    )  # noqa: E731
+    def git(*a: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
+            ["git", *a], cwd=tmp_path, check=True, capture_output=True
+        )
+
     git("init", "-q")
     (tmp_path / "note.md").write_text(f"look in {HOME}/project\n")
     git("add", "note.md")
