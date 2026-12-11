@@ -246,7 +246,7 @@ The rewrite of [the plan](../plans/memory-v2.md) dropped these lines, or kept on
 Old line 107:
 
 ````text
-| **Load by chat, never by page.** (Superseded by [workspaces](workspaces.md) section 5: the prompt gets `me/`, this chat's workspace notes and this chat, never another chat or workspace.) The prompt gets `me/` plus `chats/<this chat>/` and nothing else. Before 3a the notes were fetched once per page and shared by every chat; now (built in 3a) they are fetched when a chat opens and replaced when another opens (`GET /api/memory?conv=`). | the owner: "I can't load a file that has the saved complexity info for chats I don't need" |
+| **Load by chat, never by page.** (Superseded by [workspaces](../plans/workspaces.md) section 5: the prompt gets `me/`, this chat's workspace notes and this chat, never another chat or workspace.) The prompt gets `me/` plus `chats/<this chat>/` and nothing else. Before 3a the notes were fetched once per page and shared by every chat; now (built in 3a) they are fetched when a chat opens and replaced when another opens (`GET /api/memory?conv=`). | the owner: "I can't load a file that has the saved complexity info for chats I don't need" |
 ````
 
 Old line 113:
@@ -419,7 +419,7 @@ Old line 437 to 438:
 Old line 455:
 
 ````text
-The folder guard allows the model's file tools on exactly two places: `me/` and `chats/<this chat>/` (changed by [workspaces](workspaces.md) section 6.1, built in W2: plus this workspace's notes and attached folders; built in 3a; it used to list `chats/<chat>` and `episodes/<chat>` plus the global memory files, `STORE/server.py:1119-1127`). Other chats' folders are refused.
+The folder guard allows the model's file tools on exactly two places: `me/` and `chats/<this chat>/` (changed by [workspaces](../plans/workspaces.md) section 6.1, built in W2: plus this workspace's notes and attached folders; built in 3a; it used to list `chats/<chat>` and `episodes/<chat>` plus the global memory files, `STORE/server.py:1119-1127`). Other chats' folders are refused.
 ````
 
 Old line 464 to 465:
@@ -457,7 +457,7 @@ Old line 509:
 Old line 518:
 
 ````text
-**Decision: persist both**, because both are small and the cost of losing them is a visible stall. Store them on the conversation record (the way `pinnedFacts` was kept before pins moved to the chat store, [pins](pins.md)): `midRun: {replacedUpTo, summary, lastMessageId}` and `stubbed: [keys]`. On load, validate: if `lastMessageId` is no longer in the branch, drop the state. Slice 8.
+**Decision: persist both**, because both are small and the cost of losing them is a visible stall. Store them on the conversation record (the way `pinnedFacts` was kept before pins moved to the chat store, [pins](../plans/pins.md)): `midRun: {replacedUpTo, summary, lastMessageId}` and `stubbed: [keys]`. On load, validate: if `lastMessageId` is no longer in the branch, drop the state. Slice 8.
 ````
 
 Old line 581:
