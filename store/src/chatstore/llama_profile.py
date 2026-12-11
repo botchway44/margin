@@ -5,10 +5,11 @@ can reach port 8123 can write `~/.margin/prefs.json`, Margin's code, `~/.zshrc` 
 
 The profile is fixed when the server starts, so it cannot know which folders a chat opens later, and the file tools must keep writing in the user's own
 projects. So writes are refused EVERYWHERE first (a list of refused folders leaves every other folder open: a `.pth` file in the python libraries, the
-Homebrew folders `run.sh` finds `uv`, `node` and `git` in, ~/.local/bin; Opus review of #499), then allowed back for the home folder (the projects), the temp
-folders, the devices and `/Volumes`, and then the denylist below applies on top of that (the per-call allowlist is the fenced shell, `fence_profile.py`):
+Homebrew folders `run.sh` finds `uv`, `node` and `git` in, ~/.local/bin; Opus review of #499), then allowed back ONLY for the temp
+folders, the devices and the named project folders (the open folder, the recent ones, those attached to a workspace and `MARGIN_WRITABLE_DIRS`:
+`llama_projects.py`), and then the denylist below applies on top of that (the per-call allowlist is the fenced shell, `fence_profile.py`):
 
-1. everything is allowed except writes (`(deny file-write*)`), and writes are allowed back under the home folder and the places above;
+1. everything is allowed except writes (`(deny file-write*)`), and writes are allowed back only under the temp folders, the devices and the named project folders above;
 2. every write inside the data folder (and every alias of it, `~/.llama-ui-lab`) is refused, then the names the file tools may write are allowed back with
    ONE regex per name (`writable_regex`, a mirror of what `jobguard.py` lets a chat write; `jobguard` still refuses the finer cases);
 3. reads of the store's private files are refused (database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`, and every

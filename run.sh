@@ -230,7 +230,7 @@ else
     case "$git_real" in "$(cd "$HERE" && pwd -P)"/*) ;; *) wrap_args+=(--code-dir "$git_real") ;; esac  # inside this folder it is protected already
   fi
   # the programs this script starts next: the folder each is found in AND the folder it really lives in are read-only, or a swapped file there makes the next
-  # start run unwrapped. (Writes are refused everywhere except home, temp and devices; this covers the ones in home, and is a second line for the rest.)
+  # start run unwrapped. (Writes are refused everywhere except temp, devices and the named project folders; this is a second line for the folders these programs live in.)
   for prog in "$PY" uv git node npm; do
     prog_path="$(command -v "$prog" 2>/dev/null || true)"
     [ -n "$prog_path" ] || continue
