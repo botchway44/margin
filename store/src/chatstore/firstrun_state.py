@@ -10,10 +10,12 @@ this module: it re-checks the name). run.sh keeps the FIRST line of a key it rea
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
 import tempfile
+import threading
 from pathlib import Path
 
 STATES = ("choosing", "downloading", "done")
@@ -23,6 +25,8 @@ ENV_KEYS = ("MODEL_FILE", "SUMMARY_FILE")
 _NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 _SHARD = re.compile(r"^(?P<stem>.+)-(?P<n>\d{5})-of-(?P<m>\d{5})\.gguf$")
 MAX_NAME = 200
+GGUF_MAGIC = b"GGUF"
+_env_guard = threading.Lock()  # one writer of server.env at a time inside this process; the lock file below covers other processes
 
 
 class RefusedFile(Exception):
@@ -32,6 +36,15 @@ class RefusedFile(Exception):
 def safe_name(name: object) -> bool:
     """A plain `.gguf` file name: letters, digits, `_ . -`, no slash, no `..`, not starting with a dot or dash."""
     return isinstance(name, str) and 0 < len(name) <= MAX_NAME and bool(_NAME.fullmatch(name)) and ".." not in name and name.lower().endswith(".gguf") and name.lower() != ".gguf"
+
+
+def has_gguf_magic(path: Path) -> bool:
+    """True when the file opens and starts with the four bytes every GGUF model starts with."""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(len(GGUF_MAGIC)) == GGUF_MAGIC
+    except OSError:
+        return False
 
 
 def write_atomic(path: Path, data: bytes, mode: int = 0o600) -> None:
@@ -101,12 +114,15 @@ class FirstRun:
         """Set one of the two file-name keys in server.env: older lines of the key go, every other line stays. Refuses any other key or an unsafe name."""
         if key not in ENV_KEYS or not safe_name(value):
             raise ValueError("Only MODEL_FILE and SUMMARY_FILE can be set, each to a plain .gguf file name.")
-        try:
-            old = self.server_env.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            old = []
-        kept = [ln for ln in old if ln.split("=", 1)[0] != key and ln.strip()]
-        write_atomic(self.server_env, ("\n".join([*kept, f"{key}={value}"]) + "\n").encode("utf-8"))
+        self.server_env.parent.mkdir(parents=True, exist_ok=True)
+        with _env_guard, open(self.server_env.with_name(self.server_env.name + ".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)  # read, merge and write are one step: a key another writer saved a moment ago is kept
+            try:
+                old = self.server_env.read_text(encoding="utf-8").splitlines()
+            except OSError:
+                old = []
+            kept = [ln for ln in old if ln.split("=", 1)[0] != key and ln.strip()]
+            write_atomic(self.server_env, ("\n".join([*kept, f"{key}={value}"]) + "\n").encode("utf-8"))
 
     def use_existing_file(self, source: Path) -> str:
         """Make `models/<name>` a link to a `.gguf` the person already has, point MODEL_FILE at it and mark first run done. Returns the name.
@@ -127,19 +143,28 @@ class FirstRun:
             links = [real.with_name(f"{shard['stem']}-{n:05d}-of-{total:05d}.gguf") for n in range(1, total + 1)]
             if not all(p.is_file() for p in links):
                 raise RefusedFile("A part of that model is missing next to it, so Margin cannot use it.")
+        if not all(has_gguf_magic(p) for p in links):
+            raise RefusedFile("That file is not a model Margin can use (it does not look like a .gguf model).")
         models = self.data_dir / "models"
-        models.mkdir(parents=True, exist_ok=True)
-        names = [self._link_name(models, p) for p in links] if len(links) == 1 else [p.name for p in links]
-        if len(links) > 1 and any(not safe_name(n) for n in names):
+        names = [self._link_name(models, p) if len(links) == 1 else p.name for p in links]  # a missing models/ folder has nothing to clash with
+        if any(not safe_name(n) for n in names):
             raise RefusedFile("That model's file name has characters Margin cannot use.")
-        for target, name in zip(links, names, strict=True):
-            link = models / name
-            if link.is_symlink():
-                link.unlink()
-            elif link.exists():
-                raise RefusedFile("A different model with the same name is already in Margin's models folder.")
-            link.symlink_to(target)
-        self.set_server_env("MODEL_FILE", names[0])
+        models.mkdir(parents=True, exist_ok=True)
+        made: list[Path] = []
+        try:
+            for target, name in zip(links, names, strict=True):
+                link = models / name
+                if link.is_symlink():
+                    link.unlink()
+                elif link.exists():
+                    raise RefusedFile("A different model with the same name is already in Margin's models folder.")
+                link.symlink_to(target)
+                made.append(link)
+            self.set_server_env("MODEL_FILE", names[0])
+        except BaseException:
+            for link in made:
+                link.unlink(missing_ok=True)  # nothing half-linked stays behind
+            raise
         self.save({"state": "done", "chat": {"id": "", "file": names[0], "source": "file", "state": "done", "verified": []}, "summary": None})
         return names[0]
 
