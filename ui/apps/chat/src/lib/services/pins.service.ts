@@ -6,9 +6,12 @@
  *                                             server's prompt cache stays valid). It is rebuilt only at a new chat and at a compaction.
  *   takePinDelta                              what changed since, as a short fenced note for the tail of the next user message (`pinDelta`)
  *
- * The held block (text plus the list it was made from) is also kept in this browser for the chat, so a reload gives the model the same bytes and the
- * delta stays "what changed since the block". The conversation's old `pinnedFacts` field is never written here: the store moves it in once, on first read.
+ * The held block (text plus the list it was made from) is also kept for the chat in the settings file (`appStorage`, ~/.margin/prefs.json, key
+ * `margin.pins.held.v1.<chat>`; never in the browser's localStorage, AGENTS.md "No localStorage"), so a reload gives the model the same bytes and the
+ * delta stays "what changed since the block". A block an older version kept in the browser is moved once (copied to the file, then deleted there).
+ * The conversation's old `pinnedFacts` field is never written here: the store moves it in once, on first read.
  */
+import { appStorage } from './app-storage';
 import { STORE_URL } from './remote-db';
 import { describeError, storeFailure, storeFetch } from './store-error';
 import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
@@ -292,12 +295,9 @@ function warnOnce(conv: string, error: unknown): void {
 	);
 }
 
+/** Keeps the block for the chat. If the settings file cannot be written the block is rebuilt on the next load, which costs one cache miss. */
 function remember(conv: string, h: Held): void {
-	try {
-		localStorage.setItem(keyOf(conv), JSON.stringify(h));
-	} catch {
-		/* no storage (private mode, full): the block is rebuilt on the next load, which costs one cache miss */
-	}
+	appStorage.setItem(keyOf(conv), JSON.stringify(h));
 }
 
 function parseSlim(list: unknown): BlockPin[] | null {
@@ -309,9 +309,8 @@ function parseSlim(list: unknown): BlockPin[] | null {
 		.map(slim);
 }
 
-function recall(conv: string): Held | null {
+function parseHeld(text: string | null): Held | null {
 	try {
-		const text = localStorage.getItem(keyOf(conv));
 		const raw: unknown = text ? JSON.parse(text) : null;
 
 		if (typeof raw !== 'object' || raw === null) return null;
@@ -327,6 +326,26 @@ function recall(conv: string): Held | null {
 	}
 }
 
+/**
+ * The block kept for the chat: the settings file's, else (once) the one an older version kept in the browser, which is copied to the file and then
+ * deleted from the browser. A browser copy that cannot be read is deleted too. Nothing else here touches the browser's storage.
+ */
+function recall(conv: string): Held | null {
+	const key = keyOf(conv);
+	const kept = parseHeld(appStorage.getItem(key));
+	const old = appStorage.browserCopy(key);
+
+	if (old === null) return kept;
+
+	const moved = kept ?? parseHeld(old);
+
+	if (!kept && moved) appStorage.setItem(key, old);
+
+	appStorage.retireBrowserCopy(key);
+
+	return moved;
+}
+
 async function build(conv: string): Promise<void> {
 	const { pins } = await readPins(conv);
 	const h: Held = { at: Date.now(), block: pinsBlock(pins), snapshot: pins.map(slim) };
@@ -337,7 +356,7 @@ async function build(conv: string): Promise<void> {
 }
 
 /**
- * Resolves once this chat's block is held: the one kept in this browser if there is one (the same bytes as before), else built from the store.
+ * Resolves once this chat's block is held: the one kept for the chat if there is one (the same bytes as before), else built from the store.
  * A failed read holds nothing, says so once, and is retried next time.
  */
 export function ensureHeldPins(conv: string): Promise<void> {
@@ -356,34 +375,6 @@ export function ensureHeldPins(conv: string): Promise<void> {
 
 	return load;
 }
-
-/** Another window of the app held or rebuilt this chat's block: use its bytes, so both windows send the same system message. */
-export function adoptStored(key: string, value: string | null): void {
-	const prefix = keyOf('');
-
-	if (!value || !key.startsWith(prefix)) return;
-
-	try {
-		const raw: unknown = JSON.parse(value);
-		const { at, block, snapshot } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<
-			string,
-			unknown
-		>;
-		const list = parseSlim(snapshot);
-
-		if (typeof block === 'string' && list)
-			held.set(key.slice(prefix.length), {
-				at: typeof at === 'number' ? at : 0,
-				block,
-				snapshot: list
-			});
-	} catch {
-		/* not ours */
-	}
-}
-
-if (typeof window !== 'undefined')
-	window.addEventListener('storage', (e) => adoptStored(e.key ?? '', e.newValue));
 
 /**
  * A new block from the store's list now: called when a compaction finishes (the notes are folded into it). If the store cannot be read the old block and
@@ -407,11 +398,8 @@ export function forgetHeldPins(conv: string): void {
 	latest.delete(conv);
 	warned.delete(conv);
 
-	try {
-		localStorage.removeItem(keyOf(conv));
-	} catch {
-		/* no storage */
-	}
+	appStorage.removeItem(keyOf(conv));
+	appStorage.retireBrowserCopy(keyOf(conv));
 }
 
 /** The block for the chat's system message ('' when there are no pins, or they are not loaded yet). The same text on every call until the next rebuild. */

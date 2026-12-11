@@ -40,6 +40,11 @@ let next = 1;
 let calls: { method: string; url: string; token: string | null; body: string }[] = [];
 let down = false;
 let local: Map<string, string>;
+/** What the browser's localStorage was ever asked to store (the app must never write the block there). */
+let localWrites: string[];
+/** The chat store's prefs file (what appStorage keeps), by key. */
+let prefs: Record<string, string>;
+let prefsDown = false;
 
 const pin = (text: string, over: Partial<FakePin> = {}): FakePin => ({
 	edited: false,
@@ -85,13 +90,28 @@ beforeEach(() => {
 	calls = [];
 	down = false;
 	local = new Map();
+	localWrites = [];
+	prefs = { 'Margin.somethingElse': '1' };
+	prefsDown = false;
 	warnings.length = 0;
 	vi.resetModules();
-	vi.stubGlobal('localStorage', {
+
+	const browser = {
+		addEventListener: () => undefined,
 		getItem: (k: string) => local.get(k) ?? null,
+		key: (i: number) => [...local.keys()][i] ?? null,
+		get length() {
+			return local.size;
+		},
 		removeItem: (k: string) => void local.delete(k),
-		setItem: (k: string, v: string) => void local.set(k, v)
-	});
+		setItem: (k: string, v: string) => {
+			localWrites.push(k);
+			local.set(k, v);
+		}
+	};
+
+	vi.stubGlobal('localStorage', browser);
+	vi.stubGlobal('window', { addEventListener: () => undefined, localStorage: browser });
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -102,6 +122,19 @@ beforeEach(() => {
 			calls.push({ body, method, token: headers.get('x-margin-ui'), url });
 
 			if (url.endsWith('/api/ui-token')) return json({ token: TOKEN });
+
+			if (url.endsWith('/api/prefs')) {
+				if (prefsDown) return json({ error: 'down' }, 500);
+
+				if (method === 'GET') return json({ items: prefs });
+
+				const w: { key: string; value: string | null } = JSON.parse(body);
+
+				if (w.value === null) delete prefs[w.key];
+				else prefs[w.key] = w.value;
+
+				return json({ ok: true });
+			}
 
 			if (down && url.includes('/api/pins')) return json({ error: 'down' }, 500);
 
@@ -138,6 +171,143 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const systemOf = (messages: ApiChatMessageData[]) => String(messages[0]?.content ?? '');
+const HELD_KEY = (conv: string) => `margin.pins.held.v1.${conv}`;
+
+describe('the held block lives in the settings file, never in the browser (AGENTS.md: No localStorage; C-292)', () => {
+	const legacy = (text: string, block: string) =>
+		JSON.stringify({
+			at: 7,
+			block,
+			snapshot: [{ from: 'you', id: 'old1', kind: 'hand', text, tool: null }]
+		});
+
+	it('holding a block writes nothing to localStorage; it is in the prefs file', async () => {
+		store.A = [pin('first')];
+		const m = await import('#lib/services/pins.service.ts');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await m.ensureHeldPins('A');
+		await appStorage.settled();
+
+		expect(localWrites).toEqual([]);
+		expect([...local.keys()].filter((k) => k.includes('pins'))).toEqual([]);
+		expect(prefs[HELD_KEY('A')]).toContain('first');
+	});
+
+	it('a reload gives the same bytes from the prefs file alone, with no new read of the pins', async () => {
+		store.A = [pin('first')];
+		const m1 = await import('#lib/services/pins.service.ts');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await m1.ensureHeldPins('A');
+		await appStorage.settled();
+		const block = m1.heldPinsBlock('A');
+		const reads = calls.filter((c) => c.url.includes('/api/pins') && c.method === 'GET').length;
+
+		local.clear();
+		vi.resetModules();
+		const m2 = await import('#lib/services/pins.service.ts');
+
+		await m2.ensureHeldPins('A');
+
+		expect(m2.heldPinsBlock('A')).toBe(block);
+		expect(calls.filter((c) => c.url.includes('/api/pins') && c.method === 'GET')).toHaveLength(
+			reads
+		);
+		expect(localWrites).toEqual([]);
+	});
+
+	it('a block held in the browser before this change is copied to the prefs file, used as it was, and the browser key is deleted', async () => {
+		store.A = [pin('changed since')];
+		local.set(HELD_KEY('A'), legacy('old pin', 'OLD-BLOCK-BYTES'));
+		const m = await import('#lib/services/pins.service.ts');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await m.ensureHeldPins('A');
+		await appStorage.settled();
+
+		expect(m.heldPinsBlock('A')).toBe('OLD-BLOCK-BYTES'); // the same bytes: the cache holds, nothing is lost
+		const filed: { block: string } = JSON.parse(prefs[HELD_KEY('A')]);
+
+		expect(filed.block).toBe('OLD-BLOCK-BYTES');
+		expect(local.has(HELD_KEY('A'))).toBe(false);
+		expect(calls.some((c) => c.url.includes('/api/pins') && c.method === 'GET')).toBe(false);
+
+		vi.resetModules(); // and it survives a reload from the new place
+		const m2 = await import('#lib/services/pins.service.ts');
+
+		await m2.ensureHeldPins('A');
+
+		expect(m2.heldPinsBlock('A')).toBe('OLD-BLOCK-BYTES');
+	});
+
+	it('the new place wins over a stale browser copy, and the stale copy is still deleted', async () => {
+		store.A = [pin('now')];
+		const m0 = await import('#lib/services/pins.service.ts');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await m0.ensureHeldPins('A');
+		await appStorage.settled();
+		const fresh = m0.heldPinsBlock('A');
+
+		vi.resetModules();
+		local.set(HELD_KEY('A'), legacy('old pin', 'STALE'));
+		const m = await import('#lib/services/pins.service.ts');
+
+		await m.ensureHeldPins('A');
+
+		expect(m.heldPinsBlock('A')).toBe(fresh);
+		expect(local.has(HELD_KEY('A'))).toBe(false);
+	});
+
+	it('an unreadable browser copy is dropped and the block is built from the store', async () => {
+		store.A = [pin('from the store')];
+		local.set(HELD_KEY('A'), '{not json');
+		const m = await import('#lib/services/pins.service.ts');
+
+		await m.ensureHeldPins('A');
+
+		expect(m.heldPinsBlock('A')).toContain('from the store');
+		expect(local.has(HELD_KEY('A'))).toBe(false);
+	});
+
+	it('if the settings file cannot be reached, the browser copy is kept (not deleted) and still used this session', async () => {
+		prefsDown = true;
+		local.set(HELD_KEY('A'), legacy('old pin', 'OLD-BLOCK-BYTES'));
+		const m = await import('#lib/services/pins.service.ts');
+
+		await m.ensureHeldPins('A');
+
+		expect(m.heldPinsBlock('A')).toBe('OLD-BLOCK-BYTES');
+		expect(local.has(HELD_KEY('A'))).toBe(true);
+	});
+
+	it('a deleted chat loses its held block from the prefs file (and any browser copy)', async () => {
+		store.A = [pin('first')];
+		const m = await import('#lib/services/pins.service.ts');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await m.ensureHeldPins('A');
+		await appStorage.settled();
+		local.set(HELD_KEY('A'), 'x');
+		m.forgetHeldPins('A');
+		await appStorage.settled();
+
+		expect(prefs[HELD_KEY('A')]).toBeUndefined();
+		expect(local.has(HELD_KEY('A'))).toBe(false);
+		expect(m.heldPinsBlock('A')).toBe('');
+	});
+
+	it('the service source has no localStorage call and no storage listener', () => {
+		const src = readFileSync(
+			join(import.meta.dirname, '../../src/lib/services/pins.service.ts'),
+			'utf8'
+		).replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '');
+
+		expect(src).not.toMatch(/localStorage|sessionStorage/);
+		expect(src).not.toMatch(/addEventListener\(\s*['"]storage/);
+	});
+});
 
 describe('the store is the source of truth', () => {
 	it('the block is built from the store pins (the migrated old pins are there), for THAT chat only', async () => {

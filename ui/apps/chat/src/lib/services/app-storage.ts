@@ -105,6 +105,16 @@ function send(key: string, value: string | null): void {
 }
 
 export const appStorage = {
+	/** One value the browser may still hold from before a key moved to the file (null if none). For a one-time move: read it, keep it with setItem, then retireBrowserCopy. */
+	browserCopy(key: string): string | null {
+		if (typeof window === 'undefined' || !window.localStorage) return null;
+
+		try {
+			return window.localStorage.getItem(key);
+		} catch {
+			return null;
+		}
+	},
 	getItem(key: string): string | null {
 		return items.get(key) ?? null;
 	},
@@ -121,6 +131,19 @@ export const appStorage = {
 	/** Tests only: forget everything in memory (the file is not touched). */
 	resetForTests(): void {
 		items.clear();
+	},
+	/**
+	 * Deletes the browser's copy of a key, but only once the file is the place the value is kept (a store that could not be reached at start
+	 * saves nothing, so the browser copy stays as the only one).
+	 */
+	retireBrowserCopy(key: string): void {
+		if (!saving || typeof window === 'undefined' || !window.localStorage) return;
+
+		try {
+			window.localStorage.removeItem(key);
+		} catch {
+			/* no browser storage: nothing to remove */
+		}
 	},
 	/** Sends every write that failed again (a later success of the same key removes it from the list). */
 	retryFailed(): void {
