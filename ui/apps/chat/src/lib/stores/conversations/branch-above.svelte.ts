@@ -73,7 +73,10 @@ export class BranchAbove {
 	 * The messages above the window: those of the branch read that come before `first`, the oldest non-system message the window holds,
 	 * without any the window already has (an older page that was scrolled in, or the system prompt it holds apart).
 	 */
-	before(first: DatabaseMessage | undefined, window: readonly DatabaseMessage[] = []): DatabaseMessage[] {
+	before(
+		first: DatabaseMessage | undefined,
+		window: readonly DatabaseMessage[] = []
+	): DatabaseMessage[] {
 		if (this.held.length === 0 || !first) return [];
 
 		const at = this.held.findIndex((m) => m.id === first.id);
