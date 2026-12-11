@@ -856,6 +856,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				]
 			});
 			await DatabaseService.deleteMessage(messageId);
+			conversationsStore.forgetAbove(messageId);
 			const systemIndex = conversationsStore.findMessageIndex(messageId);
 
 			if (systemIndex !== -1) {

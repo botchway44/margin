@@ -14,6 +14,10 @@ vi.mock('#lib/services/database.service.ts', () => ({
 		{ get: (_t, name: string) => (db.service as Record<string, unknown>)[name] }
 	)
 }));
+vi.mock('#lib/services/learning-memory.ts', () => ({ ensureLearningMemory: async () => {} }));
+vi.mock('#lib/services/folder-guard.ts', () => ({ workspaceState: async () => null }));
+vi.mock('#lib/services/chat-folder.ts', () => ({ chatFolderFor: async () => null }));
+vi.mock('#lib/utils/navigation.ts', () => ({ goto: async () => {} }));
 vi.mock('#lib/services/chat-path.service.ts', () => ({
 	CHAT_PAGE_SIZE: 50,
 	fetchPathPage: async (conv: string, request: object) => {
@@ -158,5 +162,56 @@ describe('held keeps only what lies above the window (C-284)', () => {
 		expect(heldIds().filter((id) => inWindow.has(id))).toEqual([]);
 		expect(ids()).toEqual(realBranch());
 		expect(new Set(ids()).size).toBe(ids().length);
+	});
+});
+
+describe('Opus review of #522 (C-284)', () => {
+	it('1. a removed system prompt that was held above the window is no longer counted', async () => {
+		expect(heldIds()).toContain('sys');
+		expect(ids()).toContain('sys');
+		expect(await chatStore.removeSystemPromptPlaceholder('sys')).toBe(false);
+		await conversationsStore.branchAboveReady();
+
+		expect(ids()).not.toContain('sys');
+
+		while (conversationsStore.paging.hasOlder) await conversationsStore.paging.loadOlder();
+
+		expect(ids()).not.toContain('sys');
+		expect(ids()).toEqual(realBranch());
+	});
+
+	it('2. a new chat does not count the old chat (createConversation clears what was held above)', async () => {
+		expect(ids().length).toBeGreaterThan(100);
+
+		await conversationsStore.createConversation('new');
+		conversationsStore.addMessageToActive({
+			children: [],
+			content: 'hi',
+			convId: 'fresh',
+			id: 'first',
+			parent: null,
+			role: 'user',
+			timestamp: 1,
+			type: 'text'
+		} as DatabaseMessage);
+
+		expect(ids()).toEqual(['first']);
+	});
+
+	it('3. with the system prompt in the window, one older page leaves the counts equal to the real branch', async () => {
+		await chatStore.addSystemPrompt();
+		expect(conversationsStore.activeMessages[0].id).toBe('sys');
+		await conversationsStore.paging.loadOlder();
+
+		expect(conversationsStore.activeMessages.filter((m) => m.id === 'sys')).toHaveLength(1);
+		expect(ids()).toEqual(realBranch());
+		expect(ids()).toHaveLength(121);
+	});
+
+	it('4. the system prompt stays first when it is put into the window of a long chat', async () => {
+		await chatStore.addSystemPrompt();
+
+		expect(ids()[0]).toBe('sys');
+		expect(ids()).toEqual(realBranch());
 	});
 });

@@ -111,7 +111,18 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		const first = this.activeMessages.find((m) => m.role !== MessageRole.SYSTEM);
 		const older = this.above.before(first, this.activeMessages);
 
-		return older.length === 0 ? this.activeMessages : [...older, ...this.activeMessages];
+		if (older.length === 0) return this.activeMessages;
+
+		// the system prompt opens the branch: when the window holds it, it goes ahead of what lies above the window
+		const lead = this.activeMessages.findIndex((m) => m.role !== MessageRole.SYSTEM);
+		const system = lead < 0 ? this.activeMessages : this.activeMessages.slice(0, lead);
+
+		return [...system, ...older, ...this.activeMessages.slice(system.length)];
+	}
+
+	/** A message was deleted for good (the system prompt placeholder): it stops being counted from above the window. */
+	forgetAbove(id: string): void {
+		this.above.forget(id);
 	}
 
 	/** Resolves when the older part of the branch is read. */
@@ -440,6 +451,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		this.activeConversation = conversation;
 		this.activeMessages = [];
 		this.paging.begin(conversation.id);
+		this.above.clear(); // the chat just left must not be counted in this one
 
 		if (draft) {
 			draftMessagesStore.saveDraftMessage(conversation.id, draft.message, draft.files);

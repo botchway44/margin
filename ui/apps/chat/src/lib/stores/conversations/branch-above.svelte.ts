@@ -55,6 +55,11 @@ export class BranchAbove {
 		return this.inFlight;
 	}
 
+	/** A message that was deleted (the system prompt placeholder): it is no longer on the branch, so it is no longer counted. */
+	forget(id: string): void {
+		if (this.held.some((m) => m.id === id)) this.held = this.held.filter((m) => m.id !== id);
+	}
+
 	/** An older page joined the window: what it now holds is no longer "above", so it stops being kept here. */
 	trim(first: DatabaseMessage | undefined): void {
 		if (this.held.length === 0 || !first) return;
