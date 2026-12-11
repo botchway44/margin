@@ -64,10 +64,10 @@ Two providers fill the catalog: `BuiltInSources` (one adapter per connector, no 
 - WebSocket and legacy two-endpoint SSE servers are listed as "Works in chat only".
 - **stdio is not supported.** Starting a command from the store means anything that can write prefs could make the store run a program. That needs its own design and the owner's decision.
 
-Client rules, all enforced in `mcp_client.py`:
+Client rules, enforced in `mcp_client.py` unless a line says `mcp.py`:
 
-- Only `http` and `https`. 10 s to connect and list; per call, the run's remaining time (5 to 300 s).
-- Reply cap 1 MB. Per tool: description 1,000 characters, schema 16 KB; bigger ones are left out with a reason. At most 200 tools per source.
+- Only `http` and `https`. 10 s to connect and list. Per call, the run's remaining time, 5 to 300 s (`mcp.py`).
+- Reply cap 1 MB. Per tool (`mcp.py`): description 1,000 characters, schema 16 KB; bigger ones are left out with a reason. At most 200 tools per source (`mcp.py`).
 - **No redirects at all.**
 - **Address rule (SSRF).** An IP literal or `localhost` the person typed is allowed (Figma's desktop server is `127.0.0.1:3845`). A name must resolve only to public addresses, and we connect to the address we checked (no second lookup, so DNS rebinding fails).
 - Margin's own ports (8123, 8124) are never reached.
