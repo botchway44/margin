@@ -67,7 +67,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">System message and tool list</tspan></text>
       </g>
-      <g transform="translate(16, 40)">
+      <g transform="translate(16, 40.5)">
         <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Principles, memory notes (me/ and this chat), folder description, connectors, pins, </tspan><tspan x="0" y="32.76">then the frozen tool list. Read again at a compaction; unchanged text gives identical </tspan><tspan x="0" y="52.08">bytes.</tspan></text>
       </g>
     </g>
@@ -84,8 +84,8 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The summary</tspan></text>
       </g>
-      <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.28">The compaction node&apos;s own text, under the line: This conversation was compacted.</tspan></text>
+      <g transform="translate(16, 40.5)">
+        <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">The compaction node&apos;s own text, under the line: This conversation was compacted.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 278.46)">
@@ -101,7 +101,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The ledger lines</tspan></text>
       </g>
-      <g transform="translate(16, 40)">
+      <g transform="translate(16, 40.5)">
         <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">What the tools did, newest last, built by code. A line ending in output_read id=... has </tspan><tspan x="0" y="32.76">its whole result saved.</tspan></text>
       </g>
     </g>
@@ -118,7 +118,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="18" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="17.53">The manifest of stored notes</tspan></text>
       </g>
-      <g transform="translate(16, 40)">
+      <g transform="translate(16, 40.5)">
         <text font-family="Helvetica" font-size="14" fill="#FBEBE3" xml:space="preserve"><tspan x="0" y="13.44">One line per summary-tree node (groups of 8 once there are more than 24). Open </tspan><tspan x="0" y="32.76">one with read_file on node-NN.md; it never points to another note.</tspan></text>
       </g>
     </g>
@@ -135,8 +135,8 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The kept steps</tspan></text>
       </g>
-      <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.28">The last steps before the cut, exactly as written.</tspan></text>
+      <g transform="translate(16, 40.5)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">The last steps before the cut, exactly as written.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 586.56)">
@@ -152,8 +152,8 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">The new messages</tspan></text>
       </g>
-      <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.28">Everything after the compaction, and your new message.</tspan></text>
+      <g transform="translate(16, 40.5)">
+        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Everything after the compaction, and your new message.</tspan></text>
       </g>
     </g>
     <g transform="translate(640, 676.38)">
@@ -175,7 +175,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">Why a compaction is not free</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">The cache holds the start of the request. A compaction changes the middle, so the server re-reads the summary, the kept steps and your new message. The page tries to read </tspan><tspan x="0" y="32.76">them early; when the model is busy it skips that.</tspan></text>
       </g>
     </g>
