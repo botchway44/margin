@@ -38,3 +38,14 @@ test('a broken MARGIN_PROBE falls back to the real machine', () => {
 	const r = probe('/x', fake({ env: { MARGIN_TEST: '1', MARGIN_PROBE: '{not json' } }));
 	assert.equal(r.arch, 'arm64');
 });
+
+test('a statfs failure returns the disk as unknown instead of throwing', () => {
+	const r = probe('/x', fake({ statfs: () => { throw new Error('EACCES'); } }));
+	assert.equal(r.freeDiskBytes, null);
+	assert.equal(r.ramBytes, 16 * 1024 ** 3);
+});
+
+test('a MARGIN_PROBE without arch does not become Apple silicon', () => {
+	const env = { MARGIN_TEST: '1', MARGIN_PROBE: JSON.stringify({ ramBytes: 8, freeDiskBytes: 9, chip: 'x' }) };
+	assert.equal(probe('/x', fake({ env })).arch, null);
+});

@@ -21,7 +21,8 @@ function override(env) {
 	if (env.MARGIN_TEST !== '1' || !env.MARGIN_PROBE) return null;
 	try {
 		const { ramBytes, freeDiskBytes, arch, chip } = JSON.parse(env.MARGIN_PROBE);
-		return { ramBytes, freeDiskBytes, arch, chip };
+		// a missing arch is unknown (null), never assumed to be Apple silicon
+		return { ramBytes, freeDiskBytes, arch: typeof arch === 'string' ? arch : null, chip: typeof chip === 'string' ? chip : '' };
 	} catch {
 		return null;
 	}
@@ -36,11 +37,17 @@ function probe(dataDir, parts = {}) {
 	const statfs = parts.statfs || fs.statfsSync;
 	const cpus = parts.cpus || os.cpus;
 	const existing = parts.existing || nearestExisting;
-	const stat = statfs(existing(dataDir));
+	let freeDiskBytes = null; // unknown when the disk cannot be read; the chooser then refuses instead of guessing
+	try {
+		const stat = statfs(existing(dataDir));
+		freeDiskBytes = stat.bavail * stat.bsize;
+	} catch {
+		freeDiskBytes = null;
+	}
 	const first = cpus()[0];
 	return {
 		ramBytes: totalmem(),
-		freeDiskBytes: stat.bavail * stat.bsize,
+		freeDiskBytes,
 		arch: parts.arch || process.arch,
 		chip: first ? first.model : '',
 	};

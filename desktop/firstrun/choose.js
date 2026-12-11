@@ -7,9 +7,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const GB = 1024 ** 3;
-const HEADROOM = 2 * GB;
+const MARGIN = 2e9; // decimal 2 GB kept free on top of what is downloaded, so the numbers equal the plan's examples
 const LADDER = ['small', 'medium', 'large', 'xl']; // tiers that can be the default chat model, smallest first
 const SUMMARY_MIN_RAM = 16 * GB;
+const UNREADABLE = "Margin could not read this Mac's memory, disk or chip, so it cannot suggest a model.";
 const UNSUPPORTED = 'Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported.';
 
 /** Where the catalog file lives: beside the store source in a checkout, under the app's resources when packaged. */
@@ -38,9 +39,9 @@ function fits(entry, ramBytes) {
 	return entry.bytes <= 0.55 * ramBytes;
 }
 
-/** True when there is room for what is still to download plus 2 GB of headroom, accounting for bytes already downloaded. */
+/** True when there is room for what is still to download plus the 2 GB margin, accounting for bytes already downloaded. */
 function hasRoom(entry, freeDiskBytes, alreadyHaveBytes = 0) {
-	return freeDiskBytes >= (entry.bytes - alreadyHaveBytes) + HEADROOM;
+	return freeDiskBytes >= (entry.bytes - alreadyHaveBytes) + MARGIN;
 }
 
 /** Context window to use for a given amount of RAM. */
@@ -55,32 +56,42 @@ function wantsSummary(ramBytes, pick) {
 	return ramBytes >= SUMMARY_MIN_RAM && pick.tier !== 'small';
 }
 
+/** A usable measurement: a finite number, above zero for memory, zero or more for free disk. Never guessed. */
+function reading(value, allowZero) {
+	return typeof value === 'number' && Number.isFinite(value) && (allowZero ? value >= 0 : value > 0);
+}
+
 /**
  * Choose the best model for this machine.
  * Returns { pick, summary, summarySkipped, reason, needMore, message }:
  * pick is a catalog entry or null; summary is the helper model or null; summarySkipped is true when the helper would
- * be offered but there is no disk for it; reason is 'ok' | 'disk' | 'no-room' | 'too-small' | 'unsupported';
- * needMore is bytes to free (only for 'no-room'). arch defaults to arm64.
+ * be offered but there is no disk for it; reason is 'ok' | 'disk' | 'no-room' | 'too-small' | 'unsupported' | 'unreadable';
+ * needMore is bytes to free (only for 'no-room'): the suggested model plus the helper plus the margin, less the free disk.
+ * A missing, NaN or negative memory or disk reading, or an unknown arch, is refused ('unreadable'), never guessed.
  */
-function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch = 'arm64' }) {
+function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch } = {}) {
 	const none = { pick: null, summary: null, summarySkipped: false, needMore: 0, message: '' };
+	if (!reading(ramBytes, false) || !reading(freeDiskBytes, true) || typeof arch !== 'string' || arch === '') {
+		return { ...none, reason: 'unreadable', message: UNREADABLE };
+	}
 	if (arch !== 'arm64') return { ...none, reason: 'unsupported', message: UNSUPPORTED };
 
 	const ladder = LADDER.flatMap((tier) => CATALOG.filter((e) => e.tier === tier));
 	const candidates = ladder.filter((e) => fits(e, ramBytes));
 	if (!candidates.length) return { ...none, reason: 'too-small' };
 
+	const helper = CATALOG.find((e) => e.role === 'summary') || null;
+	const remaining = (e) => e.bytes - (haveBytes[e.id] || 0);
 	const roomy = candidates.filter((e) => hasRoom(e, freeDiskBytes, haveBytes[e.id] || 0));
 	if (!roomy.length) {
-		const smallest = candidates[0];
-		const needMore = Math.max(0, (smallest.bytes - (haveBytes[smallest.id] || 0)) + HEADROOM - freeDiskBytes);
-		return { ...none, reason: 'no-room', needMore };
+		const want = candidates[candidates.length - 1];
+		const total = remaining(want) + (helper && wantsSummary(ramBytes, want) ? remaining(helper) : 0) + MARGIN;
+		return { ...none, reason: 'no-room', needMore: Math.max(0, Math.round(total - freeDiskBytes)) };
 	}
 
 	const pick = roomy[roomy.length - 1];
-	const helper = CATALOG.find((e) => e.role === 'summary') || null;
 	const offered = helper !== null && wantsSummary(ramBytes, pick);
-	const both = offered && freeDiskBytes >= (pick.bytes - (haveBytes[pick.id] || 0)) + (helper.bytes - (haveBytes[helper.id] || 0)) + HEADROOM;
+	const both = offered && freeDiskBytes >= remaining(pick) + remaining(helper) + MARGIN;
 	return {
 		pick,
 		summary: both ? helper : null,
@@ -91,4 +102,4 @@ function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch = 'arm64' }) {
 	};
 }
 
-module.exports = { CATALOG, GB, entryById, fits, hasRoom, contextFor, wantsSummary, choose };
+module.exports = { CATALOG, GB, MARGIN, entryById, fits, hasRoom, contextFor, wantsSummary, choose };

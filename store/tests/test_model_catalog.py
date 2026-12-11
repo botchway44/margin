@@ -20,11 +20,6 @@ def test_sha256_format_and_uniqueness():
     assert len(hashes) == len(set(hashes))
 
 
-def test_min_ram_ascending():
-    rams = [e.min_ram_gb for e in CATALOG if e.tier in ("small", "medium", "large", "xl")]
-    assert rams == sorted(rams)
-
-
 def test_file_suffix_and_url():
     for e in CATALOG:
         for f in e.files:

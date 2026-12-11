@@ -8,7 +8,6 @@
    "tier": "small",
    "repo": "ggml-org/gemma-4-E4B-it-GGUF",
    "license": "Apache-2.0",
-   "min_ram_gb": 8,
    "context": 8192,
    "files": [
     {
@@ -25,7 +24,6 @@
    "tier": "medium",
    "repo": "ggml-org/gemma-4-12B-it-GGUF",
    "license": "Apache-2.0",
-   "min_ram_gb": 16,
    "context": 16384,
    "files": [
     {
@@ -42,7 +40,6 @@
    "tier": "large",
    "repo": "ggml-org/gemma-4-26B-A4B-it-GGUF",
    "license": "Apache-2.0",
-   "min_ram_gb": 32,
    "context": 32768,
    "files": [
     {
@@ -59,7 +56,6 @@
    "tier": "xl",
    "repo": "ggml-org/Qwen4-35B-A3B-GGUF",
    "license": "Apache-2.0",
-   "min_ram_gb": 64,
    "context": 32768,
    "files": [
     {
@@ -86,7 +82,6 @@
    "tier": "alt",
    "repo": "Qwen/Qwen3-4B-GGUF",
    "license": "Apache-2.0",
-   "min_ram_gb": 8,
    "context": 8192,
    "files": [
     {
@@ -103,7 +98,6 @@
    "tier": "alt",
    "repo": "Qwen/Qwen3-8B-GGUF",
    "license": "Apache-2.0",
-   "min_ram_gb": 16,
    "context": 16384,
    "files": [
     {
@@ -120,7 +114,6 @@
    "tier": "alt",
    "repo": "Qwen/Qwen3-14B-GGUF",
    "license": "Apache-2.0",
-   "min_ram_gb": 24,
    "context": 32768,
    "files": [
     {
@@ -137,7 +130,6 @@
    "tier": "alt",
    "repo": "Qwen/Qwen3-30B-A3B-GGUF",
    "license": "Apache-2.0",
-   "min_ram_gb": 36,
    "context": 32768,
    "files": [
     {
@@ -154,7 +146,6 @@
    "tier": "summary",
    "repo": "unsloth/gemma-4-E4B-it-GGUF",
    "license": "Apache-2.0",
-   "min_ram_gb": 16,
    "context": 8192,
    "files": [
     {

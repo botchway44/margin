@@ -2,10 +2,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { CATALOG, GB, fits, hasRoom, contextFor, choose, entryById, wantsSummary } = require('../firstrun/choose');
+const { CATALOG, GB, MARGIN, fits, hasRoom, contextFor, choose, entryById, wantsSummary } = require('../firstrun/choose');
 
-const mac = (ramGb, freeGb, extra = {}) => ({ ramBytes: ramGb * GB, freeDiskBytes: freeGb * GB, ...extra });
+const mac = (ramGb, freeGb, extra = {}) => ({ ramBytes: ramGb * GB, freeDiskBytes: freeGb * GB, arch: 'arm64', ...extra });
 const ids = (r) => [r.pick && r.pick.id, r.summary && r.summary.id];
+
+test('the plan example: 12B 7.2 GB + helper 3.9 GB + 2.0 GB margin = 13.1 GB needed, 3.1 GB free, free up 10.0 GB', () => {
+	const r = choose({ ramBytes: 16 * GB, freeDiskBytes: 3.1e9, arch: 'arm64' });
+	assert.equal(r.reason, 'no-room');
+	assert.equal((r.needMore / 1e9).toFixed(1), '10.0');
+	assert.equal(((r.needMore + 3.1e9) / 1e9).toFixed(1), '13.1');
+});
 
 test('the catalog is read from the one shared file', () => {
 	assert.ok(CATALOG.length >= 9);
@@ -44,7 +51,7 @@ test('8 GB never gets the summary model, and says nothing is skipped', () => {
 });
 
 test('the summary model counts in the disk check', () => {
-	// 12B 7.22 GB + summary 3.86 GB + 2 GiB headroom is about 13.2 GB; 12 GiB is 12.9 GB: chat fits, both do not
+	// 12B 7.22 GB + summary 3.86 GB + 2 GB margin is 13.08 GB; 12 GiB is 12.9 GB: chat fits, both do not
 	const r = choose(mac(16, 12));
 	assert.deepEqual(ids(r), ['medium', null]);
 	assert.equal(r.summarySkipped, true);
@@ -70,11 +77,13 @@ test('chat-only disk: the pick is kept and the summary is skipped', () => {
 	assert.equal(r.reason, 'ok');
 });
 
-test('no room: nothing picked, how much to free is for the smallest fitting model', () => {
+test('no room: nothing picked, how much to free counts the suggested model plus the helper plus the margin', () => {
 	const r = choose(mac(16, 3));
 	assert.equal(r.pick, null);
 	assert.equal(r.reason, 'no-room');
-	assert.equal(r.needMore, entryById('small').bytes + 2 * GB - 3 * GB);
+	// what the person would actually download: the suggested 12B plus the helper plus the 2 GB margin
+	assert.equal(r.needMore, entryById('medium').bytes + entryById('summary').bytes + 2e9 - 3 * GB);
+	assert.equal(MARGIN, 2e9);
 });
 
 test('too little memory: 4 GB gives too-small', () => {
@@ -123,4 +132,42 @@ test('fits is true at exactly 0.55 x RAM', () => {
 test('hasRoom accounts for alreadyHaveBytes', () => {
 	const entry = entryById('medium');
 	assert.ok(hasRoom(entry, 3 * GB, entry.bytes));
+});
+
+test('15.9 GB is under the summary threshold, 16 GB is not; 12 GB and 0 GB', () => {
+	assert.deepEqual(ids(choose(mac(15.9, 500))), ['medium', null]);
+	assert.deepEqual(ids(choose(mac(16, 500))), ['medium', 'summary']);
+	assert.deepEqual(ids(choose(mac(12, 500))), ['small', null]);
+	assert.equal(choose(mac(0, 500)).reason, 'unreadable');
+});
+
+test('the 0.55 limit is exact: just under it does not fit, just over does', () => {
+	const m = entryById('medium');
+	assert.equal(fits(m, Math.ceil(m.bytes / 0.55)), true);
+	assert.equal(fits(m, Math.floor(m.bytes / 0.55) - 1), false);
+	// 13.0e9 bytes of RAM: 0.55 x = 7.15 GB (no fit) but 0.56 x = 7.28 GB (fit)
+	assert.deepEqual(ids(choose({ ramBytes: 13.0e9, freeDiskBytes: 500e9, arch: 'arm64' })), ['small', null]);
+});
+
+test('a memory or disk reading that cannot be trusted refuses instead of guessing', () => {
+	const bad = [NaN, undefined, null, -1, Infinity, '16', {}];
+	for (const v of bad) {
+		const a = choose({ ramBytes: v, freeDiskBytes: 500 * GB, arch: 'arm64' });
+		assert.equal(a.reason, 'unreadable', `ram ${String(v)}`);
+		assert.equal(a.pick, null);
+		assert.equal(a.needMore, 0);
+		assert.match(a.message, /could not read/i);
+		const b = choose({ ramBytes: 16 * GB, freeDiskBytes: v, arch: 'arm64' });
+		assert.equal(b.reason, 'unreadable', `disk ${String(v)}`);
+		assert.equal(b.needMore, 0);
+	}
+	assert.equal(choose({ ramBytes: 16 * GB, arch: 'arm64' }).reason, 'unreadable'); // disk missing
+	assert.equal(choose({ ramBytes: 16 * GB, freeDiskBytes: 0, arch: 'arm64' }).reason, 'no-room'); // a full disk is a reading
+});
+
+test('an unknown chip is never assumed to be Apple silicon', () => {
+	for (const arch of [undefined, null, '', 7]) {
+		assert.equal(choose({ ramBytes: 16 * GB, freeDiskBytes: 500 * GB, arch }).reason, 'unreadable', String(arch));
+	}
+	assert.equal(choose({ ramBytes: 16 * GB, freeDiskBytes: 500 * GB }).reason, 'unreadable');
 });

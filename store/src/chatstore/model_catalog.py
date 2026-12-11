@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -11,8 +12,9 @@ from pathlib import Path
 
 GB = 1024**3
 LADDER = ("small", "medium", "large", "xl")  # tiers that can be the default chat model, smallest first
-HEADROOM = 2 * GB
+MARGIN = 2_000_000_000  # decimal 2 GB of room kept free on top of what is downloaded, so the numbers equal the plan's examples
 SUMMARY_MIN_RAM = 16 * GB
+UNREADABLE_WORDS = "Margin could not read this Mac's memory, disk or chip, so it cannot suggest a model."
 UNSUPPORTED_WORDS = "Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported."
 
 
@@ -31,7 +33,6 @@ class CatalogEntry:
     tier: str  # small / medium / large / xl (the default ladder), alt (screen B only), summary
     repo: str
     license: str
-    min_ram_gb: int
     context: int
     files: tuple[CatalogFile, ...]  # shards in order; llama-server loads the rest from shard 1
 
@@ -58,7 +59,7 @@ def _load() -> tuple[CatalogEntry, ...]:
     return tuple(
         CatalogEntry(
             id=r["id"], label=r["label"], role=r["role"], tier=r["tier"], repo=r["repo"], license=r["license"],
-            min_ram_gb=r["min_ram_gb"], context=r["context"],
+            context=r["context"],
             files=tuple(CatalogFile(f["name"], f["bytes"], f["sha256"]) for f in r["files"]),
         )
         for r in data["entries"]
@@ -87,8 +88,8 @@ def fits(e: CatalogEntry, ram_bytes: int) -> bool:
 
 
 def has_room(e: CatalogEntry, free_disk_bytes: int, already_have: int = 0) -> bool:
-    """True when there is room for what is still to download plus 2 GiB of headroom."""
-    return free_disk_bytes >= (e.bytes - already_have) + HEADROOM
+    """True when there is room for what is still to download plus the 2 GB margin."""
+    return free_disk_bytes >= (e.bytes - already_have) + MARGIN
 
 
 def context_for(ram_bytes: int) -> int:
@@ -103,7 +104,7 @@ def context_for(ram_bytes: int) -> int:
 class Choice:
     pick: CatalogEntry | None
     summary: CatalogEntry | None
-    reason: str  # ok | disk | no-room | too-small | unsupported
+    reason: str  # ok | disk | no-room | too-small | unsupported | unreadable
     need_more: int
     summary_skipped: bool  # the summary model would be offered but there is no disk for it
     message: str
@@ -114,25 +115,43 @@ def wants_summary(ram_bytes: int, pick: CatalogEntry) -> bool:
     return ram_bytes >= SUMMARY_MIN_RAM and pick.tier != "small"
 
 
-def choose(ram_bytes: int, free_disk_bytes: int, have_bytes: dict[str, int] | None = None, arch: str = "arm64") -> Choice:
-    """The twin of desktop/firstrun/choose.js: the same catalog, the same rule, the same answer for the same Mac."""
+def _reading(value: object, allow_zero: bool) -> bool:
+    """A usable measurement: a finite number, above zero for memory, zero or more for free disk. Never guessed."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return False
+    return value >= 0 if allow_zero else value > 0
+
+
+def choose(ram_bytes: float | None, free_disk_bytes: float | None, have_bytes: dict[str, int] | None = None, arch: str | None = None) -> Choice:
+    """The twin of desktop/firstrun/choose.js: the same catalog, the same rule, the same answer for the same Mac.
+
+    A missing, NaN or negative memory or disk reading, or an unknown chip, is refused ("unreadable"), never guessed.
+    """
     have = have_bytes or {}
+    if not _reading(ram_bytes, False) or not _reading(free_disk_bytes, True) or not isinstance(arch, str) or not arch:
+        return Choice(None, None, "unreadable", 0, False, UNREADABLE_WORDS)
+    assert ram_bytes is not None and free_disk_bytes is not None
     if arch != "arm64":
         return Choice(None, None, "unsupported", 0, False, UNSUPPORTED_WORDS)
     ladder = [e for tier in LADDER for e in CATALOG if e.tier == tier]
     candidates = [e for e in ladder if fits(e, ram_bytes)]
     if not candidates:
         return Choice(None, None, "too-small", 0, False, "")
+    helper = next((e for e in CATALOG if e.role == "summary"), None)
+
+    def remaining(e: CatalogEntry) -> float:
+        return e.bytes - have.get(e.id, 0)
+
     roomy = [e for e in candidates if has_room(e, free_disk_bytes, have.get(e.id, 0))]
     if not roomy:
-        smallest = candidates[0]
-        need = max(0, (smallest.bytes - have.get(smallest.id, 0)) + HEADROOM - free_disk_bytes)
-        return Choice(None, None, "no-room", need, False, "")
+        # what the person would download if they had the room: the suggested model plus the helper, plus the margin
+        want = candidates[-1]
+        total = remaining(want) + (remaining(helper) if helper is not None and wants_summary(ram_bytes, want) else 0) + MARGIN
+        return Choice(None, None, "no-room", max(0, round(total - free_disk_bytes)), False, "")
     pick = roomy[-1]
-    summary = next((e for e in CATALOG if e.role == "summary"), None)
-    offered = summary is not None and wants_summary(ram_bytes, pick)
-    both = offered and summary is not None and free_disk_bytes >= (pick.bytes - have.get(pick.id, 0)) + (summary.bytes - have.get(summary.id, 0)) + HEADROOM
-    return Choice(pick, summary if both else None, "ok" if pick is candidates[-1] else "disk", 0, offered and not both, "")
+    offered = helper is not None and wants_summary(ram_bytes, pick)
+    both = offered and helper is not None and free_disk_bytes >= remaining(pick) + remaining(helper) + MARGIN
+    return Choice(pick, helper if both else None, "ok" if pick is candidates[-1] else "disk", 0, offered and not both, "")
 
 
 _HF_API = "https://huggingface.co/api/models"
