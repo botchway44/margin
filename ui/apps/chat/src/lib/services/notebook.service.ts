@@ -4,6 +4,7 @@ import { logEvent } from './runlog';
 import type { DatabaseMessage, ToolExecutionResult } from '#lib/types/index.ts';
 import { formatNotebookReply, type NotebookToolName, toNotebookMessages, toNotebookRequest } from '#lib/utils/notebook-tool.ts';
 import { describeError } from './store-error';
+import { readFetch } from './store-read';
 
 /** Send the chat's messages; the store writes down only the ones it does not have yet. Never throws. */
 export async function syncNotebook(conv: string, messages: DatabaseMessage[]): Promise<void> {
@@ -28,7 +29,7 @@ export async function executeNotebookTool(toolName: NotebookToolName, args: Reco
 	if ('error' in built) return { content: built.error, isError: true };
 
 	try {
-		const response = await fetch(`${STORE_URL}/api/notebook?${built.query}`, { signal });
+		const response = await readFetch(`${STORE_URL}/api/notebook?${built.query}`, signal);
 		const reply: Record<string, unknown> = await response.json();
 
 		if (!response.ok) return { content: `Notebook: ${String(reply.error ?? response.status)}`, isError: true };
