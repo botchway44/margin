@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Protocol
 
 from . import downloads, model_catalog
-from .downloads import DownloadError, Paused
+from .downloads import DownloadError, LowDisk, Paused
 
 STATES = ("idle", "downloading", "paused", "checking", "done", "failed", "cancelled")
 ACTIVE = ("downloading", "paused", "checking")
@@ -113,6 +113,8 @@ class DownloadManager:
                 stop=stop, free_bytes=lambda: shutil.disk_usage(self.models_dir).free,
             )
             outcome, words = "done", _WORDS["done"]
+        except LowDisk as error:
+            outcome, words = "paused", str(error)
         except Paused:
             return  # pause() or cancel() already set the state
         except DownloadError as error:
