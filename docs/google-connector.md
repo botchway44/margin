@@ -85,7 +85,7 @@ The routes that change Google accounts or use them need a **page token**. These 
 
 - The store makes a new random token each time it starts. It gives the token only to a request from the app's own page.
 - For that, the request's `Origin` must be on the store's allowed list. It must be addressed to 127.0.0.1 or localhost. The browser must say it is `same-origin` or `same-site`.
-- The page keeps the token in memory and sends it as `x-margin-ui`. A missing or wrong token gets 403.
+- The page keeps the token in memory and sends it as `x-margin-ui`. A missing, empty or wrong token gets 403 (one check for every route: `pagetoken.py`).
 - The sign-in step has its own pairing token with the desktop app.
 - **What this stops:** other websites, and other programs on this Mac that do not load the page from its origin. They cannot get the token, and a plain request to the routes is refused.
 - **What it does not stop:** a program running as you that can load the app's page itself (a browser or script that sets the same headers can ask for the token the way the page does), or that can read the Keychain. It narrows who can reach the routes. It is not a lock against code running as you.

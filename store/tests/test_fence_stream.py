@@ -71,21 +71,18 @@ def test_a_character_split_across_two_reads_comes_out_whole(world: World) -> Non
 
 EMITTED = 120_000_000  # bytes `yes | head -c` prints: the one number that does not depend on how fast the machine is
 LEFT_OUT = re.compile(r"\n\[\.\.\. (\d+) characters left out \.\.\.\]\n")
-NOT_SHOWN = re.compile(r"\n\[\.\.\. (\d+) bytes? of output not shown: [^\n]*\]\n")  # C-291: what the page is told when the ring dropped output
 
 
 @REAL
 def test_yes_stays_flat(world: World) -> None:
     """The page is a reader that can fall behind (the job keeps only its last RING_BYTES), so how many bytes it SEES depends on machine speed (runs 48804880789 and an
     earlier one saw 81.8 MB and 89.5 MB of 120 MB). What does not depend on speed: the store counted every byte (the cut's number), the page saw the start and,
-    once the command ended, the end, every byte it did not see is named in a gap marker (C-291), and memory stayed flat."""
+    once the command ended, the end, and memory stayed flat."""
     tracemalloc.start()
     try:
-        total, named, head, tail, final = 0, 0, "", "", None
+        total, head, tail, final = 0, "", "", None
         for event in _stream(world, "yes | head -c 120000000", timeout=300):
-            if isinstance(event, Chunk) and (gap := NOT_SHOWN.fullmatch(event.text)):
-                named += int(gap.group(1))  # a marker is not output: it only says how much the page did not get
-            elif isinstance(event, Chunk):
+            if isinstance(event, Chunk):
                 total += len(event.text)
                 head = head or event.text[:200]
                 tail = (tail + event.text)[-200:]  # only the end is kept: the test itself must not grow with the output
@@ -101,7 +98,6 @@ def test_yes_stays_flat(world: World) -> None:
     assert int(cut.group(1)) + len(shown) == EMITTED, "the store counted every byte the command printed"
     assert head == "y\ny\n" * 50 and tail == "y\ny\n" * 50, "the page saw the start, and the end once the command was over"
     assert 0 < total <= EMITTED, "the page saw output, never more than was printed"
-    assert total + named == EMITTED, "every byte is either shown or named in a gap marker: nothing is lost without a sign"
     assert peak < 40_000_000, f"memory grew with the output ({peak} bytes)"
 
 

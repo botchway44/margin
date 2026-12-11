@@ -12,7 +12,7 @@ This page holds the rules that cut across features. Each feature page has the de
 
 The model only proposes. Four fixed checks sit between a proposal and a tool running, and you feed them with your answers. Text from strangers goes to the model as data only. The grey boxes are the limits this page states.
 
-Where in the code, under `store/src/chatstore/`: `folderguard.py` (the verdict), `guardscope.py` (one chat's allowed list), `jobguard.py` (what the file tools may not write), `versions.py`, `approval.py`, `connectors/permissions.py`, `privacy.py`, `egress_proxy.py`, `shell_routes.py`, `fence_*.py`, `llama_profile.py`, `read_channel.py`, and the `x-margin-ui` checks in `server.py`.
+Where in the code, under `store/src/chatstore/`: `folderguard.py` (the verdict), `guardscope.py` (one chat's allowed list), `jobguard.py` (what the file tools may not write), `versions.py`, `approval.py`, `connectors/permissions.py`, `pagetoken.py` (the page token check), `privacy.py`, `egress_proxy.py`, `shell_routes.py`, `fence_*.py`, `llama_profile.py`, `read_channel.py`, and the `x-margin-ui` checks in `server.py`.
 
 ## What is stored where
 
