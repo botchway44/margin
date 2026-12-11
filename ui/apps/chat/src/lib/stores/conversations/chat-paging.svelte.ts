@@ -164,7 +164,12 @@ export class ChatPaging {
 
 		if (!convId) return;
 
-		// It changes no message, so it does not cancel a load that is under way (a jump above the window): it only drops its own answer when another chat is opened.
+		// It changes no message, so it does not cancel a load that is under way (a jump above the window, an older page): it waits for it, then reads
+		// the siblings of everything held. It only drops its own answer when another chat is opened or the branch changed meanwhile.
+		if (this.inFlight) await this.inFlight;
+
+		if (this.convId !== convId) return;
+
 		const generation = this.generation;
 		const oldest =
 			this.window.get().find((m) => m.type !== 'root' && m.role !== 'system')?.id ?? null;
@@ -172,7 +177,7 @@ export class ChatPaging {
 		try {
 			const page = await this.fetchPage(convId, { limit: CHAT_PAGE_SIZE, through: oldest });
 
-			if (this.convId !== convId) return;
+			if (generation !== this.generation) return;
 
 			this.siblings.clear();
 

@@ -127,9 +127,20 @@ describe('a sibling refresh while a jump loads (C-243 item 6)', () => {
 		const end = request.cursor ? path.findIndex((m) => m.id === request.cursor) + 1 : path.length;
 		let start = Math.max(0, end - (request.limit ?? 50));
 
-		if (request.through) start = Math.min(start, path.findIndex((m) => m.id === request.through));
+		if (request.through)
+			start = Math.min(
+				start,
+				path.findIndex((m) => m.id === request.through)
+			);
 
-		return { hasMore: start > 0, items: path.slice(start, end), leaf: path[end - 1].id, nextCursor: start > 0 ? path[start - 1].id : null, siblings: {}, system: null } satisfies PathPage;
+		return {
+			hasMore: start > 0,
+			items: path.slice(start, end),
+			leaf: path[end - 1].id,
+			nextCursor: start > 0 ? path[start - 1].id : null,
+			siblings: {},
+			system: null
+		} satisfies PathPage;
 	};
 
 	it('the jump still reaches the message', async () => {
@@ -145,9 +156,11 @@ describe('a sibling refresh while a jump loads (C-243 item 6)', () => {
 
 		const jump = paging.loadThrough('p0010');
 
-		await paging.refreshSiblings();
+		const refreshed = paging.refreshSiblings();
+
 		release();
 		hold = null;
+		await refreshed;
 
 		expect(await jump).toBe(true);
 		expect(held.some((m) => m.id === 'p0010')).toBe(true);

@@ -98,13 +98,19 @@ describe('a branch switch while an older page is on its way', () => {
 		expect(paging.loadingOlder).toBe(false);
 	});
 
-	it('refreshSiblings also drops an older page that was asked before it', async () => {
+	it('refreshSiblings waits for an older page that is on its way and keeps it (C-243), then reads the siblings of everything held', async () => {
 		let held: DatabaseMessage[] = [];
 
 		const gate = { hold: false, older: null as (() => void) | null };
+		const requests: PathRequest[] = [];
+		const inner = server(() => branchA, gate);
 		const paging = new ChatPaging(
 			{ get: () => held, set: (next) => (held = next) },
-			server(() => branchA, gate)
+			(conv, request) => {
+				requests.push(request);
+
+				return inner(conv, request);
+			}
 		);
 
 		await paging.open('c');
@@ -115,11 +121,17 @@ describe('a branch switch while an older page is on its way', () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		gate.hold = false;
-		await paging.refreshSiblings();
+
+		const refreshed = paging.refreshSiblings();
+
+		await Promise.resolve();
 		gate.older?.();
 		await older;
+		await refreshed;
 
-		expect(held).toHaveLength(50);
+		expect(held).toHaveLength(100);
+		// the sibling read came after the older page and went through the oldest message now held
+		expect(requests.at(-1)?.through).toBe(held[0].id);
 	});
 });
 
