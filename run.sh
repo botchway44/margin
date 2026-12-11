@@ -207,6 +207,22 @@ else
   case "$wrap_real" in */Cellar/*/*/bin) wrap_real="$(dirname "$wrap_real")" ;; esac
   wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE" --code-dir "$LLAMA_SERVER")
   [ -n "$wrap_real" ] && wrap_args+=(--code-dir "$wrap_real")
+  # Homebrew (C-268): the version folder is not all of it. bin/ holds the link run.sh follows (a swapped link would make the next start run unwrapped), and the
+  # server loads libraries from opt/<name>/lib, which links into Cellar. Each of those folders is read-only too.
+  case "$wrap_real" in
+    */Cellar/*/*)
+      brew_prefix="${wrap_real%%/Cellar/*}"
+      [ -d "$brew_prefix/bin" ] && wrap_args+=(--code-dir "$(cd "$brew_prefix/bin" && pwd -P)")
+      while IFS= read -r lib; do
+        [ -n "$lib" ] && lib_dir="$(cd "$(dirname "$lib")/.." 2>/dev/null && pwd -P)" && [ -n "$lib_dir" ] && wrap_args+=(--code-dir "$lib_dir")
+      done < <(otool -L "$LLAMA_SERVER" 2>/dev/null | awk -v p="$brew_prefix/opt/" 'index($1, p) == 1 { print $1 }')
+      ;;
+  esac
+  # the programs this script starts next (uv, and the python it runs): their folder is read-only too, or a swapped link there makes the next start run unwrapped
+  for prog in uv python3; do
+    prog_path="$(command -v "$prog" 2>/dev/null || true)"
+    [ -n "$prog_path" ] && [ "$(dirname "$prog_path")" != "$HOME" ] && wrap_args+=(--code-dir "$(dirname "$prog_path")")
+  done
   wrap_err="$(mktemp 2>/dev/null || echo /dev/null)"
   if [ -n "$BUNDLED_PY" ]; then
     wrap_profile="$(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -m chatstore.llama_profile "${wrap_args[@]}" 2>"$wrap_err")" || wrap_profile=""

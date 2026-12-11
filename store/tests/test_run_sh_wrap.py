@@ -7,6 +7,7 @@ A copy of run.sh in a temp folder, a stub `llama-server` that tries to write and
 from __future__ import annotations
 
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -25,6 +26,7 @@ echo x >> "$RUNSH" 2>/dev/null && echo runsh-written >> "$REPORT" || echo runsh-
 echo x > "$DIST/x.js" 2>/dev/null && echo dist-written >> "$REPORT" || echo dist-refused >> "$REPORT"
 echo x >> "$LIB" 2>/dev/null && echo lib-written >> "$REPORT" || echo lib-refused >> "$REPORT"
 echo x > "$BREW_BIN/evil-link" 2>/dev/null && echo brewbin-written >> "$REPORT" || echo brewbin-refused >> "$REPORT"
+echo x > "$UV_BIN/uv-evil" 2>/dev/null && echo uvbin-written >> "$REPORT" || echo uvbin-refused >> "$REPORT"
 echo x > "$GGML_LIB/libggml.evil" 2>/dev/null && echo ggml-written >> "$REPORT" || echo ggml-refused >> "$REPORT"
 mkdir -p "$DATA/workspaces/w/chats/c/work" && echo ok > "$DATA/workspaces/w/chats/c/work/a.txt" && echo work-written >> "$REPORT" || echo work-refused >> "$REPORT"
 """
@@ -68,9 +70,17 @@ def run_it(tmp: Path, data_name: str) -> tuple[subprocess.CompletedProcess[str],
     fake_tools.mkdir()
     (fake_tools / "otool").write_text(f"#!/bin/sh\necho '{real}:'\necho '\t{tmp}/opt/ggml/lib/libggml.1.dylib (compatibility version 1.0.0)'\necho '\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)'\n")
     (fake_tools / "otool").chmod(0o755)
+    # run.sh puts these first on PATH, so this is where it will find `uv`; the stub tries to write a file there (and the test removes it if the wrap let it)
+    found = shutil.which("uv", path=f"/opt/homebrew/opt/node@24/bin:{Path.home()}/.local/bin:/opt/homebrew/bin:{os.environ['PATH']}")
+    if found is None:
+        pytest.skip("uv is not installed here")
+    uv_dir = Path(found).parent
     report = tmp / "report.txt"
-    env = {**os.environ, "PATH": f"{fake_tools}:{os.environ['PATH']}", "BREW_BIN": str(stub.parent), "GGML_LIB": str(ggml / "lib"), "MARGIN_DATA_DIR": str(data), "MARGIN_PYTHON": sys.executable, "ONLY": "model", "PORT": str(spare_port()), "MODEL": str(model), "LLAMA_SERVER": str(stub), "REPORT": str(report), "DATA": str(data), "RUNSH": str(here / "run.sh"), "DIST": str(here / "ui" / "apps" / "chat" / "dist"), "LIB": str(real.parent.parent / "lib" / "libllama.dylib"), "MARGIN_RUNTIME": "", "SUMMARIZER": "0"}
-    done = subprocess.run(["/bin/bash", str(here / "run.sh")], capture_output=True, text=True, env=env, timeout=120, check=False, cwd=here)
+    env = {**os.environ, "PATH": f"{fake_tools}:{os.environ['PATH']}", "BREW_BIN": str(stub.parent), "GGML_LIB": str(ggml / "lib"), "UV_BIN": str(uv_dir), "MARGIN_DATA_DIR": str(data), "MARGIN_PYTHON": sys.executable, "ONLY": "model", "PORT": str(spare_port()), "MODEL": str(model), "LLAMA_SERVER": str(stub), "REPORT": str(report), "DATA": str(data), "RUNSH": str(here / "run.sh"), "DIST": str(here / "ui" / "apps" / "chat" / "dist"), "LIB": str(real.parent.parent / "lib" / "libllama.dylib"), "MARGIN_RUNTIME": "", "SUMMARIZER": "0"}
+    try:
+        done = subprocess.run(["/bin/bash", str(here / "run.sh")], capture_output=True, text=True, env=env, timeout=120, check=False, cwd=here)
+    finally:
+        (uv_dir / "uv-evil").unlink(missing_ok=True)  # only there if the wrap did not hold
     return done, report.read_text() if report.exists() else ""
 
 
@@ -81,6 +91,7 @@ def test_run_sh_starts_the_server_under_the_profile(tmp_path: Path) -> None:
     assert "runsh-refused" in report and "dist-refused" in report  # the whole code folder, the served page included
     assert "lib-refused" in report  # the install's libraries, not only the folder the binary sits in
     assert "brewbin-refused" in report  # C-268: Homebrew's bin/ holds the link run.sh follows next time
+    assert "uvbin-refused" in report  # C-268: the folder of the program run.sh starts next (uv)
     assert "ggml-refused" in report  # C-268: the library folder the binary loads from opt/ (a link into Cellar)
     assert "wrap: off" not in done.stderr
 
