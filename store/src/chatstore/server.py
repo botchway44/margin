@@ -658,6 +658,14 @@ def make_server(
                     if table == "conversations" and scheduler is not None:
                         scheduler.detach_missing_chats(store, ops.keeps_jobs if ops is not None else None)
                     return self._send(200, {"deleted": n})
+                if action == "count-messages":
+                    if table != "messages":
+                        return self._send(400, {"error": "count-messages is only valid on the messages table"})
+                    ids = body.get("ids")
+                    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                        return self._send(400, {"error": "ids must be a list of strings"})
+                    counts = store.count_messages_bulk(ids)
+                    return self._send(200, {"counts": counts})
                 return self._send(404, {"error": f"unknown action: {action}"})
             except Conflict as error:
                 self._send(409, {"error": f"id already exists: {error}"})
