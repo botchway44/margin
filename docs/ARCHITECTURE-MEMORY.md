@@ -203,11 +203,12 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
     runs/                     this chat's events and tool-run records
     work/                     files the model generates; before each write the store keeps the old content in work/.versions/<file>/vNNNN (memory-v2 7d, versions.py)
     jobs/<job>/               SEVERAL SCHEDULED JOBS PER CHAT (built, 3c)
+      JOB.md                  index written by the store (id, schedule, parent, status, last run); the model never writes it
       job.json                the job's own record, with its approval; the folder name is the job id
       rules.md progress.md    how this job behaves; where it is (a run reads these and the chat's two)
       notebook/runs.jsonl     what each run did, told to the next run
       runs/<time>.json        the run records; runs/<time>/ is the folder of a run opened as a chat
-      (JOB.md, notes.md, episodes/, work/ are not built yet)
+      (notes.md, episodes/, work/ are not built yet)
   schedule/                   store-owned records the model cannot reach (jobs.json, approver.json, tasks.json, ...)
   index/  cache/              derived search files; cache/outputs/ and cache/claude-run/ (a cache, rebuilt or expired)
   trash/  logs/  migrations/  deleted things (not built yet), every log file, the migration's own record (plan, journal, report, chats.db.before-<plan id>)

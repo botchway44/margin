@@ -70,7 +70,7 @@ def test_deleting_a_chat_in_a_project_moves_its_job_to_the_projects_jobs_intact(
     assert w.delete_chat(chat) == [job]
     now = w.dirs.workspace(ws) / "jobs" / job
     after = tree(now)
-    assert set(after) == set(before) and all(after[name] == digest for name, digest in before.items() if name != "job.json")  # job.json is rewritten by the save
+    assert set(after) == set(before) and all(after[name] == digest for name, digest in before.items() if name not in ("job.json", "JOB.md"))  # job.json and the JOB.md index are rewritten by the save (the parent changed)
     assert not (w.dirs.chat_in(ws, chat) / "jobs" / job).exists() and not (w.dirs.me / "jobs" / job).exists()
     assert w.sched.book.get(job)["parent"] is None
     assert w.folders.find(job) == now and w.folders.where(w.sched.book.get(job)) == now
