@@ -26,7 +26,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
 | Message actions | `ChatMessageActionIcons.svelte`, `ChatMessageContextMenu.svelte` (Copy, Edit, Regenerate, Fork, Delete) | Pin joins both, one action list |
 | Selection | none in the chat (no `getSelection` use in message components). `annotate.md` slice 4 plans text-range notes with `Cmd+Shift+M`, not built | build ONE selection helper here; annotate slice 4 reuses it |
 | Memory page | `/memory/chat/[id]` (`UI/components/app/memory/MemoryChat.svelte`, slice 5) lists notes files and stored parts, read-only | gets a Pins section first |
-| Context tab | PR #113 (merged) has a "Pinned facts" row | renamed "Pins", count added |
+| Context tab | PR #113 (open) has a "Pinned facts" row | renamed "Pins", count added |
 
 Name clash to settle: the sidebar already has "pinned chats" (`pinned`, `pinnedAt` on the conversation), and annotate.md names one Mark up tool "pin". See question 6.
 

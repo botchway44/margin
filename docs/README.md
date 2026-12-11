@@ -34,7 +34,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 
 ## Plans
 
-What we decided to build and why. Each plan starts with a status line saying how much is built.
+What we decided to build and why. Most plans start with a status line saying how much is built. These do not: chat-paging, model-matrix, job-folder and c23-background-presummary (the title says "no code yet" for c23). For those, the tag after the link is all there is.
 
 - [plans/annotate](plans/annotate.md): mark up pages and documents and send them to the model (C-128).
 - [plans/c23-background-presummary](plans/c23-background-presummary.md): start the summary in the background at about 60% full, so the chat never waits (C-23; no code yet).
@@ -51,7 +51,7 @@ What we decided to build and why. Each plan starts with a status line saying how
 - [plans/needs-you](plans/needs-you.md): urgent updates stay on Home until handled (C-204; partly built).
 - [plans/pins](plans/pins.md): pins, by hand from the chat and automatically as the chat goes (C-178; partly built).
 - [plans/shell-fence](plans/shell-fence.md): fence the shell tool in a macOS sandbox (C-166; built).
-- [plans/workspaces](plans/workspaces.md): plan for workspaces and projects, the duplicate audit of the data folder and its one structure (C-169).
+- [plans/workspaces](plans/workspaces.md): workspaces and projects, the duplicate audit of the data folder and its one structure (C-169; built, slices W1 to W7).
 - [plans/zero-setup-first-run](plans/zero-setup-first-run.md): zero-setup first run (C-90) and the release gate (C-91; partly built).
 
 ### Small builder briefs (plans/qwen)
@@ -62,7 +62,7 @@ What we decided to build and why. Each plan starts with a status line saying how
 - [plans/qwen/C-107](plans/qwen/C-107.md): the export picker pages its list and counts messages in the store.
 - [plans/qwen/C-108](plans/qwen/C-108.md): page the tasks list and the pinned and grouped chats beyond 200.
 - [plans/qwen/C-156](plans/qwen/C-156.md): download models from Hugging Face and other sources inside Margin.
-- [plans/qwen/C-182](plans/qwen/C-182.md): the client test browser crashes under load (not built).
+- [plans/qwen/C-182](plans/qwen/C-182.md): the client test browser crashes under load (step 1 built: tests run in batches; using it in CI is not done).
 - [plans/qwen/C-190](plans/qwen/C-190.md): ship the measured hint text for connected sources.
 - [plans/qwen/C-248](plans/qwen/C-248.md): low disk should pause a download, not fail it.
 
@@ -74,6 +74,14 @@ Records of how things were decided. The live guides above say what is true now.
 - [history/SKELETON-AUDIT](history/SKELETON-AUDIT.md): why the owner saw no skeleton loader, and what was built (C-71).
 - [history/docs-inventory](history/docs-inventory.md): the C-283 list of every doc, what it is for and what was stale.
 - [history/memory-v2-history](history/memory-v2-history.md): what the memory v2 plan used to hold (as-built notes, review fixes, harness details, first slice table).
+- [history/notebook-history](history/notebook-history.md): the notebook guide's measurements and run notes.
+- [history/workspaces-history](history/workspaces-history.md): the real data-folder listing, the first audit table and the as-built reports of the workspaces plan.
+- [history/annotate-history](history/annotate-history.md): the annotate plan's history (open PR, not on main yet).
+- [history/context-panel-history](history/context-panel-history.md): the context panel plan's history (open PR, not on main yet).
+- [history/scheduled-jobs-history](history/scheduled-jobs-history.md): the scheduled jobs guide's history (open PR, not on main yet).
+- [history/pins-history](history/pins-history.md): the pins plan's history (open PR, not on main yet).
+- [history/dynamic-tools-history](history/dynamic-tools-history.md): the dynamic tools plan's history (open PR, not on main yet).
+- [history/connectors-history](history/connectors-history.md): the connectors plan's history (open PR, not on main yet).
 - [history/security-history](history/security-history.md): how the limits in Security and privacy were found and decided.
 - [history/shell-fence-history](history/shell-fence-history.md): what the shell fence plan used to hold (attack commands, test plan, migration, slice list, signatures, as-built notes).
 - [history/ui-changes-history](history/ui-changes-history.md): the dated notes, test logs and review stories that used to sit in UI changes.

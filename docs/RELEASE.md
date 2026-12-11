@@ -73,7 +73,7 @@ Do these in order. A release is blocked if any step fails. Never tag or publish 
    - the bundled runtime (llama-server and Python in the app): merged (PR #179). `desktop/scripts/stage-release.sh` stages it (`stage-runtime.sh`) unless you pass `--no-runtime`, which `scripts/release.sh` does not.
    - the model downloads: merged (PR #178).
    - the first-run screens: **not built yet**. The model catalog and the chooser (C-90 step 1) are merged; the screens are the later steps in `docs/plans/zero-setup-first-run.md`.
-   Until the first-run screens exist, the section 8 test below cannot pass, because a person still has to install a model by hand.
+   Until the first-run screens exist, the section C test below cannot pass, because a person still has to install a model by hand.
 2. Set `version` in `desktop/package.json` (the file names come from it: `Margin-<version>-mac-arm64.dmg` and `.zip`).
 3. Update `RELEASE_NOTES.md` (it becomes the release text) and make sure [INSTALL.md](INSTALL.md) matches the build, including real screenshots in place of every `[SCREENSHOT: ...]` placeholder.
 

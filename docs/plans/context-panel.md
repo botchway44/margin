@@ -22,7 +22,7 @@ A new **Context** tab in the side panel, for every chat. At the top: one stacked
 | Notes loader | `GET /api/memory?conv=&window=` (`store/.../memory.py`), held by `services/learning-memory.ts` | Returns the joined text only. `load_memory` already knows each file it read (`used`) and its budget (`budget_chars`, 12% of the window, 1/3 me/, 2/3 chat). |
 | Folder description | `GET /api/workspace` (`STORE/workspace.py`, `workspace_notes.py`) | Path, two-level map, AGENTS/CLAUDE/README, (a chat with no project also the old `NOTES.md`, read-only). Joined text only. |
 | Compaction | `constants/compaction.constants.ts`: auto at 70% (`AUTO_THRESHOLD`), request cap 85% (`REQUEST_LIMIT`), frame cap 2.5K, kept steps 5 / 3K tokens; node fields `kept`, `ledger` (`types/database.d.ts:171`) | No "tokens before / after" is kept on the node. |
-| Summary tree (PR #109, merged) | `memory_tree.py`, `GET /api/memory/tree?conv=`, `GET /api/memory/node?conv=&id=`; manifest in the frame; `utils/memory-budget.ts` (2 notes, 1 exact-words lookup per run) in the agentic store | Gives the manifest and the per-run read budget. The budget counter is private to the run today. |
+| Summary tree (PR #109, `feat/summary-tree`, open) | `memory_tree.py`, `GET /api/memory/tree?conv=`, `GET /api/memory/node?conv=&id=`; manifest in the frame; `utils/memory-budget.ts` (2 notes, 1 exact-words lookup per run) in the agentic store | Gives the manifest and the per-run read budget. The budget counter is private to the run today. |
 | Plans | `memory-v2.md` §7 (what enters the prompt), §10 and 10.1 (Memory page = slice 5, built); `workspaces.md` §5 (budget 1/4 me/, 1/4 project, 1/2 chat, W3) | The Memory rows depend on W3 (slice 5 is built). |
 | Token estimate | 3.5 chars per token x `tokenScale()` (`utils/token-scale.ts`), images 1000 each | Fallback only. No code calls `/tokenize` today. |
 
@@ -164,7 +164,7 @@ Order: C1 and C2 can run in parallel (one builder each). C3 waits for #109 and s
 
 ## 9. Stale copies to update (each slice, same PR)
 
-`SidePanel.svelte` and `side-panel.svelte.ts` header comments (tab list), `use-context-gauge.svelte.ts` header, `docs/UI-CHANGES.md` ("The Context tab" and "Context window"), `AGENTS.md` if it lists the side-panel tabs, `memory-v2.md` §10 and `workspaces.md` §7 (link to the tab), README feature list. Grep for "Files, Browser, Tasks", "ContextGaugePanel", "fill-warning".
+`SidePanel.svelte` and `side-panel.svelte.ts` header comments (tab list), `use-context-gauge.svelte.ts` header, `docs/UI-CHANGES.md` (gauge section), `AGENTS.md` if it lists the side-panel tabs, `memory-v2.md` §10 and `workspaces.md` §7 (link to the tab), README feature list. Grep for "Files, Browser, Tasks", "ContextGaugePanel", "fill-warning".
 
 
 **Owner answers (2026-12-09).** Q1: clicking the gauge opens the Context tab and the popover goes. Q2: a PICKER (60/70/80%, Off) in the panel, not a plain line; it must write the same setting the existing compaction setting uses (one source of truth, no second copy). Q3: show the branch (recommendation accepted). Q4: tool list exact when the server supports it, "about" otherwise. Q5: names and sizes only (recommendation accepted). Q6: ship the panel now with one "Memory" total row; per-file memory rows after slice 5.
