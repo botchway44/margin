@@ -9,10 +9,11 @@
 	} from '#lib/components/app/index.ts';
 	import { COLLAPSIBLE_TRANSITION_MS } from '#lib/constants/index.ts';
 	import { getChatMessageEditContext } from '#lib/contexts/index.ts';
+	import { useCompactionTokensBefore } from '#lib/hooks/use-compaction-tokens-before.svelte.ts';
 	import { useProcessingState } from '#lib/hooks/use-processing-state.svelte.ts';
-	import { chatStore, conversationsStore, settingsStore } from '#lib/stores/index.ts';
+	import { chatStore, settingsStore } from '#lib/stores/index.ts';
 	import type { DatabaseMessage } from '#lib/types/index.ts';
-	import { compactionTokensBefore, formatNumber } from '#lib/utils/index.ts';
+	import { formatNumber } from '#lib/utils/index.ts';
 
 	interface Props {
 		class?: string;
@@ -61,12 +62,12 @@
 
 	// Shrinking the branch is the feature's own headline, so the finished
 	// toggle reports the context size it compacted.
-	const tokensBefore = $derived(compactionTokensBefore(conversationsStore.branchForCounts, message));
+	const tokensBefore = useCompactionTokensBefore(() => message);
 
 	const completedLabel = $derived(
-		tokensBefore === null
+		tokensBefore.value === null
 			? COMPACTION_HEADER
-			: `${COMPACTION_HEADER} from ${formatNumber(tokensBefore)}`
+			: `${COMPACTION_HEADER} from ${formatNumber(tokensBefore.value)}`
 	);
 
 	const title = $derived(isSummarizing || !hasContent ? runningLabel : completedLabel);
