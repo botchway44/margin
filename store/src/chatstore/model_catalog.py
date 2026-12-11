@@ -1,6 +1,10 @@
 """Pinned catalog of default models for zero-setup first run."""
 from __future__ import annotations
 
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 
 
@@ -76,3 +80,54 @@ def entry(model_id: str) -> CatalogEntry | None:
 def url(entry: CatalogEntry) -> str:
     """Where the file is downloaded from: https, huggingface.co only."""
     return f"https://huggingface.co/{entry.repo}/resolve/main/{entry.file}"
+
+
+_HF_API = "https://huggingface.co/api/models"
+
+
+class SearchError(Exception):
+    """The Hugging Face search failed; the message is plain words."""
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    """A model found by search, with its best GGUF file."""
+
+    id: str
+    label: str
+    repo: str
+    file: str
+    downloads: int
+
+
+def search(query: str, limit: int = 20) -> list[SearchResult]:
+    """Search Hugging Face for GGUF models matching the query, sorted by downloads."""
+    if not query or not query.strip():
+        raise ValueError("Enter a search term.")
+    params = urllib.parse.urlencode({"search": query.strip(), "filter": "gguf", "sort": "downloads", "limit": limit})
+    api_url = f"{_HF_API}?{params}"
+    try:
+        req = urllib.request.Request(api_url, headers={"User-Agent": "Margin/1.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = json.loads(resp.read())
+    except (urllib.error.URLError, OSError) as exc:
+        raise SearchError(f"Network error during search: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise SearchError("The search response could not be read.") from exc
+    results: list[SearchResult] = []
+    for item in body:
+        repo = item.get("modelId") or item.get("_id", "")
+        siblings = item.get("siblings", [])
+        gguf_files = [s["rfilename"] for s in siblings if s.get("rfilename", "").endswith(".gguf")]
+        if not gguf_files:
+            continue
+        best_file = sorted(gguf_files)[0]
+        results.append(SearchResult(
+            id=repo,
+            label=repo.split("/")[-1] if "/" in repo else repo,
+            repo=repo,
+            file=best_file,
+            downloads=item.get("downloads", 0),
+        ))
+    results.sort(key=lambda r: r.downloads, reverse=True)
+    return results
