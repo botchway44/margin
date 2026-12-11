@@ -59,3 +59,13 @@ export const COMPACTION = {
 	// Was a guess of 1000. A marked-up picture is capped at 1.3 MP (about 1,650).
 	TOKENS_PER_IMAGE: 1300
 } as const;
+
+/** The background pre-summary (docs/plans/c23-background-presummary.md). Whole percents, so every comparison is exact integer maths. */
+export const PRESUMMARY = {
+	// A draft is prepared once the chat passes the auto-compact point minus this many points of the window (60% when the point is 70%).
+	LEAD_POINTS: 10,
+	// A draft is used when the chat grew at most this share of the window past the messages it covers; more and it is behind.
+	MAX_GAP_PERCENT: 3,
+	// After a failed draft, no new try until the chat has grown by this share of the window.
+	RETRY_GROWTH_PERCENT: 10
+} as const;
