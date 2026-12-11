@@ -20,7 +20,7 @@ from .fence_probe import fence_available
 from .fence_profile import ProfileError
 from .fence_jobs import JOBS, Job
 from .fence_run import BACKGROUND_SECONDS, ShellResult, run_fenced
-from .fence_stream import Chunk, Moved, follow
+from .fence_stream import Chunk, Gap, Moved, follow
 from .fence_scope import FenceScope, fence_scope
 from .folderguard import GuardRoots, check
 from .guardscope import allowed_private, attached_always
@@ -154,7 +154,7 @@ def begin_stream(ready: Prepared, conv: str) -> Answer | Job:
 
 
 def stream_run(job: Job, write: Callable[[bytes], None], gone: Callable[[], bool] = lambda: False) -> None:
-    """`write` one JSON line for the job (`{"job": id}`), one per piece of output as it comes, then `{"done": ...}`. When `write` fails or `gone()` says so, the page
+    """`write` one JSON line for the job (`{"job": id}`), one per piece of output as it comes (`{"text": ...}`; `{"gap": N}` where N bytes were dropped), then `{"done": ...}`. When `write` fails or `gone()` says so, the page
     has left (Stop, a reload): a foreground command's process group is killed. A command moved to the background ends the stream with `detached` and runs on."""
     events = follow(job, gone)
     try:
@@ -162,6 +162,8 @@ def stream_run(job: Job, write: Callable[[bytes], None], gone: Callable[[], bool
         for event in events:
             if isinstance(event, Chunk):
                 line: dict[str, object] = {"text": event.text}
+            elif isinstance(event, Gap):
+                line = {"gap": event.skipped}  # its own line: output only ever travels inside a "text" string, so it cannot make one
             elif isinstance(event, Moved):
                 line = {"done": {"detached": True, "job": event.job, "output": event.output, "exit_code": None, "timed_out": False, "fence_refused": False,
                                  "seconds": round(time.time() - job.started_at, 2)}}

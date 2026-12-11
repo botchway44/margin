@@ -28,16 +28,15 @@ function files(dir: string, ext: RegExp): string[] {
 /** files whose blur is a scrim (the dimmed layer behind a dialog or a drop), with the reason */
 const SCRIMS: Record<string, string> = {
 	'alert-dialog-overlay.svelte': 'scrim behind a dialog',
+	'ChatScreenDragOverlay.svelte': 'full-window drop scrim, the page is meant to show through',
 	'dialog-overlay.svelte': 'scrim behind a dialog',
 	'drawer-overlay.svelte': 'scrim behind a drawer',
-	'DropImportOverlay.svelte': 'full-window drop scrim, the page is meant to show through',
-	'ChatScreenDragOverlay.svelte': 'full-window drop scrim, the page is meant to show through'
+	'DropImportOverlay.svelte': 'full-window drop scrim, the page is meant to show through'
 };
 /** a small label or button over a picture, not a surface that holds text from the page; keep this list short */
 const OVER_PICTURES = ['ChatAttachmentsListItemThumbnailImage.svelte'];
 /** a form control's own fill (a radio dot), not a surface */
 const CONTROLS = ['radio-group-item.svelte'];
-
 const FLOATING_LINE = /\b(sticky|fixed|absolute)\b|\bz-(10|20|30|40|50)\b|matte-float|stickyClass|\bbg-popover\b/;
 const STATE_VARIANT = /^(hover|focus|focus-visible|focus-within|active|disabled|group-hover|peer-.*|data-.*|aria-.*|selection|placeholder|file)$/;
 
@@ -87,7 +86,6 @@ describe('floating surfaces are solid', () => {
 
 			readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
 				const where = `${file.replace(join(import.meta.dirname, '../../../../'), '')}:${index + 1}`;
-
 				const blurred = /\bbackdrop-blur-(xs|sm|md|lg|xl|2xl|3xl|\[)/.test(line);
 
 				// glass: a translucent fill and a blur on one element, wherever it sits, is a see-through surface
@@ -103,6 +101,18 @@ describe('floating surfaces are solid', () => {
 
 				for (const token of translucentBackgrounds(line)) offenders.push(`${where} ${token}`);
 			});
+		}
+
+		expect(offenders).toEqual([]);
+	});
+
+	it('the scrims over live content have no backdrop blur (a blurred layer over a repainting chart flickers the window)', () => {
+		const offenders: string[] = [];
+
+		for (const name of ['dialog', 'alert-dialog', 'drawer']) {
+			const source = readFileSync(join(LIB_SRC, `lib/components/ui/${name}/${name}-overlay.svelte`), 'utf8');
+
+			if (/backdrop-blur|backdrop-filter/.test(source)) offenders.push(`${name}-overlay.svelte`);
 		}
 
 		expect(offenders).toEqual([]);
