@@ -79,6 +79,8 @@ The check is one pure function: `draftIsValid(draft, currentPath)`. It runs at s
 `compactConversation` first asks for a valid draft. If it has one:
 - The gap is the tokens between the draft's last covered message and today's cut. If the gap is at most 3% of the window, the draft's cut is used. The messages in the gap stay as written (never fewer kept than the setting asks) and the next compaction folds them.
 - If the gap is bigger, the draft is not used and the normal compaction runs. Idle refresh (3.1) is meant to keep this from happening.
+- Known limit: an agent run aborts the draft (3.1) and no new one starts until the run ends and the quiet wait passes. A long run from 60% to 70% will usually add more than the 3% gap, so the draft is thrown away.
+- That costs one idle summary (about 20 s of the small model, 3.11) and nothing else: the foreground compaction runs as today, with the wait. Slice 4 counts how often a draft is used or dropped for the gap on real agent chats, and slice 6 uses it for the default.
 - Why tokens: from 60% to 70% an agent run can add dozens of steps, so a step count threw almost every draft away. 3% is about 1k tokens on a 32k window, less than the 3000 tokens already kept as written. Slice 3 tunes it on real chats.
 - The compaction node is filled at once with the draft (joined to the earlier notes with `appendNotes`), `kept`, size before and the writer.
 - The rest of `summarizeIntoNode` after the summary text exists runs as before: save the episode files (the episode number is read at swap time), the ledger and manifest, refresh the notes, the optional Claude merge, the pre-encode. This part is moved into its own function so the foreground and the draft share it (one path, no copy).
@@ -124,12 +126,14 @@ Slice 2 builds it. Test: with a fake Claude provider chosen, a `background` requ
 
 ### 3.10 Sharing the small model with other jobs
 
-The summary-tree upgrader, the pin observer and notebook page summaries use the same one-job small-model server. Each waits for the chat model to be idle, but none of them knows about the others or about a draft.
+The summary-tree upgrader, the pin observer, notebook page summaries and the "Learn from my chats" job use the same one-job small-model server. Each waits for the chat model to be idle, but none of them knows about the others or about a draft.
 
-- The store gets one "small model lane" (a lock with a cancel hook, a new small file). A draft and each of those three jobs take it for the length of one call.
-- A background taker that finds the lane busy does not wait inside the call. The draft gets 409 busy and the runner retries after its quiet wait. The three jobs already retry later, so they just check the lane too.
+- The store gets one "small model lane" (a lock with a cancel hook, a new small file). A draft and each of those four jobs take it for the length of one call.
+- A background taker that finds the lane busy does not wait inside the call. The draft gets 409 busy and the runner retries after its quiet wait. The first three jobs already retry later, so they just check the lane too.
+- "Learn from my chats" (`me_consolidate.py`, `MeConsolidation`, built in `server.py` with `make_writer(providers, local_of(on_demand, ...))`) is a background job run by the scheduler, never a foreground call. It makes one writer call per scope, so it takes the lane per call.
+- If the lane is busy it waits inside its existing idle wait (`_idle_in_time`). Past that the run ends "busy" and tries again next time, as it does when the chat model is busy. It never cancels a holder. If a foreground summary cancels it, that scope counts as a failed attempt and is retried next run.
 - A foreground summary (compaction on Send, the Compact button, `regenerateCompaction`) takes the lane first: it cancels the holder as in 3.8 and runs.
-- Slice 2 builds the lane. Test: a draft and a notebook summary start together, only one runs, the other is told busy. A foreground call cancels both cases.
+- Slice 2 builds the lane. Tests: a draft and a notebook summary start together, only one runs, the other is told busy; a draft and a "Learn from my chats" call do the same, and the job ends "busy" without error when the lane stays taken; a foreground call cancels both cases.
 
 `regenerateCompaction` (`index.svelte.ts`, second caller of `summarizeIntoNode`) rewrites one node's text in place, from the messages above that node. It never uses a draft: its cut is fixed by the node. It aborts a running draft first, and it drops the draft afterwards, because the text of a base node changed (the `append` hash in 3.4 would differ anyway). Test: regenerate during a draft aborts it and leaves no draft.
 
@@ -153,7 +157,7 @@ UI (`ui/apps/chat/src/lib`):
 - `components/app/context/ContextView.svelte` and `stores/context-panel.svelte.ts`: the row.
 - `components/app/chat/ChatMessageCompaction`: the "Prepared earlier" mark.
 
-Store (slice 2): `server.py` (`_summarize`: the `background` flag, the local-only refusal, the connection watch), `summarize.py` (stream the answer and close upstream on cancel), a new small file for the lane, and the three background jobs (`tree_upgrade.py`, `pin_observer.py`, the notebook route) check the lane. Slice 6 (optional) adds a draft file route.
+Store (slice 2): `server.py` (`_summarize`: the `background` flag, the local-only refusal, the connection watch), `summarize.py` (stream the answer and close upstream on cancel), a new small file for the lane, and the four background jobs (`tree_upgrade.py`, `pin_observer.py`, the notebook route, `me_consolidate.py`) check the lane. Slice 6 (optional) adds a draft file route.
 
 Docs: `docs/ARCHITECTURE-MEMORY.md` (section B, "One compaction, step by step", and its picture source in `docs/diagrams/`), `docs/ARCHITECTURE.md` section 4, a line in `docs/PERFORMANCE.md` for the measured cost, and the board line for C-23.
 
@@ -162,7 +166,7 @@ Docs: `docs/ARCHITECTURE-MEMORY.md` (section B, "One compaction, step by step", 
 1. Pure logic and tests: `utils/presummary.ts` only. Trigger, validity, token-gap cut rule, refresh rule, retry rule. No behaviour change.
 2. Store: the `background` flag with the local-only refusal (3.9), real cancel (3.8) and the small model lane (3.10). The store behaves as today for calls without the flag. Tests as listed in those sections, with fake servers, on a throwaway store.
 3. The runner behind the setting, default Off: starts when idle, refreshes, aborts on send, keeps the draft in memory, logs every step. Nothing uses the draft yet. Measure time and memory on the real small model, and put the numbers in the PR and in `docs/PERFORMANCE.md`.
-4. Swap-in: `finishCompaction` split out (a refactor with the existing tests passing first), then `compactConversation` uses a valid draft. Tune the 3% gap. Test the whole path.
+4. Swap-in: `finishCompaction` split out (a refactor with the existing tests passing first), then `compactConversation` uses a valid draft. Tune the 3% gap, and measure how often agent runs make the draft too old (3.5, known limit). Test the whole path.
 5. The Context row and the "Prepared earlier" mark, with the Electron test at 1440 and 390 wide.
 6. Measure on a real long chat, then ask the owner to turn the default on. Optional: persist the draft.
 
