@@ -103,6 +103,12 @@ WRITABLE = [
     "workspaces/w/chats/c/jobs/j/rules.md",
     "workspaces/w/chats/c/jobs/j/progress.md",
     "workspaces/w/chats/c/jobs/j/work/f/g.txt",
+    "workspaces/w/chats/c/work",
+    "workspaces/w/chats/c/jobs/j/work",
+    "workspaces/w/notes",
+    "workspaces/w/chats/c/jobs/j/runs/1/work/out/a.txt",
+    "workspaces/w/chats/c/jobs/j/runs/1/work",
+    "workspaces/w/chats/c/jobs/j/runs/1/rules.md",
     "chats/c/work/a.txt",
     "chats/c/rules.md",
     "me/rules.md",
@@ -242,3 +248,29 @@ def test_main_names_every_folder_as_given_and_as_it_really_is(tmp_path: Path, ca
     for want in (real / "data", link / "data", real / "code", link / "code", link / "home" / ".llama-ui-lab"):
         assert f'(deny file-write* (subpath "{want}"))' in lines(text), want
     assert f'(deny file-write* (literal "{real / "home" / ".zshrc"}"))' in lines(text)
+
+
+def test_every_folder_above_a_protected_folder_cannot_be_renamed_away() -> None:
+    """Review of #480: `mv repo repo.tmp && edit && mv back` gets round a deny that names a path. Rename needs `file-write-unlink` on the source."""
+    text = profile()
+    for protected in (CODE, BIN, HOME / "Library" / "LaunchAgents", Path("/Library/LaunchAgents")):
+        for parent in protected.parents:
+            if str(parent) != "/":
+                assert f'(deny file-write-unlink (literal "{parent}"))' in lines(text), (protected, parent)
+    assert '(deny file-write-unlink (literal "/"))' not in lines(text)
+
+
+def test_the_unlink_denies_come_after_the_last_allow() -> None:
+    text = profile()
+    last_allow = max(i for i, ln in enumerate(lines(text)) if ln.startswith("(allow file-"))
+    assert all(i > last_allow for i, ln in enumerate(lines(text)) if "file-write-unlink" in ln)
+
+
+@pytest.mark.parametrize("rel", [".ssh", ".config/fish", ".config/git"])
+def test_more_places_that_run_commands_or_hold_keys_are_write_denied(rel: str) -> None:
+    assert f'(deny file-write* (subpath "{HOME / rel}"))' in lines(profile())
+
+
+@pytest.mark.parametrize("name", [".gitconfig", ".zlogout", ".cshrc", ".tcshrc", ".npmrc"])
+def test_more_dotfiles_that_run_commands_are_write_denied(name: str) -> None:
+    assert f'(deny file-write* (literal "{HOME / name}"))' in lines(profile())
