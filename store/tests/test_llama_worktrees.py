@@ -126,6 +126,28 @@ def test_a_worktree_that_is_home_or_inside_the_data_folder_is_refused(tmp_path: 
 
 
 @needs_git
+def test_a_parent_above_a_guarded_folder_is_refused_even_when_it_holds_only_worktrees(tmp_path: Path) -> None:
+    root, data, home = world(tmp_path)
+    repo, _parent = make_repo(root, ("a",))
+    lib = home / "Library"
+    git(repo, "worktree", "add", "-q", "-b", "br-py", str(lib / "Python"))  # ~/Library holds only a registered worktree, and it is a guarded folder
+    git(repo, "worktree", "add", "-q", "-b", "br-code", str(root / "codes" / "app"))
+    open_folder(data, repo)
+    found = project_folders(data, home, code_dirs=[str(root / "codes" / "app" / "x")])
+    assert lib not in found, "the parent of ~/Library/Python"
+    assert root / "codes" not in found, "the parent of a code folder"
+
+
+@needs_git
+def test_a_path_with_a_newline_is_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, _data, _home = world(tmp_path)
+    repo, parent = make_repo(root, ("a",))
+    out = f'worktree {repo}\nworktree "{root}/bad\\nname"\nworktree {parent}/a\n'
+    monkeypatch.setattr(llama_worktrees, "_run", lambda cmd, env: subprocess.CompletedProcess(cmd, 0, out, ""))
+    assert llama_worktrees.listed_worktrees(repo) == [parent / "a"]
+
+
+@needs_git
 def test_a_repository_cannot_name_a_folder_that_does_not_point_back_to_it(tmp_path: Path) -> None:
     root, data, home = world(tmp_path)
     repo, _parent = make_repo(root, ("a",))

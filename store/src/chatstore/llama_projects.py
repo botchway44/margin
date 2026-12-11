@@ -73,7 +73,14 @@ def _safe(text: str, data: Path, user: Path) -> Path | None:
     return folder
 
 
-def project_folders(data_dir: Path, home: Path, extra: list[str] | None = None) -> list[Path]:
+def _guarded(data: Path, home: Path, code_dirs: list[str]) -> list[Path]:
+    """Every path the profile refuses writes in (login files, key and program folders of home, launch agents, code folders, the data folder)."""
+    from .llama_profile import HOME_FOLDERS, LAUNCH_FOLDERS, LOGIN_FILES  # here: llama_profile imports this module
+
+    return [data, *(home / r for r in HOME_FOLDERS), *(home / n for n in LOGIN_FILES), *LAUNCH_FOLDERS, *(_real(c) for c in code_dirs if c.startswith("/"))]
+
+
+def project_folders(data_dir: Path, home: Path, extra: list[str] | None = None, code_dirs: list[str] | None = None) -> list[Path]:
     """The real path of each folder above (and each of `extra`, a command-line list) that exists and is safe to allow, without repeats, then the git worktrees of each (C-285)."""
     data, user = _real(str(data_dir)), _real(str(home))
     out: list[Path] = []
@@ -81,8 +88,9 @@ def project_folders(data_dir: Path, home: Path, extra: list[str] | None = None) 
         folder = _safe(text, data, user)
         if folder is not None and folder not in out:
             out.append(folder)
+    guarded = _guarded(data, user, code_dirs or [])
     for project in list(out):
         trees = [t for t in (_safe(str(w), data, user) for w in listed_worktrees(project)) if t is not None]
-        parents = [q for q in (_safe(str(w), data, user) for w in whole_parents(project, trees)) if q is not None]
+        parents = [q for q in (_safe(str(w), data, user) for w in whole_parents(project, trees)) if q is not None and not any(_inside(g, q) for g in guarded)]  # never a folder above a guarded one
         out += [f for f in [*trees, *parents] if f not in out]
     return out
