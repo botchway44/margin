@@ -950,7 +950,7 @@ def make_server(
         def _prefs_post(self, importing: bool) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            self._send(*prefs_routes.change(prefs, self.rfile.read(int(self.headers.get("content-length", 0))), importing))
+            self._send(*prefs_routes.change(prefs, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), importing))
 
         def _tasks_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":

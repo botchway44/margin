@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 
 from .folderguard import GRANTS_KEY
 from .prefs import Prefs, PrefsError
 
 
-def change(prefs: Prefs | None, raw: bytes, importing: bool) -> tuple[int, dict]:
+def change(prefs: Prefs | None, read_body: Callable[[], bytes], importing: bool) -> tuple[int, dict]:
     if prefs is None:
         return 404, {"error": "settings are not kept here"}
     try:
-        body = json.loads(raw or b"{}")
+        body = json.loads(read_body() or b"{}")  # read inside the try: a Content-Length that is not a number is a 400, as it was in server.py
         if not isinstance(body, dict):
             raise PrefsError("send an object")
         if importing:
