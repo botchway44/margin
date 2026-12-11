@@ -138,7 +138,7 @@ import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.
 import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
-import { fencedShellActive } from '#lib/utils/shell-tool.ts';
+import { fencedShellActive, servedShellActive } from '#lib/utils/shell-tool.ts';
 import {
 	alwaysChange,
 	approvedNote,
@@ -1124,11 +1124,11 @@ class AgenticStore {
 		// How much to ask is a setting (see tool-approval.ts). Server and browser tools are covered; a connector's tool follows its own setting above.
 		const outside = guard.outside;
 		const covered = toolsStore.getToolSource(toolName) !== ToolSource.MCP;
-		// the fence answered 503 on this Mac: the shell asks every time, at every level, with no "always allow"
+		// no fence around this shell: the fence answered 503 on this Mac, or llama-server serves the shell itself (host or container, the page cannot tell).
+		// It asks every time, at every level, with no "always allow"
 		const unfencedShell =
 			toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND &&
-			fencedShellActive() &&
-			shellFenceUnavailable();
+			((fencedShellActive() && shellFenceUnavailable()) || servedShellActive());
 		const plan = connectorCall
 			? outside
 				? 'outside-card'
