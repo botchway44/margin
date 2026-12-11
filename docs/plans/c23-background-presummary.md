@@ -58,6 +58,7 @@ A draft is kept per chat. It holds:
 - `coveredHash`: a short hash of those messages' text and attachment sizes.
 - `baseNodeId`: the last compaction node (or none) the draft builds on.
 - `append`: whether it was written to be appended to earlier notes, and a hash of those notes.
+- The list it is compared against is the messages after the last compaction, the same list the cut index (`compactionCut`) counts in. A draft with `append` false must hold a null notes hash: if it holds none and notes exist later, the draft is dropped.
 - `kept`: how many steps it left uncovered, and `createdAt`.
 
 Decision: keep it in memory in the chat store of the UI first, not in the database. Reason: a lost draft only costs one idle summary, a stored draft needs a store route, a file format and cleanup. Slice 6 can persist it (a small JSON file in the chat's own folder, written atomically, a damaged file ignored) if the owner wants the draft to survive a restart.
@@ -69,7 +70,7 @@ The draft is tied to the messages it covers, not to the leaf. So:
 - Editing, deleting or regenerating a covered message creates a different path: `coveredIds` is no longer a prefix of the current path, or the hash differs. The draft is dropped.
 - A new compaction (manual or auto) changes `baseNodeId`: the draft is dropped.
 - A change to the earlier notes (the Claude merge, a restore) changes the `append` hash: dropped.
-- Changing the compaction prompt, the writer, or the steps kept: dropped.
+- Changing the compaction prompt, the chat's system prompt, the writer, or the steps kept: dropped.
 - Deleting the chat: dropped.
 
 The check is one pure function: `draftIsValid(draft, currentPath)`. It runs at swap time and before any display. A draft is never used when unsure.
@@ -106,7 +107,7 @@ Nothing happens in the chat. No spinner, no message, no toast, no error dialog (
 
 ### 3.8 Cancel must be real (store change)
 
-What happens today: the app aborts its request, but the store's `/api/summarize` handler (`server.py`, `_summarize`) is inside a plain blocking HTTP call (`summarize.py`, `_ask`, 600 s timeout). It never notices the hang-up. The small model's server runs one job at a time (`-np 1`, `ondemand.py`), so the draft keeps running after Send and the compaction on that Send waits behind it. That is slower than today.
+What happens today: the app aborts its request, but the store's `/api/summarize` handler (`summarize_routes.py`, called from `_summarize` in `server.py`) is inside a plain blocking HTTP call (`summarize.py`, `_ask`, 600 s timeout). It never notices the hang-up. The small model's server runs one job at a time (`-np 1`, `ondemand.py`), so the draft keeps running after Send and the compaction on that Send waits behind it. That is slower than today.
 
 Fix, the smallest that works: the store reads the small model's answer as a stream and watches the app's connection. When the app has gone, the store closes its upstream request. llama-server sees the closed connection and stops. `ModelGate.chat` already does this for the chat model (`model_gate.py`, `_Call.cancel`); the summary call reuses that pattern. A draft is one call, so no chunking is needed.
 
@@ -152,18 +153,18 @@ UI (`ui/apps/chat/src/lib`):
 - `stores/chat/presummary.svelte.ts` (new): the runner. One run per chat, a queue of one, the quiet wait, abort on send, a generation counter so an old answer is dropped (same pattern as the paging loads).
 - `stores/chat/index.svelte.ts`: call the runner after a turn ends; abort it at the start of `sendMessage`, an agent run, chat switch and `regenerateCompaction`; `compactConversation` asks for a draft; split the part of `summarizeIntoNode` after the summary text into `finishCompaction(...)` so both paths share it. The file is 2478 lines, so new code goes in the new files and the split moves code out of it, not into it.
 - `services/summary.ts`: send `background: true` for a draft; read a 409 as "no draft". The abort signal already reaches the store route.
-- `constants/compaction.constants.ts`: the lead of 10 points, the quiet wait, the growth step, the extra steps allowed.
+- `constants/compaction.constants.ts`: the lead of 10 points, the 3% gap, the 10% retry growth, the extra steps allowed. The quiet wait (10 s) is not a constant of the pure rules: the slice 3 runner passes it in as an input (decision 10).
 - `stores/settings` and the settings page: the toggle (one more key, added to the autosave list as an autosaved key, not an explicit Save).
 - `components/app/context/ContextView.svelte` and `stores/context-panel.svelte.ts`: the row.
 - `components/app/chat/ChatMessageCompaction`: the "Prepared earlier" mark.
 
-Store (slice 2): `server.py` (`_summarize`: the `background` flag, the local-only refusal, the connection watch), `summarize.py` (stream the answer and close upstream on cancel), a new small file for the lane, and the four background jobs (`tree_upgrade.py`, `pin_observer.py`, the notebook route, `me_consolidate.py`) check the lane. Slice 6 (optional) adds a draft file route.
+Store (slice 2): `summarize_routes.py` (the `background` flag, the local-only refusal, the connection watch), `summarize.py` (stream the answer and close upstream on cancel), a new small file for the lane, and the four background jobs (`tree_upgrade.py`, `pin_observer.py`, the notebook route, `me_consolidate.py`) check the lane. Slice 6 (optional) adds a draft file route.
 
 Docs: `docs/ARCHITECTURE-MEMORY.md` (section B, "One compaction, step by step", and its picture source in `docs/diagrams/`), `docs/ARCHITECTURE.md` section 4, a line in `docs/PERFORMANCE.md` for the measured cost, and the board line for C-23.
 
 ## 5. Slices (small PRs)
 
-1. Pure logic and tests: `utils/presummary.ts` only. Trigger, validity, token-gap cut rule, refresh rule, retry rule. No behaviour change.
+1. Built (PR 569). Pure logic and tests: `utils/presummary.ts` only. Trigger, validity, token-gap cut rule, retry rule. No separate refresh rule: the 3% gap check implies it (decision 8). No behaviour change.
 2. Store: the `background` flag with the local-only refusal (3.9), real cancel (3.8) and the small model lane (3.10). The store behaves as today for calls without the flag. Tests as listed in those sections, with fake servers, on a throwaway store.
 3. The runner behind the setting, default Off: starts when idle, refreshes, aborts on send, keeps the draft in memory, logs every step. Nothing uses the draft yet. Measure time and memory on the real small model, and put the numbers in the PR and in `docs/PERFORMANCE.md`.
 4. Swap-in: `finishCompaction` split out (a refactor with the existing tests passing first), then `compactConversation` uses a valid draft. Tune the 3% gap, and measure how often agent runs make the draft too old (3.5, known limit). Test the whole path.
@@ -216,3 +217,12 @@ Decided by the owner, 2026-12-11:
 3. **Memory short for two models at once: skip silently.** Slice 3 measures free memory with the chat model and the summary model both loaded and sets the limit. Below it the draft is not started. Nothing appears in the chat and no toast; the skip is a log line, and the Context tab row may say why ("not prepared: memory is low") for anyone who looks. The next compaction then waits for the summary as it does today.
 
 4. **Default Off (owner, 2026-12-11).** The new setting ships Off. Slice 6 measures memory, draft time and the effect on reply speed on a real long chat; it turns the default On only if those numbers hold.
+
+Decided by the owner, 2026-12-11 (answers to the slice 1 questions, recorded here):
+
+5. **The system prompt is part of what a draft is built with.** A changed chat system prompt makes a draft stale, like a changed compaction prompt, writer or steps kept.
+6. **A draft that covers past today's cut is invalid.** Using it would keep fewer steps than the setting asks.
+7. **Free memory that cannot be read: fail open.** The draft starts. Only a reading below the limit skips it.
+8. **No separate refresh rule.** "At most one refresh per 3% of growth" stays implied by the 3% gap check.
+9. **Start point.** A draft starts 10 points before the auto point, only when the chat is strictly above it: picker 60 starts at 50, 70 at 60, 80 at 70, and Off is measured from the default 70, so 60.
+10. **The quiet wait (10 s), the idle check and the small-model-lane check are inputs** passed in by the slice 3 runner, not decided by the pure rules.
