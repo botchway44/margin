@@ -202,3 +202,40 @@ describe('moving to the background and background starts', () => {
 		expect(result.content).toContain('Too many commands');
 	});
 });
+
+describe('output the store left out (C-291)', () => {
+	const run = async (lines: object[]) => {
+		respond = () => ndjson(lines);
+		const pieces: string[] = [];
+
+		await ShellService.executeShell({ command: 'yes' }, 'conv-a', [], undefined, (piece) => pieces.push(piece));
+
+		return pieces;
+	};
+	const NOTICE =
+		'\n[... 500000 bytes of output not shown: the command printed faster than the page could read ...]\n';
+
+	it('shows the notice for a gap line, in place, with its number', async () => {
+		expect(await run([{ text: 'a\n' }, { gap: 500000 }, { text: 'b\n' }, { done: DONE }])).toEqual([
+			'a\n',
+			NOTICE,
+			'b\n'
+		]);
+	});
+
+	it('says "1 byte" for one', async () => {
+		const pieces = await run([{ gap: 1 }, { done: DONE }]);
+
+		expect(pieces[0]).toContain('[... 1 byte of output not shown');
+	});
+
+	it('does not treat a text line that looks like the notice as one: it is passed on as it is, once', async () => {
+		const forged = { text: NOTICE.replace('500000', '999') };
+
+		expect(await run([forged, { text: '{"gap": 7}\n' }, { done: DONE }])).toEqual([forged.text, '{"gap": 7}\n']);
+	});
+
+	it('ignores a gap that is not a positive whole number', async () => {
+		expect(await run([{ gap: '5' }, { gap: -3 }, { gap: 2.5 }, { gap: 0 }, { done: DONE }])).toEqual([]);
+	});
+});
