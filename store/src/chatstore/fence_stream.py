@@ -1,6 +1,7 @@
 """Streamed output for the fenced shell (board C-166 S9, S10, docs/plans/shell-fence.md). `follow` reads a `Job` (fence_jobs.py) while it runs and yields its output as
 `Chunk`s, then the `ShellResult` (the same cut output, exit code and `timed_out` as a plain run), or `Moved` when the command was moved to the background and the
-caller's wait is over. Memory is flat: the job keeps only a bounded buffer, a slow reader is simply behind it. `stream_fenced` runs one command that way, unlisted."""
+caller's wait is over. Memory is flat: the job keeps only a bounded buffer, and a reader that falls behind it loses the middle of the output, which is
+marked in the stream by a `gap_text` Chunk with the number of bytes skipped (C-291; the model's result is not changed by it). `stream_fenced` runs one command that way, unlisted."""
 
 from __future__ import annotations
 
@@ -30,13 +31,23 @@ class Moved:
     output: str
 
 
+def gap_text(skipped: int) -> str:
+    """The words the page shows where `skipped` bytes of output were dropped because it read slower than the command printed."""
+    unit = "byte" if skipped == 1 else "bytes"
+    return f"\n[... {skipped} {unit} of output not shown: the command printed faster than the page could read ...]\n"
+
+
 def follow(job: Job, gone: Callable[[], bool] = lambda: False) -> Generator[Chunk | ShellResult | Moved, None, None]:
     """Yield the job's output as it comes. When `gone()` says the reader left, a foreground job is stopped (a background one keeps running) and this returns."""
     decoder = codecs.getincrementaldecoder("utf-8")("replace")
     offset = 0
     while True:
         job.wait(offset, POLL)
-        data, offset, _ = job.read_bytes(offset)
+        data, offset, skipped = job.read_bytes(offset)
+        if skipped:  # the reader fell further behind than the ring holds: say how much it did not get, where it is missing
+            if dangling := decoder.decode(b"", final=True):
+                yield Chunk(dangling)  # a half character from before the gap can never be finished
+            yield Chunk(gap_text(skipped))
         if data and (text := decoder.decode(data)):
             yield Chunk(text)
         if job.finished:
