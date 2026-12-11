@@ -205,12 +205,15 @@ def make_refuse(dirs: ChatDirs, parent_of: Callable[[str], str | None], conv: st
                 sub = tail[1:]
                 if not write:
                     return False
+                if own is not None:
+                    return True  # a run opened as a chat writes only in its own folder (checked above), never in a job's
                 if sub and _fold(sub[-1]) in CODE_WRITTEN:
                     return True  # JOB.md is the code's index, at any depth of a job folder
                 mine = (parent_of(sub[0].lower()) or "").lower() == chat.lower()  # jobs.json (only the store writes it) says this chat made the job
+                made = os.path.isdir(Path(real).parents[len(sub) - 2])  # the store made the job's folder: a chat never creates one
                 if len(sub) >= 3 and _fold(sub[1]) == "work":
-                    return not mine  # the job's own work/ at any depth (kept before each write by version_hook; `.versions` is refused above)
-                return not (len(sub) == 2 and _fold(sub[1]) in JOB_EDITABLE and mine)
+                    return not (mine and made)  # the job's own work/ at any depth (kept before each write by version_hook; `.versions` is refused above)
+                return not (len(sub) == 2 and _fold(sub[1]) in JOB_EDITABLE and mine and made)
             return False
         return write and _workspace_write_refused(dirs, real)
 

@@ -33,7 +33,7 @@ def test_the_parent_chat_may_write_files_in_its_jobs_work_folder_at_any_depth(tm
     sched, dirs, _ = rig(tmp_path)
     job = sched.create("Words", "teach", "every 2h", parent=CHAT)
     work = _folder(sched, job) / "work"
-    for name in ("list.txt", "a/b/deep.md", ".hidden"):
+    for name in ("list.txt", "a/b/deep.md", ".hidden", "Ünï.txt"):
         assert _verdict(sched, dirs, tmp_path, CHAT, work / name) == "allow", name
         assert _verdict(sched, dirs, tmp_path, CHAT, work / name, "edit_file") == "allow", name
 
@@ -46,6 +46,21 @@ def test_nobody_else_writes_there(tmp_path: Path) -> None:
     assert _verdict(sched, dirs, tmp_path, CHAT, _folder(sched, theirs) / "work" / "x.txt") == "blocked"
     assert _verdict(sched, dirs, tmp_path, CHAT, _folder(sched, chatless) / "work" / "x.txt") == "blocked"
     assert _verdict(sched, dirs, tmp_path, f"sched-{mine['id']}-1700000000000", _folder(sched, mine) / "work" / "x.txt") == "blocked"  # a run chat keeps to its own folder
+
+
+def test_the_job_folder_must_exist_the_store_made_it_a_chat_never_creates_one(tmp_path: Path) -> None:
+    sched, dirs, _ = rig(tmp_path)
+    planted = dirs.chats / CHAT / "jobs" / "j-0badbeef"
+    refuse = make_refuse(dirs, lambda _j: CHAT, CHAT)  # jobs.json says CHAT made it, but no folder was made by the store
+    assert refuse(str(planted / "work" / "x.txt"), True, False) is True
+    assert refuse(str(planted / "work" / "a" / "b.txt"), True, False) is True
+
+
+def test_an_upper_case_work_folder_is_the_same_folder(tmp_path: Path) -> None:
+    sched, dirs, _ = rig(tmp_path)
+    job = sched.create("Words", "teach", "every 2h", parent=CHAT)
+    assert make_refuse(dirs, lambda _j: CHAT, CHAT)(str(_folder(sched, job) / "WORK" / "x.txt"), True, False) is False  # folded like every other name here
+    assert make_refuse(dirs, lambda _j: OTHER, CHAT)(str(_folder(sched, job) / "WORK" / "x.txt"), True, False) is True
 
 
 def test_a_job_folder_planted_here_whose_parent_is_another_is_not_writable(tmp_path: Path) -> None:
@@ -61,9 +76,11 @@ def test_the_job_files_next_to_work_stay_refused(tmp_path: Path) -> None:
     sched, dirs, _ = rig(tmp_path)
     job = sched.create("Words", "teach", "every 2h", parent=CHAT)
     folder = _folder(sched, job)
-    for name in ("job.json", "JOB.md", "runs/1700000000000.json", "notebook/runs.jsonl", "workshop/x.txt", "work.txt"):
+    for name in ("job.json", "JOB.md", "runs/1700000000000.json", "notebook/runs.jsonl", "workshop/x.txt", "work.txt", "work", "WORK2/x.txt"):
         assert _verdict(sched, dirs, tmp_path, CHAT, folder / name) == "blocked", name
     assert _verdict(sched, dirs, tmp_path, CHAT, folder / "work" / ".versions" / "x.txt" / "v0001") == "blocked"  # the store's history
+    assert _verdict(sched, dirs, tmp_path, CHAT, folder / "work" / "a" / ".versions" / "x.txt") == "blocked"  # at any depth
+    assert _verdict(sched, dirs, tmp_path, CHAT, folder / "work" / "a" / ".VERSIONS" / "x.txt") == "blocked"  # in any spelling
 
 
 def test_a_link_in_work_that_leads_to_a_protected_place_is_refused_where_it_leads(tmp_path: Path) -> None:
@@ -77,9 +94,11 @@ def test_a_link_in_work_that_leads_to_a_protected_place_is_refused_where_it_lead
     for name, target in targets.items():
         (folder / "work" / name).symlink_to(target)
         path = folder / "work" / name
-        assert _verdict(sched, dirs, tmp_path, CHAT, path) != "allow", name
+        want = "blocked" if target.is_relative_to(dirs.root) else None  # the schedule folder is outside the data folder's allowed list: asked about, never allowed
+        got = _verdict(sched, dirs, tmp_path, CHAT, path)
+        assert got == want if want else got != "allow", (name, got)
     (folder / "work" / "dir_to_runs").symlink_to(folder / "runs")
-    assert _verdict(sched, dirs, tmp_path, CHAT, folder / "work" / "dir_to_runs" / "x.json") != "allow"
+    assert _verdict(sched, dirs, tmp_path, CHAT, folder / "work" / "dir_to_runs" / "x.json") == "blocked"
 
 
 def test_a_hard_linked_file_in_work_is_refused(tmp_path: Path) -> None:
@@ -144,4 +163,4 @@ def test_a_work_folder_that_is_itself_a_link_to_a_protected_place_gives_no_way_i
     folder = _folder(sched, job)
     (folder / "runs").mkdir(exist_ok=True)
     (folder / "work").symlink_to(folder / "runs")
-    assert _verdict(sched, dirs, tmp_path, CHAT, folder / "work" / "1700000000000.json") != "allow"
+    assert _verdict(sched, dirs, tmp_path, CHAT, folder / "work" / "1700000000000.json") == "blocked"

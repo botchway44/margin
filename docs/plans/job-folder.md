@@ -1,6 +1,6 @@
 # Job folder: JOB.md, notes.md, work/ (C-258, issue #404)
 
-Goal: every scheduled job's folder holds what `docs/plans/memory-v2.md` draws (section "job folder"): `JOB.md`, `notes.md`, `work/`, beside `job.json`, `rules.md`, `progress.md`, `notebook/`, `runs/`. Three slices, one PR each. Slice 1 (JOB.md, #468) is built. This file is the plan for slices 2 and 3, written before them because a job's files are written without anyone watching (HIGH risk).
+Goal: every scheduled job's folder holds what `docs/plans/memory-v2.md` draws (section "job folder"): `JOB.md`, `notes.md`, `work/`, beside `job.json`, `rules.md`, `progress.md`, `notebook/`, `runs/`. Three slices, one PR each. Slice 1 (JOB.md, #468), slice 2 (notes.md, #470) and slice 3 (work/) are built. This file is the plan for slices 2 and 3, written before them because a job's files are written without anyone watching (HIGH risk).
 
 ## What I found before planning (differs from the issue text)
 - A job's `notes.md` already exists. The Memory connector (`connectors/memory.py`, tool `update_notes`) writes `<job folder>/notes.md` (4,000 characters, 0600) and shows it to the run. What was missing: the run's prompt block does not carry it (only runs with that connector saw it), the chat's file tools cannot write it, and the connector writes through a plain `.tmp` name (a link planted there would be followed).
@@ -31,3 +31,8 @@ Goal: every scheduled job's folder holds what `docs/plans/memory-v2.md` draws (s
 
 ## Done means
 Full store suite, basedpyright clean, diagrams `mem-04-folders` and `memory-v2` show the new files solid, `memory-v2.md` updated, board C-258 closed with the PR numbers, an Opus review of each PR with its findings fixed or answered.
+
+## What the Opus reviews changed (2026-12-10)
+- Slice 2: the Memory connector's read of `notes.md` now uses the same hardened reader (`safefile.read_plain_text`: no link followed, one hard link at most, strict UTF-8, no NUL, checked on the open descriptor), notes lines are quoted with `> ` in both places so notes cannot fake a heading or close a fence, a run opened as a chat is refused any write in a job's folder inside `jobguard.py` itself, and a chat can never create a job folder by writing into it (the store's folder must already exist).
+- Slice 3: tests now pin `== "blocked"`, a file named `work`, upper-case `WORK/` and deeper `.versions`; the delete dialogs (list and job page, one shared sentence) say the files the job made are removed too.
+- Logged, not fixed: the version store has no byte budget per folder (applies to chat `work/` too), the Scheduled page does not list work files, a job's `work/` is deleted with the job, the notes shown twice for jobs with the Memory connector.

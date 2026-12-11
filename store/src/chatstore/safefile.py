@@ -7,8 +7,10 @@ link made in between is refused, and finish with a rename (which replaces a link
 
 from __future__ import annotations
 
+import codecs
 import os
 import secrets
+import stat
 from pathlib import Path
 
 
@@ -46,3 +48,33 @@ def copy_private(source: Path, target: Path) -> None:
     fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, "rb") as handle:
         write_private(target, handle.read())
+
+
+def read_plain_text(path: Path, limit: int) -> str | None:
+    """The text of a plain file a model can reach (a job's notes.md), or None. The file is opened without following a link and judged by
+    the open descriptor (a regular file with one link only), so nothing swapped in after a check can be read. Text that is not valid
+    UTF-8 or that holds a NUL byte is None. At most `limit` characters are returned plus a cut mark."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    try:
+        with os.fdopen(fd, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+                return None
+            raw = handle.read(limit * 4 + 1)
+    except OSError:
+        return None
+    try:
+        text = codecs.getincrementaldecoder("utf-8")().decode(raw, final=False).strip()  # strict, but a cut at the read limit may end inside a character
+    except UnicodeDecodeError:
+        return None
+    if "\x00" in text:
+        return None
+    return text if len(text) <= limit else text[:limit] + f"\n[cut off at {limit} characters]"
+
+
+def quoted(text: str) -> str:
+    """Every line starts with '> ': text a model wrote cannot make a heading or a fence line of its own."""
+    return "\n".join(f"> {line}" for line in text.splitlines())
