@@ -87,9 +87,13 @@ def test_start_with_a_summary_then_status_shows_both_items(api: Api) -> None:
 
 
 def test_per_item_pause_resume_and_cancel_by_role(api: Api) -> None:
-    api.post("start", {"id": "chat", "summary": "helper"})
-    api.until(lambda s: s["state"] == "done" and s["summary"]["state"] == "downloading" and s["summary"]["doneBytes"] > 0)
-    assert api.post("pause", {"role": "summary"})[1]["summary"]["state"] == "paused"
+    release = api.hf.hold("helper.gguf", MIB)  # the summary stays "downloading" with its first MiB counted (the store reports every MiB) until the test lets go
+    try:
+        api.post("start", {"id": "chat", "summary": "helper"})
+        api.until(lambda s: s["state"] == "done" and s["summary"]["state"] == "downloading" and s["summary"]["doneBytes"] > 0)
+        assert api.post("pause", {"role": "summary"})[1]["summary"]["state"] == "paused"
+    finally:
+        release.set()
     assert api.post("resume", {"role": "summary"})[0] == 200
     api.until(lambda s: s["summary"]["state"] == "done")
     assert api.post("cancel", {"role": "summary", "deleteFile": False})[0] == 409  # nothing left to cancel

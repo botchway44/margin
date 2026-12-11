@@ -1,7 +1,7 @@
 """A local stand-in for Hugging Face: serves named byte strings over http on 127.0.0.1 with Range support, for the download tests and the real run.
 
 Options per file name: `pace` (seconds slept after each 64 KB block, so a pause can land mid-file), `drop_after` (close the connection after that many body bytes),
-`corrupt` (same length, wrong bytes), `missing` (404). `requests` lists (name, first byte asked for) in order.
+`corrupt` (same length, wrong bytes), `missing` (404), `hold(name, after)` (once `after` body bytes are sent the body waits until the returned event is set, so a test can hold an item in "downloading" for as long as it needs). `requests` lists (name, first byte asked for) in order.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ class FakeHF:
         self.drop_after: dict[str, int] = {}
         self.corrupt: set[str] = set()
         self.missing: set[str] = set()
+        self.holds: dict[str, tuple[int, threading.Event]] = {}
         self.requests: list[tuple[str, int]] = []
         self.lock = threading.Lock()
         outer = self
@@ -62,6 +63,10 @@ class FakeHF:
                             return
                         self.wfile.write(block)
                         sent += len(block)
+                        hold = outer.holds.get(name)
+                        if hold is not None and sent >= hold[0] and not hold[1].wait(30):
+                            self.close_connection = True
+                            return
                         if outer.pace:
                             threading.Event().wait(outer.pace)
                 except (BrokenPipeError, ConnectionResetError):
@@ -73,6 +78,12 @@ class FakeHF:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def hold(self, name: str, after: int) -> threading.Event:
+        """Make downloads of `name` wait, once `after` bytes of the body are sent, until the returned event is set (set it to let them run)."""
+        gate = threading.Event()
+        self.holds[name] = (after, gate)
+        return gate
 
     def stop(self) -> None:
         self.server.shutdown()
