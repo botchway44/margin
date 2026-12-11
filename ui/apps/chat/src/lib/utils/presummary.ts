@@ -166,9 +166,9 @@ export function coveredKey(messages: readonly PresummaryMessage[]): { hash: stri
 	return { hash: fingerprint(messages.map(messageText).join('\n')), ids: messages.map((m) => m.id) };
 }
 
-/** What a draft is built with. Any change makes an old draft wrong. */
-export function recipeKey(parts: { preserveSteps: number; preserveTokens: number; prompt: string; writer: string }): string {
-	return fingerprint(JSON.stringify([parts.prompt, parts.writer, parts.preserveSteps, parts.preserveTokens]));
+/** What a draft is built with: the compaction prompt, the chat's system prompt, the writer and the steps kept. Any change makes an old draft wrong. */
+export function recipeKey(parts: { preserveSteps: number; preserveTokens: number; prompt: string; systemPrompt: string; writer: string }): string {
+	return fingerprint(JSON.stringify([parts.prompt, parts.systemPrompt, parts.writer, parts.preserveSteps, parts.preserveTokens]));
 }
 
 /** The key of the earlier notes a draft was appended to; null when there were none. */

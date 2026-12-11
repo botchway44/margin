@@ -1,7 +1,7 @@
 import { COMPACTION } from '#lib/constants/compaction.constants.ts';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
-import { AUTO_COMPACT_DEFAULT } from '#lib/utils/compaction-setting.ts';
+import { AUTO_COMPACT_CHOICES, AUTO_COMPACT_DEFAULT } from '#lib/utils/compaction-setting.ts';
 import {
 	assessDraft,
 	coveredKey,
@@ -41,7 +41,7 @@ const THREE_PERCENT = 960;
 
 // A chat of 12 messages; the draft covers the first 6.
 const path = Array.from({ length: 12 }, (_, i) => msg(`m${i}`, 'x'.repeat(100 + i)));
-const RECIPE = recipeKey({ preserveSteps: 5, preserveTokens: 3000, prompt: 'Summarize', writer: 'local-small' });
+const RECIPE = recipeKey({ preserveSteps: 5, preserveTokens: 3000, prompt: 'Summarize', systemPrompt: 'Be brief.', writer: 'local-small' });
 
 function draftOf(covered: DatabaseMessage[], over: Partial<PresummaryDraft> = {}): PresummaryDraft {
 	const key = coveredKey(covered);
@@ -71,6 +71,17 @@ describe('presummaryStartPercent: ten points before the auto point', () => {
 		expect(presummaryStartPercent(0.7)).toBe(60);
 		expect(presummaryStartPercent(0.6)).toBe(50);
 		expect(presummaryStartPercent(0.8)).toBe(70);
+	});
+
+	it.each(AUTO_COMPACT_CHOICES.map((choice) => [choice, choice - 10] as const))('picker %i starts at %i', (choice, start) => {
+		expect(presummaryStartPercent(choice / 100)).toBe(start);
+	});
+
+	it('pins the picker table: 60 to 50, 70 to 60, 80 to 70, Off (from the default 70) to 60', () => {
+		const table = [...AUTO_COMPACT_CHOICES.map((c) => presummaryStartPercent(c / 100)), presummaryStartPercent(null)];
+
+		expect([...AUTO_COMPACT_CHOICES]).toEqual([60, 70, 80]);
+		expect(table).toEqual([50, 60, 70, 60]);
 	});
 
 	it('measures from the default point when auto-compact is Off', () => {
@@ -202,12 +213,14 @@ describe('coveredKey', () => {
 });
 
 describe('recipeKey and notesKey', () => {
-	const base = { preserveSteps: 5, preserveTokens: 3000, prompt: 'Summarize', writer: 'local-small' };
+	const base = { preserveSteps: 5, preserveTokens: 3000, prompt: 'Summarize', systemPrompt: 'Be brief.', writer: 'local-small' };
 
 	it('is the same for the same inputs and differs for each one', () => {
 		expect(recipeKey({ ...base })).toBe(RECIPE);
 		expect(recipeKey({ ...base, prompt: 'Summarise' })).not.toBe(RECIPE);
 		expect(recipeKey({ ...base, writer: 'chat' })).not.toBe(RECIPE);
+		expect(recipeKey({ ...base, systemPrompt: 'Be verbose.' })).not.toBe(RECIPE);
+		expect(recipeKey({ ...base, systemPrompt: '' })).not.toBe(RECIPE);
 		expect(recipeKey({ ...base, preserveSteps: 4 })).not.toBe(RECIPE);
 		expect(recipeKey({ ...base, preserveTokens: 2999 })).not.toBe(RECIPE);
 	});
@@ -281,8 +294,14 @@ describe('draftIsValid', () => {
 		expect(draftIsValid(d, ctxOf({ notesHash: notesKey('merged notes') }))).toEqual({ reason: 'notes-changed', valid: false });
 	});
 
+	it('drops it when the chat system prompt changed', () => {
+		const changed = recipeKey({ preserveSteps: 5, preserveTokens: 3000, prompt: 'Summarize', systemPrompt: 'Be verbose.', writer: 'local-small' });
+
+		expect(draftIsValid(draftOf(six), ctxOf({ recipe: changed }))).toEqual({ reason: 'recipe-changed', valid: false });
+	});
+
 	it('drops it when the prompt, the writer or the steps kept changed', () => {
-		const changed = recipeKey({ preserveSteps: 5, preserveTokens: 3000, prompt: 'Another prompt', writer: 'local-small' });
+		const changed = recipeKey({ preserveSteps: 5, preserveTokens: 3000, prompt: 'Another prompt', systemPrompt: 'Be brief.', writer: 'local-small' });
 
 		expect(draftIsValid(draftOf(six), ctxOf({ recipe: changed }))).toEqual({ reason: 'recipe-changed', valid: false });
 	});
