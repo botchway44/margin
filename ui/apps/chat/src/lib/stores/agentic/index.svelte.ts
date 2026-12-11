@@ -63,6 +63,7 @@ import {
 	learningMemoryText,
 	learningPrivateScope
 } from '#lib/services/learning-memory.ts';
+import { chatStoreMidRun } from '#lib/services/midrun-store.ts';
 import { executeNotebookTool } from '#lib/services/notebook.service.ts';
 import { executeOutputTool } from '#lib/services/output.service.ts';
 import { ReadMediaService } from '#lib/services/read-media.service.ts';
@@ -72,6 +73,7 @@ import { SandboxService } from '#lib/services/sandbox.service.ts';
 import { executeSandboxMachineTool } from '#lib/services/sandbox-machine.service.ts';
 import { executeScheduleTool } from '#lib/services/schedule.service.ts';
 import { SearchChatsService } from '#lib/services/search-chats.service.ts';
+import { shellFenceUnavailable, ShellService } from '#lib/services/shell.service.ts';
 import { describeError } from '#lib/services/store-error.ts';
 import { summarizeViaStore } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
@@ -84,10 +86,10 @@ import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { folderState } from '#lib/stores/folder-state.svelte.ts';
-import { projectsStore } from '#lib/stores/projects.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
+import { projectsStore } from '#lib/stores/projects.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import type {
@@ -117,6 +119,7 @@ import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts'
 import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
 import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
+import { rememberStubs, stubbedKeysIn } from '#lib/utils/context-fit.ts';
 import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
@@ -131,12 +134,11 @@ import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MemoryBudget, type MemoryUsage } from '#lib/utils/memory-budget.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
-import { chatStoreMidRun } from '#lib/services/midrun-store.ts';
-import { rememberStubs, stubbedKeysIn } from '#lib/utils/context-fit.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
 import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
+import { fencedShellActive, servedShellActive } from '#lib/utils/shell-tool.ts';
 import {
 	alwaysChange,
 	approvedNote,
@@ -154,6 +156,9 @@ import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
+
+/** How much of a running shell command's output the page keeps for the live view. */
+const LIVE_SHELL_CHARS = 60_000;
 
 /** What the store says about one call that touches files (see guardCall). */
 interface GuardOutcome {
@@ -243,11 +248,7 @@ class AgenticStore {
 	private memoryBudgets = new Map<string, MemoryBudget>();
 	// what each run has spent of it, for the Context tab (counts and node ids only); reactive, a copy of the budget after every change
 	private memoryUsages = new SvelteMap<string, MemoryUsage>();
-	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
-	/** The chat's saved mid-run summary and stubbed results: a reload in the middle of a run takes them back instead of redoing them (utils/midrun-record.ts). */
-	private midRunSaved = chatStoreMidRun();
 	private midRun = new MidRunCompactor({
-		onSaved: (convId, record) => this.midRunSaved.saveCompaction(convId, record),
 		enabled: () => autoCompactFraction(settingsStore.config) !== null,
 		extraTokens: (convId) =>
 			Math.ceil(
@@ -261,6 +262,7 @@ class AgenticStore {
 				toast.info('This task is long: summarizing its earlier steps so it can keep going.');
 			}
 		},
+		onSaved: (convId, record) => this.midRunSaved.saveCompaction(convId, record),
 		summarize: async (messages) => {
 			const window = serverStore.contextSize;
 			const limit = Math.min(
@@ -274,6 +276,9 @@ class AgenticStore {
 		threshold: () => autoCompactFraction(settingsStore.config) ?? COMPACTION.AUTO_THRESHOLD,
 		windowTokens: () => serverStore.contextSize
 	});
+	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
+	/** The chat's saved mid-run summary and stubbed results: a reload in the middle of a run takes them back instead of redoing them (utils/midrun-record.ts). */
+	private midRunSaved = chatStoreMidRun();
 	private sessions = new SvelteMap<string, AgenticSession>();
 	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
 	private signedInRejected = new Set<string>();
@@ -628,64 +633,43 @@ class AgenticStore {
 		context: ToolContext;
 		conversationId: string;
 		effectiveModel: string;
+		/** the folders the person approved for this call in the outside card (the fence may write there, for this command only) */
+		once: string[];
 		toolCall: ToolCall;
 	}): Promise<ToolExecutionResult> {
-		const { approvedHost, callbacks, context, conversationId, effectiveModel, toolCall } = params;
+		const { approvedHost, context, conversationId, effectiveModel, toolCall } = params;
 		const { signal } = context;
 		const toolName = toolCall.function.name;
 		const toolSource = toolsStore.getToolSource(toolName);
 
-		if (
-			toolSource === ToolSource.SERVER &&
-			toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND &&
-			callbacks.createToolResultMessage &&
-			callbacks.updateToolResultMessage
-		) {
+		// The shell runs inside the store's fence, never on llama-server (which no longer serves it, except in a container runtime, where it is the container's):
+		// the folders the person approved for this call travel with it, and nothing falls back to an unfenced run.
+		if (toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND && fencedShellActive()) {
 			const args = this.parseToolArguments(toolCall.function.arguments);
-			const cwd = await this.cwdFor(conversationId);
 
-			// the first update creates the result message, so the output shows live
-			context.update('');
+			let live = '';
 
-			let accumulated = '';
-			let isError = false;
-
-			// the command can move to the background from its row while it runs, as a task of
-			// this conversation
 			try {
-				for await (const ev of ToolsService.streamTool(
-					toolName,
-					args,
+				return await ShellService.executeShell(
+					{
+						background: args.background === true ? true : undefined,
+						command: typeof args.command === 'string' ? args.command : '',
+						timeout: typeof args.timeout === 'number' ? args.timeout : undefined
+					},
+					conversationId,
+					params.once,
 					signal,
-					cwd,
-					conversationId
-				)) {
-					if (ev.execId !== undefined) {
-						backgroundTasksStore.attach(conversationId, toolCall.id, ev.execId);
-					}
-
-					if (ev.chunk !== null) {
-						accumulated += ev.chunk;
-						context.update(accumulated);
-					}
-
-					if (ev.done) {
-						if (ev.error) {
-							accumulated = accumulated
-								? `${accumulated}\nError: ${ev.error}`
-								: `Error: ${ev.error}`;
-							context.update(accumulated);
-							isError = true;
-						}
-
-						break;
-					}
-				}
+					(piece) => {
+						// the output shows live in the call's row; only the last part is kept in the page (the model gets the store's cut result)
+						live = (live + piece).slice(-LIVE_SHELL_CHARS);
+						context.update(live);
+					},
+					// the command is running: its row can now move it to the background
+					(jobId) => backgroundTasksStore.attach(conversationId, toolCall.id, jobId)
+				);
 			} finally {
 				backgroundTasksStore.forget(toolCall.id);
 			}
-
-			return { content: accumulated, isError };
 		}
 
 		if (toolSource === ToolSource.SERVER) {
@@ -983,7 +967,8 @@ class AgenticStore {
 
 				case HarnessEventType.DONE:
 					// the run finished: its summary is of no use to the next one (stubbed results stay: the prefix the server cached keeps them)
-					if (this.midRun.active(conversationId)) void this.midRunSaved.saveCompaction(conversationId, null);
+					if (this.midRun.active(conversationId))
+						void this.midRunSaved.saveCompaction(conversationId, null);
 
 					onFlowComplete?.(withTotalTime(event.timings, startedAt));
 
@@ -1139,6 +1124,11 @@ class AgenticStore {
 		// How much to ask is a setting (see tool-approval.ts). Server and browser tools are covered; a connector's tool follows its own setting above.
 		const outside = guard.outside;
 		const covered = toolsStore.getToolSource(toolName) !== ToolSource.MCP;
+		// no fence around this shell: the fence answered 503 on this Mac, or llama-server serves the shell itself (host or container, the page cannot tell).
+		// It asks every time, at every level, with no "always allow"
+		const unfencedShell =
+			toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND &&
+			((fencedShellActive() && shellFenceUnavailable()) || servedShellActive());
 		const plan = connectorCall
 			? outside
 				? 'outside-card'
@@ -1146,10 +1136,18 @@ class AgenticStore {
 					? 'auto'
 					: 'normal'
 			: covered
-				? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
+				? approvalPlan(
+						normalizeApproval(settingsStore.config.toolApproval),
+						Boolean(outside),
+						unfencedShell
+					)
 				: 'normal';
 
 		let permission: ToolPermissionDecision;
+
+		// folders the store now keeps as always-allowed: the fence's `once` list carries only the others
+		const rememberedDirs: string[] = [];
+
 		let signedInHow: 'once' | 'always' | 'setting' | null =
 			signedIn && connectorCall?.action === 'run' ? 'setting' : null;
 
@@ -1167,7 +1165,7 @@ class AgenticStore {
 				toolCall.id,
 				context.signal,
 				plan === 'outside-card' ? (outside ?? undefined) : undefined,
-				connectorCall?.action === 'ask',
+				connectorCall?.action === 'ask' || unfencedShell,
 				signedIn && connectorCall?.action === 'ask' ? signedIn : undefined
 			);
 
@@ -1235,6 +1233,7 @@ class AgenticStore {
 						const refused = await allowFolder(outside.folder, dir, conversationId);
 
 						if (refused) toast.warning(`Allowed this time only. ${refused}`);
+						else rememberedDirs.push(dir);
 					}
 
 					void projectsStore.refresh(); // the folder is attached now: a lone chat with a folder is a project (workspace_ops.py)
@@ -1247,13 +1246,18 @@ class AgenticStore {
 
 		throwIfAborted(context.signal);
 
+		// the folders approved for this one call (the shell's fence may write there, only for this command)
+		// ONLY from a card the person answered for this call: the automatic level shows no card, so nothing is approved
+		const shellOnce =
+			outside && plan === 'outside-card' && permission !== ToolPermissionDecision.DENY
+				? outside.dirs.filter((dir) => !rememberedDirs.includes(dir))
+				: [];
 		// the time waiting for permission does not count
 		const toolStartTime = performance.now();
 
 		let execution: ToolExecutionResult;
 
-		// Streaming tools (currently only exec_shell_command): mark
-		// the session so the matching renderer can switch to live mode.
+		// mark the session: the renderer of a tool that shows its output while it runs (none does today) can switch to live mode.
 		this.updateSession(conversationId, { executingToolCallId: toolCall.id });
 
 		try {
@@ -1266,6 +1270,7 @@ class AgenticStore {
 							context,
 							conversationId,
 							effectiveModel,
+							once: shellOnce,
 							toolCall
 						});
 		} catch (error) {
@@ -1505,27 +1510,39 @@ class AgenticStore {
 		return JSON.parse(trimmed) as Record<string, unknown>;
 	}
 
+	private publishMemoryUsage(conversationId: string): void {
+		const budget = this.memoryBudgets.get(conversationId);
+
+		if (budget) this.memoryUsages.set(conversationId, budget.usage());
+	}
+
 	/**
 	 * ChatService as the harness's inference client: one streamed completion
 	 * per turn, its callbacks turned into events.
 	 */
 	/** A reload in the middle of a run: the chat's saved summary (if it still describes these messages) and stubbed results come back. Never throws. */
-	private async takeBackSavedState(conversationId: string, messages: ApiChatMessageData[]): Promise<void> {
+	private async takeBackSavedState(
+		conversationId: string,
+		messages: ApiChatMessageData[]
+	): Promise<void> {
 		const saved = await this.midRunSaved.load(conversationId);
 
 		if (!saved) return;
 
 		rememberStubs(saved.stubbed);
 
-		if (saved.compaction && this.midRun.restore(conversationId, toAgenticMessages(messages) as ApiChatMessageData[], saved.compaction)) {
-			logEvent('compaction.midrun_restored', conversationId, { replaced: saved.compaction.replaced });
+		if (
+			saved.compaction &&
+			this.midRun.restore(
+				conversationId,
+				toAgenticMessages(messages) as ApiChatMessageData[],
+				saved.compaction
+			)
+		) {
+			logEvent('compaction.midrun_restored', conversationId, {
+				replaced: saved.compaction.replaced
+			});
 		}
-	}
-
-	private publishMemoryUsage(conversationId: string): void {
-		const budget = this.memoryBudgets.get(conversationId);
-
-		if (budget) this.memoryUsages.set(conversationId, budget.usage());
 	}
 
 	/**

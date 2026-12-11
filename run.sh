@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Start everything for the chat app: the chat store (SQLite) and llama-server serving the UI.
-#   ./run.sh                     ALL 8 tools: read_file, file_glob_search, grep_search, get_info,
-#                                write_file, edit_file, exec_shell_command, background_task
-#                                (they run on THIS machine)
+#   ./run.sh                     ALL tools: read_file, file_glob_search, grep_search, get_info,
+#                                write_file, edit_file (llama-server serves these six, on THIS machine),
+#                                plus the shell, which the chat app runs through the chat store's fence
+#                                (POST /api/shell/run), not through llama-server. With TOOLS_RUNTIME=docker:*
+#                                llama-server keeps its own shell: it runs inside the container.
 #   TOOLS=readonly ./run.sh      only the four that cannot change anything
 #   TOOLS=none ./run.sh          no tools
 #   TOOLS_RUNTIME=docker:ubuntu ./run.sh   run the tools inside a container instead of on this Mac
@@ -27,9 +29,9 @@ if [ -n "${MARGIN_PYTHON:-}" ] && [ -x "$MARGIN_PYTHON" ]; then BUNDLED_PY="$MAR
 elif [ -n "${MARGIN_RUNTIME:-}" ] && [ -x "$MARGIN_RUNTIME/python/bin/python3" ]; then BUNDLED_PY="$MARGIN_RUNTIME/python/bin/python3"; fi
 PY="${BUNDLED_PY:-python3}"
 if [ "${STORE_PORT:-8124}" = "8124" ] && [ "${ONLY:-}" != "model" ] && [ -z "${MARGIN_DATA_DIR:-}" ]; then
-  "$PY" "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true
+  "$PY" -s "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true
 fi
-DATA_DIR="$("$PY" "$DATADIR_PY" --print)"
+DATA_DIR="$("$PY" -s "$DATADIR_PY" --print)"
 
 # Settings saved from the desktop app's control panel (Home > Systems > Chat model > Configure):
 # ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
@@ -108,6 +110,7 @@ TOOLS="${TOOLS:-all}"
 ONLY="${ONLY:-}"
 case "$ONLY" in ""|store|model) ;; *) echo "ONLY is store or model" >&2; exit 1 ;; esac
 TOOLS_RUNTIME="${TOOLS_RUNTIME:-}"
+UV_RUN=(uv run -q)  # the one place that runs the store's Python through uv (the store itself and the llama-server profile)
 DIST="$HERE/ui/apps/chat/dist"
 
 # ONLY=store (the background watcher starts it this way at login) needs none of the model, the vision file or the built page.
@@ -136,7 +139,18 @@ tool_args=()
 case "$TOOLS" in
   none) ;;
   readonly) tool_args=(--tools read_file,file_glob_search,grep_search,get_info) ;;
-  *) tool_args=(--tools "$TOOLS") ;;
+  # The host shell is not served by llama-server: the app runs it through the store's fence (C-166 S7).
+  # In a container runtime (TOOLS_RUNTIME=docker:*) the shell runs INSIDE the container, so llama-server keeps serving it.
+  all)
+    if [ -n "$TOOLS_RUNTIME" ]; then tool_args=(--tools all)
+    else tool_args=(--tools read_file,file_glob_search,grep_search,get_info,write_file,edit_file); fi ;;
+  *)
+    custom="$TOOLS"
+    if [ -z "$TOOLS_RUNTIME" ]; then  # a custom list never serves the unfenced host shell
+      custom="$(printf '%s' "$TOOLS" | tr ',' '\n' | { grep -vxE 'exec_shell_command|background_task' || true; } | paste -sd, -)"
+      [ "$custom" != "$TOOLS" ] && echo "note: llama-server does not serve exec_shell_command or background_task on this Mac; the app runs the shell through its fence." >&2
+    fi
+    [ -n "$custom" ] && tool_args=(--tools "$custom") ;;
 esac
 [ -n "$TOOLS_RUNTIME" ] && [ "$TOOLS" != "none" ] && tool_args+=(--tools-runtime "$TOOLS_RUNTIME")
 
@@ -167,7 +181,7 @@ if [ "$ONLY" != "model" ]; then
 if [ -n "$BUNDLED_PY" ]; then
   store_cmd=(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -c "from chatstore.server import main; main()")
 else
-  store_cmd=(uv run -q chatstore)
+  store_cmd=("${UV_RUN[@]}" chatstore)
 fi
 (cd "$HERE/store" && exec "${store_cmd[@]}" --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
   --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT" ${STORE_EXTRA_ARGS:-}) > >(tee -a "$LOGDIR/store.log") 2>&1 &
@@ -175,11 +189,73 @@ pids+=($!)
 fi
 
 if [ "$ONLY" != "store" ]; then
+# C-166 layer 2 (docs/plans/shell-fence.md S8): llama-server's own tools (write_file, edit_file, exec_shell_command) run as you and POST /tools on this
+# port has no guard, so the server itself starts inside a sandbox profile: no writes to ~/.margin except the names the file tools may write, none to
+# Margin's code (this whole folder, the page the server serves included), the login and key files, the launch-agent folders or the llama.cpp install,
+# and no reads of the database, settings or schedule. A server that cannot be wrapped (no sandbox-exec, or the profile could not be built) starts as
+# before, with one line saying why. This never blocks startup.
+real_dir() {  # the folder a command really lives in, a link to it followed
+  local f="$1" t; while [ -L "$f" ]; do t="$(readlink "$f")"; case "$t" in /*) f="$t" ;; *) f="$(dirname "$f")/$t" ;; esac; done
+  (cd "$(dirname "$f")" 2>/dev/null && pwd -P)
+}
+wrap_cmd=()
+if [ ! -x /usr/bin/sandbox-exec ]; then
+  echo "llama-server wrap: off (sandbox-exec not found)" >&2
+else
+  # the binary by its own name (a link stays a link), and the folder it really lives in with the libraries it loads (Homebrew: the version folder above bin)
+  wrap_real="$(real_dir "$LLAMA_SERVER")"
+  case "$wrap_real" in */Cellar/*/*/bin) wrap_real="$(dirname "$wrap_real")" ;; esac
+  # the only places llama-server may write besides its temp folders and the chat folders: the slot-save folder, and the project folders the store knows now
+  # (llama_projects.py: the open folder, the recent ones, those attached to a workspace, and MARGIN_WRITABLE_DIRS, plus the git worktrees of each)
+  mkdir -p "$HOME/.cache/llama-slots" 2>/dev/null || true
+  wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE" --code-dir "$LLAMA_SERVER" --allow-dir "$HOME/.cache/llama-slots")
+  [ -n "$wrap_real" ] && wrap_args+=(--code-dir "$wrap_real")
+  # Homebrew (C-268): the version folder is not all of it. bin/ holds the link run.sh follows (a swapped link would make the next start run unwrapped), and the
+  # server loads libraries from opt/<name>/lib, which links into Cellar. Each of those folders is read-only too.
+  case "$wrap_real" in
+    */Cellar/*/*)
+      brew_prefix="${wrap_real%%/Cellar/*}"
+      [ -d "$brew_prefix/bin" ] && wrap_args+=(--code-dir "$(cd "$brew_prefix/bin" && pwd -P)")
+      while IFS= read -r lib; do
+        [ -n "$lib" ] && lib_dir="$(cd "$(dirname "$lib")/.." 2>/dev/null && pwd -P)" && [ -n "$lib_dir" ] && wrap_args+=(--code-dir "$lib_dir")
+      done < <(otool -L "$LLAMA_SERVER" 2>/dev/null | awk -v p="$brew_prefix/opt/" 'index($1, p) == 1 { print $1 }')
+      ;;
+  esac
+  # a git worktree keeps its config and hooks in the main repository's .git, outside this folder: `core.hooksPath` or a hook written there runs the next time
+  # anyone commits, so all of it is read-only (C-268). The profile also refuses any `.git/config` and `.git/hooks`, wherever they are.
+  git_common="$(git -C "$HERE" rev-parse --git-common-dir 2>/dev/null || true)"
+  case "$git_common" in /*) ;; ?*) git_common="$HERE/$git_common" ;; esac
+  if [ -n "$git_common" ] && [ -d "$git_common" ]; then
+    git_real="$(cd "$git_common" && pwd -P)"
+    case "$git_real" in "$(cd "$HERE" && pwd -P)"/*) ;; *) wrap_args+=(--code-dir "$git_real") ;; esac  # inside this folder it is protected already
+  fi
+  # the programs this script starts next: the folder each is found in AND the folder it really lives in are read-only, or a swapped file there makes the next
+  # start run unwrapped. (Writes are refused everywhere except temp, devices and the named project folders; this is a second line for the folders these programs live in.)
+  for prog in "$PY" uv git node npm; do
+    prog_path="$(command -v "$prog" 2>/dev/null || true)"
+    [ -n "$prog_path" ] || continue
+    for prog_dir in "$(dirname "$prog_path")" "$(real_dir "$prog_path")"; do
+      [ -n "$prog_dir" ] && [ "$prog_dir" != "$HOME" ] && [ "$prog_dir" != / ] && wrap_args+=(--code-dir "$prog_dir")
+    done
+  done
+  wrap_err="$(mktemp 2>/dev/null || echo /dev/null)"
+  if [ -n "$BUNDLED_PY" ]; then
+    wrap_profile="$(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -m chatstore.llama_profile "${wrap_args[@]}" 2>"$wrap_err")" || wrap_profile=""
+  else
+    wrap_profile="$(cd "$HERE/store" && "${UV_RUN[@]}" python -m chatstore.llama_profile "${wrap_args[@]}" 2>"$wrap_err")" || wrap_profile=""
+  fi
+  if [ "${wrap_profile#"(version 1)"}" != "$wrap_profile" ]; then  # a profile, not an empty answer or some other text: sandbox-exec would refuse it and the server would not start
+    wrap_cmd=(/usr/bin/sandbox-exec -p "$wrap_profile")
+  else
+    echo "llama-server wrap: off (the profile could not be built: $(head -c 200 "$wrap_err" 2>/dev/null | tr '\n' ' '))" >&2
+  fi
+  [ "$wrap_err" = /dev/null ] || rm -f "$wrap_err"
+fi
 spec_args=()
 [ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max "$DRAFT_N")
 mm_args=()
 [ -n "$MMPROJ" ] && mm_args=(--mmproj "$MMPROJ")
-"$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
+${wrap_cmd[@]+"${wrap_cmd[@]}"} "$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
   ${spec_args[@]+"${spec_args[@]}"} \
   -ngl "$GPU_LAYERS" -c "$CONTEXT" -np "$PARALLEL" -fa "$FLASH_ATTN" --cache-type-k "$CACHE_TYPE" --cache-type-v "$CACHE_TYPE" \
   -b "$UBATCH" -ub "$UBATCH" --cache-ram "$CACHE_RAM" -cms "$CHECKPOINT_STEP" \
@@ -192,6 +268,6 @@ echo "chat app:   http://127.0.0.1:$PORT   (loading the model takes a few minute
 echo "chat store: http://127.0.0.1:$STORE_PORT   database: $DATA_DIR/chats.db"
 echo "logs:       ./logs.sh follows $DATA_DIR/logs (errors and what the app did)"
 echo "tools:      $TOOLS${TOOLS_RUNTIME:+ (in $TOOLS_RUNTIME)}"
-[ "$TOOLS" = "all" ] && echo "            the model can write files and run shell commands here; the UI asks first"
+[ "$TOOLS" = "all" ] && echo "            the model can write files here and run shell commands inside the fence; the UI asks first"
 [ "$SUMMARIZER" = "1" ] && echo "summaries:  small model, loaded when needed, unloaded after ${SUMMARY_IDLE}s idle" || echo "summaries:  main model"
 wait

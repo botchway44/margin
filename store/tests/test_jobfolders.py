@@ -342,9 +342,9 @@ def test_a_run_prompt_has_the_jobs_and_the_parents_rules_and_progress_and_nothin
     settle(sched)
     system = next(m["content"] for m in model.requests[0]["messages"] if m["role"] == "user")  # the notes are in the user message, fenced (review of #102)
     prompt = json.dumps(model.requests[0]["messages"])
-    for wanted in (CHAT_RULES, CHAT_PROGRESS, "JOB-RULES-7701", "JOB-PROGRESS-7702"):
+    for wanted in (CHAT_RULES, CHAT_PROGRESS, "JOB-RULES-7701", "JOB-PROGRESS-7702", "JOB-NOTES-7703"):  # the job's own notes.md reaches its run (C-258 slice 2)
         assert wanted in system
-    for hidden in ("NOTES-OF-THE-PARENT-5523", "NOTEBOOK-OF-THE-PARENT-5524", "CHAT-INDEX-5525", "JOB-NOTES-7703"):
+    for hidden in ("NOTES-OF-THE-PARENT-5523", "NOTEBOOK-OF-THE-PARENT-5524", "CHAT-INDEX-5525"):
         assert hidden not in prompt  # the parent's notes and notebook never reach a run (byte check)
     assert system.index(CHAT_RULES) < system.index("JOB-RULES-7701")  # the job's own rules come last and win
     model.shutdown()

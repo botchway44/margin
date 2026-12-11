@@ -1,0 +1,159 @@
+{
+ "comment": "The one model catalog, read by store/src/chatstore/model_catalog.py and desktop/firstrun/choose.js. Byte counts and sha256 come from the Hugging Face tree API (checked 2026-12-11); the opt-in test MARGIN_NETWORK_TESTS=1 re-reads them. Shards are listed in order.",
+ "entries": [
+  {
+   "id": "small",
+   "label": "Gemma 4 E4B",
+   "role": "chat",
+   "tier": "small",
+   "repo": "ggml-org/gemma-4-E4B-it-GGUF",
+   "license": "Apache-2.0",
+   "context": 8192,
+   "files": [
+    {
+     "name": "gemma-4-E4B-it-Q4_0.gguf",
+     "bytes": 4590807392,
+     "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2"
+    }
+   ]
+  },
+  {
+   "id": "medium",
+   "label": "Gemma 4 12B",
+   "role": "chat",
+   "tier": "medium",
+   "repo": "ggml-org/gemma-4-12B-it-GGUF",
+   "license": "Apache-2.0",
+   "context": 16384,
+   "files": [
+    {
+     "name": "gemma-4-12B-it-Q4_0.gguf",
+     "bytes": 7219673216,
+     "sha256": "3712b9bd32cae83a22f67ee7a4466d8d7a4f21646ac8a07d19bf9418e8767a70"
+    }
+   ]
+  },
+  {
+   "id": "large",
+   "label": "Gemma 4 26B A4B",
+   "role": "chat",
+   "tier": "large",
+   "repo": "ggml-org/gemma-4-26B-A4B-it-GGUF",
+   "license": "Apache-2.0",
+   "context": 32768,
+   "files": [
+    {
+     "name": "gemma-4-26B-A4B-it-Q4_0.gguf",
+     "bytes": 14618145824,
+     "sha256": "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03"
+    }
+   ]
+  },
+  {
+   "id": "xl",
+   "label": "Qwen4 35B A3B",
+   "role": "chat",
+   "tier": "xl",
+   "repo": "ggml-org/Qwen4-35B-A3B-GGUF",
+   "license": "Apache-2.0",
+   "context": 32768,
+   "files": [
+    {
+     "name": "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+     "bytes": 10948032,
+     "sha256": "3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c"
+    },
+    {
+     "name": "Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf",
+     "bytes": 27989660224,
+     "sha256": "5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634"
+    },
+    {
+     "name": "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf",
+     "bytes": 4897230240,
+     "sha256": "70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7"
+    }
+   ]
+  },
+  {
+   "id": "qwen3-4b",
+   "label": "Qwen3 4B",
+   "role": "chat",
+   "tier": "alt",
+   "repo": "Qwen/Qwen3-4B-GGUF",
+   "license": "Apache-2.0",
+   "context": 8192,
+   "files": [
+    {
+     "name": "Qwen3-4B-Q4_K_M.gguf",
+     "bytes": 2497280256,
+     "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+    }
+   ]
+  },
+  {
+   "id": "qwen3-8b",
+   "label": "Qwen3 8B",
+   "role": "chat",
+   "tier": "alt",
+   "repo": "Qwen/Qwen3-8B-GGUF",
+   "license": "Apache-2.0",
+   "context": 16384,
+   "files": [
+    {
+     "name": "Qwen3-8B-Q4_K_M.gguf",
+     "bytes": 5027783488,
+     "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
+    }
+   ]
+  },
+  {
+   "id": "qwen3-14b",
+   "label": "Qwen3 14B",
+   "role": "chat",
+   "tier": "alt",
+   "repo": "Qwen/Qwen3-14B-GGUF",
+   "license": "Apache-2.0",
+   "context": 32768,
+   "files": [
+    {
+     "name": "Qwen3-14B-Q4_K_M.gguf",
+     "bytes": 9001752960,
+     "sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0"
+    }
+   ]
+  },
+  {
+   "id": "qwen3-30b",
+   "label": "Qwen3 30B A3B",
+   "role": "chat",
+   "tier": "alt",
+   "repo": "Qwen/Qwen3-30B-A3B-GGUF",
+   "license": "Apache-2.0",
+   "context": 32768,
+   "files": [
+    {
+     "name": "Qwen3-30B-A3B-Q4_K_M.gguf",
+     "bytes": 18556685824,
+     "sha256": "0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5"
+    }
+   ]
+  },
+  {
+   "id": "summary",
+   "label": "Gemma 4 E4B (summaries)",
+   "role": "summary",
+   "tier": "summary",
+   "repo": "unsloth/gemma-4-E4B-it-GGUF",
+   "license": "Apache-2.0",
+   "context": 8192,
+   "files": [
+    {
+     "name": "gemma-4-E4B-it-Q3_K_S.gguf",
+     "bytes": 3862379648,
+     "sha256": "fe6e02cdcd5f3287b4ac146ea68ea2c73363bf935159aa254a9d280a4ffe31aa"
+    }
+   ]
+  }
+ ]
+}

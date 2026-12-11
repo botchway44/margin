@@ -8,10 +8,10 @@ in the schedule folder (notes/<job>.txt), and a run that writes to the new place
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
+from ..safefile import quoted, read_plain_text, write_private
 from .base import Connector, ToolReply, tool_definition
 
 MAX_NOTES = 4000
@@ -31,11 +31,8 @@ def job_notes_file(job_dir: object) -> Path | None:
 def read_notes(home: object, job_id: object, job_dir: object = "") -> str:
     """The job's notes: the ones in its own folder when there are any, else the old file in the schedule folder."""
     own = job_notes_file(job_dir)
-    if own is not None and own.is_file() and not own.is_symlink():
-        try:
-            return own.read_text(encoding="utf-8")[:MAX_NOTES]
-        except OSError:
-            return ""
+    if own is not None and own.is_file() and not own.is_symlink():  # a link falls through to the old file, as before
+        return read_plain_text(own, MAX_NOTES) or ""  # the chat that made the job may write this file too: no link, one hard link at most, strict UTF-8
     path = notes_path(home, job_id)
     try:
         return path.read_text(encoding="utf-8")[:MAX_NOTES] if path else ""
@@ -65,7 +62,7 @@ class Memory(Connector):
             lines.append(f"Your report from the last run:\n---\n{str(previous['answer'])[:MAX_REPORT]}\n---")
         else:
             lines.append("There was no earlier run that finished with a report.")
-        lines.append(f"Your notes:\n---\n{notes}\n---" if notes.strip() else "Your notes are empty.")
+        lines.append(f"Your notes (every line starts with '> '):\n{quoted(notes)}" if notes.strip() else "Your notes are empty.")
         return "\n".join(lines)
 
     def run_tool(self, name: str, args: dict, grant: dict, state: dict) -> ToolReply:
@@ -78,10 +75,7 @@ class Memory(Connector):
         if len(text) > MAX_NOTES:
             return f"The notes are {len(text)} characters: keep them under {MAX_NOTES} and send them again.", False
         path.parent.mkdir(parents=True, exist_ok=True)
-        temp = path.with_suffix(".tmp")
-        temp.write_text(text, encoding="utf-8")
-        os.chmod(temp, 0o600)
-        os.replace(temp, path)
+        write_private(path, text.encode("utf-8"))  # atomic, 0600 from the first byte, never through a link a chat's model put at the temp name
         if own is not None:  # the notes moved into the job's folder: the old file in the schedule folder is not read again
             old = notes_path(state.get("home"), state.get("job"))
             if old is not None:

@@ -10,11 +10,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fetchPageToken } from './helpers/page-token.mjs';
 const { dataDir } = createRequire(import.meta.url)('../datadir.js');
 
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
-const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+// POST /api/workspace needs the page token (C-265): fetch it the way the page does
+const pageToken = await fetchPageToken(STORE, UI);
+const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': pageToken }, body: JSON.stringify(b) });
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'lgs-proj-'));
@@ -87,7 +90,7 @@ try {
 		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: c.id });
 		await post('/api/conversations/delete', { ids: [c.id] });
 	}
-	await post('/api/workspace', { path: previous || null });
+	if (!(await post('/api/workspace', { path: previous || null })).ok) throw new Error('restoring the opened folder failed: the owner\'s store may still point at a test folder');
 	for (const n of fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []) if (!wsBefore.has(n)) fs.rmSync(path.join(wsBase, n), { recursive: true, force: true });
 	for (const d of [proj, profile]) fs.rmSync(d, { recursive: true, force: true });
 }

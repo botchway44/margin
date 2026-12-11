@@ -16,23 +16,59 @@ const google = (accounts: { id: string; description: string; ok?: boolean }[]): 
 const all = (list: ConnectorInfo[]) => new Set(list.flatMap((c) => c.tools));
 
 describe('connectedSourcesHint', () => {
-	it('names every connected account of a source, what each allowed, and the tools', () => {
-		const list = [google([{ id: 'a@gmail.com', description: 'mail, calendar' }, { id: 'b@work.org', description: 'files' }])];
+	it('produces the exact mapped text for the Google example', () => {
+		const ACCOUNT = 'sam@example.com';
+		const list = [google([{ id: ACCOUNT, description: 'Gmail, Calendar, Drive, Contacts, Tasks' }])];
+		const text = connectedSourcesHint(list, all(list));
+		const expected = [
+			'Connected sources (the person signed in; use these tools for them, not the browser, web or disk):',
+			`- Google (account ${ACCOUNT}, read-only): calendar_list = events and meetings; gmail_search / gmail_read = email; drive_search / drive_read = Drive files; contacts_search = people and phone numbers; tasks_list = to-dos; google_accounts = which accounts are connected. Pass account="${ACCOUNT}".`
+		].join('\n');
+
+		expect(text).toBe(expected);
+	});
+
+	it('produces one line per source', () => {
+		const FIGMA: ConnectorInfo = {
+			accounts: [{ description: 'Design files', id: 'sam-figma', label: 'Sam', note: '', ok: true }],
+			default: false, description: 'Reads Figma files.', excludes: [], hasAccounts: true, hint: '', id: 'figma', keywords: ['figma'],
+			label: 'Figma', maxAccounts: 1, readOnly: true, setupNeeded: null, tag: 'design', tools: ['figma_get_file']
+		};
+		const list = [
+			google([{ id: 'sam@example.com', description: 'Gmail, Calendar, Drive, Contacts, Tasks' }]),
+			FIGMA
+		];
+		const text = connectedSourcesHint(list, all(list));
+		const lines = text.split('\n');
+
+		expect(lines).toHaveLength(3);
+		expect(lines[0]).toContain('Connected sources');
+		expect(lines[1]).toContain('Google');
+		expect(lines[2]).toContain('Figma');
+	});
+
+	it('includes Pass account= when accounts exist', () => {
+		const list = [google([{ id: 'sam@example.com', description: 'Gmail, Calendar, Drive, Contacts, Tasks' }])];
 		const text = connectedSourcesHint(list, all(list));
 
-		expect(text).toContain('a@gmail.com');
-		expect(text).toContain('mail, calendar');
-		expect(text).toContain('b@work.org');
-		expect(text).toContain('gmail_search');
-		expect(text.split(/\s+/).length).toBeLessThan(60);
+		expect(text).toContain('Pass account="sam@example.com"');
 	});
+
+	it('an unknown tool appears by name only with no invented description', () => {
+		const text = connectedSourcesHint(FAKE_CONNECTORS, all(FAKE_CONNECTORS));
+
+		expect(text).toContain('notes_read');
+		expect(text).not.toContain('notes_read =');
+	});
+
 	it('works for a source the app has never heard of, with no change to the app', () => {
 		const text = connectedSourcesHint(FAKE_CONNECTORS, all(FAKE_CONNECTORS));
 
 		expect(text).toContain('Notebooks');
-		expect(text).toContain('home (Plain text notes)');
+		expect(text).toContain('home');
 		expect(text).toContain('notes_read');
 	});
+
 	it('is empty when nothing is connected, or an account needs reconnecting, or its tools are not offered', () => {
 		expect(connectedSourcesHint(STORE_CONNECTORS, all(STORE_CONNECTORS))).toBe('');
 		expect(connectedSourcesHint([], new Set())).toBe('');
@@ -40,6 +76,7 @@ describe('connectedSourcesHint', () => {
 		expect(connectedSourcesHint(stale, all(stale))).toBe('');
 		expect(connectedSourcesHint([NOTES], new Set())).toBe('');
 	});
+
 	it('never carries a token-shaped value (only labels and tool names are used)', () => {
 		const text = connectedSourcesHint(FAKE_CONNECTORS, all(FAKE_CONNECTORS));
 

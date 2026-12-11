@@ -28,6 +28,13 @@ export class FakeChatDb {
 	readonly messages = new Map<string, DatabaseMessage>();
 
 	readonly service = {
+		/** A new, empty chat (the fake keeps its one conversation row; the store only needs the answer). */
+		createConversation: async (name: string): Promise<DatabaseConversation> => ({
+			currNode: null,
+			id: 'fresh',
+			lastModified: 1,
+			name
+		}),
 		createMessageBranch: async (
 			message: Omit<DatabaseMessage, 'id'>,
 			parentId: string | null
@@ -67,6 +74,10 @@ export class FakeChatDb {
 
 			this.messages.set(made.id, made);
 			this.messages.get(parentId)?.children.push(made.id);
+
+			// a chat with nothing yet ends at its system prompt
+			if (this.conversation.currNode === parentId)
+				this.conversation = { ...this.conversation, currNode: made.id };
 
 			return made;
 		},

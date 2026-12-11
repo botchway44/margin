@@ -7,7 +7,14 @@ SBPL decides by the LAST rule that matches, so the order below matters:
 1. everything is allowed, then every write outside the scope list (plus the scratch folder and a few device files) is refused;
 2. the data folder and every alias name get `deny file-read*` and `deny file-write*`, before any allow below;
 3. the folders the scope lists as writable, and the private folders it lists as readable, are allowed back in;
-4. Margin's own code folders are refused for writing again (belt and braces), then local network, Apple Events and app launching.
+4. each folder ABOVE a writable or readable private folder, inside the data folder, gets `file-read-metadata` by LITERAL name (C-260): `realpath(3)`
+   (Python's launcher, ensurepip) looks at every folder on the way to the venv, and the data deny above refuses even that. Metadata is the
+   name's existence, size and times: listing a folder or reading a file still needs `file-read-data`, which stays refused;
+5. a job's signed state is refused for reading again (C-265): `job.json` anywhere in the data folder, and the run records and notebook of `me/jobs/<job>/`
+   (the folder guard refuses them to the file tools, jobguard.py; `me/` and the chat folder are readable, so the fence must say it too). Case-insensitive,
+   because the disk may ignore case. The job's notes, JOB.md and rules stay readable;
+   A job run's own chat folder is `me/jobs/<job>/runs/<run>/`: it is allowed back in after those denies (`scope.own_chat`), but `job.json` stays refused in it;
+7. Margin's own code folders are refused for writing again (belt and braces), then local network, Apple Events and app launching.
 
 A folder name is only ever pasted after `sbpl_quote` has accepted it. A name that could end the string or open a rule is refused
 with `ProfileError`: it is never escaped, because an escape that is wrong once is a hole in a fence.
@@ -46,9 +53,47 @@ def _subpaths(paths: Iterable[Path]) -> list[str]:
 
 
 def _holds_a_data_name(path: Path, names: Iterable[Path]) -> bool:
-    """Is `path` the root or a folder that is, or contains, a data folder name? Such a folder as writable would allow the data folder back in."""
-    text = str(path).rstrip("/")
-    return text == "" or any(str(n).rstrip("/") == text or str(n).startswith(text + "/") for n in names)
+    """Is `path` the root or a folder that is, or contains, a data folder name? Such a folder as writable would allow the data folder back in.
+    Names are compared without regard to case (C-257): the disk may ignore it, so `/H/.MARGIN` is the data folder. `.margin-notes` and `.marginX` are other names."""
+    text = str(path).rstrip("/").casefold()
+    return text == "" or any(str(n).rstrip("/").casefold() == text or str(n).casefold().startswith(text + "/") for n in names)
+
+
+def _above(folders: Iterable[Path], names: Iterable[Path]) -> list[Path]:
+    """The folders above each of `folders` that are the data folder or inside it, outermost first, without repeats. Nothing above the data folder is denied, so it needs no rule."""
+    data = [str(n).rstrip("/").casefold() for n in names]
+    out: list[Path] = []
+    for folder in folders:
+        for parent in reversed(folder.parents):
+            text = str(parent).casefold()
+            if any(text == d or text.startswith(d + "/") for d in data) and parent not in out:
+                out.append(parent)
+    return out
+
+
+def _ci(word: str) -> str:
+    """`word` as a regex that ignores case (`[jJ][oO]...`): the disk may treat `JOB.JSON` as the file `job.json`."""
+    return "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else ("\\" + c if c in ".+" else c) for c in word)
+
+
+_JOB_STATE = (
+    "/" + _ci("jobs") + "/[^/]+/" + _ci("job.json") + "$",  # the approval signature and the fields a rebuild restores
+    "/" + _ci("me") + "/" + _ci("jobs") + "/[^/]+/(" + _ci("runs") + "|" + _ci("notebook") + ")(/|$)",  # run records (may be mail) and the run notebook
+)
+
+
+def _job_state_denies(data: list[str]) -> list[str]:
+    """`deny file-read*` for a job's signed state inside each data folder name (the alias names too). Placed after every allow: the last match wins."""
+    return [f'(deny file-read* (require-all {item} (regex #"{pattern}")))' for item in data for pattern in _JOB_STATE]
+
+
+def _own_chat_rules(scope: FenceScope) -> list[str]:
+    """Allow this chat's own folder back in after the job-state denies, then refuse `job.json` in it again."""
+    if scope.own_chat is None:
+        return []
+    item = f"(subpath {sbpl_quote(str(scope.own_chat))})"
+
+    return [f"(allow file-read* {item})", f'(deny file-read* (require-all {item} (regex #"/{_ci('job.json')}$")))']
 
 
 def profile_for(scope: FenceScope, scratch: Path) -> str:
@@ -59,7 +104,9 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     writable = _subpaths([*scope.writable, scratch])
     data = _subpaths(scope.data_names)
     allowed_read = _subpaths([*scope.readable_private, *scope.writable])
+    above = [f'(allow file-read-metadata (literal {sbpl_quote(str(p))}))' for p in _above([*scope.readable_private, *scope.writable], scope.data_names)]
     extra = _subpaths(scope.deny_write_extra)
+    job_state = _job_state_denies(data)
     out = [
         "(version 1)",
         "(allow default)",
@@ -69,6 +116,9 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     out += [f"(deny file-write* {item})" for item in data]
     out += [f"(allow file-read* {item})" for item in allowed_read]
     out += [f"(allow file-write* {item})" for item in writable]
+    out += above
+    out += job_state
+    out += _own_chat_rules(scope)
     out += [f"(deny file-write* {item})" for item in extra]
     out += [
         "(deny network-outbound (remote unix-socket))",  # docker, tmux, ssh-agent: a local socket is a way round every file rule

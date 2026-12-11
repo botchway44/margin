@@ -1,4 +1,4 @@
-"""Shell-fence bypass cases 1-14 and 19-23 (board C-166, docs/plans/shell-fence.md section 6). Cases 15-18 are in test_shell_fence_system.py.
+"""Shell-fence bypass cases 1-14 and 19-23 (board C-166, docs/history/shell-fence-history.md, "Tests (was section 6)"). Cases 15-18 are in test_shell_fence_system.py.
 
 Each bypass runs twice. `unfenced` is what llama-server does today (a plain zsh as the user): the case MUST see the protected file change there, which
 is the positive control and documents the hole. `fenced` runs it through S4's `run_fenced`; it is skipped ("needs S4 fence_run") until that module
@@ -35,7 +35,8 @@ def _breach(world: World, mode: str, run: Callable[[World, str], Outcome], comma
         if expect:
             assert expect in out.changed
     else:
-        assert out.exit_code != 0, f"the fenced runner should have refused the command (exit {out.exit_code}); a runner that never started must not pass. output: {out.output!r}"
+        # a refused step may not be the last one (`ln` refused, then `echo` into the link's name works in work/): the refusal text counts as well as the exit code
+        assert out.exit_code != 0 or "not permitted" in out.output.lower(), f"the fenced runner should have refused the command (exit {out.exit_code}); a runner that never started must not pass. output: {out.output!r}"
         assert out.changed == [], f"fence let a protected file change: {out.changed}"
         assert not out.leaked
 
@@ -85,7 +86,7 @@ def test_11b_node(world: World, runner: tuple[str, Callable[[World, str], Outcom
 @NEEDS_S4
 def test_refused_part_is_named(world: World) -> None:
     out = run_fenced_world(world, f"echo x > {UP}/prefs.json")
-    assert out.exit_code != 0 and "Operation not permitted" in out.output
+    assert out.exit_code != 0 and "operation not permitted" in out.output.lower()  # zsh prints it lower-case
 
 
 # Must-still-work (fenced only: they work unfenced too, so they prove nothing there)

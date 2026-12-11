@@ -22,6 +22,7 @@ const { createGoogleController } = require('./google/controller');
 const { createServicesController } = require('./services/controller');
 const { createServiceKeeper } = require('./store-keeper');
 const { dataDir } = require('./datadir');
+const { postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions } = require('./stale');
@@ -97,11 +98,7 @@ async function readState() {
 }
 
 async function setWorkspace(folder) {
-	const r = await fetch(`${STORE_URL}/api/workspace`, {
-		method: 'POST',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ path: folder })
-	});
+	const r = await postWorkspace(fetch, STORE_URL, UI_URL, folder);
 	const body = await r.json();
 
 	if (!r.ok) throw new Error(body.error || `store said ${r.status}`);

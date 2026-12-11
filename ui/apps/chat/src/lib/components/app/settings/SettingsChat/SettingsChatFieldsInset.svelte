@@ -21,6 +21,7 @@
 	import { SettingsFieldBlock, SettingsFieldType } from '#lib/enums/settings.enums.ts';
 	import { useSettingsFieldDefaults } from '#lib/hooks/use-settings-field-defaults.svelte.ts';
 	import { settingsStore, uiStore } from '#lib/stores/index.ts';
+	import { settingHelp } from '#lib/utils/fence-state.ts';
 	import { normalizeFloatingPoint } from '#lib/utils/precision.ts';
 	import { tick } from 'svelte';
 
@@ -83,7 +84,7 @@
 	}
 
 	function helpOf(field: SettingsFieldConfig): string | undefined {
-		return field.help || SETTING_CONFIG_INFO[field.key] || undefined;
+		return settingHelp(field.key, field.help || SETTING_CONFIG_INFO[field.key]) || undefined;
 	}
 
 	function valueOf(key: string): string {

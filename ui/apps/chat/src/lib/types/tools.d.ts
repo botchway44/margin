@@ -89,7 +89,7 @@ export interface EditFileTitleMeta {
 }
 
 /**
- * A command llama-server keeps running for one conversation after the tool call
+ * A command the chat store keeps running for one conversation after the tool call
  * that started it returned, as its routes answer it (`tools/server/README-dev.md`).
  * The server owns the list; Llama Chat only reads it.
  */
@@ -106,7 +106,7 @@ export interface BackgroundTask {
 	status: BackgroundTaskStatus;
 }
 
-/** One read of `GET /tools/tasks/output`: the task, and what it printed since the offset asked */
+/** One read of `GET /api/shell/jobs/output`: the task, and what it printed since the offset asked */
 export interface BackgroundTaskOutput extends BackgroundTask {
 	output: string;
 	/** where the read after this one starts */
@@ -124,7 +124,7 @@ export interface BackgroundTaskLog {
 	skipped: number;
 }
 
-/** One event of `GET /tools/tasks/events` */
+/** One event of the task panel (built from `GET /api/shell/jobs`) */
 export type BackgroundTasksEvent =
 	/** the conversation's tasks right now, sent first */
 	| { event: BackgroundTasksServerEvent.SNAPSHOT; tasks: BackgroundTask[] }

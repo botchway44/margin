@@ -22,6 +22,7 @@ from pathlib import Path
 
 from .chatdirs import JOB_ID, ChatDirs
 from .jobfolders import JobFolders
+from .jobindex import MADE_BY_CODE
 from .limits import (
     CHARS_PER_TOKEN,
     DEFAULT_WINDOW_TOKENS,
@@ -183,7 +184,6 @@ def load_memory(dirs: ChatDirs, conv: str | None = None, window_tokens: int | No
     return text, [f"{p['scope']}/{p['file']}" for p in pieces if p["scope"] != "frame"]
 
 
-MADE_BY_CODE = "<!-- Margin writes this index and keeps it current. Edits are overwritten. -->"
 
 
 def folder_index(title: str, folder: Path, parts: dict[str, str], extra: list[str] | None = None) -> str:
@@ -206,7 +206,7 @@ CHAT_PARTS = {
     "episodes": "what each compaction folded, word for word, with the tool actions",
     "work": "files you made here; before each save the earlier content is kept in work/.versions/<file>/v0001, v0002 ... (read-only; the file itself is the latest)",
     ".versions": "earlier versions of the files at the top of this chat folder: <file>/v0001, v0002 ... (read-only; the file itself is the latest)",
-    "jobs": "scheduled jobs made in this chat, one folder each (job.json, rules.md, progress.md, notebook, runs)",
+    "jobs": "scheduled jobs made in this chat, one folder each (JOB.md, job.json, rules.md, progress.md, notes.md, work/, notebook, runs)",
 }
 ME_PARTS = {
     "rules.md": "how to work with this person, in every chat",

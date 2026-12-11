@@ -58,7 +58,7 @@ With 2,000 chats in the real Electron app the sidebar's first row painted 123 to
 
 ## Not fixed in this PR (each is a board line)
 
-- Long chat: the context gauge, cumulative token stats and "can compact" read the loaded window only, until older pages are loaded (see `docs/plans/chat-paging.md`, follow-ups).
+- Long chat: the cumulative token stats read the loaded window only, until older pages are loaded (the Context tab and "can compact" see the whole branch since C-243) (see `docs/plans/chat-paging.md`, follow-ups).
 - Export picker (own paging, server-side counts).
 - A pinned or grouped chat beyond the first 200 of each is not in its section until its page loads.
 - Fork families: archive, move to a group or pin works on the forks that are loaded; a fork not loaded is left as it was.

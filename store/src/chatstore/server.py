@@ -27,13 +27,14 @@
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
                           the read-only Gmail/Calendar tools (google.py). exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
+    POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
     GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py),
                                          plus `retry`: {phase idle|retrying|gave_up, attempt, of, nextInSeconds} (model_retry.py)
     POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
     POST /api/model/interactive          the person is typing or sending: background model work steps aside (model_gate.py)
-    GET  /api/workspace/remembered                  the folder the desktop menu opened, the recent ones and its status (names only: no description, no notes); POST /api/workspace {path} sets it (null clears)
+    GET  /api/workspace/remembered                  the folder the desktop menu opened, the recent ones and its status (names only: no description, no notes); POST /api/workspace {path} sets it (null clears; needs x-margin-ui)
     GET  /api/defaults                              the built-in default principles text (principles.py) and the memory limits the page needs (limits.py `served`: the notes split, the folder caps)
     GET  /api/memory?conv=<chat>                    the tutor notes for the system message: me/, that chat's workspace notes (a project only) and its own folder (no conv: me/ only), and `parts`: one entry per file as offsets into the text; `folderText` and `folders`: the description of the folders attached to THAT chat's workspace (memory_folders.py)
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
@@ -49,6 +50,9 @@
     POST /api/<table>/delete  {"ids": [...]}
     POST /api/<table>/query   {"field","op":"eq|in|gte|lt|between","value","sort"?}  -> [doc, ...]
     POST /api/<table>/delete-where {"field","op","value"}        -> {"deleted": n}
+
+A request with the header `x-margin-access: read` (the assistant's read tools) is refused (403) on every POST, PUT and
+PATCH except /api/<table>/get and /api/<table>/query, and allows only the GETs the tools use (/api/<table>, /api/search/messages, /api/notebook); any other value of the header is 400 (read_channel.py).
 """
 
 from __future__ import annotations
@@ -56,8 +60,9 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import hmac
-import re
 import json
+import socket
+import select
 import secrets
 from collections.abc import Callable
 import time
@@ -74,8 +79,7 @@ from .notify_guard import fallback_for
 from .notify_send import send_notification
 from .model_activity import ModelActivity
 from .model_gate import ModelGate
-from .notebook import KEEP_MAIL_PREF, SUMMARY_WORDS, Notebook, NotebookError
-from .notebook_restore import restore as restore_notebook, synced as synced_notebook
+from .notebook import KEEP_MAIL_PREF, Notebook
 from . import limits, webtools
 from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read
 from . import chat_path
@@ -83,12 +87,13 @@ from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
+from .fence_jobs import JOBS, Job
 from .fts import MARKS, Scope
 from .memory import load_memory_parts, write_indexes
 from .principles import CHAT_PRINCIPLES
 from .consolidate import Consolidator, notes_for
 from .chatdirs import SAFE_ID, BadChatId, ChatDirs
-from .episodes import save_episode, search_episodes
+from .episodes import save_episode
 from . import runlog, sourcelog, traces
 from .providers import PROVIDERS, ProviderError, Providers
 from .browser import HeadlessBrowser
@@ -98,12 +103,13 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, tree_routes, updates_routes, workspace_routes
+from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tree_routes, updates_routes, workspace_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
 from .jobguard import make_refuse
+from . import watcher_routes
 from .version_hook import history_reason, keep_before_write
 from .autopins import AutoPins
 from .pin_observer import PinObserver
@@ -130,10 +136,11 @@ from .guardscope import aliases as data_aliases, allowed_private, attached_alway
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
 from .transfer import TransferError, find_folders, transfer
+from . import read_channel
 from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
 from .workspaces_migrate import migration_half_done
-from .launchagent import Launchd, WatcherError
+from .launchagent import Launchd
 from .summarize import SummaryTruncated, SummaryUnavailable, note_fallback, summarize
 
 
@@ -233,8 +240,8 @@ def make_server(
             origin = self.headers.get("Origin")
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui, x-conversation-id, x-margin-access")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
             data = json.dumps(body).encode()
@@ -302,6 +309,15 @@ def make_server(
             self._cors()
             self.end_headers()
 
+        def _do_DELETE(self) -> None:
+            if not self._own_name():
+                return
+            url = urlparse(self.path)
+            parts = url.path.strip("/").split("/")
+            if parts == ["api", "shell", "jobs"]:
+                return self._shell_jobs("DELETE", parts, url.query)
+            self._send(404, {"error": "not found"})
+
         def _do_GET(self) -> None:
             if not self._own_name():
                 return
@@ -353,6 +369,8 @@ def make_server(
                 if sandbox is None:
                     return self._send(200, {"files": [], "root": None})
                 return self._send(200, {"files": artifact_listing(sandbox.work), "root": str(sandbox.work)})
+            if parts[:3] == ["api", "shell", "jobs"]:
+                return self._shell_jobs("GET", parts, url.query)
             if parts == ["api", "artifacts", "file"]:
                 return self._artifact_file(url.query)
             if parts == ["api", "sandbox"]:
@@ -428,7 +446,7 @@ def make_server(
             if parts == ["api", "watcher"]:
                 return self._watcher_info()
             if parts == ["api", "search", "config"]:
-                return self._send(200, self._search_config())
+                return self._send(200, search_config_routes.config(prefs, keychain))
             if parts == ["api", "search", "messages"]:
                 return self._search_messages(parse_qs(url.query))
             if parts == ["api", "google", "accounts"]:
@@ -473,6 +491,9 @@ def make_server(
             self._send(404, {"error": "not found"})
 
         def do_PATCH(self) -> None:
+            self._guarded(self._do_PATCH)
+
+        def _do_PATCH(self) -> None:
             """PATCH /api/pins: edit the words of one pin (pins.py). Needs the page token."""
             if not self._own_name():
                 return
@@ -544,6 +565,12 @@ def make_server(
                 return self._folders(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "sandbox"] and parts[2] in ("run", "check", "reset", "mode", "stop", "start"):
                 return self._sandbox(parts[2])
+            if parts == ["api", "shell", "run"]:
+                return self._shell()
+            if parts == ["api", "shell", "stream"]:
+                return self._shell(stream=True)
+            if parts == ["api", "shell", "jobs", "detach"]:
+                return self._shell_jobs("POST", parts, "")
             if parts == ["api", "browser", "run"]:
                 return self._headless()
             if len(parts) == 3 and parts[:2] == ["api", "google"] and parts[2] in ("exchange", "disconnect", "tool", "client"):
@@ -630,6 +657,14 @@ def make_server(
                     if table == "conversations" and scheduler is not None:
                         scheduler.detach_missing_chats(store, ops.keeps_jobs if ops is not None else None)
                     return self._send(200, {"deleted": n})
+                if action == "count-messages":
+                    if table != "messages":
+                        return self._send(400, {"error": "count-messages is only valid on the messages table"})
+                    ids = body.get("ids")
+                    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                        return self._send(400, {"error": "ids must be a list of strings"})
+                    counts = store.count_messages_bulk(ids)
+                    return self._send(200, {"counts": counts})
                 return self._send(404, {"error": f"unknown action: {action}"})
             except Conflict as error:
                 self._send(409, {"error": f"id already exists: {error}"})
@@ -665,6 +700,71 @@ def make_server(
             except (ValueError, KeyError, OSError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
             self._send(200, {"path": str(folder.resolve())})
+
+        def _shell_jobs(self, method: str, parts: list[str], query: str) -> None:
+            """The background-command routes: the page token first, then shell_jobs_routes (every answer is for the conversation in x-conversation-id only)."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            conv, params = self.headers.get("x-conversation-id") or "", parse_qs(query)
+            first = lambda key: params.get(key, [""])[0]  # noqa: E731
+            if method == "GET" and parts == ["api", "shell", "jobs"]:
+                return self._send(*shell_jobs_routes.listing(conv))
+            if method == "GET" and parts == ["api", "shell", "jobs", "output"]:
+                return self._send(*shell_jobs_routes.output(conv, first("id"), first("from")))
+            if method == "DELETE" and parts == ["api", "shell", "jobs"]:
+                return self._send(*shell_jobs_routes.stop(conv, first("id")))
+            if method == "POST" and parts == ["api", "shell", "jobs", "detach"]:
+                body = self._json_body()
+                if body is None:
+                    return
+                return self._send(*shell_jobs_routes.detach(conv, body))
+            self._send(404, {"error": "not found"})
+
+        def _shell(self, stream: bool = False) -> None:
+            """POST /api/shell/run (or /stream, output line by line as it comes): the page token, then the body (bounded) and the conversation header go to shell_routes."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if data_root is None:
+                return self._send(404, {"error": "the shell is not enabled"})
+            length = self.headers.get("content-length", "0")
+            if not length.isdigit() or int(length) > shell_routes.MAX_COMMAND * 4:
+                return self._refuse_unread(413, {"error": "That request is too big."}, int(length) if length.isdigit() else 0)
+            body = self._json_body()
+            if body is None:
+                return
+            folder = workspace.current() if workspace else None
+            args = {"conv": self.headers.get("x-conversation-id") or "", "dirs": chat_dirs or ChatDirs.at(data_root), "data_dir": data_root, "home": guard_home,
+                    "opened": Path(folder) if folder else None}
+            if not stream:
+                return self._send(*shell_routes.handle(body, **args))
+            ready = shell_routes.handle_stream(body, **args)
+            if not isinstance(ready, shell_routes.Prepared):
+                return self._send(*ready)
+            job = shell_routes.begin_stream(ready, args["conv"])
+            if not isinstance(job, Job):
+                return self._send(*job)
+            self.send_response(200)
+            self._cors()
+            self.send_header("content-type", "application/x-ndjson")
+            self.send_header("cache-control", "no-store")
+            self.send_header("connection", "close")  # no content-length: the stream ends when the connection does
+            self.end_headers()
+            self.close_connection = True
+            self.connection.settimeout(shell_routes.SEND_TIMEOUT)  # a write that blocks this long fails (OSError): stream_run then stops the command
+
+            def write(data: bytes) -> None:
+                self.wfile.write(data)
+                self.wfile.flush()
+
+            def gone() -> bool:
+                """The page closed its end (Stop, a reload): readable with nothing to read."""
+                try:
+                    readable, _, _ = select.select([self.connection], [], [], 0)
+                    return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+                except OSError:
+                    return True
+
+            shell_routes.stream_run(job, write, gone)
 
         def _sandbox(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -768,25 +868,7 @@ def make_server(
         def _notebook_get(self, query: str) -> None:
             if notebook is None:
                 return self._send(404, {"error": "the notebook is not enabled"})
-            q = parse_qs(query)
-            conv, what = q.get("conv", [""])[0], q.get("what", ["index"])[0]
-            try:
-                restore_notebook(notebook, store, conv)  # a log that was lost or is short is rebuilt from chats.db before it is read (notebook_restore.py)
-                if what == "index":
-                    return self._send(200, {"index": notebook.index(conv)})
-                if what == "page":
-                    return self._send(200, {"page": notebook.page(conv, q.get("page", [""])[0])})
-                if what == "search":
-                    words = q.get("q", [""])[0]
-                    found = notebook.search(conv, words)
-                    # the compaction transcripts of this chat, in the same answer, so one call covers both
-                    return self._send(200, {"found": found, "episodes": search_episodes(chat_dirs, conv, words) if chat_dirs is not None else []})
-                if what == "resume":
-                    open_tasks = scheduler.tasks.list() if scheduler is not None and scheduler.tasks is not None else []
-                    return self._send(200, {"resume": notebook.resume(conv, open_tasks)})
-                return self._send(400, {"error": "what is index, page, search or resume"})
-            except NotebookError as error:
-                return self._send(400, {"error": str(error)})
+            self._send(*notebook_routes.read(notebook, store, chat_dirs, scheduler, query))
 
         def _notebook_summarize(self) -> None:
             """Up to 3 pages get a summary from the small model, only while the chat model is idle."""
@@ -794,43 +876,14 @@ def make_server(
                 return self._send(415, {"error": "content-type must be application/json"})
             if notebook is None:
                 return self._send(404, {"error": "the notebook is not enabled"})
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                conv = body.get("conv")
-                notebook.index(conv)  # checks the id
-                if model_idle is None or not model_idle():
-                    return self._send(200, {"summarized": 0, "pending": None, "failed": False, "skipped": "the chat model is busy or not reachable"})
-                if notebook_summarizer is not None:
-                    write = notebook_summarizer
-                elif summary_server is None and summary_url is None:
-                    return self._send(200, {"summarized": 0, "pending": None, "failed": False, "skipped": "no summary model is set up"})
-                else:
-                    def write(text: str) -> str:
-                        messages = [{"role": "user", "content": text}]
-                        prompt = f"Summarize this notebook page in at most {SUMMARY_WORDS} words: what was asked, what was decided or found, any names, numbers or codes. Plain text only."
-                        if summary_server is not None:
-                            with summary_server.use() as url:
-                                return summarize(url, messages, prompt, max_tokens=300, timeout=120).text
-                        return summarize(summary_url, messages, prompt, max_tokens=300, timeout=120).text
-                return self._send(200, notebook.summarize_pending(conv, write, 3))
-            except (NotebookError, ValueError, AttributeError) as error:
-                return self._send(400, {"error": str(error)})
+            self._send(*notebook_routes.summarize_pages(notebook, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), model_idle, notebook_summarizer, summary_server, summary_url))
 
         def _notebook_sync(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if notebook is None:
                 return self._send(404, {"error": "the notebook is not enabled"})
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                conv = notebook_routes.conv_of(body)
-                if conv is None:
-                    return self._send(400, notebook_routes.NO_CHAT)
-                answer = synced_notebook(notebook, conv, body.get("messages"))
-                restore_notebook(notebook, store, conv)  # the page sends only the latest 200: the older messages come from chats.db when the log is short
-                return self._send(200, answer)
-            except (NotebookError, ValueError, AttributeError) as error:
-                return self._send(400, {"error": str(error)})
+            self._send(*notebook_routes.sync(notebook, store, lambda: self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _notebook_rebuild(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -850,7 +903,7 @@ def make_server(
                 if action == "fetch":
                     return self._send(200, {"content": webtools.fetch(str(body.get("url", "")), int(body.get("maxChars") or CHAT_CLIP))})
                 engine_url = prefs.all().get(webtools.SEARCH_URL_PREF, "") if prefs else ""
-                return self._send(200, {"content": webtools.search(str(body.get("query", "")), int(body.get("count") or 8), engine_url, brave_key=self._brave_key() or "")})
+                return self._send(200, {"content": webtools.search(str(body.get("query", "")), int(body.get("count") or 8), engine_url, brave_key=search_config_routes.brave_key(keychain) or "")})
             except (ValueError, TypeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
 
@@ -868,91 +921,30 @@ def make_server(
             except (ValueError, TypeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
 
-        def _brave_key(self) -> str | None:
-            if keychain is None:
-                return None
-            try:
-                return keychain.get(*webtools.BRAVE_KEYCHAIN)
-            except KeychainError:
-                return None  # a Keychain that will not answer means "no key", not a failed search
-
-        def _search_config(self) -> dict[str, object]:
-            """Which engine search will use right now. Never the Brave key: only whether one is saved."""
-            own = prefs.all().get(webtools.SEARCH_URL_PREF, "") if prefs else ""
-            local = webtools.local_up()
-            brave = bool(self._brave_key())
-            picked = "local" if local else "own" if own else "brave" if brave else "duckduckgo"
-            return {"engine": picked, "local": {"running": local}, "own": own, "brave": {"configured": brave}}
-
         def _watcher_info(self) -> None:
             if watcher is None:
-                return self._send(404, {"error": "the background watcher is not offered by this store"})
-            status = watcher.status()
-            summary = instance.summary() if instance is not None else {"lastStart": None, "restartCount": 0, "events": []}
-            self._send(200, {"supported": status.supported, "installed": status.installed, "running": status.running, "label": status.label, "plist": status.plist,
-                             "logs": str(watcher.log_dir), **summary})
+                return self._send(404, watcher_routes.NOT_OFFERED)
+            self._send(*watcher_routes.info(watcher, instance))
 
         def _watcher_post(self, action: str) -> None:
             """Turn the login item on or off. It changes what starts at login, so it needs the app page's own token."""
             if watcher is None:
-                return self._send(404, {"error": "the background watcher is not offered by this store"})
+                return self._send(404, watcher_routes.NOT_OFFERED)
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
                 return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if self._json_body() is None:
                 return
-            try:
-                if action == "install":
-                    watcher.install()
-                    return self._send(200, {"installed": True})
-                finish = watcher.remove()
-            except WatcherError as error:
-                return self._send(409, {"error": str(error)})
-            if not watcher.is_own_job():
-                finish()
-                return self._send(200, {"installed": False})
-            self._send(200, {"installed": False, "storeStops": True})  # launchd started this store: stopping its job ends it, so answer first
-            finish()
+            status, body, after = watcher_routes.change(watcher, action)
+            self._send(status, body)  # launchd started this store: stopping its job ends it, so the answer goes first
+            if after is not None:
+                after()
 
         def _search_config_post(self) -> None:
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
                 return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-                if not isinstance(body, dict):
-                    raise ValueError("send an object")
-                own = body.get("ownUrl")
-                if own is not None:
-                    if not isinstance(own, str):
-                        raise ValueError("ownUrl must be text")
-                    own = own.strip()
-                    if own:
-                        parts = urlparse(own)
-                        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None or parts.password is not None:
-                            raise ValueError("ownUrl must be an http:// or https:// address with no user name or password")
-                        try:
-                            parts.port  # noqa: B018  a bad port raises here
-                        except ValueError as error:
-                            raise ValueError("ownUrl has a bad port") from error
-                    if prefs is None:
-                        return self._send(404, {"error": "settings are not kept here"})
-                    prefs.set(webtools.SEARCH_URL_PREF, own)  # a private address is fine: it is the person's own server
-                key = body.get("braveKey")
-                if key is not None or body.get("clearBrave") is True:
-                    if keychain is None:
-                        return self._send(404, {"error": "no Keychain here to keep the key"})
-                    if body.get("clearBrave") is True:
-                        keychain.delete(*webtools.BRAVE_KEYCHAIN)
-                    if key is not None:
-                        if not isinstance(key, str) or not re.fullmatch(r"[\x21-\x7e]{8,200}", key.strip()):
-                            raise ValueError("that does not look like a Brave API key")
-                        keychain.set(*webtools.BRAVE_KEYCHAIN, key.strip())
-                return self._send(200, self._search_config())
-            except (PrefsError, ValueError, TypeError, json.JSONDecodeError) as error:
-                return self._send(400, {"error": f"bad request: {error}"})
-            except KeychainError as error:
-                return self._send(500, {"error": str(error)})
+            self._send(*search_config_routes.update(prefs, keychain, lambda: self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _prefs_post(self, importing: bool) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -1502,6 +1494,8 @@ def make_server(
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 
         def _set_workspace(self) -> None:
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):  # the opened folder decides where the shell starts and what it may write (C-265)
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if workspace is None:
@@ -1582,13 +1576,33 @@ def make_server(
                     pass
 
         def do_GET(self) -> None:
-            self._safely(self._do_GET)
+            self._guarded(self._do_GET)
+
+        def _read_channel_refused(self) -> bool:
+            """A request marked x-margin-access: read may only read (read_channel.py): answers and returns True when refused."""
+            verdict = read_channel.check(self.headers, self.command, urlparse(self.path).path.strip("/").split("/"))
+            if verdict is None:
+                return False
+            sys.stderr.write(f"store: read channel refused {self.command} {urlparse(self.path).path}\n")
+            try:
+                length = int(self.headers.get("content-length") or 0)
+            except ValueError:
+                length = 0  # a bad length is still refused with the plain answer
+            self._refuse_unread(verdict[0], verdict[1], length)
+            return True
+
+        def _guarded(self, run: Callable[[], None]) -> None:
+            """The read-channel check first, then the handler, both inside the error handling (_safely)."""
+            self._safely(lambda: None if self._read_channel_refused() else run())
 
         def do_POST(self) -> None:
-            self._safely(self._do_POST)
+            self._guarded(self._do_POST)
 
         def do_PUT(self) -> None:
-            self._safely(self._do_PUT)
+            self._guarded(self._do_PUT)
+
+        def do_DELETE(self) -> None:
+            self._guarded(self._do_DELETE)
 
         def log_message(self, format: str, *args: object) -> None:
             pass
@@ -1804,6 +1818,7 @@ def main() -> None:
             headless.stop()
         if sandbox is not None:
             sandbox.stop()
+        JOBS.stop_all()  # no background command outlives the store
 
 
 if __name__ == "__main__":

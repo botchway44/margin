@@ -89,7 +89,7 @@ def test_b2_the_guard_allows_a_chats_own_old_notes_and_not_the_app_wide_folders(
         other.mkdir()
         base = s.world.dirs.root / "workspaces"
         s.get("/api/memory?conv=old-chat")
-        req = urllib.request.Request(s.base + "/api/workspace", data=json.dumps({"path": str(other)}).encode(), headers={"content-type": "application/json"})
+        req = urllib.request.Request(s.base + "/api/workspace", data=json.dumps({"path": str(other)}).encode(), headers={"content-type": "application/json", "x-margin-ui": s.token()})
         urllib.request.urlopen(req).read()  # the app-wide opened folder is some other folder
         allowed = s.get("/api/memory?conv=old-chat")["allowed"]
         assert not any("otherapp" in p for p in allowed)

@@ -104,10 +104,9 @@ export interface AgenticSession {
 	lastError: Error | null;
 	streamingToolCall: { name: string; arguments: string } | null;
 	pendingPermissionRequest: PendingPermissionRequest | null;
-	/** ID of the tool call whose output is currently being streamed back
-	 *  (e.g. exec_shell_command outputting to /tools?stream=true). Lets the
-	 *  matching tool renderer flip into live-update mode while chunks
-	 *  arrive; cleared when the tool's terminal event lands. */
+	/** ID of the tool call that is running now. Lets the matching tool
+	 *  renderer flip into live-update mode while it runs; cleared when the
+	 *  call ends. (The shell returns its output at the end, so none streams today.) */
 	executingToolCallId: string | null;
 	/** Live LLM token totals of the running flow: completed turns plus the
 	 *  in-flight turn's streamed counts; null when idle. */

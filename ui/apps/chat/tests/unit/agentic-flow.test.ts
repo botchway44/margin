@@ -248,7 +248,7 @@ describe('agentic flow', () => {
 		});
 	});
 
-	it('runs a tool without asking at the default level (everything approved automatically)', async () => {
+	it('runs a tool without asking at the default level (inside the opened folder: automatic)', async () => {
 		mockTools(ToolSource.BROWSER, BuiltInTool.BROWSER_GET_DATETIME);
 		vi.mocked(permissionsStore.hasTool).mockReturnValue(false);
 		delete (settingsStore.config as Record<string, unknown>).toolApproval;
@@ -262,7 +262,9 @@ describe('agentic flow', () => {
 		await runFlow(callbacks); // nothing waits: if a prompt were needed this would hang
 
 		expect(agenticStore.getPendingPermissionRequest(CONV_ID)).toBeNull();
-		expect(named('createToolResultMessage')[0][2]).not.toBe('Tool execution was denied by the user.');
+		expect(named('createToolResultMessage')[0][2]).not.toBe(
+			'Tool execution was denied by the user.'
+		);
 	});
 
 	it('reports a failing tool to the model and goes on', async () => {
@@ -277,35 +279,6 @@ describe('agentic flow', () => {
 
 		expect(await runFlow(callbacks)).toEqual({ handled: true });
 		expect(requests[1][2]).toMatchObject({ content: 'Error: no such file', role: 'tool' });
-	});
-
-	it('shows the output of a streaming tool while it runs', async () => {
-		mockTools(ToolSource.SERVER, BuiltInTool.SERVER_EXEC_SHELL_COMMAND);
-		vi.spyOn(ToolsService, 'streamTool').mockImplementation(async function* () {
-			yield { chunk: 'one\n', done: false };
-			await new Promise((resolve) => setTimeout(resolve, 0));
-			yield { chunk: 'two\n', done: false };
-			await new Promise((resolve) => setTimeout(resolve, 0));
-			yield { chunk: null, done: true };
-		});
-
-		const requests = mockTurns(
-			(options) => options.onToolCallChunk?.(toolCalls(BuiltInTool.SERVER_EXEC_SHELL_COMMAND)),
-			(options) => options.onChunk?.('done')
-		);
-		const { callbacks, named } = recorder();
-
-		await runFlow(callbacks);
-
-		// created empty when the tool starts, then rewritten in place: never created twice
-		expect(named('createToolResultMessage').map((call) => call.slice(1))).toEqual([
-			['call_0', '', undefined, undefined]
-		]);
-		expect(named('updateToolResultMessage').map((call) => call.slice(1))).toEqual([
-			['msg_0', 'one\n'],
-			['msg_0', 'one\ntwo\n']
-		]);
-		expect(requests[1][2]).toMatchObject({ content: 'one\ntwo\n', role: 'tool' });
 	});
 
 	it('takes an image out of a tool result and sends it to a model with vision', async () => {

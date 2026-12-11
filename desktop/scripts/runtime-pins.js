@@ -60,11 +60,11 @@ function flagsPassedByRunSh(text) {
 		const list = lines[i].match(/\b(?:spec|mm|tool)_args\+?=\((.*?)\)/);
 
 		if (list) take(list[1]);
-		if (/^"\$LLAMA_SERVER" -m /.test(lines[i])) {
+		if (/^(?:\$\{wrap_cmd\[@\]\+"\$\{wrap_cmd\[@\]\}"\} )?"\$LLAMA_SERVER" -m /.test(lines[i])) {  // run.sh may start it under sandbox-exec (the wrap_cmd prefix)
 			let j = i;
 
 			for (; j < lines.length; j++) {
-				take(lines[j].replace(/^"\$LLAMA_SERVER"/, '').replace(/>\s*>\(.*$/, ''));
+				take(lines[j].replace(/^(?:\$\{wrap_cmd\[@\]\+"\$\{wrap_cmd\[@\]\}"\} )?"\$LLAMA_SERVER"/, '').replace(/>\s*>\(.*$/, ''));
 				if (!lines[j].trimEnd().endsWith('\\')) break;
 			}
 		}

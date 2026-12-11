@@ -33,6 +33,7 @@ class FenceScope:
     readable_private: tuple[Path, ...]  # inside the data folder: what it may read (this chat's folder, its workspace's notes)
     data_names: tuple[Path, ...]  # the data folder and every alias (~/.margin, ~/.llama-ui-lab), real and as written
     deny_write_extra: tuple[Path, ...]  # Margin's code folder, the llama.cpp binary folder (belt and braces under the allowlist)
+    own_chat: Path | None = None  # this chat's own folder (real path, inside the data folder): readable whatever the job-state denies say, `job.json` excepted (C-265)
 
 
 def _disk_spelling(path: Path) -> Path:
@@ -111,6 +112,14 @@ def _data_names(data_dir: Path, home: Path) -> tuple[Path, ...]:
     return tuple(names)
 
 
+def _chat_shape(below: tuple[str, ...]) -> bool:
+    """Is `below` (the names under the data folder) a chat's folder? `workspaces/<ws>/chats/<chat>`, a run of a job that chat made
+    (`.../chats/<chat>/jobs/<job>/runs/<run>`), or a run of a built-in job (`me/jobs/<job>/runs/<run>`): C-279. Nothing else."""
+    if len(below) in (4, 8) and below[0] == "workspaces" and below[2] == "chats":
+        return len(below) == 4 or (below[4] == "jobs" and below[6] == "runs")
+    return len(below) == 5 and below[0] == "me" and below[1] == "jobs" and below[3] == "runs"
+
+
 def _canonical_chat(chat_dir: Path, data_dir: Path) -> Path | None:
     """The chat folder's real path when it is `<data>/workspaces/<ws>/chats/<chat>` and no part BELOW the data folder is a link or `..` (links at or above the data folder are fine: `~/.margin` may point to another drive), else None."""
     parts = Path(os.path.abspath(chat_dir)).parts
@@ -120,7 +129,7 @@ def _canonical_chat(chat_dir: Path, data_dir: Path) -> Path | None:
         if not _same_file(Path(*parts[:n]), data_dir):
             continue
         below = parts[n:]
-        if len(below) != 4 or below[0] != "workspaces" or below[2] != "chats":
+        if not _chat_shape(below):
             return None
         walk = Path(*parts[:n])
         for name in below:
@@ -154,6 +163,26 @@ def _private_reads(items: list[Path], data_dir: Path) -> list[Path]:
         if real != base and not _same_file(real, base) and contained(real, base) and real not in kept:
             kept.append(real)
     return kept
+
+
+def _own_chat(chat_dir: Path, data_dir: Path) -> Path | None:
+    """The chat's own folder as it really is, only when it lies inside the data folder (a job run's chat folder is `me/jobs/<job>/runs/<run>/`, inside `me/`)."""
+    if not _clean(chat_dir):
+        return None
+    if ".." in chat_dir.parts:
+        return None
+    parts = Path(os.path.abspath(chat_dir)).parts
+    for n in range(1, len(parts)):
+        if not _same_file(Path(*parts[:n]), data_dir):
+            continue
+        walk = Path(*parts[:n])
+        for name in parts[n:]:
+            walk = walk / name
+            if os.path.islink(walk):
+                return None  # a link below the data folder (links at or above it are fine): the name is not where the chat really is
+        real = _real(chat_dir)
+        return real if real == _real(data_dir).joinpath(*parts[n:]) else None
+    return None
 
 
 def fence_scope(
@@ -191,4 +220,5 @@ def fence_scope(
         readable_private=tuple(_private_reads(readable_private, data_dir)),
         data_names=_data_names(data_dir, home),
         deny_write_extra=tuple(dict.fromkeys(_real(d) for d in code_dirs if _clean(d))),
+        own_chat=_own_chat(chat_dir, data_dir),
     )

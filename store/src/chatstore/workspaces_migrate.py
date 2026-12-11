@@ -517,6 +517,11 @@ def rollback(root: Path) -> RollbackResult:
         record = record_dir(root)
         lines = read_journal(record / JOURNAL)
         result = RollbackResult()
+        if any(r.get("t") == "rolledback" for r in lines) and (record / JOURNAL).exists():
+            # A previous rollback wrote its rolledback line but was interrupted before the rename: finish the rename, undo nothing.
+            (record / JOURNAL).rename(record / f"journal.rolledback-{len(list(record.glob('journal.rolledback-*'))) + 1}.jsonl")
+            result.ok = True
+            return result
         if not any(r.get("t") == "begin" for r in lines) or any(r.get("t") == "rolledback" for r in lines):
             numbers = archived_numbers(record)  # the last apply was rolled back: the one before it is next
             if not numbers or (record / JOURNAL).exists() and not any(r.get("t") == "rolledback" for r in lines):
