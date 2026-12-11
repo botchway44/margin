@@ -38,6 +38,9 @@ test('8 GB never gets the summary model, and says nothing is skipped', () => {
 	assert.equal(r.summary, null);
 	assert.equal(r.summarySkipped, false);
 	assert.equal(wantsSummary(8 * GB, entryById('small')), false);
+	assert.equal(wantsSummary(16 * GB, entryById('small')), false); // the small chat model leaves no room for two
+	assert.equal(wantsSummary(16 * GB, entryById('medium')), true);
+	assert.equal(wantsSummary(15 * GB, entryById('medium')), false);
 });
 
 test('the summary model counts in the disk check', () => {

@@ -1,6 +1,6 @@
 # Plan: zero-setup first run (C-90) and the release gate (C-91)
 
-Status: plan. The runtime bundle, the downloader and the pure chooser are merged; the first-run screens are not built. Section 9 splits what is left into builder-sized PRs.
+Status: plan. The runtime bundle, the downloader and the pure chooser are merged; **step 1 (one JSON catalog, the probe, the chooser with the summary model) is built, PR open**; the first-run screens are not built. Section 9 splits what is left into builder-sized PRs.
 
 ## Owner decisions
 
@@ -30,8 +30,8 @@ Status: plan. The runtime bundle, the downloader and the pure chooser are merged
 | Resumable, checksummed fetch (https only, `.part` + Range, 200-to-Range restarts, SHA-256 before rename, safe redirects, disk check every 256 MB) | built, PR #173 | `store/src/chatstore/downloads.py` |
 | Download manager and routes (`GET /api/downloads/status`, `POST start/pause/resume/cancel`, page token) | built, PR #178 | `downloads_api.py`, `downloads_routes.py`, wired in `server.py` |
 | Low disk pauses instead of failing | built, PR #494 | `downloads.LowDisk` |
-| Catalog of four Qwen3 entries | built, PR #170; replaced by step 1 | `model_catalog.py` |
-| Pure chooser (fits in 55% of RAM, disk room + 2 GB, context by RAM) | built, PR #175; extended by step 1 | `desktop/firstrun/choose.js`, `desktop/test/firstrun-choose.test.js` |
+| One catalog: nine rows (Gemma 4 ladder, Qwen4 35B, four Qwen3, the summary row), read by Python and JS | step 1, PR open (replaces the four Qwen3 entries of PR #170) | `store/src/chatstore/model_catalog.json`, `model_catalog.py` |
+| Pure chooser (fits in 55% of RAM, disk room + 2 GB, context by RAM, summary helper, Intel refusal) and `probe.js` | built, PR #175; extended by step 1 (PR open) | `desktop/firstrun/choose.js`, `desktop/test/firstrun-choose.test.js` |
 | Hugging Face search, store function only | built, PR #472 | `model_catalog.search()`. **No route and no Settings page use it.** The Hugging Face pages in the chat UI are upstream llama.cpp router-mode screens; Margin runs single-model, so they do nothing and stay hidden. A Settings search is C-156 steps 3-4, not this plan. |
 | Not built | | one catalog for both languages, the summary entry, two downloads in one run, sharded files, `MODEL_FILE` in `server.env`, the probe, the first-run state machine, screens A/B/C, the returning-user screen, the Open Anyway screen, the quarantine test |
 
