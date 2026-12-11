@@ -18,7 +18,7 @@ describe('withFencedShell', () => {
 		const shell = out.find((i) => i.tool === 'exec_shell_command')!;
 
 		expect(shell.definition.function.parameters).toMatchObject({
-			properties: { command: {}, timeout: {} },
+			properties: { background: { type: 'boolean' }, command: {}, timeout: {} },
 			required: ['command']
 		});
 		expect(shell.uses_cwd).toBe(true);
@@ -46,5 +46,20 @@ describe('withFencedShell', () => {
 
 		expect(out).toEqual(served);
 		expect(fencedShellActive()).toBe(false);
+	});
+});
+
+describe('the background task panel', () => {
+	it('is available exactly when the app\'s fenced shell is offered', async () => {
+		const { agenticMode } = await import('#lib/stores/agentic-mode.svelte.ts');
+		const { backgroundTasksStore } = await import('#lib/stores/background-tasks.svelte.ts');
+		const { vi } = await import('vitest');
+
+		vi.spyOn(agenticMode, 'enabled', 'get').mockReturnValue(true);
+		withFencedShell([info('write_file', true)]);
+		expect(backgroundTasksStore.available).toBe(true);
+		withFencedShell([info('read_file', false)]);
+		expect(backgroundTasksStore.available).toBe(false);
+		vi.restoreAllMocks();
 	});
 });

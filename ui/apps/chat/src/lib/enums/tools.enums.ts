@@ -77,7 +77,7 @@ export enum BackgroundTaskStatus {
 	STOPPED = 'stopped'
 }
 
-/** The events llama-server sends on `GET /tools/tasks/events` */
+/** The events the task panel reads (built from the chat store's polled job list) */
 export enum BackgroundTasksServerEvent {
 	SNAPSHOT = 'snapshot',
 	TASK_EXITED = 'task_exited',
