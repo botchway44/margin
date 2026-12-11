@@ -53,14 +53,15 @@ Everything lives in `~/.margin`. It was `~/.llama-ui-lab`: Margin moves it once 
 This scheduled job ([Scheduled jobs](SCHEDULED-JOBS.md)) is the one path that carries a fact from one chat to every other chat, and only into `me/notes.md`.
 
 - It runs only after you approve it, and only while the chat model is idle.
-- Owner decision 2026-12-10: text goes only to a writer on this computer (the small local model). With Claude or Codex as summary writer the job does not run, says so, and never falls back.
+- Owner decision 2026-12-10: text goes only to a writer on this computer (the small local model). If your summary writer is Claude or Codex, installed or not and allowed or not, the job does not run, says so in its result, and never falls back.
 - Per active chat the writer sees only `notes.md`, `progress.md` and the active pins from you (hand pins, and pins a code rule made from your own sentence). Never a model, tool, web or assistant pin, a private chat, the notebook, episodes or tool output. One call per scope: two projects are never mixed.
-- The request is capped, dropping the oldest whole chats. Lines that look like secrets or are about health are removed first.
+- The request is capped, dropping the oldest whole chats (with a line in the scheduler log). Lines that look like secrets or are about health are removed first.
+- A pin you removed while the run waited is read again and not sent. So is a chat made private meanwhile.
 - The writer's answer is data: each line needs a quote that is really in that chat's notes or pins. Code, not the writer, checks whose words the quote is.
 - A line is written without asking only if it is one whole statement of your own words in a loose (not project) chat: from your messages or your hand-written pins, not a question, not a quoted `>` line. Pasted text counts as yours.
-- Every other line is only shown to you to decide, because a rephrased line can change who, how often, when or whether.
+- Every other line is only shown to you to decide: a line from a project, a line only the notes vouch for, a line that overlaps something already known (`me_sort.py`, lines ~100-102), and a rephrased line, which can change who, how often, when or whether.
 - A line you declined, removed or undid is not offered again word for word. A reworded one is at most a proposal.
-- Every write keeps the old content ([versions](plans/memory-v2.md)), has an Undo, and can be removed line by line. All answers go to the scheduler log.
+- Every write keeps the old content ([versions](plans/memory-v2.md)), has an Undo, and can be removed line by line. Undo, Remove and every answer are written to the scheduler log.
 - A compromised writer or a planted note can propose lines, not write them. It cannot change `rules.md` or `progress.md`.
 
 ## What asks you first
@@ -78,8 +79,8 @@ This scheduled job ([Scheduled jobs](SCHEDULED-JOBS.md)) is the one path that ca
 - "Always allow" attaches the folder to the chat's workspace at the level *always* (`folders.json`). It covers that folder and what is under it, for every chat in that workspace and no other. A folder attached at *ask* (the default) is a working folder but gets no access by that: the card still asks.
 - Only a click on the card (or the project's Folders list) adds a grant. The file tools cannot write `folders.json`, and `POST /api/folderguard/allow` needs the page token (`x-margin-ui`), else 403.
 - Taking a folder off a project clears the stored working folder of every chat that used it. A chat with no workspace yet keeps the older list in your settings (`Margin.folderAccess`).
-- Never allowed, not once, not always, not by a link into it: the chat store (`~/.margin`, also `~/.llama-ui-lab`). A folder that holds the data folder, your whole home folder, or the whole disk cannot be attached or allowed.
-- "Approve tool calls" still decides how much asks. At "Everything" a call outside the folder runs without the card and the log records it (`tool.outside_auto`). An install that predates the "Inside the opened folder" default keeps "Everything"; a new install starts at the new default. Private files stay blocked at every level.
+- Never allowed, not once, not always, not by a link into it: the chat store (`~/.margin`, also `~/.llama-ui-lab`). The decision is made by the store, not only by the screen: the app runs a file tool only after the store has said yes or you have. A folder that holds the data folder, your whole home folder, or the whole disk cannot be attached or allowed.
+- "Approve tool calls" still decides how much asks. At "Everything" a call outside the folder runs without the card and the log records it (`tool.outside_auto`). An install from before 2026-12-11 keeps "Everything"; a new install starts at "Inside the opened folder". Private files stay blocked at every level.
 
 ## Privacy rules
 
@@ -117,7 +118,7 @@ Limits we accept:
 - An existing hard link (made before the fence, or by you) in a run's folder or a chat's `work/` lets the shell read the job's `job.json` and other runs' files. The fence refuses to make a new one.
 - A command that builds a path while it runs is stopped when it writes, not when it only reads.
 - In an older chat whose own folder differs from the opened folder, a command starts in the opened folder and can write there with no card (C-269, [planned](plans/c269-chat-folder.md)).
-- A daemon that double-forked (its parent already exited) cannot be found and keeps running. If the store is killed, nothing stops its commands, and the next start does not look for them.
+- A daemon that double-forked (its parent already exited) cannot be found and keeps running. If the store is killed with SIGKILL (or crashes), nothing can stop its commands, and the next start does not look for them, so they run on until they end.
 
 ### A shell that llama-server serves itself
 
@@ -130,6 +131,8 @@ Limits we accept:
 
 - Default deny: every write is refused except in the temp folders, the devices, its chat folders and the project folders known at start (the open and recent folders, folders attached to a workspace, `MARGIN_WRITABLE_DIRS`). A list of refused folders would leave every other one open, and your home folder as a whole is not allowed back.
 - A folder chosen later is writable only after a restart.
+- Git worktrees of those projects are writable too (git lists them; a folder that holds only such worktrees is allowed whole), including worktrees of Margin's own repository, so the local agent can edit Margin's code in one. The checkout the app runs from stays protected by the code-folder deny, and a folder above a protected one is never allowed as a worktree parent.
+- A file planted in a worktree (say `run.sh` or `conftest.py`) runs the next time someone runs that worktree: the same trust as editing any allowed project.
 - No write in a git `.git`, in any spelling, and none that moves, replaces or makes one.
 - In the data folder it may write only what the file tools may write (a mirror of `jobguard.py`) and may not read the database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/` or any `job.json`.
 - No writes to login files, launch-agent folders, `~/.ssh`, program folders, Margin's code or the llama.cpp binary. Moving a folder above a refused path is refused too.
@@ -157,7 +160,10 @@ The model's read tools (`search_chats` and the four notebook tools) send `x-marg
 - **Earlier versions.** The store keeps the old content of a work file just before the guard allows `write_file` or `edit_file`, but llama-server does the write and cannot be hooked.
 - So they are not atomic: another window, an editor or a shell command can change the file in between, and the next write keeps whatever is there then. A change made only by the shell or outside the app is not versioned.
 - A write the store cannot be asked about (down, an error, no answer in 10 seconds) is refused by the page. A path the guard cannot resolve is refused by the guard. A file the store cannot keep (disk full, a link in the way, over 50 MB) is not written.
-- The file tools may read `.versions`. Whether a model finds it by itself (does `file_glob_search` list hidden folders?) is not measured, which is why `CHAT.md` names it.
+- The file tools may read `.versions` (the kept earlier versions, `versions.py`) but never write anything under it (`jobguard.py`). Whether a model finds it by itself (does `file_glob_search` list hidden folders?) is not measured, which is why `CHAT.md` names it.
 - Any program running as you can read the Keychain entries ([Google connector](google-connector.md)).
-- `POST /api/prefs` takes no page token, so any program on this Mac can set most settings. The key that holds folder grants is refused there. The other writing routes (Projects, pins, workspace, shell, folder grants) need the token.
+- **Any program running as you can get the page token.** `GET /api/ui-token` (`server.py`) checks only the `Origin` and `Sec-Fetch-Site` headers, and a program such as `curl` can send both. So every route that needs the token (Projects, pins, workspace, shell, folder grants and the rest) is open to local programs, not only the ones below.
+- `POST /api/prefs` takes no page token at all, so any program on this Mac can set most settings. The key that holds folder grants is refused there.
+- **llama-server's `POST /tools` on port 8123 has no key.** Anything on this Mac that can reach the port can ask it to run a tool, outside the card and the store's guard. The llama-server sandbox limits where those tools write, not who may call them.
+- The read channel's mark is not a secret either (see above).
 - Computer control's clicking, typing and screenshots of real apps have not been run ([Browsers and computer control](BROWSER-AND-COMPUTER.md)).

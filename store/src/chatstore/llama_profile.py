@@ -166,7 +166,7 @@ def main(argv: list[str]) -> int:
             aliases=[Path(args.data_dir), *(_real(a) for a in args.alias), *(Path(a) for a in args.alias)],
             code_dirs=[*(_real(c) for c in args.code_dir), *(Path(c) for c in args.code_dir)],
             home=_real(args.home),
-            project_dirs=project_folders(Path(args.data_dir), Path(args.home), args.allow_dir),
+            project_dirs=project_folders(Path(args.data_dir), Path(args.home), args.allow_dir, args.code_dir),
         )
     except ProfileError as err:
         print(f"llama_profile: {err}", file=sys.stderr)
