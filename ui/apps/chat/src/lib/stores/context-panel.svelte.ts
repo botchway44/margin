@@ -96,7 +96,8 @@ class ContextPanelStore {
 
 		await ensureLearningMemory(conv.id);
 
-		const messages = [...conversationsStore.activeMessages] as DatabaseMessage[];
+		// the whole branch, not only the window: a long chat is held a page at a time (C-243)
+		const messages = [...conversationsStore.branchForCounts] as DatabaseMessage[];
 		const inputs = collectContextInputs(conv.id, messages);
 		const flat = inputs.parts.flatMap((part) =>
 			part.texts.map((text) => ({ key: part.key, text }))

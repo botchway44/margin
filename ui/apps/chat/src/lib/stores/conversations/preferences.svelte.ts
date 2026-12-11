@@ -80,7 +80,6 @@ export class ConversationPreferences {
 	/** Global (non-conversation-specific) reasoning effort default */
 	pendingReasoningEffort = $state<ReasoningEffort>(loadReasoningEffortDefault());
 
-
 	/** The project the next new chat starts in (set by a project page's New chat; the first message creates the chat there). */
 	pendingWorkspaceId = $state<string | null>(null);
 
@@ -152,7 +151,10 @@ export class ConversationPreferences {
 	/** Group checkbox state: the category flag, or the server key for MCP groups. */
 	isGroupChecked(group: ToolGroup): boolean {
 		// a part of the app's own tools: on when every tool in it is on
-		if (group.part) return this.isCategoryEnabled(group.source) && group.tools.every((t) => this.isToolEnabled(t.key));
+		if (group.part)
+			return (
+				this.isCategoryEnabled(group.source) && group.tools.every((t) => this.isToolEnabled(t.key))
+			);
 
 		return group.source === ToolSource.MCP && group.serverId
 			? this.isServerToolsEnabled(group.serverId)
@@ -290,7 +292,8 @@ export class ConversationPreferences {
 
 			if (on && !this.isCategoryEnabled(group.source)) await this.toggleCategory(group.source);
 
-			for (const tool of group.tools) if (this.isToolEnabled(tool.key) !== on) await this.toggleTool(tool.key);
+			for (const tool of group.tools)
+				if (this.isToolEnabled(tool.key) !== on) await this.toggleTool(tool.key);
 
 			return;
 		}

@@ -6,6 +6,7 @@
  * overrides, reasoning effort, cwd) live in ConversationPreferences,
  * composed as {@link ConversationsStore.preferences}.
  */
+import { BranchAbove } from './branch-above.svelte.ts';
 import { ChatPaging } from './chat-paging.svelte.ts';
 import { NEW_CHAT_TAB_ID, ROUTES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
@@ -98,6 +99,29 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		return this._preferences;
 	}
 
+	/** The branch above the window, read once, for what counts the chat (C-243). */
+	private readonly above = new BranchAbove();
+
+	/**
+	 * The whole current branch for COUNTING (the Context tab, the compact button, a summary's size before): the older messages read once, then the window.
+	 * Not for drawing. Until the older part is read it is the window alone.
+	 */
+	get branchForCounts(): DatabaseMessage[] {
+		const first = this.activeMessages.find((m) => m.role !== MessageRole.SYSTEM);
+		const older = this.above.before(first, this.activeMessages);
+
+		return older.length === 0 ? this.activeMessages : [...older, ...this.activeMessages];
+	}
+
+	/** Resolves when the older part of the branch is read. */
+	branchAboveReady(): Promise<void> {
+		return this.above.ready();
+	}
+
+	private readAbove(): void {
+		void this.above.refresh(this.paging.hasOlder, () => this.activePath());
+	}
+
 	/** The chat's system prompt: in the window, or held apart when it sits above the window. */
 	get systemMessage(): DatabaseMessage | undefined {
 		return (
@@ -139,6 +163,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 * Adds a message to the active messages array
 	 */
 	addMessageToActive(message: DatabaseMessage): void {
+		this.paging.supersede(); // a branch switch still loading must not put the old window back over this
 		this.activeMessages.push(message);
 	}
 
@@ -347,6 +372,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		this.activeConversation = null;
 		this.activeMessages = [];
 		this.paging.reset();
+		this.above.clear();
 		// reload defaults so new chats inherit persisted state
 		this.preferences.resetPending();
 	}
@@ -376,7 +402,9 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		const conversation = await DatabaseService.createConversation(conversationName, {
 			cwd: opened,
 			reasoningEffort: this.preferences.pendingReasoningEffort,
-			...(this.preferences.pendingWorkspaceId ? { workspaceId: this.preferences.pendingWorkspaceId } : {}),
+			...(this.preferences.pendingWorkspaceId
+				? { workspaceId: this.preferences.pendingWorkspaceId }
+				: {}),
 			...this.preferences.getToolPolicySnapshot()
 		});
 
@@ -690,6 +718,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		// null: another chat was opened while this one was coming; that call owns the screen
 		if (!page) return true;
 
+		this.readAbove();
+
 		return true;
 	}
 
@@ -729,6 +759,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		await DatabaseService.updateCurrentNode(this.activeConversation.id, currentLeafNodeId);
 		this.activeConversation.currNode = currentLeafNodeId;
 		await this.paging.reload(true);
+		this.readAbove();
 
 		if (rootMessage) {
 			const newFirstUserMessage = filterByLeafNodeId(allMessages, currentLeafNodeId, false).find(
@@ -778,6 +809,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		if (!this.activeConversation) return;
 
 		await this.paging.reload();
+		this.readAbove();
 	}
 
 	/**
@@ -785,6 +817,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 */
 	removeMessageAtIndex(index: number): DatabaseMessage | undefined {
 		if (index !== -1) {
+			this.paging.supersede();
+
 			return this.activeMessages.splice(index, 1)[0];
 		}
 
@@ -816,6 +850,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 * Removes messages from active messages starting at an index
 	 */
 	sliceActiveMessages(startIndex: number): void {
+		this.paging.supersede();
 		this.activeMessages = this.activeMessages.slice(0, startIndex);
 	}
 
