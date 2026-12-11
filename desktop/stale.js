@@ -50,8 +50,10 @@ function decideBuild(expected, health) {
 	return health.build === expected ? 'ok' : 'stale'; // no build at all: a store from before build ids existed
 }
 
+/** lsof by its full path (a minimal PATH, like a launch from Finder, has no /usr/sbin), the one on PATH when it is not there. */
+const lsofPath = (exists = fs.existsSync) => (exists('/usr/sbin/lsof') ? '/usr/sbin/lsof' : 'lsof');
 const defaultPidsOn = (port) =>
-	new Promise((resolve) => execFile('lsof', ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], (error, stdout) => resolve(error ? [] : stdout.split('\n').map(Number).filter((n) => n > 0))));
+	new Promise((resolve) => execFile(lsofPath(), ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], (error, stdout) => resolve(error ? [] : stdout.split('\n').map(Number).filter((n) => n > 0))));
 const defaultCommandOf = (pid) => new Promise((resolve) => execFile('ps', ['-p', String(pid), '-o', 'command='], (error, stdout) => resolve(error ? '' : stdout.trim())));
 
 /** The processes listening on `port` that really are the chat store (its command is `chatstore ... --port <port>`), and the others. Only the first list is ever stopped. */
@@ -104,4 +106,4 @@ function staleDialogOptions() {
 	};
 }
 
-module.exports = { staleDialogOptions, STORE_SRC, sourceBuildId, expectedBuildId, decideBuild, verifiedStorePids, verifiedModelPids, restartFailureText };
+module.exports = { staleDialogOptions, STORE_SRC, sourceBuildId, expectedBuildId, decideBuild, verifiedStorePids, verifiedModelPids, restartFailureText, lsofPath };
