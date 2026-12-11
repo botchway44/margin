@@ -8,21 +8,33 @@ import { DatabaseService } from './database.service';
 
 export const CONVERSATION_PAGE_SIZE = 50;
 
-/** Pinned and grouped chats are few and chosen by the person; the store never gives more than its maximum a request. */
+/** Pinned and grouped chats are chosen by the person, so a section is read whole; the store gives at most 200 a request, so this is one page each unless there are more. */
 const EXTRAS_LIMIT = 200;
+
+/** Every chat of one section (pinned, or in a group): the first page, then each next page by its cursor. */
+async function wholeSection(only: 'pinned' | 'grouped'): Promise<DatabaseConversation[]> {
+	const items: DatabaseConversation[] = [];
+
+	let cursor: string | null = null;
+
+	do {
+		const page: Page<DatabaseConversation> = await DatabaseService.getConversationsPage({ cursor, limit: EXTRAS_LIMIT, only, runs: false });
+
+		items.push(...page.items);
+		cursor = page.hasMore ? page.nextCursor : null;
+	} while (cursor);
+
+	return items;
+}
 
 export async function loadConversationPage(cursor: string | null): Promise<Page<DatabaseConversation>> {
 	const base = { limit: CONVERSATION_PAGE_SIZE, runs: false };
 
 	if (cursor) return DatabaseService.getConversationsPage({ ...base, cursor });
 
-	const [first, pinned, grouped] = await Promise.all([
-		DatabaseService.getConversationsPage(base),
-		DatabaseService.getConversationsPage({ limit: EXTRAS_LIMIT, only: 'pinned', runs: false }),
-		DatabaseService.getConversationsPage({ limit: EXTRAS_LIMIT, only: 'grouped', runs: false })
-	]);
+	const [first, pinned, grouped] = await Promise.all([DatabaseService.getConversationsPage(base), wholeSection('pinned'), wholeSection('grouped')]);
 	const have = new Set(first.items.map((c) => c.id));
-	const extras = [...pinned.items, ...grouped.items].filter((c) => {
+	const extras = [...pinned, ...grouped].filter((c) => {
 		if (have.has(c.id)) return false;
 
 		have.add(c.id);
