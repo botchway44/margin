@@ -50,14 +50,14 @@ The first screen is a list of labels with one short line each. Everything else i
 | Room for the answer | 15% above the 85% request cap | Why "free" is not all usable |
 | Free space | The rest | |
 | Next to drop | What the next compaction would fold: oldest messages and biggest tool results, by name and size | No surprise when old results vanish |
-| Last compacted | When, and tokens before and after, recorded on the compaction node (`contextBefore`, `contextAfter`). An older node shows only its time | What happened to my chat |
+| Last compacted | One caption line under the rows, not a screen: when, and tokens before and after, recorded on the compaction node (`contextBefore`, `contextAfter`). An older node shows only its time | What happened to my chat |
 
 ### 3.2 Screens one tap away (a back arrow at the top)
 
 Each is a plain list: label, one short line, tokens. A row with its own page elsewhere goes there. Nothing expands inline, except the Pins fold that the owner asked for in C-205.
 
 - **Built, Memory:** one row per scope with its size, then "Notes read 1 of 2 this run. Exact-words lookups 0 of 1." and the stored parts the model opened. Names and sizes only. A file opens the Memory page.
-- **Built, Next to drop and Last compacted.**
+- **Built, Next to drop:** "Oldest first" and "Biggest tool results", by name, when and size. ("Last compacted" is only the caption line in 3.1, not a screen.)
 - **Not built:** Messages (the biggest tool results; tapping one scrolls the chat to it), Tools (grouped by source, a lock for private output, a server opens its Connectors page), System prompt (an Edit link to Settings), Folder description (each file opens in the Files viewer) and Summary of earlier.
 
 ## 4. How each number is got
