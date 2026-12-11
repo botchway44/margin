@@ -88,9 +88,12 @@ describe('batch listing logic', () => {
 			output.push(batch.join(' '));
 		}
 		
+		// the files are sorted as text (file0, file1, file10 ... file19, file2, file20 ...), so the batches are exact slices of that order
+		const sorted = [...files].sort();
 		expect(output).toHaveLength(3);
-		expect(output[0]).toContain('file0.test.ts');
-		expect(output[2]).toContain('file20.test.ts');
+		expect(output[0]).toBe(sorted.slice(0, 10).join(' '));
+		expect(output[1]).toBe(sorted.slice(10, 20).join(' '));
+		expect(output[2]).toBe(sorted.slice(20).join(' '));
 	});
 });
 
