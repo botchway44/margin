@@ -1,0 +1,202 @@
+'use strict';
+// C-90 step 3: the driver, against a REAL chat store process on a spare port (temp data folder), a fake Hugging Face (Range/206, cut after N bytes,
+// wrong bytes, offline) and a fake llama-server (/health 503 for 3 s, then 200). Nothing of the owner's is touched.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const rigFor = async (opts) => {
+	const { makeRig } = await import('./support/firstrun-rig.mjs');
+	const rig = await makeRig(opts);
+
+	await rig.startStore();
+
+	return rig;
+};
+const both = (s) => s.screen === 'starting' || s.screen === 'ready';
+
+test('the whole happy path: suggestion, one click, step 1, step 2, starting (503 for 3 s), ready, and the files and server.env are in place', async () => {
+	const rig = await rigFor();
+	const opened = [];
+	const d = rig.driver({ onReady: async () => opened.push('chat') });
+
+	try {
+		const a = await d.state();
+		assert.equal(a.screen, 'suggest');
+		assert.deepEqual([a.data.chatId, a.data.summaryId], ['medium', 'summary']);
+		await d.run('start');
+		const step1 = await rig.until(d, (s) => s.screen === 'progress' || s.screen === 'checking');
+		assert.equal(step1.data.step, 1);
+		assert.equal(step1.data.steps, 2);
+		const step2 = await rig.until(d, (s) => s.data.step === 2 || both(s));
+		assert.ok(step2.data.step === 2 || both(step2));
+		const starting = await rig.until(d, (s) => s.screen === 'starting');
+		assert.equal(starting.wantsModel, true);
+		assert.equal(rig.modelStarts, 1, 'the model is started once');
+		const ready = await rig.until(d, (s) => s.screen === 'ready', 20);
+		assert.equal(ready.screen, 'ready');
+		assert.deepEqual(opened, ['chat']);
+		assert.ok(fs.existsSync(path.join(rig.data, 'models', 'chat.gguf')));
+		assert.ok(fs.existsSync(path.join(rig.data, 'models-summary', 'helper.gguf')));
+		const env = fs.readFileSync(path.join(rig.data, 'server.env'), 'utf8');
+		assert.match(env, /MODEL_FILE=chat\.gguf/);
+		assert.match(env, /SUMMARY_FILE=helper\.gguf/);
+	} finally { await rig.stop(); }
+});
+
+test('offline: the download fails with a plain reason; the same click works once the network is back', async () => {
+	const rig = await rigFor();
+	const d = rig.driver();
+
+	try {
+		rig.hf.set({ offline: true });
+		await d.state();
+		await d.run('start');
+		const failed = await rig.until(d, (s) => s.screen === 'failed');
+		assert.equal(failed.data.kind, 'offline');
+		assert.deepEqual(failed.actions, ['start', 'pickFile']);
+		rig.hf.set({ offline: false });
+		await d.run('start');
+		await rig.until(d, (s) => s.screen === 'progress' || s.screen === 'checking' || both(s));
+	} finally { await rig.stop(); }
+});
+
+test('the connection is cut at 2 MB: "line cut", the bytes are kept, Resume carries on from there (a Range request) and it completes', async () => {
+	const rig = await rigFor({ chatMiB: 6 });
+	const d = rig.driver();
+
+	try {
+		rig.hf.set({ dropAt: 2 * 1024 * 1024 });
+		await d.state();
+		await d.run('start');
+		const cut = await rig.until(d, (s) => s.screen === 'failed');
+		assert.equal(cut.data.kind, 'line-cut');
+		assert.deepEqual(cut.actions, ['resume']);
+		assert.ok(cut.data.doneBytes >= 2 * 1024 * 1024 - 65536, `kept ${cut.data.doneBytes}`);
+		await d.run('resume');
+		await rig.until(d, (s) => s.data.step === 2 || both(s));
+		assert.ok(rig.hf.hits.some((h) => h.range && /^bytes=[1-9]\d*-$/.test(h.range)), 'the second request asked for the rest only');
+	} finally { await rig.stop(); }
+});
+
+test('wrong bytes: a checksum failure, nothing gets its final name, and "download again" works once the server is right', async () => {
+	const rig = await rigFor({ chatMiB: 3 });
+	const d = rig.driver();
+
+	try {
+		rig.hf.set({ wrong: ['chat.gguf'] });
+		await d.state();
+		await d.run('start');
+		const bad = await rig.until(d, (s) => s.screen === 'failed');
+		assert.equal(bad.data.kind, 'checksum');
+		assert.ok(!fs.existsSync(path.join(rig.data, 'models', 'chat.gguf')), 'a file that did not match is never kept');
+		rig.hf.set({ wrong: [] });
+		await d.run('start');
+		await rig.until(d, (s) => s.data.step === 2 || both(s));
+	} finally { await rig.stop(); }
+});
+
+test('the summary helper fails: the chat model is done, a Continue screen shows, and after Continue the model starts and the chat opens', async () => {
+	const rig = await rigFor({ chatMiB: 2, summaryMiB: 2 });
+	const d = rig.driver();
+
+	try {
+		rig.hf.set({ wrong: ['helper.gguf'] });
+		await d.state();
+		await d.run('start');
+		const s = await rig.until(d, (x) => x.screen === 'summary-failed');
+		assert.equal(s.wantsModel, false);
+		assert.equal(rig.modelStarts, 0, 'the model waits for the person to continue');
+		assert.ok(fs.existsSync(path.join(rig.data, 'models', 'chat.gguf')), 'the chat model is kept');
+		await d.run('continue');
+		await rig.until(d, (x) => x.screen === 'ready', 25);
+		assert.equal(rig.modelStarts, 1);
+	} finally { await rig.stop(); }
+});
+
+test('"Skip for now" during the summary step settles it at once and the model starts', async () => {
+	const rig = await rigFor({ chatMiB: 2, summaryMiB: 12, pace: 20 });
+	const d = rig.driver();
+
+	try {
+		await d.state();
+		await d.run('start');
+		await rig.until(d, (x) => x.data.step === 2 && x.screen === 'progress');
+		await d.run('skip');
+		await rig.until(d, (x) => x.screen === 'summary-failed');
+		await d.run('continue');
+		await rig.until(d, (x) => x.screen === 'ready', 25);
+	} finally { await rig.stop(); }
+});
+
+test('quit and reopen mid-download: a NEW app on the same data folder finds it paused and resumes it by itself, then finishes', async () => {
+	const rig = await rigFor({ chatMiB: 10, summaryMiB: 2, pace: 15 });
+	let d = rig.driver();
+
+	try {
+		await d.state();
+		await d.run('start');
+		const mid = await rig.until(d, (s) => s.screen === 'progress' && s.data.doneBytes > 1.5 * 1024 * 1024);
+		assert.equal(mid.data.step, 1);
+		await rig.killStore(); // the app and the store die together
+		await rig.startStore();
+		d = rig.driver(); // a new app opens
+		const first = await d.state();
+		assert.ok(['progress', 'checking'].includes(first.screen), `opened on ${first.screen}`);
+		assert.equal(first.data.step, 1, 'the same step');
+		const done = await rig.until(d, (s) => s.data.step === 2 || both(s), 40);
+		assert.ok(done);
+		assert.ok(rig.logs.every((l) => !/refused/.test(l)), rig.logs.join('\n'));
+	} finally { await rig.stop(); }
+});
+
+test('"model did not start": a model that never answers fails after the timeout with the three ways forward; Try again starts it again', async () => {
+	const rig = await rigFor({ chatMiB: 2, summaryMiB: 1 });
+	const d = rig.driver({ modelTimeoutMs: 1500 });
+
+	try {
+		rig.neverLoads = true;
+		await d.state();
+		await d.run('start');
+		await rig.until(d, (s) => s.screen === 'summary-failed' || s.screen === 'starting' || s.screen === 'model-failed', 20);
+		const s = await rig.until(d, (x) => x.screen === 'model-failed' || (x.screen === 'summary-failed' && d.run('continue')), 20);
+		const failed = s.screen === 'model-failed' ? s : await rig.until(d, (x) => x.screen === 'model-failed', 20);
+		assert.deepEqual(failed.actions, ['tryAgain', 'chooseSmaller', 'openLog']);
+		const before = rig.modelStarts;
+		await d.run('tryAgain');
+		await rig.until(d, (x) => x.screen === 'starting');
+		assert.equal(rig.modelStarts, before + 1, 'Try again asks for the model once more');
+	} finally { await rig.stop(); }
+});
+
+test('"a model file I already have" goes through the bridge: the store links it and the model starts', async () => {
+	const rig = await rigFor();
+	const own = path.join(rig.tmp, 'mine.gguf');
+
+	fs.writeFileSync(own, Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(4096)]));
+	const d = rig.driver({ pickFile: async () => own });
+
+	try {
+		rig.hf.set({ offline: true });
+		await d.state();
+		await d.run('start');
+		await rig.until(d, (s) => s.screen === 'failed');
+		await d.run('pickFile');
+		const s = await rig.until(d, (x) => x.screen === 'starting' || x.screen === 'ready');
+		assert.ok(['starting', 'ready'].includes(s.screen));
+		assert.match(fs.readFileSync(path.join(rig.data, 'server.env'), 'utf8'), /MODEL_FILE=mine\.gguf/);
+	} finally { await rig.stop(); }
+});
+
+test('an action the screen does not offer is refused, and nothing is sent to the store', async () => {
+	const rig = await rigFor();
+	const d = rig.driver();
+
+	try {
+		await d.state();
+		const r = await d.run('cancel');
+		assert.equal(r.ok, false);
+		assert.ok(rig.hf.hits.length === 0);
+	} finally { await rig.stop(); }
+});

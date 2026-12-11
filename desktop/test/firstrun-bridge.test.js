@@ -1,0 +1,103 @@
+'use strict';
+// C-90 step 3: where the app goes at open, who may call the first-run bridge, and that an install that already has a model opens exactly as before.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { startRoute, isFirstRunUrl } = require('../firstrun/gate');
+const { startFirstRun } = require('../firstrun/bridge');
+const { checkSetup } = require('../lib');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'firstrun-bridge-'));
+const gguf = (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(64)])); };
+
+/** A Mac with the runtime tools (a llama-server and uv on PATH) and, optionally, a model file somewhere run.sh looks. */
+function mac({ model = null, tools = true } = {}) {
+	const home = tmp();
+	const bin = path.join(home, 'bin');
+
+	fs.mkdirSync(bin);
+	if (tools) for (const name of ['llama-server', 'uv']) { fs.writeFileSync(path.join(bin, name), '#!/bin/sh\n'); fs.chmodSync(path.join(bin, name), 0o755); }
+	if (model) gguf(path.join(home, model));
+
+	return { HOME: home, PATH: bin, MARGIN_DATA_DIR: path.join(home, '.margin') };
+}
+const route = (env, modelUp = false) => startRoute({ modelUp, setup: modelUp ? null : checkSetup(env, fs) });
+
+test('an install that already has a model opens exactly as before: straight to the chat, never first run', () => {
+	assert.equal(route(mac({ model: '.margin/models/qwen.gguf' })), 'chat');
+});
+
+test('the legacy Qwen4 shards under LM Studio still count: no first run', () => {
+	assert.equal(route(mac({ model: '.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf' })), 'chat');
+});
+
+test('a model already answering on its port: the chat, with nothing checked at all', () => {
+	assert.equal(route(mac({ tools: false }), true), 'chat');
+});
+
+test('a Mac with the tools but no model file: first run', () => {
+	assert.equal(route(mac()), 'firstrun');
+});
+
+test('no model AND another part missing (a table, so no real Homebrew folder can change the answer): the old setup page', () => {
+	const items = (...missing) => ({ ok: false, items: ['llama-server', 'model', 'uv'].map((id) => ({ id, ok: !missing.includes(id) })) });
+	assert.equal(startRoute({ modelUp: false, setup: items('llama-server', 'model') }), 'setup');
+	assert.equal(startRoute({ modelUp: false, setup: items('uv', 'model') }), 'setup');
+	assert.equal(startRoute({ modelUp: false, setup: items('llama-server') }), 'setup', 'a model but no server is not a first run');
+	assert.equal(startRoute({ modelUp: false, setup: items('model') }), 'firstrun');
+});
+
+test('only the first-run page file gets the bridge', () => {
+	assert.equal(isFirstRunUrl('file:///Applications/Margin.app/Contents/Resources/app.asar/desktop/firstrun/firstrun.html'), true);
+	assert.equal(isFirstRunUrl('file:///x/firstrun/firstrun.html?a=1'), true);
+	for (const href of ['http://127.0.0.1:8123/', 'http://evil.test/firstrun/firstrun.html', 'file:///x/loading.html', 'file:///x/firstrun/firstrun.html.evil', 'file:///x/other/firstrun.html', 'data:text/html,hi', '']) assert.equal(isFirstRunUrl(href), false, href);
+});
+
+/** Run preload.js with a fake electron, as the page at `href`. Returns what it exposed and the IPC calls the exposed functions make. */
+function preloadAt(href) {
+	const exposed = {};
+	const calls = [];
+	const electron = { contextBridge: { exposeInMainWorld: (name, value) => { exposed[name] = value; } }, ipcRenderer: { invoke: (...a) => { calls.push(a); return Promise.resolve(null); }, on: () => {} } };
+
+	vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8'), { require: (name) => (name === 'electron' ? electron : null), location: { href }, process: { platform: 'darwin' } });
+
+	return { desktop: exposed.desktop, calls };
+}
+
+test('preload: the chat page (and any page that is not the first-run file) has NO firstrun bridge', () => {
+	for (const href of ['http://127.0.0.1:8123/#/home', 'file:///x/loading.html', 'https://example.com/firstrun/firstrun.html', 'data:text/html,x']) {
+		const { desktop } = preloadAt(href);
+		assert.equal(desktop.firstrun, undefined, href);
+		assert.equal(typeof desktop.workspace, 'function', 'the chat bridge is untouched');
+	}
+});
+
+test('preload: the first-run page gets exactly state, start, pause, resume, cancel, skip, pickFile, checkAgain (and go), each on the one channel', async () => {
+	const { desktop, calls } = preloadAt('file:///x/desktop/firstrun/firstrun.html');
+	assert.deepEqual(Object.keys(desktop.firstrun).sort(), ['cancel', 'checkAgain', 'go', 'pause', 'pickFile', 'resume', 'skip', 'start', 'state']);
+	for (const name of ['state', 'start', 'pause', 'resume', 'cancel', 'skip', 'pickFile', 'checkAgain']) await desktop.firstrun[name]();
+	assert.deepEqual(calls.map((c) => c.slice(0, 2)), ['state', 'start', 'pause', 'resume', 'cancel', 'skip', 'pickFile', 'checkAgain'].map((n) => ['desktop:firstrun', n]));
+	assert.equal(desktop.firstrun.go(7), null, 'go takes an action name only');
+});
+
+test('the handler answers the first-run page of the app window and nobody else', async () => {
+	const dir = tmp();
+	const page = { url: 'file:///x/firstrun/firstrun.html' };
+	const webContents = { getURL: () => page.url };
+	const win = { loadFile: async () => {}, webContents, isDestroyed: () => false };
+	const logs = [];
+	const f = await startFirstRun({ win, dataDir: dir, storeUrl: 'http://127.0.0.1:1', uiUrl: 'http://127.0.0.1:2', app: {}, dialog: {}, packaged: false, log: (l) => logs.push(l), keepStore: async () => {}, keepModel: async () => {}, openLog() {}, onReady: async () => {}, modelTimeoutMs: 1000 });
+
+	try {
+		const state = await f.handle({ sender: webContents }, 'state');
+		assert.equal(state.screen, 'preparing', 'the store does not answer on that port');
+		assert.deepEqual(await f.handle({ sender: webContents }, 'start'), { ok: false, error: 'That is not possible right now.' });
+		assert.deepEqual(await f.handle({ sender: webContents }, 'rm-rf'), { ok: false, error: 'not allowed' });
+		assert.equal(await f.handle({ sender: { getURL: () => page.url } }, 'state'), null, 'another window');
+		page.url = 'http://127.0.0.1:8123/#/home';
+		assert.equal(await f.handle({ sender: webContents }, 'state'), null, 'the same window after it moved on to the chat');
+	} finally { f.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

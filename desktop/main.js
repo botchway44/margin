@@ -26,6 +26,8 @@ const { postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions } = require('./stale');
+const { startRoute } = require('./firstrun/gate');
+const { startFirstRun } = require('./firstrun/bridge');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup, setupPage } = require('./lib');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
@@ -58,6 +60,7 @@ let googleConnect = null; // the Connect Google flow (desktop/google/controller.
 let signedInBridge = null; // lets scheduled jobs marked signed-in use the agent browser, while this app is open (desktop/schedule/bridge.js)
 let scheduleJobs = null; // scheduled jobs: approvals and updates (desktop/schedule/controller.js)
 let computerControl = null; // created when the app is ready (it registers a global shortcut)
+let firstRun = null; // the model setup (desktop/firstrun/bridge.js), only while the first-run page is showing
 
 function log(line) {
 	fs.mkdirSync(path.dirname(LOG), { recursive: true });
@@ -400,27 +403,45 @@ async function createWindow() {
 /** The first-run check, then the wait for the model. The setup screen's "Try again" comes back here. */
 async function startUp() {
 	if (!win) return;
+	firstRun?.stop();
+	firstRun = null;
 	await win.loadFile(path.join(__dirname, 'loading.html'));
 	// Something already serving the chat (run.sh started in Terminal) means nothing is missing.
-	if (!(await ok(`${UI_URL}/health`, 1000))) {
-		const setup = checkSetup({ ...process.env, HOME: os.homedir(), MARGIN_DATA_DIR: process.env.MARGIN_DATA_DIR || DATA }, fs);
+	const modelUp = await ok(`${UI_URL}/health`, 1000);
+	const setup = modelUp ? null : checkSetup({ ...process.env, HOME: os.homedir(), MARGIN_DATA_DIR: process.env.MARGIN_DATA_DIR || DATA }, fs);
+	const route = startRoute({ modelUp, setup });
 
-		if (!setup.ok) {
-			log(`setup incomplete: ${setup.items.filter((i) => !i.ok).map((i) => i.id).join(', ')}`);
-			await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(setupPage(setup))}`);
+	if (route === 'setup') {
+		log(`setup incomplete: ${setup.items.filter((i) => !i.ok).map((i) => i.id).join(', ')}`);
+		await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(setupPage(setup))}`);
 
-			return;
-		}
+		return;
 	}
-	if (await waitUntilReady()) {
-		await readState();
-		refresh();
-		storeKeeper.watch();
-		modelKeeper.watch();
-		if (win) await win.loadURL(takePendingHash(UI_URL));
-		applyPendingLink();
-		void checkStoreBuild();
+	if (route === 'firstrun') {
+		// no model on this Mac yet: the store starts alone (it downloads), the first-run page shows the choice and the progress, and the model starts when it is downloaded
+		log('first run: no model file yet');
+		firstRun = await startFirstRun({
+			win, dataDir: DATA, storeUrl: STORE_URL, uiUrl: UI_URL, app, dialog, packaged: isPackagedApp(app), log, modelTimeoutMs: READY_TIMEOUT_MS,
+			keepStore: () => storeKeeper.ensure(),
+			keepModel: () => modelKeeper.ensure(),
+			openLog: () => shell.openPath(path.join(DATA, 'logs', 'llama-server.log')),
+			onReady: openChat
+		});
+
+		return;
 	}
+	if (await waitUntilReady()) await openChat();
+}
+
+/** The model and the store answer: show the chat. */
+async function openChat() {
+	await readState();
+	refresh();
+	storeKeeper.watch();
+	modelKeeper.watch();
+	if (win) await win.loadURL(takePendingHash(UI_URL));
+	applyPendingLink();
+	void checkStoreBuild();
 }
 
 // The folder picker of the chat's "working directory" box: returns the real path of the folder the person
@@ -443,6 +464,8 @@ const fromChat = (event) => win && !win.isDestroyed() && event.sender === win.we
 ipcMain.handle('desktop:open-folder', (event) => (fromChat(event) ? chooseFolder() : null));
 ipcMain.handle('desktop:pick-folder', (event, options) => (fromChat(event) ? pickFolder(options) : null));
 ipcMain.handle('desktop:workspace', (event) => (fromChat(event) ? workspace : null));
+// the model setup answers the first-run page only (the sender's address is checked in firstrun/bridge.js)
+ipcMain.handle('desktop:firstrun', (event, action, arg) => (firstRun ? firstRun.handle(event, String(action), arg) : null));
 const fromBar = (event) => agentBrowser.isBar(event.sender);
 
 ipcMain.handle('desktop:computer', (event, action, args) => (fromChat(event) && computerControl ? computerControl.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
@@ -597,6 +620,7 @@ if (!single) {
 
 	app.on('before-quit', () => {
 		quitting = true;
+		firstRun?.stop();
 		storeKeeper?.stop();
 		modelKeeper?.stop();
 		agentBrowser.dispose();
