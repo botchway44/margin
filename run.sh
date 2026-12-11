@@ -108,6 +108,7 @@ TOOLS="${TOOLS:-all}"
 ONLY="${ONLY:-}"
 case "$ONLY" in ""|store|model) ;; *) echo "ONLY is store or model" >&2; exit 1 ;; esac
 TOOLS_RUNTIME="${TOOLS_RUNTIME:-}"
+UV_RUN=(uv run -q)  # the one place that runs the store's Python through uv (the store itself and the llama-server profile)
 DIST="$HERE/ui/apps/chat/dist"
 
 # ONLY=store (the background watcher starts it this way at login) needs none of the model, the vision file or the built page.
@@ -167,7 +168,7 @@ if [ "$ONLY" != "model" ]; then
 if [ -n "$BUNDLED_PY" ]; then
   store_cmd=(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -c "from chatstore.server import main; main()")
 else
-  store_cmd=(uv run -q chatstore)
+  store_cmd=("${UV_RUN[@]}" chatstore)
 fi
 (cd "$HERE/store" && exec "${store_cmd[@]}" --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
   --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT" ${STORE_EXTRA_ARGS:-}) > >(tee -a "$LOGDIR/store.log") 2>&1 &
@@ -175,11 +176,42 @@ pids+=($!)
 fi
 
 if [ "$ONLY" != "store" ]; then
+# C-166 layer 2 (docs/plans/shell-fence.md S8): llama-server's own tools (write_file, edit_file, exec_shell_command) run as you and POST /tools on this
+# port has no guard, so the server itself starts inside a sandbox profile: no writes to ~/.margin except the names the file tools may write, none to
+# Margin's code (this whole folder, the page the server serves included), the login and key files, the launch-agent folders or the llama.cpp install,
+# and no reads of the database, settings or schedule. A server that cannot be wrapped (no sandbox-exec, or the profile could not be built) starts as
+# before, with one line saying why. This never blocks startup.
+real_dir() {  # the folder a command really lives in, a link to it followed
+  local f="$1" t; while [ -L "$f" ]; do t="$(readlink "$f")"; case "$t" in /*) f="$t" ;; *) f="$(dirname "$f")/$t" ;; esac; done
+  (cd "$(dirname "$f")" 2>/dev/null && pwd -P)
+}
+wrap_cmd=()
+if [ ! -x /usr/bin/sandbox-exec ]; then
+  echo "llama-server wrap: off (sandbox-exec not found)" >&2
+else
+  # the binary by its own name (a link stays a link), and the folder it really lives in with the libraries it loads (Homebrew: the version folder above bin)
+  wrap_real="$(real_dir "$LLAMA_SERVER")"
+  case "$wrap_real" in */Cellar/*/*/bin) wrap_real="$(dirname "$wrap_real")" ;; esac
+  wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE" --code-dir "$LLAMA_SERVER")
+  [ -n "$wrap_real" ] && wrap_args+=(--code-dir "$wrap_real")
+  wrap_err="$(mktemp 2>/dev/null || echo /dev/null)"
+  if [ -n "$BUNDLED_PY" ]; then
+    wrap_profile="$(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -m chatstore.llama_profile "${wrap_args[@]}" 2>"$wrap_err")" || wrap_profile=""
+  else
+    wrap_profile="$(cd "$HERE/store" && "${UV_RUN[@]}" python -m chatstore.llama_profile "${wrap_args[@]}" 2>"$wrap_err")" || wrap_profile=""
+  fi
+  if [ "${wrap_profile#"(version 1)"}" != "$wrap_profile" ]; then  # a profile, not an empty answer or some other text: sandbox-exec would refuse it and the server would not start
+    wrap_cmd=(/usr/bin/sandbox-exec -p "$wrap_profile")
+  else
+    echo "llama-server wrap: off (the profile could not be built: $(head -c 200 "$wrap_err" 2>/dev/null | tr '\n' ' '))" >&2
+  fi
+  [ "$wrap_err" = /dev/null ] || rm -f "$wrap_err"
+fi
 spec_args=()
 [ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max "$DRAFT_N")
 mm_args=()
 [ -n "$MMPROJ" ] && mm_args=(--mmproj "$MMPROJ")
-"$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
+${wrap_cmd[@]+"${wrap_cmd[@]}"} "$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
   ${spec_args[@]+"${spec_args[@]}"} \
   -ngl "$GPU_LAYERS" -c "$CONTEXT" -np "$PARALLEL" -fa "$FLASH_ATTN" --cache-type-k "$CACHE_TYPE" --cache-type-v "$CACHE_TYPE" \
   -b "$UBATCH" -ub "$UBATCH" --cache-ram "$CACHE_RAM" -cms "$CHECKPOINT_STEP" \
