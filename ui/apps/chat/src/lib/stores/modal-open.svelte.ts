@@ -10,12 +10,12 @@ const SCRIM = '[data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"],
 
 class ModalOpenStore {
 	open = $state(false);
-	private watchers = 0;
-	private observer: MutationObserver | undefined;
-
 	private check = () => {
 		this.open = document.body.querySelector(SCRIM) !== null;
 	};
+	private observer: MutationObserver | undefined;
+
+	private watchers = 0;
 
 	/** Start watching (counted: the first caller starts it, the last one's cleanup stops it). Returns the cleanup. */
 	watch(): () => void {

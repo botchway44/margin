@@ -3,11 +3,11 @@
 	 * Benji Taylor's Liveline (a React canvas chart) inside Svelte: React draws into this one element and is given
 	 * new props whenever ours change. Nothing else of the page is React.
 	 */
+	import { modalOpen } from '#lib/stores/modal-open.svelte.ts';
 	import type { ActivityPoint } from '#lib/stores/model-activity.svelte.ts';
 	import { Liveline } from 'liveline';
 	import { createElement } from 'react';
 	import { createRoot, type Root } from 'react-dom/client';
-	import { modalOpen } from '#lib/stores/modal-open.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 
 	interface Props {
@@ -40,6 +40,7 @@
 	onMount(() => {
 		inModal = host.closest('[role="dialog"], [role="alertdialog"]') !== null;
 		const stopWatching = modalOpen.watch();
+
 		root = createRoot(host);
 		dark = document.documentElement.classList.contains('dark');
 		observer = new MutationObserver(() => (dark = document.documentElement.classList.contains('dark')));
