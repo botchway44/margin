@@ -38,7 +38,7 @@ class MediaGalleryStore {
 	 * thread ( a draft, another chat ) opens on its own.
 	 */
 	show(item: DatabaseMessageExtra): void {
-		const items = conversationsStore.activeMessages.flatMap((message) =>
+		const items = conversationsStore.branchForCounts.flatMap((message) =>
 			(message.extra ?? []).filter(isMediaExtra)
 		);
 		const index = items.findIndex((candidate) => isSameItem(candidate, item));

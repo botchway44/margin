@@ -23,6 +23,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -144,26 +145,72 @@ def plan_from_json(data: object) -> Plan:
 
 # ---- reading the data folder (never writing) ------------------------------------------------------------------------------------
 
-def read_conversations(root: Path) -> dict[str, dict]:
-    """Every conversation, read from a COPY of the database (and its -wal and -shm), so nothing of the live files is touched."""
+def read_conversations(root: Path, wait_seconds: float = 0.05) -> dict[str, dict]:
+    """Every conversation, read from a consistent snapshot of the database.
+    
+    Copies chats.db, chats.db-wal, and chats.db-shm to a temp folder, checking consistency before and after.
+    If the files change during copy, retries up to 5 times. Opens the COPY with plain sqlite3.connect.
+    """
     source = root / "chats.db"
     if not source.is_file():
         return {}
-    with tempfile.TemporaryDirectory(prefix="margin-plan-") as scratch:
-        copy = Path(scratch) / "chats.db"
-        for suffix in ("", "-wal", "-shm"):
-            if (root / f"chats.db{suffix}").is_file():
-                shutil.copyfile(root / f"chats.db{suffix}", Path(scratch) / f"chats.db{suffix}")
-        db = sqlite3.connect(copy)
-        try:
-            found: dict[str, dict] = {}
-            for ident, text in db.execute("SELECT id, data FROM docs WHERE tbl = 'conversations'"):
-                doc = json.loads(text)
-                if isinstance(doc, dict) and isinstance(ident, str):
-                    found[ident] = doc
-            return found
-        finally:
-            db.close()
+    
+    wal_file = root / "chats.db-wal"
+    shm_file = root / "chats.db-shm"
+    all_files = [source, wal_file, shm_file]
+    
+    max_attempts = 5
+    
+    for attempt in range(max_attempts):
+        # Record state before copying
+        state_before = {}
+        for f in all_files:
+            if f.is_file():
+                stat = os.stat(f)
+                state_before[f.name] = (stat.st_size, stat.st_mtime_ns)
+            else:
+                state_before[f.name] = None
+        
+        # Copy to temp folder
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir)
+            for f in all_files:
+                if f.is_file():
+                    shutil.copyfile(f, temp_path / f.name)
+            
+            # Record state after copying
+            state_after = {}
+            for f in all_files:
+                if f.is_file():
+                    stat = os.stat(f)
+                    state_after[f.name] = (stat.st_size, stat.st_mtime_ns)
+                else:
+                    state_after[f.name] = None
+            
+            # Check if anything changed
+            if state_before == state_after:
+                # Consistent copy, read from it
+                copy_db = temp_path / "chats.db"
+                if copy_db.is_file():
+                    src = sqlite3.connect(copy_db)
+                    try:
+                        found: dict[str, dict] = {}
+                        for ident, text in src.execute("SELECT id, data FROM docs WHERE tbl = 'conversations'"):
+                            doc = json.loads(text)
+                            if isinstance(doc, dict) and isinstance(ident, str):
+                                found[ident] = doc
+                        return found
+                    finally:
+                        src.close()
+            
+            # Files changed, wait and retry
+            if attempt < max_attempts - 1:
+                time.sleep(wait_seconds)
+    
+    # All attempts failed
+    raise RuntimeError(
+        "chat database kept changing while it was read; the store should be stopped first"
+    )
 
 
 def read_json(path: Path) -> object:

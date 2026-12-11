@@ -598,11 +598,11 @@
 
 	<ModeWatcher />
 
-	<!-- On a phone the bottom holds the composer and the tab bar, so toasts go to the top, under the title strip. Buttons are touch size below lg. -->
+	<!-- Toasts go to the top: top right on a desktop (owner 2026-12-11), top centre on a phone, where the bottom holds the composer and the tab bar and they sit under the title strip. Buttons are touch size below lg. -->
 	<Toaster
 		closeButton
 		mobileOffset={{ top: 112 }}
-		position={deviceStore.isMobile ? 'top-center' : 'bottom-right'}
+		position={deviceStore.isMobile ? 'top-center' : 'top-right'}
 		richColors
 		style="--width: 480px"
 		theme={mode.current}

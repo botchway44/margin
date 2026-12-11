@@ -92,6 +92,7 @@
 			return;
 		}
 
+		void conversationsStore.branchForCounts.length; // the older part of a long chat arrives after the window
 		void conversationsStore.activeMessages.length;
 		void conversationsStore.activeMessages.at(-1)?.content.length;
 		void gauge.contextUsed;
@@ -101,7 +102,7 @@
 		untrack(() => void contextPanel.refresh(convId));
 	});
 
-	const showCompactButton = $derived(chatStore.canCompact(conversationsStore.activeMessages));
+	const showCompactButton = $derived(chatStore.canCompact(conversationsStore.branchForCounts));
 	const isCompacting = $derived(convId !== null && chatStore.isCompacting(convId));
 	const isCompactDisabled = $derived(convId === null || chatStore.isChatLoading(convId) || agenticStore.isRunning(convId));
 	// the screen one tap away inside the tab: none (the list), Memory (and one scope of it), or what the next compaction folds

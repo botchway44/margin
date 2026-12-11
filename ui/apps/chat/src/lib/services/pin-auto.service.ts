@@ -20,7 +20,7 @@ export async function pinAsWeGo(conv: string): Promise<void> {
 	if (conversationsStore.activeConversation?.scheduledRun) return;
 
 	try {
-		const turn = turnMessages(conversationsStore.activeMessages);
+		const turn = turnMessages(conversationsStore.branchForCounts);
 
 		if (!turn.length) return;
 

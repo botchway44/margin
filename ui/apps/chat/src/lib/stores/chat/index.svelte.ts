@@ -252,8 +252,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			if (existingSystemMessage) {
 				this.pendingEditMessageId = existingSystemMessage.id;
 
-				if (!conversationsStore.activeMessages.some((m) => m.id === existingSystemMessage.id))
+				if (!conversationsStore.activeMessages.some((m) => m.id === existingSystemMessage.id)) {
+					conversationsStore.paging.supersede(); // a branch switch still loading must not put its answer back over this
 					conversationsStore.activeMessages.unshift(existingSystemMessage);
+				}
 
 				return;
 			}
@@ -292,6 +294,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					});
 			}
 
+			conversationsStore.paging.supersede();
 			conversationsStore.activeMessages.unshift(systemMessage);
 			this.pendingEditMessageId = systemMessage.id;
 			conversationsStore.updateConversationTimestamp();
@@ -853,9 +856,13 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				]
 			});
 			await DatabaseService.deleteMessage(messageId);
+			conversationsStore.forgetAbove(messageId);
 			const systemIndex = conversationsStore.findMessageIndex(messageId);
 
-			if (systemIndex !== -1) conversationsStore.activeMessages.splice(systemIndex, 1);
+			if (systemIndex !== -1) {
+				conversationsStore.paging.supersede(); // a load still on its way must not put the removed prompt back
+				conversationsStore.activeMessages.splice(systemIndex, 1);
+			}
 
 			if (conversationsStore.paging.system?.id === messageId)
 				conversationsStore.paging.system = null;
@@ -924,11 +931,14 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		// Nearly full: compact first, so this message starts from a summary instead of failing with
 		// "request exceeds the available context size".
-		if (activeConv && (await this.shouldAutoCompact(content, extras))) {
+		const checked: { path?: DatabaseMessage[] } = {};
+
+		if (activeConv && (await this.shouldAutoCompact(content, extras, checked))) {
 			logEvent('compaction.auto', activeConv.id, {
-				estimatedTokens: await this.estimateBranchTokens(),
+				estimatedTokens: await this.estimateBranchTokens(0, checked.path),
 				window: serverStore.contextSize
 			});
+			checked.path = undefined; // the chat changes below: read it again after
 			await this.compactConversation();
 		}
 
@@ -997,7 +1007,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			// Pins that changed since the held pins block ride on this message, so the system message (and the server's cache) stays as it is.
 			// The whole branch is read ONCE here (a long chat is paged, so each read is a request): the pin delta uses it, and so does the model request below.
-			const branchBefore = await conversationsStore.activePath();
+			const branchBefore =
+				!isNewConversation && checked.path ? checked.path : await conversationsStore.activePath();
 			const pin = await takePinDelta(currentConv.id, branchBefore).catch(() => null);
 			const userMessage = await this.addMessage(
 				MessageRole.USER,
@@ -1717,8 +1728,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/** The notes of the compaction before `node` in this branch, as written, or null. */
-	private async earlierNotes(node: DatabaseMessage): Promise<string | null> {
-		const all = await conversationsStore.activePath();
+	private async earlierNotes(
+		node: DatabaseMessage,
+		path?: DatabaseMessage[]
+	): Promise<string | null> {
+		const all = path ?? (await conversationsStore.activePath());
 		const at = all.findIndex((m) => m.id === node.id);
 
 		for (let i = (at >= 0 ? at : all.length) - 1; i >= 0; i--) {
@@ -1729,8 +1743,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	}
 
 	/** How many compactions with notes come before `node` in this branch: the episodes already saved. */
-	private async episodesBefore(node: DatabaseMessage): Promise<number> {
-		const all = await conversationsStore.activePath();
+	private async episodesBefore(node: DatabaseMessage, path?: DatabaseMessage[]): Promise<number> {
+		const all = path ?? (await conversationsStore.activePath());
 		const at = all.findIndex((m) => m.id === node.id);
 
 		return all
@@ -1939,7 +1953,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	 */
 	private async shouldAutoCompact(
 		content: string,
-		extras?: DatabaseMessageExtra[]
+		extras?: DatabaseMessageExtra[],
+		read?: { path?: DatabaseMessage[] }
 	): Promise<boolean> {
 		const autoAt = autoCompactFraction(settingsStore.config);
 
@@ -1954,6 +1969,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		// canCompact trims the chat to the last summary itself: give it the whole branch, never an
 		// already trimmed one (trimming twice breaks it from the second compaction on).
 		const path = await conversationsStore.activePath();
+
+		// `read` hands the branch to the caller, so a send that does not compact does not read it a second time
+		if (read) read.path = path;
 
 		if (!this.canCompact(path)) {
 			return false;
@@ -2010,12 +2028,16 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 	 * on and one exists, is cleaner than the notes grown by appending, so it is used instead, but
 	 * only if it still leaves room to append.
 	 */
-	private async startingNotes(convId: string, node: DatabaseMessage): Promise<string | null> {
-		const own = await this.earlierNotes(node);
+	private async startingNotes(
+		convId: string,
+		node: DatabaseMessage,
+		path?: DatabaseMessage[]
+	): Promise<string | null> {
+		const own = await this.earlierNotes(node, path);
 
 		if (!own || settingsStore.config.compactionMergeWithClaude !== true) return own;
 
-		const merged = await mergedEarlierNotes(convId, await this.episodesBefore(node));
+		const merged = await mergedEarlierNotes(convId, await this.episodesBefore(node, path));
 
 		if (!merged || !canAppendNotes(merged)) return own;
 
@@ -2080,13 +2102,15 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		// Earlier notes still have room: keep them word for word and summarize only what came
 		// after them, from the original messages. Summarizing a summary is what loses details.
-		const earlier = await this.startingNotes(convId, node);
+		// The whole branch is read ONCE for this compaction (a long chat is paged, so each read is a request); the steps below share it.
+		const wholeBranch = await conversationsStore.activePath();
+		const earlier = await this.startingNotes(convId, node, wholeBranch);
 		const append = canAppendNotes(earlier);
 		const toSummarize = append
 			? source.slice(0, cut).filter((m) => m.type !== MessageType.COMPACTION)
 			: source.slice(0, cut);
 		const compactionStartedAt = Date.now();
-		const estimatedBefore = await this.estimateBranchTokens();
+		const estimatedBefore = await this.estimateBranchTokens(0, wholeBranch);
 
 		logEvent('compaction.start', convId, {
 			appendedToEarlierNotes: append,
@@ -2203,10 +2227,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			}
 
 			// the size before is recorded here, beside `kept`; the size after, once the re-encoded summary or an estimate gives it (below)
-			const sizeBefore = beforeRecord(
-				compactionTokensBefore(await conversationsStore.activePath(), node),
-				estimatedBefore
-			);
+			const sizeBefore = beforeRecord(compactionTokensBefore(wholeBranch, node), estimatedBefore);
 			const stored: Partial<DatabaseMessage> = {
 				content: append ? appendNotes(earlier, summary) : summary,
 				kept: preserve,
@@ -2228,7 +2249,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			// Keep the original text of what was just summarized as files, so an exact detail the
 			// summary missed can still be found later. Not waited for: it must never block or fail.
-			const episodeNumber = (await this.episodesBefore(node)) + 1;
+			const episodeNumber = (await this.episodesBefore(node, wholeBranch)) + 1;
 
 			void saveEpisode(
 				convId,
@@ -2301,7 +2322,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				// Too big for the window: learn the real size, so trying again cuts it down enough.
 				const info = (error as Error & { contextInfo?: { n_prompt_tokens: number } }).contextInfo;
 
-				if (info) observeRealTokens(info.n_prompt_tokens, await this.estimateBranchTokens());
+				if (info)
+					observeRealTokens(info.n_prompt_tokens, await this.estimateBranchTokens(0, wholeBranch));
 
 				this.showErrorDialog({
 					message: error instanceof Error ? error.message : 'Unknown error',
