@@ -264,9 +264,29 @@ test('"Try again" after a model that did not start restarts it (a port that stil
 	} finally { await rig.stop(); }
 });
 
-test('the store dies in the middle of a download: it is asked for again, comes back paused, and the download carries on to the end', async () => {
+test('the driver asks for the store ONCE and never again by itself: a store that is down is the keeper\'s job (3 restarts in 10 minutes, never while quitting)', async () => {
+	const { makeRig } = await import('./support/firstrun-rig.mjs');
+	const rig = await makeRig(); // no store started: nothing answers
+	let asked = 0;
+	const d = rig.driver({ startStore: async () => { asked++; } });
+
+	try {
+		for (let i = 0; i < 12; i++) await d.tick();
+		assert.equal((await d.state()).screen, 'preparing');
+		assert.equal(asked, 1);
+	} finally { await rig.stop(); }
+});
+
+test('the store dies in the middle of a download: the app\'s keeper (limited, watching) brings it back, it comes back paused, and the download carries on to the end', async () => {
 	const rig = await rigFor({ chatMiB: 10, summaryMiB: 1, pace: 15 });
-	const d = rig.driver({ startStore: () => rig.startStore() });
+	const { createServiceKeeper } = require('../store-keeper');
+	const starts = [];
+	const keeper = createServiceKeeper({
+		label: 'chat store', log() {}, wanted: () => true,
+		probe: async () => { try { await fetch(`${rig.storeUrl}/health`, { signal: AbortSignal.timeout(1000) }); return 'up'; } catch { return 'down'; } },
+		start: async () => { starts.push(1); await rig.startStore(); }
+	});
+	const d = rig.driver();
 
 	try {
 		await d.state();
@@ -278,6 +298,7 @@ test('the store dies in the middle of a download: it is asked for again, comes b
 		let s;
 
 		while (Date.now() < end) {
+			await keeper.tick(); // what main.js's storeKeeper.watch() does every few seconds
 			await d.tick();
 			s = await d.state();
 			if (s.screen === 'preparing') sawPreparing = true;
@@ -285,6 +306,7 @@ test('the store dies in the middle of a download: it is asked for again, comes b
 			await new Promise((r) => setTimeout(r, 100));
 		}
 		assert.ok(sawPreparing, 'while it was down the page said it was getting ready');
+		assert.equal(starts.length, 1, 'restarted once');
 		assert.ok(s.data.step === 2 || ['starting', 'ready'].includes(s.screen), `ended on ${s.screen}`);
 		assert.ok(fs.existsSync(path.join(rig.data, 'models', 'chat.gguf')));
 	} finally { await rig.stop(); }

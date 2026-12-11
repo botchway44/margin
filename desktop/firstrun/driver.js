@@ -24,7 +24,6 @@ function createFirstRun(deps) {
 	let last = null;
 	let modelStartedAt = null;
 	let storeAsked = false;
-	let storeMisses = 0; // looks in a row that found no store
 	let modelEverStarted = false; // this app started a model already: starting again means replacing that one, not trusting a port that still answers
 	let readyFired = false;
 	let busy = null;
@@ -79,10 +78,7 @@ function createFirstRun(deps) {
 			}
 			let store = await readStore();
 
-			if (store) storeMisses = 0;
-			else if (++storeMisses % 3 === 0) { // the store died while the app is open: ask for it again (the keeper starts it only if nothing answers)
-				await Promise.resolve(deps.startStore()).catch((error) => log(`firstrun: the store did not start: ${error?.message || error}`));
-			}
+			// a store that dies is brought back by the app's keeper (store-keeper.js: at most 3 restarts in 10 minutes, never while quitting), not from here
 			if (!store) ui.launchResumed = false; // when it comes back its downloads are paused: carry on where they stopped
 			ui.inApplications = deps.isInApplications ? deps.isInApplications() : true;
 			ui.modelHealth = modelStartedAt !== null || (store && store.state === 'done') ? await deps.modelHealth() : 'down';

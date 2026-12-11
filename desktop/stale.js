@@ -69,6 +69,21 @@ async function verifiedStorePids(port, { pidsOn = defaultPidsOn, commandOf = def
 	return { ok, foreign };
 }
 
+/** The processes listening on `port` that really are llama-server (the chat model), and the others. Only the first list is ever stopped. */
+async function verifiedModelPids(port, { pidsOn = defaultPidsOn, commandOf = defaultCommandOf } = {}) {
+	const ok = [];
+	const foreign = [];
+
+	for (const pid of await pidsOn(port)) {
+		const command = await commandOf(pid);
+
+		if (/(^|[\s/])llama-server(\s|$)/.test(command)) ok.push(pid);
+		else foreign.push(pid);
+	}
+
+	return { ok, foreign };
+}
+
 /** What to show when the restart did not work: why, and the by-hand way. */
 function restartFailureText(why) {
 	return `Margin could not restart its background service: ${why}.\n\nTo do it by hand, open Terminal in the Margin folder and run ./run.sh (stop the old one first with Ctrl+C, or quit it from Activity Monitor).`;
@@ -89,4 +104,4 @@ function staleDialogOptions() {
 	};
 }
 
-module.exports = { staleDialogOptions, STORE_SRC, sourceBuildId, expectedBuildId, decideBuild, verifiedStorePids, restartFailureText };
+module.exports = { staleDialogOptions, STORE_SRC, sourceBuildId, expectedBuildId, decideBuild, verifiedStorePids, verifiedModelPids, restartFailureText };
