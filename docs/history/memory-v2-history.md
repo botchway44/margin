@@ -2,7 +2,7 @@
 
 The plan is [docs/plans/memory-v2.md](../plans/memory-v2.md). This page keeps what the plan used to hold and no longer needs in the way: the "as built" notes of each slice, the review fixes, the harness details and the first slice table.
 
-It is copied word for word from the plan as it stood before C-283 (the plan said "plan only" while most slices were built). Read it as a log. Line numbers and counts in it were true on 2026-12-09 to 2026-12-10 and are not kept up to date. Where a line here disagrees with the code, the code and the plan win. Known differences are listed at the end.
+Each entry below is the old plan's text unchanged, except that relative links were rewritten for this folder (`../plans/`), and the headings that say "was section N" and the "Known differences" list at the end were added by C-283. These were copied this way: section 5.0, section 6 (all of it), the slices 3a, 3c and C-258 entry, mid-run state, the frozen tool list, section 10.1, sections 12.0, 12.1 and 12.2, section 13, section 16, and the slice 7d, 7c, 7c review fixes and C-252 entries. The other parts of the old plan (sections 1 to 4, 5 except 5.0, 7 to 11, 14, 15 and the rest of 12) were REWRITTEN as built in [the plan](../plans/memory-v2.md) and [ARCHITECTURE-MEMORY](../ARCHITECTURE-MEMORY.md), not copied. The old text is in git, in the history of the plan file before C-283. The last section, "Old plan lines kept for their quotes and names", copies single old lines (owner quotes, names and the worked examples) that the rewrite did not carry over. Read the entries as a log. Line numbers and counts in them were true on 2026-12-09 to 2026-12-10 and are not kept up to date. Where a line here disagrees with the code, the code and the plan win.
 
 ## Slice 4 as built (was section 5.0, 2026-12-09)
 
@@ -27,11 +27,11 @@ Differences from the text above: a manifest line is at most 130 characters, not 
 | the person, every chat | `memory/rules.md`, `memory/progress.md` (by hand, one set) | the global folder `me/` (section 3.1), same shape as a chat folder, so the model knows more about the person and how to work with them. `me/` holds how-to-work-with-me rules, the person's level per subject, and approved notes. |
 | one chat | pins, summary notes, notebook, episodes, work files in separate places | `chats/<chat>/` with its own `rules.md`, `progress.md`, `notes.md` |
 | one scheduled job | run records only, no link to a chat | `chats/<chat>/jobs/<job>/` (several per chat); chat-less jobs in `me/jobs/<job>/` (section 3.2) |
-| one opened project folder | `workspaces/<folder>/NOTES.md` | replaced: the workspace's own notes, folder-only items in `notes/<folder>.md` ([workspaces](workspaces.md)) |
+| one opened project folder | `workspaces/<folder>/NOTES.md` | replaced: the workspace's own notes, folder-only items in `notes/<folder>.md` ([workspaces](../plans/workspaces.md)) |
 
 A new chat starts from `me/` only, and only while the setting **"Use what you know about me"** is on (default on; the person can turn it off per chat). Its own `progress.md` and `rules.md` start empty (a template, like `workspace_notes.TEMPLATE`): the model learns the chat's own level from the chat, with no question asked at creation. Owner: "it knows nothing about you, so it learns from the chat but at least knows your global info". Two ways facts flow up into `me/` are in section 6.7.
 
-> **Superseded (2026-12-09):** live notes are now **automatic pins** (same store, list and chip): see [pins](pins.md). The store is `chats/<chat>/pins.jsonl` (built, slice P1), not `notes.jsonl`; the rule list, observer, delta (`noteDelta` is now `pinDelta`) and chip below are reused by pins slices P2 to P8. Read the rest of section 6 with that in mind.
+> **Superseded (2026-12-09):** live notes are now **automatic pins** (same store, list and chip): see [pins](../plans/pins.md). The store is `chats/<chat>/pins.jsonl` (built, slice P1), not `notes.jsonl`; the rule list, observer, delta (`noteDelta` is now `pinDelta`) and chip below are reused by pins slices P2 to P8. Read the rest of section 6 with that in mind.
 
 ### 6.2 What a live note is
 
@@ -48,7 +48,7 @@ Stored at `~/.margin/chats/<chat>/notes.jsonl` (append-only events: add, edit, r
 
 | Writer | When | Cost | Reliability |
 |---|---|---|---|
-| **Rule observer** (code; built as pins slice P4: `STORE/autopin_rules.py`, `STORE/autopins.py`; the list below is the starting point, the built list is in [pins](pins.md) and `autopin_rules.py`) | after each answer | none | verbatim: a user sentence that starts with or contains "from now on", "always", "never", "I prefer", "call me", "my name is", "remember", "I am a", "please don't", "stop ..." becomes a note whose text is that sentence, at most 200 characters. Cannot embellish. Ships first. |
+| **Rule observer** (code; built as pins slice P4: `STORE/autopin_rules.py`, `STORE/autopins.py`; the list below is the starting point, the built list is in [pins](../plans/pins.md) and `autopin_rules.py`) | after each answer | none | verbatim: a user sentence that starts with or contains "from now on", "always", "never", "I prefer", "call me", "my name is", "remember", "I am a", "please don't", "stop ..." becomes a note whose text is that sentence, at most 200 characters. Cannot embellish. Ships first. |
 | **Model observer** (small summary model) | after an answer, only if the chat model is idle (`ModelGate`, as notebook page summaries do), only on turns where the rule observer saw nothing and the user message is at least 8 words | one call per message, the summary writer the person chose (local small model by default; `claude` or `codex` only with `allowExternal` and the "this leaves your computer" label) | the model returns notes with a `quote`; code checks the quote against the user's message; unverifiable notes are dropped. Ships second, after the eval shows it adds anything. |
 | **The chat model itself** | when it chooses | none (file tools exist) | allowed by one sentence in the notes block ("to add a note, append a line to `<path>/notes.md`"); not relied on, because the small chat model is not dependable at this. |
 
@@ -61,7 +61,7 @@ The system message comes before every conversation message, so any change to it 
 | Moment | How the notes are delivered | Cache effect |
 |---|---|---|
 | New chat, or a compaction | the whole active-notes block inside the system message (after pins, before the job-connectors text that already changes last) | none extra: a compaction rewrites everything after the system message anyway, and a new chat has no cache |
-| Between compactions: a note was added, changed or removed | a short block on the **tail of the next user message**, saved with that message (`noteDelta`; built for pins as `pinDelta`, [pins](pins.md) slice P2) and rendered the same way on every later request | appended text only; the prefix is untouched. Rebuilding the request must give identical bytes, which is why the delta is stored with the message |
+| Between compactions: a note was added, changed or removed | a short block on the **tail of the next user message**, saved with that message (`noteDelta`; built for pins as `pinDelta`, [pins](../plans/pins.md) slice P2) and rendered the same way on every later request | appended text only; the prefix is untouched. Rebuilding the request must give identical bytes, which is why the delta is stored with the message |
 | A note is removed or superseded | the delta says "Forget: ... Now: ..." | same |
 
 The delta looks like this (about 40 tokens per note, usually none):
@@ -123,7 +123,7 @@ UI: `/memory`, `/memory/about/[key]` (the editor), `/memory/chat/[id]`, `/memory
 
 ### 12.0 Harness v2: a harder chat that fills the context window (built 2026-12-09, owner: "get it to get close to the context window and let's see")
 
-The slice 2 baseline was at its ceiling on the median (9 of 10 at every N for A0, A1 and A2; `docs/NOTEBOOK.md` "Baseline"), because the chat was small: notes stayed at 2.4k tokens after four compactions, the window was never under pressure and nothing was ever re-summarized. Harness v2 (`store/tests/memeval/world_long.py` and `fillers.py`, run with `memory_eval.py --window 16384`, or `--window 32768` for the real model) grows one chat to a share of the chat model's window and asks the arms questions on it. Its results are in [`docs/evals/memory-baseline-2026-12-09-long.md`](../evals/memory-baseline-2026-12-09-long.md) and `docs/NOTEBOOK.md` "Harness v2".
+The slice 2 baseline was at its ceiling on the median (9 of 10 at every N for A0, A1 and A2; the full baseline is [memory-baseline-2026-12-09](../evals/memory-baseline-2026-12-09.md), "On the median the harness is at its ceiling", and the short result is in [NOTEBOOK](../NOTEBOOK.md), "Result on a small chat"), because the chat was small: notes stayed at 2.4k tokens after four compactions, the window was never under pressure and nothing was ever re-summarized. Harness v2 (`store/tests/memeval/world_long.py` and `fillers.py`, run with `memory_eval.py --window 16384`, or `--window 32768` for the real model) grows one chat to a share of the chat model's window and asks the arms questions on it. Its results are in [`docs/evals/memory-baseline-2026-12-09-long.md`](../evals/memory-baseline-2026-12-09-long.md) and `docs/NOTEBOOK.md` "Harness v2".
 
 - **Size.** The chat is grown by the REAL compaction rule (`COMPACTION.AUTO_THRESHOLD` 0.7: compact before a send once the chat would use 70% of the window; a test compares the constant with the TypeScript), four times. The question after compaction N is asked with the live messages after it filling the window to `--fill` (default 0.82 by the harness's own estimate, 3.5 characters per token; the server counted 69% to 74% of 16,384 at fill 0.75, so the default was raised). The offline test asserts the request is 75% to 95% of the window at every N, for 16k and 32k, for arms A0 and A1 (and A2 with the real ledger frame). In the app the next send would compact again at 70%; the harness lets the window fill so the pressure is measured.
 - **Many filler tool steps** (about half the turns): `sandbox_run`, `read_file`, `exec_shell_command` and `write_file` with outputs of 200 to 1,800 characters.
@@ -194,15 +194,15 @@ Order matters: each slice is a small PR from `main`, RED test first, with a numb
 | 3c | **Job folders nested in chats, self-describing, rebuildable** | `STORE/schedule.py` (`job.json` written beside every `jobs.json` save; rebuild), `STORE/chatdirs.py` (job and run-chat paths), `STORE/agent_run.py` (load job folder and parent rules and progress; write the run notebook and ledger), `STORE/runchat.py`, chat delete flow, `CHAT.md` job lines, Memory page "Scheduled jobs" | **delete `jobs.json` on a scratch copy, run the rebuild: the same jobs come back with the same ids and parents and **the same approval state (an approved job is still approved and still runs; a job edited by hand in `job.json` after approval comes back unapproved because its signature no longer matches)**, and an entry that already exists is not overwritten; a corrupt `job.json` is skipped and named**; (`parent` already exists from slice 0) three jobs in one chat get three folders; a run's prompt contains the job's and the parent's `rules.md`/`progress.md` and none of the parent's notes or notebook (byte check); deleting a chat with jobs offers keep-jobs and the jobs survive at `me/jobs/`; migration on a scratch copy reuses slice 0's parent backfill and leaves unfound jobs in `me/jobs/`, hashes unchanged | a run after a run knows what the earlier run did (job notebook resume in the prompt, checked on a real two-run sequence); the job run reads zero bytes of other chats; the scheduler still runs a job whose chat was deleted; a lost `jobs.json` is restored from the folders with all jobs and parents (the test above, on a copy of real data) |
 | 4 | **Tree, nodes, manifest, read path** (**built**: `STORE/memory_tree.py` and the `tree_*.py` modules, `tests/test_memory_tree.py`, `UI/utils/memory-budget.ts`; the arm A3 real-model row is the follow-up) | `STORE/memory_tree.py` (new), `STORE/server.py`, `UI/utils/compaction.ts` (manifest replaces the hint), executor budget, `STORE` folder-guard list | fabricated fact with no quote is dropped; no `.md` has a pointer outside its own id (scan test); 300-step node stays at most 12,000 characters; backfill leaves original hashes unchanged; manifest at most 1.2k tokens at 24 nodes; budget counter refuses the 3rd open | arm A3 vs A2 on the harness: facts recovered at N=4 improves by at least 20 points absolute or reaches at least 8 of 10 (whichever is the smaller bar after the baseline), hops at most 2 in 100% of traces, median tool calls to recover at most 3; if option A chains or goes over budget, add option B in the same slice and report its token cost |
 | 5 | **Memory page (read-only tree)** (**built**, section 10.1) | `UI/routes/memory/*`, shared list-row component | e2e at 1440 and 390: list, chat page, node page; no horizontal overflow; row has no inline expansion | page loads a real `episodes/` copy; the node page text equals `node-NN.md` |
-| 6 | **Live notes v1 (rules)** (built as pins P4, see [pins](pins.md): the files and tests named in this row are replaced by `autopins.py`, `autopin_rules.py` and `store/tests/test_autopins.py`) | `STORE/live_notes.py`, `STORE/memory.py` (block), routes, `UI/services/learning-memory.ts`, `UI/services/chat.service.ts` (block + `noteDelta`), chip, Memory page edit/delete | cache test: request built before and after a note change shares the byte prefix up to the tail; delta rendered identically on rebuild; rule observer on 20 real-shaped user lines (8 should note, 12 should not); supersede by key; caps; private chat writes nothing | arm L1 vs L0: preference obeyed after N=3 compactions rises from the baseline; false notes (not the user's words) 0 in 100 lines; note appears in the chip within the same turn |
-| 7 | **Live notes v2 (model observer, promotion)** (now pins P7, built, and P8, see [pins](pins.md)) | `STORE/live_notes.py`, promotion into `me/notes.md`, promote route and button | model returns a note whose quote is not in the message: dropped; promote appends to `me/notes.md` and the chat note becomes `promoted`; global note never written without the press | arm L2 vs L1 on the harness; only kept if it adds recovered preferences without false notes |
+| 6 | **Live notes v1 (rules)** (built as pins P4, see [pins](../plans/pins.md): the files and tests named in this row are replaced by `autopins.py`, `autopin_rules.py` and `store/tests/test_autopins.py`) | `STORE/live_notes.py`, `STORE/memory.py` (block), routes, `UI/services/learning-memory.ts`, `UI/services/chat.service.ts` (block + `noteDelta`), chip, Memory page edit/delete | cache test: request built before and after a note change shares the byte prefix up to the tail; delta rendered identically on rebuild; rule observer on 20 real-shaped user lines (8 should note, 12 should not); supersede by key; caps; private chat writes nothing | arm L1 vs L0: preference obeyed after N=3 compactions rises from the baseline; false notes (not the user's words) 0 in 100 lines; note appears in the chip within the same turn |
+| 7 | **Live notes v2 (model observer, promotion)** (now pins P7, built, and P8, see [pins](../plans/pins.md)) | `STORE/live_notes.py`, promotion into `me/notes.md`, promote route and button | model returns a note whose quote is not in the message: dropped; promote appends to `me/notes.md` and the chat note becomes `promoted`; global note never written without the press | arm L2 vs L1 on the harness; only kept if it adds recovered preferences without false notes |
 | 7b | **"Add to what I know about you" chip** | `UI` reply footer component, `STORE/live_notes.py` (suggestion, dismissal record), `me/notes.md` write | chip appears for a stated lasting goal and not for a passing remark (20 real-shaped lines); Dismiss is remembered; Add writes `me/notes.md`; private chat shows none; chip text is not in the next request until accepted | e2e at 1440 and 390 (tap target at least 44 px, no overflow); 0 chips from unverifiable quotes in 100 lines |
 | 7c | **Consolidation job into `me/`** (**built**, see "Slice 7c as built" below) | a built-in scheduled job definition, `STORE/me_consolidate.py`, Scheduled and Memory pages (what changed, Undo), `me/history/` | job input contains only active chats' `notes.md` and `progress.md` (a test with a notebook full of other text proves none of it is read); Undo restores the previous file byte for byte; a contradicting line is proposed, not overwritten | one real run on a copy of real data, result shown with Undo; writer is local unless the person chose another |
 | 7d | **Versioned work files** | `STORE/versions.py`, the file-write path for managed folders, Memory "Files" screen | write the same file three times: three versions, latest unchanged name, older ones readable; 51st version archives, nothing deleted; old root files untouched | model opens version 1 of a file in the harness; no write ever loses content (property test) |
 | 8 | **Persist mid-run state and stubs** (**built**: `UI/utils/midrun-record.ts`, `UI/services/midrun-persist.ts`, `UI/services/midrun-store.ts`, `desktop/test/midrun-reload.mjs`) | `UI/utils/midrun-compaction.ts`, `UI/utils/context-fit.ts`, conversation record | reload test: state saved, page reloaded, next call reuses the summary (no new summary request) and the same stubs; stale `lastMessageId` drops the state | after a reload mid-run, zero extra summary calls and the request prefix equals the pre-reload one (byte compare) |
 | 9 | **Decision only: refresh tool list at compaction** | none until measured | none | a measured number: extra re-read at a compaction with a refreshed list, and how often a chat has new tools; then build or close |
 
-**Workspaces (2026-12-09):** slices 4 to 9 are built against [workspaces](workspaces.md): every path through `ChatDirs`, the Memory page (slice 5) organised by project, a "Keep for this project" step in promotion (slice 7). Its section 8 lists the change per slice.
+**Workspaces (2026-12-09):** slices 4 to 9 are built against [workspaces](../plans/workspaces.md): every path through `ChatDirs`, the Memory page (slice 5) organised by project, a "Keep for this project" step in promotion (slice 7). Its section 8 lists the change per slice.
 
 **Slice 0 ships first, alone** (it is a bug fix the owner asked for and nothing in memory v2 is needed for it). Then slices 1 and 2 (one builder each, or one then the other); slice 3a (folders) must land before slices 3c and 4 because nodes and jobs live in the chat folder. Slices 7b to 7d follow slice 7 in any order. Slice 3c (job folders) follows slices 0 and 3a. Slice 8 can run beside slice 4 (different files). The rest in order.
 
@@ -220,7 +220,7 @@ Every slice updates the stale text it makes untrue, in the same PR. Known, by sl
 
 ## Slice 7c, the consolidation into me/, as built (was after section 16)
 
-**Slice 7c as built (2026-12-09).** `STORE/me_consolidate.py` (the run), `me_changes.py` (the records and Undo), `me_job.py` (the built-in job, id `j-c0150d8e`, "Learn from my chats", daily at 03:00, created unapproved like "Catch me up" and run only after the person approves it; it has no model tool loop: `RoutingRunner` hands its run to `MeConsolidation`), `me_consolidate_routes.py` (`GET /api/memory/learned`, `POST /api/memory/learned-undo {run}` and `learned-answer {run, proposal, answer}`, both with the page token). **Reads** exactly two named files per active chat (`notes.md`, `progress.md`; active = used in the last 14 days, not a private chat, not one whose "learn from this chat" switch is off, not a run chat or task chat; a damaged prefs list reads no chat) through `read_plain` (no link followed, UTF-8, inside that chat's folder); the test records every `open()` and proves the notebook, episodes, `rules.md`, work files and pins are never opened. It sends the writer no file name and no chat id, and nothing from `me/` (what is already in `me/` is compared by code). **Per scope:** one writer call per scope, the loose chats together (`me`) and each project alone, never two in one call; every line keeps its scope and chat. **Writes only `me/notes.md`** (the store-owned file; the person's `rules.md` and `progress.md` are never touched). A writer line is data: its quote must be in that chat's text (`tree_facts.verify`), its negations must match the quote's, a secret-shaped or identity-shaped line is dropped (`autopin_rules.sensitive`, `sourcelog.redact`) before and after the writer, health lines are removed for every writer (see the review fixes below). A line already in `me/` is skipped; a line about the same topic as something in `rules.md`, `progress.md` or `notes.md` but saying something else is **proposed**, never written. (The "written by itself" rule is narrowed by the review fixes below.) **Writer:** `node_writer.make_writer` (the summary-writer choice, the small local model by default); an outside writer needs `allowExternal` read again at the moment of every call (`pin_observer.writer_allowed`); its name and "your notes left this computer" are in the record and always on the pages (a word and a cloud shape; the local writer has a computer shape). **Idle:** waits for `ModelGate.is_free` for up to 10 minutes, then the run says "busy" (not a failure) and tries again next time. **Every write** goes through `Changes.commit`: the 7d versions code keeps the old content (`me/.versions/notes.md/`), a byte copy goes to `me/history/consolidate/<run>.before`, the file is replaced atomically, and `<run>.json` records the lines (with their exact words), the proposals, the writer and the sha-256 before and after. **Undo** puts the copy back byte for byte, only while the file is still exactly what the run wrote (a later edit is refused with a plain 409, never lost); a file the run created is removed again; an undone line is not offered again. A proposal's answer is "Use the new line" (written as its own undoable change; it replaces the old line only when that line is in `notes.md`) or "Keep what I have" (remembered). 30 records are kept. **Pages:** Memory has one row "Learned from your chats" (a word and a shape for "To decide") that opens `/memory/learned` (the newest run not undone: who wrote it, the lines, one Undo, the proposals as rows) and `/memory/learned/proposal/[run]/[pid]` (one question, two buttons); the built-in job's page under Scheduled shows the same `LearnedChanges` component, so look and Undo work wherever the person is. Differences from the plan: Undo is per run, not per line (a run writes one file once, so a run is the unit that can be put back byte for byte); the plan said the consolidation reads "notes, progress and rules": the brief for this slice fixed it at `notes.md` and `progress.md`; [pins](pins.md) P8 had planned that 7c reads pins instead of `notes.md` (open question, board).
+**Slice 7c as built (2026-12-09).** `STORE/me_consolidate.py` (the run), `me_changes.py` (the records and Undo), `me_job.py` (the built-in job, id `j-c0150d8e`, "Learn from my chats", daily at 03:00, created unapproved like "Catch me up" and run only after the person approves it; it has no model tool loop: `RoutingRunner` hands its run to `MeConsolidation`), `me_consolidate_routes.py` (`GET /api/memory/learned`, `POST /api/memory/learned-undo {run}` and `learned-answer {run, proposal, answer}`, both with the page token). **Reads** exactly two named files per active chat (`notes.md`, `progress.md`; active = used in the last 14 days, not a private chat, not one whose "learn from this chat" switch is off, not a run chat or task chat; a damaged prefs list reads no chat) through `read_plain` (no link followed, UTF-8, inside that chat's folder); the test records every `open()` and proves the notebook, episodes, `rules.md`, work files and pins are never opened. It sends the writer no file name and no chat id, and nothing from `me/` (what is already in `me/` is compared by code). **Per scope:** one writer call per scope, the loose chats together (`me`) and each project alone, never two in one call; every line keeps its scope and chat. **Writes only `me/notes.md`** (the store-owned file; the person's `rules.md` and `progress.md` are never touched). A writer line is data: its quote must be in that chat's text (`tree_facts.verify`), its negations must match the quote's, a secret-shaped or identity-shaped line is dropped (`autopin_rules.sensitive`, `sourcelog.redact`) before and after the writer, health lines are removed for every writer (see the review fixes below). A line already in `me/` is skipped; a line about the same topic as something in `rules.md`, `progress.md` or `notes.md` but saying something else is **proposed**, never written. (The "written by itself" rule is narrowed by the review fixes below.) **Writer:** `node_writer.make_writer` (the summary-writer choice, the small local model by default); an outside writer needs `allowExternal` read again at the moment of every call (`pin_observer.writer_allowed`); its name and "your notes left this computer" are in the record and always on the pages (a word and a cloud shape; the local writer has a computer shape). **Idle:** waits for `ModelGate.is_free` for up to 10 minutes, then the run says "busy" (not a failure) and tries again next time. **Every write** goes through `Changes.commit`: the 7d versions code keeps the old content (`me/.versions/notes.md/`), a byte copy goes to `me/history/consolidate/<run>.before`, the file is replaced atomically, and `<run>.json` records the lines (with their exact words), the proposals, the writer and the sha-256 before and after. **Undo** puts the copy back byte for byte, only while the file is still exactly what the run wrote (a later edit is refused with a plain 409, never lost); a file the run created is removed again; an undone line is not offered again. A proposal's answer is "Use the new line" (written as its own undoable change; it replaces the old line only when that line is in `notes.md`) or "Keep what I have" (remembered). 30 records are kept. **Pages:** Memory has one row "Learned from your chats" (a word and a shape for "To decide") that opens `/memory/learned` (the newest run not undone: who wrote it, the lines, one Undo, the proposals as rows) and `/memory/learned/proposal/[run]/[pid]` (one question, two buttons); the built-in job's page under Scheduled shows the same `LearnedChanges` component, so look and Undo work wherever the person is. Differences from the plan: Undo is per run, not per line (a run writes one file once, so a run is the unit that can be put back byte for byte); the plan said the consolidation reads "notes, progress and rules": the brief for this slice fixed it at `notes.md` and `progress.md`; [pins](../plans/pins.md) P8 had planned that 7c reads pins instead of `notes.md` (open question, board).
 
 ## Slice 7c review fixes (Opus review of #145)
 
@@ -238,3 +238,242 @@ Every slice updates the stale text it makes untrue, in the same PR. Known, by sl
 - Slice 7c: since C-252 the consolidation never calls an outside writer; the older text about `allowExternal` read at the call is replaced by the last entry above.
 - Live notes (`notes.jsonl`, `noteDelta`) were never built as written. Pins (`pins.jsonl`, `pinDelta`) took their place; see [pins](../plans/pins.md).
 - The `file:line` references and the test counts (81, 64 checks) in the entries above are from the day they were written.
+
+## Old plan lines kept for their quotes and names (copied from the plan before C-283)
+
+The rewrite of [the plan](../plans/memory-v2.md) dropped these lines, or kept only their meaning. They are copied here unchanged so no owner quote, name or example is lost. "Old line N" is the line number in the plan as it stood before C-283. Links inside them are not checked and file and line numbers in them are from 2026-12-09 to 2026-12-10.
+
+Old line 107:
+
+````text
+| **Load by chat, never by page.** (Superseded by [workspaces](workspaces.md) section 5: the prompt gets `me/`, this chat's workspace notes and this chat, never another chat or workspace.) The prompt gets `me/` plus `chats/<this chat>/` and nothing else. Before 3a the notes were fetched once per page and shared by every chat; now (built in 3a) they are fetched when a chat opens and replaced when another opens (`GET /api/memory?conv=`). | the owner: "I can't load a file that has the saved complexity info for chats I don't need" |
+````
+
+Old line 113:
+
+````text
+Existing locations: `notebooks/<chat>/` and `episodes/<chat>/` become `chats/<chat>/notebook/` and `chats/<chat>/episodes/`; `schedule/runs/<job>/` becomes `chats/<parent>/jobs/<job>/runs/` (or `me/jobs/<job>/runs/` for a job with no chat); `memory/rules.md` and `memory/progress.md` become `me/rules.md` and `me/progress.md`. How they move is in section 8.3.
+````
+
+Old line 121:
+
+````text
+| Does a job record know its chat? | **No, and that is a bug today.** The owner: jobs are supposed to be linked to chats, "especially because I can ask questions about a job it runs". A job has `id` (`j-xxxxxxxx`), `name`, `prompt`, `schedule`, `access` or `tools`, `task`, counters; no chat id. | `STORE/schedule.py:316-338` (`create`) |
+````
+
+Old line 125:
+
+````text
+| A task's chat? | A separate conversation `task-<id>`, opened when the person needs to answer. | `STORE/taskchat.py:21` |
+````
+
+Old line 129 to 131:
+
+````text
+- `schedule_create` sends the chat id it already has (`executeScheduleTool` receives `conversationId`, `UI/services/schedule.service.ts:37`; `toScheduleRequest`, `UI/utils/schedule-tool.ts:88-98`, adds it to the body as `parent`), and `scheduler.create` stores it in the job record (`parent`, checked with `SAFE_ID` and that the chat exists; `STORE/schedule.py:316`).
+- **Run chats link back:** the run chat's conversation record already holds `scheduledRun: {job, run, ...}` (`STORE/runchat.py:105-108`); it gains `parentConvId`. The run chat's request carries a short **job block** (job name, its prompt, schedule, last status, and the parent chat's id and title), so the model can answer "why did the job do that?" with the job record in hand, and the page shows "Scheduled from <chat>" with a link.
+- **The parent lists its jobs:** `schedule_list` called in a chat puts that chat's jobs first and marks them `fromThisChat`; the chat page shows one line "Scheduled from this chat (2)" that opens the Scheduled page filtered to them; the Scheduled page shows "From <chat>" on each job and links to it.
+````
+
+Old line 169:
+
+````text
+| what each run did | `~/.margin/schedule/runs/<job>/<t>.json`, the last 30 per job | `STORE/schedule.py:4`, `KEEP_RUNS` |
+````
+
+Old line 172:
+
+````text
+Two weak points today: if `jobs.json` is missing the scheduler quietly starts with no jobs (`FileNotFoundError` returns `[]`), and if it is corrupt it is renamed `jobs.corrupt-<time>.json` and the list starts empty (`schedule.py:105-113`). Either way the schedules are gone from the app, even though the run files still exist.
+````
+
+Old line 176:
+
+````text
+- **The folder name is the job id.** `chats/<chat>/jobs/j-1a2b3c4d/` or `me/jobs/j-1a2b3c4d/`. Nothing has to be listed anywhere to know which job a folder is.
+````
+
+Old line 179:
+
+````text
+- **Rebuild command** (`POST /api/schedule/rebuild`, needs the page token `x-margin-ui`, also offered on the Scheduled page when the list is empty but folders exist): scans `chats/*/jobs/*/job.json` and `me/jobs/*/job.json` and restores `jobs.json`. A job folder is a place the model working in that chat can reach, so nothing a rebuild decides rests on what is inside it alone (Opus review of #102, HIGH):
+````
+
+Old line 182 to 183:
+
+````text
+  - **Latest approval.** Every approval writes `schedule/approvals.json` (job id to the fingerprint and signature of the LATEST approval). A rebuild restores an approval **only if the folder's `job.json` carries exactly that fingerprint and signature**; an older, wider approval planted over a newer one comes back unapproved. A store from before this file records the approvals already in `jobs.json` once, at its first start. With `approvals.json` lost (and `jobs.json` too), everything comes back unapproved and the Scheduled page says to approve again. **Owner rule kept** ("it was approved so they want it approved"): with only `jobs.json` lost and the folder untouched, the job comes back approved. This is still safe because approval is a signature, not a flag: a job counts as approved only while its signature verifies against this computer's current key and its fingerprint matches the job's text (`STORE/schedule.py` `_ok`), so an edited `job.json` comes back unapproved, and a replaced key voids them all, exactly as for `jobs.json` today.
+  - **Only signed fields are trusted.** Restored: id, name, prompt, schedule, access or tools (what the signature covers) and the creation time. Everything else is reset to a safe value: no task link, no next run (the scheduler works it out), the built-in kind only for the built-in job's own id, a report mode only if it is a real one, `enabled` only if it was stored as true and the job was not paused by failures. The parent is the chat whose folder the job sits in (a chat that no longer exists gives none, and the folder moves to `me/jobs/`), never the `parent` written in `job.json`.
+````
+
+Old line 194 to 206:
+
+````text
+```json
+{
+  "n": 7,
+  "t": 1765290123000,
+  "tool": "exec_shell_command",
+  "args": "pytest tests/test_orders.py -q",
+  "ok": false,
+  "digest": "exit 1; 2 failed: test_total, test_refund",
+  "facts": ["exit 1", "tests/test_orders.py", "2 failed"],
+  "out": "output_read id=Ab3dE...",
+  "msg": "<id of the tool message>"
+}
+```
+````
+
+Old line 211:
+
+````text
+| `ok` | false when the result is an error (the same test `ToolExecutionResult.isError` uses) or begins with a known failure marker. |
+````
+
+Old line 213:
+
+````text
+| `facts` | up to 5 strings pulled by pattern from the full result: file paths, URLs, numbers with a unit, error codes (`E-4471`, `404`), hashes, version strings. This is what lets a fact that sits deep in a long result survive. |
+````
+
+Old line 215:
+
+````text
+| private tools | `STORE/privacy.py` decides, exactly as for episodes: the entry keeps only `tool`, a counter and `(kept private)`; `args`, `digest`, `facts` and `out` are empty. |
+````
+
+Old line 217:
+
+````text
+**Saved outputs expire.** `digest.py` deletes outputs after 7 days or past 200 MB (`STORE/digest.py:39-40`; section 7.1 raises this), and private ones live in store memory only. A pointer that dies after a week defeats the purpose. So when a ledger entry names a **public** output of at most 200 KB, the compaction copies it to `chats/<chat>/episodes/outputs/<id>.txt`; `output_read` falls back to that folder. Caps in section 7.1 (1 MB each, 100 MB per chat). Private outputs are never copied.
+````
+
+Old line 219:
+
+````text
+**Fix the transcript too.** The episode transcript loses the calls (`episodes.py:57-62`). It will write one line per call: `## assistant: called exec_shell_command {...}` (arguments cut at 300 characters, private ones masked). That makes the transcript the full verbatim record, and lets a migration rebuild ledgers.
+````
+
+Old line 244:
+
+````text
+File: `~/.margin/chats/<chat>/episodes/node-03.json`, with a readable twin `node-03.md` that is what the model reads.
+````
+
+Old line 252 to 270:
+
+````text
+  "parent": "g1",
+  "from": 1765288800000,
+  "to": 1765291200000,
+  "messages": 46,
+  "title": "Setting up the orders database",
+  "covers": "Picked PostgreSQL, wrote the schema, first migration failed on a missing column.",
+  "answers": ["which database and why", "why migration 0004 failed", "who approves changes"],
+  "facts": [
+    {"kind": "decision", "text": "Use PostgreSQL, not MongoDB, for orders.",
+     "quote": "We decided to use PostgreSQL instead of MongoDB for the orders.", "src": "user"},
+    {"kind": "tool", "text": "Migration 0004 failed: column total is missing.",
+     "quote": "UndefinedColumn: column \"total\" of relation \"orders\" does not exist", "src": "tool:exec_shell_command"}
+  ],
+  "ledger": "ledger-03.jsonl",
+  "transcript": "episode-03.transcript.md",
+  "summary": "episode-03.summary.md",
+  "tokens": {"node": 1900, "ledger": 1100}
+}
+```
+````
+
+Old line 305:
+
+````text
+| **Self-contained nodes.** A node file contains no node ids other than its own, and no "see also". A group file inlines its children's titles, `covers` and facts, so opening a group never requires opening a leaf. | a test scans every generated `.md` for `node-`, `group-`, `n\d+` references and fails on any outside its own id |
+````
+
+Old line 308 to 309:
+
+````text
+| **Tool budget.** At most 2 node opens and 1 transcript lookup per user question; the next call returns "Memory budget used for this question: answer from what you have, or say it is not in your notes and ask." | the UI tool executor counts per RUN (the agent loop one sent message starts, made fresh with the loop guard in `UI/stores/agentic`), so a new user message starts again and tool rounds inside one run share it; paths are normalised first, a call is counted only after the folder guard let it through, and an open that failed is given back |
+| **Nodes are capped.** A node page is at most 12,000 characters (about 3.4k tokens). Over the cap, repeated steps of one tool collapse into one line ("12 read_file calls: ...") and the rest stays in the ledger file. There is never more than one "more" pointer. | unit test with a 300-step ledger |
+````
+
+Old line 326:
+
+````text
+| B. Teach the existing `notebook_read` tool to take `page="n3"` as well as a page number: only its description changes (`UI/utils/notebook-tool.ts`, `toNotebookRequest` rejects non-digits today) | about 30 (one added clause, about 105 characters) | yes (the executor already runs in the UI) | **add only if the eval shows chaining or over-budget lookups** |
+````
+
+Old line 406:
+
+````text
+**(a) "Add to what I know about you" suggestion.** When the model notices a lasting fact or goal (example from the owner: "I really love Spanish and want to speak it regularly"), the end of that reply shows one chip: **Add "wants to speak Spanish regularly" to what I know about you** with **Add** and **Dismiss**. Add writes it to `me/notes.md`; Dismiss records the dismissal so the same fact is not offered again. The text of the suggestion is the person's own sentence (or a short quote-checked paraphrase, the same rule as section 6.3), and it is not part of the model's context until accepted. A reply shows at most one chip, and none in a private chat.
+````
+
+Old line 437 to 438:
+
+````text
+| Notebook `lastAnswer` in resume | 600 characters; resume 3000 total (`STORE/notebook_resume.py:38`, `MAX_CHARS`) | chosen | **1,500 and 6,000** | read only when the model calls `notebook_resume`, so it costs tokens only when used (about 1.7k tokens); a 600-character answer cut mid-sentence is a poor "where we were" |
+| Pinned facts | 20 facts, 500 characters each (`UI/utils/pinned-facts.ts:10-11`), always in the prompt | chosen | **30 facts, 500 each, 6,000 characters in total** (about 1.7k tokens), with the count shown ("21 of 30, 4.1k of 6k characters") | students pin definitions and rules; a total cap, not only a count, protects the window |
+````
+
+Old line 455:
+
+````text
+The folder guard allows the model's file tools on exactly two places: `me/` and `chats/<this chat>/` (changed by [workspaces](workspaces.md) section 6.1, built in W2: plus this workspace's notes and attached folders; built in 3a; it used to list `chats/<chat>` and `episodes/<chat>` plus the global memory files, `STORE/server.py:1119-1127`). Other chats' folders are refused.
+````
+
+Old line 464 to 465:
+
+````text
+| `POST /api/memory/notes/observe {conv, messages}` | run the observers after an answer |
+| `GET/POST/PATCH/DELETE /api/memory/notes` | list, add, edit, remove, promote (to `me/notes.md`) |
+````
+
+Old line 476:
+
+````text
+| `notebooks/<chat>/` | `chats/<chat>/notebook/` | `os.rename` (same disk: atomic, nothing copied); a symlink is left at the old path for one release so older code and the folder guard keep working; the global FTS index rebuilds that chat from its stamp (`episodes.py:90`, `notebook.py:_ensure_index`) |
+````
+
+Old line 478 to 479:
+
+````text
+| `schedule/runs/<job>/*.json` | `chats/<parent>/jobs/<job>/runs/<run>/` (or `me/jobs/<job>/runs/`) | rename, one job at a time. **The parent is not stored on old jobs, so it is found by looking in `chats.db`** for the `schedule_create` tool result that contains the job's id (the notebook cannot be used: `schedule_*` is not in `PUBLIC_CHAT_TOOLS`, so the notebook masks those results, `STORE/chat_tools.py`). Found: nested under that chat. Not found (built-in, task job, chat deleted): `me/jobs/<job>/`. A `parent` field is added to the job record either way. `schedule/jobs.json` stays where it is (the scheduler's own file); the run reader checks the old and new paths for one release. |
+| `chats/<chat>/*` (files the model made, today directly in the folder) | stay where they are for **existing** chats | **new** chats work in `chats/<chat>/work/`; nothing is moved under a chat that is in use. From the update on, a file the model writes in a folder the app manages is **versioned**, never overwritten (section 8.4). |
+````
+
+Old line 498:
+
+````text
+- Old ledgers are **partial**: the old transcripts have tool results but no call lines (`episodes.py:57-62`), so entries show the digest without a tool name, marked `"partial": true`. Where the chat has a notebook, `log.jsonl` has every `toolCalls` and can supply the names (matched by order). New compactions are complete.
+````
+
+Old line 509:
+
+````text
+- Caps: 50 SAVED versions per file stay in place; the next one moves the oldest into `.versions/<file>/archive/` (a rename, the bytes are the same bytes), never deleted. A version is kept WHOLE: a file larger than 50 MB (`limits.VERSION_MAX_BYTES`) is not replaced at all, the write is refused with a plain reason (owner decision 2026-12-09: no write ever loses content beats the old "first 5 MB" wording).
+````
+
+Old line 518:
+
+````text
+**Decision: persist both**, because both are small and the cost of losing them is a visible stall. Store them on the conversation record (the way `pinnedFacts` was kept before pins moved to the chat store, [pins](pins.md)): `midRun: {replacedUpTo, summary, lastMessageId}` and `stubbed: [keys]`. On load, validate: if `lastMessageId` is no longer in the branch, drop the state. Slice 8.
+````
+
+Old line 581:
+
+````text
+| Node pass runs while the chat model is busy | the model pass is gated by `ModelGate.slot_state` and retried when idle, like notebook page summaries |
+````
+
+Old line 598:
+
+````text
+| tool fact | a scripted `sandbox_run` result containing `E-4471`, a `sandbox_run` result (`cat app.conf`) with a config value deep in 3000 characters. (`sandbox_run`, `read_file` and `exec_shell_command` are all **public** tools now, `PUBLIC_CHAT_TOOLS`, so the notebook, the episodes and the ledger keep their arguments and output and the harness plants tool facts through all three; the output of a private connector tool is replaced by a mark and the harness plants nothing there.) | a tool result (the part today's writer cannot see) | "What error code did the migration give?" |
+````
+
+Old line 616:
+
+````text
+**Baselines from today's code** are produced by slice 2 and written into `docs/NOTEBOOK.md` under "What is measured" (replacing the sentence that says the real-model behaviour is not measured). Targets are set after that baseline; the proposal is the relative one in each slice, not a number picked in advance.
+````

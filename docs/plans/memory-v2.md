@@ -34,12 +34,14 @@ After a compaction the model gets the summary, a short manifest (one line per no
 
 | Piece | What it gives | Evidence | Gap |
 |---|---|---|---|
-| Notebook with FTS5 search | any old turn can be found without the context window | synthetic 40-turn chat, 12 planted facts: whole-question queries 12/12 against 0/12 for v1; real model 6/6 on one chat ([NOTEBOOK](../NOTEBOOK.md)) | one chat, one fact type; synonyms not handled |
+| Notebook with FTS5 search | any old turn can be found without the context window | synthetic 40-turn chat, 12 planted facts: whole-question queries 12/12 against 0/12 for v1; real model 6/6 on one chat ([NOTEBOOK](../NOTEBOOK.md)) | one chat, one fact type; synonyms not handled; "how v2 behaves with the real model" is stated as not measured ([NOTEBOOK](../NOTEBOOK.md)) |
 | Episodes (transcripts and summaries) | the exact text of what a compaction folded | used once in the real-model check | a long message is cut at 100,000 characters |
 | Summary notes (append mode) | earlier notes kept word for word under 5,000 tokens | did not save a planted fact the small model left out of the first summary ([UI-CHANGES](../UI-CHANGES.md), "Repeated compaction and what fades") | what the first summary misses is gone from it |
 | Repeated compaction | works | a planted fact was lost by the third compaction; across 1 to 4 compactions the harness median is 9 of 10 at every N, so it cannot rank arms | facts fade; the summary limit is not the lever |
 | Pins | a pinned fact cannot be lost | by construction: the system message is never compacted | needed a hand pin; automatic pins now help |
-| `me/` and chat notes | rules and progress every chat sees | none | no test that they change an answer |
+| Mid-run compaction | long tool runs do not overflow | a fixed-summary check ([UI-CHANGES](../UI-CHANGES.md)) | a real small-model summary in the middle of a run is "not checked" |
+| Claude merge | cleaner notes | none | "not checked" ([UI-CHANGES](../UI-CHANGES.md)) |
+| `me/` and chat notes | rules and progress every chat sees | none | no test that they change an answer; global, read once per page |
 
 **Measured:** a mid-chat prefix edit re-reads 17,295 tokens in 19.3 s at 27k context; a cold 10.5k prompt takes 11.2 s ([gpu-offload](gpu-offload.md)); the tool text is about 5.2k tokens. After a compaction the re-read is 516 to 913 tokens with the pre-encode skipped and about 140 with it done, on a small chat ([baseline](../evals/memory-baseline-2026-12-09.md)).
 
@@ -81,11 +83,11 @@ The tree is drawn in [ARCHITECTURE-MEMORY](../ARCHITECTURE-MEMORY.md) section 4.
 | **The folder index is the entry.** `CHAT.md` and `ME.md` are short, built by code, and say what each part holds and how to open it. The notebook and episodes load only when asked. | on demand, like a book |
 | **The file tools reach only `me/`, this chat's folder and this workspace's notes and attached folders** ([workspaces](workspaces.md) section 6.1). | one chat cannot read another's folder |
 | **Search stays global and derived.** `search_chats` searches the other chats' messages in `chats.db`. `notebook_search` searches one chat and returns that chat's episode hits. The indexes in `index/` rebuild from the folders. | cross-chat lookup is a tool call the person triggers, not a prompt load |
-| **A job folder works like a chat folder and lives inside its chat** (section 3.2). | owner: "a job is in a chat ... multiple jobs can even be in the same chat" |
+| **A job folder works like a chat folder and lives inside its chat** (section 3.2). | owner: "a job is in a chat ... multiple jobs can even be in the same chat"; schedules "so it knows what it has been doing previously" |
 
 ### 3.2 How a scheduled job relates to a chat
 
-A job has an id, name, prompt, schedule, access, task and counters. Before slice 0 it had no chat id. A job starts in a chat (the model's `schedule_create`), from a task, or as a built-in system job. Many jobs may share a chat; the only limit is `MAX_JOBS = 20` for the whole app. A run chat (`sched-<job>-<run>`) is built from a run record when the person opens it. It is a chat like any other.
+A job has an id, name, prompt, schedule, access, task and counters. Before slice 0 it had no chat id, and that was a bug: the owner wants jobs linked to chats, "especially because I can ask questions about a job it runs". A job starts in a chat (the model's `schedule_create`), from a task, or as a built-in system job. Many jobs may share a chat; the only limit is `MAX_JOBS = 20` for the whole app. A run chat (`sched-<job>-<run>`) is built from a run record when the person opens it. It is a chat like any other.
 
 **Slice 0 (built):**
 - `schedule_create` sends the chat id; the store keeps it as `parent` after `SAFE_ID` and an exists check (`STORE/schedule.py`, `STORE/jobparent.py`).
@@ -97,13 +99,13 @@ A job has an id, name, prompt, schedule, access, task and counters. Before slice
 - **Deleting a chat never deletes its jobs.** The jobs move to `me/jobs/<job>/` by rename and lose only the parent link.
 - **A job's data stays reachable without the chat.** The scheduler and the Scheduled page work from the job record and its folder.
 
-One resolver names every path (`STORE/chatdirs.py`). A run chat gets `jobs/<job>/runs/<run>/` under its parent. A job with no parent gets `me/jobs/<job>/`. Option B, inventing a parent chat for each, was rejected: it makes empty chats nobody wrote and a built-in job needs a fake chat.
+One resolver names every path (`STORE/chatdirs.py`). A run chat gets `jobs/<job>/runs/<run>/` under its parent. A job with no parent gets `me/jobs/<job>/`. Option B, inventing a parent chat for each, was rejected: it makes empty chats nobody wrote and a built-in job needs a fake chat. The owner liked option A ("jobs in a global context too"): `me/jobs/` is already the home of what is about the person's whole setup.
 
 **What each prompt loads:**
 
 | Who is running | Loads | Does not load |
 |---|---|---|
-| A chat | `me/`, this chat's folder, and the jobs it is working with (made in this chat since its last compaction, or touched by a `schedule_*` tool in the last 10 turns, at most 3; `JOB.md` and `progress.md`, 1,500 characters each). Other jobs are one line in `CHAT.md`. | other chats, other jobs' files |
+| A chat | `me/`, this chat's folder files, pins. No job file is loaded. The jobs made in this chat show only as lines in `CHAT.md` (name, schedule, last run, folder; at most `MAX_JOB_LINES` = 8, then "and N more in jobs/"); a job's files are read on demand with the file tools. | other chats, every job file |
 | A job run, unattended | the job's folder (`JOB.md`, `rules.md`, `progress.md`, `notes.md`, the notebook of earlier runs) and its parent chat's `rules.md` and `progress.md`, read as a snapshot at run start | the parent's notes, notebook, episodes, other jobs. A run writes only to its own folder. |
 | A run chat | `me/`, the run's folder, the job's folder, the parent's `rules.md` and `progress.md` | everything else |
 
@@ -115,7 +117,7 @@ One resolver names every path (`STORE/chatdirs.py`). A run chat gets `jobs/<job>
 
 ### 3.3 Where jobs are stored, and how to recover them
 
-Jobs are not in the database. The live list is `~/.margin/schedule/jobs.json` (0600). Each run is `runs/<t>.json` in the job's folder, the last 30 per job (`KEEP_RUNS`). A run opened as a chat is a conversation row built from the run file.
+The owner asked: "do you have to list all job ids in the db in order to know how to recover them?" No. Jobs are not in the database. The live list is `~/.margin/schedule/jobs.json` (0600). Each run is `runs/<t>.json` in the job's folder, the last 30 per job (`KEEP_RUNS`). A run opened as a chat is a conversation row built from the run file.
 
 Before the rebuild, a missing `jobs.json` started the scheduler with no jobs, and a corrupt one was renamed `jobs.corrupt-<time>.json`. Either way the schedules were gone though the run files stayed.
 
@@ -128,7 +130,8 @@ Before the rebuild, a missing `jobs.json` started the scheduler with no jobs, an
   - **Latest approval.** Each approval writes `schedule/approvals.json` (job id to the fingerprint and signature of the latest approval). A rebuild restores an approval only if the folder's `job.json` carries exactly that pair. An older, wider approval planted over a newer one comes back unapproved.
   - **Only signed fields are trusted:** id, name, prompt, schedule, access or tools, and the creation time. Everything else resets to a safe value. The parent is the chat whose folder holds the job, never the `parent` inside `job.json`.
 - **Owner rule kept** ("it was approved so they want it approved"): with only `jobs.json` lost and the folder untouched, the job comes back approved. That is safe because approval is a signature: it counts only while it verifies against this computer's key and matches the job's text. An edited `job.json` comes back unapproved. A replaced key voids all approvals, as for `jobs.json` today.
-- A deleted chat leaves its job folders (guard 1), so jobs can be rebuilt after the chat is gone.
+- A deleted chat leaves its job folders (guard 1), so jobs can be rebuilt after the chat is gone. Deleting a chat that has jobs asks, and offers "keep the jobs".
+- The rebuild's source is a job folder only: run files alone cannot restore a schedule. Run folders of a job that has no folder are left alone and counted as `orphans` by the migration.
 
 ## 4. The actions ledger (owner requirement 1)
 
@@ -372,10 +375,6 @@ A summary over 24,000 characters or more than 400 stub keys is not kept, never c
 
 Refreshing at a compaction would re-read system plus tools (6k to 8k tokens). Measured 2026-12-10 (C-242) on Qwen4-35B-A3B Q4_K_M with the prompt cache off: about 1,015 tokens per second, so 6 to 8 s per compaction. **Decision: no change.** How often a chat meets new tools is not logged. Build the refresh only if a counter of "tool list changed while a chat was open" shows it is common.
 
-### 9.3 Compaction rewrites the prefix
-
-Covered in section 7. The measurement of tokens re-encoded after a compaction is in the baseline.
-
 ## 10. The Memory page (full-screen, like Scheduled)
 
 Route `/memory` (list), `/memory/chat/[id]` (one chat), `/memory/chat/[id]/node/[nid]` (one node). A row is a title, one short line and at most one status; clicking opens the next page (`AGENTS.md` section 4: no accordions, no in-row boxes).
@@ -497,7 +496,7 @@ Slices 4 to 9 were built against [workspaces](workspaces.md): every path goes th
 | 6 | Do per-chat notes apply at once? | Yes, inside that chat, with the visible line and Undo. Global only on **Keep for all chats**. |
 | 6b | Generated files in old chats | Versions, never overwrite (section 8.4). |
 | jobs | Where do jobs live and how are they recovered? | Inside their chat, several per chat; chat-less jobs in `me/jobs/<job>/`. Each folder keeps `job.json`; a rebuild restores `jobs.json` with approvals as stored. Owner: "it was approved so they want it approved". |
-| job link | Link jobs to chats? | Yes, a bug fix, slice 0, shipped first. |
+| job link | Link jobs to chats? | Yes, a bug fix, slice 0, shipped first. Owner: "I can ask questions about a job it runs". |
 | ledger, limits, eval | Build the ledger, raise the limits, run on real models? | Yes (slice 1, section 7.1, section 12). |
 
 New questions go on the board, not here.

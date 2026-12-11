@@ -156,7 +156,7 @@ Source: `diagrams/memory-v2.fig` (see [Diagram sources](diagrams/README.md)).
   index/  cache/              derived search files; a cache, rebuilt or expired
   trash/  logs/  migrations/  deleted things (trash not built), every log, the migration's own record
 
- prompt for chat X = system (principles, me/, X's folder files, pins, only the jobs X works with)
+ prompt for chat X = system (principles, me/, X's folder files, pins; no job file, only a line per job of X in CHAT.md)
                    + tools + [summary + MANIFEST + last ledger lines] + kept steps + message
  on demand (file tools, only me/ and X's folder): notebook/, episodes/ nodes, transcripts, work/
  never loaded: any other chat's folder
