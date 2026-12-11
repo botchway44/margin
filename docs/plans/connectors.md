@@ -198,14 +198,14 @@ Every slice: tests first, one real-Electron spec at 1440, 1024, 768 and 390, and
 
 The six questions keep their original numbers. Answered by what was built:
 
-1. **Added servers: reads are Always allow** (5.2). Directory and imported servers are strict.
-3. **"Needs approval" in a chat reuses the existing MCP card** (Allow once, Deny), with no "always" menu.
-5. **Settings has a "Connectors" row and a "Browser sign-ins" row.**
-6. **`/api/connectors` and job access are left as they were.** The health and permissions routes sit beside it.
+- **Q1.** **Added servers: reads are Always allow** (5.2). Directory and imported servers are strict.
+- **Q3.** **"Needs approval" in a chat reuses the existing MCP card** (Allow once, Deny), with no "always" menu.
+- **Q5.** **Settings has a "Connectors" row and a "Browser sign-ins" row.**
+- **Q6.** **`/api/connectors` and job access are left as they were.** The health and permissions routes sit beside it.
 
 Still open (their slices are not built):
 
-2. **Local stdio servers at all?** They run code on the Mac. Recommended: slice 4 behind the warning step. Cheaper: remote only.
-4. **Directory contents.** Recommended: a reviewed bundle of 15 to 25. Cheaper: ship empty with "Add your own". The owner picks the servers.
+- **Q2.** **Local stdio servers at all?** They run code on the Mac. Recommended: slice 4 behind the warning step. Cheaper: remote only.
+- **Q4.** **Directory contents.** Recommended: a reviewed bundle of 15 to 25. Cheaper: ship empty with "Add your own". The owner picks the servers.
 
 Decided without asking: browser sign-ins are not connectors and have their own page; OpenAPI connectors are cut; skills are deferred; the directory is bundled and offline.
