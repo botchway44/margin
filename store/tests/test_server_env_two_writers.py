@@ -5,7 +5,6 @@ writer against the real node `config-set`, each many times at once, and checks n
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 import threading
@@ -16,7 +15,7 @@ import pytest
 from chatstore.firstrun_state import FirstRun
 
 REPO = Path(__file__).resolve().parents[2]
-ROUNDS = 100
+ROUNDS = 300
 
 NODE_WRITER = """
 const { createServicesController } = require(process.argv[1]);
@@ -78,5 +77,7 @@ def test_the_store_and_the_desktop_never_lose_each_others_saves(tmp_path: Path) 
     assert values(env_file.read_text()) == (ROUNDS, ROUNDS), env_file.read_text()  # the last save of each writer is the one that stays
     backwards = [(a, b) for a, b in zip(seen, seen[1:]) if b[0] < a[0] or b[1] < a[1]]
     assert not backwards, backwards[:5]
-    assert json.dumps(seen[:1]) and len(seen) > 10
+    assert len(seen) > 10
+    # the two writers really overlapped: some sample has BOTH counters strictly between 0 and the round count (a run where one finished before the other started proves nothing)
+    assert any(0 < a < ROUNDS and 0 < b < ROUNDS for a, b in seen), f"the writers never interleaved ({len(seen)} samples)"
     assert not list(tmp_path.glob("server.env.lock"))  # the lock is let go
