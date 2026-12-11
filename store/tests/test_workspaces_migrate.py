@@ -420,3 +420,41 @@ def test_a_file_that_changes_in_the_move_is_reported_not_trusted(fx: Fixture, mo
     result = run_apply(fx)
     assert not result.ok and any(m.endswith(f"chats/{CS_ONE}/rules.md") for m in result.missing)
     assert result.verified_files >= 10  # the rest still checked clean
+
+
+# ---- backup_database: leftover vs crash rerun -----------------------------------------------------------------
+
+def test_fresh_apply_replaces_leftover_backup(fx: Fixture):
+    """A leftover backup with no journal begin for the plan: a new apply replaces it with the current database."""
+    from chatstore.workspaces_migrate import backup_database, record_dir
+
+    record = record_dir(fx.root)
+    record.mkdir(parents=True, exist_ok=True)
+    plan = dry_run(fx.root)
+    # Simulate a leftover backup from a previous attempt (different content from current chats.db)
+    leftover = record / f"chats.db.before-{plan.plan_id}"
+    leftover.write_bytes(b"OLD BACKUP CONTENT")
+    # No journal exists (fresh apply)
+    assert not (record / "journal.jsonl").exists()
+    # Call backup_database directly — it should replace the leftover
+    backup_database(fx.root, plan.plan_id)
+    assert leftover.is_file()
+    assert leftover.read_bytes() != b"OLD BACKUP CONTENT"  # replaced with a real SQLite backup
+
+
+def test_crash_rerun_keeps_original_backup(fx: Fixture):
+    """Journal already has begin (crash rerun): the original backup is kept byte for byte."""
+    from chatstore.workspaces_migrate import backup_database, record_dir
+
+    record = record_dir(fx.root)
+    record.mkdir(parents=True, exist_ok=True)
+    plan = dry_run(fx.root)
+    # Write a journal with a begin record (simulating a crash rerun)
+    journal_path = record / "journal.jsonl"
+    journal_path.write_text(json.dumps({"t": "begin", "plan": plan.plan_id, "ops": len(plan.ops)}) + "\n", encoding="utf-8")
+    # Create the original backup
+    original = record / f"chats.db.before-{plan.plan_id}"
+    original.write_bytes(b"ORIGINAL BACKUP KEEP ME")
+    # Call backup_database with resumed=True — it should keep the original
+    backup_database(fx.root, plan.plan_id, resumed=True)
+    assert original.read_bytes() == b"ORIGINAL BACKUP KEEP ME"

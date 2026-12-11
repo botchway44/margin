@@ -249,10 +249,13 @@ def database_edits(op: Op, old: dict[str, dict[str, object]]) -> dict[str, dict[
     return {c: e for c, e in edits.items() if c in old}
 
 
-def backup_database(root: Path, plan_id: str) -> None:
+def backup_database(root: Path, plan_id: str, resumed: bool = False) -> None:
+    """Back up chats.db; on a fresh apply replace a leftover, on a crash rerun keep the original."""
     source, target = root / "chats.db", record_dir(root) / f"chats.db.before-{plan_id}"
-    if not source.is_file() or target.exists():
+    if not source.is_file():
         return
+    if target.exists() and resumed:
+        return  # crash rerun: the existing backup is the only copy of the pre-apply state
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(target.name + ".tmp")
     temp.unlink(missing_ok=True)
@@ -373,7 +376,7 @@ def _apply_locked(root: Path, confirm: str | None, extra: Sequence[Path], crash_
     actions = 0
     if state.get("backup") != "done":  # an intent without its done line (a crash in between) makes the backup again
         journal.write({"t": "intent", "op": "backup"})
-        backup_database(root, plan.plan_id)
+        backup_database(root, plan.plan_id, resumed=result.resumed)
         journal.write({"t": "done", "op": "backup"})
     for op in plan.ops:
         if state.get(op.id) == "done":
