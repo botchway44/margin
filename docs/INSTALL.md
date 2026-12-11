@@ -4,7 +4,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Margin is a chat app that runs an AI model on your own Mac. Your chats stay on your Mac.
 
-**You need:** a Mac with Apple silicon (M1 or newer), macOS 12 or later, and some free disk space (a chat model is 2.5 GB to 18.6 GB, see step 4). Intel Macs are not supported.
+**You need:** a Mac with Apple silicon (M1 or newer), macOS 12 or later, and some free disk space (a chat model is 4.59 GB to 32.9 GB, see step 4). On an Intel Mac, Margin says: "Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported."
 
 > **Which build is this page for?** The release that carries its own runtime: `llama-server` (the program that runs the model) and Python are inside the app, so you do not install them. The only thing you bring is a model file (step 4). A build made with `--no-runtime` is for developers and still needs `llama-server` and `uv` installed: see [Developer builds](#developer-builds-without-the-bundled-runtime).
 
@@ -45,26 +45,24 @@ Margin opens. From now on, open it like any other app.
 
 A model is the AI itself, one big file ending in `.gguf`. Margin does not ship one, because they are large. The first time you open Margin it looks for a model. If it finds none, it shows a setup screen that says "Missing: A model file (.gguf)". Margin never sends your chats anywhere: the model runs on your Mac.
 
-**What the app has today.** It has a list of four tested chat models, each with a fixed download address, size and checksum, and a downloader that can pause, resume and check the file. The screens that offer them (the suggestion, the progress bar, "Choose another") are not part of the app yet. So for now you download the file yourself, as below.
+**What the app does today.** It checks for a model file. If there is none, the setup screen ("Margin needs a few things first") shows "Missing: A model file (.gguf)" with the folder to use, `~/.margin/models`, and two buttons: **Open the setup guide** and **Try again**. The store already has a downloader behind `/api/downloads` (start, pause, resume, cancel, with a checksum) and a chooser that picks a model for your Mac, but no screen uses them yet. So for now you download the file yourself, as below.
 
-The four chat models:
+The catalog lists these chat models (name, file, size and licence are copied from `store/src/chatstore/model_catalog.json`):
 
-| Name | File | Download | Suggested when your Mac has |
-|---|---|---|---|
-| Qwen3 4B | `Qwen3-4B-Q4_K_M.gguf` | 2.5 GB | 8 GB of memory |
-| Qwen3 8B | `Qwen3-8B-Q4_K_M.gguf` | 5.0 GB | 16 GB |
-| Qwen3 14B | `Qwen3-14B-Q4_K_M.gguf` | 9.0 GB | 24 to 32 GB |
-| Qwen3 30B A3B | `Qwen3-30B-A3B-Q4_K_M.gguf` | 18.6 GB | 36 GB or more |
+| Name | File | Download | Licence | Suggested when your Mac has |
+|---|---|---|---|---|
+| Gemma 4 E4B | `gemma-4-E4B-it-Q4_0.gguf` | 4.59 GB | Apache-2.0 | 8 or 12 GB of memory |
+| Gemma 4 12B | `gemma-4-12B-it-Q4_0.gguf` | 7.22 GB | Apache-2.0 | 16 to 24 GB |
+| Gemma 4 26B A4B | `gemma-4-26B-A4B-it-Q4_0.gguf` | 14.62 GB | Apache-2.0 | 32 to 48 GB |
+| Qwen4 35B A3B (three files) | `Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf`, `-00002-of-00003.gguf`, `-00003-of-00003.gguf` | 32.9 GB in all | Apache-2.0 | 64 GB or more |
 
-How the suggestion works: a model has to fit in about half of your Mac's memory (55%), and the disk needs room for the file plus 2 GB. Margin suggests the largest one that fits. If you are unsure, take the one for your memory size.
+How the suggestion works (`desktop/firstrun/choose.js`, and the same rule in `store/src/chatstore/model_catalog.py`): a model has to fit in 55% of your Mac's memory, and the disk needs room for the file plus 2 GB. Margin suggests the largest one that fits, so a 16 GB Mac gets Gemma 4 12B and a 32 GB Mac gets Gemma 4 26B A4B. A Mac with less than about 8 GB gets no suggestion. The four Qwen3 models (4B, 8B, 14B, 30B A3B) are also in the catalog as other choices; they are never the suggestion. If you are unsure, take the one for your memory size.
 
-All four come from the Qwen team on Hugging Face. Their model cards list the **Apache-2.0** licence (checked 2026-12-10 on `Qwen/Qwen3-4B-GGUF`, `Qwen3-8B-GGUF`, `Qwen3-14B-GGUF` and `Qwen3-30B-A3B-GGUF` at huggingface.co). If the licence matters to you, read the model card itself.
-
-To download one, open Terminal and run the lines below. They fetch Qwen3 4B. For another model, use its file name from the table in both places (and `Qwen3-8B-GGUF`, `Qwen3-14B-GGUF` or `Qwen3-30B-A3B-GGUF` for the folder name). `-C -` lets you run the same lines again to carry on after a break:
+To download one, open Terminal and run the lines below. They fetch Gemma 4 E4B from `ggml-org/gemma-4-E4B-it-GGUF`. For another model, change the repository and file name in both places (the repositories are `ggml-org/gemma-4-12B-it-GGUF`, `ggml-org/gemma-4-26B-A4B-it-GGUF` and `ggml-org/Qwen4-35B-A3B-GGUF`; Qwen4 needs all three files in the same folder). `-C -` lets you run the same lines again to carry on after a break:
 
     mkdir -p ~/.margin/models
-    curl -L -C - -o ~/.margin/models/Qwen3-4B-Q4_K_M.gguf \
-      https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf
+    curl -L -C - -o ~/.margin/models/gemma-4-E4B-it-Q4_0.gguf \
+      https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_0.gguf
 
 Then open Margin again, or press **Try again** on the setup screen. Margin loads the model ("Starting the model", about a minute), and the chat opens.
 
@@ -78,13 +76,14 @@ Good to know:
 
 Margin uses a second, small model to write summaries (it folds long chats and long pages into short notes so they fit). It is separate from the chat model.
 
-- **Which:** Gemma 4 E4B, quantised Q3_K_S (`gemma-4-E4B-it-Q3_K_S.gguf` from `unsloth/gemma-4-E4B-it-GGUF`). It is 3.9 GB (3,862,379,648 bytes). Its Hugging Face page lists Apache-2.0 and no sign-in (checked 2026-12-11).
+- **Which:** Gemma 4 E4B, quantised Q3_K_S (`gemma-4-E4B-it-Q3_K_S.gguf` from `unsloth/gemma-4-E4B-it-GGUF`). It is 3.9 GB (3,862,379,648 bytes) and Apache-2.0 (the `summary` row of `model_catalog.json`).
+- **Who is offered it:** only Macs with 16 GB of memory or more, and never together with the smallest chat model (Gemma 4 E4B), because the two would not fit in memory together. It also needs its own disk room. The thresholds are `SUMMARY_MIN_RAM` and `wantsSummary` in `desktop/firstrun/choose.js`.
 - **When it runs:** only when a summary is needed. Margin loads it then and unloads it after 120 seconds without use, so it takes no memory the rest of the time.
 - **When it is fetched:** not by the app yet. Margin looks for it at `~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf`, or at the file named by the `SUMMARY_MODEL` environment variable. If it is not there, nothing breaks: the chat model writes the summaries instead (slower, and it uses the chat model's memory).
 
 ### Use a model file I already have
 
-If you already have a chat model as a `.gguf` file (for example from LM Studio), put it, or a link to it, in `~/.margin/models`. Margin also finds models in `~/.lmstudio/models` by itself. Margin uses the file where it is and does not copy it.
+If you already have a chat model as a `.gguf` file (for example from LM Studio), put it, or a link to it, in `~/.margin/models`. Margin also finds models in `~/.lmstudio/models` by itself. Margin uses the file where it is and does not copy it. To point at one file anywhere, start Margin from Terminal with `MODEL=/full/path/to/model.gguf` in front (for example `MODEL=/full/path/to/model.gguf ./desktop.sh` from a source checkout). If that file does not exist, Margin does not look elsewhere and the setup screen says the model is missing. Margin opened from Finder does not see variables from your shell.
 
 ## 5. Quit and uninstall
 
