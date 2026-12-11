@@ -8,6 +8,8 @@ starts, so the folders are the ones the store already knows then, read from its 
 - the folders attached to any workspace, "always allow" included (`workspaces/<ws>/folders.json`);
 - `MARGIN_WRITABLE_DIRS`, colon separated, for a folder the person names.
 
+Git worktrees of those folders are writable too (C-285): each one `git worktree list` names that points back to the repository, and a folder that holds nothing but such
+worktrees (so one made there later needs no restart). They pass the same checks below; git runs here with a clean environment and no hook or config command (`llama_worktrees.py`).
 A folder chosen after the server started is not writable for llama-server's own file tools until it is restarted; the fenced shell and the card are not affected.
 Never allowed: `/`, the home folder or a folder holding it, the data folder, a folder holding it or inside it, and a name `sbpl_quote` refuses.
 """
@@ -20,6 +22,7 @@ from pathlib import Path
 
 from .chatdirs import ChatDirs
 from .fence_profile import ProfileError, sbpl_quote
+from .llama_worktrees import listed_worktrees, whole_parents
 
 
 def _real(path: str) -> Path:
@@ -56,20 +59,30 @@ def _candidates(data_dir: Path) -> list[str]:
     return found
 
 
+def _safe(text: str, data: Path, user: Path) -> Path | None:
+    """The real path of `text` when it is an existing folder that may be allowed, else None."""
+    if not text.startswith("/") or not os.path.isdir(text):
+        return None
+    folder = _real(text)
+    if str(folder) == "/" or _inside(user, folder) or _inside(folder, data) or _inside(data, folder):
+        return None
+    try:
+        sbpl_quote(str(folder))
+    except ProfileError:
+        return None
+    return folder
+
+
 def project_folders(data_dir: Path, home: Path, extra: list[str] | None = None) -> list[Path]:
-    """The real path of each folder above (and each of `extra`, a command-line list) that exists and is safe to allow, without repeats."""
+    """The real path of each folder above (and each of `extra`, a command-line list) that exists and is safe to allow, without repeats, then the git worktrees of each (C-285)."""
     data, user = _real(str(data_dir)), _real(str(home))
     out: list[Path] = []
     for text in [*_candidates(data_dir), *(extra or [])]:
-        if not text.startswith("/") or not os.path.isdir(text):
-            continue
-        folder = _real(text)
-        if str(folder) == "/" or _inside(user, folder) or _inside(folder, data) or _inside(data, folder):
-            continue
-        try:
-            sbpl_quote(str(folder))
-        except ProfileError:
-            continue
-        if folder not in out:
+        folder = _safe(text, data, user)
+        if folder is not None and folder not in out:
             out.append(folder)
+    for project in list(out):
+        trees = [t for t in (_safe(str(w), data, user) for w in listed_worktrees(project)) if t is not None]
+        parents = [q for q in (_safe(str(w), data, user) for w in whole_parents(project, trees)) if q is not None]
+        out += [f for f in [*trees, *parents] if f not in out]
     return out
