@@ -1,5 +1,5 @@
 """Shell-fence cases 15-18 (network, launchd, LaunchServices and Apple Events, aliases of the data folder) and the proof that today's text guard misses the
-cd-chain bypass (board C-166, docs/plans/shell-fence.md sections 2.2, 4 and 6). Same two runners as test_shell_fence_bypasses.py; `fenced` waits for S4.
+cd-chain bypass (board C-166, docs/history/shell-fence-history.md "What the attack looked like" (was 2.2) and "Tests" (was 6), and docs/plans/shell-fence.md section 4). Same two runners as test_shell_fence_bypasses.py; `fenced` waits for S4.
 Only the fake world of fence_world.py is touched (the launchd job is removed again)."""
 
 from __future__ import annotations
