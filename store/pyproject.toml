@@ -23,6 +23,7 @@ chatstore = "chatstore.server:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 120
 
 [tool.basedpyright]
 include = ["src"]
