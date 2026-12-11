@@ -40,20 +40,30 @@ def safe_name(name: object) -> bool:
     return isinstance(name, str) and 0 < len(name) <= MAX_NAME and bool(_NAME.fullmatch(name)) and ".." not in name and name.lower().endswith(".gguf") and name.lower() != ".gguf"
 
 
-def _lock_is_stale(lock: Path) -> bool:
+def _stale_inode(lock: Path) -> int | None:
+    """The inode of the lock file when it is stale (older than the limit, or held by a process that is gone), else None."""
     try:
-        if time.time() - lock.stat().st_mtime > LOCK_STALE_SECONDS:
-            return True
+        info = lock.stat()
+        if time.time() - info.st_mtime > LOCK_STALE_SECONDS:
+            return info.st_ino
         pid = int(lock.read_text().split()[0])
     except (OSError, ValueError, IndexError):
-        return False
+        return None
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
-        return True
+        return info.st_ino
     except OSError:
-        return False
-    return False
+        return None
+    return None
+
+
+def _test_gap() -> None:
+    """Tests only: widen the gap between "this lock is stale" and "move it away" so a race can be forced. Never active unless MARGIN_TEST=1."""
+    if os.environ.get("MARGIN_TEST") == "1":
+        millis = os.environ.get("MARGIN_TEST_LOCK_GAP_MS", "")
+        if millis.isdigit():
+            time.sleep(int(millis) / 1000)
 
 
 @contextlib.contextmanager
@@ -68,10 +78,16 @@ def env_lock(server_env: Path) -> Iterator[None]:
         try:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            if _lock_is_stale(lock):
+            stale = _stale_inode(lock)
+            if stale is not None:
+                _test_gap()
                 broken = lock.with_name(f"{lock.name}.broken.{os.getpid()}")
                 try:
                     os.rename(lock, broken)  # atomic: of two breakers only one succeeds
+                    if os.stat(broken).st_ino != stale:
+                        # a fresh lock took the stale one's place before we moved it: put it back (fails harmlessly if yet another one exists)
+                        with contextlib.suppress(OSError):
+                            os.link(broken, lock)
                     broken.unlink(missing_ok=True)
                 except OSError:
                     pass
@@ -81,12 +97,16 @@ def env_lock(server_env: Path) -> Iterator[None]:
             time.sleep(0.005)
             continue
         break
+    mine = os.fstat(fd).st_ino
     try:
         os.write(fd, f"{os.getpid()}\n".encode())
         os.close(fd)
         yield
     finally:
-        lock.unlink(missing_ok=True)
+        # only the lock this writer made: after being broken as stale, the file at this path may be the next writer's
+        with contextlib.suppress(OSError):
+            if lock.stat().st_ino == mine:
+                lock.unlink()
 
 
 def has_gguf_magic(path: Path) -> bool:

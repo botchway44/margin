@@ -129,40 +129,67 @@ function keptFileNames(file) {
 const LOCK_STALE_MS = 10_000;
 const LOCK_WAIT_MS = 20_000;
 
-function lockIsStale(lock) {
+// Tests only: widen the gap between "this lock is stale" and "move it away" so a race can be forced. Never active unless MARGIN_TEST=1.
+function testGap() {
+	const ms = Number.parseInt(process.env.MARGIN_TEST_LOCK_GAP_MS ?? '', 10);
+
+	if (process.env.MARGIN_TEST === '1' && ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** The inode of the lock file when it is stale (older than the limit, or held by a process that is gone), else null. */
+function staleInode(lock) {
 	try {
-		if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) return true;
+		const info = fs.statSync(lock);
+
+		if (Date.now() - info.mtimeMs > LOCK_STALE_MS) return info.ino;
 		const pid = Number.parseInt(fs.readFileSync(lock, 'utf8'), 10);
 
-		if (!Number.isInteger(pid) || pid <= 0) return false;
-		process.kill(pid, 0);
+		if (!Number.isInteger(pid) || pid <= 0) return null;
+		try {
+			process.kill(pid, 0);
+		} catch (error) {
+			return error.code === 'ESRCH' ? info.ino : null;
+		}
 
-		return false;
-	} catch (error) {
-		return error.code === 'ESRCH';
+		return null;
+	} catch {
+		return null;
 	}
 }
 
 function withEnvLock(file, work) {
 	const lock = `${file}.lock`;
 	const deadline = Date.now() + LOCK_WAIT_MS;
+	let mine;
 
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	for (;;) {
 		try {
-			fs.writeFileSync(lock, `${process.pid}\n`, { mode: 0o600, flag: 'wx' });
+			const fd = fs.openSync(lock, 'wx', 0o600);
+
+			try {
+				mine = fs.fstatSync(fd).ino;
+				fs.writeSync(fd, `${process.pid}\n`);
+			} finally {
+				fs.closeSync(fd);
+			}
 			break;
 		} catch (error) {
 			if (error.code !== 'EEXIST') throw error;
-			if (lockIsStale(lock)) {
+			const stale = staleInode(lock);
+
+			if (stale !== null) {
+				testGap();
 				const broken = `${lock}.broken.${process.pid}`;
 
 				try {
 					fs.renameSync(lock, broken); // atomic: of two breakers only one succeeds
-					fs.rmSync(broken, { force: true });
+					// a fresh lock took the stale one's place before we moved it: put it back (fails harmlessly if yet another one exists)
+					if (fs.statSync(broken).ino !== stale) fs.linkSync(broken, lock);
 				} catch {
-					/* someone else broke it first */
+					/* someone else broke it first, or a newer lock already exists */
 				}
+				fs.rmSync(broken, { force: true });
 				continue;
 			}
 			if (Date.now() > deadline) throw new Error('server.env is busy: another save is holding its lock');
@@ -172,7 +199,12 @@ function withEnvLock(file, work) {
 	try {
 		return work();
 	} finally {
-		fs.rmSync(lock, { force: true });
+		// only the lock this writer made: after being broken as stale, the file at this path may be the next writer's
+		try {
+			if (fs.statSync(lock).ino === mine) fs.rmSync(lock, { force: true });
+		} catch {
+			/* already gone */
+		}
 	}
 }
 
@@ -505,4 +537,4 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 }
 
-module.exports = { elapsedSeconds, createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };
+module.exports = { withEnvLock, elapsedSeconds, createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };
