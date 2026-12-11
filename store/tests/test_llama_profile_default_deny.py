@@ -1,8 +1,8 @@
-"""The llama-server profile denies writes EVERYWHERE and allows back only the home folder, the temp folders and the devices (Opus review of #499).
+"""The llama-server profile denies writes EVERYWHERE and allows back only the temp folders, the devices and the folders it is told about (Opus reviews of #499).
 
-A list of folders to refuse leaves every folder not on the list writable: a `.pth` file in the python.org site-packages ran in the next unwrapped python3,
-and the folders `run.sh` finds `uv`, `node` and `git` in were open. Real sandbox-exec, each refusal next to a positive control that the same write works
-without the sandbox (or in a place the profile allows).
+A list of folders to refuse leaves every folder not on the list writable: a `.pth` file in the python.org site-packages, and then in `~/Library/Python/*/
+site-packages` (the whole home folder had been allowed back), ran in the next unwrapped python3. Real sandbox-exec, each refusal next to a positive control
+that the same write works without the sandbox (or in a place the profile allows).
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ def plain(command: str) -> int:
     return subprocess.run(["/bin/sh", "-c", command], capture_output=True, check=False).returncode
 
 
-def profile(data: Path, home: Path, code: list[Path] | None = None) -> str:
-    return llama_profile(data_dir=data, aliases=[], code_dirs=code or [], home=home)
+def profile(data: Path, home: Path, code: list[Path] | None = None, projects: list[Path] | None = None) -> str:
+    return llama_profile(data_dir=data, aliases=[], code_dirs=code or [], home=home, project_dirs=projects or [])
 
 
 @pytest.fixture
@@ -44,14 +44,16 @@ def world(tmp_path: Path) -> Iterator[tuple[Path, Path, Path]]:
     yield root, home, data
 
 
-def test_the_profile_denies_every_write_first_and_allows_back_only_home_temp_and_devices(world: tuple[Path, Path, Path]) -> None:
+def test_the_profile_denies_every_write_first_and_allows_back_only_temp_devices_and_the_named_folders(world: tuple[Path, Path, Path]) -> None:
     _root, home, data = world
-    rules = [ln for ln in profile(data, home).splitlines() if ln.strip()]
+    project = home / "proj"
+    text = llama_profile(data_dir=data, aliases=[], code_dirs=[], home=home, project_dirs=[project])
+    rules = [ln for ln in text.splitlines() if ln.strip()]
     assert rules[:3] == ["(version 1)", "(allow default)", "(deny file-write*)"]
-    allows = [ln for ln in rules if ln.startswith("(allow file-write* (subpath")]
-    for folder in (str(home), "/private/tmp", "/private/var/folders", "/private/var/tmp", "/dev", "/Volumes"):
-        assert f'(allow file-write* (subpath "{folder}"))' in allows, folder
-    assert rules.index(f'(allow file-write* (subpath "{home}"))') < rules.index(f'(deny file-write* (subpath "{data}"))')
+    allows = {ln for ln in rules if ln.startswith("(allow file-write* (subpath")}
+    assert allows == {f'(allow file-write* (subpath "{p}"))' for p in ("/private/tmp", "/private/var/folders", "/private/var/tmp", "/dev", str(project))}
+    assert f'(allow file-write* (subpath "{home}"))' not in rules, "the whole home folder must not be allowed back"
+    assert rules.index(f'(allow file-write* (subpath "{project}"))') < rules.index(f'(deny file-write* (subpath "{data}"))')
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
@@ -72,20 +74,83 @@ def test_the_gits_config_hooks_and_worktrees_cannot_be_written_in_any_repository
     assert sandboxed(text, f"echo ok > '{repo}/a.txt'") == 0  # the project itself stays writable
 
 
-def test_a_folder_outside_home_and_temp_is_refused_and_one_in_home_or_temp_is_not(world: tuple[Path, Path, Path]) -> None:
-    root, home, data = world
-    real_home = Path.home()
-    outside = real_home / f".{PROBE}"  # a real folder that is NOT the profile's home here
-    outside.mkdir()
+@pytest.fixture
+def scratch() -> Iterator[Path]:
+    """A folder in the REAL home (not in temp), removed afterwards: the profile's home is elsewhere, so it is outside everything the profile allows."""
+    folder = Path.home() / f".{PROBE}"
+    (folder / "proj").mkdir(parents=True)
+    (folder / "other").mkdir()
     try:
-        assert plain(f"echo x > '{outside}/a'") == 0, "positive control"
-        text = profile(data, home)
-        assert sandboxed(text, f"echo x > '{outside}/b'") != 0 and not (outside / "b").exists()
-        assert sandboxed(text, f"echo x > '{home}/ok.txt'") == 0
-        assert sandboxed(text, f"echo x > '{root}/ok.txt'") == 0  # the temp folder the test lives in
-        assert sandboxed(profile(data, real_home), f"echo x > '{outside}/c'") == 0  # it IS the home folder for this profile: the user's own projects stay writable
+        yield folder
     finally:
-        shutil.rmtree(outside, ignore_errors=True)
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_a_folder_in_home_is_refused_unless_it_is_named_and_temp_is_allowed(world: tuple[Path, Path, Path], scratch: Path) -> None:
+    root, home, data = world
+    assert plain(f"echo x > '{scratch}/other/a'") == 0, "positive control"
+    text = profile(data, Path.home(), projects=[scratch / "proj"])
+    assert sandboxed(text, f"echo x > '{scratch}/proj/a'") == 0, "a named folder is writable"
+    assert sandboxed(text, f"echo x > '{scratch}/other/b'") != 0 and not (scratch / "other" / "b").exists(), "a sibling is not"
+    assert sandboxed(text, f"echo x > '{Path.home()}/{PROBE}-top'") != 0 and not (Path.home() / f"{PROBE}-top").exists(), "nor is home itself"
+    assert sandboxed(text, f"echo x > '{root}/ok.txt'") == 0, "temp"
+    assert sandboxed(text, "echo x > /dev/null") == 0, "devices"
+
+
+HOME_PROBES = (  # the writable-by-the-user places Opus found open after the home folder was allowed back (the review of #499, round 2)
+    "Desktop",
+    ".cache/uv",
+    ".npm/_npx",
+    ".claude",
+    ".vscode/extensions",
+    ".ipython/profile_default/startup",
+    "Library/Python/*/lib/python/site-packages",
+    "Library/Python/*/lib/python*/site-packages",
+)
+
+
+def home_targets() -> list[pytest.ParameterSet]:
+    found = []
+    for rel in HOME_PROBES:
+        hit = sorted(glob.glob(str(Path.home() / rel)))
+        found += [pytest.param(Path(hit[0]), id=rel)] if hit else []
+    return found or [pytest.param(Path("/nonexistent"), marks=pytest.mark.skip(reason="none of these folders exist here"))]
+
+
+@pytest.mark.parametrize("folder", home_targets())
+def test_a_place_in_home_that_other_programs_run_code_from_is_refused_under_the_real_profile(folder: Path, world: tuple[Path, Path, Path]) -> None:
+    _root, _home, data = world
+    target = folder / f"{PROBE}.pth" if "site-packages" in str(folder) else folder / PROBE
+    wrote = plain(f"echo x > '{target}' 2>/dev/null") == 0  # positive control: this user may write there
+    target.unlink(missing_ok=True)
+    if not wrote:
+        pytest.skip(f"{folder.name} is not writable without the sandbox for this user")
+    try:
+        assert sandboxed(profile(data, Path.home()), f"echo x > '{target}'") != 0
+        assert not target.exists()
+    finally:
+        target.unlink(missing_ok=True)
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_a_repository_in_a_named_folder_cannot_have_its_git_moved_replaced_or_configured(scratch: Path) -> None:
+    """Opus, round 2: move a repo's `.git` away, write a `.git` FILE pointing at it, add `core.fsmonitor`: a later unwrapped `git status` ran the command."""
+    repo = scratch / "proj" / "repo"
+    repo.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(repo)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    text = profile(scratch / "data", Path.home(), projects=[scratch / "proj"])
+    assert sandboxed(text, f"echo ok > '{repo}/a.txt'") == 0, "the project itself stays writable"
+    assert sandboxed(text, f"mv '{repo}/.git' '{repo}/.git-moved'") != 0 and (repo / ".git").is_dir()
+    assert sandboxed(text, f"echo '[core]' >> '{repo}/.git/config'") != 0
+    assert sandboxed(text, f"mv '{repo}/.git' '{scratch}/proj/away'") != 0 and (repo / ".git").is_dir()
+    assert sandboxed(text, f"echo '[core]' >> '{repo}/.GIT/config'") != 0, "another spelling of the same name (the disk ignores case)"
+    (repo / ".git").rename(repo / ".git-away")  # what an unsandboxed attacker would do first; the sandboxed write of the pointer file must still fail
+    try:
+        assert sandboxed(text, f"echo 'gitdir: {repo}/.git-away' > '{repo}/.git'") != 0
+    finally:
+        (repo / ".git-away").rename(repo / ".git")
 
 
 def test_a_chats_work_folder_is_still_writable_and_the_data_folder_still_is_not(world: tuple[Path, Path, Path]) -> None:
@@ -122,15 +187,6 @@ def test_a_write_into_a_folder_that_runs_programs_is_refused_under_the_real_prof
         assert not target.exists(), label
     finally:
         target.unlink(missing_ok=True)
-
-
-@pytest.mark.parametrize("rel", [".local/bin", ".local/share/uv", ".cargo/bin", ".bun/bin", ".volta/bin", ".pyenv/shims", ".nvm", ".npm-global/bin", "bin"])
-def test_the_places_in_home_that_hold_programs_are_read_only_even_though_home_is_writable(rel: str, world: tuple[Path, Path, Path]) -> None:
-    _root, home, data = world
-    (home / rel).mkdir(parents=True)
-    text = profile(data, home)
-    assert sandboxed(text, f"echo x > '{home / rel}/{PROBE}'") != 0, rel
-    assert sandboxed(text, f"echo x > '{home}/{PROBE}'") == 0  # positive control: home itself
 
 
 def test_uv_python3_and_npm_still_start_under_the_profile(world: tuple[Path, Path, Path]) -> None:
