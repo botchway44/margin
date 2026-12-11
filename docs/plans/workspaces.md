@@ -109,7 +109,7 @@ Not memory, left alone: `phoenix/`, `watcher/`, `Margin.app/`, `connector-permis
   index/                         cache: notebook.sqlite, episodes.sqlite
   cache/                         cache: outputs/ (30 days, 500 MB), claude-run/
   trash/<yyyy-mm-dd>/<what>/     deleted projects and emptied implicit workspaces (see 6.5)
-  migrations/workspaces-v1/      plan.json, plan.<id>.json, journal.jsonl, report.md, chats.db.before-<id>
+  migrations/workspaces-v1/      plan.json, plan.<id>.json, journal.jsonl, report.md, chats.db.before-<id> (and .1, .2 ... for older copies of the same id)
   logs/                          every log file
   sandbox/  phoenix/  watcher/  Margin.app/     services' own state (not memory)
 ```
@@ -279,13 +279,13 @@ Rules found while building:
 | Mode | Does |
 |---|---|
 | (default) dry run | reads only. Writes `migrations/workspaces-v1/plan.json` and `report.md`, and prints a plan id. Changes no file and no row |
-| `--apply --confirm <plan id>` | copies `chats.db` to `chats.db.before-<id>` (SQLite backup API), then runs the saved plan step by step. Each step is an intent line in `journal.jsonl`, the action, then a done line with hashes |
-| `--apply` (no id) | finishes an apply the journal says is half done |
+| `--apply --confirm <plan id>` | copies `chats.db` to `chats.db.before-<id>` (SQLite backup API; an older copy under that name is first moved to the lowest free `.1`, `.2`, ..., never overwritten or deleted; a copy that already equals the database is left alone), then runs the saved plan step by step. Each step is an intent line in `journal.jsonl`, the action, then a done line with hashes |
+| `--apply` (no id) | finishes an apply the journal says is half done; the backup step is made again the same way |
 | `--rollback` | before legacy removal only: replays the journal backwards. It never restores `chats.db.before` wholesale, so chats made since are kept |
 | `--abandon` | the way out when the plan file of a half-done apply is lost: sets the journal aside, moves nothing back |
 | `--remove-legacy` | the separate cleanup (9.6) |
 
-The plan id hashes the live files, so Margin must be stopped between the dry run and the apply. The store refuses to start while an apply or rollback is half done, and its message names `--abandon`.
+Each moved-aside backup is a full copy of the database and stays until a person removes it, so it takes disk space. The plan id hashes the live files, so Margin must be stopped between the dry run and the apply. The store refuses to start while an apply or rollback is half done, and its message names `--abandon`.
 
 ### 9.2 Steps of `--apply`
 
