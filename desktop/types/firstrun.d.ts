@@ -16,16 +16,18 @@ interface Window {
 }
 
 /** What copy.js draws from a machine answer: see desktop/firstrun/copy.js. */
-interface FirstRunControl { label: string; act: string; arg?: string; primary?: boolean; disabled?: boolean; line?: string }
+interface FirstRunControl { label: string; act: string; arg?: string; primary?: boolean; disabled?: boolean; line?: string; danger?: boolean; confirm?: boolean }
 interface FirstRunView {
 	title: string;
 	card: { label: string; line: string } | null;
 	lines: { text: string; tone: string }[];
 	buttons: FirstRunControl[];
 	rows: FirstRunControl[];
+	bar: { value: number } | null;
+	dot: string;
 }
 
-declare var FirstRunCopy: { view(state: object): FirstRunView; gb(bytes: number, whole?: boolean): string };
+declare var FirstRunCopy: { view(state: object, opts?: { confirmCancel?: boolean }): FirstRunView; gb(bytes: number, whole?: boolean): string; size(bytes: number): string; rate(bytesPerSecond: number): string; timeLeft(seconds: number | null): string };
 /** Test hooks (firstrun.js): draw a given machine answer, and stop the page asking the bridge again. */
 declare var firstrunRender: (state: object) => void;
 declare var firstrunFreeze: boolean | undefined;
