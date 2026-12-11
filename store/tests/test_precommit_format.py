@@ -266,9 +266,10 @@ def test_the_precommit_scripts_and_their_tests_are_ruff_formatted() -> None:
     files = [
         ROOT / "scripts" / "precommit" / "format_check.py",
         ROOT / "scripts" / "precommit" / "lint_check.py",
+        ROOT / "scripts" / "precommit" / "staged_check.py",
         *sorted((ROOT / "store" / "tests").glob("test_precommit_*.py")),
     ]
-    assert len(files) >= 5
+    assert len(files) >= 6
     done = subprocess.run(
         [*ruff, "format", "--check", *map(str, files)], capture_output=True, text=True
     )
