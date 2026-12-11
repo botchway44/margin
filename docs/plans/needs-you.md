@@ -1,6 +1,6 @@
 # Plan: urgent updates stay on Home until handled ("Needs you", C-204)
 
-Status: plan. Written 2026-12-10 against `origin/main` a925ffe.
+Status: slices N0 to N5 and N8 are built (the rule in `store/src/chatstore/needs_you.py`, the routes, the Needs you row on Home, `desktop/test/needs-you.mjs`). N6 ("Opened" from every door) and N7 (`/updates?needs=1`) are not built: there is no `NeedsYouList.svelte` and nothing sends `opened`. Written 2026-12-10 against `origin/main` a925ffe.
 
 Owner idea (2026-12-09), board C-204: "Home 'Catch up' cards today disappear once opened. Urgent items should stay until the person handles them (presses Done, Later, or opens the item). Show the latest 3 urgent in a 'Needs you' row above the normal cards, '+N more' opens All updates; non-urgent keep today's rule (gone once opened)."
 
