@@ -95,7 +95,8 @@ from .consolidate import Consolidator, notes_for
 from .chatdirs import SAFE_ID, BadChatId, ChatDirs
 from .episodes import save_episode
 from . import runlog, sourcelog, traces
-from .providers import PROVIDERS, ProviderError, Providers
+from . import summarize_routes
+from .providers import Providers
 from .browser import HeadlessBrowser
 from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
 from .connectors import permissions_routes
@@ -140,7 +141,6 @@ from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
 from .workspaces_migrate import migration_half_done
 from .launchagent import Launchd, WatcherError
-from .summarize import SummaryTruncated, SummaryUnavailable, note_fallback, summarize
 
 
 GOOGLE_SOURCE = "google"  # the tool source the Google chat tools belong to (connectors/google_access.py)
@@ -1523,53 +1523,7 @@ def make_server(
         def _summarize(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
-                messages, prompt = body["messages"], body["prompt"]
-                if not isinstance(messages, list) or not isinstance(prompt, str) or not prompt.strip():
-                    raise ValueError("need messages (a list) and prompt (text)")
-            except (ValueError, KeyError, json.JSONDecodeError) as error:
-                return self._send(400, {"error": f"bad request: {error}"})
-            chosen = providers.current() if providers is not None else {"provider": "local-small", "model": ""}
-            asked = time.monotonic()
-
-            def logged(outcome: str, turns: int = len(messages), **more: object) -> None:  # a line in summaries.log: who, how long, how it ended (never the chat)
-                sourcelog.write("summaries", "summary." + outcome, provider=chosen["provider"], turns=turns, seconds=time.monotonic() - asked, **more)
-
-            if chosen["provider"] == "chat-model":
-                logged("refused", reason="the chat model is chosen to write summaries")
-                return self._send(503, {"error": "the chat model is chosen to write summaries", "fallback": True})
-            if chosen["provider"] in PROVIDERS and PROVIDERS[chosen["provider"]].binary:
-                try:
-                    started = time.monotonic()
-                    text, who = providers.summarize(chosen["provider"], chosen["model"], messages, prompt)  # type: ignore[union-attr]
-                except ProviderError as error:
-                    logged("failed", reason=str(error)[:120])
-                    return self._send(502, {"error": str(error), "fallback": False})
-                logged("done", chars=len(text))
-                return self._send(200, {"summary": text, "model": who, "prompt_tokens": 0, "wall_ms": int((time.monotonic() - started) * 1000)})
-            try:
-                if summary_server is not None:  # load the small model now, unload it when idle
-                    with summary_server.use() as url:
-                        result = summarize(url, messages, prompt)
-                else:
-                    result = summarize(summary_url, messages, prompt)
-            except SummaryUnavailable as error:
-                # "fallback" is true only when no summary model is set up at all. If one is set up
-                # and failed, the chat must not quietly switch to the big model: it would block the
-                # user's chat for minutes.
-                no_model = summary_server is None and summary_url is None
-                logged("failed", reason=str(error)[:120])
-                return self._send(503, {"error": str(error), "fallback": no_model})
-            except SummaryTruncated as error:
-                note_fallback()
-                logged("failed", reason=str(error)[:120])
-                return self._send(502, {"error": str(error)})
-            logged("done", chars=len(result.text), prompt_tokens=result.prompt_tokens)
-            self._send(
-                200,
-                {"summary": result.text, "model": result.model, "prompt_tokens": result.prompt_tokens, "wall_ms": result.wall_ms, "path": result.path},
-            )
+            self._send(*summarize_routes.handle(lambda: self.rfile.read(int(self.headers.get("content-length", 0))), providers, summary_server, summary_url))
 
         def _safely(self, run: Callable[[], None]) -> None:
             """A handler that throws answers a JSON error (500) instead of dropping the connection: a caller that gets no answer must treat it as "no", and the page does
