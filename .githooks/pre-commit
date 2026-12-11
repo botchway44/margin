@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Margin pre-commit (C-59, step 1). Turn it on once with: scripts/install-hooks.sh
+#   1. the lines this commit adds must not hold your own home folder (scripts/precommit/staged_check.py)
+#   2. secret scan of the staged changes, with gitleaks when it is installed (CI runs the same rules on every PR)
+#   3. the existing UI hook for staged files under ui/apps/chat (format and type check)
+set -u
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+python3 -I scripts/precommit/staged_check.py || exit 1
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner --exit-code 1 --config .gitleaks.toml . || exit 1
+else
+  echo "pre-commit: gitleaks is not installed, so the secret scan runs in CI only (brew install gitleaks)" >&2
+fi
+
+UI_HOOK="ui/apps/chat/scripts/git-hooks/pre-commit.sh"
+if [ -f "$UI_HOOK" ]; then
+  bash "$UI_HOOK" || exit 1
+fi
