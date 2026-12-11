@@ -19,6 +19,7 @@ from .fence_scope import FenceScope
 from .sandbox import MAX_OUTPUT_CHARS, cut_output
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+BACKGROUND_SECONDS = 4 * 3600  # the longest a background command may run
 GRACE = 3  # seconds to wait for output after the kill
 REFUSED = "operation not permitted"  # zsh prints it lower-case, other tools capitalised: compare folded
 
@@ -100,9 +101,10 @@ def _kill_group(proc: subprocess.Popen[bytes]) -> None:
 
 
 def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None, sandbox_exec: str | None = None,
-               on_chunk: Callable[[bytes], None] | None = None, stop: threading.Event | None = None) -> ShellResult:
+               on_chunk: Callable[[bytes], None] | None = None, stop: threading.Event | None = None, longer: threading.Event | None = None) -> ShellResult:
     """Run `command` in zsh under sandbox-exec, starting in `scope.cwd`. `env` replaces the base environment (tests pass a fake home); by default the store's own.
-    `on_chunk` sees each piece of output as it is read (S9, see fence_stream.py); `stop`, once set, kills the process group like a timeout does (but `timed_out` stays False)."""
+    `on_chunk` sees each piece of output as it is read (S9, see fence_stream.py); `stop`, once set, kills the process group like a timeout does (but `timed_out` stays False).
+    `longer`, once set (the command moved to the background), restarts the time limit as `BACKGROUND_SECONDS` from then."""
     started = time.monotonic()
     sandbox_exec = SANDBOX_EXEC if sandbox_exec is None else sandbox_exec  # looked up per call so tests can repoint the constant
     if not os.access(sandbox_exec, os.X_OK):
@@ -134,8 +136,11 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         reader = threading.Thread(target=keeper.read, args=(proc.stdout,), daemon=True)
         reader.start()
         deadline = time.monotonic() + timeout
+        extended = False
         while reader.is_alive() and time.monotonic() < deadline and not (stop and stop.is_set()):
             reader.join(0.1)
+            if longer is not None and longer.is_set() and not extended:
+                extended, deadline = True, time.monotonic() + BACKGROUND_SECONDS
         stopped = bool(stop and stop.is_set()) and reader.is_alive()
         timed_out = reader.is_alive() and not stopped
         if timed_out or stopped:

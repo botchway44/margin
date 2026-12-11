@@ -68,10 +68,10 @@ def test_start_returns_at_once_and_output_is_read_by_offset(world: World, jobs: 
 @REAL
 def test_the_list_shows_running_background_jobs_only(world: World, jobs: JobManager) -> None:
     quick = _start(jobs, world, "echo hi")
+    assert quick and _until(lambda: quick.finished)
     slow = _start(jobs, world, "sleep 30")
     foreground = _start(jobs, world, "sleep 30", background=False)
-    assert quick and slow and foreground
-    assert _until(lambda: quick.finished)
+    assert slow and foreground
     assert [job.id for job in jobs.running("a")] == [slow.id]
 
 

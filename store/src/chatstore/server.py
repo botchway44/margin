@@ -86,6 +86,7 @@ from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
+from .fence_jobs import JOBS, Job
 from .fts import MARKS, Scope
 from .memory import load_memory_parts, write_indexes
 from .principles import CHAT_PRINCIPLES
@@ -101,7 +102,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, shell_routes, tree_routes, updates_routes, workspace_routes
+from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, shell_jobs_routes, shell_routes, tree_routes, updates_routes, workspace_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -237,7 +238,7 @@ def make_server(
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui, x-conversation-id")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
             data = json.dumps(body).encode()
@@ -305,6 +306,15 @@ def make_server(
             self._cors()
             self.end_headers()
 
+        def _do_DELETE(self) -> None:
+            if not self._own_name():
+                return
+            url = urlparse(self.path)
+            parts = url.path.strip("/").split("/")
+            if parts == ["api", "shell", "jobs"]:
+                return self._shell_jobs("DELETE", parts, url.query)
+            self._send(404, {"error": "not found"})
+
         def _do_GET(self) -> None:
             if not self._own_name():
                 return
@@ -356,6 +366,8 @@ def make_server(
                 if sandbox is None:
                     return self._send(200, {"files": [], "root": None})
                 return self._send(200, {"files": artifact_listing(sandbox.work), "root": str(sandbox.work)})
+            if parts[:3] == ["api", "shell", "jobs"]:
+                return self._shell_jobs("GET", parts, url.query)
             if parts == ["api", "artifacts", "file"]:
                 return self._artifact_file(url.query)
             if parts == ["api", "sandbox"]:
@@ -551,6 +563,8 @@ def make_server(
                 return self._shell()
             if parts == ["api", "shell", "stream"]:
                 return self._shell(stream=True)
+            if parts == ["api", "shell", "jobs", "detach"]:
+                return self._shell_jobs("POST", parts, "")
             if parts == ["api", "browser", "run"]:
                 return self._headless()
             if len(parts) == 3 and parts[:2] == ["api", "google"] and parts[2] in ("exchange", "disconnect", "tool", "client"):
@@ -673,6 +687,25 @@ def make_server(
                 return self._send(400, {"error": f"bad request: {error}"})
             self._send(200, {"path": str(folder.resolve())})
 
+        def _shell_jobs(self, method: str, parts: list[str], query: str) -> None:
+            """The background-command routes: the page token first, then shell_jobs_routes (every answer is for the conversation in x-conversation-id only)."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            conv, params = self.headers.get("x-conversation-id") or "", parse_qs(query)
+            first = lambda key: params.get(key, [""])[0]  # noqa: E731
+            if method == "GET" and parts == ["api", "shell", "jobs"]:
+                return self._send(*shell_jobs_routes.listing(conv))
+            if method == "GET" and parts == ["api", "shell", "jobs", "output"]:
+                return self._send(*shell_jobs_routes.output(conv, first("id"), first("from")))
+            if method == "DELETE" and parts == ["api", "shell", "jobs"]:
+                return self._send(*shell_jobs_routes.stop(conv, first("id")))
+            if method == "POST" and parts == ["api", "shell", "jobs", "detach"]:
+                body = self._json_body()
+                if body is None:
+                    return
+                return self._send(*shell_jobs_routes.detach(conv, body))
+            self._send(404, {"error": "not found"})
+
         def _shell(self, stream: bool = False) -> None:
             """POST /api/shell/run (or /stream, output line by line as it comes): the page token, then the body (bounded) and the conversation header go to shell_routes."""
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
@@ -693,6 +726,9 @@ def make_server(
             ready = shell_routes.handle_stream(body, **args)
             if not isinstance(ready, shell_routes.Prepared):
                 return self._send(*ready)
+            job = shell_routes.begin_stream(ready, args["conv"])
+            if not isinstance(job, Job):
+                return self._send(*job)
             self.send_response(200)
             self._cors()
             self.send_header("content-type", "application/x-ndjson")
@@ -713,7 +749,7 @@ def make_server(
                 except OSError:
                     return True
 
-            shell_routes.stream_run(ready, write, gone)
+            shell_routes.stream_run(job, write, gone)
 
         def _sandbox(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -1639,6 +1675,9 @@ def make_server(
         def do_PUT(self) -> None:
             self._safely(self._do_PUT)
 
+        def do_DELETE(self) -> None:
+            self._safely(self._do_DELETE)
+
         def log_message(self, format: str, *args: object) -> None:
             pass
 
@@ -1853,6 +1892,7 @@ def main() -> None:
             headless.stop()
         if sandbox is not None:
             sandbox.stop()
+        JOBS.stop_all()  # no background command outlives the store
 
 
 if __name__ == "__main__":

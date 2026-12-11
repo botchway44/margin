@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import os
-import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,8 +18,9 @@ from . import sourcelog
 from .chatdirs import SAFE_ID, ChatDirs
 from .fence_probe import fence_available
 from .fence_profile import ProfileError
-from .fence_run import ShellResult, run_fenced
-from .fence_stream import Chunk, stream_fenced
+from .fence_jobs import JOBS, Job
+from .fence_run import BACKGROUND_SECONDS, ShellResult, run_fenced
+from .fence_stream import Chunk, Moved, follow
 from .fence_scope import FenceScope, fence_scope
 from .folderguard import GuardRoots, check
 from .guardscope import allowed_private, attached_always
@@ -122,29 +123,54 @@ def shell_run(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: P
     ready = prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once)
     if not isinstance(ready, Prepared):
         return ready
+    if body.get("background") is True:
+        return start_background(ready, conv)
     result = run_fenced(ready.command, ready.scope, timeout=ready.timeout)
     return 200, answer_of(result, ready.command)
 
 
-def stream_run(ready: Prepared, write: Callable[[bytes], None], gone: Callable[[], bool] = lambda: False) -> None:
-    """Run a prepared command and `write` one JSON line per piece of output as it comes, then `{"done": ...}`. When `write` fails the page has left (Stop, a reload):
-    the command's process group is killed and nothing more is sent. A silent command writes nothing, so `gone()` (the page closed the connection) is polled too."""
-    stop = threading.Event()
+TOO_MANY = "Too many commands are running already. Stop one first."
+FIRST_LOOK = 1.5  # seconds a background start waits to bring back the first output
 
-    def watch() -> None:
-        while not stop.wait(0.3):
-            if gone():
-                stop.set()
 
-    threading.Thread(target=watch, daemon=True).start()
-    events = stream_fenced(ready.command, ready.scope, timeout=ready.timeout, stop=stop)
+def start_background(ready: Prepared, conv: str) -> Answer:
+    """Start the command as a background job (always in the fence) and answer with its id and what it printed in the first moments."""
+    job = JOBS.start(conv, ready.command, ready.scope, timeout=BACKGROUND_SECONDS, background=True)
+    if job is None:
+        return _no(429, TOO_MANY)
+    end = time.monotonic() + FIRST_LOOK
+    while not job.finished and time.monotonic() < end:
+        job.wait(job.offset, 0.1)
+    sourcelog.write("sandbox", "shell.background", program=sourcelog.program_of(ready.command), job=job.id)
+    return 200, {"job": job.id, "background": True, "output": job.cut_output(), "exit_code": job.result.exit_code if job.result else None,
+                 "running": not job.finished}
+
+
+def begin_stream(ready: Prepared, conv: str) -> Answer | Job:
+    """Start a prepared command as a foreground job (the page can still move it to the background), or say why not."""
+    job = JOBS.start(conv, ready.command, ready.scope, timeout=ready.timeout, background=False)
+    return job if job is not None else _no(429, TOO_MANY)
+
+
+def stream_run(job: Job, write: Callable[[bytes], None], gone: Callable[[], bool] = lambda: False) -> None:
+    """`write` one JSON line for the job (`{"job": id}`), one per piece of output as it comes, then `{"done": ...}`. When `write` fails or `gone()` says so, the page
+    has left (Stop, a reload): a foreground command's process group is killed. A command moved to the background ends the stream with `detached` and runs on."""
+    events = follow(job, gone)
     try:
+        write(json.dumps({"job": job.id}).encode() + b"\n")
         for event in events:
-            line = {"text": event.text} if isinstance(event, Chunk) else {"done": answer_of(event, ready.command)}
-            try:
-                write(json.dumps(line).encode() + b"\n")
-            except OSError:
-                return
+            if isinstance(event, Chunk):
+                line: dict[str, object] = {"text": event.text}
+            elif isinstance(event, Moved):
+                line = {"done": {"detached": True, "job": event.job, "output": event.output, "exit_code": None, "timed_out": False, "fence_refused": False,
+                                 "seconds": round(time.time() - job.started_at, 2)}}
+            else:
+                line = {"done": answer_of(event, job.command)}
+            write(json.dumps(line).encode() + b"\n")
+    except OSError:
+        pass
     finally:
-        stop.set()
+        if not job.background and not job.finished:  # the page left (or the loop ended early): a command nobody is waiting for stops
+            job.stopped = True
+            job.stop_event.set()
         events.close()
