@@ -98,3 +98,29 @@ def test_a_profile_error_refuses_and_never_runs_unfenced(world: World) -> None:
     bad = dataclasses.replace(fenced_scope(world), writable=(world.elsewhere, world.home))  # holds the data folder
     res = run_fenced(f"echo x > {world.elsewhere}/ran.txt", bad, timeout=5, env=command_env(world))
     assert res.fence_refused and res.exit_code is None and not (world.elsewhere / "ran.txt").exists()
+
+
+SETSID = "python3 -c 'import os,time\nif os.fork()==0:\n  os.setsid(); time.sleep(20)'"
+
+
+@REAL
+def test_timeout_with_a_setsid_child_returns_in_time(world: World) -> None:
+    start = time.monotonic()
+    res = _run(world, SETSID, timeout=3)
+    assert res.timed_out and res.exit_code is None
+    assert time.monotonic() - start < 3 + 5
+
+
+@REAL
+def test_setsid_child_that_exits_the_parent_normally_returns_at_once(world: World) -> None:
+    start = time.monotonic()
+    res = _run(world, "python3 -c 'import os,time\nif os.fork()==0:\n  os.setsid(); time.sleep(20)\nelse:\n  os._exit(0)'", timeout=3)
+    assert time.monotonic() - start < 3 + 5 and res.timed_out in (True, False)
+
+
+@REAL
+def test_nohup_background_and_disown_are_cut_off_by_the_timeout(world: World) -> None:
+    for cmd in ("nohup sleep 30 >/dev/null 2>&1 &\nwait", "sleep 30 &\ndisown\nwait", "sleep 30 &\nwait"):
+        start = time.monotonic()
+        res = _run(world, cmd, timeout=2)
+        assert res.timed_out and time.monotonic() - start < 2 + 5, cmd
