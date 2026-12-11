@@ -108,6 +108,7 @@ TOOLS="${TOOLS:-all}"
 ONLY="${ONLY:-}"
 case "$ONLY" in ""|store|model) ;; *) echo "ONLY is store or model" >&2; exit 1 ;; esac
 TOOLS_RUNTIME="${TOOLS_RUNTIME:-}"
+UV_RUN=(uv run -q)  # the one place that runs the store's Python through uv (the store itself and the llama-server profile)
 DIST="$HERE/ui/apps/chat/dist"
 
 # ONLY=store (the background watcher starts it this way at login) needs none of the model, the vision file or the built page.
@@ -167,7 +168,7 @@ if [ "$ONLY" != "model" ]; then
 if [ -n "$BUNDLED_PY" ]; then
   store_cmd=(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -c "from chatstore.server import main; main()")
 else
-  store_cmd=(uv run -q chatstore)
+  store_cmd=("${UV_RUN[@]}" chatstore)
 fi
 (cd "$HERE/store" && exec "${store_cmd[@]}" --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
   --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT" ${STORE_EXTRA_ARGS:-}) > >(tee -a "$LOGDIR/store.log") 2>&1 &
@@ -197,9 +198,9 @@ else
   if [ -n "$BUNDLED_PY" ]; then
     wrap_profile="$(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -m chatstore.llama_profile "${wrap_args[@]}" 2>"$wrap_err")" || wrap_profile=""
   else
-    wrap_profile="$(cd "$HERE/store" && uv run -q python -m chatstore.llama_profile "${wrap_args[@]}" 2>"$wrap_err")" || wrap_profile=""
+    wrap_profile="$(cd "$HERE/store" && "${UV_RUN[@]}" python -m chatstore.llama_profile "${wrap_args[@]}" 2>"$wrap_err")" || wrap_profile=""
   fi
-  if [ -n "$wrap_profile" ]; then
+  if [ "${wrap_profile#"(version 1)"}" != "$wrap_profile" ]; then  # a profile, not an empty answer or some other text: sandbox-exec would refuse it and the server would not start
     wrap_cmd=(/usr/bin/sandbox-exec -p "$wrap_profile")
   else
     echo "llama-server wrap: off (the profile could not be built: $(head -c 200 "$wrap_err" 2>/dev/null | tr '\n' ' '))" >&2
