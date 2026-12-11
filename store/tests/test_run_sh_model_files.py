@@ -229,3 +229,19 @@ def test_a_model_file_name_with_a_slash_is_refused_even_when_that_file_exists(tm
     inner = gguf(data / "models" / "a" / "b.gguf")
     args, err, _ = run(tmp_path, "MODEL_FILE=a/b.gguf\n")
     assert model_arg(args) != str(inner), err
+
+
+@pytest.mark.parametrize("kind", ["junk", "empty", "link-to-junk"])
+def test_a_model_file_that_is_not_a_real_gguf_is_refused_like_the_search_does(tmp_path: Path, kind: str) -> None:
+    data = tmp_path / "data"
+    gguf(data / "models" / "a-first.gguf")
+    if kind == "junk":
+        (data / "models" / "bad.gguf").write_bytes(b"not a model")
+    elif kind == "empty":
+        (data / "models" / "bad.gguf").write_bytes(b"")
+    else:
+        (tmp_path / "elsewhere").mkdir()
+        (tmp_path / "elsewhere" / "junk.gguf").write_bytes(b"junk")
+        (data / "models" / "bad.gguf").symlink_to(tmp_path / "elsewhere" / "junk.gguf")
+    args, err, _ = run(tmp_path, "MODEL_FILE=bad.gguf\n")
+    assert model_arg(args) == str(data / "models" / "a-first.gguf"), (kind, err)

@@ -78,18 +78,18 @@ fi
 # The chat model: MODEL if set, else the first .gguf (not a vision or drafter file, first shard only) under MODELS.
 # MODELS defaults to ~/.margin/models, then ~/.lmstudio/models.
 # (A model that was already set up in LM Studio's folder under its old default name is still preferred.)
+# True for a regular file (after following links) that starts with the four GGUF magic bytes.
+is_gguf_file() { [ -f "$1" ] && [ "$(head -c 4 "$1" 2>/dev/null)" = "GGUF" ]; }
 # MODEL_FILE (set by the first-run download or "a model file I already have"): a name that run.sh finds only inside $DATA_DIR/models. That entry may be a link
 # (the person's own file is linked, not copied), but only one that ends at a regular .gguf file; anything else is ignored and the search below runs as before.
 if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}" ] && file_name_ok "$MODEL_FILE"; then
   picked="$DATA_DIR/models/$MODEL_FILE"
   end="$(link_end "$picked")"
-  case "$end" in *.gguf|*.GGUF) MODEL="$picked" ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
+  case "$end" in *.gguf|*.GGUF) if is_gguf_file "$picked"; then MODEL="$picked"; else echo "MODEL_FILE=$MODEL_FILE is not a GGUF model file: ignored" >&2; fi ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
 fi
 # What the name check refused must not come back through the search below (a link to /etc/passwd named a.gguf is still "a .gguf" to find).
 REFUSED_MODEL=""
 if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}${REFUSED_NAME}" ]; then REFUSED_MODEL="$DATA_DIR/models/${MODEL_FILE:-$REFUSED_NAME}"; fi
-# True for a regular file (after following links) that starts with the four GGUF magic bytes.
-is_gguf_file() { [ -f "$1" ] && [ "$(head -c 4 "$1" 2>/dev/null)" = "GGUF" ]; }
 LEGACY_MODEL="$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
 if [ -z "${MODEL:-}" ] && [ -z "${MODELS:-}" ] && [ -e "$LEGACY_MODEL" ]; then MODEL="$LEGACY_MODEL"; fi
 if [ -z "${MODEL:-}" ]; then
