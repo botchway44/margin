@@ -31,6 +31,7 @@ vi.mock('#lib/services/episode-merge.ts', () => ({
 
 import { ChatService } from '#lib/services/chat.service.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
+import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 
@@ -68,5 +69,22 @@ describe('compacting a long chat', () => {
 		await chatStore.compactConversation().catch(() => {});
 
 		expect(reads).not.toHaveBeenCalled();
+	});
+});
+
+describe('sending to a long chat with auto-compaction on', () => {
+	it('reads the whole branch once: the size check and the request share it', async () => {
+		db.seed(120, { system: true });
+		expect(await conversationsStore.loadConversation('long')).toBe(true);
+
+		vi.spyOn(serverStore, 'contextSize', 'get').mockReturnValue(1_000_000); // roomy: nothing to compact
+
+		const stream = vi.spyOn(chatStore, 'streamChatCompletion').mockResolvedValue();
+		const reads = vi.spyOn(db.service, 'getConversationMessages');
+
+		await chatStore.sendMessage('one more');
+
+		expect(stream).toHaveBeenCalledOnce();
+		expect(reads.mock.calls.length).toBe(1);
 	});
 });
