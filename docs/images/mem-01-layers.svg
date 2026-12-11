@@ -29,7 +29,7 @@
       <path d="M14 0L336 0A14 14 0 0 1 350 14L350 81.14A14 14 0 0 1 336 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
     </clipPath>
     <clipPath id="clip9">
-      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 81.14A14 14 0 0 1 336 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 103.14A14 14 0 0 1 336 117.14L14 117.14A14 14 0 0 1 0 103.14L0 14A14 14 0 0 1 14 0Z"/>
     </clipPath>
     <clipPath id="clip10">
       <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
@@ -176,13 +176,13 @@
       </g>
     </g>
     <g transform="translate(810, 430.28)">
-      <rect width="350" height="95.14" rx="14" ry="14" fill="#FFFFFF"/>
-      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 81.14A14 14 0 0 1 336 95.14L14 95.14A14 14 0 0 1 0 81.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip9)"/>
+      <rect width="350" height="117.14" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 103.14A14 14 0 0 1 336 117.14L14 117.14A14 14 0 0 1 0 103.14L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip9)"/>
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Pinned facts</tspan></text>
       </g>
       <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">/pin &lt;fact&gt;: kept word for word in every request of </tspan><tspan x="0" y="32.76">that chat. Up to 30.</tspan></text>
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">You: /pin &lt;fact&gt;. Automatic pins are written by code </tspan><tspan x="0" y="32.76">(P4) and the small model (P7). Kept word for word </tspan><tspan x="0" y="52.08">in every request of that chat. Up to 30.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 652.16)">

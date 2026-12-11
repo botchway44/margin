@@ -271,11 +271,17 @@
         <path d="M0 0L24.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M38 0L23 -8.66L23 8.66Z" fill="#C6613F"/>
       </g>
+      <g transform="translate(-31, -12)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
+      </g>
     </g>
     <g transform="translate(776, 208)">
       <g>
         <path d="M0 0L24.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M38 0L23 -8.66L23 8.66Z" fill="#C6613F"/>
+      </g>
+      <g transform="translate(-31, -12)">
+        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
   </g>

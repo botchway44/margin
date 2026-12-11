@@ -92,7 +92,7 @@
       <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z"/>
     </clipPath>
     <clipPath id="clip30">
-      <path d="M9 0L499 0A9 9 0 0 1 508 9L508 25A9 9 0 0 1 499 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z"/>
+      <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z"/>
     </clipPath>
     <clipPath id="clip31">
       <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z"/>
@@ -401,19 +401,19 @@
       <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip29)"/>
     </g>
     <g transform="translate(678, 678.5)">
-      <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">JOB.md notes.md</tspan></text>
+      <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">JOB.md job.json notes.md</tspan></text>
     </g>
-    <g transform="translate(864.9, 679)">
-      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="11.88">index by code; the job&apos;s notes</tspan></text>
+    <g transform="translate(898, 679)">
+      <text font-family="Helvetica" font-size="12.5" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="11.88">index by code; the record; notes</tspan></text>
     </g>
-    <g transform="translate(644, 750)">
-      <rect width="508" height="34" rx="9" ry="9" fill="#FFFFFF"/>
-      <path d="M9 0L499 0A9 9 0 0 1 508 9L508 25A9 9 0 0 1 499 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip30)"/>
+    <g transform="translate(666, 750)">
+      <rect width="486" height="34" rx="9" ry="9" fill="#FFFFFF"/>
+      <path d="M9 0L477 0A9 9 0 0 1 486 9L486 25A9 9 0 0 1 477 34L9 34A9 9 0 0 1 0 25L0 9A9 9 0 0 1 9 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip30)"/>
     </g>
-    <g transform="translate(656, 758.5)">
+    <g transform="translate(678, 758.5)">
       <text font-family="Menlo" font-size="13" font-weight="700" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="13.47">runs/</tspan></text>
     </g>
-    <g transform="translate(716.5, 759)">
+    <g transform="translate(738.5, 759)">
       <text font-family="Helvetica" font-size="12.5" fill="#66635B" xml:space="preserve"><tspan x="0" y="11.88">run records and logs</tspan></text>
     </g>
     <g transform="translate(40, 838)">
