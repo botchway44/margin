@@ -76,12 +76,12 @@ Records of how things were decided. The live guides above say what is true now.
 - [history/memory-v2-history](history/memory-v2-history.md): what the memory v2 plan used to hold (as-built notes, review fixes, harness details, first slice table).
 - [history/notebook-history](history/notebook-history.md): the notebook guide's measurements and run notes.
 - [history/workspaces-history](history/workspaces-history.md): the real data-folder listing, the first audit table and the as-built reports of the workspaces plan.
-- [history/annotate-history](history/annotate-history.md): the annotate plan's history (open PR, not on main yet).
-- [history/context-panel-history](history/context-panel-history.md): the context panel plan's history (open PR, not on main yet).
-- [history/scheduled-jobs-history](history/scheduled-jobs-history.md): the scheduled jobs guide's history (open PR, not on main yet).
-- [history/pins-history](history/pins-history.md): the pins plan's history (open PR, not on main yet).
-- [history/dynamic-tools-history](history/dynamic-tools-history.md): the dynamic tools plan's history (open PR, not on main yet).
-- [history/connectors-history](history/connectors-history.md): the connectors plan's history (open PR, not on main yet).
+- [history/annotate-history](history/annotate-history.md): the annotate plan's history.
+- [history/context-panel-history](history/context-panel-history.md): the context panel plan's history.
+- [history/scheduled-jobs-history](history/scheduled-jobs-history.md): the scheduled jobs guide's history.
+- [history/pins-history](history/pins-history.md): the pins plan's history.
+- [history/dynamic-tools-history](history/dynamic-tools-history.md): the dynamic tools plan's history.
+- [history/connectors-history](history/connectors-history.md): the connectors plan's history.
 - [history/security-history](history/security-history.md): how the limits in Security and privacy were found and decided.
 - [history/shell-fence-history](history/shell-fence-history.md): what the shell fence plan used to hold (attack commands, test plan, migration, slice list, signatures, as-built notes).
 - [history/ui-changes-history](history/ui-changes-history.md): the dated notes, test logs and review stories that used to sit in UI changes.
