@@ -35,16 +35,16 @@
       <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
     </clipPath>
     <clipPath id="clip11">
-      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
     </clipPath>
     <clipPath id="clip12">
-      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
     </clipPath>
     <clipPath id="clip13">
-      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
     </clipPath>
     <clipPath id="clip14">
-      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z"/>
     </clipPath>
   </defs>
   <g>
@@ -186,34 +186,14 @@
       </g>
     </g>
     <g transform="translate(40, 652.16)">
-      <text font-family="Georgia" font-size="23" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="22.4">Only in the browser tab</tspan></text>
+      <text font-family="Georgia" font-size="23" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="22.4">Built in the browser tab</tspan></text>
     </g>
     <g transform="translate(40, 683.09)">
-      <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">Rebuilt or lost when the page reloads. Nothing here is written to disk.</tspan></text>
-    </g>
-    <g transform="translate(40, 714.56)">
-      <rect width="350" height="114.46" rx="14" ry="14" fill="#E6E3D8"/>
-      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="7 6" clip-path="url(#clip10)"/>
-      <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Mid-run summary</tspan></text>
-      </g>
-      <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Inside one long run, at 70% of the window. </tspan><tspan x="0" y="32.76">Replaces the older part of that request only.</tspan></text>
-      </g>
-    </g>
-    <g transform="translate(425, 714.56)">
-      <rect width="350" height="114.46" rx="14" ry="14" fill="#E6E3D8"/>
-      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="7 6" clip-path="url(#clip11)"/>
-      <g transform="translate(16, 14)">
-        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Trimmed tool results</tspan></text>
-      </g>
-      <g transform="translate(16, 40)">
-        <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">Old tool results swapped for a stub so a request </tspan><tspan x="0" y="32.76">stays under 85% of the window.</tspan></text>
-      </g>
+      <text font-family="Helvetica" font-size="13" fill="#66635B" xml:space="preserve"><tspan x="0" y="12.48">Only the frozen tool list is rebuilt when the page reloads. The other two are saved on the chat record in chats.db.</tspan></text>
     </g>
     <g transform="translate(810, 714.56)">
       <rect width="350" height="114.46" rx="14" ry="14" fill="#E6E3D8"/>
-      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="7 6" clip-path="url(#clip12)"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#8B887E" stroke-width="3" stroke-dasharray="7 6" clip-path="url(#clip10)"/>
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Frozen tool list</tspan></text>
       </g>
@@ -226,14 +206,14 @@
     </g>
     <g transform="translate(77.84, 859.02)">
       <rect width="26" height="16" rx="5" ry="5" fill="#FFFFFF"/>
-      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip13)"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip11)"/>
     </g>
     <g transform="translate(113.84, 858.55)">
       <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">on disk</tspan></text>
     </g>
     <g transform="translate(189.16, 859.02)">
       <rect width="26" height="16" rx="5" ry="5" fill="#E6E3D8"/>
-      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip14)"/>
+      <path d="M5 0L21 0A5 5 0 0 1 26 5L26 11A5 5 0 0 1 21 16L5 16A5 5 0 0 1 0 11L0 5A5 5 0 0 1 5 0Z" fill="none" stroke="#8B887E" stroke-width="3" clip-path="url(#clip12)"/>
     </g>
     <g transform="translate(225.16, 858.55)">
       <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">browser tab only (dashed)</tspan></text>
@@ -246,6 +226,26 @@
     </g>
     <g transform="translate(450.16, 858.55)">
       <text font-family="Helvetica" font-size="13" fill="#2B2A28" xml:space="preserve"><tspan x="0" y="12.48">text can leave this Mac if you choose it</tspan></text>
+    </g>
+    <g transform="translate(40, 714.56)">
+      <rect width="350" height="114.46" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip13)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Mid-run summary</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Inside one long run, at 70% of the window. </tspan><tspan x="0" y="32.76">Replaces the older part of that request only. Saved </tspan><tspan x="0" y="52.08">with the chat; a reload keeps it.</tspan></text>
+      </g>
+    </g>
+    <g transform="translate(425, 714.56)">
+      <rect width="350" height="114.46" rx="14" ry="14" fill="#FFFFFF"/>
+      <path d="M14 0L336 0A14 14 0 0 1 350 14L350 100.46A14 14 0 0 1 336 114.46L14 114.46A14 14 0 0 1 0 100.46L0 14A14 14 0 0 1 14 0Z" fill="none" stroke="#D5D0C0" stroke-width="3" clip-path="url(#clip14)"/>
+      <g transform="translate(16, 14)">
+        <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.53">Trimmed tool results</tspan></text>
+      </g>
+      <g transform="translate(16, 40)">
+        <text font-family="Helvetica" font-size="14" fill="#66635B" xml:space="preserve"><tspan x="0" y="13.44">Old tool results swapped for a stub so a request </tspan><tspan x="0" y="32.76">stays under 85% of the window. The stub list is </tspan><tspan x="0" y="52.08">saved with the chat.</tspan></text>
+      </g>
     </g>
   </g>
 </svg>

@@ -114,7 +114,7 @@
           <text font-family="Georgia" font-size="18" fill="#1F1E1D" xml:space="preserve"><tspan x="0" y="17.28">Pinned facts, accounts</tspan></text>
         </g>
         <g transform="translate(16, 40)">
-          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">This chat&apos;s pins, from the store (the Pins row </tspan><tspan x="0" y="32.76">opens /memory); the connected accounts and </tspan><tspan x="0" y="52.08">jobs.</tspan></text>
+          <text font-family="Helvetica" font-size="14" fill="#5F5C54" xml:space="preserve"><tspan x="0" y="13.44">This chat&apos;s pins, from the store (the Pins row </tspan><tspan x="0" y="32.76">folds open here, with Edit and Remove, and links </tspan><tspan x="0" y="52.08">to /memory); the connected accounts and jobs.</tspan></text>
         </g>
       </g>
       <g transform="translate(0, 428)">
@@ -271,17 +271,11 @@
         <path d="M0 0L24.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M38 0L23 -8.66L23 8.66Z" fill="#C6613F"/>
       </g>
-      <g transform="translate(-31, -12)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
-      </g>
     </g>
     <g transform="translate(776, 208)">
       <g>
         <path d="M0 0L24.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
         <path d="M38 0L23 -8.66L23 8.66Z" fill="#C6613F"/>
-      </g>
-      <g transform="translate(-31, -12)">
-        <text x="50" y="16" font-family="Inter" font-size="16" font-weight="500" fill="#000000" text-anchor="middle"></text>
       </g>
     </g>
   </g>
