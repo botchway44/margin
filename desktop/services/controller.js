@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { dataDir } = require('../datadir');
-const { decideBuild, verifiedStorePids } = require('../stale');
+const { decideBuild, verifiedStorePids, verifiedModelPids, lsofPath } = require('../stale');
 
 // Phoenix (trace viewer): published on this Mac only. UI and OTLP/HTTP share the one port.
 const PHOENIX = { container: 'llama-phoenix', image: 'arizephoenix/phoenix:latest', port: 6026, inner: 6006 };
@@ -282,7 +282,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 	const pidsOn = (port) =>
 		new Promise((resolve) =>
-			execFile('lsof', ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], (error, stdout) =>
+			execFile(lsofPath(), ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], (error, stdout) =>
 				resolve(error ? [] : stdout.split('\n').map(Number).filter((n) => n > 0))
 			)
 		);
@@ -405,8 +405,13 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		log(`started ${only} (pid ${child.pid})`);
 	}
 
-	async function stopPort(p) {
-		for (const pid of await pidsOn(p)) {
+	/** Stops the chat model on its port, and ONLY if the process there really is llama-server (never anything else that happens to hold the port). */
+	async function stopModel() {
+		const p = port(uiUrl);
+		const { ok: mine, foreign } = await verifiedModelPids(p);
+
+		if (!mine.length && foreign.length) throw new Error(`port ${p} is held by something that is not the chat model (process ${foreign.join(', ')}), so Margin left it alone`);
+		for (const pid of mine) {
 			try {
 				process.kill(pid, 'SIGTERM');
 			} catch {
@@ -414,7 +419,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 			}
 		}
 		const gone = await waitFor(async () => (await pidsOn(p)).length === 0, true, 15000);
-		if (!gone) for (const pid of await pidsOn(p)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+		if (!gone) for (const pid of mine) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
 	}
 
 	/** Stops the chat store on its port, and ONLY if the process there really is the chat store (never llama-server or anything else). */
@@ -473,7 +478,8 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		};
 	}
 
-	async function act(name, action) {
+	/** quiet: no loading screen and no waiting for the page (first run restarts the model while its own page stays up). */
+	async function act(name, action, quiet = false) {
 		if (name === 'store') {
 			noteAction('store', action);
 			if (action === 'stop' || action === 'restart') await stopStore();
@@ -486,13 +492,13 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		if (name === 'model') {
 			noteAction('model', action);
 			if (action === 'stop' || action === 'restart') {
-				onModelGone?.(action);
-				await stopPort(port(uiUrl));
+				if (!quiet) onModelGone?.(action);
+				await stopModel();
 			}
 			if (action === 'start' || action === 'restart') {
 				startPart('model');
 				// loading the model takes minutes: the app's loading screen waits and reloads this page
-				onModelBack?.();
+				if (!quiet) onModelBack?.();
 			}
 			return;
 		}
@@ -545,7 +551,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 				panelBusy++;
 				let result;
 				try {
-					result = await act(String(args.name), String(action));
+					result = await act(String(args.name), String(action), args.quiet === true);
 				} finally {
 					panelBusy--;
 				}
@@ -556,7 +562,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		},
 		/** false after the person pressed Stop on that part, or while the panel is acting: the app's watchdog then leaves it alone */
 		/** start one part and wait for it (the watchdog's start): the same code as the panel's Start, without the full status report */
-		startPart: (name) => act(name, 'start'),
+		startPart: (name, quiet = false) => act(name, 'start', quiet),
 		partWanted: (name) => !stoppedByPerson.has(name) && panelBusy === 0,
 		/** stop what this controller started (only called when the app also owns the servers it started) */
 		dispose() {
@@ -571,4 +577,11 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 }
 
-module.exports = { withEnvLock, elapsedSeconds, createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };
+/** What the chat page may ask of the control panel: everything except `quiet`, which only the app's own first-run code uses (it keeps the window where it is). */
+function fromPage(args) {
+	const { quiet, ...rest } = args ?? {};
+
+	return rest;
+}
+
+module.exports = { fromPage, withEnvLock, elapsedSeconds, createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };

@@ -19,4 +19,14 @@ async function postWorkspace(fetchFn, storeUrl, uiUrl, folder) {
 	});
 }
 
-module.exports = { pageToken, postWorkspace };
+/** One of the download controls (start, pause, resume, cancel, skip, use-file): the store's answer, always with the page token. The first-run PAGE never holds the token: this runs in the main process. */
+async function postDownloads(fetchFn, storeUrl, uiUrl, action, body = {}) {
+	return fetchFn(`${storeUrl}/api/downloads/${action}`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json', 'x-margin-ui': await pageToken(fetchFn, storeUrl, uiUrl) },
+		body: JSON.stringify(body),
+		signal: AbortSignal.timeout(15000)
+	});
+}
+
+module.exports = { pageToken, postWorkspace, postDownloads };
