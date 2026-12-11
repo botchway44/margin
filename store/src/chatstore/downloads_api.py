@@ -70,6 +70,9 @@ class DownloadManager:
         found = model_catalog.entry(model_id)
         if found is None:
             raise ValueError("That model is not one of the choices.")
+        if len(found.files) != 1 or found.role != "chat":
+            # Step 2 of docs/plans/zero-setup-first-run.md adds shards and the summary folder; until then a model that needs them is refused, never half-saved.
+            raise ValueError("That model comes in several files or is not a chat model, so it cannot be downloaded this way yet.")
         return found
 
     def _part(self, found: model_catalog.CatalogEntry) -> Path:

@@ -1,23 +1,46 @@
-// Pure helpers for the first-run model chooser: no Electron, no fs, no network, no clock.
+// Pure helpers for the first-run model chooser: no Electron, no network, no clock.
+// The catalog is ONE file (store/src/chatstore/model_catalog.json) that the store's model_catalog.py reads too,
+// so both languages answer the same for the same Mac (a test runs both against a table of machines).
 'use strict';
 
-const GB = 1024 ** 3;
+const fs = require('node:fs');
+const path = require('node:path');
 
-const CATALOG = [
-	{ id: 'small', label: 'Qwen3 4B', bytes: 2497280256, shown: '2.5 GB', context: 8192 },
-	{ id: 'medium', label: 'Qwen3 8B', bytes: 5027783488, shown: '5.0 GB', context: 16384 },
-	{ id: 'large', label: 'Qwen3 14B', bytes: 9001752960, shown: '9.0 GB', context: 32768 },
-	{ id: 'xl', label: 'Qwen3 30B A3B', bytes: 18556685824, shown: '18.6 GB', context: 32768 },
-];
+const GB = 1024 ** 3;
+const HEADROOM = 2 * GB;
+const LADDER = ['small', 'medium', 'large', 'xl']; // tiers that can be the default chat model, smallest first
+const SUMMARY_MIN_RAM = 16 * GB;
+const UNSUPPORTED = 'Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported.';
+
+/** Where the catalog file lives: beside the store source in a checkout, under the app's resources when packaged. */
+function catalogPath() {
+	const candidates = [path.join(__dirname, '..', '..', 'store', 'src', 'chatstore', 'model_catalog.json')];
+	if (process.resourcesPath) candidates.push(path.join(process.resourcesPath, 'margin', 'store', 'src', 'chatstore', 'model_catalog.json'));
+	return candidates.find((p) => fs.existsSync(p)) || candidates[0];
+}
+
+function load() {
+	const data = JSON.parse(fs.readFileSync(catalogPath(), 'utf8'));
+	return data.entries.map((r) => {
+		const bytes = r.files.reduce((sum, f) => sum + f.bytes, 0);
+		return { ...r, bytes, shown: `${(bytes / 1e9).toFixed(1)} GB` };
+	});
+}
+
+const CATALOG = load();
+
+function entryById(id) {
+	return CATALOG.find((e) => e.id === id) || null;
+}
 
 /** True when the model fits in 55% of the available RAM. */
 function fits(entry, ramBytes) {
 	return entry.bytes <= 0.55 * ramBytes;
 }
 
-/** True when there is room for the model plus 2 GB of headroom, accounting for bytes already downloaded. */
+/** True when there is room for what is still to download plus 2 GB of headroom, accounting for bytes already downloaded. */
 function hasRoom(entry, freeDiskBytes, alreadyHaveBytes = 0) {
-	return freeDiskBytes >= (entry.bytes - alreadyHaveBytes) + 2 * GB;
+	return freeDiskBytes >= (entry.bytes - alreadyHaveBytes) + HEADROOM;
 }
 
 /** Context window to use for a given amount of RAM. */
@@ -27,33 +50,45 @@ function contextFor(ramBytes) {
 	return 32768;
 }
 
-/**
- * Choose the best model for this machine.
- * Returns { pick, reason, needMore } where pick is a catalog entry or null,
- * reason is 'ok' | 'disk' | 'no-room' | 'too-small', and needMore is bytes to free (only for 'no-room').
- */
-function choose({ ramBytes, freeDiskBytes, haveBytes = {} }) {
-	const candidates = CATALOG.filter(e => fits(e, ramBytes));
-	const memoryPick = candidates.length ? candidates[candidates.length - 1] : null;
-	const roomy = candidates.filter(e => hasRoom(e, freeDiskBytes, haveBytes[e.id] || 0));
-	const pick = roomy.length ? roomy[roomy.length - 1] : null;
-
-	if (!candidates.length) {
-		return { pick: null, reason: 'too-small', needMore: 0 };
-	}
-
-	if (!roomy.length) {
-		const smallest = candidates[0];
-		const have = haveBytes[smallest.id] || 0;
-		const needMore = Math.max(0, (smallest.bytes - have) + 2 * GB - freeDiskBytes);
-		return { pick: null, reason: 'no-room', needMore };
-	}
-
-	if (pick === memoryPick) {
-		return { pick, reason: 'ok', needMore: 0 };
-	}
-
-	return { pick, reason: 'disk', needMore: 0 };
+/** The summary helper is offered from 16 GB, and not when the chat model is the small one (two models would not fit). */
+function wantsSummary(ramBytes, pick) {
+	return ramBytes >= SUMMARY_MIN_RAM && pick.tier !== 'small';
 }
 
-module.exports = { CATALOG, GB, fits, hasRoom, contextFor, choose };
+/**
+ * Choose the best model for this machine.
+ * Returns { pick, summary, summarySkipped, reason, needMore, message }:
+ * pick is a catalog entry or null; summary is the helper model or null; summarySkipped is true when the helper would
+ * be offered but there is no disk for it; reason is 'ok' | 'disk' | 'no-room' | 'too-small' | 'unsupported';
+ * needMore is bytes to free (only for 'no-room'). arch defaults to arm64.
+ */
+function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch = 'arm64' }) {
+	const none = { pick: null, summary: null, summarySkipped: false, needMore: 0, message: '' };
+	if (arch !== 'arm64') return { ...none, reason: 'unsupported', message: UNSUPPORTED };
+
+	const ladder = LADDER.flatMap((tier) => CATALOG.filter((e) => e.tier === tier));
+	const candidates = ladder.filter((e) => fits(e, ramBytes));
+	if (!candidates.length) return { ...none, reason: 'too-small' };
+
+	const roomy = candidates.filter((e) => hasRoom(e, freeDiskBytes, haveBytes[e.id] || 0));
+	if (!roomy.length) {
+		const smallest = candidates[0];
+		const needMore = Math.max(0, (smallest.bytes - (haveBytes[smallest.id] || 0)) + HEADROOM - freeDiskBytes);
+		return { ...none, reason: 'no-room', needMore };
+	}
+
+	const pick = roomy[roomy.length - 1];
+	const helper = CATALOG.find((e) => e.role === 'summary') || null;
+	const offered = helper !== null && wantsSummary(ramBytes, pick);
+	const both = offered && freeDiskBytes >= (pick.bytes - (haveBytes[pick.id] || 0)) + (helper.bytes - (haveBytes[helper.id] || 0)) + HEADROOM;
+	return {
+		pick,
+		summary: both ? helper : null,
+		summarySkipped: offered && !both,
+		reason: pick === candidates[candidates.length - 1] ? 'ok' : 'disk',
+		needMore: 0,
+		message: '',
+	};
+}
+
+module.exports = { CATALOG, GB, entryById, fits, hasRoom, contextFor, wantsSummary, choose };
