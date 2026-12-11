@@ -4,9 +4,11 @@ llama-server's own tools (`write_file`, `edit_file`, `exec_shell_command`) run a
 can reach port 8123 can write `~/.margin/prefs.json`, Margin's code, `~/.zshrc` or the llama-server binary. The store's folder guard runs in the page, not here.
 
 The profile is fixed when the server starts, so it cannot know which folders a chat opens later, and the file tools must keep writing in the user's own
-projects wherever they are. So it is a DENYLIST (the per-call allowlist is the fenced shell, `fence_profile.py`):
+projects. So writes are refused EVERYWHERE first (a list of refused folders leaves every other folder open: a `.pth` file in the python libraries, the
+Homebrew folders `run.sh` finds `uv`, `node` and `git` in, ~/.local/bin; Opus review of #499), then allowed back for the home folder (the projects), the temp
+folders, the devices and `/Volumes`, and then the denylist below applies on top of that (the per-call allowlist is the fenced shell, `fence_profile.py`):
 
-1. everything is allowed;
+1. everything is allowed except writes (`(deny file-write*)`), and writes are allowed back under the home folder and the places above;
 2. every write inside the data folder (and every alias of it, `~/.llama-ui-lab`) is refused, then the names the file tools may write are allowed back with
    ONE regex per name (`writable_regex`, a mirror of what `jobguard.py` lets a chat write; `jobguard` still refuses the finer cases);
 3. reads of the store's private files are refused (database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`, and every
@@ -35,7 +37,12 @@ from pathlib import Path
 from .fence_profile import ProfileError, sbpl_quote
 
 LOGIN_FILES = (".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".cshrc", ".tcshrc", ".gitconfig", ".npmrc")  # run commands later as you
-HOME_FOLDERS = ("Library/LaunchAgents", ".ssh", ".config/fish", ".config/git")  # launch agents, keys, shell and git config
+HOME_FOLDERS = (  # launch agents, keys, shell and git config, and the places in home that hold programs a later start runs (home itself is writable: the user's projects)
+    "Library/LaunchAgents", ".ssh", ".config/fish", ".config/git", ".config/gh",
+    ".local/bin", ".local/share/uv", ".local/share/llama.cpp", ".cargo", ".rustup", ".bun", ".deno", ".volta", ".pyenv", ".rbenv", ".nvm", ".asdf", ".npm-global", "bin", "go/bin",
+)
+WRITABLE_OUTSIDE_HOME = (Path("/private/tmp"), Path("/private/var/folders"), Path("/private/var/tmp"), Path("/dev"), Path("/Volumes"))  # temp, devices, other disks
+GIT_NEVER = "^.*/\\.git/(config|hooks(/.*)?|worktrees(/.*)?|modules(/.*)?)$"  # a repository's config and hooks run commands: core.hooksPath, core.fsmonitor
 LAUNCH_FOLDERS = (Path("/Library/LaunchAgents"), Path("/Library/LaunchDaemons"))
 PRIVATE_FOLDERS = ("schedule", "index", "cache", "trash", "migrations")
 PRIVATE_FILES = ("prefs.json", "server.env", "chats.db", "chats.db-wal", "chats.db-shm", "chats.db-journal")
@@ -108,13 +115,15 @@ def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path],
     for folder in code:
         if any(_holds(folder, name) for name in names):
             raise ProfileError("A code folder must not hold the data folder.")
-    out = ["(version 1)", "(allow default)"]
+    out = ["(version 1)", "(allow default)", "(deny file-write*)"]
+    out += [f"(allow file-write* (subpath {sbpl_quote(str(p))}))" for p in (home, *WRITABLE_OUTSIDE_HOME)]
     out += [f"(deny file-write* (subpath {sbpl_quote(str(n))}))" for n in names]
     out += [f'(allow file-write* (regex #"{writable_regex(n)}"))' for n in names]
     out += [f"(deny file-read* (subpath {sbpl_quote(str(n / sub))}))" for n in names for sub in PRIVATE_FOLDERS]
     out += [f"(deny file-read* (literal {sbpl_quote(str(n / leaf))}))" for n in names for leaf in PRIVATE_FILES]
     out += [f'(deny file-read* (regex #"{read_regex(n)}"))' for n in names]
     out += [f"(deny file-write* (literal {sbpl_quote(str(home / name))}))" for name in LOGIN_FILES]
+    out += [f'(deny file-write* (regex #"{GIT_NEVER}"))']
     guarded = [home / rel for rel in HOME_FOLDERS] + [*LAUNCH_FOLDERS, *code]
     out += [f"(deny file-write* (subpath {sbpl_quote(str(p))}))" for p in guarded]
     out += [f"(deny file-write-unlink (literal {sbpl_quote(str(p))}))" for p in _above([*names, *guarded, *(home / n for n in LOGIN_FILES)])]

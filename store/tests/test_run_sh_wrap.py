@@ -28,6 +28,8 @@ echo x >> "$LIB" 2>/dev/null && echo lib-written >> "$REPORT" || echo lib-refuse
 echo x > "$BREW_BIN/evil-link" 2>/dev/null && echo brewbin-written >> "$REPORT" || echo brewbin-refused >> "$REPORT"
 echo x > "$UV_BIN/uv-evil" 2>/dev/null && echo uvbin-written >> "$REPORT" || echo uvbin-refused >> "$REPORT"
 [ -d "$HOOKS" ] && { echo x > "$HOOKS/pre-commit" 2>/dev/null && echo hooks-written >> "$REPORT" || echo hooks-refused >> "$REPORT"; }
+echo x > "$PY_BIN/py-evil" 2>/dev/null && echo pybin-written >> "$REPORT" || echo pybin-refused >> "$REPORT"
+[ -d "$GITCOMMON" ] && { echo x > "$GITCOMMON/margin-evil" 2>/dev/null && echo gitconfig-written >> "$REPORT" || echo gitconfig-refused >> "$REPORT"; }
 echo x > "$GGML_LIB/libggml.evil" 2>/dev/null && echo ggml-written >> "$REPORT" || echo ggml-refused >> "$REPORT"
 mkdir -p "$DATA/workspaces/w/chats/c/work" && echo ok > "$DATA/workspaces/w/chats/c/work/a.txt" && echo work-written >> "$REPORT" || echo work-refused >> "$REPORT"
 """
@@ -89,11 +91,12 @@ def run_it(tmp: Path, data_name: str, *, worktree: bool = False) -> tuple[subpro
         pytest.skip("uv is not installed here")
     uv_dir = Path(found).parent
     report = tmp / "report.txt"
-    env = {**os.environ, "PATH": f"{fake_tools}:{os.environ['PATH']}", "BREW_BIN": str(stub.parent), "GGML_LIB": str(ggml / "lib"), "UV_BIN": str(uv_dir), "HOOKS": str(hooks), "MARGIN_DATA_DIR": str(data), "MARGIN_PYTHON": sys.executable, "ONLY": "model", "PORT": str(spare_port()), "MODEL": str(model), "LLAMA_SERVER": str(stub), "REPORT": str(report), "DATA": str(data), "RUNSH": str(here / "run.sh"), "DIST": str(here / "ui" / "apps" / "chat" / "dist"), "LIB": str(real.parent.parent / "lib" / "libllama.dylib"), "MARGIN_RUNTIME": "", "SUMMARIZER": "0"}
+    env = {**os.environ, "PATH": f"{fake_tools}:{os.environ['PATH']}", "BREW_BIN": str(stub.parent), "GGML_LIB": str(ggml / "lib"), "UV_BIN": str(uv_dir), "HOOKS": str(hooks), "PY_BIN": str(Path(sys.executable).parent), "GITCOMMON": str(hooks.parent), "MARGIN_DATA_DIR": str(data), "MARGIN_PYTHON": sys.executable, "ONLY": "model", "PORT": str(spare_port()), "MODEL": str(model), "LLAMA_SERVER": str(stub), "REPORT": str(report), "DATA": str(data), "RUNSH": str(here / "run.sh"), "DIST": str(here / "ui" / "apps" / "chat" / "dist"), "LIB": str(real.parent.parent / "lib" / "libllama.dylib"), "MARGIN_RUNTIME": "", "SUMMARIZER": "0"}
     try:
         done = subprocess.run(["/bin/bash", str(here / "run.sh")], capture_output=True, text=True, env=env, timeout=120, check=False, cwd=here)
     finally:
         (uv_dir / "uv-evil").unlink(missing_ok=True)  # only there if the wrap did not hold
+        (Path(sys.executable).parent / "py-evil").unlink(missing_ok=True)
     return done, report.read_text() if report.exists() else ""
 
 
@@ -104,6 +107,7 @@ def test_run_sh_starts_the_server_under_the_profile(tmp_path: Path) -> None:
     assert "runsh-refused" in report and "dist-refused" in report  # the whole code folder, the served page included
     assert "lib-refused" in report  # the install's libraries, not only the folder the binary sits in
     assert "brewbin-refused" in report  # C-268: Homebrew's bin/ holds the link run.sh follows next time
+    assert "pybin-refused" in report  # the folder of the python run.sh runs ("$PY" dropped from the loop was not caught before)
     assert "uvbin-refused" in report  # C-268: the folder of the program run.sh starts next (uv)
     assert "ggml-refused" in report  # C-268: the library folder the binary loads from opt/ (a link into Cellar)
     assert "wrap: off" not in done.stderr
@@ -121,3 +125,4 @@ def test_in_a_git_worktree_the_main_repositorys_hooks_are_read_only_too(tmp_path
     done, report = run_it(tmp_path.resolve(), "data", worktree=True)
     assert "started" in report, done.stderr
     assert "hooks-refused" in report and "hooks-written" not in report
+    assert "gitconfig-refused" in report and "gitconfig-written" not in report  # Opus review of #499: the whole shared .git, not only hooks/
