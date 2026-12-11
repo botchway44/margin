@@ -1,9 +1,10 @@
-"""GET/POST /api/search/config: which search engine the model's web search uses (webtools.py). Never returns the Brave key, only whether one is saved."""
+"""GET/POST /api/search/config: which search engine the model's web search uses (webtools.py). Never returns the Brave key, only whether one is saved. `brave_key` is the Keychain lookup the web search shares."""
 
 from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from urllib.parse import urlparse
 
 from . import webtools
@@ -29,10 +30,10 @@ def config(prefs: Prefs | None, keychain: Keychain | None) -> dict[str, object]:
     return {"engine": picked, "local": {"running": local}, "own": own, "brave": {"configured": brave}}
 
 
-def update(prefs: Prefs | None, keychain: Keychain | None, raw: bytes) -> tuple[int, dict]:
+def update(prefs: Prefs | None, keychain: Keychain | None, read_body: Callable[[], bytes]) -> tuple[int, dict]:
     """POST /api/search/config {ownUrl?, braveKey?, clearBrave?}. The page token and the content type are checked by the caller."""
     try:
-        body = json.loads(raw or b"{}")
+        body = json.loads(read_body() or b"{}")  # read inside the try: a Content-Length that is not a number is a 400, as it was in server.py
         if not isinstance(body, dict):
             raise ValueError("send an object")
         own = body.get("ownUrl")

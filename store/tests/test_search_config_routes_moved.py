@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -10,13 +12,15 @@ import pytest
 from chatstore import search_config_routes as routes
 from chatstore import webtools
 from chatstore.keychain import KeychainError, MemoryKeychain
+from chatstore.db import Store
 from chatstore.prefs import Prefs
+from chatstore.server import make_server
 
 KEY = "k" * 20
 
 
 def post(prefs: Prefs | None, keychain: MemoryKeychain | None, body: object) -> tuple[int, dict]:
-    return routes.update(prefs, keychain, json.dumps(body).encode())
+    return routes.update(prefs, keychain, lambda: json.dumps(body).encode())
 
 
 @pytest.fixture()
@@ -47,7 +51,7 @@ def test_a_bad_body_is_a_400_with_its_own_words(prefs: Prefs, body: object, mess
 
 
 def test_text_that_is_not_json_is_a_400(prefs: Prefs) -> None:
-    status, answer = routes.update(prefs, MemoryKeychain(), b"{not json")
+    status, answer = routes.update(prefs, MemoryKeychain(), lambda: b"{not json")
     assert status == 400 and answer["error"].startswith("bad request: ")
 
 
@@ -84,3 +88,26 @@ def test_a_keychain_that_will_not_answer_is_no_key_for_a_search_and_a_500_for_a_
     assert routes.brave_key(BrokenKeychain()) is None
     assert routes.brave_key(None) is None
     assert post(prefs, BrokenKeychain(), {"braveKey": KEY}) == (500, {"error": "locked"})
+
+UI_ORIGIN = "http://127.0.0.1:5173"
+
+
+def test_a_bad_content_length_is_the_400_main_gives(tmp_path: Path) -> None:
+    server = make_server(Store(str(tmp_path / "c.db")), 0, {UI_ORIGIN}, prefs=Prefs(tmp_path / "prefs.json"), keychain=MemoryKeychain())
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+    try:
+        connection.request("GET", "/api/ui-token", headers={"Origin": UI_ORIGIN, "Sec-Fetch-Site": "same-site"})
+        token = json.loads(connection.getresponse().read())["token"]
+        connection.close()
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+        connection.putrequest("POST", "/api/search/config")
+        connection.putheader("content-type", "application/json")
+        connection.putheader("x-margin-ui", token)
+        connection.putheader("content-length", "abc")  # not a number: http.client sends it as given
+        connection.endheaders()
+        response = connection.getresponse()
+        assert (response.status, json.loads(response.read())) == (400, {"error": "bad request: invalid literal for int() with base 10: 'abc'"})
+    finally:
+        connection.close()
+        server.shutdown()

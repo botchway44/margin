@@ -1002,7 +1002,7 @@ def make_server(
                 return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            self._send(*search_config_routes.update(prefs, keychain, self.rfile.read(int(self.headers.get("content-length", 0)))))
+            self._send(*search_config_routes.update(prefs, keychain, lambda: self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _prefs_post(self, importing: bool) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
