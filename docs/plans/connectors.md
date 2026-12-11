@@ -4,7 +4,7 @@
 
 Section 13 has the evidence. As-built behaviour: [UI changes](../UI-CHANGES.md), "Connectors page". Wireframes and old wording: [connectors history](../history/connectors-history.md).
 
-Subsumes C-83 (tool catalog UI, built: see [dynamic tools](dynamic-tools.md)) and C-84 (MCP keys to the Keychain, not built).
+Subsumes C-83 (tool catalog UI) and C-84 (MCP keys to the Keychain). Neither UI is built. The store catalog behind C-83 is built and the Connectors tool pages read it, but the Tools tab for tasks (phase 6) is not: see [dynamic tools](dynamic-tools.md). C-84 is not built.
 
 Risk: MEDIUM for slices 1 to 4 and 8. HIGH for slice 5 (Keychain migration, secrets) and for slice 3's approval changes: Sonnet builds, Opus reviews.
 
@@ -196,11 +196,12 @@ Every slice: tests first, one real-Electron spec at 1440, 1024, 768 and 390, and
 
 ## 14. Decisions and open questions
 
-Answered by what was built:
+The six questions keep their original numbers. Answered by what was built:
 
 1. **Added servers: reads are Always allow** (5.2). Directory and imported servers are strict.
-3. **"Needs approval" in a chat reuses the existing MCP card** (Allow once, Reject), with no "always" menu.
-5. **Settings has a "Connectors" row and a "Browser sign-ins" row.** `/api/connectors` and job access are left as they were (question 6).
+3. **"Needs approval" in a chat reuses the existing MCP card** (Allow once, Deny), with no "always" menu.
+5. **Settings has a "Connectors" row and a "Browser sign-ins" row.**
+6. **`/api/connectors` and job access are left as they were.** The health and permissions routes sit beside it.
 
 Still open (their slices are not built):
 
