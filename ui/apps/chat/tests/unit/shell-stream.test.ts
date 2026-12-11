@@ -136,3 +136,53 @@ describe('ShellService.executeShell with a chunk callback', () => {
 		expect(calls.some((c) => c.url.endsWith('/api/shell/run'))).toBe(true);
 	});
 });
+
+describe('moving to the background and background starts', () => {
+	it('tells the caller the job id from the first line, so the call can be moved', async () => {
+		respond = () => ndjson([{ job: 5 }, { text: 'a' }, { done: DONE }]);
+
+		const jobs: number[] = [];
+
+		await ShellService.executeShell({ command: 'x' }, 'c', [], undefined, () => {}, (id) => jobs.push(id));
+		expect(jobs).toEqual([5]);
+	});
+
+	it('a command moved to the background is a result, not an error, and says where it went', async () => {
+		respond = () =>
+			ndjson([
+				{ job: 5 },
+				{ text: 'up\n' },
+				{ done: { detached: true, exit_code: null, fence_refused: false, job: 5, output: 'up\n', seconds: 3, timed_out: false } }
+			]);
+
+		const result = await ShellService.executeShell({ command: 'x' }, 'c', [], undefined, () => {}, () => {});
+
+		expect(result.isError).toBe(false);
+		expect(result.content).toMatch(/background/i);
+		expect(result.content).toContain('up');
+	});
+
+	it('background: true starts it through the run route and reports the job', async () => {
+		respond = (init) => {
+			expect(JSON.parse(String(init.body))).toMatchObject({ background: true, command: 'serve' });
+
+			return Response.json({ background: true, exit_code: null, job: 9, output: 'listening\n', running: true });
+		};
+
+		const result = await ShellService.executeShell({ background: true, command: 'serve' }, 'c', []);
+
+		expect(calls.some((c) => c.url.endsWith('/api/shell/run'))).toBe(true);
+		expect(result.isError).toBe(false);
+		expect(result.content).toContain('listening');
+		expect(result.content).toMatch(/background/i);
+	});
+
+	it('says plainly when too many commands are running', async () => {
+		respond = () => Response.json({ error: 'Too many commands are running already. Stop one first.' }, { status: 429 });
+
+		const result = await ShellService.executeShell({ background: true, command: 'serve' }, 'c', []);
+
+		expect(result.isError).toBe(true);
+		expect(result.content).toContain('Too many commands');
+	});
+});

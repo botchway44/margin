@@ -126,6 +126,23 @@ describe('shell routing', () => {
 		});
 	});
 
+	it('attaches the running call to its job so it can move to the background, and forgets it at the end', async () => {
+		const { backgroundTasksStore } = await import('#lib/stores/background-tasks.svelte.ts');
+		const attach = vi.spyOn(backgroundTasksStore, 'attach');
+		const forget = vi.spyOn(backgroundTasksStore, 'forget');
+
+		vi.spyOn(ShellService, 'executeShell').mockImplementation(async (_a, _c, _o, _s, _chunk, onJob) => {
+			onJob?.(42);
+
+			return { content: 'ok', isError: false };
+		});
+		play('exec_shell_command', { command: 'echo hi' });
+		await run();
+
+		expect(attach).toHaveBeenCalledWith(CONV, 'call_0', 42);
+		expect(forget).toHaveBeenCalledWith('call_0');
+	});
+
 	it('leaves the shell to llama-server only in a container runtime (no fenced shell offered)', async () => {
 		withFencedShell([
 			{
