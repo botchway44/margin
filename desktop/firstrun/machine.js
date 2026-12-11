@@ -42,6 +42,8 @@ const suggestData = (s, probe) => ({
 	chatShown: s.chat.shown,
 	summaryId: s.summary ? s.summary.id : null,
 	summarySkipped: s.summarySkipped,
+	chatBytes: s.chat.bytes,
+	summaryBytes: s.summary ? s.summary.bytes : 0,
 	totalBytes: s.chat.bytes + (s.summary ? s.summary.bytes : 0),
 	freeDiskBytes: probe.freeDiskBytes,
 	ramBytes: probe.ramBytes

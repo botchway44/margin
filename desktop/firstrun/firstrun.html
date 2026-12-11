@@ -1,8 +1,22 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Margin</title>
-<!-- Step 3 of docs/plans/zero-setup-first-run.md: the page that carries the bridge. The real screens (0, A, B, C) are step 4 and 5. -->
+<link rel="stylesheet" href="firstrun.css">
 <body>
-<pre id="state" data-testid="firstrun-state"></pre>
+<div class="drag" aria-hidden="true"></div>
+<main data-testid="firstrun-screen">
+	<nav id="back" aria-label="Back"></nav>
+	<h1 id="title" data-testid="firstrun-title" tabindex="-1"></h1>
+	<section id="card" class="card" data-testid="firstrun-card" hidden></section>
+	<div id="lines" data-testid="firstrun-lines"></div>
+	<ul id="rows" class="rows" data-testid="firstrun-rows"></ul>
+	<div id="buttons" class="buttons" data-testid="firstrun-buttons"></div>
+	<p id="error" class="line danger" role="alert" data-testid="firstrun-error" hidden></p>
+</main>
+<script src="copy.js"></script>
 <script src="firstrun.js"></script>
 </body>
+</html>
