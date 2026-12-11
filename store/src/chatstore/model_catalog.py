@@ -1,6 +1,10 @@
 """Pinned catalog of default models for zero-setup first run."""
 from __future__ import annotations
 
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 
 
@@ -76,3 +80,64 @@ def entry(model_id: str) -> CatalogEntry | None:
 def url(entry: CatalogEntry) -> str:
     """Where the file is downloaded from: https, huggingface.co only."""
     return f"https://huggingface.co/{entry.repo}/resolve/main/{entry.file}"
+
+
+_HF_API = "https://huggingface.co/api/models"
+
+
+class SearchError(Exception):
+    """The Hugging Face search failed; the message is plain words."""
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    """A model found by search, with all of its GGUF files (sorted)."""
+
+    id: str
+    label: str
+    repo: str
+    files: tuple[str, ...]
+    downloads: int
+
+
+def search(query: str, limit: int = 20) -> list[SearchResult]:
+    """Search Hugging Face for GGUF models matching the query, sorted by downloads.
+
+    The API only lists a model's files when asked to expand them
+    (expand[]=siblings), so that parameter is always sent. Each result carries
+    every .gguf file in the repo (sorted); repos without one are skipped.
+    """
+    if not query or not query.strip():
+        raise ValueError("Enter a search term.")
+    params = urllib.parse.urlencode([
+        ("search", query.strip()),
+        ("filter", "gguf"),
+        ("sort", "downloads"),
+        ("limit", limit),
+        ("expand[]", "siblings"),
+    ])
+    api_url = f"{_HF_API}?{params}"
+    try:
+        req = urllib.request.Request(api_url, headers={"User-Agent": "Margin/1.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = json.loads(resp.read())
+    except (urllib.error.URLError, OSError) as exc:
+        raise SearchError(f"Network error during search: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise SearchError("The search response could not be read.") from exc
+    results: list[SearchResult] = []
+    for item in body:
+        repo = item.get("modelId") or item.get("id") or item.get("_id", "")
+        siblings = item.get("siblings", [])
+        gguf_files = sorted(s["rfilename"] for s in siblings if s.get("rfilename", "").endswith(".gguf"))
+        if not gguf_files:
+            continue
+        results.append(SearchResult(
+            id=repo,
+            label=repo.split("/")[-1] if "/" in repo else repo,
+            repo=repo,
+            files=tuple(gguf_files),
+            downloads=item.get("downloads", 0),
+        ))
+    results.sort(key=lambda r: r.downloads, reverse=True)
+    return results
