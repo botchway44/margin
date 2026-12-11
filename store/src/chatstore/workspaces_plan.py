@@ -20,9 +20,7 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import sqlite3
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -145,25 +143,23 @@ def plan_from_json(data: object) -> Plan:
 # ---- reading the data folder (never writing) ------------------------------------------------------------------------------------
 
 def read_conversations(root: Path) -> dict[str, dict]:
-    """Every conversation, read from a COPY of the database (and its -wal and -shm), so nothing of the live files is touched."""
+    """Every conversation, read from a consistent snapshot of the database using SQLite's backup API."""
     source = root / "chats.db"
     if not source.is_file():
         return {}
-    with tempfile.TemporaryDirectory(prefix="margin-plan-") as scratch:
-        copy = Path(scratch) / "chats.db"
-        for suffix in ("", "-wal", "-shm"):
-            if (root / f"chats.db{suffix}").is_file():
-                shutil.copyfile(root / f"chats.db{suffix}", Path(scratch) / f"chats.db{suffix}")
-        db = sqlite3.connect(copy)
-        try:
-            found: dict[str, dict] = {}
-            for ident, text in db.execute("SELECT id, data FROM docs WHERE tbl = 'conversations'"):
-                doc = json.loads(text)
-                if isinstance(doc, dict) and isinstance(ident, str):
-                    found[ident] = doc
-            return found
-        finally:
-            db.close()
+    src = sqlite3.connect(source)
+    dst = sqlite3.connect(":memory:")
+    try:
+        src.backup(dst)
+        found: dict[str, dict] = {}
+        for ident, text in dst.execute("SELECT id, data FROM docs WHERE tbl = 'conversations'"):
+            doc = json.loads(text)
+            if isinstance(doc, dict) and isinstance(ident, str):
+                found[ident] = doc
+        return found
+    finally:
+        dst.close()
+        src.close()
 
 
 def read_json(path: Path) -> object:
