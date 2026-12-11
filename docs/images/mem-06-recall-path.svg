@@ -46,8 +46,8 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="128.62" y="18.5">The model needs an old detail</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
-        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="7.3" y="13.28">The manifest names each stored note, and ledger lines carry an output_read id.</tspan></text>
+      <g transform="translate(16, 41.25)">
+        <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="7.3" y="13.44">The manifest names each stored note, and ledger lines carry an output_read id.</tspan></text>
       </g>
     </g>
     <g transform="translate(40, 316.39)">
@@ -136,7 +136,7 @@
       <g transform="translate(16, 14)">
         <text font-family="Georgia" font-size="19" fill="#FFFFFF" xml:space="preserve"><tspan x="0" y="18.5">Never read by these tools</tspan></text>
       </g>
-      <g transform="translate(16, 41)">
+      <g transform="translate(16, 41.25)">
         <text font-family="Helvetica" font-size="14" fill="#E4E1D6" xml:space="preserve"><tspan x="0" y="13.44">Another chat&apos;s notebook and episodes, and the output of private tools (accounts, the signed-in browser, outside servers). A private tool&apos;s output is replaced by a mark before </tspan><tspan x="0" y="32.76">anything is saved.</tspan></text>
       </g>
     </g>
@@ -166,7 +166,7 @@
     </g>
     <g transform="translate(171, 250.89)">
       <g>
-        <path d="M429 0L429 15.25C429 23.67 422.17 30.5 413.75 30.5L9.65 30.5C4.32 30.5 0 34.82 0 40.15L0 49.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M429 0L429 15.25C429 23.67 422.17 30.5 413.75 30.5L15.95 30.5C7.14 30.5 0 37.64 0 46.45L0 62.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M0 62.4L8.08 48.4L-8.08 48.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(164.5, -19.5)">
@@ -175,7 +175,7 @@
     </g>
     <g transform="translate(453, 250.89)">
       <g>
-        <path d="M147 0L147 15.25C147 23.67 140.17 30.5 131.75 30.5L9.65 30.5C4.32 30.5 0 34.82 0 40.15L0 49.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M147 0L147 15.25C147 23.67 140.17 30.5 131.75 30.5L15.95 30.5C7.14 30.5 0 37.64 0 46.45L0 62.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M0 62.4L8.08 48.4L-8.08 48.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(23.5, -19.5)">
@@ -184,7 +184,7 @@
     </g>
     <g transform="translate(600, 250.89)">
       <g>
-        <path d="M0 0L0 15.25C0 23.67 6.83 30.5 15.25 30.5L125.35 30.5C130.68 30.5 135 34.82 135 40.15L135 49.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M0 0L0 15.25C0 23.67 6.83 30.5 15.25 30.5L119.05 30.5C127.86 30.5 135 37.64 135 46.45L135 62.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M135 62.4L143.08 48.4L126.92 48.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(17.5, -19.5)">
@@ -193,7 +193,7 @@
     </g>
     <g transform="translate(600, 250.89)">
       <g>
-        <path d="M0 0L0 15.25C0 23.67 6.83 30.5 15.25 30.5L407.35 30.5C412.68 30.5 417 34.82 417 40.15L417 49.8" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M0 0L0 15.25C0 23.67 6.83 30.5 15.25 30.5L401.05 30.5C409.86 30.5 417 37.64 417 46.45L417 62.4" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M417 62.4L425.08 48.4L408.92 48.4Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(158.5, -19.5)">
@@ -202,7 +202,7 @@
     </g>
     <g transform="translate(171, 511.06)">
       <g>
-        <path d="M0 0L0 48.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M0 0L0 62.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M0 62.11L8.66 47.11L-8.66 47.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -18.95)">
@@ -211,7 +211,7 @@
     </g>
     <g transform="translate(453, 511.06)">
       <g>
-        <path d="M0 0L0 48.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M0 0L0 62.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M0 62.11L8.66 47.11L-8.66 47.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -18.95)">
@@ -220,7 +220,7 @@
     </g>
     <g transform="translate(735, 511.06)">
       <g>
-        <path d="M0 0L0 48.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M0 0L0 62.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M0 62.11L8.66 47.11L-8.66 47.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -18.95)">
@@ -229,7 +229,7 @@
     </g>
     <g transform="translate(1017, 511.06)">
       <g>
-        <path d="M0 0L0 48.61" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M0 0L0 62.11" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M0 62.11L8.66 47.11L-8.66 47.11Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-50, -18.95)">
@@ -238,7 +238,7 @@
     </g>
     <g transform="translate(282.56, 903.3)">
       <g>
-        <path d="M0 0L21.4 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M0 0L34 0" fill="none" stroke="#1F1E1D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M34 0L20 -8.08L20 8.08Z" fill="#1F1E1D"/>
       </g>
       <g transform="translate(-33, -50)">
@@ -247,7 +247,7 @@
     </g>
     <g transform="translate(471.48, 903.3)">
       <g>
-        <path d="M0 0L20.5 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round"/>
+        <path d="M0 0L34 0" fill="none" stroke="#C6613F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M34 0L19 -8.66L19 8.66Z" fill="#C6613F"/>
       </g>
       <g transform="translate(-33, -50)">
