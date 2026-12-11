@@ -77,6 +77,7 @@ function reading(value, allowZero) {
  * be offered but there is no disk for it; reason is 'ok' | 'disk' | 'no-room' | 'too-small' | 'unsupported' | 'unreadable';
  * needMore is bytes to free (only for 'no-room'): the suggested model plus the helper plus the margin, less the free disk.
  * A missing, NaN or negative memory or disk reading, or an unknown arch, is refused ('unreadable'), never guessed.
+ * @param {{ ramBytes?: number, freeDiskBytes?: number, haveBytes?: Record<string, number>, arch?: string }} [input]
  */
 function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch } = {}) {
 	const none = { pick: null, summary: null, summarySkipped: false, needMore: 0, message: '' };

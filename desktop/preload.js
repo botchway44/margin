@@ -1,6 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 // The chat page can ask which folder is open or ask for the folder dialog. Nothing else.
+// The first-run page (desktop/firstrun/firstrun.html) is the only page that gets the model-setup bridge. The same file test is in
+// firstrun/gate.js (isFirstRunUrl); a sandboxed preload cannot require it, so desktop/test/firstrun-bridge.test.js keeps the two in step.
+const onFirstRunPage = /^file:\/\/[^?#]*\/firstrun\/firstrun\.html(?:[?#].*)?$/.test(String(globalThis.location && globalThis.location.href));
+const firstrun = (action) => (arg) => ipcRenderer.invoke('desktop:firstrun', action, arg);
+
 contextBridge.exposeInMainWorld('desktop', {
 	isDesktop: true,
 	// the window has no native title bar here (main.js): the page draws its own, with Back and Forward beside the traffic lights
@@ -21,5 +26,8 @@ contextBridge.exposeInMainWorld('desktop', {
 	// the person chose "Pin Selected Words" in the browser's right-click menu: { text, url, title } (desktop/browser/pin-words.js)
 	onPinWords: (callback) => ipcRenderer.on('browser:pin-words', (_event, words) => callback(words)),
 	// the control panel (desktop/services/controller.js): status, and start/stop/restart of the store, model, sandbox
-	services: { run: (action, args) => ipcRenderer.invoke('desktop:services', action, args) }
+	services: { run: (action, args) => ipcRenderer.invoke('desktop:services', action, args) },
+	// model setup, ONLY on the first-run page: what to show, and the person's clicks. `go` is every click that only changes the screen
+	// (continue, tryAgain, chooseAnother, chooseSmaller, back, pick, openLog, moveToApplications). The page never holds the store's token.
+	...(onFirstRunPage ? { firstrun: { state: firstrun('state'), start: firstrun('start'), pause: firstrun('pause'), resume: firstrun('resume'), cancel: firstrun('cancel'), skip: firstrun('skip'), pickFile: firstrun('pickFile'), checkAgain: firstrun('checkAgain'), go: (action, arg) => (typeof action === 'string' ? ipcRenderer.invoke('desktop:firstrun', action, arg) : null) } } : {})
 });
