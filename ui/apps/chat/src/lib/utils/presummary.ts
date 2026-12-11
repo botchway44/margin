@@ -135,9 +135,18 @@ export function shouldPrepare(input: PrepareInput): { reason: PrepareReason; sta
 	return { reason: 'start', start: true };
 }
 
+/** A window size that can be trusted: a finite number above zero. Anything else means "unsure", and unsure never uses or retries a draft. */
+function isUsableWindow(windowTokens: number): boolean {
+	return Number.isFinite(windowTokens) && windowTokens > 0;
+}
+
 /** After a failed draft: blocked until the chat has grown by the retry share of the window past the size it failed at. */
 export function retryBlocked(failedAtTokens: number | null, estimatedTokens: number, windowTokens: number): boolean {
+	if (!isUsableWindow(windowTokens) || !Number.isFinite(estimatedTokens)) return true;
+
 	if (failedAtTokens === null) return false;
+
+	if (!Number.isFinite(failedAtTokens)) return true;
 
 	return (estimatedTokens - failedAtTokens) * 100 < windowTokens * PRESUMMARY.RETRY_GROWTH_PERCENT;
 }
@@ -186,6 +195,9 @@ export function draftIsValid(draft: PresummaryDraft, now: DraftContext): DraftCh
 
 	if (draft.recipe !== now.recipe) return no('recipe-changed');
 
+	// `append` and "has a notes hash" must agree (plan 3.3): a draft that disagrees with itself is never used.
+	if (draft.append !== (draft.notesHash !== null)) return no('notes-changed');
+
 	if (draft.notesHash !== now.notesHash) return no('notes-changed');
 
 	const count = draft.coveredIds.length;
@@ -222,6 +234,9 @@ export function assessDraft<M extends PresummaryMessage>(
 	if (covered > cut) return { kind: 'invalid', reason: 'covers-past-cut' };
 
 	const gapTokens = now.path.slice(covered, cut).reduce((sum, m) => sum + tokensOf(m), 0);
+
+	// An unknown window cannot say the gap is small: the draft is kept but not used.
+	if (!isUsableWindow(windowTokens)) return { gapTokens, kind: 'behind' };
 
 	return overPercent(gapTokens, PRESUMMARY.MAX_GAP_PERCENT, windowTokens)
 		? { gapTokens, kind: 'behind' }

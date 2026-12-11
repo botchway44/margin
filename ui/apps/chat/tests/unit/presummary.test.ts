@@ -158,6 +158,16 @@ describe('retryBlocked: after a failure wait for 10% of the window of growth', (
 		expect(retryBlocked(20_000, 20_000 + 3200, WINDOW)).toBe(false);
 	});
 
+	it.each([NaN, 0, -1, Infinity])('blocks (fails safe) when the window is %s', (windowTokens) => {
+		expect(retryBlocked(null, 1000, windowTokens)).toBe(true);
+		expect(retryBlocked(500, 1000, windowTokens)).toBe(true);
+	});
+
+	it('blocks when a size is not a finite number', () => {
+		expect(retryBlocked(NaN, 1000, WINDOW)).toBe(true);
+		expect(retryBlocked(500, NaN, WINDOW)).toBe(true);
+	});
+
 	it('blocks when the chat shrank (a compaction) below the failed size', () => {
 		expect(retryBlocked(20_000, 5000, WINDOW)).toBe(true);
 	});
@@ -294,6 +304,27 @@ describe('draftIsValid', () => {
 		expect(draftIsValid(d, ctxOf({ notesHash: notesKey('merged notes') }))).toEqual({ reason: 'notes-changed', valid: false });
 	});
 
+	it('append false must hold a null notes hash: notes appearing later drop the draft', () => {
+		expect(draftIsValid(draftOf(six), ctxOf()).valid).toBe(true);
+		expect(draftIsValid(draftOf(six), ctxOf({ notesHash: notesKey('notes written later') }))).toEqual({ reason: 'notes-changed', valid: false });
+	});
+
+	it('append false with a notes hash is dropped, even when the hash matches now', () => {
+		const d = draftOf(six, { append: false, notesHash: notesKey('notes') });
+
+		expect(draftIsValid(d, ctxOf({ notesHash: notesKey('notes') }))).toEqual({ reason: 'notes-changed', valid: false });
+	});
+
+	it('append true with no notes hash is dropped', () => {
+		expect(draftIsValid(draftOf(six, { append: true, notesHash: null }), ctxOf())).toEqual({ reason: 'notes-changed', valid: false });
+	});
+
+	it('append true with a matching notes hash is kept', () => {
+		const d = draftOf(six, { append: true, notesHash: notesKey('notes') });
+
+		expect(draftIsValid(d, ctxOf({ notesHash: notesKey('notes') })).valid).toBe(true);
+	});
+
 	it('drops it when the chat system prompt changed', () => {
 		const changed = recipeKey({ preserveSteps: 5, preserveTokens: 3000, prompt: 'Summarize', systemPrompt: 'Be verbose.', writer: 'local-small' });
 
@@ -316,6 +347,10 @@ describe('assessDraft: the gap is counted in tokens, at most 3% of the window', 
 	function assess(gapPath: DatabaseMessage[], cut: number, windowTokens = WINDOW) {
 		return assessDraft(draftOf(six), ctxOf({ path: gapPath }), cut, windowTokens, oneEach);
 	}
+
+	it.each([NaN, 0, -1, Infinity, -Infinity])('never uses the draft when the window is %s', (windowTokens) => {
+		expect(assess(path, 6, windowTokens)).toEqual({ gapTokens: 0, kind: 'behind' });
+	});
 
 	it('is none without a draft', () => {
 		expect(assessDraft(null, ctxOf(), 8, WINDOW, oneEach)).toEqual({ kind: 'none' });
