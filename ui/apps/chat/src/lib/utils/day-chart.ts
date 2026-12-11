@@ -1,3 +1,5 @@
+import { shortDay } from './activity-range.ts';
+
 /** The maths of the still chart of one past day (DayChart.svelte): where each point, gap and hour mark sits in a width x height picture. */
 interface Point {
 	t: number;
@@ -33,6 +35,9 @@ export interface DayChartGeometry {
 
 const PAD = 4;
 const TICK_HOURS = 3;
+/** longer than a day (25 hours, for the clock change) the marks are dates, not hours */
+const LONG_SPAN = 25 * 3600;
+const MAX_MARKS = 8;
 
 export function dayChartGeometry(input: Input): DayChartGeometry {
 	const { end, gaps, height, points, reading, start, width, writing } = input;
@@ -54,6 +59,7 @@ export function dayChartGeometry(input: Input): DayChartGeometry {
 
 			if (!before || broken(before, p)) path += `M${here} `;
 			else path += `L${here} `;
+
 			// a point alone between two gaps would draw nothing
 			if ((!before || broken(before, p)) && (!after || broken(p, after))) path += `L${round(x(p.t) + 0.5)} ${round(y(pick(p)))} `;
 		});
@@ -64,10 +70,25 @@ export function dayChartGeometry(input: Input): DayChartGeometry {
 	const ticks: { x: number; label: string }[] = [];
 	const first = new Date(start * 1000);
 
-	for (let hour = 0; hour < 25; hour += TICK_HOURS) {
+	if (end - start > LONG_SPAN) {
+		// several days: one mark per midnight, thinned to at most MAX_MARKS so the dates never touch
+		const days = Math.ceil((end - start) / 86400);
+		const every = Math.ceil(days / MAX_MARKS);
+
+		for (let i = 0; i < days; i += every) {
+			const at = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+
+			if (at.getTime() / 1000 >= end) break;
+
+			ticks.push({ label: shortDay(at), x: round(x(at.getTime() / 1000)) });
+		}
+	}
+
+	for (let hour = 0; end - start <= LONG_SPAN && hour < 25; hour += TICK_HOURS) {
 		const at = new Date(first.getFullYear(), first.getMonth(), first.getDate(), hour);
 
 		if (at.getTime() / 1000 >= end) break;
+
 		ticks.push({ label: at.toLocaleTimeString([], { hour: 'numeric' }), x: round(x(at.getTime() / 1000)) });
 	}
 

@@ -2,8 +2,11 @@ import { HISTORY_DAYS, shiftDay, toInputValue } from '#lib/utils/activity-days.t
 import {
 	clampRange,
 	isToday,
+	pickerBounds,
+	pickInRange,
 	presetRange,
 	PRESETS,
+	rangeDays,
 	rangeLabel,
 	rangePoints,
 	rangeQuery,
@@ -210,5 +213,94 @@ describe('rangeLabel', () => {
 		expect(rangeLabel({ from: new Date(2026, 10, 11), to: new Date(2026, 11, 10) }, 'en-GB')).toBe(
 			'11 Nov to 10 Dec'
 		);
+	});
+});
+
+describe('rangeQuery reaching today', () => {
+	it('stops at now, so a range ending today asks for the days up to this minute, not a future midnight', () => {
+		process.env.TZ = 'Africa/Accra';
+		const now = new Date(2026, 11, 12, 14, 30);
+		const range = { from: new Date(2026, 11, 8), to: new Date(2026, 11, 12) };
+		const nowSecs = Math.floor(now.getTime() / 1000);
+		const query = new URLSearchParams(rangeQuery(range, 400, nowSecs));
+
+		expect(Number(query.get('end'))).toBe(nowSecs);
+		expect(Number(query.get('window'))).toBe(nowSecs - rangeSpan(range).start);
+	});
+
+	it('keeps the whole last midnight for a range that ended before today', () => {
+		process.env.TZ = 'Africa/Accra';
+		const nowSecs = Math.floor(new Date(2026, 11, 12, 14, 30).getTime() / 1000);
+		const range = { from: new Date(2026, 11, 8), to: new Date(2026, 11, 10) };
+		const query = new URLSearchParams(rangeQuery(range, 400, nowSecs));
+
+		expect(Number(query.get('end'))).toBe(rangeSpan(range).end);
+	});
+});
+
+describe('rangeDays', () => {
+	it('counts both ends', () => {
+		expect(rangeDays({ from: new Date(2026, 11, 8), to: new Date(2026, 11, 8) })).toBe(1);
+		expect(rangeDays({ from: new Date(2026, 11, 8), to: new Date(2026, 11, 12) })).toBe(5);
+	});
+
+	it('counts calendar days across a clock change', () => {
+		expect(rangeDays({ from: new Date(2026, 2, 7), to: new Date(2026, 2, 10) })).toBe(4);
+	});
+});
+
+describe('pickerBounds', () => {
+	it('runs from 30 days ago to today, the days the store keeps', () => {
+		const now = new Date(2026, 11, 12, 9);
+		const { max, min } = pickerBounds(now);
+
+		expect(toInputValue(max)).toBe('2026-12-12');
+		expect(toInputValue(min)).toBe(toInputValue(shiftDay(now, -HISTORY_DAYS)));
+	});
+});
+
+describe('pickInRange (two clicks)', () => {
+	const now = new Date(2026, 11, 12, 9);
+	const empty = { from: null, to: null };
+
+	it('the first click only starts a range', () => {
+		const result = pickInRange(empty, new Date(2026, 11, 8), now);
+
+		expect(result.range).toBeNull();
+		expect(result.picking.from).toEqual(new Date(2026, 11, 8));
+		expect(result.note).toBe('');
+	});
+
+	it('the second click finishes it, start before end even when clicked backwards', () => {
+		const first = pickInRange(empty, new Date(2026, 11, 10), now);
+		const second = pickInRange(first.picking, new Date(2026, 11, 8), now);
+
+		expect(second.range).toEqual({ from: new Date(2026, 11, 8), to: new Date(2026, 11, 10) });
+		expect(second.note).toBe('');
+	});
+
+	it('clicking the same day twice is a one-day range', () => {
+		const first = pickInRange(empty, new Date(2026, 11, 8), now);
+		const second = pickInRange(first.picking, new Date(2026, 11, 8), now);
+
+		expect(second.range).toEqual({ from: new Date(2026, 11, 8), to: new Date(2026, 11, 8) });
+	});
+
+	it('a range over 30 days is cut to 30 and says so in plain words', () => {
+		const first = pickInRange(empty, shiftDay(now, -30), now);
+		const second = pickInRange(first.picking, now, now);
+
+		expect(rangeDays(second.range!)).toBe(30);
+		expect(second.range!.to).toEqual(new Date(2026, 11, 12));
+		expect(second.note).toBe('You chose 31 days. The longest range is 30 days, so it starts on 13 Nov.');
+	});
+
+	it('a day in the future or before the kept history is refused, nothing changes', () => {
+		const tomorrow = pickInRange(empty, new Date(2026, 11, 13), now);
+		const tooOld = pickInRange(empty, shiftDay(now, -31), now);
+
+		expect(tomorrow.picking).toEqual(empty);
+		expect(tomorrow.range).toBeNull();
+		expect(tooOld.picking).toEqual(empty);
 	});
 });

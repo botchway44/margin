@@ -4,11 +4,12 @@ import {
 	isDisabled,
 	monthGrid,
 	monthLabel,
+	moveFocus,
 	pickDay,
 	shiftMonth,
 	weekdayNames
 } from '#lib/utils/calendar-grid.ts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const originalTz = process.env.TZ;
 
@@ -153,5 +154,42 @@ describe('weekdayNames', () => {
 
 		expect(sun[0]).toBe('Sun');
 		expect(sun[6]).toBe('Sat');
+	});
+});
+
+describe('moveFocus (keyboard)', () => {
+	// built per test: the other tests here change TZ, and a Date made at load time would keep the old one
+	let min = new Date(0);
+	let max = new Date(0);
+	let from = new Date(0);
+
+	beforeEach(() => {
+		process.env.TZ = originalTz ?? 'Africa/Accra';
+		min = new Date(2026, 10, 12);
+		max = new Date(2026, 11, 12);
+		from = new Date(2026, 11, 8);
+	});
+
+	it('arrows move by a day and by a week', () => {
+		expect(moveFocus(from, 'ArrowLeft', min, max)).toEqual(new Date(2026, 11, 7));
+		expect(moveFocus(from, 'ArrowRight', min, max)).toEqual(new Date(2026, 11, 9));
+		expect(moveFocus(from, 'ArrowUp', min, max)).toEqual(new Date(2026, 11, 1));
+		expect(moveFocus(from, 'ArrowDown', min, max)).toEqual(new Date(2026, 11, 12));
+	});
+
+	it('stops at the last day and at the oldest kept day', () => {
+		expect(moveFocus(max, 'ArrowRight', min, max)).toEqual(max);
+		expect(moveFocus(min, 'ArrowLeft', min, max)).toEqual(min);
+	});
+
+	it('page keys move a month, Home and End the week', () => {
+		expect(moveFocus(from, 'PageUp', min, max)).toEqual(new Date(2026, 10, 12));
+		expect(moveFocus(new Date(2026, 10, 20), 'PageDown', min, max)).toEqual(max);
+		expect(moveFocus(new Date(2026, 11, 9), 'Home', min, max)).toEqual(new Date(2026, 11, 7));
+		expect(moveFocus(new Date(2026, 11, 9), 'End', min, max)).toEqual(max);
+	});
+
+	it('ignores other keys', () => {
+		expect(moveFocus(from, 'a', min, max)).toBeNull();
 	});
 });
