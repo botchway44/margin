@@ -72,7 +72,7 @@ describe('activity range picker', () => {
 		if (!dayButton(first)) await month('prev');
 
 		dayButton(first)?.click();
-		await expect.element(page.getByTestId('activity-range-hint')).toHaveTextContent('Now pick the last day.');
+		await expect.element(page.getByTestId('activity-range-hint')).toHaveTextContent('Now pick the last day, or tap the same day again to see just that day.');
 
 		if (!dayButton(last)) await month('next');
 
@@ -128,7 +128,7 @@ describe('activity range picker', () => {
 		await userEvent.keyboard('{ArrowLeft}');
 		await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-day')).toBe(String(shiftDay(today(), -1).getTime())));
 		await userEvent.keyboard('{Enter}');
-		await expect.element(page.getByTestId('activity-range-hint')).toHaveTextContent('Now pick the last day.');
+		await expect.element(page.getByTestId('activity-range-hint')).toHaveTextContent('Now pick the last day, or tap the same day again to see just that day.');
 		await userEvent.keyboard('{Escape}');
 		await expect.element(page.getByTestId('activity-range-popover')).not.toBeInTheDocument();
 		expect(document.activeElement).toBe(trigger.element());
@@ -154,5 +154,88 @@ describe('activity range picker', () => {
 		expect(box.left).toBeGreaterThanOrEqual(0);
 		expect(box.right).toBeLessThanOrEqual(window.innerWidth);
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	});
+
+	it('a range that reaches today keeps moving: after the clock moves on, the refresh spreads the points over the new end and the percentage uses it', async () => {
+		vi.useFakeTimers({ now: new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate(), 12), toFake: ['Date', 'setInterval', 'clearInterval'] });
+
+		try {
+			const gap = 5 * 86400;
+
+			// the store's answer: 120 points evenly over the asked window, and 5 days of "Not recording" at its start
+			(globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: RequestInfo | URL) => {
+				const url = String(input instanceof Request ? input.url : input);
+				const query = new URLSearchParams(url.split('?')[1] ?? '');
+				const window = Number(query.get('window'));
+				const end = Number(query.get('end')) || Date.now() / 1000;
+
+				if (url.includes('/api/model/activity')) requests.push(url);
+
+				const points = Array.from({ length: 120 }, (_, i) => ({ read: 1, t: end - window + Math.floor((i / 119) * window), wrote: 5 + (i % 7) }));
+
+				return new Response(JSON.stringify({ gaps: [{ from: end - window, to: end - window + gap }], points, reachable: true }), { headers: { 'content-type': 'application/json' } });
+			});
+
+			await openPicker();
+			await page.getByTestId('activity-range-preset').nth(1).click(); // 7 days, ending today
+			await expect.element(page.getByTestId('model-activity-recorded')).toHaveTextContent('Recorded');
+
+			const recorded = () => Number(/(\d+)%/.exec(document.querySelector('[data-testid="model-activity-recorded"]')?.textContent ?? '')?.[1]);
+			const piled = () => (document.querySelector('[data-testid="day-chart"] path[class*="3b6fd8"]')?.getAttribute('d')?.match(/L1000 /g) ?? []).length;
+			const windowOf = (url?: string) => Number(new URLSearchParams(url?.split('?')[1] ?? '').get('window'));
+			const before = recorded();
+
+			// three hours later the 30 s refresh runs
+			vi.setSystemTime(Date.now() + 3 * 3600 * 1000);
+			vi.advanceTimersByTime(31000);
+			await vi.waitFor(() => expect(windowOf(requests.at(-1))).toBeGreaterThan(windowOf(requests.at(-2))));
+
+			const asked = windowOf(requests.at(-1));
+
+			await vi.waitFor(() => expect(recorded()).toBe(Math.round((1 - gap / asked) * 100)));
+			expect(recorded()).not.toBe(before);
+			expect(piled()).toBeLessThanOrEqual(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('the over-30 sentence stays while a new pick is half made, and goes when that pick is abandoned', async () => {
+		await openPicker();
+		const oldest = shiftDay(today(), -30);
+
+		for (let i = 0; i < 3 && !dayButton(oldest); i++) await month('prev');
+		dayButton(oldest)?.click();
+		for (let i = 0; i < 3 && !dayButton(today()); i++) await month('next');
+		dayButton(today())?.click();
+		await expect.element(page.getByTestId('activity-range-note')).toBeVisible();
+
+		await page.getByTestId('activity-range-trigger').click();
+		await expect.element(page.getByTestId('activity-range-popover')).toBeVisible();
+		await vi.waitFor(() => expect(dayButton(today())).not.toBeNull());
+		dayButton(shiftDay(today(), -2))?.click();
+		await expect.element(page.getByTestId('activity-range-hint')).toHaveTextContent('tap the same day again to see just that day');
+		expect(document.querySelector('[data-testid="activity-range-note"]')).not.toBeNull();
+
+		await userEvent.keyboard('{Escape}');
+		await expect.element(page.getByTestId('activity-range-popover')).not.toBeInTheDocument();
+		expect(document.querySelector('[data-testid="activity-range-note"]')).toBeNull();
+	});
+
+	it('over several days the "Not recording" times carry their dates', async () => {
+		(globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: RequestInfo | URL) => {
+			const url = String(input instanceof Request ? input.url : input);
+			const end = Number(new URLSearchParams(url.split('?')[1] ?? '').get('end')) || Date.now() / 1000;
+
+			if (url.includes('/api/model/activity')) requests.push(url);
+
+			return new Response(JSON.stringify({ gaps: [{ from: end - 7200, to: end - 3600 }], points: [], reachable: true }), { headers: { 'content-type': 'application/json' } });
+		});
+		await openPicker();
+		await page.getByTestId('activity-range-preset').nth(1).click();
+
+		const month = new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(Date.now() - 7200 * 1000));
+
+		await expect.element(page.getByTestId('model-activity-gaps')).toHaveTextContent(new RegExp(`Not recording: \\d+ ${month} .* to \\d+ ${month} `));
 	});
 });

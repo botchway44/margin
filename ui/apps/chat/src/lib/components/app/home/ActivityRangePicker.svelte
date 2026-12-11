@@ -60,7 +60,7 @@
 	const shown = $derived<Picking>(picking.from ? picking : range ? { from: range.from, to: range.to } : { from: now, to: now });
 	const atFirstMonth = $derived(view.year === min.getFullYear() && view.month === min.getMonth());
 	const atLastMonth = $derived(view.year === max.getFullYear() && view.month === max.getMonth());
-	const hint = $derived(picking.from ? 'Now pick the last day.' : 'Pick the first day.');
+	const hint = $derived(picking.from ? 'Now pick the last day, or tap the same day again to see just that day.' : 'Pick the first day.');
 
 	function apply(next: ActivityRange) {
 		onpick(isToday(next, new Date()) ? null : next);
@@ -74,15 +74,25 @@
 
 		picking = result.picking;
 
-		if (!result.range) {
-			note = result.note;
-
-			return;
-		}
+		// the sentence about the last finished choice stays through a half-made pick; only a finished range replaces it
+		if (!result.range) return;
 
 		note = result.note;
 		apply(result.range);
 	}
+
+	// closing the calendar in the middle of a pick drops that pick and the old sentence with it (the person moved on)
+	$effect(() => {
+		if (open) return;
+
+		untrack(() => {
+			if (!picking.from) return;
+
+			picking = { from: null, to: null };
+			hover = null;
+			note = '';
+		});
+	});
 
 	function choosePreset(days: number) {
 		note = '';

@@ -123,7 +123,7 @@ try {
 
 		await goTo(first);
 		await day(first).click();
-		check(`6@${width}: after the first tap the hint asks for the last day`, (await page.getByTestId('activity-range-hint').textContent()) === 'Now pick the last day.');
+		check(`6@${width}: after the first tap the hint asks for the last day`, (await page.getByTestId('activity-range-hint').textContent()) === 'Now pick the last day, or tap the same day again to see just that day.');
 		await goTo(last);
 		await day(last).click();
 		await page.getByTestId('activity-range-popover').waitFor({ state: 'detached' });
