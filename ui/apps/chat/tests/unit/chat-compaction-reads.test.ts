@@ -1,0 +1,72 @@
+// C-243 (3): a compaction of a long chat reads the whole branch from the database once (plus once after, to size the result), not once per step.
+
+import { FakeChatDb } from './helpers/fake-chat-db';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const db = new FakeChatDb();
+
+vi.mock('#lib/services/database.service.ts', () => ({
+	DatabaseService: new Proxy(
+		{},
+		{ get: (_t, name: string) => (db.service as Record<string, unknown>)[name] }
+	)
+}));
+vi.mock('#lib/services/chat-path.service.ts', () => ({
+	CHAT_PAGE_SIZE: 50,
+	fetchPathPage: (conv: string, request: object) => db.fetchPage(conv, request)
+}));
+vi.mock('#lib/services/summary.ts', () => ({
+	SummaryError: class SummaryError extends Error {},
+	summarizeViaStore: async () => ({ model: 'writer', summary: 'THE SUMMARY' })
+}));
+vi.mock('#lib/services/summary-limit.ts', () => ({ summaryInputLimit: async () => Infinity }));
+vi.mock('#lib/services/episodes.ts', async (original) => ({
+	...(await original<object>()),
+	saveEpisode: async () => ({})
+}));
+vi.mock('#lib/services/episode-merge.ts', () => ({
+	mergedEarlierNotes: async () => null,
+	requestMerge: async () => {}
+}));
+
+import { ChatService } from '#lib/services/chat.service.ts';
+import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
+import { chatStore } from '#lib/stores/chat/index.svelte.ts';
+import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
+
+beforeEach(async () => {
+	db.messages.clear();
+	vi.restoreAllMocks();
+	vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(ChatService, 'normalizeMessagesForApi').mockImplementation(async (m) => m as never);
+	vi.spyOn(agenticStore, 'requestFor').mockResolvedValue({ messages: [] } as never);
+	chatStore.setChatLoading('long', false);
+});
+
+describe('compacting a long chat', () => {
+	it('reads the whole branch at most twice (before it, and once to size the result), not once per step', async () => {
+		db.seed(120, { system: true });
+		expect(await conversationsStore.loadConversation('long')).toBe(true);
+
+		const reads = vi.spyOn(db.service, 'getConversationMessages');
+
+		await chatStore.compactConversation();
+
+		const node = [...db.messages.values()].find((m) => m.type === 'compaction');
+
+		expect(node?.content).toBe('THE SUMMARY'); // it really ran to the end
+		expect(reads.mock.calls.length).toBeLessThanOrEqual(2);
+	});
+
+	it('a chat that is all in the window needs no read at all (positive control)', async () => {
+		db.seed(12, { system: true });
+		expect(await conversationsStore.loadConversation('long')).toBe(true);
+
+		const reads = vi.spyOn(db.service, 'getConversationMessages');
+
+		await chatStore.compactConversation().catch(() => {});
+
+		expect(reads).not.toHaveBeenCalled();
+	});
+});
