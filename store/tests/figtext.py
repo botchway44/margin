@@ -17,7 +17,6 @@ import struct
 import zipfile
 import zlib
 from pathlib import Path
-from typing import Any
 
 import zstd_pure
 
@@ -79,7 +78,10 @@ def _schema(data: bytes) -> Defs:
     return defs
 
 
-def _value(r: _Reader, defs: Defs, t: int) -> Any:
+type Value = None | bool | int | float | str | list[Value] | dict[str, Value]
+
+
+def _value(r: _Reader, defs: Defs, t: int) -> Value:
     if t < 0:
         kind = BUILTIN[~t]
         if kind == "bool":
@@ -99,7 +101,7 @@ def _value(r: _Reader, defs: Defs, t: int) -> Any:
         return next((fn for fn, _, _, val in fields if val == v), v)
     if kind == 1:  # struct
         return {fn: _field(r, defs, ft, arr) for fn, ft, arr, _ in fields}
-    out: dict[str, Any] = {}  # message
+    out: dict[str, Value] = {}  # message
     while True:
         fid = r.uvar()
         if fid == 0:
@@ -112,7 +114,7 @@ def _value(r: _Reader, defs: Defs, t: int) -> Any:
             raise ValueError(f"field {fid} is not in {name}")
 
 
-def _field(r: _Reader, defs: Defs, t: int, arr: int) -> Any:
+def _field(r: _Reader, defs: Defs, t: int, arr: int) -> Value:
     if arr:
         return [_value(r, defs, t) for _ in range(r.uvar())]
     return _value(r, defs, t)
@@ -122,7 +124,21 @@ def _chunk(c: bytes) -> bytes:
     return zstd_pure.decompress(c) if c[:4] == ZSTD_MAGIC else zlib.decompress(c, -15)
 
 
-def load_document(path: Path) -> dict[str, Any]:
+def _obj(v: Value) -> dict[str, Value]:
+    return v if isinstance(v, dict) else {}
+
+
+def _str(v: Value) -> str:
+    return v if isinstance(v, str) else ""
+
+
+def _guid(v: Value) -> tuple[int, int] | None:
+    g = _obj(v)
+    session, local = g.get("sessionID"), g.get("localID")
+    return (session, local) if isinstance(session, int) and isinstance(local, int) else None
+
+
+def load_document(path: Path) -> dict[str, Value]:
     """The decoded document of a .fig file."""
     with zipfile.ZipFile(path) as z:
         data = z.read("canvas.fig")
@@ -135,22 +151,22 @@ def load_document(path: Path) -> dict[str, Any]:
         pos += 4 + n
     defs = _schema(_chunk(chunks[0]))
     root = next(i for i, d in enumerate(defs) if d[0] == "Message")
-    return _value(_Reader(_chunk(chunks[1])), defs, root)
+    return _obj(_value(_Reader(_chunk(chunks[1])), defs, root))
 
 
 def page_texts(path: Path) -> dict[str, list[str]]:
     """Every page name of the file with the text of each TEXT node on it (empty strings included)."""
-    nodes = load_document(path)["nodeChanges"]
-    key = lambda g: (g["sessionID"], g["localID"])  # noqa: E731
-    by_guid = {key(n["guid"]): n for n in nodes}
-    pages: dict[str, list[str]] = {n["name"]: [] for n in nodes if n.get("type") == "CANVAS"}
+    raw = load_document(path).get("nodeChanges")
+    nodes = [_obj(n) for n in raw] if isinstance(raw, list) else []
+    by_guid = {g: n for n in nodes if (g := _guid(n.get("guid")))}
+    pages: dict[str, list[str]] = {_str(n.get("name")): [] for n in nodes if n.get("type") == "CANVAS"}
     for n in nodes:
         if n.get("type") != "TEXT":
             continue
-        up: dict[str, Any] | None = n
+        up: dict[str, Value] | None = n
         while up is not None and up.get("type") != "CANVAS":
-            parent = up.get("parentIndex")
-            up = by_guid.get(key(parent["guid"])) if parent else None
+            parent = _guid(_obj(up.get("parentIndex")).get("guid"))
+            up = by_guid.get(parent) if parent else None
         if up is not None:
-            pages[up["name"]].append(n.get("textData", {}).get("characters", ""))
+            pages[_str(up.get("name"))].append(_str(_obj(n.get("textData")).get("characters")))
     return pages
