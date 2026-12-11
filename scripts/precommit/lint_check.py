@@ -10,8 +10,8 @@ The rules are named here (RUFF_ARGS), not left to ruff's defaults: newer ruff re
 (0.17 adds hundreds of style rules), so "the defaults" would change with whichever ruff a person has installed.
 E4, E7, E9 and F are the long-standing default set. `--isolated` ignores any ruff settings file.
 
-The staged text is linted (as the format check does), not the working copy. When ruff is not installed the check skips
-with one line and exits 0.
+The staged text is linted (as the format check does), not the working copy. ruff is found as the format check finds it
+(MARGIN_RUFF, then `uv run --project store ruff`, then PATH); when none is found the check skips with one line and exits 0.
 
     python3 scripts/precommit/lint_check.py
     MARGIN_RUFF=<path to ruff> python3 scripts/precommit/lint_check.py    # use this ruff (tests)
@@ -30,9 +30,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 
-def load_format_helpers() -> tuple[Callable[[str | None, str | None], str | None], Callable[..., bytes | None]]:
+def load_format_helpers() -> tuple[
+    Callable[[str | None, str | None], list[str] | None], Callable[..., bytes | None]
+]:
     """find_ruff and git_bytes from the format check next to this file (one copy; `python3 -I` has no script folder on its path)."""
-    spec = importlib.util.spec_from_file_location("format_check", Path(__file__).with_name("format_check.py"))
+    spec = importlib.util.spec_from_file_location(
+        "format_check", Path(__file__).with_name("format_check.py")
+    )
     if spec is None or spec.loader is None:
         raise ImportError("scripts/precommit/format_check.py is missing")
     module = importlib.util.module_from_spec(spec)
@@ -45,32 +49,61 @@ find_ruff, git_bytes = load_format_helpers()
 # The ONE list. Folders that report 0 errors with RUFF_ARGS today (a trailing slash; subfolders are included).
 LINT_FOLDERS: tuple[str, ...] = ("store/src/chatstore/toolsources/",)
 
-RUFF_ARGS: tuple[str, ...] = ("check", "--isolated", "--no-cache", "--select", "E4,E7,E9,F")
+RUFF_ARGS: tuple[str, ...] = (
+    "check",
+    "--isolated",
+    "--no-cache",
+    "--select",
+    "E4,E7,E9,F",
+)
 
 HIT = re.compile(r"^(?P<file>.+?):(?P<line>\d+):\d+: (?P<rest>\S.*)$")
 
 
 def in_scope(name: str) -> bool:
-    return name.endswith(".py") and any(name.startswith(folder) for folder in LINT_FOLDERS)
+    return name.endswith(".py") and any(
+        name.startswith(folder) for folder in LINT_FOLDERS
+    )
 
 
 def staged_names() -> list[str]:
-    raw = git_bytes("diff", "--cached", "--name-only", "--diff-filter=AM", "-z") or b""
+    raw = (
+        git_bytes(
+            "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=AM", "-z"
+        )
+        or b""
+    )
     return [name for name in raw.decode().split("\0") if in_scope(name)]
 
 
-def lint(ruff: str, name: str, content: bytes) -> list[str]:
+def lint(ruff: list[str], name: str, content: bytes) -> list[str]:
     """One `file:line: RULE message` per hit ruff finds in `content` (the text of file `name`)."""
     done = subprocess.run(
-        [ruff, *RUFF_ARGS, "--output-format", "concise", "--stdin-filename", name, "-"],
+        [
+            *ruff,
+            *RUFF_ARGS,
+            "--output-format",
+            "concise",
+            "--stdin-filename",
+            name,
+            "-",
+        ],
         input=content,
         capture_output=True,
     )
     if done.returncode == 0:
         return []
-    hits = [m for m in map(HIT.match, done.stdout.decode(errors="replace").splitlines()) if m]
-    if not hits:  # ruff failed without a parsable hit: say so rather than let the commit through
-        return [f"{name}: ruff check failed: {done.stderr.decode(errors='replace').strip()[:200]}"]
+    hits = [
+        m
+        for m in map(HIT.match, done.stdout.decode(errors="replace").splitlines())
+        if m
+    ]
+    if (
+        not hits
+    ):  # ruff failed without a parsable hit: say so rather than let the commit through
+        return [
+            f"{name}: ruff check failed: {done.stderr.decode(errors='replace').strip()[:200]}"
+        ]
     return [f"{m['file']}:{m['line']}: {m['rest']}" for m in hits]
 
 
@@ -80,7 +113,10 @@ def main() -> int:
         return 0
     ruff = find_ruff(os.environ.get("MARGIN_RUFF"), os.environ.get("PATH"))
     if ruff is None:
-        print("pre-commit: ruff is not installed, so the lint check of staged Python files is skipped (brew install ruff)", file=sys.stderr)
+        print(
+            "pre-commit: ruff is not installed, so the lint check of staged Python files is skipped (cd store && uv sync, or brew install ruff)",
+            file=sys.stderr,
+        )
         return 0
     found: list[str] = []
     for name in names:
