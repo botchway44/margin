@@ -96,7 +96,7 @@ try {
 		await post('/api/conversations/delete', { ids: [c.id] });
 	}
 	if (synthetic) fs.rmSync((await get(`/api/memory?conv=${synthetic}`)).chatDir, { recursive: true, force: true });
-	await post('/api/workspace', { path: previous || null });
+	if (!(await post('/api/workspace', { path: previous || null })).ok) throw new Error('restoring the opened folder failed: the owner\'s store may still point at a test folder');
 	fs.rmSync(profile, { recursive: true, force: true });
 }
 console.log('restored: workspace =', (await get('/api/workspace/remembered')).path, '|', (await get('/api/conversations')).length, 'conversations');

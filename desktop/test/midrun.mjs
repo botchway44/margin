@@ -107,7 +107,7 @@ try {
 		await post('/api/conversations/delete', { ids: [c.id] });
 		fs.rmSync(path.join(dataDir(), 'chats', c.id), { recursive: true, force: true });
 	}
-	await post('/api/workspace', { path: previous || null });
+	if (!(await post('/api/workspace', { path: previous || null })).ok) throw new Error('restoring the opened folder failed: the owner\'s store may still point at a test folder');
 	for (const n of fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []) if (!wsBefore.has(n)) fs.rmSync(path.join(wsBase, n), { recursive: true, force: true });
 	for (const d of [proj, profile]) fs.rmSync(d, { recursive: true, force: true });
 }

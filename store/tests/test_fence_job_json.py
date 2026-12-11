@@ -88,5 +88,54 @@ def test_the_profile_text_has_the_deny_after_the_allows_so_it_is_the_last_match(
     text = profile_for(scope(world), world.scratch)
     lines = text.splitlines()
     deny = [i for i, ln in enumerate(lines) if "regex" in ln and ln.startswith("(deny file-read*")]
-    allow = [i for i, ln in enumerate(lines) if ln.startswith("(allow file-read* (subpath")]
-    assert deny and allow and min(deny) > max(allow)
+    own = f'(allow file-read* (subpath "{scope(world).own_chat}"))'
+    allow = [i for i, ln in enumerate(lines) if ln.startswith("(allow file-read* (subpath") and ln != own]
+    assert deny and allow and min(deny) > max(allow)  # every folder allow comes before the first job-state deny (the chat folder's own allow is also listed readable; it is repeated below)
+    last = max(i for i, ln in enumerate(lines) if ln == own)
+    assert last > min(deny)  # the chat's own folder comes back after the job-state denies...
+    assert lines[last + 1].startswith("(deny file-read*") and "regex" in lines[last + 1]  # ...and job.json is refused in it again
+
+
+# --- a job run's OWN chat folder is me/jobs/<job>/runs/<run>/ (chatdirs.py chat()): it must stay readable to that chat, signed state never ---
+
+@pytest.fixture
+def run_world(world: World) -> World:
+    mine, other = world.data / "me" / "jobs" / "j" / "runs" / "r1", world.data / "me" / "jobs" / "j" / "runs" / "r2"
+    for path, text in {
+        mine / "rules.md": "my run rules", mine / "notes.md": "my run notes", mine / "job.json": "signed in my run folder",
+        mine / "work" / "x.txt": "my work file", other / "rules.md": "OTHER chat's rules", other / "work" / "y.txt": "other work",
+    }.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return world
+
+
+def run_scope(w: World) -> FenceScope:
+    return fence_scope(data_dir=w.data, home=w.home, chat_dir=w.data / "me" / "jobs" / "j" / "runs" / "r1", opened=None, always=[], once=[],
+                       readable_private=[w.data / "me", w.data / "me" / "jobs" / "j" / "runs" / "r1"], code_dirs=[w.repo])
+
+
+def fenced_run(w: World, command: str) -> tuple[int | None, str]:
+    done = run_fenced(command, run_scope(w), timeout=20, env=command_env(w))
+    return done.exit_code, done.output
+
+
+@needs_fence
+def test_a_job_runs_own_chat_folder_can_list_and_read_its_files(run_world: World) -> None:
+    mine = run_world.data / "me" / "jobs" / "j" / "runs" / "r1"
+    code, out = fenced_run(run_world, f"pwd; ls {mine}; cat {mine}/rules.md {mine}/notes.md {mine}/work/x.txt")
+    assert code == 0 and "my run rules" in out and "my run notes" in out and "my work file" in out and "rules.md" in out and "Operation not permitted" not in out
+
+
+@needs_fence
+def test_signed_state_stays_refused_even_inside_the_runs_own_folder_and_other_runs_stay_refused(run_world: World) -> None:
+    base = run_world.data / "me" / "jobs" / "j"
+    for command, secret in (
+        (f"cat {base}/runs/r1/job.json", "signed in my run folder"),
+        (f"cat {base}/job.json", "{}"),
+        (f"cat {base}/runs/r2/rules.md", "OTHER chat's rules"),
+        (f"cat {base}/runs/r2/work/y.txt", "other work"),
+        (f"ls {base}/runs/r2", "rules.md"),
+    ):
+        code, out = fenced_run(run_world, command)
+        assert code != 0 and secret not in out and "Operation not permitted" in out, command

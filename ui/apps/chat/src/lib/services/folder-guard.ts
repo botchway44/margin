@@ -203,7 +203,14 @@ export async function workspaceState(): Promise<WorkspaceState | null> {
 /** "Open without a folder": the store stops remembering the folder that went away. */
 export async function forgetWorkspace(): Promise<boolean> {
 	try {
-		return (await postJson('/api/workspace', { path: null }, await uiToken.get())).ok;
+		let response = await postJson('/api/workspace', { path: null }, await uiToken.get());
+
+		if (response.status === 403) {
+			uiToken.reset(); // a restarted store answers 403 to the old token: ask once more, retry once
+			response = await postJson('/api/workspace', { path: null }, await uiToken.get());
+		}
+
+		return response.ok;
 	} catch {
 		return false;
 	}

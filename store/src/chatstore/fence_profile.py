@@ -13,7 +13,8 @@ SBPL decides by the LAST rule that matches, so the order below matters:
 5. a job's signed state is refused for reading again (C-265): `job.json` anywhere in the data folder, and the run records and notebook of `me/jobs/<job>/`
    (the folder guard refuses them to the file tools, jobguard.py; `me/` and the chat folder are readable, so the fence must say it too). Case-insensitive,
    because the disk may ignore case. The job's notes, JOB.md and rules stay readable;
-6. Margin's own code folders are refused for writing again (belt and braces), then local network, Apple Events and app launching.
+   A job run's own chat folder is `me/jobs/<job>/runs/<run>/`: it is allowed back in after those denies (`scope.own_chat`), but `job.json` stays refused in it;
+7. Margin's own code folders are refused for writing again (belt and braces), then local network, Apple Events and app launching.
 
 A folder name is only ever pasted after `sbpl_quote` has accepted it. A name that could end the string or open a rule is refused
 with `ProfileError`: it is never escaped, because an escape that is wrong once is a hole in a fence.
@@ -86,6 +87,15 @@ def _job_state_denies(data: list[str]) -> list[str]:
     return [f'(deny file-read* (require-all {item} (regex #"{pattern}")))' for item in data for pattern in _JOB_STATE]
 
 
+def _own_chat_rules(scope: FenceScope) -> list[str]:
+    """Allow this chat's own folder back in after the job-state denies, then refuse `job.json` in it again."""
+    if scope.own_chat is None:
+        return []
+    item = f"(subpath {sbpl_quote(str(scope.own_chat))})"
+
+    return [f"(allow file-read* {item})", f'(deny file-read* (require-all {item} (regex #"/{_ci('job.json')}$")))']
+
+
 def profile_for(scope: FenceScope, scratch: Path) -> str:
     """The profile for one command: writes only into `scope.writable` and `scratch`, no reads or writes in the data folder (but this chat's own private folders may be read), no local network, no Apple Events, no app launching. Same input, same text."""
     for folder in (*scope.writable, scratch):
@@ -108,6 +118,7 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     out += [f"(allow file-write* {item})" for item in writable]
     out += above
     out += job_state
+    out += _own_chat_rules(scope)
     out += [f"(deny file-write* {item})" for item in extra]
     out += [
         "(deny network-outbound (remote unix-socket))",  # docker, tmux, ssh-agent: a local socket is a way round every file rule

@@ -112,7 +112,7 @@ try {
 			await post('/api/conversations/delete', { ids: [c.id] });
 		}
 	}
-	await post('/api/workspace', { path: previousWorkspace || null });
+	if (!(await post('/api/workspace', { path: previousWorkspace || null })).ok) throw new Error('restoring the opened folder failed: the owner\'s store may still point at a test folder');
 	if (summarizerBefore === null) fs.rmSync(summarizerFile, { force: true });
 	else fs.writeFileSync(summarizerFile, summarizerBefore);
 	for (const n of fs.existsSync(wsBase) ? fs.readdirSync(wsBase) : []) if (!wsBefore.has(n)) fs.rmSync(path.join(wsBase, n), { recursive: true, force: true });

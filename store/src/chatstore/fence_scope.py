@@ -33,6 +33,7 @@ class FenceScope:
     readable_private: tuple[Path, ...]  # inside the data folder: what it may read (this chat's folder, its workspace's notes)
     data_names: tuple[Path, ...]  # the data folder and every alias (~/.margin, ~/.llama-ui-lab), real and as written
     deny_write_extra: tuple[Path, ...]  # Margin's code folder, the llama.cpp binary folder (belt and braces under the allowlist)
+    own_chat: Path | None = None  # this chat's own folder (real path, inside the data folder): readable whatever the job-state denies say, `job.json` excepted (C-265)
 
 
 def _disk_spelling(path: Path) -> Path:
@@ -156,6 +157,15 @@ def _private_reads(items: list[Path], data_dir: Path) -> list[Path]:
     return kept
 
 
+def _own_chat(chat_dir: Path, data_dir: Path) -> Path | None:
+    """The chat's own folder as it really is, only when it lies inside the data folder (a job run's chat folder is `me/jobs/<job>/runs/<run>/`, inside `me/`)."""
+    if not _clean(chat_dir):
+        return None
+    real, base = _real(chat_dir), _real(data_dir)
+
+    return real if real != base and contained(real, base) else None
+
+
 def fence_scope(
     *,
     data_dir: Path,
@@ -191,4 +201,5 @@ def fence_scope(
         readable_private=tuple(_private_reads(readable_private, data_dir)),
         data_names=_data_names(data_dir, home),
         deny_write_extra=tuple(dict.fromkeys(_real(d) for d in code_dirs if _clean(d))),
+        own_chat=_own_chat(chat_dir, data_dir),
     )
