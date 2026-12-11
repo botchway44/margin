@@ -47,7 +47,11 @@ def load_format_helpers() -> tuple[
 find_ruff, git_bytes = load_format_helpers()
 
 # The ONE list. Folders that report 0 errors with RUFF_ARGS today (a trailing slash; subfolders are included).
-LINT_FOLDERS: tuple[str, ...] = ("store/src/chatstore/toolsources/",)
+LINT_FOLDERS: tuple[str, ...] = (
+    "store/src/chatstore/toolsources/",
+    "store/src/chatstore/connectors/",
+    "store/tests/memeval/",
+)
 
 RUFF_ARGS: tuple[str, ...] = (
     "check",
