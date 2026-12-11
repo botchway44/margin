@@ -17,11 +17,17 @@ from typing import Protocol
 
 from . import sourcelog
 from .client_gone import has_hung_up
-from .pagetoken import MESSAGE as TOKEN_MESSAGE
 from .ondemand import OnDemandServer
+from .pagetoken import MESSAGE as TOKEN_MESSAGE
 from .providers import PROVIDERS, ProviderError, Providers
-from .small_lane import LaneBusy, SmallLane
-from .summarize import SummaryCancelled, SummaryTruncated, SummaryUnavailable, note_fallback, summarize
+from .small_lane import LaneBusy, NobodyWaiting, SmallLane
+from .summarize import (
+    SummaryCancelled,
+    SummaryTruncated,
+    SummaryUnavailable,
+    note_fallback,
+    summarize,
+)
 
 Answer = tuple[int, dict[str, object]]
 
@@ -94,7 +100,7 @@ def handle(
         logged("done", chars=len(text))
         return 200, {"summary": text, "model": who, "prompt_tokens": 0, "wall_ms": int((time.monotonic() - started) * 1000)}
     try:
-        with (lane.background() if background else lane.foreground()) if lane is not None else contextlib.nullcontext():
+        with (lane.background() if background else lane.foreground(gone=client_gone)) if lane is not None else contextlib.nullcontext():
             if summary_server is not None:  # load the small model now, unload it when idle
                 with summary_server.use() as url:
                     result = summarize(url, messages, prompt, stop=client_gone)
@@ -103,7 +109,7 @@ def handle(
     except LaneBusy as error:
         logged("busy")
         return 409, {"error": str(error), "reason": "busy"}
-    except SummaryCancelled:
+    except (SummaryCancelled, NobodyWaiting):
         logged("cancelled")  # the app hung up, or the person's own call took the small model: nobody is waiting for this answer
         return 409, {"error": "the summary was stopped", "reason": "cancelled"}
     except SummaryUnavailable as error:
@@ -113,7 +119,8 @@ def handle(
         logged("failed", reason=str(error)[:120])
         return 503, {"error": str(error), "fallback": no_model}
     except SummaryTruncated as error:
-        note_fallback()
+        if not background:  # a draft never falls back to the chat model: the count is of the person's own summaries
+            note_fallback()
         logged("failed", reason=str(error)[:120])
         return 502, {"error": str(error)}
     logged("done", chars=len(result.text), prompt_tokens=result.prompt_tokens)

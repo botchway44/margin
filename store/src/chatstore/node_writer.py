@@ -36,7 +36,7 @@ def local_of(summary_server: OnDemandServer | None, summary_url: str | None, lan
     if summary_server is not None:
         reach = summary_server.use
     elif summary_url:
-        reach = lambda: nullcontext(summary_url)  # noqa: E731
+        reach = lambda: nullcontext(summary_url)
     else:
         return None
     return reach if lane is None else lambda: _in_lane(lane, reach)

@@ -26,6 +26,10 @@ class LaneBusy(Exception):
     """The small model is taken by another job; try again later."""
 
 
+class NobodyWaiting(Exception):
+    """A person's call was waiting for the lane and the page that asked hung up: it stops waiting, so the small model is not loaded for nobody."""
+
+
 @dataclass(frozen=True)
 class Hold:
     foreground: bool
@@ -58,10 +62,13 @@ class SmallLane:
         yield from self._run(hold)
 
     @contextlib.contextmanager
-    def foreground(self, wait: float = FOREGROUND_WAIT_SECONDS) -> Iterator[Hold]:
+    def foreground(self, wait: float = FOREGROUND_WAIT_SECONDS, gone: Callable[[], bool] | None = None) -> Iterator[Hold]:
+        """`gone` says whether the page that asked has hung up; it is asked on each turn of the wait, and a yes raises NobodyWaiting."""
         end = self._clock() + wait
         with self._changed:
             while self._holder is not None:
+                if gone is not None and gone():
+                    raise NobodyWaiting("the page hung up while waiting for the small model")
                 if not self._holder.foreground:
                     self._holder.cancel.set()
                 left = end - self._clock()

@@ -10,6 +10,7 @@ one JSON body is read as before.
 
 from __future__ import annotations
 
+import errno
 import http.client
 import json
 import socket
@@ -21,6 +22,7 @@ from urllib.parse import urlparse
 
 from . import small_lane
 
+ALREADY_CLOSED = (errno.ENOTCONN, errno.EBADF, errno.EINVAL, errno.ECONNRESET, errno.EPIPE)  # what shutdown() says about a socket that is already finished
 TURN_SECONDS = 0.2  # how often the waiting side asks stop()
 
 
@@ -54,8 +56,9 @@ class _Run:
         if sock is not None:
             try:
                 sock.shutdown(socket.SHUT_RDWR)  # the server sees the close and stops; a read blocked in the worker ends
-            except OSError:
-                pass
+            except OSError as error:
+                if error.errno not in ALREADY_CLOSED:  # the call had already ended or been reset: nothing left to close; anything else is a real fault
+                    raise
 
 
 def _read(run: _Run, url: str, payload: bytes, timeout: float) -> None:

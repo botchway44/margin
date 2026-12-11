@@ -9,7 +9,7 @@ import pytest
 from chatstore.me_consolidate import MeConsolidation
 from chatstore.node_writer import local_of, make_writer
 from chatstore.notebook import Notebook
-from chatstore.small_lane import LaneBusy, SmallLane
+from chatstore.small_lane import LaneBusy, NobodyWaiting, SmallLane
 
 from chatstore.chatdirs import ChatDirs
 from test_notebook import _turns
@@ -134,3 +134,16 @@ def test_the_learn_from_my_chats_run_waits_inside_its_idle_wait_and_ends_busy_wi
     with lane.background():
         outcome = job.run()
     assert outcome.status == "busy" and "again next time" in outcome.error
+
+
+def test_a_foreground_taker_whose_page_hung_up_stops_waiting_and_never_takes_the_lane():
+    lane = SmallLane()
+    gone = {"yes": False}
+    threading.Timer(0.3, lambda: gone.update(yes=True)).start()
+    with lane.foreground():  # another person's call holds the lane
+        started = time.monotonic()
+        with pytest.raises(NobodyWaiting):
+            with lane.foreground(wait=5, gone=lambda: gone["yes"]):
+                raise AssertionError("must not get the lane")
+        assert time.monotonic() - started < 2
+    assert not lane.busy()

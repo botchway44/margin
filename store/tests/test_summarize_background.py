@@ -8,10 +8,12 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from test_providers import fake_claude, make
+from test_summarize import fake_model
+
+from chatstore import summarize
 from chatstore.db import Store
 from chatstore.server import make_server
-
-from test_providers import fake_claude, make
 
 ASK = {"messages": [{"role": "user", "content": "hi"}], "prompt": "Summarize."}
 
@@ -178,5 +180,39 @@ def test_a_call_without_the_flag_behaves_as_before_and_needs_no_token():
     try:
         status, body = post(server, ASK)
         assert status == 200 and body["summary"] == "w0 w1" and body["model"] == "gemma.gguf"
+    finally:
+        server.shutdown()
+
+
+def test_a_draft_that_is_cut_off_twice_is_a_502_and_is_not_counted_as_a_fallback_but_a_persons_summary_still_is():
+    model, _, url = fake_model("It was going to say", finish="length")
+    server = serve(summary_url=url)
+    token = token_of(server)
+    before = summarize.PATH_COUNTS["fallback"]
+    try:
+        assert post(server, {**ASK, "background": True}, token)[0] == 502
+        assert summarize.PATH_COUNTS["fallback"] == before  # a draft never falls back to the chat model, so there is nothing to count
+        assert post(server, ASK)[0] == 502
+        assert summarize.PATH_COUNTS["fallback"] == before + 1
+    finally:
+        server.shutdown()
+        model.shutdown()
+
+
+def test_a_persons_summary_waiting_behind_another_whose_page_hangs_up_ends_without_loading_the_model():
+    slow = SlowModel(pieces=40)
+    server = serve(summary_url=slow.url)
+    try:
+        first, firsts = in_thread(lambda: post(server, ASK))  # a person's own summary: it holds the lane and is never cancelled by another
+        assert slow.started.wait(5)
+        sock = socket.create_connection(("127.0.0.1", server.server_port))
+        raw = json.dumps(ASK).encode()
+        sock.sendall(b"POST /api/summarize HTTP/1.1\r\nHost: 127.0.0.1\r\ncontent-type: application/json\r\ncontent-length: %d\r\n\r\n" % len(raw) + raw)
+        time.sleep(0.5)  # it is now waiting for the lane
+        sock.close()
+        first.join(15)
+        assert firsts[0][0] == 200
+        time.sleep(0.5)
+        assert slow.calls == 1  # the second never reached the model
     finally:
         server.shutdown()

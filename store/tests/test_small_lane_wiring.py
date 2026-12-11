@@ -9,6 +9,10 @@ import threading
 import time
 from pathlib import Path
 
+from test_me_consolidate import A_GOAL, World
+from test_notebook import _turns
+from test_summarize_background import ASK, SlowModel, in_thread, post, token_of
+
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.me_consolidate import MeConsolidation
@@ -16,10 +20,6 @@ from chatstore.node_writer import local_of, make_writer
 from chatstore.notebook import Notebook
 from chatstore.server import make_server
 from chatstore.small_lane import SmallLane
-
-from test_me_consolidate import A_GOAL, World
-from test_notebook import _turns
-from test_summarize_background import ASK, SlowModel, in_thread, post, token_of
 
 
 def serve(tmp_path: Path, model: SlowModel, lane: SmallLane, conv: str = "c-1"):
