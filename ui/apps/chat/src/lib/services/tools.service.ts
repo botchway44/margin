@@ -1,24 +1,15 @@
 /**
  * ToolsService - Stateless server tools API layer
  *
- * Fetches the server's /tools listing and streams tool execution results.
+ * Fetches the server's /tools listing (plus the app's fenced shell) and runs tools.
  * No reactive state; consumed by toolsStore.
  */
 
 import { API_TOOLS, HEADERS, HOME_TILDE, SEARCH } from '#lib/constants/index.ts';
 import { BuiltInTool, GlobSearchType, ToolResponseField } from '#lib/enums/index.ts';
 import type { GlobEntry, ServerToolInfo, ToolExecutionResult } from '#lib/types/index.ts';
-import { getJsonHeaders } from '#lib/utils/api-headers.ts';
-import {
-	apiFetch,
-	buildCaseInsensitiveGlob,
-	directoriesNamed,
-	joinPath,
-	lastPathSegment
-} from '#lib/utils/index.ts';
-import { serverUrl } from '#lib/utils/server-config.ts';
+import { apiFetch, buildCaseInsensitiveGlob, directoriesNamed } from '#lib/utils/index.ts';
 import { withFencedShell } from '#lib/utils/shell-tool.ts';
-import { parseSseJsonStream, type SseJsonEvent } from '#lib/utils/sse.ts';
 
 export class ToolsService {
 	/**
@@ -119,89 +110,6 @@ export class ToolsService {
 			return [];
 		}
 	}
-
-	/**
-	 * Stream a server tool's output chunks from the server. The server
-	 * `POST /tools` endpoint with `{stream: true}` emits `data: {"chunk": "..."}`
-	 * events followed by a terminal `data: {"done": true}` (optionally with
-	 * `error`). Yields the chunk string for each partial event.
-	 *
-	 * The terminal event's `error` field, if present, is yielded as a final
-	 * synthetic chunk prefixed with an error marker so the accumulated content
-	 * already carries the failure context for the caller.
-	 *
-	 * Throws synchronously if the server rejects the request (e.g. tool does
-	 * not support streaming, or 4xx/5xx response). The HTTP fetch goes through
-	 * a minimal text/event-stream reader since the chat SSE parser in
-	 * chat.service.ts embeds extra resume logic that is unnecessary here.
-	 */
-	static async *streamTool(
-		toolName: string,
-		params: Record<string, unknown>,
-		signal?: AbortSignal,
-		cwd?: string,
-		conversationId?: string
-	): AsyncGenerator<ToolStreamEvent> {
-		const headers = { ...getJsonHeaders(), ...toolHeaders(cwd, conversationId) };
-		const response = await fetch(serverUrl(API_TOOLS.EXECUTE), {
-			body: JSON.stringify({ params, stream: true, tool: toolName }),
-			headers,
-			method: 'POST',
-			signal
-		});
-
-		if (!response.ok || !response.body) {
-			const detail = await formatNonOkResponse(response);
-
-			throw new Error(detail);
-		}
-
-		const iterator = parseSseJsonStream<ToolServerEvent>(response, signal);
-
-		while (true) {
-			const next: IteratorResult<SseJsonEvent<ToolServerEvent>> = await iterator.next();
-
-			if (next.done) return;
-
-			const event = next.value.data;
-
-			if (event.exec_id !== undefined) {
-				yield { chunk: null, done: false, execId: event.exec_id };
-			}
-
-			if (event.chunk) {
-				yield { chunk: event.chunk, done: false };
-			}
-
-			if (event.done) {
-				yield { chunk: null, done: true, error: event.error };
-
-				return;
-			}
-		}
-	}
-}
-
-/**
- * One event from streaming a tool's output.
- *   - During execution: `chunk` is a non-empty text fragment, `done: false`.
- *   - On terminal event: `done: true`, `error` populated if the call failed,
- *     and `chunk` is null.
- */
-export interface ToolStreamEvent {
-	chunk: string | null;
-	done: boolean;
-	error?: string;
-	/** The server's id of the command an `exec_shell_command` call runs, sent first */
-	execId?: number;
-}
-
-/** Wire shape of one SSE event from `POST /tools?stream=true`. */
-interface ToolServerEvent {
-	chunk?: string;
-	done?: boolean;
-	error?: string;
-	exec_id?: number;
 }
 
 /** The headers that tell the server where a tool call runs and which conversation it is for */
@@ -213,27 +121,4 @@ function toolHeaders(cwd?: string, conversationId?: string): Record<string, stri
 	if (conversationId) headers[HEADERS.X_CONVERSATION_ID_HEADER] = conversationId;
 
 	return headers;
-}
-
-async function formatNonOkResponse(response: Response): Promise<string> {
-	const status = `${response.status} ${response.statusText}`.trim();
-
-	try {
-		const errBody = (await response.clone().json()) as { error?: string; message?: string };
-
-		if (errBody?.error) return `${status}: ${errBody.error}`;
-
-		if (errBody?.message) return `${status}: ${errBody.message}`;
-	} catch (error) {
-		console.error('[tools] Non-JSON error response, falling back to raw text:', error);
-		try {
-			const text = await response.text();
-
-			if (text.trim()) return `${status}: ${text.trim()}`;
-		} catch (error) {
-			console.error('[tools] Failed to read error response as text:', error);
-		}
-	}
-
-	return status || `HTTP ${response.status}`;
 }

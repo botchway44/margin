@@ -50,6 +50,15 @@ function readable(answer: ShellAnswer): ToolExecutionResult {
 	};
 }
 
+/** A whole number of seconds, or none (the store then uses its default): a model may send 30.5, 0 or nonsense. */
+function wholeSeconds(timeout: number | undefined): number | undefined {
+	if (timeout === undefined || !Number.isFinite(timeout)) return undefined;
+
+	const seconds = Math.round(timeout);
+
+	return seconds >= 1 ? seconds : undefined;
+}
+
 export class ShellService {
 	static async executeShell(
 		args: { command: string; timeout?: number },
@@ -61,7 +70,7 @@ export class ShellService {
 
 		try {
 			response = await fetch(`${STORE_URL}/api/shell/run`, {
-				body: JSON.stringify({ command: args.command, once, timeout: args.timeout }),
+				body: JSON.stringify({ command: args.command, once, timeout: wholeSeconds(args.timeout) }),
 				headers: {
 					'content-type': 'application/json',
 					[UI_TOKEN_HEADER]: await uiToken.get(signal),

@@ -288,7 +288,7 @@ At every level:
 - Tools from MCP servers keep their own prompts.
 - The run log records a call that left the folder without asking (`tool.outside_auto`) and every blocked read.
 
-What the default means: a host command (`exec_shell_command`) runs on the Mac without a prompt, inside the write fence (C-166 S7). The sandbox machine is the safer place for experiments.
+What the default means: a host command (`exec_shell_command`) runs on the Mac without a prompt. Since C-166 S7 it runs in the store's write fence: it can write only in the chat folder, the opened folder and the folders you set to "always allow", but it can still read whatever your user can read, and a container runtime (`TOOLS_RUNTIME`) keeps llama-server's own shell inside the container. The sandbox machine is the safer place for experiments.
 
 Other notes:
 

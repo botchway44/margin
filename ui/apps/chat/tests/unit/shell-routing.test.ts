@@ -11,6 +11,7 @@ import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import type { AgenticFlowCallbacks } from '#lib/types/agentic.js';
 import type { ApiChatMessageData } from '#lib/types/api.js';
 import type { DatabaseMessage } from '#lib/types/database.js';
+import { withFencedShell } from '#lib/utils/shell-tool.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: {} }));
@@ -19,6 +20,7 @@ const guardAnswer = vi.hoisted(() => ({ value: null as object | null }));
 
 vi.mock('#lib/services/folder-guard.ts', async (original) => ({
 	...(await original<object>()),
+	allowFolder: async () => null,
 	checkToolCall: async () => guardAnswer.value
 }));
 
@@ -75,7 +77,6 @@ const run = () =>
 		messages: [{ content: 'hi', role: 'user' }]
 	});
 
-let streamTool: ReturnType<typeof vi.spyOn>;
 let executeTool: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -89,9 +90,16 @@ beforeEach(() => {
 	vi.spyOn(toolsStore, 'getToolServerLabel').mockReturnValue('Server');
 	vi.spyOn(toolsStore, 'getPermissionKey').mockReturnValue('k');
 	vi.spyOn(permissionsStore, 'hasTool').mockReturnValue(true);
-	streamTool = vi.spyOn(ToolsService, 'streamTool').mockImplementation(async function* () {
-		yield { chunk: 'UNFENCED', done: true };
-	});
+	withFencedShell([
+		{
+			definition: { function: { name: 'write_file', parameters: {} }, type: 'function' },
+			display_name: 'w',
+			permissions: { write: true },
+			tool: 'write_file',
+			type: ToolSource.SERVER,
+			uses_cwd: true
+		}
+	]); // the default: llama-server serves no shell, the app's fenced one is offered
 	executeTool = vi
 		.spyOn(ToolsService, 'executeTool')
 		.mockResolvedValue({ content: 'file text', isError: false });
@@ -110,12 +118,31 @@ describe('shell routing', () => {
 		expect(shell.mock.calls[0][0]).toEqual({ command: 'echo hi', timeout: 20 });
 		expect(shell.mock.calls[0][1]).toBe(CONV);
 		expect(Array.isArray(shell.mock.calls[0][2])).toBe(true);
-		expect(streamTool).not.toHaveBeenCalled();
 		expect(executeTool).not.toHaveBeenCalled();
 		expect(requests[1].at(-1)).toMatchObject({
 			content: expect.stringContaining('hi'),
 			role: 'tool'
 		});
+	});
+
+	it('leaves the shell to llama-server only in a container runtime (no fenced shell offered)', async () => {
+		withFencedShell([
+			{
+				definition: { function: { name: 'exec_shell_command', parameters: {} }, type: 'function' },
+				display_name: 's',
+				permissions: { write: true },
+				tool: 'exec_shell_command',
+				type: ToolSource.SERVER,
+				uses_cwd: true
+			}
+		]);
+		const shell = vi.spyOn(ShellService, 'executeShell');
+
+		play('exec_shell_command', { command: 'echo hi' });
+		await run();
+
+		expect(shell).not.toHaveBeenCalled();
+		expect(executeTool).toHaveBeenCalledTimes(1);
 	});
 
 	it('does not touch the shell service for another tool', async () => {
@@ -143,15 +170,19 @@ describe('shell routing', () => {
 		vi.unstubAllGlobals();
 
 		expect(String(requests[1].at(-1)?.content)).toContain('not available on this machine');
-		expect(streamTool).not.toHaveBeenCalled();
 		expect(executeTool).not.toHaveBeenCalled();
 	});
 
-	it('sends the folders approved in the outside card as `once`, and none when nothing was outside', async () => {
-		const shell = vi
-			.spyOn(ShellService, 'executeShell')
-			.mockResolvedValue({ content: 'ok', isError: false });
+	const askAnswer = {
+		blocked: [],
+		canRemember: true,
+		folderStatus: 'ok',
+		paths: [{ dir: '/other/dir', path: '/other/dir/x.txt' }],
+		reason: '',
+		verdict: 'ask'
+	};
 
+	function inChat() {
 		vi.spyOn(conversationsStore, 'activeConversation', 'get').mockReturnValue({
 			currNode: null,
 			cwd: '/work/chat',
@@ -159,25 +190,56 @@ describe('shell routing', () => {
 			lastModified: 0,
 			name: 'chat'
 		});
-		guardAnswer.value = {
-			blocked: [],
-			canRemember: true,
-			folderStatus: 'ok',
-			paths: [{ dir: '/other/dir', path: '/other/dir/x.txt' }],
-			reason: '',
-			verdict: 'ask'
-		};
+		guardAnswer.value = askAnswer;
+	}
+
+	async function runWithCard(decision: ToolPermissionDecision) {
+		const shell = vi
+			.spyOn(ShellService, 'executeShell')
+			.mockResolvedValue({ content: 'ok', isError: false });
+
 		settingsStore.config.toolApproval = 'ask';
 		play('exec_shell_command', { command: 'touch /other/dir/x.txt' });
 
 		const flow = run();
 
 		await vi.waitFor(() => expect(agenticStore.getPendingPermissionRequest(CONV)).not.toBeNull());
-		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ONCE);
+		agenticStore.resolvePermission(CONV, decision);
 		await flow;
-		expect(shell.mock.calls[0][2]).toEqual(['/other/dir']);
+		delete (settingsStore.config as Record<string, unknown>).toolApproval;
 
-		shell.mockClear();
+		return shell;
+	}
+
+	it('sends the folders approved in the outside card as `once`', async () => {
+		inChat();
+		expect((await runWithCard(ToolPermissionDecision.ONCE)).mock.calls[0][2]).toEqual([
+			'/other/dir'
+		]);
+	});
+
+	it('sends no `once` when the person chose "always allow" (the store holds the folder now)', async () => {
+		inChat();
+		expect((await runWithCard(ToolPermissionDecision.ALWAYS_FOLDER)).mock.calls[0][2]).toEqual([]);
+	});
+
+	it('sends no `once` when no card was shown (the automatic level), whatever the command names', async () => {
+		inChat();
+		const shell = vi
+			.spyOn(ShellService, 'executeShell')
+			.mockResolvedValue({ content: 'ok', isError: false });
+
+		settingsStore.config.toolApproval = 'all';
+		play('exec_shell_command', { command: 'touch /other/dir/x.txt' });
+		await run();
+		delete (settingsStore.config as Record<string, unknown>).toolApproval;
+
+		expect(agenticStore.getPendingPermissionRequest(CONV)).toBeNull();
+		expect(shell.mock.calls[0][2]).toEqual([]);
+	});
+
+	it('sends no `once` for a command that stays inside the folder', async () => {
+		inChat();
 		guardAnswer.value = {
 			blocked: [],
 			canRemember: true,
@@ -186,9 +248,13 @@ describe('shell routing', () => {
 			reason: '',
 			verdict: 'allow'
 		};
+		const shell = vi
+			.spyOn(ShellService, 'executeShell')
+			.mockResolvedValue({ content: 'ok', isError: false });
+
 		play('exec_shell_command', { command: 'ls' });
 		await run();
+
 		expect(shell.mock.calls[0][2]).toEqual([]);
-		delete (settingsStore.config as Record<string, unknown>).toolApproval;
 	});
 });

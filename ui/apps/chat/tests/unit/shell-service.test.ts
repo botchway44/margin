@@ -155,4 +155,27 @@ describe('ShellService.executeShell', () => {
 		expect(result.isError).toBe(true);
 		expect(result.content).toMatch(/not run/i);
 	});
+
+	it('asks the store for a new page token after a 403 (the store may have restarted)', async () => {
+		await ShellService.executeShell({ command: 'ls' }, 'conv-1', []);
+		shell = { body: { error: 'old token' }, status: 403 };
+		await ShellService.executeShell({ command: 'ls' }, 'conv-1', []);
+		shell = { body: { exit_code: 0, output: '' }, status: 200 };
+		calls.length = 0;
+		await ShellService.executeShell({ command: 'ls' }, 'conv-1', []);
+
+		expect(calls.filter((c) => c.url.endsWith('/api/ui-token'))).toHaveLength(1);
+	});
+
+	it.each([
+		[30.7, 31],
+		[0, undefined],
+		[-5, undefined],
+		[Number.NaN, undefined],
+		[Number.POSITIVE_INFINITY, undefined]
+	])('sends timeout %s as %s (a whole number of seconds or none)', async (given, sent) => {
+		await ShellService.executeShell({ command: 'ls', timeout: given }, 'conv-1', []);
+
+		expect(JSON.parse(String(shellCall().init.body)).timeout).toBe(sent);
+	});
 });

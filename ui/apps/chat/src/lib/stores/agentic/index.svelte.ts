@@ -137,6 +137,7 @@ import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.
 import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
+import { fencedShellActive } from '#lib/utils/shell-tool.ts';
 import {
 	alwaysChange,
 	approvedNote,
@@ -637,9 +638,9 @@ class AgenticStore {
 		const toolName = toolCall.function.name;
 		const toolSource = toolsStore.getToolSource(toolName);
 
-		// The shell runs inside the store's fence, never on llama-server (which no longer serves it):
+		// The shell runs inside the store's fence, never on llama-server (which no longer serves it, except in a container runtime, where it is the container's):
 		// the folders the person approved for this call travel with it, and nothing falls back to an unfenced run.
-		if (toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND) {
+		if (toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND && fencedShellActive()) {
 			const args = this.parseToolArguments(toolCall.function.arguments);
 
 			return ShellService.executeShell(
@@ -948,7 +949,8 @@ class AgenticStore {
 
 				case HarnessEventType.DONE:
 					// the run finished: its summary is of no use to the next one (stubbed results stay: the prefix the server cached keeps them)
-					if (this.midRun.active(conversationId)) void this.midRunSaved.saveCompaction(conversationId, null);
+					if (this.midRun.active(conversationId))
+						void this.midRunSaved.saveCompaction(conversationId, null);
 
 					onFlowComplete?.(withTotalTime(event.timings, startedAt));
 
@@ -1218,8 +1220,9 @@ class AgenticStore {
 		throwIfAborted(context.signal);
 
 		// the folders approved for this one call (the shell's fence may write there, only for this command)
+		// ONLY from a card the person answered for this call: the automatic level shows no card, so nothing is approved
 		const shellOnce =
-			outside && permission !== ToolPermissionDecision.DENY
+			outside && plan === 'outside-card' && permission !== ToolPermissionDecision.DENY
 				? outside.dirs.filter((dir) => !rememberedDirs.includes(dir))
 				: [];
 		// the time waiting for permission does not count
@@ -1227,8 +1230,7 @@ class AgenticStore {
 
 		let execution: ToolExecutionResult;
 
-		// Streaming tools (currently only exec_shell_command): mark
-		// the session so the matching renderer can switch to live mode.
+		// mark the session: the renderer of a tool that shows its output while it runs (none does today) can switch to live mode.
 		this.updateSession(conversationId, { executingToolCallId: toolCall.id });
 
 		try {
@@ -1486,15 +1488,27 @@ class AgenticStore {
 	 * per turn, its callbacks turned into events.
 	 */
 	/** A reload in the middle of a run: the chat's saved summary (if it still describes these messages) and stubbed results come back. Never throws. */
-	private async takeBackSavedState(conversationId: string, messages: ApiChatMessageData[]): Promise<void> {
+	private async takeBackSavedState(
+		conversationId: string,
+		messages: ApiChatMessageData[]
+	): Promise<void> {
 		const saved = await this.midRunSaved.load(conversationId);
 
 		if (!saved) return;
 
 		rememberStubs(saved.stubbed);
 
-		if (saved.compaction && this.midRun.restore(conversationId, toAgenticMessages(messages) as ApiChatMessageData[], saved.compaction)) {
-			logEvent('compaction.midrun_restored', conversationId, { replaced: saved.compaction.replaced });
+		if (
+			saved.compaction &&
+			this.midRun.restore(
+				conversationId,
+				toAgenticMessages(messages) as ApiChatMessageData[],
+				saved.compaction
+			)
+		) {
+			logEvent('compaction.midrun_restored', conversationId, {
+				replaced: saved.compaction.replaced
+			});
 		}
 	}
 

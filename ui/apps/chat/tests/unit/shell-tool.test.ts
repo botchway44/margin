@@ -1,6 +1,6 @@
 import { ToolSource } from '#lib/enums/index.ts';
 import type { ServerToolInfo } from '#lib/types/index.ts';
-import { withFencedShell } from '#lib/utils/shell-tool.ts';
+import { fencedShellActive, withFencedShell } from '#lib/utils/shell-tool.ts';
 import { describe, expect, it } from 'vitest';
 
 const info = (tool: string, write: boolean): ServerToolInfo => ({
@@ -29,13 +29,22 @@ describe('withFencedShell', () => {
 		expect(withFencedShell([])).toEqual([]);
 	});
 
-	it('replaces a shell the model server still serves, so it is never the unfenced one', () => {
-		const out = withFencedShell([
-			info('write_file', true),
-			{ ...info('exec_shell_command', true), display_name: 'UNFENCED' }
-		]);
+	it('is active when it adds the shell', () => {
+		withFencedShell([info('write_file', true)]);
+		expect(fencedShellActive()).toBe(true);
+		withFencedShell([info('read_file', false)]);
+		expect(fencedShellActive()).toBe(false);
+	});
 
-		expect(out.filter((i) => i.tool === 'exec_shell_command')).toHaveLength(1);
-		expect(out.find((i) => i.tool === 'exec_shell_command')?.display_name).not.toBe('UNFENCED');
+	it('leaves the shell the model server serves alone in a container runtime, and adds no host shell', () => {
+		// TOOLS_RUNTIME=docker:*: llama-server keeps its own shell, which runs inside the container
+		const served = [
+			info('write_file', true),
+			{ ...info('exec_shell_command', true), display_name: 'IN-CONTAINER' }
+		];
+		const out = withFencedShell(served);
+
+		expect(out).toEqual(served);
+		expect(fencedShellActive()).toBe(false);
 	});
 });
