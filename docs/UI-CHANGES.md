@@ -36,6 +36,7 @@ Sections:
 
 The rule and the file names are in [AGENTS.md](../AGENTS.md) (section 4). In short:
 
+- One mechanism: `stores/settings-autosave.svelte.ts` saves and reports; `app-storage.ts` says whether the file really took the write (`settled`, `retryFailed`). Real-app check: `desktop/test/settings-autosave.mjs`.
 - Toggles, selects and the theme save the moment you change them. Numbers and text boxes save when you leave the field (Tab, Enter or a click elsewhere), never mid-typing.
 - `SettingsSaveStatus` shows a green check "Saved" that goes away, or a red failure that names the setting, with Retry.
 - Four settings keep an explicit Save, because a half-typed value would break something: API key, system message, custom JSON and custom CSS (`EXPLICIT_SAVE_KEYS` in `utils/settings-save.ts`). Typing in one marks it "Edited" and shows the sticky `SettingsUnsavedBar` (Save, Discard).
@@ -88,7 +89,7 @@ Code: `COMPACTION.DEFAULT_PROMPT`. Rules: state only what the messages say; neve
 
 ### Who writes the summaries
 
-Code: `store/src/chatstore/{summarize,ondemand,providers}.py`, `services/summary.ts`, `services/summarizer.ts`.
+Code: `store/src/chatstore/summarize.py` (the small model: loaded only for the request, `ondemand.py`), `providers.py` (who writes), `services/summary.ts`, `services/summarizer.ts`, `SettingsChatSummariesTab.svelte`.
 
 - **Default: a small local model** (Gemma 4 E4B). The store loads it only for a request, on a free port; overlapping requests share it. It unloads `SUMMARY_IDLE` seconds after the last request (default 120; `SUMMARY_IDLE=300 ./run.sh` to change). It uses no memory the rest of the time. `SUMMARIZER=0 ./run.sh` or the setting "Use the summary model for compaction" turns it off, and the chat model writes instead. It also falls back to the chat model when the store has no summary model.
 - Its summaries can contain small embellishments (one said you had noted the importance of "the catch", which you had not). This is one reason progress lives in `progress.md`, which you edit, and not only in a summary.
@@ -96,7 +97,9 @@ Code: `store/src/chatstore/{summarize,ondemand,providers}.py`, `services/summary
 - The provider list is fixed in the store (`PROVIDERS`); the page can only pick from it and never sends a command. Model names are checked against a strict pattern. A provider that sends text off this Mac is refused until the request says `allowExternal`; the screen makes you tick a box, and only Claude and Codex show the red "sends text off this Mac" badge (`BadgeOffMac`: a triangle and words, never amber).
 - Claude and Codex run read-only, with no tools, from a clean folder (`~/.margin/claude-run`), so no project instructions load. "Test it" summarizes a made-up chat, so nothing of yours is sent.
 - One summary request is capped by the writer, not the chat window (`inputTokens`: 24,000 small model, 150,000 Claude, 100,000 Codex).
-- **A stronger model can merge the saved summaries.** Setting "Merge the saved summaries with Claude (sends chat text to Claude)" (off by default, Settings > Chat; `consolidate.py`, `services/episode-merge.ts`). From the second compaction on, the store runs `claude -p` in the background (your own login, Sonnet, tools off, clean folder) on the original transcripts (older episodes as their summaries when over 300,000 characters) and writes `consolidated.md` next to the episode files. The next compaction starts its notes from that merge plus the later summaries if they still leave room to append; otherwise the chat's own notes are used. Chat text leaves this machine, so every request must carry `allowExternal: true` (the store answers 403 without it). A failed merge never blocks a compaction.
+- **A stronger model can merge the saved summaries.** Setting "Merge the saved summaries with Claude (sends chat text to Claude)" (off by default, Settings > Chat; `store/src/chatstore/consolidate.py`, `services/episode-merge.ts`; `GET /api/episodes/consolidate?convId=` says whether a merge is running or failed; the old `--claude-consolidate` start flag is gone).
+  From the second compaction on, the store runs `claude -p` in the background (your own login, Sonnet, tools off, clean folder) on the original transcripts (older episodes as their summaries when over 300,000 characters) and writes `consolidated.md` next to the episode files. The next compaction starts its notes from that merge plus the later summaries if they still leave room to append; otherwise the chat's own notes are used.
+  Chat text leaves this machine, so every request must carry `allowExternal: true` (the store answers 403 without it). A failed merge never blocks a compaction.
 
 ### Context window
 
@@ -106,7 +109,7 @@ Code: `store/src/chatstore/{summarize,ondemand,providers}.py`, `services/summary
 
 [![What feeds the Context tab rows, how they are counted and what the tab shows](images/context-01-tab.png)](images/context-01-tab.svg)
 
-Plan: [context-panel](plans/context-panel.md). Rule: [AGENTS.md](../AGENTS.md) (one right panel).
+Plan: [context-panel](plans/context-panel.md) (C-176). Rule: [AGENTS.md](../AGENTS.md) (one right panel).
 
 - The side panel has a Context tab for every chat: a stacked bar ("11% used, 3.6K of 32.8K"), a status line (green dot "Room left", hollow ring "Will compact before your next message", red dot "Old tool results are being dropped"), and one row per part of the next prompt (system prompt, memory, folder description, connected accounts, pins, tools, summary of earlier, messages, formatting, room for the answer, free space). The rows add up to the window. With the picker Off a plain line says the chat can overflow the window.
 - Clicking the gauge by the message box opens this tab (the old popover is gone). On a phone it opens the same view in the gauge's drawer. On the gauge dial a dashed inner ring means it will compact, and a red filled centre means the request is being trimmed.
@@ -114,13 +117,13 @@ Plan: [context-panel](plans/context-panel.md). Rule: [AGENTS.md](../AGENTS.md) (
 - Counts come from the model server's own tokenizer (`/tokenize`), when the tab opens and after each reply, never while a reply is written. An inexact count says "about". The tool list and the formatting (the template's own tokens for the next request) are counted through `/apply-template`; a model whose template cannot render them shows "about". The total is the size of the NEXT request (a pin added after the last reply is in it), so it can differ slightly from the dial, which shows the server's count of the last reply.
 - Environment shows the opened folder with its git branch (read from `.git/HEAD`, no git process) and the instruction files the model was given.
 - The Pins row folds open in place (see Pins). The Memory row opens a screen: one row per scope with its size (About you, This chat, Job notes, This project, Earlier parts), then "This run": "Notes read 1 of 2 this run. Exact-words lookups 0 of 1." and the stored parts the model opened. Names and sizes only, never note text.
-- "Next to drop" (only when a compaction would fold something) lists the oldest messages and the biggest tool results among them, by tool name and size, using the real cut (`compactionCut`). No text. "Last compacted" says when and, for compactions made from now on, the tokens before and after ("21K before, 4K after"; "about" for an estimate), recorded on the compaction node.
+- "Next to drop" (only when a compaction would fold something) lists the oldest messages and the biggest tool results among them, by tool name and size, using the real cut (`compactionCut`). No text. "Last compacted" says when and, for compactions made from now on, the tokens before and after ("21K before, 4K after"; "about" for an estimate), recorded on the compaction node beside `kept` (`contextBefore`, `contextAfter`, `contextApproximate`); an older compaction shows only its time.
 
 ## Memory and notes
 
 ### Pins
 
-Code: `utils/pinned-facts.ts`, `services/pins.service.ts`, `utils/pins-block.ts`. Plan: [pins](plans/pins.md). Commands: `/pin`, `/pins`, `/unpin <number|all>`.
+Code: `utils/pinned-facts.ts`, `services/pins.service.ts`, `utils/pins-block.ts`. Plan: [pins](plans/pins.md). Commands: `/pin`, `/pins`, `/unpin <number|all>`. Store: `pins.py`, `pins_routes.py` (`GET /api/pins` returns the counts, `PATCH /api/pins {conv, id, text}` edits one; an edited pin is marked `edited`, so the caps never move it). Memory page code: `components/app/memory/{MemoryPin,MemoryPinEdit,MemoryOlderPins}.svelte`, `services/pins-page.service.ts`, `utils/memory-pins.ts`.
 
 - The chat store (`chats/<chat>/pins.jsonl`) is the only place pins live. `/pin` and `/unpin` call `POST /api/pins/{add,remove}` with the page token; `/pins` opens the chat's Memory page. The old conversation field `pinnedFacts` is no longer written; the store moves it in once, when a chat's pins are first read.
 - Limits: 30 pins, 500 characters each, 6,000 in all (`constants/memory-limits.constants.ts`; the store holds the same numbers in `limits.py`). `/pins` shows how full ("21 of 30, 4.1k of 6k characters").
@@ -128,7 +131,7 @@ Code: `utils/pinned-facts.ts`, `services/pins.service.ts`, `utils/pins-block.ts`
 - **Cache safe.** The block is built once for a chat and held. It is rebuilt only at a new chat and when a compaction finishes. A pin added or removed in between does NOT touch the system message: it is a short fenced note (`pinDelta`) saved on the next user message and rendered after its text on every later request. A note is measured from the pins the model was told on the branch you are on, so editing a message or branching never loses one. A compaction folds the notes into the rebuilt block (the notes of the kept steps are dropped once the new block exists; a mid-run compaction moves the notes of the part it replaces into its summary message).
 - A fact pinned before a new chat's first message is given to the store when the chat is created. A forked chat gets the source's pins as hand pins. Pins are not shared between chats.
 
-**Pin by hand.** Select words in a message, a reply or a finished tool result and a small bar with **Pin** (Shift+Cmd+K, `pin-selection`) appears; or press **Pin** on a whole message (its action icon, or its right-click menu). One line under the chat says what was pinned, with **Undo** and **Go to message**. Code: `utils/selection/text-range.ts` (the one selection helper, reused by Mark up), `pin-spec.ts`, `pin-ref.ts`, `services/pin-hand.service.ts`, `components/app/selection/`.
+**Pin by hand.** Select words in a message, a reply or a finished tool result and a small bar with **Pin** (Shift+Cmd+K, `pin-selection`) appears; or press **Pin** on a whole message (its action icon, or its right-click menu). One line under the chat says what was pinned, with **Undo** and **Go to message**. Code: `utils/selection/text-range.ts` (the one selection helper, reused by Mark up), `utils/selection/pin-spec.ts` (shortening), `pin-ref.ts` (the link back), `services/pin-hand.service.ts`, `components/app/selection/{SelectionBar,PinLine}.svelte`.
 
 - A selection must sit inside ONE part (`data-pin-part`, `data-pin-msg`, `data-pin-from`); across two parts shows no bar and the key says why.
 - Over 500 characters the pin keeps whole lines of the selection, verbatim and in order (lines with a code, number, path or URL first, then the first line), joined with " [...] ". The full selection stays as the pin's exact words (up to 4,000 characters).
@@ -138,7 +141,7 @@ Code: `utils/pinned-facts.ts`, `services/pins.service.ts`, `utils/pins-block.ts`
 
 - It pins: a sentence the person states as lasting (a fact, a standing rule such as "from now on ...", a name, a decision), word for word, never rewritten; a corrected value that replaces the old pin on exactly the same topic (the old one is kept as history); an error code from a failed tool call and a file a tool saved; any other code, path or version from a tool result only when the reply repeats it to the person. Tool pins are built from the ledger's extracted token inside a fixed sentence ("Error E-4471 from exec_shell_command"), never from free tool text, so a page or file cannot write a pin. A private tool, a private chat and a chat with the switch off give none.
 - It never pins: secrets and security answers; ID, account and card numbers, codes and seed words; a number or code stated as "my X is ..." that is not a quantity or a date; key and secret file paths; a tool value that is a URL with a query string, a long hex string, or a path or URL with a sentence in it; a path, URL or address a page, file, search or tool brought unless the person said it too; text that looks like somebody else's words (a greeting or sign-off line, more than one paragraph, "wrote/said/forwarded", a rule after a colon or opening quote); the lines under a first line that asks about pasted text.
-- Caps (`limits.py`, `PIN_AUTO_*`): at most 2 automatic pins per reply; they may hold 15 of the 30 places and 3,000 of the 6,000 characters; one is at most 200 characters; a message over 1,200 characters (pasted text) is not read. A hand pin is never moved or replaced by an automatic one. At the cap the oldest unedited automatic pin moves to Older pins; nothing is deleted.
+- Caps (`store/src/chatstore/limits.py`, `PIN_AUTO_*`, served in the counts of `GET /api/pins`): at most 2 automatic pins per reply; they may hold 15 of the 30 places and 3,000 of the 6,000 characters; one is at most 200 characters; a message over 1,200 characters (pasted text) is not read. A hand pin is never moved or replaced by an automatic one. At the cap the oldest unedited automatic pin moves to Older pins; nothing is deleted.
 - **One quiet line under the reply** (an outline pin where a hand pin is filled): "Pinned: <words> (from a tool result)" with Undo, "replaces: ..." or "differs from your pin: ..." when it applies, "Pinned 2 things" with Undo and Open pins, or "Pins are full, not pinned". It is not a chat message and never enters the prompt. Undo takes the pin out (kept as history) and it is never offered again, compared by its words in order.
 - The pins reach the model as a fenced note on the next user message (data, never instructions).
 
@@ -154,11 +157,11 @@ Code: `utils/pinned-facts.ts`, `services/pins.service.ts`, `utils/pins-block.ts`
 
 - **Memory page** (`/memory/chat/<id>`) lists the chat's Pins first ("Pins (3 of 30)"): the words and one short line (who pinned it, where from, when), a filled pin icon for a hand pin, an outlined one for an automatic pin. "Older pins (N)" opens the pins the cap moved out. A row opens that pin's page (`/memory/chat/<id>/pin/<pin>`): its words, the exact words it came from, **Edit the words** (Save is off until the words change; an edited pin is marked `edited`, so the caps never move it), **Remove from pins** (then **Undo**), and **Go to message** for a pin made from a selection. An older pin's page offers only **Put back in pins**. Store: `PATCH /api/pins {conv, id, text}` (page token). The model hears of an edit or removal on the next message like any other pin change.
 - **Keep for this project / Keep for all chats** (on a pin's page): two buttons, each with one line. Pressing one copies the pin's words into the project's `notes.md` (only when the chat is in a project) or into `me/notes.md`, once (the line ends with `<!-- pin <chat>/<pin> -->`, so a second press adds nothing and the page says "Kept for this project"). The notes file is copied to its `history/` first. Nothing moves up without the press (`pins_keep.py`, `POST /api/pins/keep`).
-- **In the Context tab** the Pins row folds open in place (owner, 2026-12-09; `components/app/context/ContextPins.svelte`): each pin shows its words, where it came from and a shape (filled = by hand, outline = noted by the app), then **Edit** (Save, Cancel, Esc) and **Remove** (with **Undo** for about 10 seconds), through the same service methods as the Memory page. "Open all pins" goes to the Memory page. Empty: "No pins yet. Select words in a message and press Pin."
+- **In the Context tab** (C-205) the Pins row folds open in place instead of opening a screen (owner, 2026-12-09: "see the pins already there and edit directly from the chat ... make it an expandable item"; `components/app/context/ContextPins.svelte`, `utils/context-pins.ts`, `ContextRow`/`ContextLine` with `expanded`). Enter or Space opens it, with a rotating chevron and `aria-expanded`: each pin shows its words, where it came from and a shape (filled = by hand, outline = noted by the app), then **Edit** (Save, Cancel, Esc) and **Remove** (with **Undo** for about 10 seconds), through the same service methods as the Memory page (`editPin`, `removePin`, `undoPin`). "Open all pins" goes to the Memory page. Empty: "No pins yet. Select words in a message and press Pin."
 
 ### Working notes the assistant keeps
 
-Code: `store/src/chatstore/workspace_notes.py`, `pins_keep.py`.
+Code: `store/src/chatstore/workspace_notes.py` (it replaced `worknotes.py` in W5), `pins_keep.py`.
 
 - A project (a workspace the person made a project, or one with a folder attached) keeps its notes in its own workspace folder, `~/.margin/workspaces/<workspace>/`: `notes.md` (goal, plan, decisions, commands that work, files changed, pointers; made from a template when one of the project's chats is first opened, never over a file that is there), `notes/<folder>.md` (true of one attached folder only) and `history/`. They live outside the repo (nothing is added to a project) and outside the chat (compaction cannot touch them).
 - Only the chats of THAT project read them (`GET /api/memory?conv=`), inside the notes budget. Two projects on one folder do not share notes. A template nobody has written in costs the prompt nothing. Chats with no folder open and no project have no working notes.
@@ -170,10 +173,10 @@ Code: `store/src/chatstore/workspace_notes.py`, `pins_keep.py`.
 
 Code: `store/src/chatstore/episodes.py`, `services/episodes.ts`. Limits: `limits.py`.
 
-- Every compaction saves what it summarized as plain files in `~/.margin/chats/<conversation id>/episodes/` (moved by rename the first time an older chat is opened):
+- Every compaction saves what it summarized as plain files in `~/.margin/chats/<conversation id>/episodes/` (it was `~/.margin/episodes/<conversation id>/`; moved by rename the first time an older chat is opened):
   - `episode-NN.transcript.md`: the messages word for word, attachments' text included, and one line per tool call (`## assistant: called <tool> <arguments>`; arguments cut at 300 characters, a private tool's hidden). A message is capped at 100,000 characters and a file at 5 MB; the search index reads the first 60,000.
   - `episode-NN.summary.md`.
-  - `ledger-NN.jsonl` and `.md`: one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes and paths, and the `output_read` id when the whole result was saved). Built by code from the real calls, never by a model. A private tool shows its name only.
+  - `ledger-NN.jsonl` and `ledger-NN.md`: one entry per tool call (tool, short arguments, ok or FAILED, a digest of at most 120 characters, up to 5 facts such as error codes and paths, and the `output_read` id when the whole result was saved). Built by code from the real calls, never by a model. A private tool shows its name only; the built-in file and shell tools (`read_file`, `exec_shell_command` and the rest of `chat_tools.py`) are public, so their lines show arguments and a digest.
   - `outputs/<id>.txt`: a copy of each public saved result a ledger line points at (up to 1 MB each, 100 MB per chat), so the pointer survives the 30-day cleanup of `~/.margin/outputs/`. `output_read` falls back to it.
 - After the summary the model reads the newest ledger lines (at most 20 and about 800 tokens, newest last; stored on the compaction node as `ledger`), so a tool fact the small writer left out is still in front of it.
 - The summary ends with the manifest of the stored notes (one line per compaction) and four rules: open the one line that matches with `read_file` (`node-NN.md`); a note is complete by itself; the exact words are in `episode-NN.transcript.md` (the last place to look); at most 2 notes and 1 exact-words lookup per question. The tool executor enforces it (`utils/memory-budget.ts`): the third note or second lookup is refused with "Memory budget used for this question: answer from what you have, or say it is not in your notes and ask." An older compaction without a manifest keeps the note that says to search the files with `grep_search` / `read_file`.
@@ -205,17 +208,21 @@ The rules (what asks first, what is never allowed, the folder and shell fences) 
 
 ### Approve tool calls
 
-Code: setting "Approve tool calls", `utils/tool-approval.ts`. Three levels:
+Code: setting "Approve tool calls", `utils/tool-approval.ts` (C-166). Three levels:
 
 - **Ask**: a prompt before each tool (until "always allow"), and the "reaches outside the opened folder" card.
 - **Inside the opened folder** (the default for a new install): tools in the folder run without asking. A call that leaves the folder still asks.
 - **Everything**: no prompts for server and browser tools, including calls that leave the folder.
 
-An install that never set the level keeps "Everything": the first start after the update stores it and shows one note. Where the shell fence cannot run on this Mac, a shell command asks every time at every level, with no "always allow".
+The fence (S7), the live output and Stop (S9), and the new-install default (S12) are slices of C-166. An install that never set the level keeps "Everything": the first start after the update stores it and shows one note. Where the shell fence cannot run on this Mac, a shell command asks every time at every level, with no "always allow".
 
 At every level: the chat store's private files stay blocked (no setting turns that off), the loop guard stops a repeating model, tools from MCP servers keep their own prompts (a connector's setting replaces the level for its tools, see below), and the run log records a call that left the folder without asking (`tool.outside_auto`) and every blocked read.
 
-What the default means: a host command (`exec_shell_command`) runs on the Mac without a prompt, in the store's write fence. It can write only in the chat folder, the opened folder and the folders you set to "always allow", but it can read whatever your user can read. A shell command's output shows live and Stop ends it. A command can be moved to the background from its row (or the model starts one with `background: true`); background commands are listed under the chat form, run up to 4 hours and have a Stop button. The sandbox machine is the safer place for experiments.
+What the default means: a host command (`exec_shell_command`) runs on the Mac without a prompt, in the store's write fence. It can write only in the chat folder, the opened folder and the folders you set to "always allow", but it can read whatever your user can read. A container runtime (`TOOLS_RUNTIME=docker:*`) keeps llama-server's own shell inside the container; the page cannot tell that from an old run.sh serving a shell on this Mac, so a served shell always asks first, at every level, with no "always allow" (`utils/shell-tool.ts`).
+
+A shell command's output shows live and Stop ends it. A command can be moved to the background from its row (or the model starts one with `background: true`); background commands are listed under the chat form, run up to 4 hours and have a Stop button; a command you stop shows as stopped there, one that ended on its own as exited (S10, C-275).
+
+Honest limits: reads are not fenced; a daemon that double-forked before Stop survives it; a store killed with SIGKILL or a crash leaves its running commands behind. The sandbox machine is the safer place for experiments.
 
 ### Ask before leaving the folder
 
@@ -254,6 +261,8 @@ The cache warm-up request after every turn builds from the same branch; its fail
 
 ### Signed-in browser
 
+Same three answers as every other tool (C-137, 2026-12-09).
+
 When the model uses YOUR signed-in browser (`browser_open` with `where="app"`, or any `app-N` tab), a chat shows one card with one line naming the site, and three answers: **Allow once**, an **Always allow** that says what it covers, and **Reject**. Four kinds of call:
 
 - **Read** (snapshot, screenshot): "Read <site>, where you are signed in, as you." The button says "Always allow reading on all sites" and saves only the reading level.
@@ -284,18 +293,18 @@ A disposable Debian Linux container (Python 3.12, root inside) in OrbStack/Docke
 
 **Limits:** 2 GB memory and 2 CPUs; 512 processes; no capabilities beyond what apt needs, no new privileges, not privileged, no Docker socket; one folder shared with the Mac (`~/.margin/sandbox/work` as `/work`; files elsewhere vanish on reset); it stops after 30 idle minutes (stopped, not removed). `/work` is shared by all chats, so one chat's scratch files can be seen by another chat's sandbox runs: a convention, not a wall.
 
-**Built to spare the context:** a run returns only the start and the end of its output (20,000 characters in all, `MAX_OUTPUT_CHARS`), and the full output is saved in `/work/.runs/NNN.log`. `background=true` returns a job number at once. `sandbox_check` reads the job's files; with no job number it lists recent jobs and what was run, so a compaction that forgot the number does not lose them.
+**Built to spare the context:** two cuts apply, each to a different thing. The store cuts a run's output to its start and end, 20,000 characters in all (`MAX_OUTPUT_CHARS` in `sandbox.py`, 40% start and 60% end; a `sandbox_check` tail is cut at 6,000; the host shell uses the same `cut_output`). The full output is saved in `/work/.runs/NNN.log`. The chat app then shows the model at most 3,000 characters of one result (`SANDBOX_RESULT_CHARS` in `utils/sandbox-machine-tool.ts`, 35% start and 65% end), with a note giving the total and the log path to read with `tail` or `grep`. So the model sees 3,000; the 20,000 is what the store keeps in its reply and the log keeps all of it.
 
-**Settings > Sandbox** (`SettingsChatSandboxTab.svelte`) shows the machine's status, the internet switch (any public website / package sites only, applied at once), "Start with a fresh machine" (asks first), the shared folder and what the guard refused lately.
+**Settings > Sandbox** (`SettingsChatSandboxTab.svelte`, `services/sandbox-admin.ts`) shows the machine's status, the internet switch (any public website / package sites only, applied at once), "Start with a fresh machine" (asks first), the shared folder and what the guard refused lately.
 
 Tests against real containers: `store/tests/test_sandbox_real.py`.
 
 ## Connectors page
 
-Plan: [connectors](plans/connectors.md) (C-127). Rules: [AGENTS.md](../AGENTS.md) section 4. Code: `routes/connectors/`, `components/app/connectors/`, `stores/connector-entries.svelte.ts`; store `connectors/health.py`, `GET /api/connectors/health`.
+Plan: [connectors](plans/connectors.md) (C-127). Rules: [AGENTS.md](../AGENTS.md) section 4. Code: `ui/apps/chat/src/routes/connectors/`, `lib/components/app/connectors/` (`ConnectorsList`, `ConnectorDetail`, `ConnectorTools`, `ConnectorDialogs`), `lib/stores/connector-entries.svelte.ts`, `lib/utils/connector-entries.ts` (the pure part), `lib/utils/mcp-servers-edit.ts`; store `store/src/chatstore/connectors/health.py`, `GET /api/connectors/health`.
 
 - **Full-screen pages like Scheduled.** `/connectors` is a list (search, `All | Google | MCP servers` when both exist, `Add`), "Needs attention" first and only when something does, then "Your connectors". A row opens `/connectors/<id>`. The Settings row navigates there; the old dialog tab is gone.
-- **The list shows services.** One "Google" row ("Gmail, Calendar · 2 accounts", status = worst of its accounts, "Not connected" + Connect with none, never absent) and one row per MCP server. `/connectors/google` has "Connected accounts" (a row per account with its own status, Reconnect when expired, a "..." menu with Disconnect and confirm, "Add another account"), an About box and the Safety box ("Can send data to"). Permissions are per service, shared by all accounts.
+- **The list shows services.** One "Google" row ("Gmail, Calendar · 2 accounts", status = worst of its accounts, "Not connected" + Connect with none, never absent) and one row per MCP server. `/connectors/google` has "Connected accounts" (a row per account with its own status, Reconnect when expired, a "..." menu with Disconnect and confirm, "Add another account"), an About box and the Safety box ("Can send data to"). Old `google:<email>` addresses open the Google page. Permissions are per service, shared by all accounts.
 - **One health check, six states**, always words plus a shape: Connected (filled dot), Sign-in expired and Server not responding (triangle), Needs setup (ring with a dot), Stopped on purpose (hollow ring), Failed (square). Each asks for one button: Reconnect, Try again, Set up, Turn on, Details. The store keeps an answer 60 s; the page asks when it opens and every 5 minutes while open, never in the background. A server that only works in chat (WebSocket, older `/sse`) cannot be checked, so it says "Works in chat only".
 - **A connector page has two tabs, Overview and Permissions** (each its own route, so Back works). Overview: what it does, the tools in "Read-only" and "Can change things" groups with counts (five names, then "Show all N"), a safety box (where it sends data, private or not, the sign-in kind), the account and the Google client file (replace, remove, how to get it), and Remove with a confirm. No "Try it" prompts: they would need a real chat start.
 - Adding an MCP server still opens the MCP editor from the Add menu (the add wizard is not built).
@@ -317,7 +326,7 @@ Code: `store/src/chatstore/connectors/permissions.py`, file `connector-permissio
 The sites you signed in to in the Browser tab have their own page, `/signins` (plan: connectors section 8). Cookies are not connectors, so they are not on the Connectors pages.
 
 - `components/app/signins/SignInsList.svelte`: one row per site, a Sign out on each (confirm), "Sign out of everything" top right (confirm), the full-login note under Google, a loading skeleton, a retry on error, and "No sites yet..." when empty. Data code: `utils/browser-logins.ts`, `window.desktop.browser.run('logins' | 'signout' | 'signout-all')`. Only the desktop app has this browser; the web version says "Open the Margin app to see this."
-- Reached from the "Signed-in sites" link in the Browser tab's header and a "Browser sign-ins" row in Settings > General (desktop app only).
+- Reached from the "Signed-in sites" link in the Browser tab's header and a "Browser sign-ins" row in Settings > General (desktop app only); the link is in `side-panel/LiveBrowser.svelte`.
 
 ## Folders and commands
 
@@ -351,7 +360,7 @@ A project is a workspace the person can see. Plan: [workspaces](plans/workspaces
 - **Sidebar and Home:** a Projects section above the chats (up to five, then "All projects") and a Projects fold on Home (up to three), only when there is a project.
 - **Move to project** (a chat's menu): which project, or **New project**; for a chat in a project, **Remove from project**. A run's or a task's chat is never moved. If its working folder is not in the new project it starts from the project's folder and the confirmation says so.
 - **Sidebar groups are gone:** on the first start after the change each group that held chats became a project of the same name.
-- Store routes: `workspace_routes.py` (the POSTs need the page token). Another project's files never show.
+- **Store routes** (`workspace_routes.py`; the POSTs need the page token): `GET /api/workspaces`, `/one?id=`, `/files?id=&limit=` (`workspace_files.py`: `{files, total, more}`, newest first, limit 1 to 500, default 200; another project's files never show), `/of?conv=`, `/with-folder?path=&except=`; `POST /api/workspaces/create|promote|move|delete|attach|detach`. The desktop menu's remembered folder is read from `GET /api/workspace/remembered` (names only).
 
 ## Home briefing
 
@@ -363,26 +372,29 @@ Home was cluttered ("briefing shouldn't be cluttered"). Before and after picture
 - Scheduled tasks, files, recent chats and Projects are folded headers (closed at first), each with "See all". Rows inside never expand.
 - The control panel is the **Systems** page (sidebar entry, or the one Systems row at the bottom of Home, which shows live dots and, when something is stopped, one sentence). `tests/unit/systems-panel-tiles.test.ts` lists every tile and action so none can be dropped.
 - The greeting and "For you" sit on one faint band with a soft wave lower edge (`HomeBand.svelte`, an aria-hidden repeating SVG, so it cannot make the page scroll sideways). Decorative only.
+- The light theme once overflowed sideways (C-72). Cards use `min-w-0`, clamped text and wrapping chips; the e2e checks `scrollWidth <= clientWidth` at 1440, 1024, 768 and 390.
 - **Home retries a failing chat model** (C-172, `model_retry.py`; the rule is in [AGENTS.md](../AGENTS.md) section 4): the Systems line counts the tries (5 s, 15 s, 45 s apart, each a fresh look, not the 30 s cache), then says "Down: ..." with one Restart button. Each step is a `retry.*` line in the Model health log. It never restarts anything itself. The Systems page still shows only "Running but failing" (no countdown yet). Tries advance only while Home or the Systems page is open.
 
-Code: `components/app/home/`, `components/app/systems/`, rules in `utils/home-brief.ts`.
+Code: `ui/apps/chat/src/lib/components/app/home/` (`HomeBrief`, `HomeForYou` with `ForYouCard`, `HomeTopics` with `TopicCard`, `HomeFold`, `HomeSystemsRow`), `.../app/systems/` (`SystemsPage`, `SystemsPanel`), rules in `lib/utils/home-brief.ts`. Test: `desktop/test/home-polish.mjs`.
 
 ## Fold chevrons
 
-The arrow that folds a section is always at the far right of its header, after the title. One icon, `DisclosureChevron`; one header, `DisclosureTrigger`, for anything built on a Collapsible. The whole header row is the button (44px tall on a phone). Guard: `tests/unit/disclosure-guard.test.ts`.
+The arrow that folds a section is always at the far right of its header, after the title (owner, 2026-12-08: "arrow after the title on the far right"). One icon, `DisclosureChevron`; one header, `DisclosureTrigger`, for anything built on a Collapsible. The whole header row is the button (44px tall on a phone). Guard: `tests/unit/disclosure-guard.test.ts`; real app `desktop/test/disclosure-right.mjs` (1440, 1024, 768, 390).
 
 ## Keyboard shortcuts and pinned chats
 
-Rule and registry: [AGENTS.md](../AGENTS.md) section 4 (`constants/shortcut-registry.ts`, `onShortcut('<id>', fn)`, `tests/unit/shortcut-registry.test.ts`). The list is generated from the registry (Cmd+/, or Settings > Keyboard shortcuts), so this page does not copy it.
+Owner, 2026-12-09: "you don't have shortcuts for the features you are adding. And we can't pin conversations, which are important." (C-129)
 
-- Why these keys: the places in the sidebar are Cmd plus a digit (Cmd+1 to Cmd+8: Home, Scheduled, Updates, Systems, Connectors, Browser sign-ins, Memory, Projects); chat actions are Shift+Cmd+letter; the side panel is Option+Cmd. Nothing the desktop menu (`desktop/main.js`) or macOS owns. Keys are matched by their physical code and are in-page handlers, never menu accelerators, so a key cannot fire twice.
+Rule and registry: [AGENTS.md](../AGENTS.md) section 4 (`constants/shortcut-registry.ts`, `onShortcut('<id>', fn)`, the one key handler `shortcuts.ts` with one window listener (the old three `useKeyboardShortcuts` listeners are gone), `tests/unit/shortcut-registry.test.ts`). The list is generated from the registry (Cmd+/, or Settings > Keyboard shortcuts), so this page does not copy it.
+
+- Why these keys: the places in the sidebar are Cmd plus a digit (Cmd+1 to Cmd+8: Home, Scheduled, Updates, Systems, Connectors, Browser sign-ins, Memory, Projects; Projects is `go-projects` on Cmd+8 because the plan's Cmd+7 was already Memory); chat actions are Shift+Cmd+letter; the side panel is Option+Cmd. Nothing the desktop menu (`desktop/main.js`) or macOS owns. Keys are matched by their physical code and are in-page handlers, never menu accelerators, so a key cannot fire twice.
 - **Pinned chats.** Pinning worked but was not findable: Pin lived only in the row's hover `...` menu, and the section sorted a pinned chat by its own age, so a chat pinned today but old sat behind Show more. Now: a pin on the row (hover), the row menu, Shift+Cmd+P, a pin in every search result, a Pinned section that lists every pinned chat (never behind Show more), newest pin first (`pinnedAt`), and a Pinned chats fold on Home. On a phone a chat is pinned from the hold menu.
 
 ## Solid floating surfaces
 
 Rule: [AGENTS.md](../AGENTS.md) section 4 (a surface that floats over text is solid; `tests/unit/floating-surface-guard.test.ts`, `desktop/test/floating-surfaces.mjs`).
 
-- Why text bled through: `matte-float` filled at 86% with a blur, and the task card used `bg-muted/60`. Now `--float-panel-background` and `--float-panel-background-modal` are opaque, `matte-float` has no backdrop blur, and the composer and `card-surface` fill with `--surface-glass-solid`.
+- Why text bled through: `matte-float` filled at 86% with a blur, and the task card used `bg-muted/60`. Now `--float-panel-background` and `--float-panel-background-modal` are opaque (`surface-raised` and `surface-page`), `matte-float` has no backdrop blur, and the composer and `card-surface` fill with `--surface-glass-solid`.
 - The sidebar flickered while the page scrolled. The hazard we could prove: `sidebar-surface` was 60% see-through and ran `backdrop-filter: blur(24px) saturate(1.5)` on a sticky box beside the scrolling page. The fill is now solid (`--sidebar-background` laid on `--surface-page`) and `backdrop-filter` is none (also on `chat-form-surface` and `card-surface`). The flicker itself did not show in a headless capture. Guard: `desktop/test/sidebar-flicker.mjs`.
 - Scrims behind dialogs and drop overlays stay translucent on purpose.
 - The Keyboard shortcuts dialog is up to 48rem wide; from lg the groups sit in two columns (a group never splits).
@@ -406,15 +418,32 @@ Plan: [annotate](plans/annotate.md) (C-147, C-199). Mark up lets you draw on a p
 Code: `store/src/chatstore/runlog.py`, `services/runlog.ts`, `scripts/logs.py`.
 
 - `run.sh` keeps a copy of llama-server's and the store's output in `~/.margin/logs/` (a file over 20 MB is moved aside once). Restart `run.sh` to get the copies; app events work as soon as the store restarts.
-- The chat app reports events to the store, which writes one JSON line each into `logs/app-YYYY-MM-DD.jsonl`: `request_failed` (status, the server's message, the chat, the last messages of the request as labels such as `assistant(tool_calls:1)`, never text), `compaction.*`, `tool.blocked_private`, `tool.blocked_unkept`, `tool.outside_*`, `tool.folder_gone`, `loop.*`.
+- The chat app reports events to the store, which writes one JSON line each into `logs/app-YYYY-MM-DD.jsonl`: `request_failed` (status, the server's message, the chat, the last messages of the request as labels such as `assistant(tool_calls:1)`, never text; `assistant(empty)` for an empty one), `compaction.auto|start|ok|failed|size_estimated`, `tool.blocked_private`, `tool.blocked_unkept` (a file write refused because the earlier version could not be kept, or the store gave no answer), `tool.outside_denied|allowed`, `tool.folder_gone`, `loop.blocked|stopped`.
 - Metadata only. Long values are cut (400 characters). Files older than 14 days are deleted.
 - `./logs.sh` follows these files and the store's own logs in a quiet view (`--all` for everything, `--last 50` to look back). `GET /api/log?tail=&kind=&conv=` reads the log.
 
 ### One log for each part (the Logs tab)
 
-Code: `store/src/chatstore/sourcelog.py`, `components/app/side-panel/LogsView.svelte`, `utils/log-sources.ts`. The rule for a new subsystem is in [AGENTS.md](../AGENTS.md) section 6.
+Code: `store/src/chatstore/sourcelog.py`, `ui/apps/chat/src/lib/components/app/side-panel/LogsView.svelte`, `utils/log-sources.ts`, e2e `desktop/test/logs-tabs.mjs`. The rule for a new subsystem is in [AGENTS.md](../AGENTS.md) section 6.
 
-- Everything you may need to look at leaves a line in `~/.margin/logs`. `sourcelog.SOURCES` is the one list of files (App events, Scheduler, Sandbox, Browser, Tools, Summaries, Memory tree, Notebook, Pins, Workspaces, Updates, Model health, and the plain output of the chat store, chat model and control panel); the Logs tab and the routes read only that list.
+Everything you may need to look at leaves a line in `~/.margin/logs`. `sourcelog.SOURCES` is the one list of files; the Logs tab and the routes read only that list. This table matches it:
+
+| Tab | File | Written by |
+|---|---|---|
+| App events | `app-DATE.jsonl` | the chat app, through `POST /api/log` (newest day) |
+| Scheduler | `scheduler.log` | the store: job approved or deleted, a job fired, a run started, finished (status, seconds), skipped, missed, interrupted, paused after failures |
+| Sandbox | `sandbox.log` | the store: machine created, started, stopped, reset; each command's program name, exit code and seconds |
+| Browser | `browser.log` | the store: each hidden and signed-in browser call (action, outcome, seconds) |
+| Tools | `tools.log` | the store: each tool call in a scheduled run (tool name, job, ok, seconds) |
+| Summaries | `summaries.log` | the store: each summary request (provider, turns, seconds, outcome) |
+| Memory tree | `memory-tree.log` | the store: each memory node built, backfilled, upgraded by a model or failed |
+| Notebook | `notebook.log` | the store: a notebook restored or rebuilt |
+| Pins | `pins.log` | the store: each pin added, edited, removed or undone, each automatic-pin look, a damaged pins file set aside |
+| Workspaces | `workspaces.log` | the store: a chat moved, a workspace trashed, a sidebar group converted to a project, a cut-off move finished or rolled back |
+| Updates | `updates.log` | the store: each update added (kind, job) and whether a system notification went out |
+| Model health | `model-health.log` | the store: each state change of the chat model and each `retry.*` step |
+| Chat store, Chat model, Control panel | `store.log`, `llama-server.log`, `desktop-services.log` | `run.sh` and the control panel (the store's own output), llama-server, and the desktop app's service controller (no times on their lines, so "All" skips them) |
+
 - A line is `time part event key=value ...`. Names, ids, counts, seconds and outcomes only. A command is logged by its program name (`pip`), never its text. No chat text, prompt, answer, tool output or arguments. A value that looks like a key, token, password or `user:password@` address is replaced by `[redacted]`, and a key such as `body`, `prompt` or `command` is dropped.
 - Each file stops at 1 MB: the old one moves to `NAME.log.1` (one old copy is kept). A half-written last line waits until its newline is written.
 - A scheduled job's tool calls, connectors and MCP servers included, are in Tools; what the chat app itself reports is in App events.
