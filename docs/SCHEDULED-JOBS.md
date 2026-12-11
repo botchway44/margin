@@ -1,210 +1,146 @@
 # Scheduled tasks (crons the model sets up for you)
 
-How scheduled jobs work, how you approve them, and how they are kept safe.
+Status: built. Not done: a signed app with Electron's debug fuses off. Not verifiable here: the macOS banner (end of page). Tools from a live catalog instead of `access` are partly built: [dynamic tools](plans/dynamic-tools.md). The review text, the connector guide and the full test list are in the [history](history/scheduled-jobs-history.md).
 
 Back to the [README](../README.md) or the [docs index](README.md).
 
 ## What a job is
 
-Ask the model to schedule something. For example: "every weekday at 9, summarise the Hacker News front page", or "in 20 minutes check whether the build page says passed". The model creates a **job**, which is a prompt plus a schedule.
+Ask the model to schedule something: "every weekday at 9, summarise the Hacker News front page", or "in 20 minutes check whether the build page says passed". The model creates a **job**: a prompt plus a schedule.
 
-The chat store (`store/src/chatstore/schedule.py`) keeps the live list of jobs in `~/.margin/schedule/jobs.json`. It runs them when the time comes, with or without the app open, as long as the store is running. Every job also has its own folder that describes itself (see "A job's folder" below).
+The chat store (`store/src/chatstore/schedule.py`) keeps the live list in `~/.margin/schedule/jobs.json` and runs jobs when due, with or without the app open, as long as the store runs. Each job also has a folder (see "A job's folder").
 
 ### Which chat made a job
 
-A job made by the model in a chat remembers that chat (`parent` in its record). It is only a label and a link:
+A job made in a chat remembers it (`parent`): a label and a link, not part of what you approve.
 
-- The job page says "Scheduled from <chat>" and links to it; the Scheduled list shows "From <chat>" on each row.
-- The chat shows one line, "Scheduled from this chat (N)", that opens the job (or the list of those jobs).
-- A run opened as a chat links back the same way, and the model is told which job the run belongs to (its instructions, schedule, last status) and which chat made it, so you can ask about the run.
-- Deleting the chat never deletes its jobs. The confirmation says so: the jobs keep running, move to `~/.margin/me/jobs/`, and lose only the link to the chat.
-- Jobs made from a task, the built-in job, and jobs made before this existed have no parent. `python -m chatstore.jobparent --db <chats.db> --schedule-dir <dir>` lists the old jobs whose chat it can find (the `schedule_create` result holding the job id; it never guesses); add `--apply` to fill them in.
-- It is not part of what you approve: changing it needs no new approval.
+- The job page says "Scheduled from <chat>"; the list says "From <chat>"; the chat shows "Scheduled from this chat (N)".
+- A run opened as a chat links back; the model is told its job and chat.
+- Task jobs, built-in jobs and old jobs have no parent (`python -m chatstore.jobparent` can fill old ones in; [history](history/scheduled-jobs-history.md)).
+- Deleting the chat keeps its jobs running; they lose only the link. Their folders move to the project's `jobs/` if the project still holds something, else to `~/.margin/me/jobs/`.
 
 ### "Learn from my chats" (the built-in consolidation, memory v2 slice 7c)
 
-A second built-in job, next to "Catch me up": daily at 03:00, it exists from the first start, cannot be deleted or reworded, and runs only after you approve it. It has no model tool loop and reads no account, site or connector. Once a day it reads the `notes.md`, `progress.md` and active pins of the chats you used in the last 14 days (of the pins only those from you; never a private chat, and nothing else of a chat) and adds lasting facts about **you** (a goal, your level in a subject, how you like to work) to `~/.margin/me/notes.md`, one project at a time. A line is written without asking only when it IS your words: one whole statement (not a question or a quoted line) of your own messages or hand-written pins in that chat (case and end punctuation aside; text you paste into a message counts as yours). Every other line (one the writer put in its own words, one from a project, one only the chat's notes vouch for, one that differs from what is already in your notes, one like a line you declined or removed) is shown to you to decide. A line you declined, removed or undid does not come back in other words; you can also **Remove** any single line. It uses only the small model on this computer (owner decision 2026-12-10: text from your chats never goes to Claude or Codex). If your summary writer is Claude or Codex, it does not run and its last-run line says: "Learn from my chats uses only the model on this computer; your summary writer is Claude, so it did not run." (that is a normal result, not a failure, so the job is not paused). The job's page shows **What changed** with an **Undo**, the same as Memory, "Learned from your chats". Undo puts the file back byte for byte while nobody has edited it since. Details: [memory v2](plans/memory-v2.md) and, for how it was built, [the history file](history/memory-v2-history.md#slice-7c-the-consolidation-into-me-as-built-was-after-section-16).
+A built-in job next to "Catch me up". Daily at 03:00, from the first start, cannot be deleted or reworded, runs only after you approve it. No tool loop; no account, site or connector.
+
+- **Reads** for each chat used in the last 14 days (not a private chat, not one with "learn from this chat" off, not a run or task chat): its `notes.md`, `progress.md` and active pins. Nothing else. A project is read on its own.
+- **Writes** lasting facts about you (a goal, your level, how you work) to `~/.margin/me/notes.md`.
+- **Written without asking** only if it is your own words: one whole statement from your messages or hand-written pins, in a chat that is not in a project.
+- **Shown to you to decide** otherwise: a project line, one only the chat's notes vouch for, one that says more than the quote, one that differs from `me/notes.md`, one like a line you declined or removed (it does not come back reworded). You can **Remove** any line.
+- **Writer:** only the small model on this computer (owner, 2026-12-10: chat text never goes to Claude or Codex).
+- With Claude or Codex chosen it does not run. The last-run line says: "Learn from my chats uses only the model on this computer; your summary writer is Claude, so it did not run. Choose the small model on this computer in the summary-writer settings to use it." That is a normal result: the job is not paused.
+- **Undo:** the job's page shows **What changed** with an **Undo**, as Memory does under "Learned from your chats". It restores the file byte for byte while nobody has edited it since.
+
+See [memory v2](plans/memory-v2.md) and [how it was built](history/memory-v2-history.md#slice-7c-the-consolidation-into-me-as-built-was-after-section-16).
 
 ### A job's folder
 
-Each job keeps a folder named by its id, inside the chat that made it (`<the chat's folder>/jobs/<job>/`, which is `~/.margin/workspaces/<workspace>/chats/<chat>/jobs/<job>/`) or, for a job with no chat (the built-in task, a task job, a job whose chat was deleted), in `~/.margin/me/jobs/<job>/`:
+Named by the job id. It sits in the chat that made it (`~/.margin/workspaces/<workspace>/chats/<chat>/jobs/<job>/`), in its project's `jobs/`, or, with no chat, in `~/.margin/me/jobs/<job>/`. The chat's `CHAT.md` lists its jobs (at most `MAX_JOB_LINES` = 8, then "and N more in jobs/").
 
 | File | What it is |
 |---|---|
-| `JOB.md` | an index the store writes (id, schedule, the chat it was made in, status, last run, a link to `progress.md`; never the prompt). It is rewritten on every save and run end, and a `JOB.md` without its first-line marker is never overwritten. The model cannot write it; a rebuild never reads it |
-| `job.json` | the job's own record: the same fields as its entry in `jobs.json`, including the approval it was given. Written (mode 0600) by the same code that saves `jobs.json`, so it is current after every change |
-| `work/` | files made for this job. The chat that made the job may write here with its file tools (any depth); before each write the store keeps the earlier version in `work/.versions/` (read-only), like a chat's `work/`. A link leading out of it, a hard-linked file and anything outside `work/` stay refused. A run is not shown these files. The folder is deleted with the job |
-| `notes.md` | the job's own notes: what the job keeps for its next run (the Memory connector's `update_notes` writes it, 4,000 characters) and what the chat that made it may write with its file tools. A run is shown it, cut at 4,000 characters, in the same fenced block as `rules.md` and `progress.md` and as data, never instructions. A link, a hard link or text that is not valid UTF-8 reads as nothing. A rebuild leaves it in place |
-| `rules.md`, `progress.md` | how this job should behave and where it is. A run reads them after the same two files of the project the chat that made it is in, and after the chat's own (the job's win where they differ, then the chat's, then the project's). A run never reads that chat's notes, notebook or other jobs |
-| `notebook/runs.jsonl` | one line per finished run (when, how it ended, the tools it used, what it reported). The next run is told the last five, marked as data, so it knows what the earlier runs did |
-| `runs/<time>.json` | the run records (the last 30), as they were in `schedule/runs/<job>/` before |
+| `JOB.md` | Index the store writes: id, schedule, chat, status, last run; never the prompt. One without its first-line marker is never overwritten. The model cannot write it; a rebuild never reads it. |
+| `job.json` | The job's record and approval, mode 0600, written with `jobs.json`. |
+| `work/` | Files made for the job. The chat that made it may write here; earlier versions go to `work/.versions/`. A link out or a hard link stays refused. A run is not shown these. |
+| `notes.md` | What the job keeps for its next run (`update_notes`) and what its chat may write. |
+| `rules.md`, `progress.md` | How the job should behave; where it is. |
+| `notebook/runs.jsonl` | One line per finished run (last 50). |
+| `runs/<time>.json` | Run records (last 30; they used to be in `schedule/runs/<job>/`). |
 
-- **Lost `jobs.json`?** If the list is empty but folders exist, the Scheduled page offers "Restore". It (and `POST /api/schedule/rebuild`) puts the jobs back from the folders. It never overwrites a job that is listed, and it skips, and names, a `job.json` that is damaged or not a usable record.
-- **Approval is kept, and still has to be true.** The store also keeps, in the schedule folder, protected from the model's file tools (a shell command cannot write there either: the shell runs in a write fence, see [SECURITY](SECURITY.md)), the id of every job you deleted (`schedule/deleted.json`, never restored) and your latest approval of each job (`schedule/approvals.json`). A restored job comes back approved only if its `job.json` carries exactly that latest approval AND the signature still verifies for exactly its text. So an edited `job.json`, an older approval put back, or a deleted job's copy never counts; with `approvals.json` lost, the jobs come back and wait for you to approve them again. The signed text is restored, plus `enabled` and `report` from `job.json` (unsigned, each checked); the next run time, the task link, the last answer and similar are reset. A delete writes the deleted-job record and forgets the approval first, so a failed write stops the delete with nothing changed.
-- **The model cannot change these files.** Its file tools can edit only `rules.md`, `progress.md` and `notes.md` of jobs made in that chat, and files below their `work/`; never `JOB.md`, `job.json`, run records or notebooks, and nothing under `me/jobs/`. Notes reach a run in a fenced block that says they are data and never widen what the job may do.
-- The folder, not the `parent` written inside `job.json`, says which chat a job belongs to.
-- Deleting a job deletes its folder, so a restore cannot bring it back.
-- Moving old jobs into folders happens once, when the store starts (`python -m chatstore.jobfolders --db <chats.db> --schedule-dir <dir> --data-dir <dir>` shows what it would do; add `--apply` to do it). It copies each run file, checks its SHA-256, and only then removes the old file; it never overwrites a different file already there. Run files of a job that no longer exists are left where they are.
+**What a run reads** (`jobfolders.prompt_block`), in order, each file cut at 4,000 characters and marked as data:
+
+1. `rules.md` and `progress.md` of the project the chat is in.
+2. The same two files of the chat that made the job.
+3. The job's own `rules.md` and `progress.md` (they win where they differ), then its `notes.md`, quoted.
+4. The last five runs (800 characters each).
+
+A run reads no file of `me/`, never the chat's notes, notebook or episodes, and no other job. A job kept in a project after its chat was deleted reads that project's two files.
+
+- **Lost `jobs.json`?** Scheduled offers "Restore" (`POST /api/schedule/rebuild`) when the list is empty but folders exist. It never overwrites a listed job and names any damaged `job.json` it skips.
+- **Approval is kept and still has to be true.** The schedule folder (out of reach of the file tools and the fenced shell, [SECURITY](SECURITY.md)) holds the id of each deleted job (`schedule/deleted.json`, never restored) and your latest approval of each job (`schedule/approvals.json`).
+- A restored job is approved only if its `job.json` carries exactly that approval and the signature verifies for its text. An edited `job.json`, an older approval or a deleted job's copy never counts. Without `approvals.json`, jobs come back unapproved. `enabled` and `report` come from `job.json` (checked); the rest resets.
+- A delete records the deletion and forgets the approval first; a failed write stops it with nothing changed.
+- The model's file tools edit only `rules.md`, `progress.md`, `notes.md` and `work/` of jobs made in that chat; never `JOB.md`, `job.json`, run records or notebooks, nothing under `me/jobs/`.
+- The folder, not the `parent` in `job.json`, says which chat owns a job. Deleting a job deletes its folder.
+- Old jobs move into folders once, at store start (`python -m chatstore.jobfolders --db <chats.db> --schedule-dir <dir> --data-dir <dir>` shows the plan, `--apply` does it): copy, check SHA-256, remove the old file; never overwrite a different file.
 
 ## The picture
 
 [![Scheduled jobs: from idea to run](images/arch-05-scheduled-jobs.png)](images/arch-05-scheduled-jobs.svg)
 
-The same picture is diagram 5 in [ARCHITECTURE](ARCHITECTURE.md#5-scheduled-jobs). Look for the dark question: a job never runs until you approve its exact text.
-
-Where in the code: `store/src/chatstore/schedule.py`, `approval.py`, `agent_run.py`, `desktop/schedule/bridge.js`.
+Diagram 5 in [ARCHITECTURE](ARCHITECTURE.md#5-scheduled-jobs) is the same picture. Look for the dark question: a job never runs until you approve its exact text. Code: `schedule.py`, `approval.py`, `agent_run.py` (in `store/src/chatstore/`) and `desktop/schedule/bridge.js`.
 
 ## Schedule text
 
 | Schedule text | Means |
 |---|---|
-| `0 9 * * 1-5` | cron: minute hour day-of-month month day-of-week (lists, ranges, `*/15`, names like `mon`; if both day fields are set, either one matches) |
-| `@hourly` `@daily` `@weekly` `@monthly` | the usual shortcuts |
-| `every 2h` | repeating (never less than 5 minutes; no schedule may fire more often) |
-| `in 30m` / `at 2026-12-07 09:00` | once; local time |
+| `0 9 * * 1-5` | cron: minute hour day-of-month month day-of-week (lists, ranges, `*/15`, names like `mon`; if both day fields are set, either matches) |
+| `@hourly` `@daily` `@weekly` `@monthly` | shortcuts (also `@midnight`, `@yearly`) |
+| `every 2h` | repeating |
+| `in 30m` / `at 2026-12-07 09:00` | once, local time |
+
+No schedule may fire more often than every 5 minutes.
 
 ## How jobs are kept safe
 
-Nobody watches a run, so jobs have strict rules.
-
 ### You approve every job first
 
-- **A job does not run until you approve it.** You do this in a native macOS dialog that shows its complete text (Settings > Scheduled tasks > Approve...).
-- The desktop app makes a fingerprint of the name, prompt, schedule and **access** (what the task may use, see below), from exactly what the dialog shows. It signs the fingerprint with an Ed25519 key that stays inside the app (encrypted with the macOS Keychain).
-- The store keeps only the public half. It runs a job only if the signature matches the job's exact text.
-- Because of this:
-  - Changing the name, prompt, schedule or access voids the approval. (Changing only how it reports does not.)
-  - A queued job whose text changed is skipped.
-  - Text with hidden or control characters is refused.
-  - A job too long for the dialog cannot be approved.
-- You need the desktop app to approve. The Chrome version can look, but not approve.
-- If this computer's approval key changes (the app was renamed, or its profile was wiped), the store still holds the old public key. Margin never swaps it by itself. The next time you press Approve, one dialog asks: "This computer's approval key changed. Existing approvals will stop counting until you approve each task again. Replace the key?" Cancel changes nothing.
-- If you choose "Replace and re-approve", Margin asks the store for a one-time code, signs it with the new key, and then the store shows its own macOS dialog. Only a click on its Replace button changes the key. A web page, a model or another program can start the question, but cannot answer it.
-- After a replace, every task you approved before shows as needing approval and does not run, until you approve it again.
-- When the app moves to a new name it also looks for the old key file (in the old app folders) and copies it, if the new app can open it. The old file is left where it was.
+- A job does not run until you approve its complete text in a native macOS dialog (Scheduled > the job > Approve...). You need the desktop app; Chrome can look, not approve.
+- The app fingerprints the name, prompt, schedule and **access** exactly as the dialog shows them and signs it with an Ed25519 key that stays inside the app (encrypted with the macOS Keychain). The store keeps only the public half and runs a job only if the signature matches its exact text.
+- Changing the name, prompt, schedule or access voids the approval; changing only how it reports does not. A queued job whose text changed is skipped. Hidden or control characters are refused. A job too long for the dialog cannot be approved.
+
+**If the approval key changes** (app renamed, profile wiped), the store keeps the old public key and Margin never swaps it by itself.
+
+- Approve then asks: "This computer's approval key changed. Existing approvals will stop counting until you approve each task again. Replace the key?" Cancel changes nothing.
+- "Replace and re-approve" signs a one-time code from the store with the new key, then the store shows its own macOS dialog. Only a click on its Replace button changes the key; a web page, a model or another program cannot answer it.
+- Afterwards every task needs approval again. After an app rename, the app copies the old key file from the old app folders if it can open it.
 
 ### What this protects against, and what it does not
 
-An Opus review of this design said this plainly.
+It stops the model's tools, a forged request, a hand-edited `jobs.json` that keeps the old key, a job edited while you read it, and a web page steering the model (an Opus review, [history](history/scheduled-jobs-history.md)).
 
-It stops:
-
-- the model's *tools*;
-- a forged request;
-- a hand-edited `jobs.json` that keeps the old key;
-- a job edited while you read it;
-- a web page steering the model.
-
-It does **not** stop a model that has a shell on your Mac from everything. The shell runs in a macOS sandbox that can write only in the chat's folders (so it cannot write the public-key file or the store's source), but it can still read what your user can read, and the sandbox leaves the Keychain open on purpose (board C-259, accepted), so it could ask the Keychain for the key. All of that is the same user.
-
-The app's tool guard blocks the obvious ways: anything touching `~/.margin`, the store's port, `electron`, `--inspect`, `security find-...`. That list is a courtesy for the obvious cases; the write fence around the shell is the stronger layer, and it does not hide your files from a read.
+It does **not** stop a model with a shell on your Mac from everything. The shell runs in a macOS sandbox that writes only in the chat's folders, but it reads what your user reads, and the sandbox leaves the Keychain open on purpose (board C-259, accepted), so it could ask for the key. The write fence is the strong layer ([SECURITY](SECURITY.md)); a text check on commands is a hint.
 
 **If you let the model run shell commands without asking ("Approve tool calls: everything"), treat scheduled jobs as trusting it. For the strong guarantee, use "Ask before tools run"** (or turn the shell tool off).
 
-A packaged, signed build of the app with Electron's debug fuses off would close the Electron route. This is not done.
-
 ### What a run can use: access
 
-Every task has an **access** list. It names what the task may use when it runs, and **it can use nothing else**. You see the list in the approval dialog, and you can change it in **Edit task > Access**.
-
-Each item is a **connector**. The ones that come with the app:
+Every task has an **access** list: what it may use, and **nothing else**. It is in the approval dialog and in **Edit task > Access**. Each item is a **connector**:
 
 | Connector | What it lets the task do | On for a new task? |
 |---|---|---|
-| Web (public sites) | Open public web pages in a hidden browser where nobody is signed in. | yes |
-| Sandbox machine | Run commands in a small Linux machine in a container. It cannot reach your Mac or your files. | yes |
-| My signed-in browser | Open pages as you, on sites you are already logged in to. It only works while the Margin app is open. It never types a password: if a login is needed, it asks you. | no |
-| Google | Read the mail, calendar, files, contacts and tasks of the accounts you tick. Read-only. See [Google connector](google-connector.md). | no |
-| Memory between runs | Remember what the last run reported, and keep a small notes file, so a daily task does not repeat itself. | no |
+| Web (public sites) | Open public pages in a hidden browser where nobody is signed in. | yes |
+| Sandbox machine | Run commands in a small Linux machine in a container; it cannot reach your Mac or files. | yes |
+| My signed-in browser | Open pages as you on sites you are logged in to; only while Margin is open. It never types a password: it asks you. | no |
+| Google | Read mail, calendar, files, contacts and tasks of the accounts you tick. Read-only. [Google connector](google-connector.md). | no |
+| Memory between runs | Remember the last report and keep a small notes file. | no |
 
-The Access tab shows one section for each connector, with a plain line saying what it does. A connector that is not set up yet (for example, no Google account is connected) says what to do instead of showing a switch.
+A connector may switch others off (`excludes`); no built-in one does. Mixing a private-data connector with the web, sandbox or signed-in browser is always allowed (owner, 2026-12-08). A run **never** touches your files, screen or the visible browser and cannot ask you questions. It has `notify_me` and `hand_over`.
 
-A connector may switch others off (`excludes`), and the Access tab and the approval dialog say so. None of the built-in ones does: mixing a connector that reads private data (an account) with the web, the sandbox or the signed-in browser is always allowed (the owner's decision, 2026-12-08).
+- **Memory between runs:** a run is shown the last finished report (3,000 characters) and the job's `notes.md` (4,000, set by `update_notes`), as data. Old notes at `~/.margin/schedule/notes/<job>.txt` are read until the next save moves them.
+- **Adding a connector:** one class in `store/src/chatstore/connectors/` plus one entry in `default_registry`; generic code never changes. See `connectors/base.py` and `store/tests/test_connectors.py` (a made-up connector).
+- Two rules: `private_data` is `True` unless it says otherwise (its output stays out of the notebook, episodes and traces, `privacy.py`). The list's **order** and each `tag` are in the approval signature: only add to the end, never rename a tag (`store/tests/fingerprint-compat.json` pins it).
 
-Whatever the access, a run **never** touches your files, your screen or the visible browser, and it cannot ask you questions. It also has `notify_me` and `hand_over`.
-
-#### Memory between runs
-
-A run starts from nothing, so a task that checks something every morning would report the same things every day. Give it the **Memory between runs** connector. Then each run is shown:
-
-- the report of the last run that finished (up to 3000 characters), and
-- a small notes file it keeps for itself (up to 4000 characters, plain text), which it can replace with the `update_notes` tool.
-
-The notes live in the job's own folder as `notes.md` (see "A job's folder") and are deleted with the job. A job that kept them in the old place (`~/.margin/schedule/notes/<job>.txt`) is still read from there until its next run saves notes, which writes `notes.md` and removes the old file. Only that task sees its notes. The run is told they may hold text copied from web pages, so it treats them as data, not instructions.
-
-#### Logged-in sites
-
-For sites that need a login (a job board, a social network), give the task **My signed-in browser**. You log in once in Margin's browser. The run then uses that session. It never types a password: if a page asks for one, it puts a note on your list ("Log in to this site in Margin's browser, then I'll try again") and stops.
-
-#### Adding a connector (for developers)
-
-A connector is one class in `store/src/chatstore/connectors/`. Write it and add it to the list in `connectors/__init__.py` (`default_registry`). You change nothing in `schedule.py`, `agent_run.py`, `server.py` or the app: the Access tab, the approval dialog, the approval signature, the run's tools and its instructions all read the list.
-
-A connector says:
-
-- `id`, `label`, one plain `description` line, and `read_only`;
-- whether it has accounts (`has_accounts`) and how to list them (`accounts()`);
-- `default`: whether a new task has it;
-- `private_data`: `True` by default. What its tools bring back, and what the model sent them, is kept out of the notebook, the saved episodes and the exported traces (`privacy.py`). Only a connector whose tools touch nothing of the person's (the public web, the sandbox, a task's own notes) says `False`. Forgetting to say fails safe (private). A tool name shared by a public and a private connector (the web and the signed-in browser share `browser_*`) counts as private;
-- `excludes`: the ids of connectors that are switched off while this one is on (declared, never checked by name);
-- its tools (`tools()`), how they run (`run_tool()`), and the paragraph of instructions the model gets (`prompt()`);
-- `setup_needed()`: a sentence when it is not ready;
-- `finish()` and `forget()` to clean up after a run or a deleted job.
-
-Two things to know:
-
-- The **order** of the list and each connector's `tag` are part of the approval signature. Only add to the end, and never rename a tag, or older approvals stop matching. A task with only what older tasks had (the web, the sandbox, signed-in browser, Google accounts) has the same fingerprint as before; `store/tests/fingerprint-compat.json` was made by the code before connectors existed and a test pins it.
-- `GET /api/connectors` is what the app reads. Older apps may still send `signedIn` and `googleAccounts` when they create or change a task; the store maps them to access for now.
-
-`store/tests/test_connectors.py` has a made-up "notes" connector that goes from creating a task, through approval, to a run with its tools and instructions, with no change to the generic code. `desktop/test/connectors-access.mjs` shows the same connector in the real app.
-
-Limits:
-
-- Step limit: 25.
-- Time limit: 20 minutes (time spent waiting for you does not count).
-- At most 5 tool calls per model reply.
-- A call repeated three times ends the run.
-- Web text is treated as data.
+Limits per run: 25 steps; 20 minutes (waiting for you does not count); 5 tool calls per reply; a call repeated three times ends the run; web text is data.
 
 ### Other rules
 
-- One run at a time. A job never overlaps itself.
+- One run at a time; a job never overlaps itself.
 - Three failures in a row pause the job. Only you can resume it.
 - At most 20 jobs.
-- **You come first.** Before every step, a run checks whether the model is answering your chat. It waits until the model is free (up to 30 minutes, then it tries again next time; that does not count as a failure). A chat message sent in the middle of a step waits for that one step, which is kept short.
-- A run missed while the store was off or the Mac was asleep runs once if it is less than an hour late. Otherwise it is recorded as `missed`.
+- **You come first.** Before each step a run waits until the model is free of your chat (up to 30 minutes, then tries next time; not a failure). A chat message mid-step waits for that one short step.
+- A run missed while the store was off or the Mac asleep runs once if under an hour late; otherwise it is recorded as `missed`.
 
 ## Updates
 
-Each job has a report mode:
+Each job has a report mode: *always* (a message after every run), *when_noticed* (only when the run calls `notify_me` or fails; use it for "tell me when X happens") or *never* (problems only).
 
-- *always*: a message after every run.
-- *when_noticed*: a message only when the run calls `notify_me` or fails. Use this for "tell me when X happens".
-- *never*: problems only.
-
-A run calls `notify_me(title, message)` the moment it sees what it was told to watch for (at most 3 per run). The message shows up in **Updates** (Settings > Updates), as:
-
-- a number pill in the corner of the app;
-- a toast when you open the app;
-- a native macOS notification;
-- the number on the Dock icon.
-
-If the desktop app is closed, the store sends a plain macOS notification instead.
+A run calls `notify_me(title, message)` when it sees what it was told to watch for (at most 3 per run). It shows in **Updates** (sidebar) as a number pill, a toast on opening the app, a native macOS notification and the Dock number. With the app closed, the store sends a plain macOS notification.
 
 ## What is tested
 
-- `store/tests/test_schedule.py`: cron text, the scheduler's rules, signatures, the inbox, and the agent loop with a fake model.
-- `store/tests/test_jobfolders.py`: job folders, the rebuild (same ids, parents and approval; an edited or forged `job.json` never counts; an existing entry is never overwritten; a damaged one is skipped and named), what a run reads (the job's and its chat's rules and progress, none of the chat's notes or notebook), the notebook of earlier runs, keeping the jobs of a deleted chat, and the move of the old layout with hashes checked.
-- `store/tests/test_connectors.py`: the connector list, the approval signature staying the same for older tasks, a made-up second connector, memory between runs (a task that runs twice and is shown its last report and notes).
-- `desktop/test/job-chat-link.mjs`: real Electron, throwaway store: the job's link to its chat, the job's folder in the chat, the folder moving to `me/jobs` when the chat is deleted, and the Restore offer after `jobs.json` is deleted, at 1440, 1024, 768 and 390.
-- `desktop/test/connectors-access.mjs`: real Electron, a throwaway store with a made-up connector: the Access tab, the approval dialog and signature, at 1440 and 390 wide.
-- `store/tests/test_browser_real.py`: private contexts and a restarted daemon, in a real container.
-- `desktop/test/schedule.mjs`: real Electron. It covers the key, the native dialog, forged and raced approvals being refused, a real native notification and the Dock badge, against a fake model.
-- `desktop/test/schedule-model.mjs`: the real Qwen model creates a job and a watch job in the real app. The real Settings panel approves, runs and reports. The watch run really sees a page and calls `notify_me`. The pill, the update and a native notification appear.
-- A real run from the real clock was also checked.
+- Store: `test_schedule.py`, `test_jobfolders.py` and its siblings, `test_connectors.py`, `test_me_consolidate*.py`, `test_browser_real.py`.
+- Real Electron: `desktop/test/schedule.mjs`, `schedule-model.mjs` (the real Qwen model), `job-chat-link.mjs`, `connectors-access.mjs`.
+- A real run from the real clock was also checked. What each file covers: [history](history/scheduled-jobs-history.md).
 
-**Not verified:** whether you can actually *see* the macOS notification banner. The OS accepted it, but Focus modes or System Settings > Notifications can still hide it.
-
-## Related
-
-[openai/mcpfs](https://github.com/openai/mcpfs) goes the other way. It shows MCP servers as a read-only filesystem of tool scripts (Linux FUSE or virtio-fs, a demo). We do not use it here.
+**Not verified:** whether you can *see* the macOS notification banner. The OS accepted it, but Focus modes or System Settings > Notifications can still hide it.
