@@ -25,8 +25,8 @@ const { dataDir } = require('./datadir');
 const { postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
-const { expectedBuildId, restartFailureText, staleDialogOptions } = require('./stale');
-const { startRoute } = require('./firstrun/gate');
+const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
+const { startRoute, modelPortAnswer } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup, setupPage } = require('./lib');
 
@@ -425,12 +425,7 @@ async function startUp() {
 			win, dataDir: DATA, storeUrl: STORE_URL, uiUrl: UI_URL, app, dialog, packaged: isPackagedApp(app), log, modelTimeoutMs: READY_TIMEOUT_MS,
 			keepStore: () => storeKeeper.ensure(),
 			// quiet: this app's first-run page stays up (the control panel's loading screen and its reload of the chat would replace it and load the chat twice)
-			keepModel: async () => {
-				const here = await probe(`${UI_URL}/health`);
-
-				if (here === 'down') return services.startPart('model', true);
-				if (here === 'alive') return { ok: false, error: `Something else is answering on the chat model's port (${new URL(UI_URL).port}), so Margin did not start the model there.` };
-			},
+			keepModel: async () => modelPortAnswer({ here: await probe(`${UI_URL}/health`), port: new URL(UI_URL).port, listeners: (p) => verifiedModelPids(Number(p)), start: () => services.startPart('model', true) }), // a model that is still loading is never replaced or called a stranger
 			restartModel: () => services.run('restart', { name: 'model', quiet: true }), // a model this app started before is replaced, not kept; quiet: the first-run page stays (no loading screen, no second page load)
 			openLog: () => shell.openPath(path.join(DATA, 'logs', 'llama-server.log')),
 			onReady: openChat

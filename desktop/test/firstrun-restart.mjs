@@ -3,7 +3,7 @@
 // Throwaway: ports 18123/18124, temp HOME and data folder. The "model" is a script NAMED llama-server (the control panel only stops that); it answers /health 503
 // until a flag file exists. The "store" says: chat model done (a file the person already had). Never touches 8123/8124 or ~/.margin.
 import { electron } from './helpers/launch.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,10 +49,10 @@ let app;
 let failed = false;
 try {
 	check('ports 18123/18124 are free before the test', !pidsOn(18123).length && !pidsOn(18124).length);
-	const launch = () => electron.launch({
+	const launch = (ready = '3000') => electron.launch({
 		args: [dir],
 		env: {
-			...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, LLAMA_UI_URL: 'http://127.0.0.1:18123', LLAMA_STORE_URL: 'http://127.0.0.1:18124', LLAMA_RUN_SH: fake, LLAMA_READY_TIMEOUT_MS: '3000',
+			...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, LLAMA_UI_URL: 'http://127.0.0.1:18123', LLAMA_STORE_URL: 'http://127.0.0.1:18124', LLAMA_RUN_SH: fake, LLAMA_READY_TIMEOUT_MS: ready,
 			MARGIN_DATA_DIR: path.join(tmp, 'data'), MARGIN_STALE_ANSWER: 'later', MARGIN_TEST: '1', MARGIN_PROBE: JSON.stringify({ ramBytes: 24 * 1024 ** 3, freeDiskBytes: 212 * 1024 ** 3, arch: 'arm64', chip: 'Apple M2' })
 		}
 	});
@@ -74,9 +74,9 @@ try {
 		check(`before Try again (${n}) a model is listening`, Boolean(before));
 		await page.evaluate(() => window.desktop.firstrun.go('tryAgain'));
 		check(`Try again (${n}): the model is restarted (ONLY=model again)`, await until(async () => starts().filter((x) => x === 'model').length === 1 + n, 30000));
-		const after = pidsOn(18123)[0];
+		const changed = await until(async () => { const now = pidsOn(18123)[0]; return Boolean(now) && now !== before; }, 20000); // the old one stops, then the new one binds
 
-		check(`Try again (${n}): the OLD model was really stopped and a NEW one listens (the listener's process changed)`, Boolean(after) && after !== before);
+		check(`Try again (${n}): the OLD model was really stopped and a NEW one listens (the listener's process changed)`, changed);
 		check(`Try again (${n}) fails again: still the first-run page, showing model-failed with its actions`, await until(on('model-failed'), 30000) && page.url().endsWith('/firstrun/firstrun.html') && (await screen()).actions.length === 3);
 	}
 	check('no loading screen and no chat load happened in between', urls.every((u) => !u.includes('loading.html') && !u.startsWith('http://127.0.0.1:18123')));
@@ -100,6 +100,34 @@ try {
 	check('model already healthy: first run hands over to the chat', await until(async () => page2.url().startsWith('http://127.0.0.1:18123'), 40000));
 	await sleep(4000);
 	check('and the chat was loaded exactly once', urls2.filter((u) => u.startsWith('http://127.0.0.1:18123')).length === 1 && urls2.every((u) => !u.includes('loading.html')));
+	await app.close().catch(() => {});
+	killPorts();
+	await sleep(1500);
+	// third start: a llama-server is ALREADY listening and still loading (503) when the app opens (quit and reopen while it loads). First run must wait for it,
+	// not call it a stranger, and Try again is not offered; the same process (no restart) then becomes the chat's model.
+	fs.rmSync(flag, { force: true });
+	fs.rmSync(record, { force: true });
+	const loading = spawn(path.join(bin, 'llama-server'), ['18123', flag], { stdio: 'ignore' });
+
+	check('a loading llama-server holds the model port before the app opens', await until(async () => pidsOn(18123).includes(loading.pid), 15000));
+	app = await launch('60000');
+	const page3 = await app.firstWindow();
+	const urls3 = [];
+
+	page3.on('framenavigated', (frame) => { if (frame === page3.mainFrame()) urls3.push(frame.url()); });
+	const screen3 = async () => (page3.url().endsWith('/firstrun/firstrun.html') ? page3.evaluate(() => window.desktop.firstrun.state()).catch(() => null) : null);
+
+	check('first run opens on "starting" (not model-failed)', await until(async () => (await screen3())?.screen === 'starting', 30000));
+	await sleep(5000);
+	const waiting = await screen3();
+	check('still "starting" five seconds later: no "something else" reason, no failure', waiting?.screen === 'starting');
+	check('nothing was started or restarted: the loading model keeps its process', !starts().includes('model') && pidsOn(18123)[0] === loading.pid);
+	fs.writeFileSync(flag, 'ok');
+	check('once it is healthy the chat opens', await until(async () => page3.url().startsWith('http://127.0.0.1:18123'), 40000));
+	await sleep(3000);
+	check('the chat was loaded once and the same model process serves it', urls3.filter((u) => u.startsWith('http://127.0.0.1:18123')).length === 1 && pidsOn(18123)[0] === loading.pid);
+	await app.close().catch(() => {});
+	try { process.kill(loading.pid, 'SIGKILL'); } catch { /* gone */ }
 } catch (error) {
 	failed = true;
 	console.log('FAIL', error.message);
