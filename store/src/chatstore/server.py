@@ -111,7 +111,6 @@ from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
 from .jobguard import make_refuse
-from . import prefs_routes
 from .version_hook import history_reason, keep_before_write
 from .autopins import AutoPins
 from .pin_observer import PinObserver
@@ -134,6 +133,7 @@ from .workspace_ops import WorkspaceOps
 from .workspaces import ConversationRules, Workspaces
 from .workspace_notes import ensure as ensure_notes, legacy_allowed, snapshot
 from .folderguard import WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
+from . import prefs_routes
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
