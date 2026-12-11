@@ -10,7 +10,10 @@ SBPL decides by the LAST rule that matches, so the order below matters:
 4. each folder ABOVE a writable or readable private folder, inside the data folder, gets `file-read-metadata` by LITERAL name (C-260): `realpath(3)`
    (Python's launcher, ensurepip) looks at every folder on the way to the venv, and the data deny above refuses even that. Metadata is the
    name's existence, size and times: listing a folder or reading a file still needs `file-read-data`, which stays refused;
-5. Margin's own code folders are refused for writing again (belt and braces), then local network, Apple Events and app launching.
+5. a job's signed state is refused for reading again (C-265): `job.json` anywhere in the data folder, and the run records and notebook of `me/jobs/<job>/`
+   (the folder guard refuses them to the file tools, jobguard.py; `me/` and the chat folder are readable, so the fence must say it too). Case-insensitive,
+   because the disk may ignore case. The job's notes, JOB.md and rules stay readable;
+6. Margin's own code folders are refused for writing again (belt and braces), then local network, Apple Events and app launching.
 
 A folder name is only ever pasted after `sbpl_quote` has accepted it. A name that could end the string or open a rule is refused
 with `ProfileError`: it is never escaped, because an escape that is wrong once is a hole in a fence.
@@ -67,6 +70,22 @@ def _above(folders: Iterable[Path], names: Iterable[Path]) -> list[Path]:
     return out
 
 
+def _ci(word: str) -> str:
+    """`word` as a regex that ignores case (`[jJ][oO]...`): the disk may treat `JOB.JSON` as the file `job.json`."""
+    return "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else ("\\" + c if c in ".+" else c) for c in word)
+
+
+_JOB_STATE = (
+    "/" + _ci("jobs") + "/[^/]+/" + _ci("job.json") + "$",  # the approval signature and the fields a rebuild restores
+    "/" + _ci("me") + "/" + _ci("jobs") + "/[^/]+/(" + _ci("runs") + "|" + _ci("notebook") + ")(/|$)",  # run records (may be mail) and the run notebook
+)
+
+
+def _job_state_denies(data: list[str]) -> list[str]:
+    """`deny file-read*` for a job's signed state inside each data folder name (the alias names too). Placed after every allow: the last match wins."""
+    return [f'(deny file-read* (require-all {item} (regex #"{pattern}")))' for item in data for pattern in _JOB_STATE]
+
+
 def profile_for(scope: FenceScope, scratch: Path) -> str:
     """The profile for one command: writes only into `scope.writable` and `scratch`, no reads or writes in the data folder (but this chat's own private folders may be read), no local network, no Apple Events, no app launching. Same input, same text."""
     for folder in (*scope.writable, scratch):
@@ -77,6 +96,7 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     allowed_read = _subpaths([*scope.readable_private, *scope.writable])
     above = [f'(allow file-read-metadata (literal {sbpl_quote(str(p))}))' for p in _above([*scope.readable_private, *scope.writable], scope.data_names)]
     extra = _subpaths(scope.deny_write_extra)
+    job_state = _job_state_denies(data)
     out = [
         "(version 1)",
         "(allow default)",
@@ -87,6 +107,7 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     out += [f"(allow file-read* {item})" for item in allowed_read]
     out += [f"(allow file-write* {item})" for item in writable]
     out += above
+    out += job_state
     out += [f"(deny file-write* {item})" for item in extra]
     out += [
         "(deny network-outbound (remote unix-socket))",  # docker, tmux, ssh-agent: a local socket is a way round every file rule

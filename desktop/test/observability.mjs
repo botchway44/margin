@@ -10,7 +10,9 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const get = async (p) => (await fetch(STORE + p)).json();
-const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+// POST /api/workspace needs the page token (C-265): fetch it the way the page does
+const pageToken = (await (await fetch(STORE + '/api/ui-token', { headers: { Origin: process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123', 'Sec-Fetch-Site': 'same-origin' } })).json()).token;
+const post = (p, b) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': pageToken }, body: JSON.stringify(b) });
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const previous = (await get('/api/workspace/remembered')).path;

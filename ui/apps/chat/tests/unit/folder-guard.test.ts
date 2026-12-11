@@ -1,4 +1,4 @@
-import { allowFolder, folderProblemText, parseGuardAnswer } from '#lib/services/folder-guard.ts';
+import { allowFolder, folderProblemText, forgetWorkspace, parseGuardAnswer } from '#lib/services/folder-guard.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -71,5 +71,26 @@ describe('allowFolder', () => {
 		vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.includes('/api/ui-token') ? new Response('{"token":"t"}', { status: 200 }) : new Response('{"error":"that is not a folder"}', { status: 400 }))));
 
 		expect(await allowFolder('/w/proj', '/w/x', 'chat-1')).toBe('that is not a folder');
+	});
+});
+
+describe('forgetWorkspace', () => {
+	it('sends the page token on the store call that clears the opened folder (C-265 D)', async () => {
+		const calls: { headers: Record<string, string>; url: string }[] = [];
+
+		vi.stubGlobal('fetch', async (input: string, init?: { headers?: Record<string, string> }) => {
+			const url = String(input);
+
+			if (url.includes('/api/ui-token')) return new Response('{"token":"tok-1"}', { status: 200 });
+
+			calls.push({ headers: init?.headers ?? {}, url });
+
+			return new Response('{"path":null}', { status: 200 });
+		});
+
+		expect(await forgetWorkspace()).toBe(true);
+		expect(calls).toHaveLength(1);
+		expect(calls[0].url).toContain('/api/workspace');
+		expect(calls[0].headers['x-margin-ui']).toMatch(/^(tok-1|page-token)$/); // kept for the page's life, so an earlier test's value may be the one sent
 	});
 });

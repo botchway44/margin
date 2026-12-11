@@ -96,10 +96,23 @@ async function readState() {
 	}
 }
 
+/** The store's page token, asked for the way the app's page asks (the store gives it only to the app's own origin). */
+async function pageToken() {
+	const r = await fetch(`${STORE_URL}/api/ui-token`, {
+		headers: { Origin: new URL(UI_URL).origin, 'Sec-Fetch-Site': 'same-origin' },
+		signal: AbortSignal.timeout(2000)
+	});
+	const body = await r.json();
+
+	if (!r.ok || typeof body.token !== 'string') throw new Error(body.error || `store said ${r.status}`);
+
+	return body.token;
+}
+
 async function setWorkspace(folder) {
 	const r = await fetch(`${STORE_URL}/api/workspace`, {
 		method: 'POST',
-		headers: { 'content-type': 'application/json' },
+		headers: { 'content-type': 'application/json', 'x-margin-ui': await pageToken() },
 		body: JSON.stringify({ path: folder })
 	});
 	const body = await r.json();

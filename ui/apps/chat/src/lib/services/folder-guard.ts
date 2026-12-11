@@ -203,7 +203,7 @@ export async function workspaceState(): Promise<WorkspaceState | null> {
 /** "Open without a folder": the store stops remembering the folder that went away. */
 export async function forgetWorkspace(): Promise<boolean> {
 	try {
-		return (await postJson('/api/workspace', { path: null })).ok;
+		return (await postJson('/api/workspace', { path: null }, await uiToken.get())).ok;
 	} catch {
 		return false;
 	}

@@ -106,7 +106,7 @@ def test_bad_requests_are_refused_plainly(app):
 
 def test_workspace_remembers_a_folder_that_went_away_and_says_so(app):
     def ws(body=None):
-        return call(app["base"], "/api/workspace" if body is not None else "/api/workspace/remembered", body)
+        return call(app["base"], "/api/workspace" if body is not None else "/api/workspace/remembered", body, token=app["token"])
 
     assert ws()["status"] == "none"
     ws({"path": str(app["proj"])})

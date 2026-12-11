@@ -231,3 +231,15 @@ def test_a_big_gap_after_the_cursor_gives_only_the_newest_whole_lines(tmp_path):
     path.write_text("".join(f"line {i}\n" for i in range(100_000)))
     got = sourcelog.page(path, 10, after=0)
     assert got["lines"][-1] == "line 99999" and len(got["lines"]) == 10
+
+
+def test_program_of_logs_only_well_known_program_names_never_a_first_word_that_could_be_a_token():
+    token_like = "sk-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4"  # built at run time: no secret-shaped literal in the tree
+    assert sourcelog.program_of(f"{token_like} --flag") == "other"
+    assert sourcelog.program_of(f"FOO=1 {token_like}") == "other"
+    assert sourcelog.program_of("/tmp/not-a-known-program run") == "other"
+    for known in ("ls", "cat", "git", "npm", "node", "python3", "uv", "pytest", "curl"):  # positive control: real programs still log by name
+        assert sourcelog.program_of(f"{known} x") == known
+    assert sourcelog.program_of("FOO=1 /usr/bin/git status") == "git"
+    assert sourcelog.program_of("   ") == "?"
+    assert token_like not in sourcelog.line("sandbox", "shell.run", {"program": sourcelog.program_of(f"{token_like} x")})
