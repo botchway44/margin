@@ -26,8 +26,17 @@ function freePort(): Promise<number> {
 }
 
 async function startStore(): Promise<void> {
-	const child = server;
-	if (!child) return;
+	const child = spawn(
+		'uv',
+		['run', '-q', 'chatstore', '--port', String(port), '--db', dbFile, '--allow-origin', 'http://localhost'],
+		{
+			cwd: STORE_DIR,
+			// a throwaway data folder: every default folder (chats, me, notebooks, episodes, memory, prefs) is inside it, never the real ~/.margin
+			env: { ...process.env, MARGIN_DATA_DIR: dataDir, MARGIN_NO_MIGRATE: '1' },
+			stdio: 'pipe'
+		}
+	);
+	server = child;
 
 	let exited = false;
 	let exitOutput = '';
@@ -68,16 +77,6 @@ beforeAll(async () => {
 	for (let attempt = 0; attempt < 3; attempt++) {
 		port = await freePort();
 		vi.stubEnv('VITE_STORE_URL', `http://127.0.0.1:${port}`);
-		server = spawn(
-			'uv',
-			['run', '-q', 'chatstore', '--port', String(port), '--db', dbFile, '--allow-origin', 'http://localhost'],
-			{
-				cwd: STORE_DIR,
-				// a throwaway data folder: every default folder (chats, me, notebooks, episodes, memory, prefs) is inside it, never the real ~/.margin
-				env: { ...process.env, MARGIN_DATA_DIR: dataDir, MARGIN_NO_MIGRATE: '1' },
-				stdio: 'pipe'
-			}
-		);
 		try {
 			await startStore();
 			return;
