@@ -2,6 +2,7 @@
 # Gather what the packaged app needs at runtime into desktop/build/stage/margin (electron-builder copies it
 # to Margin.app/Contents/Resources/margin): run.sh, scripts, the store's source, browser/, the built UI, docs.
 # No .venv, tests, caches or anything from ~/.margin. Run from anywhere; build the UI first.
+# The bundled Python and llama-server are signed ad-hoc (sign-runtime.sh): an arm64 program with no signature is killed by the kernel.
 # Options: --dry-run  print what would be fetched and copied (no network, nothing written)
 #          --no-runtime  skip the bundled Python and llama-server (a quick developer build; the app then needs uv and llama-server installed)
 set -euo pipefail
@@ -13,7 +14,7 @@ OUT="$HERE/build/stage/margin"
 
 if [ "$DRY" = 1 ]; then
 	echo "dry run: would stage run.sh, scripts/, store/, browser/, ui dist, docs and the notices into $OUT"
-	if [ "$RUNTIME" = 1 ]; then bash "$HERE/scripts/stage-runtime.sh" "$OUT/runtime" --dry-run; else echo "would skip the bundled runtime (--no-runtime)"; fi
+	if [ "$RUNTIME" = 1 ]; then bash "$HERE/scripts/stage-runtime.sh" "$OUT/runtime" --dry-run; echo "would sign every Mach-O under $OUT/runtime ad-hoc, libraries first (sign-runtime.sh)"; else echo "would skip the bundled runtime (--no-runtime)"; fi
 	exit 0
 fi
 [ -f "$REPO/ui/apps/chat/dist/index.html" ] || { echo "UI not built: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
@@ -34,6 +35,9 @@ for f in LICENSE NOTICE.md THIRD_PARTY_NOTICES.md; do
 	[ -f "$REPO/$f" ] || { echo "missing $f at the repository root" >&2; exit 1; }
 	cp "$REPO/$f" "$OUT/"
 done
-if [ "$RUNTIME" = 1 ]; then bash "$HERE/scripts/stage-runtime.sh" "$OUT/runtime"; fi
+if [ "$RUNTIME" = 1 ]; then
+	bash "$HERE/scripts/stage-runtime.sh" "$OUT/runtime"
+	bash "$HERE/scripts/sign-runtime.sh" "$OUT/runtime"
+fi
 : > "$OUT/PACKAGED"   # run.sh: the store's venv goes outside the app
 echo "staged $OUT"

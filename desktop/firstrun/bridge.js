@@ -5,7 +5,7 @@
 const path = require('node:path');
 const { createFirstRun } = require('./driver');
 const { probe } = require('./probe');
-const { isFirstRunUrl } = require('./gate');
+const { isFirstRunUrl, inApplications } = require('./gate');
 
 const ACTIONS = ['start', 'pause', 'resume', 'cancel', 'skip', 'pickFile', 'checkAgain'];
 const MOVES = ['continue', 'tryAgain', 'chooseAnother', 'chooseSmaller', 'back', 'pick', 'openLog', 'moveToApplications'];
@@ -35,7 +35,7 @@ async function startFirstRun(deps) {
 			}
 		},
 		// a copy running from a disk image or the Downloads folder is translocated and read-only: it must be moved first (packaged macOS only)
-		isInApplications: () => !(deps.packaged && process.platform === 'darwin') || deps.app.isInApplicationsFolder(),
+		isInApplications: () => inApplications({ packaged: deps.packaged, platform: process.platform, env: process.env, app: deps.app }),
 		moveToApplications: () => deps.app.moveToApplicationsFolder(),
 		pickFile: async () => {
 			const r = await deps.dialog.showOpenDialog(win, { title: 'Choose a model file', properties: ['openFile'], filters: [{ name: 'Model file', extensions: ['gguf'] }] });

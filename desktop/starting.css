@@ -1,0 +1,29 @@
+/* The starting page and the "macOS blocked a helper" view. Same tokens as the first-run page; red only for a failure. */
+:root {
+	--bg: #ffffff; --fg: #0a0a0a; --muted: #6b6b6b; --line: #d4d4d4; --action: #171717; --on-action: #fafafa;
+	font: 15px/1.5 -apple-system, system-ui, 'Segoe UI', sans-serif;
+	color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root { --bg: #111111; --fg: #f2f2f2; --muted: #a3a3a3; --line: #333333; --action: #e5e5e5; --on-action: #171717; }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body { min-height: 100vh; }
+[hidden] { display: none !important; }
+.drag { position: fixed; inset: 0 0 auto 0; height: 40px; -webkit-app-region: drag; }
+main { max-width: 34rem; margin: 0 auto; padding: 72px 24px 48px; }
+h1 { margin: 0 0 16px; font-size: 1.5rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+.line { margin: 0 0 12px; color: var(--muted); }
+.steps { margin: 0 0 20px; padding-left: 1.3rem; }
+.steps li { margin: 0 0 8px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn { padding: 9px 16px; border: 1px solid var(--line); border-radius: 10px; color: var(--fg); text-decoration: none; }
+.btn.primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.btn:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
+/* a pulsing dot while it starts: the starting shape (status uses colour AND shape) */
+.dot { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.6rem; border-radius: 50%; background: var(--muted); animation: pulse 1.2s infinite; vertical-align: middle; }
+@keyframes pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none; } }

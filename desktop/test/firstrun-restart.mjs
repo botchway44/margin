@@ -79,14 +79,14 @@ try {
 		check(`Try again (${n}): the OLD model was really stopped and a NEW one listens (the listener's process changed)`, changed);
 		check(`Try again (${n}) fails again: still the first-run page, showing model-failed with its actions`, await until(on('model-failed'), 30000) && page.url().endsWith('/firstrun/firstrun.html') && (await screen()).actions.length === 3);
 	}
-	check('no loading screen and no chat load happened in between', urls.every((u) => !u.includes('loading.html') && !u.startsWith('http://127.0.0.1:18123')));
+	check('no loading screen and no chat load happened in between', urls.every((u) => !u.includes('starting.html') && !u.startsWith('http://127.0.0.1:18123')));
 	check('the bridge still answers', (await screen()) !== null);
 	fs.writeFileSync(flag, 'ok'); // the model can load now
 	urls.length = 0;
 	await page.evaluate(() => window.desktop.firstrun.go('tryAgain')).catch(() => {}); // the page may leave for the chat before the call returns
 	check('success: the window opens the chat', await until(async () => page.url().startsWith('http://127.0.0.1:18123'), 40000));
 	await sleep(3000); // a second load (the control panel waiting for the model) would show up now
-	check('the chat was loaded exactly once, and the loading screen never came back', urls.filter((u) => u.startsWith('http://127.0.0.1:18123')).length === 1 && urls.every((u) => !u.includes('loading.html')));
+	check('the chat was loaded exactly once, and the loading screen never came back', urls.filter((u) => u.startsWith('http://127.0.0.1:18123')).length === 1 && urls.every((u) => !u.includes('starting.html')));
 	await app.close().catch(() => {});
 	killPorts();
 	await sleep(1500);
@@ -99,7 +99,7 @@ try {
 	page2.on('framenavigated', (frame) => { if (frame === page2.mainFrame()) urls2.push(frame.url()); });
 	check('model already healthy: first run hands over to the chat', await until(async () => page2.url().startsWith('http://127.0.0.1:18123'), 40000));
 	await sleep(4000);
-	check('and the chat was loaded exactly once', urls2.filter((u) => u.startsWith('http://127.0.0.1:18123')).length === 1 && urls2.every((u) => !u.includes('loading.html')));
+	check('and the chat was loaded exactly once', urls2.filter((u) => u.startsWith('http://127.0.0.1:18123')).length === 1 && urls2.every((u) => !u.includes('starting.html')));
 	await app.close().catch(() => {});
 	killPorts();
 	await sleep(1500);

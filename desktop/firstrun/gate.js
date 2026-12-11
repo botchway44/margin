@@ -3,14 +3,25 @@
 
 /**
  * Where the app goes at open. 'chat': a model answers already, or nothing is missing (an existing install opens exactly as before).
- * 'firstrun': the ONLY thing missing is a model file (the person has nothing to install by hand: the runtime is in the app).
- * 'setup': something else is missing too (the old page that lists it).
+ * 'firstrun': the model file is missing (the app brings its own programs, so there is nothing else for a person to install).
+ * The old "setup" page that listed brew, uv and a .gguf is gone (C-90 step 6): anything else that is missing is reported by the start itself.
  */
 function startRoute({ modelUp, setup }) {
 	if (modelUp || setup.ok) return 'chat';
 	const missing = setup.items.filter((i) => !i.ok).map((i) => i.id);
 
-	return missing.length === 1 && missing[0] === 'model' ? 'firstrun' : 'setup';
+	return missing.includes('model') ? 'firstrun' : 'chat';
+}
+
+/**
+ * Is this app where macOS lets it set itself up? A development run, and anything that is not a packaged Mac app, always is. The packaged smoke
+ * test cannot copy the app into /Applications, so a test run (MARGIN_TEST=1) may say MARGIN_IN_APPLICATIONS=1; the flag alone does nothing.
+ */
+function inApplications({ packaged, platform, env, app }) {
+	if (!(packaged && platform === 'darwin')) return true;
+	if (env.MARGIN_TEST === '1' && env.MARGIN_IN_APPLICATIONS === '1') return true;
+
+	return app.isInApplicationsFolder();
 }
 
 /** True for the first-run page's own file URL (and no other page): only that page gets the bridge. */
@@ -36,4 +47,4 @@ async function modelPortAnswer({ here, port, listeners, start }) {
 	return { ok: false, error: `Something else is answering on the chat model's port (${port}), so Margin did not start the model there.` };
 }
 
-module.exports = { startRoute, isFirstRunUrl, modelPortAnswer };
+module.exports = { startRoute, inApplications, isFirstRunUrl, modelPortAnswer };

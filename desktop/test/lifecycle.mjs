@@ -45,7 +45,7 @@ let failed = false;
 try {
 	const page = await app.firstWindow();
 	await page.waitForTimeout(1500);
-	check('shows a loading page while the model loads', (await page.locator('#status').textContent()).length > 0 && page.url().includes('loading.html'));
+	check('shows a loading page while the model loads', (await page.locator('#status').textContent()).length > 0 && page.url().includes('starting.html'));
 	await page.waitForURL(/127\.0\.0\.1:18123/, { timeout: 30000 });
 	check('opens the chat once both servers answer', await up(18123) && await up(18124));
 	check('knows it started the servers', await app.evaluate(() => global.__desktop.state().startedServers));
