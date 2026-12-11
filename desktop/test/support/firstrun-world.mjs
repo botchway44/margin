@@ -111,15 +111,21 @@ export function pageTools(page, results, shotsDir, scenario) {
 			if (wide) bad.push(w);
 			await page.screenshot({ path: path.join(shotsDir, `${scenario}-${String(n).padStart(2, '0')}-${state}-${w}.png`) });
 		}
+		for (const w of [WIDTHS[0], WIDTHS[3]]) { // the same state in dark, at the widest and the narrowest
+			await page.emulateMedia({ colorScheme: 'dark' });
+			await page.setViewportSize({ width: w, height: 900 });
+			await sleep(150);
+			await page.screenshot({ path: path.join(shotsDir, `${scenario}-${String(n).padStart(2, '0')}-${state}-dark-${w}.png`) });
+		}
+		await page.emulateMedia({ colorScheme: 'light' });
 		await page.setViewportSize({ width: 1440, height: 900 });
 		check(`${state}: ${expectTitle ? `"${expectTitle}", ` : ''}no sideways scroll at 1440, 1024, 768 and 390${bad.length ? ` (overflow at ${bad})` : ''}`, bad.length === 0 && (!expectTitle || (await title()) === expectTitle));
 		check(`${state}: no developer words on the page`, !/\bbrew\b|\buv\b|\bTerminal\b|\.gguf|llama\.cpp|llama-server/i.test(body));
 	}
 
-	/** Draw a screen from the REAL machine on the REAL page when the store cannot be caught in it (a check that takes milliseconds). Stops the page's own refresh first. */
+	/** Draw a screen from the REAL machine on the REAL page when the store cannot be caught in it (a check that takes milliseconds). The page's own refresh is frozen first (a reload thaws it). */
 	async function drawn(look) {
-		await page.evaluate(() => { for (let i = 1; i < 2000; i++) clearInterval(i); });
-		await page.evaluate((s) => window.firstrunRender(s), look);
+		await page.evaluate((s) => { window.firstrunFreeze = true; window.firstrunRender(s); }, look);
 	}
 
 	return { check, title, until, onTitle, text, buttons, click, shots, drawn };

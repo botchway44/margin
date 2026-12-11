@@ -108,12 +108,12 @@ function render(state) {
 async function refresh() {
 	const b = bridge();
 
-	if (!b) return;
+	if (!b || window.firstrunFreeze) return;
 	const state = await b.state();
 
 	if (state) render(state);
 }
 
-window.firstrunRender = render; // lets a test draw a screen the machine cannot reach on this Mac (for example "move to Applications")
+window.firstrunRender = render; // (and window.firstrunFreeze = true stops the refresh) lets a test draw a screen the machine cannot reach on this Mac (for example "move to Applications")
 void refresh();
 setInterval(() => void refresh(), 1000);
