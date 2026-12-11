@@ -119,7 +119,7 @@ The Access tab shows one section per connector with a plain line saying what it 
 
 Mixing a private-data connector with the web, sandbox or signed-in browser is always allowed (owner, 2026-12-08). A run **never** touches your files, screen or the visible browser and cannot ask you questions. It has `notify_me` and `hand_over`.
 
-- **Memory between runs:** a run is shown the last finished report (3,000 characters) and the job's `notes.md` (4,000, set by `update_notes`), as data. Old notes at `~/.margin/schedule/notes/<job>.txt` are read until the next save moves them.
+- **Memory between runs:** a run is shown the last finished report (3,000 characters) and the job's `notes.md` (4,000, set by `update_notes`), as data, once (in the task message; the Memory connector only points to them). Old notes at `~/.margin/schedule/notes/<job>.txt` are read until the next save moves them.
 - **Adding a connector:** one class in `store/src/chatstore/connectors/` plus one entry in `default_registry`; generic code never changes. See `connectors/base.py` and `store/tests/test_connectors.py` (a made-up connector).
 - Two rules: `private_data` is `True` unless it says otherwise (its output stays out of the notebook, episodes and traces, `privacy.py`). The list's **order** and each `tag` are in the approval signature: only add to the end, never rename a tag (`store/tests/fingerprint-compat.json` pins it).
 
