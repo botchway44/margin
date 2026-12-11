@@ -31,8 +31,13 @@ export class SettingsService {
 
 		try {
 			const storedConfigRaw = appStorage.getItem(CONFIG_LOCALSTORAGE_KEY);
-			const isFirstVisit = storedConfigRaw === null;
-			const config = JSON.parse(storedConfigRaw || '{}') as Record<string, unknown>;
+			const parsed: unknown = JSON.parse(storedConfigRaw || '{}');
+			// nothing stored, an empty string, or anything that is not a settings object (null, a list, a number, text) is a first visit:
+			// the defaults apply, never a level an older install kept
+			const isSettingsObject =
+				typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
+			const isFirstVisit = !storedConfigRaw || !isSettingsObject;
+			const config = (isSettingsObject ? parsed : {}) as Record<string, unknown>;
 			const userOverrides = JSON.parse(
 				appStorage.getItem(USER_OVERRIDES_LOCALSTORAGE_KEY) || '[]'
 			) as string[];

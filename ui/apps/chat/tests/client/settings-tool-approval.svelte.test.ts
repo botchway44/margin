@@ -73,4 +73,15 @@ describe('the stored level for "Approve tool calls"', () => {
 		expect(settingsStore.config.toolApproval).toBe('folder');
 		expect(info).not.toHaveBeenCalled();
 	});
+
+	it.each(['', '[]', 'null', '"x"', '5'])(
+		'counts a stored value that is not a settings object (%j) as a first visit: never everything',
+		(raw) => {
+			load(raw);
+
+			expect(SettingsService.loadConfig().isFirstVisit).toBe(true);
+			expect(settingsStore.config.toolApproval).toBe('folder');
+			expect(info).not.toHaveBeenCalled();
+		}
+	);
 });
