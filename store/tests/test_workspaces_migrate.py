@@ -326,6 +326,26 @@ def test_rollback_keeps_a_chat_made_after_the_apply(fx: Fixture):
     assert conversations(fx.root)["new-chat"]["workspaceId"] == "c-aaaa0000"
 
 
+def test_rollback_interrupted_after_writing_rolledback_does_not_undo_twice(fx: Fixture):
+    """A rollback that wrote its rolledback line but was interrupted before the journal rename, when run again, finishes the rename and undoes nothing."""
+    run_apply(fx)
+    record = fx.root / "migrations" / "workspaces-v1"
+    journal_path = record / "journal.jsonl"
+    # Simulate the crash: append a rolledback line to the journal without renaming it
+    lines = journal_path.read_text(encoding="utf-8")
+    journal_path.write_text(lines + '{"t": "rolledback", "problems": 0}\n', encoding="utf-8")
+    # The journal now has a rolledback line but was NOT renamed — run rollback again
+    after = tree_hash(fx.root)
+    convs_after = conversations(fx.root)
+    result = rollback(fx.root)
+    assert result.ok
+    assert tree_hash(fx.root) == after  # nothing more was undone
+    assert conversations(fx.root) == convs_after
+    # The journal should now be renamed (rolledback)
+    assert not (record / "journal.jsonl").exists()
+    assert list(record.glob("journal.rolledback-*"))
+
+
 # ---- the command line -----------------------------------------------------------------------------------------------
 
 def test_the_command_line_needs_a_data_folder_and_defaults_to_a_dry_run(fx: Fixture, capsys: pytest.CaptureFixture[str]):
