@@ -31,7 +31,6 @@ describe('rangeSpan', () => {
 		process.env.TZ = 'Africa/Accra';
 		const range = { from: new Date(2026, 11, 8), to: new Date(2026, 11, 10) };
 		const { end, start } = rangeSpan(range);
-
 		expect(end - start).toBe(3 * 86400);
 	});
 
@@ -39,7 +38,6 @@ describe('rangeSpan', () => {
 		process.env.TZ = 'America/New_York';
 		const range = { from: new Date(2026, 2, 7), to: new Date(2026, 2, 9) };
 		const { end, start } = rangeSpan(range);
-
 		expect((end - start) / 3600).toBe(71);
 	});
 });
@@ -48,14 +46,12 @@ describe('rangeSpan on the clock-change day itself', () => {
 	it('a range ending on the spring-forward day is 23 hours, not 24', () => {
 		process.env.TZ = 'America/New_York';
 		const { end, start } = rangeSpan({ from: new Date(2026, 2, 8), to: new Date(2026, 2, 8) });
-
 		expect((end - start) / 3600).toBe(23);
 	});
 
 	it('a range ending on the fall-back day is 25 hours', () => {
 		process.env.TZ = 'America/New_York';
 		const { end, start } = rangeSpan({ from: new Date(2026, 10, 1), to: new Date(2026, 10, 1) });
-
 		expect((end - start) / 3600).toBe(25);
 	});
 });
@@ -63,9 +59,7 @@ describe('rangeSpan on the clock-change day itself', () => {
 describe('PRESETS', () => {
 	it('are Today, 7 days and 30 days', () => {
 		expect(PRESETS.map((p) => [p.label, p.days])).toEqual([
-			['Today', 1],
-			['7 days', 7],
-			['30 days', 30]
+			['Today', 1], ['7 days', 7], ['30 days', 30]
 		]);
 	});
 });
@@ -75,7 +69,6 @@ describe('rangeQuery', () => {
 		process.env.TZ = 'Africa/Accra';
 		const range = { from: new Date(2026, 11, 8), to: new Date(2026, 11, 8) };
 		const query = rangeQuery(range, 400);
-
 		expect(query).toContain('window=');
 		expect(query).toContain('points=400');
 		expect(query).toContain('end=');
@@ -87,15 +80,10 @@ describe('clampRange', () => {
 		const now = new Date(2026, 11, 10, 14);
 		const range = { from: new Date(2026, 9, 1), to: new Date(2026, 11, 5) };
 		const clamped = clampRange(range, now);
-
-		expect(toInputValue(clamped.from)).toBe(
-			toInputValue(shiftDay(new Date(2026, 11, 10), -HISTORY_DAYS))
-		);
+		expect(toInputValue(clamped.from)).toBe(toInputValue(shiftDay(new Date(2026, 11, 10), -HISTORY_DAYS)));
 		expect(toInputValue(clamped.to)).toBe('2026-12-05');
-
 		const reversed = { from: new Date(2026, 11, 8), to: new Date(2026, 11, 5) };
 		const swapped = clampRange(reversed, now);
-
 		expect(swapped.from.getTime()).toBe(swapped.to.getTime() - 3 * 86400 * 1000);
 	});
 });
@@ -104,7 +92,6 @@ describe('presetRange', () => {
 	it('has 7 calendar days ending today', () => {
 		const now = new Date(2026, 11, 10, 14);
 		const range = presetRange(7, now);
-
 		expect(toInputValue(range.to)).toBe('2026-12-10');
 		expect(toInputValue(range.from)).toBe('2026-12-04');
 	});
@@ -113,7 +100,6 @@ describe('presetRange', () => {
 		const now = new Date(2026, 11, 10, 14);
 		const range = presetRange(30, now);
 		const oldest = shiftDay(new Date(2026, 11, 10), -(HISTORY_DAYS - 1));
-
 		expect(range.from.getTime()).toBe(oldest.getTime());
 	});
 });
@@ -121,7 +107,6 @@ describe('presetRange', () => {
 describe('isToday', () => {
 	it('is true only for today..today', () => {
 		const now = new Date(2026, 11, 10, 14);
-
 		expect(isToday({ from: new Date(2026, 11, 10), to: new Date(2026, 11, 10) }, now)).toBe(true);
 		expect(isToday({ from: new Date(2026, 11, 9), to: new Date(2026, 11, 10) }, now)).toBe(false);
 		expect(isToday({ from: new Date(2026, 11, 10), to: new Date(2026, 11, 11) }, now)).toBe(false);
@@ -132,7 +117,6 @@ describe('rangeLabel', () => {
 	it('shows one day vs several days', () => {
 		const one = { from: new Date(2026, 11, 8), to: new Date(2026, 11, 8) };
 		const many = { from: new Date(2026, 11, 8), to: new Date(2026, 11, 10) };
-
 		expect(rangeLabel(one, 'en-GB')).toBe('Tuesday 8 Dec');
 		expect(rangeLabel(many, 'en-GB')).toBe('Tuesday 8 Dec to Thursday 10 Dec');
 	});
@@ -141,56 +125,49 @@ describe('rangeLabel', () => {
 describe('clampRange (activity-days)', () => {
 	it('clamps a normal range', () => {
 		const now = new Date(2026, 11, 10, 14);
-		const result = clampRange(new Date(2026, 11, 5), new Date(2026, 11, 8), now);
-
+		const result = clampRangeDays(new Date(2026, 11, 5), new Date(2026, 11, 8), now);
 		expect(toInputValue(result.from)).toBe('2026-12-05');
 		expect(toInputValue(result.to)).toBe('2026-12-08');
 	});
 
 	it('handles a single day', () => {
 		const now = new Date(2026, 11, 10, 14);
-		const result = clampRange(new Date(2026, 11, 8), new Date(2026, 11, 8), now);
-
+		const result = clampRangeDays(new Date(2026, 11, 8), new Date(2026, 11, 8), now);
 		expect(toInputValue(result.from)).toBe('2026-12-08');
 		expect(toInputValue(result.to)).toBe('2026-12-08');
 	});
 
 	it('handles 30 days', () => {
 		const now = new Date(2026, 11, 10, 14);
-		const result = clampRange(new Date(2026, 10, 11), new Date(2026, 11, 10), now);
-
+		const result = clampRangeDays(new Date(2026, 10, 11), new Date(2026, 11, 10), now);
 		expect(toInputValue(result.from)).toBe('2026-11-11');
 		expect(toInputValue(result.to)).toBe('2026-12-10');
 	});
 
 	it('clamps 31 days to 30', () => {
 		const now = new Date(2026, 11, 10, 14);
-		const result = clampRange(new Date(2026, 10, 10), new Date(2026, 11, 10), now);
-
+		const result = clampRangeDays(new Date(2026, 10, 10), new Date(2026, 11, 10), now);
 		expect(toInputValue(result.from)).toBe('2026-11-11');
 		expect(toInputValue(result.to)).toBe('2026-12-10');
 	});
 
 	it('swaps when from is after to', () => {
 		const now = new Date(2026, 11, 10, 14);
-		const result = clampRange(new Date(2026, 11, 8), new Date(2026, 11, 5), now);
-
+		const result = clampRangeDays(new Date(2026, 11, 8), new Date(2026, 11, 5), now);
 		expect(toInputValue(result.from)).toBe('2026-12-05');
 		expect(toInputValue(result.to)).toBe('2026-12-08');
 	});
 
 	it('clamps future dates to today', () => {
 		const now = new Date(2026, 11, 10, 14);
-		const result = clampRange(new Date(2026, 11, 15), new Date(2026, 11, 20), now);
-
+		const result = clampRangeDays(new Date(2026, 11, 15), new Date(2026, 11, 20), now);
 		expect(toInputValue(result.from)).toBe('2026-12-10');
 		expect(toInputValue(result.to)).toBe('2026-12-10');
 	});
 
 	it('clamps dates older than 30 days', () => {
 		const now = new Date(2026, 11, 10, 14);
-		const result = clampRange(new Date(2026, 9, 1), new Date(2026, 10, 15), now);
-
+		const result = clampRangeDays(new Date(2026, 9, 1), new Date(2026, 10, 15), now);
 		expect(toInputValue(result.from)).toBe('2026-11-10');
 		expect(toInputValue(result.to)).toBe('2026-11-15');
 	});
@@ -199,7 +176,6 @@ describe('clampRange (activity-days)', () => {
 		const d = new Date(2026, 11, 8);
 		const range = rangeSeconds(d, d);
 		const day = dayRange(d);
-
 		expect(range.start).toBe(day.start);
 		expect(range.end).toBe(day.end);
 	});
@@ -209,7 +185,6 @@ describe('rangeSeconds (activity-days)', () => {
 	it('returns local midnight to local midnight after to', () => {
 		process.env.TZ = 'Africa/Accra';
 		const result = rangeSeconds(new Date(2026, 11, 8), new Date(2026, 11, 10));
-
 		expect(result.start).toBe(new Date(2026, 11, 8).getTime() / 1000);
 		expect(result.end).toBe(new Date(2026, 11, 11).getTime() / 1000);
 	});
@@ -217,14 +192,12 @@ describe('rangeSeconds (activity-days)', () => {
 	it('handles a single day', () => {
 		process.env.TZ = 'Africa/Accra';
 		const result = rangeSeconds(new Date(2026, 11, 8), new Date(2026, 11, 8));
-
 		expect(result.end - result.start).toBe(86400);
 	});
 
 	it('handles 30 days', () => {
 		process.env.TZ = 'Africa/Accra';
 		const result = rangeSeconds(new Date(2026, 10, 11), new Date(2026, 11, 10));
-
 		expect(result.end - result.start).toBe(30 * 86400);
 	});
 
@@ -233,7 +206,6 @@ describe('rangeSeconds (activity-days)', () => {
 		const day = new Date(2026, 2, 8);
 		const result = rangeSeconds(day, day);
 		const dayRangeResult = dayRange(day);
-
 		expect(result.start).toBe(dayRangeResult.start);
 		expect(result.end).toBe(dayRangeResult.end);
 	});
@@ -266,7 +238,6 @@ describe('activityQueryRange (activity-days)', () => {
 			to: new Date(2026, 11, 10),
 			points: 400
 		});
-
 		expect(result).toContain('window=');
 		expect(result).toContain('points=400');
 		expect(result).toContain('end=');
@@ -279,7 +250,6 @@ describe('activityQueryRange (activity-days)', () => {
 			to: new Date(2026, 11, 8),
 			points: 288
 		});
-
 		expect(result).toContain('window=86400');
 		expect(result).toContain('points=288');
 	});
@@ -287,18 +257,18 @@ describe('activityQueryRange (activity-days)', () => {
 
 describe('rangeLabel (activity-days)', () => {
 	it('returns dayLabel for a single day', () => {
-		expect(rangeLabel(new Date(2026, 11, 8), new Date(2026, 11, 8), 'en-GB')).toBe('Tuesday 8 Dec');
+		expect(rangeLabelDays(new Date(2026, 11, 8), new Date(2026, 11, 8), 'en-GB')).toBe('Tuesday 8 Dec');
 	});
 
 	it('returns day to month for multiple days in the same year', () => {
-		expect(rangeLabel(new Date(2026, 11, 8), new Date(2026, 11, 12), 'en-GB')).toBe('8 Dec to 12 Dec');
+		expect(rangeLabelDays(new Date(2026, 11, 8), new Date(2026, 11, 12), 'en-GB')).toBe('8 Dec to 12 Dec');
 	});
 
 	it('adds the year when dates are in different years', () => {
-		expect(rangeLabel(new Date(2025, 11, 8), new Date(2026, 11, 12), 'en-GB')).toBe('8 Dec 2025 to 12 Dec 2026');
+		expect(rangeLabelDays(new Date(2025, 11, 8), new Date(2026, 11, 12), 'en-GB')).toBe('8 Dec 2025 to 12 Dec 2026');
 	});
 
 	it('handles 30 days', () => {
-		expect(rangeLabel(new Date(2026, 10, 11), new Date(2026, 11, 10), 'en-GB')).toBe('11 Nov to 10 Dec');
+		expect(rangeLabelDays(new Date(2026, 10, 11), new Date(2026, 11, 10), 'en-GB')).toBe('11 Nov to 10 Dec');
 	});
 });
