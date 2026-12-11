@@ -61,8 +61,8 @@ def test_the_internet_is_not_denied_llama_server_fetches_models_and_the_person_m
 def test_the_server_never_calls_the_store_so_no_localhost_rule_is_needed_for_it() -> None:
     """The page in the browser talks to the store on :8124; llama-server only answers on :8123 (inbound is not outbound)."""
     run_sh = (Path(__file__).resolve().parents[2] / "run.sh").read_text()
-    llama_start = run_sh[run_sh.index('"$LLAMA_SERVER" -m'):]
-    assert "STORE_PORT" not in llama_start.split("wait")[0] and "8124" not in llama_start.split("wait")[0]
+    start = run_sh[run_sh.index('"$LLAMA_SERVER" -m') : run_sh.index("llama-server.log")]
+    assert "STORE_PORT" not in start and "8124" not in start
 
 
 def test_job_json_is_read_denied_anywhere_in_the_data_folder_under_every_name() -> None:

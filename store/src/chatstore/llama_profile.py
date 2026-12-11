@@ -9,14 +9,17 @@ projects wherever they are. So it is a DENYLIST (the per-call allowlist is the f
 1. everything is allowed;
 2. every write inside the data folder (and every alias of it, `~/.llama-ui-lab`) is refused, then the names the file tools may write are allowed back with
    ONE regex per name (`writable_regex`, a mirror of what `jobguard.py` lets a chat write; `jobguard` still refuses the finer cases);
-3. reads of the store's private files are refused (database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`);
+3. reads of the store's private files are refused (database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`, and every
+   `job.json`, which holds the approval signature);
 4. last, so nothing above allows them back: writes to the login files and other files that run commands or hold keys, the launch-agent folders, Margin's
    code folders and the llama.cpp binary folder, and `file-write-unlink` (the source side of a rename) on every folder ABOVE those: a deny names a path, so
-   `mv outer outer.tmp && edit && mv back` would otherwise get round it (Opus review of #480).
+   `mv outer outer.tmp && edit && mv back` would otherwise get round it (Opus review of #480);
+5. no connection to this Mac (`localhost`), no Apple Events and no `open`/LaunchServices: an app started with `open -g` runs OUTSIDE this profile, and a
+   curl to the store on :8124 with a forged Origin header gets a token that unlocks its routes (Opus review of #480). llama-server itself never calls the
+   store (the page in the browser does; the store calls the server, which is inbound), so nothing it needs is lost. The internet stays open: it fetches models.
 
-SBPL takes the LAST matching rule. There is no network, Apple Event or unix-socket rule: llama-server keeps its port, talks to the store on :8124 and fetches
-models. A folder name is only ever pasted after `sbpl_quote` accepted it (a bad one raises `ProfileError`, it is never escaped). The one pattern pasted as a regex
-has the data folder's own name escaped character by character, so a name with `.` or `+` matches only itself.
+SBPL takes the LAST matching rule. A folder name is only ever pasted after `sbpl_quote` accepted it (a bad one raises `ProfileError`, it is never
+escaped). The patterns pasted as a regex have the data folder's own name escaped character by character, so a name with `.` or `+` matches only itself.
 
     python3 -m chatstore.llama_profile --print --data-dir ~/.margin --alias ~/.llama-ui-lab --code-dir <repo> --code-dir <llama-server's folder>
 """
@@ -86,6 +89,12 @@ def _above(paths: Iterable[Path]) -> list[Path]:
     return out
 
 
+def read_regex(data_dir: Path) -> str:
+    """The pattern for any `job.json` below `data_dir` (it must match the whole path)."""
+    sbpl_quote(str(data_dir))
+    return "^" + _escaped(str(data_dir).rstrip("/")) + "/(.*/)?job\\.json$"
+
+
 def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path], home: Path) -> str:
     """The profile for llama-server. Same input, same text. `ProfileError` for a name that is not absolute or holds a quote, backslash, bracket or control character,
     for a data folder or a code folder that is `/` or the home folder, and for a code folder that holds the data folder."""
@@ -104,10 +113,17 @@ def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path],
     out += [f'(allow file-write* (regex #"{writable_regex(n)}"))' for n in names]
     out += [f"(deny file-read* (subpath {sbpl_quote(str(n / sub))}))" for n in names for sub in PRIVATE_FOLDERS]
     out += [f"(deny file-read* (literal {sbpl_quote(str(n / leaf))}))" for n in names for leaf in PRIVATE_FILES]
+    out += [f'(deny file-read* (regex #"{read_regex(n)}"))' for n in names]
     out += [f"(deny file-write* (literal {sbpl_quote(str(home / name))}))" for name in LOGIN_FILES]
     guarded = [home / rel for rel in HOME_FOLDERS] + [*LAUNCH_FOLDERS, *code]
     out += [f"(deny file-write* (subpath {sbpl_quote(str(p))}))" for p in guarded]
     out += [f"(deny file-write-unlink (literal {sbpl_quote(str(p))}))" for p in _above([*names, *guarded, *(home / n for n in LOGIN_FILES)])]
+    out += [  # last, so nothing above allows them back: the same four rules as the fenced shell (fence_profile.py)
+        '(deny network-outbound (remote ip "localhost:*"))',
+        "(deny appleevent-send)",
+        "(deny lsopen)",
+        '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))',
+    ]
     return "\n".join(out) + "\n"
 
 
