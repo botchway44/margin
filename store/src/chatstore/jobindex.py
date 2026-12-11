@@ -67,6 +67,7 @@ def render(folder: Path, job: dict) -> str:
         "- job.json: the job's own record (the store writes it)",
         "- rules.md: how this job should behave" + (" (present)" if (folder / "rules.md").is_file() else ""),
         "- progress.md: where this job is, written for the next run" + (" (present)" if (folder / "progress.md").is_file() else ""),
+        "- notes.md: the job's own notes, shown to the next run as data" + (" (present)" if (folder / "notes.md").is_file() else ""),
         "- notebook/runs.jsonl: what each run did",
         "- runs/: the run records",
         "",

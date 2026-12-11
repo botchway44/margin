@@ -134,10 +134,10 @@
           <text font-family="Helvetica" font-size="16" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="15.32">jobs/&lt;job&gt;/   SEVERAL JOBS PER CHAT</tspan></text>
         </g>
         <g transform="translate(14, 32.1)">
-          <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="15.85">JOB.md  job.json  rules.md  progress.md</tspan><tspan x="0" y="37.85">notebook/runs.jsonl  runs/&lt;time&gt;.json</tspan><tspan x="0" y="59.85">runs/&lt;time&gt;/  each run chat lives here</tspan></text>
+          <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="15.85">JOB.md  job.json  rules.md  progress.md</tspan><tspan x="0" y="37.85">notes.md  notebook/runs.jsonl  runs/&lt;time&gt;.json</tspan><tspan x="0" y="59.85">runs/&lt;time&gt;/  each run chat lives here</tspan></text>
         </g>
         <g transform="translate(14, 104.53)">
-          <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">JOB.md = index by code; job.json = copy; planned: notes.md work/</tspan></text>
+          <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">JOB.md = index by code; planned: work/</tspan></text>
         </g>
       </g>
       <g transform="translate(18, 8.31)">
