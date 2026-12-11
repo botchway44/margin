@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import http.client
 import json
+import socket
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -231,13 +232,47 @@ def rebuild_post(app: App, body: bytes, token: str | None, content_type: str = "
         conn.close()
 
 
+def rebuild_status_before_body(app: App, body: bytes, token: str | None, content_type: str = "application/json", declared: int | None = None) -> tuple[int, bool]:
+    """POST headers only, read the status, and only THEN try the body.
+
+    Returns (status, answered_before_body). A server that rejects before reading the
+    body answers while the body is still unsent, so the status arrives first and the
+    race between our body send and the server closing (a reset) cannot hide it.
+    """
+    lines = [f"POST {REBUILD.path} HTTP/1.1", f"Host: {app.host}:{app.port}", f"content-type: {content_type}", f"content-length: {len(body) if declared is None else declared}", "Connection: close"]
+    if token is not None:
+        lines.append(f"x-margin-ui: {token}")
+    with socket.create_connection((app.host, app.port), timeout=10) as sock:
+        sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
+        raw = b""
+        while b"\r\n" not in raw:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            raw += chunk
+        status = int(raw.split(b" ", 2)[1])
+        try:  # the body is sent only now; the server may already have closed
+            sock.sendall(body)
+        except OSError:
+            pass
+    return status, True
+
+
+def test_rebuild_without_the_token_is_403_before_any_body_is_sent(app: App) -> None:
+    # Headers only, body never sent: the 403 must arrive anyway, so nothing was waiting on the body.
+    big = b"x" * (200 * 1024)
+    assert rebuild_status_before_body(app, big, None) == (403, True)  # not 413
+    assert rebuild_status_before_body(app, big, "wrong") == (403, True)
+    assert rebuild_status_before_body(app, b"{}", None, declared=10**12) == (403, True)
+
+
 def test_rebuild_without_the_token_is_403_whatever_the_body_or_type(app: App) -> None:
     big = b"x" * (200 * 1024)
-    assert rebuild_post(app, big, None) == 403  # not 413
-    assert rebuild_post(app, big, "wrong") == 403
+    assert rebuild_status_before_body(app, big, None)[0] == 403  # not 413
+    assert rebuild_status_before_body(app, big, "wrong")[0] == 403
     assert rebuild_post(app, b"not json", None) == 403  # not 400
     assert rebuild_post(app, b"{}", None, content_type="text/plain") == 403  # not 415
-    assert rebuild_post(app, b"{}", None, declared=10**12) == 403  # a huge declared length is not read either
+    assert rebuild_status_before_body(app, b"{}", None, declared=10**12)[0] == 403  # a huge declared length is not read either
 
 
 def test_rebuild_from_the_apps_own_origin_without_the_token_is_403(app: App) -> None:
@@ -266,4 +301,4 @@ def test_rebuild_with_the_right_token_and_a_non_json_type_is_415(app: App) -> No
 
 
 def test_rebuild_with_the_right_token_and_an_oversize_body_is_413(app: App) -> None:
-    assert rebuild_post(app, b"x" * (65 * 1024), app.token) == 413
+    assert rebuild_post(app, b"x" * (65 * 1024), app.token) == 413  # the server drains a refused body, so a plain post reads the 413
