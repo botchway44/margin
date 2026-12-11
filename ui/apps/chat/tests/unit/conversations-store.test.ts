@@ -161,6 +161,24 @@ describe('a deleted chat loses its held pins block (C-292)', () => {
 		).toEqual(['b1', 'b2', 'b3']);
 	});
 
+	it('bulk delete forgets the forks it collects too', async () => {
+		conversationsStore.conversations = [
+			makeConversation({ id: 'p1' }),
+			makeConversation({ forkedFromConversationId: 'p1', id: 'f1' }),
+			makeConversation({ forkedFromConversationId: 'f1', id: 'f2' }),
+			makeConversation({ id: 'keep' })
+		];
+
+		await conversationsStore.bulkDeleteConversations(['p1']);
+
+		expect(
+			vi
+				.mocked(forgetHeldPins)
+				.mock.calls.map((c) => c[0])
+				.sort()
+		).toEqual(['f1', 'f2', 'p1']);
+	});
+
 	it('delete all forgets every chat', async () => {
 		vi.mocked(DatabaseService.getAllConversations).mockResolvedValue([
 			makeConversation({ id: 'a1' }),

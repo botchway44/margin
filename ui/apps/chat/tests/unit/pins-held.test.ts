@@ -48,6 +48,18 @@ let prefsDown = false;
 /** A prefs key whose WRITE the fake store refuses (reads still work). */
 let failKey: string | null = null;
 
+/** The size the chat store gives a prefs file: len(json.dumps(data, indent=1, sort_keys=True)) with ensure_ascii (store/src/chatstore/prefs.py _write). */
+const STORE_MAX_TOTAL = 4 * 1024 * 1024;
+const storeSize = (data: Record<string, string>): number => {
+	const sorted = Object.fromEntries(Object.entries(data).sort(([a], [b]) => (a < b ? -1 : 1)));
+	const text = JSON.stringify(sorted, null, 1);
+
+	let n = 0;
+
+	for (let i = 0; i < text.length; i++) n += text.charCodeAt(i) > 127 ? 6 : 1; // \uXXXX, one per UTF-16 unit (an emoji is 12)
+
+	return n;
+};
 const pin = (text: string, over: Partial<FakePin> = {}): FakePin => ({
 	edited: false,
 	from: 'you',
@@ -135,8 +147,15 @@ beforeEach(() => {
 
 				if (w.key === failKey) return json({ error: 'disk full' }, 500);
 
-				if (w.value === null) delete prefs[w.key];
-				else prefs[w.key] = w.value;
+				const after = { ...prefs };
+
+				if (w.value === null) delete after[w.key];
+				else after[w.key] = w.value;
+
+				if (storeSize(after) > STORE_MAX_TOTAL)
+					return json({ error: 'settings are over 4 MB' }, 400);
+
+				prefs = after;
 
 				return json({ ok: true });
 			}
@@ -348,6 +367,8 @@ describe('the held block lives in the settings file, never in the browser (AGENT
 	});
 });
 
+const big2 = (at: number) => JSON.stringify({ at, block: 'x'.repeat(200_000), snapshot: [] });
+
 describe('held blocks can never push the prefs file past its cap (C-292, option A)', () => {
 	const big = (at: number) => JSON.stringify({ at, block: 'x'.repeat(200_000), snapshot: [] });
 
@@ -400,6 +421,70 @@ describe('held blocks can never push the prefs file past its cap (C-292, option 
 		await m2.ensureHeldPins('old1');
 
 		expect(m2.heldPinsBlock('old1')).toContain('still pinned');
+	});
+});
+
+describe('the cap is measured the way the store counts (escaped JSON), and the store really enforces its 4 MB', () => {
+	// CJK is 6 characters in the file for every 1 in the browser; an emoji is 12; inner quotes are escaped too
+	const cjk = (at: number, n: number) =>
+		JSON.stringify({ at, block: '漢字🙂"'.repeat(n), snapshot: [] });
+
+	it('the measure of a value is what the store counts for it', async () => {
+		const { heldStoreSize } = await import('#lib/services/pins.service.ts');
+		const v = cjk(5, 100);
+
+		expect(heldStoreSize(HELD_KEY('c'), v)).toBe(storeSize({ [HELD_KEY('c')]: v }) - storeSize({}));
+	});
+
+	it('non-ASCII blocks near the 4 MB limit: after eviction other settings still save', async () => {
+		// 15 blocks of about 240 KB in the file (only about 40 K characters in the browser each) plus a 300 KB setting: just under 4 MB
+		for (let i = 1; i <= 15; i++) prefs[HELD_KEY(`old${i}`)] = cjk(i * 1000, 9000);
+
+		prefs['Margin.other'] = 'y'.repeat(300_000);
+		expect(storeSize(prefs)).toBeLessThan(STORE_MAX_TOTAL);
+
+		store.NEW = [pin('fresh')];
+		const m = await import('#lib/services/pins.service.ts');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await m.ensureHeldPins('NEW');
+		appStorage.setItem('Margin.later', 'z'.repeat(200_000)); // would be refused by the store without eviction
+		expect(await appStorage.settled()).toBeNull();
+
+		expect(prefs['Margin.later']).toHaveLength(200_000);
+		expect(prefs[HELD_KEY('NEW')]).toContain('fresh');
+		expect(prefs[HELD_KEY('old1')]).toBeUndefined();
+		expect(prefs[HELD_KEY('old15')]).toBeDefined();
+		const heldKeys = Object.keys(prefs).filter((k) => k.startsWith('margin.pins.held.v1.'));
+
+		expect(heldKeys.reduce((n, k) => n + m.heldStoreSize(k, prefs[k]), 0)).toBeLessThanOrEqual(
+			m.HELD_BLOCKS_MAX_CHARS
+		);
+		expect(storeSize(prefs)).toBeLessThanOrEqual(STORE_MAX_TOTAL);
+	});
+
+	it('the worst case (every block full of emoji) still leaves room under the store limit for other settings', async () => {
+		const { HELD_BLOCKS_MAX_CHARS } = await import('#lib/services/pins.service.ts');
+
+		expect(HELD_BLOCKS_MAX_CHARS).toBeLessThanOrEqual(STORE_MAX_TOTAL / 2);
+	});
+
+	it('a block moved from the browser has an old time but is never the one evicted by its own move', async () => {
+		for (let i = 1; i <= 5; i++) prefs[HELD_KEY(`new${i}`)] = big2(1_000_000 + i);
+
+		local.set(
+			HELD_KEY('A'),
+			JSON.stringify({ at: 7, block: 'MOVED-' + 'x'.repeat(200_000), snapshot: [] })
+		);
+		const m = await import('#lib/services/pins.service.ts');
+		const { appStorage } = await import('#lib/services/app-storage.ts');
+
+		await m.ensureHeldPins('A');
+		await appStorage.settled();
+
+		expect(prefs[HELD_KEY('A')]).toContain('MOVED-');
+		expect(local.has(HELD_KEY('A'))).toBe(false);
+		expect(prefs[HELD_KEY('new1')]).toBeUndefined(); // the oldest OTHER block went instead
 	});
 });
 

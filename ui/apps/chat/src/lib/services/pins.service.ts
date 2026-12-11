@@ -298,10 +298,27 @@ function warnOnce(conv: string, error: unknown): void {
 const HELD_PREFIX = 'margin.pins.held.v1.';
 
 /**
- * The most the held blocks may take in the settings file, all chats together (characters). A full block is about 13-16 KB; the file as a whole
- * is capped at 4 MB (store/src/chatstore/prefs.py MAX_TOTAL) and a save over it is refused for EVERY setting, so pins must never be able to fill it.
- * Over the cap the OLDEST blocks (by `at`, when each was built) are deleted first; the one just written is never the one removed. A chat whose block
- * was removed rebuilds it from the store the next time (one prompt-cache miss, the same pins).
+ * What one prefs entry takes in the settings file, counted the way the store counts it (store/src/chatstore/prefs.py `_write`: the length of
+ * json.dumps(data, indent=1, sort_keys=True), with ensure_ascii): the entry's line is ` "key": "value",` plus a newline, the value is JSON-escaped
+ * (inner quotes become \", and every non-ASCII UTF-16 unit becomes \uXXXX, 6 characters, so an emoji is 12). The browser's `text.length` is NOT this:
+ * a CJK block is about 6 times longer in the file.
+ */
+export function heldStoreSize(key: string, value: string): number {
+	const escaped = JSON.stringify(key) + JSON.stringify(value);
+
+	let size = 5; // the indent, ": ", the comma and the newline
+
+	for (let i = 0; i < escaped.length; i++) size += escaped.charCodeAt(i) > 127 ? 6 : 1;
+
+	return size;
+}
+
+/**
+ * The most the held blocks of all chats may take in the settings file, measured with heldStoreSize (so in the store's own characters). A full block
+ * is about 13-16 KB; the file as a whole is capped at 4 MB (prefs.py MAX_TOTAL) and a save over it is refused for EVERY setting, so pins must never be
+ * able to fill it. 1 MiB is a quarter of that even if every block is the worst case, which leaves at least 3 MiB for all other settings. Over the cap the
+ * OLDEST blocks (by `at`, when each was built) are deleted first; the block just written is never the one removed (a block moved from the browser has an
+ * old `at`). A chat whose block was removed rebuilds it from the store next time (one prompt-cache miss, the same pins).
  */
 export const HELD_BLOCKS_MAX_CHARS = 1024 * 1024;
 
@@ -311,7 +328,7 @@ function evictOldHeld(keep: string): void {
 		.map((key) => {
 			const text = appStorage.getItem(key) ?? '';
 
-			return { at: parseHeld(text)?.at ?? 0, key, size: text.length };
+			return { at: parseHeld(text)?.at ?? 0, key, size: heldStoreSize(key, text) };
 		})
 		.sort((a, b) => a.at - b.at);
 
