@@ -144,6 +144,7 @@ from .launchagent import Launchd
 
 
 GOOGLE_SOURCE = "google"  # the tool source the Google chat tools belong to (connectors/google_access.py)
+REBUILD_MAX_BODY = 64 * 1024  # POST /api/schedule/rebuild takes no real input; a modest cap
 DRAIN_CAP = 8 * 1024 * 1024  # a refused request body is read and discarded up to this much, so the refusal reaches a client that is still sending (see _refuse_unread)
 
 
@@ -1072,12 +1073,17 @@ def make_server(
             self._send(*catchup_routes.post(scheduler, parts, body))
 
         def _schedule_post(self, action: str) -> None:
+            if action == "rebuild" and self._token_refused():  # the token comes first: no content-type check, no body read for a caller without it
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if scheduler is None:
                 return self._send(404, {"error": "scheduled jobs are not enabled"})
             try:
-                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                length = int(self.headers.get("content-length", 0))
+                if action == "rebuild" and not 0 <= length <= REBUILD_MAX_BODY:
+                    return self._refuse_unread(413, {"error": "That request is too big."}, length)
+                body = json.loads(self.rfile.read(length) or b"{}")
                 if action == "create":
                     task_id = body.get("task")
                     if task_id is None:
@@ -1098,8 +1104,6 @@ def make_server(
                 if action == "run-chat":
                     return self._send(200, open_run(store, scheduler.book, body.get("job"), body.get("run")))
                 if action == "rebuild":  # restore the jobs that have a folder but no entry in jobs.json (never overwrites; names what it skipped)
-                    if self._token_refused():
-                        return
                     return self._send(200, scheduler.rebuild(lambda chat: store.get_many("conversations", [chat])[0] is not None))
                 job_id = str(body["id"])
                 if action == "update":
