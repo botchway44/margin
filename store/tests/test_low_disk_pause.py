@@ -39,7 +39,7 @@ class FakeLowDisk:
 def test_low_disk_results_in_paused_state(tmp_path: Path) -> None:
     """LowDisk should set the state to 'paused' with the user-facing message, not 'failed'."""
     fake = FakeLowDisk()
-    manager = DownloadManager(tmp_path / "models", fake)
+    manager = DownloadManager(tmp_path / "models", fake, free_bytes=lambda: 10**13)
     
     manager.start("small")
     manager.wait(2)
@@ -56,7 +56,7 @@ def test_low_disk_results_in_paused_state(tmp_path: Path) -> None:
 def test_low_disk_can_resume_after_space_freed(tmp_path: Path) -> None:
     """After LowDisk pauses the download, it should be resumable."""
     fake = FakeLowDisk()
-    manager = DownloadManager(tmp_path / "models", fake)
+    manager = DownloadManager(tmp_path / "models", fake, free_bytes=lambda: 10**13)
     
     manager.start("small")
     manager.wait(2)
