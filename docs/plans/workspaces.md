@@ -132,6 +132,8 @@ A project made from a chat keeps its `c-...` id. The folder is not renamed to a 
 
 `STORE/chatdirs.py` (`ChatDirs`) is the ONE place that turns ids into paths. It finds a chat through its conversation's `workspaceId` and still finds an unmoved chat at `chats/<chat>/`. `workspaces.py` holds the records (`workspace.json`, `folders.json`, `WORKSPACE.md`) and `ConversationRules`, which gives every new conversation a workspace. `workspaces_migrate.py` is the migration.
 
+The `ChatDirs` methods: `me`, `workspace(ws)`, `chat(conv)` (looks up the chat's workspace through a bound callable, as the job book binds `parent_of` for jobs), `work(conv)`, `notebook(conv)`, `episodes(conv)`, `job(...)`, `index`, `cache`, `trash`, `logs`, `schedule`, `migrations`, and `allowed_for(conv)` (section 6.1). During the change it also knows the old places, so a half-migrated folder is still found.
+
 No other module builds these paths. `store/tests/test_paths_one_place.py` fails if a source file builds `<data> / "chats"` (or notebooks, episodes, workspaces, outputs, and so on) itself.
 
 ### 4.4 Who may write what
@@ -231,7 +233,7 @@ A chat's jobs live in its folder and move with it. A project can hold jobs whose
 | Field | Rule |
 |---|---|
 | `workspaceId` | non-null, set by the store at creation; an existing workspace id, or `me` for a run chat of a job in `me/jobs/` |
-| `cwd` | empty means the chat's own `work/`; otherwise an attached folder. A path inside the data folder is dropped on write, not refused, because the page still sends the chat folder as `cwd` after it makes a chat |
+| `cwd` | empty means the chat's own `work/`; otherwise an attached folder. A path inside the data folder is dropped on write, not refused, because the page still sends the chat folder as `cwd` after it makes a chat. Typing `/cwd <path>` for a folder that is not attached asks "Attach this folder to the project?" |
 | `groupId` | no longer used by the UI. Groups become projects at start (`groups_to_projects.py`) |
 
 ## 7. The UI
@@ -266,7 +268,7 @@ Rules found while building:
 | slice 7 (promotion) | **Keep for this project** and **Keep for all chats** (`POST /api/pins/keep`), a copy into `notes.md`, once, with a copy of the file to `history/` first. Nothing moves up without a press |
 | slice 7c (consolidation) | reads the active chats of each scope, ONE WRITER CALL PER SCOPE (two workspaces are never in one prompt), and writes only person-level lines into `me/notes.md`, with Undo. It is the one sanctioned path from one workspace to every other, for facts about the person only |
 | section 12 (eval) | arm W: no leak between workspaces |
-| pictures | `mem-04-folders`, `mem-05-notes-budget` (redrawn 2026-12-10), `security-01-trust-boundaries`, `memory-v2-architecture.svg` change with the slice that changes what they show |
+| pictures | `mem-04-folders`, `mem-05-notes-budget` (redrawn 2026-12-10), `security-01-trust-boundaries`, `memory-v2-architecture.svg` change with the slice that changes what they show. C-165 moves the diagram sources to editable OpenPencil files; whichever source is current then is the one updated |
 
 ## 9. The one-time migration
 
@@ -366,7 +368,7 @@ Order was W1, W2, then W3 and W4, then W5 and W6, W7 last. Test data is shaped l
 - **Q5.** Attaching a folder and allowing it are two separate things. Attaching makes it a working folder and gives no access.
   - Access has three levels: *ask each time* (default), *allow once* (this chat or run only, does not attach), *always allow for this project* (attaches and remembers).
   - The Folders list changes a level or attaches by hand, and removing a folder revokes its grant. Scheduled jobs get only folders at *always*. Old "always allow" grants became attached folders at *always*. Built (W2, W4).
-- **Q6.** A job run and a run chat read their project's `rules.md` and `progress.md` and `me/`. Built.
+- **Q6.** A job run reads its project's `rules.md` and `progress.md`, then its parent chat's and its own. It reads no file of `me/` (`JobFolders.prompt_block`). A run chat is a chat: it reads the same two project files and `me/` like any chat. Built.
 - **Permission rule.** The model reads `me/` and its own project's notes with no prompt. Permission is asked only for attached folders and files outside the data folder, and for running external commands.
 
 ## 13. What is not built

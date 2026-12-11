@@ -27,7 +27,7 @@ Where in the code: `notebook.py`, `notebook_rank.py`, `notebook_resume.py`, `fts
 
 All of this works without a model, except the summaries.
 
-- **Ranked search** (`fts_files.py`): SQLite FTS5 with bm25, in `~/.margin/index/notebook.sqlite` (and `episodes.sqlite` for episode files).
+- **Ranked search** (`fts_files.py`): SQLite FTS5 with bm25, in `~/.margin/index/notebook.sqlite` (and `episodes.sqlite` for episode files). It replaced the first BM25-on-every-search code in PR #64.
   - The index is derived. It is rebuilt from the files when it falls behind, and a row is replaced, never doubled.
   - The `porter` tokenizer stems words. Common question words are ignored (`STOP` in `notebook_rank.py`).
   - A word you typed counts 3 times as much as a word in an answer or tool result.
@@ -36,7 +36,7 @@ All of this works without a model, except the summaries.
 - **Summaries** (the small model, optional). `POST /api/notebook/summarize {conv}` writes up to 3 summaries, one page at a time, as `pages/0007.summary.txt`.
   - The page is never changed. `index.md` shows `→ summary` under it.
   - The input is cut at 6000 characters and the output at 60 words.
-  - It skips the latest page and any page of a private chat. It runs only while the chat model is idle, and stops at the first failure.
+  - It skips the latest page and any page of a private chat. It runs only while the chat model is idle (llama-server's `/slots` shows no busy slot; `--agent-url`), and stops at the first failure.
   - The app calls it after each sync and does not wait.
 - **Resume**: `GET /api/notebook?conv=&what=resume` and `notebook_resume` return "where we were", at most 6,000 characters (`limits.py`):
   - the last 3 requests and the tools used since;
