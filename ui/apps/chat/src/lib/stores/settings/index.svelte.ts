@@ -22,6 +22,7 @@ import {
 	parseMcpServerSettings,
 	setConfigValue
 } from '#lib/utils/index.ts';
+import { FENCE_APPROVAL_NOTE } from '#lib/utils/fence-words.ts';
 import { migrateApproval } from '#lib/utils/tool-approval.ts';
 import { browser } from '$app/env';
 import { setMode } from 'mode-watcher';
@@ -230,10 +231,8 @@ class SettingsStore {
 			if (this.approvalNote) {
 				this.saveConfig();
 				setTimeout(
-					() =>
-						toast.info(
-							'Tools keep running without asking, as before. New installs ask before a command leaves the opened folder. You can change this in Settings > Tools > Approve tool calls.'
-						),
+					() => toast.info(FENCE_APPROVAL_NOTE),
+
 					2000
 				);
 			}
@@ -548,10 +547,11 @@ class SettingsStore {
 		// the default for "Approve tool calls" changed from everything to the opened folder: an install that never set it keeps what it had
 		const approval = migrateApproval(savedVal, isFirstVisit);
 
+		this.approvalNote = approval.store !== null;
+
 		if (approval.store) {
 			this.config[SETTINGS_KEYS.TOOL_APPROVAL] = approval.store;
 			this.userOverrides.add(SETTINGS_KEYS.TOOL_APPROVAL);
-			this.approvalNote = true;
 		}
 	}
 

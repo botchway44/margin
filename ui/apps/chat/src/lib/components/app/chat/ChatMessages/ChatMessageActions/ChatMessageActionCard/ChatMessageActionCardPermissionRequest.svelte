@@ -9,6 +9,15 @@
 	import { BuiltInTool, ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
 	import type { OutsideRequest } from '#lib/types/agentic.js';
+	import {
+		FENCE_ALWAYS_LABEL,
+		FENCE_ONCE_LABEL,
+		FENCE_REJECT_LABEL,
+		FENCE_UNFENCED_LABELS,
+		FENCE_UNFENCED_QUESTION,
+		fenceOutsideQuestion,
+		fenceSettingsLine
+	} from '#lib/utils/fence-words.ts';
 	import { alwaysLabel, signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
@@ -37,11 +46,21 @@
 		signedIn,
 		toolName
 	}: Props = $props();
+
+	// the shell has its own plain question: one folder, one decision (docs/plans/shell-fence.md section 7)
+	const isShell = $derived(toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND);
+	const fenceFolder = $derived(outside?.dirs[0] ?? outside?.paths[0] ?? '');
 </script>
 
 <ChatMessageActionCard icon={ShieldQuestion}>
 	{#snippet message()}
-		{#if outside}
+		{#if outside && isShell}
+			<span class="font-semibold" data-testid="fence-question"
+				>{fenceOutsideQuestion(fenceFolder)}</span
+			>
+		{:else if managed && isShell}
+			<span class="font-semibold" data-testid="unfenced-question">{FENCE_UNFENCED_QUESTION}</span>
+		{:else if outside}
 			<span class="font-semibold">{toolName}</span> wants to use a place outside the opened folder.
 		{:else if signedIn}
 			<span class="font-semibold" data-testid="signedin-card">Your signed-in browser.</span>
@@ -54,7 +73,7 @@
 	{/snippet}
 
 	{#snippet detail()}
-		{#if outside}
+		{#if outside && !isShell}
 			<div class="mb-3 space-y-1 text-caption text-muted-foreground" data-testid="outside-detail">
 				{#each outside.paths as path (path)}
 					<p class="break-all">Path: <span class="font-mono text-foreground">{path}</span></p>
@@ -72,7 +91,7 @@
 		{#if managed && !signedIn}
 			<p class="mb-3 text-caption text-muted-foreground" data-testid="managed-note">
 				{#if toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND}
-					Shell commands are not fenced on this Mac, so Margin asks before each one.
+					{fenceSettingsLine(false)}
 				{:else}
 					Set to "Needs approval" in Connectors. Change it there to stop being asked.
 				{/if}
@@ -94,7 +113,7 @@
 				size="sm"
 				variant="outline"
 			>
-				Allow once
+				{FENCE_ONCE_LABEL}
 			</Button>
 
 			{#if outside.canRemember && outside.dirs.length > 0}
@@ -105,7 +124,7 @@
 					size="sm"
 					variant="outline"
 				>
-					Always allow for this project
+					{FENCE_ALWAYS_LABEL}
 				</Button>
 			{/if}
 		{:else if signedIn}
@@ -138,7 +157,7 @@
 				size="sm"
 				variant="outline"
 			>
-				Allow once
+				{isShell ? FENCE_UNFENCED_LABELS[0] : 'Allow once'}
 			</Button>
 		{:else}
 			<DropdownMenu.Root>
@@ -201,7 +220,7 @@
 			size="sm"
 			variant="destructive"
 		>
-			Reject
+			{FENCE_REJECT_LABEL}
 		</Button>
 	{/snippet}
 </ChatMessageActionCard>

@@ -1,4 +1,10 @@
-import { approvalPlan, DEFAULT_TOOL_APPROVAL,migrateApproval, normalizeApproval } from '#lib/utils/tool-approval.ts';
+import { SETTING_CONFIG_DEFAULT, SETTINGS_KEYS } from '#lib/constants/index.ts';
+import {
+	approvalPlan,
+	DEFAULT_TOOL_APPROVAL,
+	migrateApproval,
+	normalizeApproval
+} from '#lib/utils/tool-approval.ts';
 import { describe, expect, it } from 'vitest';
 
 describe('approvalPlan', () => {
@@ -20,9 +26,11 @@ describe('approvalPlan', () => {
 
 describe('normalizeApproval', () => {
 	it('accepts the three levels and falls back to the default for anything else', () => {
-		for (const level of ['ask', 'folder', 'all'] as const) expect(normalizeApproval(level)).toBe(level);
+		for (const level of ['ask', 'folder', 'all'] as const)
+			expect(normalizeApproval(level)).toBe(level);
 
-		for (const bad of [undefined, null, '', 'yes', true, 3]) expect(normalizeApproval(bad)).toBe(DEFAULT_TOOL_APPROVAL);
+		for (const bad of [undefined, null, '', 'yes', true, 3])
+			expect(normalizeApproval(bad)).toBe(DEFAULT_TOOL_APPROVAL);
 
 		expect(DEFAULT_TOOL_APPROVAL).toBe('folder'); // a new install asks before the shell goes outside the opened folder
 	});
@@ -52,5 +60,12 @@ describe('migrateApproval', () => {
 
 	it('an existing install that never set it ran on the old all default: store all, show the note once', () => {
 		expect(migrateApproval({ theme: 'dark' }, false)).toEqual({ note: true, store: 'all' });
+	});
+});
+
+describe('the setting registry default for "Approve tool calls"', () => {
+	it('is the opened folder, so a new install does not start at everything', () => {
+		expect(SETTING_CONFIG_DEFAULT[SETTINGS_KEYS.TOOL_APPROVAL]).toBe('folder');
+		expect(DEFAULT_TOOL_APPROVAL).toBe('folder');
 	});
 });

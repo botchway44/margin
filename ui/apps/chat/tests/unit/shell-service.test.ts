@@ -1,5 +1,5 @@
 // The shell tool goes through the chat store's fence (POST /api/shell/run), never to llama-server.
-import { shellFenceUnavailable,ShellService } from '#lib/services/shell.service.ts';
+import { shellFenceUnavailable, ShellService } from '#lib/services/shell.service.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Call = { url: string; init: RequestInit };
@@ -96,6 +96,21 @@ describe('ShellService.executeShell', () => {
 		expect(result.isError).toBe(true);
 		expect(result.content).toContain('Operation not permitted');
 		expect(result.content).toMatch(/fence refused/i);
+		expect(result.content).toContain('Do not try another way around it.');
+		expect(result.content).toContain('Ask the person to attach the folder if it is needed.');
+	});
+
+	it('names the first refused path when the output has one', async () => {
+		shell.body = {
+			exit_code: 1,
+			fence_refused: true,
+			output: 'touch: /Users/me/site/x.txt: Operation not permitted',
+			seconds: 0.1,
+			timed_out: false
+		};
+		const result = await ShellService.executeShell({ command: 'touch x' }, 'conv-1', []);
+
+		expect(result.content).toContain("outside this chat's folders: /Users/me/site/x.txt)");
 	});
 
 	it.each([

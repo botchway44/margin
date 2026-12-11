@@ -262,7 +262,9 @@ describe('agentic flow', () => {
 		await runFlow(callbacks); // nothing waits: if a prompt were needed this would hang
 
 		expect(agenticStore.getPendingPermissionRequest(CONV_ID)).toBeNull();
-		expect(named('createToolResultMessage')[0][2]).not.toBe('Tool execution was denied by the user.');
+		expect(named('createToolResultMessage')[0][2]).not.toBe(
+			'Tool execution was denied by the user.'
+		);
 	});
 
 	it('reports a failing tool to the model and goes on', async () => {

@@ -27,7 +27,11 @@ export type ApprovalPlan = 'auto' | 'normal' | 'outside-card';
  * `unfencedShell`: the shell call cannot run inside the fence on this Mac, so it asks every time at every level
  * (the usual prompt, no "always allow"); a fence that is there decides the rest.
  */
-export function approvalPlan(mode: ToolApproval, leavesFolder: boolean, unfencedShell: boolean): ApprovalPlan {
+export function approvalPlan(
+	mode: ToolApproval,
+	leavesFolder: boolean,
+	unfencedShell: boolean
+): ApprovalPlan {
 	if (unfencedShell) return 'normal';
 
 	if (mode === 'all') return 'auto';

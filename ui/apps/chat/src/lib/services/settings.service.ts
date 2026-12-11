@@ -41,7 +41,8 @@ export class SettingsService {
 		} catch (error) {
 			console.warn('Failed to parse config from localStorage, using defaults:', error);
 
-			return { config: {}, isFirstVisit: false, userOverrides: [] };
+			// settings that cannot be read are a first visit: the defaults apply, never a level an older install kept
+			return { config: {}, isFirstVisit: true, userOverrides: [] };
 		}
 	}
 
