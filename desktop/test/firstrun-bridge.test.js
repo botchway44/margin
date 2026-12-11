@@ -89,7 +89,7 @@ test('the handler answers the first-run page of the app window and nobody else',
 	const webContents = { getURL: () => page.url };
 	const win = { loadFile: async () => {}, webContents, isDestroyed: () => false };
 	const logs = [];
-	const f = await startFirstRun({ win, dataDir: dir, storeUrl: 'http://127.0.0.1:1', uiUrl: 'http://127.0.0.1:2', app: {}, dialog: {}, packaged: false, log: (l) => logs.push(l), keepStore: async () => {}, keepModel: async () => {}, openLog() {}, onReady: async () => {}, modelTimeoutMs: 1000 });
+	const f = await startFirstRun({ win, dataDir: dir, storeUrl: 'http://127.0.0.1:1', uiUrl: 'http://127.0.0.1:2', app: {}, dialog: {}, packaged: false, log: (l) => logs.push(l), keepStore: async () => {}, keepModel: async () => {}, openLog() {}, probe: () => ({ ramBytes: 24 * 1024 ** 3, freeDiskBytes: 200 * 1024 ** 3, arch: 'arm64', chip: 'test' }), onReady: async () => {}, modelTimeoutMs: 1000 });
 
 	try {
 		const state = await f.handle({ sender: webContents }, 'state');
@@ -100,4 +100,21 @@ test('the handler answers the first-run page of the app window and nobody else',
 		page.url = 'http://127.0.0.1:8123/#/home';
 		assert.equal(await f.handle({ sender: webContents }, 'state'), null, 'the same window after it moved on to the chat');
 	} finally { f.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the mock keychain flag is added to every throwaway launch, once, beside the profile', async () => {
+	const { launchArgs } = await import('./helpers/launch.mjs');
+	const a = launchArgs(['.'], () => '/tmp/p');
+	assert.deepEqual(a, ['.', '--user-data-dir=/tmp/p', '--use-mock-keychain']);
+	assert.deepEqual(launchArgs(['.', '--user-data-dir=/x', '--use-mock-keychain']), ['.', '--user-data-dir=/x', '--use-mock-keychain'], 'never doubled');
+	assert.equal(launchArgs(['.', '--user-data-dir=/x']).filter((x) => x === '--use-mock-keychain').length, 1);
+});
+
+test('the handler takes a probe from outside, so the answer does not depend on this computer (a Linux x64 CI runner gave "unsupported")', async () => {
+	const dir = tmp();
+	const webContents = { getURL: () => 'file:///x/firstrun/firstrun.html' };
+	const win = { loadFile: async () => {}, webContents, isDestroyed: () => false };
+	const f = await startFirstRun({ win, dataDir: dir, storeUrl: 'http://127.0.0.1:1', uiUrl: 'http://127.0.0.1:2', app: {}, dialog: {}, packaged: false, log() {}, keepStore: async () => {}, keepModel: async () => {}, openLog() {}, onReady: async () => {}, modelTimeoutMs: 1000, probe: () => ({ ramBytes: 24 * 1024 ** 3, freeDiskBytes: 1e11, arch: 'x64', chip: 'Intel' }) });
+
+	try { assert.equal((await f.handle({ sender: webContents }, 'state')).screen, 'unsupported'); } finally { f.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -21,11 +21,18 @@ export const VISIBLE_SPECS = {};
 /** The environment that keeps an Electron process off screen. A spec that spawns the app binary itself spreads this in. */
 export const QUIET_ENV = { MARGIN_TEST_OFFSCREEN: '1' };
 
+/** The app's arguments for a throwaway run: a profile of its own, and the mock keychain (without it every spec shows macOS's "Keychain Not Found" dialog). */
+export function launchArgs(args, profileDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'))) {
+	const withProfile = args.some((a) => a.startsWith('--user-data-dir=')) ? args : [...args, `--user-data-dir=${profileDir()}`];
+
+	return withProfile.includes('--use-mock-keychain') ? withProfile : [...withProfile, '--use-mock-keychain'];
+}
+
 export const electron = {
 	/** Same options as playwright's electron.launch; fills in what a throwaway run needs. */
 	async launch(options = {}) {
 		const args = options.args ?? [dir];
-		const withProfile = args.some((a) => a.startsWith('--user-data-dir=')) ? args : [...args, `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'))}`];
+		const withProfile = launchArgs(args);
 		const env = { ...process.env, ...(options.env ?? {}), ...(options.visible || process.env.MARGIN_TEST_VISIBLE ? {} : QUIET_ENV) };
 
 		if (!env.MARGIN_DATA_DIR) env.MARGIN_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-data-'));

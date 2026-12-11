@@ -12,7 +12,7 @@ const MOVES = ['continue', 'tryAgain', 'chooseAnother', 'chooseSmaller', 'back',
 const TICK_MS = 1500;
 
 /**
- * startFirstRun({ win, dataDir, storeUrl, uiUrl, keepStore, keepModel, dialog, app, packaged, openLog, onReady, log, modelTimeoutMs })
+ * startFirstRun({ probe?, restartModel?, win, dataDir, storeUrl, uiUrl, keepStore, keepModel, dialog, app, packaged, openLog, onReady, log, modelTimeoutMs })
  * keepStore()/keepModel(): start that service alone (ONLY=store / ONLY=model run.sh). onReady(): the chat model answers; main opens the chat.
  * Returns { handle(event, action, arg), stop() }.
  */
@@ -21,9 +21,10 @@ async function startFirstRun(deps) {
 	const driver = createFirstRun({
 		storeUrl: deps.storeUrl,
 		uiUrl: deps.uiUrl,
-		probe: () => probe(deps.dataDir),
+		probe: deps.probe || (() => probe(deps.dataDir)),
 		startStore: deps.keepStore,
 		startModel: deps.keepModel,
+		restartModel: deps.restartModel,
 		modelHealth: async () => {
 			try {
 				const r = await fetch(`${deps.uiUrl}/health`, { signal: AbortSignal.timeout(2000) });

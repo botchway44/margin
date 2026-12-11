@@ -166,7 +166,7 @@ test('"model did not start": a model that never answers fails after the timeout 
 		const before = rig.modelStarts;
 		await d.run('tryAgain');
 		await rig.until(d, (x) => x.screen === 'starting');
-		assert.equal(rig.modelStarts, before + 1, 'Try again asks for the model once more');
+		assert.equal(rig.modelStarts + rig.modelRestarts, before + 1, 'Try again asks for the model once more');
 	} finally { await rig.stop(); }
 });
 
@@ -198,5 +198,115 @@ test('an action the screen does not offer is refused, and nothing is sent to the
 		const r = await d.run('cancel');
 		assert.equal(r.ok, false);
 		assert.ok(rig.hf.hits.length === 0);
+	} finally { await rig.stop(); }
+});
+
+test('"a model file I already have" picked FROM the list (screen B) is not stuck on the list: the view resets and the model starts', async () => {
+	const rig = await rigFor();
+	const own = path.join(rig.tmp, 'mine.gguf');
+
+	fs.writeFileSync(own, Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(4096)]));
+	const d = rig.driver({ pickFile: async () => own });
+
+	try {
+		await d.state();
+		await d.run('chooseAnother');
+		assert.equal((await d.state()).screen, 'choose');
+		await d.run('pickFile');
+		const s = await rig.until(d, (x) => x.screen === 'starting' || x.screen === 'ready');
+		assert.notEqual(s.screen, 'choose');
+		await rig.until(d, (x) => x.screen === 'ready', 20);
+		assert.equal(rig.modelStarts, 1);
+	} finally { await rig.stop(); }
+});
+
+test('"Choose a smaller model" then a file from the list, after a model that never loaded: the old model is REPLACED, not trusted, and the chat opens on the new one', async () => {
+	const rig = await rigFor({ chatMiB: 2, summaryMiB: 1 });
+	const own = path.join(rig.tmp, 'smaller.gguf');
+
+	fs.writeFileSync(own, Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(4096)]));
+	const d = rig.driver({ modelTimeoutMs: 1200, pickFile: async () => own });
+
+	try {
+		rig.neverLoads = true;
+		await d.state();
+		await d.run('start');
+		await rig.until(d, (x) => x.screen === 'summary-failed' || x.screen === 'starting' || x.screen === 'model-failed', 20);
+		if ((await d.state()).screen === 'summary-failed') await d.run('continue');
+		await rig.until(d, (x) => x.screen === 'model-failed', 20);
+		rig.neverLoads = false;
+		rig.loadMs = 500;
+		await d.run('chooseSmaller');
+		assert.equal((await d.state()).screen, 'choose');
+		await d.run('pickFile');
+		await rig.until(d, (x) => x.screen === 'ready', 20);
+		assert.equal(rig.modelRestarts, 1, 'the model the app started before was restarted, so the new file is the one that answers');
+		assert.match(fs.readFileSync(path.join(rig.data, 'server.env'), 'utf8'), /MODEL_FILE=smaller\.gguf/);
+	} finally { await rig.stop(); }
+});
+
+test('"Try again" after a model that did not start restarts it (a port that still answers is not trusted)', async () => {
+	const rig = await rigFor({ chatMiB: 2, summaryMiB: 1 });
+	const d = rig.driver({ modelTimeoutMs: 1200 });
+
+	try {
+		rig.neverLoads = true;
+		await d.state();
+		await d.run('start');
+		await rig.until(d, (x) => x.screen === 'summary-failed' || x.screen === 'starting' || x.screen === 'model-failed', 20);
+		if ((await d.state()).screen === 'summary-failed') await d.run('continue');
+		await rig.until(d, (x) => x.screen === 'model-failed', 20);
+		rig.neverLoads = false;
+		rig.loadMs = 300;
+		await d.run('tryAgain');
+		await rig.until(d, (x) => x.screen === 'ready', 20);
+		assert.equal(rig.modelRestarts, 1);
+	} finally { await rig.stop(); }
+});
+
+test('the store dies in the middle of a download: it is asked for again, comes back paused, and the download carries on to the end', async () => {
+	const rig = await rigFor({ chatMiB: 10, summaryMiB: 1, pace: 15 });
+	const d = rig.driver({ startStore: () => rig.startStore() });
+
+	try {
+		await d.state();
+		await d.run('start');
+		await rig.until(d, (s) => s.screen === 'progress' && s.data.doneBytes > 1024 * 1024);
+		await rig.killStore();
+		let sawPreparing = false;
+		const end = Date.now() + 40000;
+		let s;
+
+		while (Date.now() < end) {
+			await d.tick();
+			s = await d.state();
+			if (s.screen === 'preparing') sawPreparing = true;
+			if (s.data.step === 2 || s.screen === 'starting' || s.screen === 'ready') break;
+			await new Promise((r) => setTimeout(r, 100));
+		}
+		assert.ok(sawPreparing, 'while it was down the page said it was getting ready');
+		assert.ok(s.data.step === 2 || ['starting', 'ready'].includes(s.screen), `ended on ${s.screen}`);
+		assert.ok(fs.existsSync(path.join(rig.data, 'models', 'chat.gguf')));
+	} finally { await rig.stop(); }
+});
+
+test('the page token never reaches the first-run page: not in any screen the driver answers with', async () => {
+	const rig = await rigFor({ chatMiB: 2, summaryMiB: 1 });
+	const d = rig.driver();
+
+	try {
+		const token = await rig.token();
+		assert.ok(token.length > 20);
+		const seen = [JSON.stringify(await d.state())];
+
+		await d.run('chooseAnother');
+		seen.push(JSON.stringify(await d.state()));
+		await d.run('back');
+		await d.run('start');
+		for (let i = 0; i < 12; i++) { await d.tick(); seen.push(JSON.stringify(await d.state())); }
+		await rig.until(d, (x) => x.screen === 'starting' || x.screen === 'ready', 30);
+		seen.push(JSON.stringify(await d.state()), JSON.stringify(await d.run('pause')));
+		for (const text of seen) assert.ok(!text.includes(token), 'a screen carries the page token');
+		assert.ok(!rig.logs.join('\n').includes(token), 'the log carries the page token');
 	} finally { await rig.stop(); }
 });

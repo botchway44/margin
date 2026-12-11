@@ -420,10 +420,12 @@ async function startUp() {
 	if (route === 'firstrun') {
 		// no model on this Mac yet: the store starts alone (it downloads), the first-run page shows the choice and the progress, and the model starts when it is downloaded
 		log('first run: no model file yet');
+		storeKeeper.watch(); // the store can die while the person waits: it comes back (and the downloads carry on) like in the chat
 		firstRun = await startFirstRun({
 			win, dataDir: DATA, storeUrl: STORE_URL, uiUrl: UI_URL, app, dialog, packaged: isPackagedApp(app), log, modelTimeoutMs: READY_TIMEOUT_MS,
 			keepStore: () => storeKeeper.ensure(),
 			keepModel: () => modelKeeper.ensure(),
+			restartModel: () => services.run('restart', { name: 'model' }), // a model this app started before (still loading, or the old one) is replaced, not kept
 			openLog: () => shell.openPath(path.join(DATA, 'logs', 'llama-server.log')),
 			onReady: openChat
 		});

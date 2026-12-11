@@ -36,9 +36,13 @@ export async function makeRig({ chatMiB = 6, summaryMiB = 2, pace = 4 } = {}) {
 	let proc = null;
 	let llama = null;
 	const drivers = [];
-	const rig = { tmp, data, hf, files, storeUrl, logs: [], llamaStarts: 0, loadMs: 3000, neverLoads: false, modelStarts: 0 };
+	const rig = { tmp, data, hf, files, storeUrl, logs: [], llamaStarts: 0, loadMs: 3000, neverLoads: false, modelStarts: 0, modelRestarts: 0 };
+
+	/** The page token the store gave (what the first-run page must never see). */
+	rig.token = async () => (await (await fetch(`${storeUrl}/api/ui-token`, { headers: { Origin: ORIGIN, 'Sec-Fetch-Site': 'same-origin' } })).json()).token;
 
 	rig.startStore = async () => {
+		if (proc) return; // already running (the app's keeper only starts one that is down)
 		const env = { ...process.env, HOME: path.join(tmp, 'home'), MARGIN_DATA_DIR: data, MARGIN_TEST: '1', MARGIN_CATALOG_FILE: path.join(tmp, 'catalog.json'), MARGIN_DOWNLOAD_BASE: hf.base, PYTHONPATH: SRC, PYTHONDONTWRITEBYTECODE: '1', MARGIN_NO_NOTIFY: '1' };
 		const out = fs.openSync(path.join(tmp, 'store.out'), 'a');
 
@@ -67,6 +71,8 @@ export async function makeRig({ chatMiB = 6, summaryMiB = 2, pace = 4 } = {}) {
 			probe: () => ({ ramBytes: 24 * GB, freeDiskBytes: 212 * GB, arch: 'arm64', chip: 'Apple M2' }),
 			startStore: async () => {},
 			startModel: async () => { rig.modelStarts++; llama ??= await startFakeLlama({ loadMs: rig.loadMs, never: rig.neverLoads }); },
+			// the app's restart: the model it started before is stopped and a new one is started (a still-loading old one must not stay)
+			restartModel: async () => { rig.modelRestarts++; await rig.stopLlama(); llama = await startFakeLlama({ loadMs: rig.loadMs, never: rig.neverLoads }); },
 			modelHealth: async () => { if (!llama) return 'down'; try { return (await fetch(`${llama.url}/health`)).ok ? 'up' : 'alive'; } catch { return 'down'; } },
 			...over
 		});

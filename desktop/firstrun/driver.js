@@ -24,6 +24,8 @@ function createFirstRun(deps) {
 	let last = null;
 	let modelStartedAt = null;
 	let storeAsked = false;
+	let storeMisses = 0; // looks in a row that found no store
+	let modelEverStarted = false; // this app started a model already: starting again means replacing that one, not trusting a port that still answers
 	let readyFired = false;
 	let busy = null;
 
@@ -58,7 +60,10 @@ function createFirstRun(deps) {
 			modelStartedAt = now();
 			ui.modelFailed = false;
 			log('firstrun: starting the chat model');
-			void Promise.resolve(deps.startModel()).catch((error) => log(`firstrun: the chat model did not start: ${error?.message || error}`));
+			const start = modelEverStarted && deps.restartModel ? deps.restartModel : deps.startModel;
+
+			modelEverStarted = true;
+			void Promise.resolve(start()).catch((error) => log(`firstrun: the chat model did not start: ${error?.message || error}`));
 		}
 		ui.modelWaitedSeconds = Math.round((now() - modelStartedAt) / 1000);
 		if (now() - modelStartedAt > modelTimeoutMs) ui.modelFailed = true;
@@ -74,6 +79,11 @@ function createFirstRun(deps) {
 			}
 			let store = await readStore();
 
+			if (store) storeMisses = 0;
+			else if (++storeMisses % 3 === 0) { // the store died while the app is open: ask for it again (the keeper starts it only if nothing answers)
+				await Promise.resolve(deps.startStore()).catch((error) => log(`firstrun: the store did not start: ${error?.message || error}`));
+			}
+			if (!store) ui.launchResumed = false; // when it comes back its downloads are paused: carry on where they stopped
 			ui.inApplications = deps.isInApplications ? deps.isInApplications() : true;
 			ui.modelHealth = modelStartedAt !== null || (store && store.state === 'done') ? await deps.modelHealth() : 'down';
 			let look = describe({ probe: deps.probe(), store, ui });
@@ -134,6 +144,7 @@ function createFirstRun(deps) {
 
 				if (!file) return { ok: true, canceled: true };
 				answer = await send('use-file', { path: file });
+				if (answer.ok) { Object.assign(ui, { picked: null, view: 'suggest', summaryAck: false, modelFailed: false }); modelStartedAt = null; } // the file is the model now: the list is done, the model starts (a replaced one is restarted)
 				break;
 			}
 			case 'continue': ui.summaryAck = true; break;
