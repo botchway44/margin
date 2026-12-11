@@ -1,5 +1,5 @@
 // The shell tool goes through the chat store's fence (POST /api/shell/run), never to llama-server.
-import { ShellService } from '#lib/services/shell.service.ts';
+import { shellFenceUnavailable, ShellService } from '#lib/services/shell.service.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Call = { url: string; init: RequestInit };
@@ -110,7 +110,7 @@ describe('ShellService.executeShell', () => {
 		};
 		const result = await ShellService.executeShell({ command: 'touch x' }, 'conv-1', []);
 
-		expect(result.content).toContain('outside this chat\'s folders: /Users/me/site/x.txt)');
+		expect(result.content).toContain("outside this chat's folders: /Users/me/site/x.txt)");
 	});
 
 	it.each([
@@ -192,5 +192,17 @@ describe('ShellService.executeShell', () => {
 		await ShellService.executeShell({ command: 'ls', timeout: given }, 'conv-1', []);
 
 		expect(JSON.parse(String(shellCall().init.body)).timeout).toBe(sent);
+	});
+});
+
+describe('the fence state learned from the call', () => {
+	it('a 503 marks the fence unavailable and a later 200 clears it', async () => {
+		shell = { body: { error: 'x' }, status: 503 };
+		await ShellService.executeShell({ command: 'ls' }, 'conv-1', []);
+		expect(shellFenceUnavailable()).toBe(true);
+
+		shell = { body: { exit_code: 0, output: '', timed_out: false }, status: 200 };
+		await ShellService.executeShell({ command: 'ls' }, 'conv-1', []);
+		expect(shellFenceUnavailable()).toBe(false);
 	});
 });

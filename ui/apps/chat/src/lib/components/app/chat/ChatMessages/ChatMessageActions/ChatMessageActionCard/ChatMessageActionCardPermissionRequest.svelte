@@ -13,7 +13,10 @@
 		FENCE_ALWAYS_LABEL,
 		FENCE_ONCE_LABEL,
 		FENCE_REJECT_LABEL,
-		fenceOutsideQuestion
+		FENCE_UNFENCED_LABELS,
+		FENCE_UNFENCED_QUESTION,
+		fenceOutsideQuestion,
+		fenceSettingsLine
 	} from '#lib/utils/fence-words.ts';
 	import { alwaysLabel, signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
 
@@ -55,6 +58,8 @@
 			<span class="font-semibold" data-testid="fence-question"
 				>{fenceOutsideQuestion(fenceFolder)}</span
 			>
+		{:else if managed && isShell}
+			<span class="font-semibold" data-testid="unfenced-question">{FENCE_UNFENCED_QUESTION}</span>
 		{:else if outside}
 			<span class="font-semibold">{toolName}</span> wants to use a place outside the opened folder.
 		{:else if signedIn}
@@ -85,7 +90,11 @@
 
 		{#if managed && !signedIn}
 			<p class="mb-3 text-caption text-muted-foreground" data-testid="managed-note">
-				Set to "Needs approval" in Connectors. Change it there to stop being asked.
+				{#if toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND}
+					{fenceSettingsLine(false)}
+				{:else}
+					Set to "Needs approval" in Connectors. Change it there to stop being asked.
+				{/if}
 			</p>
 		{/if}
 
@@ -148,7 +157,7 @@
 				size="sm"
 				variant="outline"
 			>
-				Allow once
+				{isShell ? FENCE_UNFENCED_LABELS[0] : 'Allow once'}
 			</Button>
 		{:else}
 			<DropdownMenu.Root>

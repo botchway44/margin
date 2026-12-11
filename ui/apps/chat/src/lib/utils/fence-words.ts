@@ -51,3 +51,7 @@ export function fenceSettingsLine(fenced: boolean): string {
 		? "Shell commands run inside a fence: they can change only this chat's folders."
 		: 'Shell commands are not fenced on this Mac, so Margin asks before each one.';
 }
+
+/** The one-time note for an install that ran on "everything" before the default became the opened folder. */
+export const FENCE_APPROVAL_NOTE =
+	'Tools keep running without asking, as before. New installs ask before a command leaves the opened folder. You can change this in Settings > Tools > Approve tool calls.';

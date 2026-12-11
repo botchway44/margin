@@ -275,7 +275,7 @@ Code: `services/learning-memory.ts`, and `withLearningNotes` in `services/chat.s
 
 ### Approve tool calls
 
-Code: setting "Approve tool calls", `utils/tool-approval.ts`. **The default is automatically, everything** (at the user's request). There are three levels:
+Code: setting "Approve tool calls", `utils/tool-approval.ts`. **A new install starts at "Inside the opened folder"** (C-166 S12). An install that never set it keeps "Everything": the first start after the update stores it and shows one note. On a Mac where the fence cannot run, a shell command asks every time at every level, with no "always allow". There are three levels:
 
 - *Ask*: a prompt before each tool (until "always allow"), and the "reaches outside the opened folder" card.
 - *Inside the opened folder*: tools in the folder run without asking. A call that leaves the folder still asks.

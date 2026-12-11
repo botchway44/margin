@@ -1,7 +1,7 @@
 // The agentic store sends the shell tool to the fenced service and every other tool where it went before.
 import { ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 import { ChatService } from '#lib/services/chat.service.ts';
-import { ShellService } from '#lib/services/shell.service.ts';
+import { shellFenceUnavailable, ShellService } from '#lib/services/shell.service.ts';
 import { ToolsService } from '#lib/services/tools.service.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
@@ -172,6 +172,37 @@ describe('shell routing', () => {
 
 		expect(String(requests[1].at(-1)?.content)).toContain('not available on this machine');
 		expect(executeTool).not.toHaveBeenCalled();
+		expect(shellFenceUnavailable()).toBe(true);
+
+		// no fence: the next shell call asks, even at the level that runs everything, and offers no "always allow"
+		settingsStore.config.toolApproval = 'all';
+		const allowTool = vi.spyOn(permissionsStore, 'allowTool');
+		vi.spyOn(ShellService, 'executeShell').mockResolvedValue({ content: 'ok', isError: false });
+		play('exec_shell_command', { command: 'echo hi' });
+
+		const flow = run();
+
+		await vi.waitFor(() =>
+			expect(agenticStore.getPendingPermissionRequest(CONV)?.managed).toBe(true)
+		);
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALWAYS);
+		await flow;
+		delete (settingsStore.config as Record<string, unknown>).toolApproval;
+		expect(allowTool).not.toHaveBeenCalled();
+
+		// a command that ran again means the fence is there: clear the state for the tests after this one
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string) =>
+				url.endsWith('/api/ui-token')
+					? Response.json({ token: 't' })
+					: Response.json({ exit_code: 0, output: '', timed_out: false })
+			)
+		);
+		vi.restoreAllMocks();
+		await ShellService.executeShell({ command: 'true' }, CONV, []);
+		vi.unstubAllGlobals();
+		expect(shellFenceUnavailable()).toBe(false);
 	});
 
 	const askAnswer = {

@@ -248,7 +248,7 @@ describe('agentic flow', () => {
 		});
 	});
 
-	it('runs a tool without asking at the default level (everything approved automatically)', async () => {
+	it('runs a tool without asking at the default level (inside the opened folder: automatic)', async () => {
 		mockTools(ToolSource.BROWSER, BuiltInTool.BROWSER_GET_DATETIME);
 		vi.mocked(permissionsStore.hasTool).mockReturnValue(false);
 		delete (settingsStore.config as Record<string, unknown>).toolApproval;
@@ -262,7 +262,9 @@ describe('agentic flow', () => {
 		await runFlow(callbacks); // nothing waits: if a prompt were needed this would hang
 
 		expect(agenticStore.getPendingPermissionRequest(CONV_ID)).toBeNull();
-		expect(named('createToolResultMessage')[0][2]).not.toBe('Tool execution was denied by the user.');
+		expect(named('createToolResultMessage')[0][2]).not.toBe(
+			'Tool execution was denied by the user.'
+		);
 	});
 
 	it('reports a failing tool to the model and goes on', async () => {
