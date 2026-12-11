@@ -146,7 +146,7 @@ case "$TOOLS" in
   *)
     custom="$TOOLS"
     if [ -z "$TOOLS_RUNTIME" ]; then  # a custom list never serves the unfenced host shell
-      custom="$(printf '%s' "$TOOLS" | tr ',' '\n' | grep -vxE 'exec_shell_command|background_task' | paste -sd, -)"
+      custom="$(printf '%s' "$TOOLS" | tr ',' '\n' | { grep -vxE 'exec_shell_command|background_task' || true; } | paste -sd, -)"
       [ "$custom" != "$TOOLS" ] && echo "note: llama-server does not serve exec_shell_command or background_task on this Mac; the app runs the shell through its fence." >&2
     fi
     [ -n "$custom" ] && tool_args=(--tools "$custom") ;;
