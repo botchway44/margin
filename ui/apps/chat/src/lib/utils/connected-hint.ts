@@ -18,10 +18,23 @@ const TOOL_PURPOSES: Record<string, string> = {
 	figma_get_file: 'open or read a Figma file'
 };
 
-export function connectedSourcesHint(connectors: ConnectorInfo[], offered: ReadonlySet<string>): string {
+const TOOL_ORDER = Object.keys(TOOL_PURPOSES);
+
+function toolRank(name: string): number {
+	const index = TOOL_ORDER.indexOf(name);
+	return index === -1 ? TOOL_ORDER.length : index;
+}
+
+export function connectedSourcesHint(
+	connectors: ConnectorInfo[],
+	offered: ReadonlySet<string>
+): string {
 	const lines: string[] = [];
 	for (const connector of connectors) {
-		const usable = connector.tools.filter((name) => offered.has(name));
+		// known tools in the measured order (the order of the table above), unknown ones after them in the order given
+		const usable = connector.tools
+			.filter((name) => offered.has(name))
+			.sort((a, b) => toolRank(a) - toolRank(b));
 		const accounts = connector.accounts.filter((a) => a.ok);
 		if (!connector.hasAccounts || !accounts.length || !usable.length) continue;
 		const account = accounts[0];
@@ -44,7 +57,9 @@ export function connectedSourcesHint(connectors: ConnectorInfo[], offered: Reado
 				i++;
 			}
 		}
-		lines.push(`- ${connector.label} (account ${account.id}, read-only): ${toolParts.join('; ')}. Pass account="${account.id}".`);
+		lines.push(
+			`- ${connector.label} (account ${account.id}, read-only): ${toolParts.join('; ')}. Pass account="${account.id}".`
+		);
 	}
 	if (!lines.length) return '';
 	return `Connected sources (the person signed in; use these tools for them, not the browser, web or disk):\n${lines.join('\n')}`;
