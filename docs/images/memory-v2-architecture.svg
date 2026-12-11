@@ -137,7 +137,7 @@
           <text font-family="Menlo" font-size="14" fill="#222222" xml:space="preserve"><tspan x="0" y="15.85">JOB.md  job.json  rules.md  progress.md</tspan><tspan x="0" y="37.85">notebook/runs.jsonl  runs/&lt;time&gt;.json</tspan><tspan x="0" y="59.85">runs/&lt;time&gt;/  each run chat lives here</tspan></text>
         </g>
         <g transform="translate(14, 104.53)">
-          <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">JOB.md = index made by code; job.json = own copy (recovery); planned: notes.md work/</tspan></text>
+          <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">JOB.md = index by code; job.json = copy; planned: notes.md work/</tspan></text>
         </g>
       </g>
       <g transform="translate(18, 8.31)">
@@ -261,10 +261,10 @@
       </g>
     </g>
     <g transform="translate(40, 18.98)">
-      <text font-family="Helvetica" font-size="28" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="26.88">Margin memory v2: one folder per chat, one global folder (built: slices 0 to 5, pins P1 to P5 and P7; dashed grey = planned)</tspan></text>
+      <text font-family="Helvetica" font-size="28" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="26.88">Margin memory v2: one folder per chat, one global folder</tspan></text>
     </g>
     <g transform="translate(40, 62.53)">
-      <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">Green = global (about the person). Blue = one chat. Orange = one job. Grey = code, no model. Purple = a model runs. Dashed grey = planned. Plan: docs/plans/memory-v2.md, pins.md</tspan></text>
+      <text font-family="Helvetica" font-size="13" fill="#555555" xml:space="preserve"><tspan x="0" y="12.48">Built: slices 0 to 5, pins P1 to P5 and P7. Green = global (about the person). Blue = one chat. Orange = one job. Grey = code, no model. Purple = a model runs. Dashed grey = planned. Plan: docs/plans/memory-v2.md, pins.md</tspan></text>
     </g>
     <g transform="translate(40, 98.31)">
       <text font-family="Helvetica" font-size="19" font-weight="700" fill="#111111" xml:space="preserve"><tspan x="0" y="18.13">Where things are stored (~/.margin/)</tspan></text>
