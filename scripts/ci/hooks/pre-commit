@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Git hook: runs the fast checks (lint, format, secret scan) before every commit.
+# Install once per checkout:  git config core.hooksPath scripts/ci/hooks
+set -euo pipefail
+exec "$(dirname "$0")/../pre-commit.sh"
