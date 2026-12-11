@@ -15,8 +15,10 @@ Three answers:
   allow     inside the opened folder, inside the part of the store's folder that is this chat's, or inside a folder the person said "always
             allow" for (an attached folder at level `always` in the chat's workspace: folders.json).
 
-The shell tool carries free text, so it is only scanned for obvious paths (`/abs`, `~`, `$HOME`, `..`). For the shell this is a
-warning and not a fence (board C-166, not closed), and a saved "always allow" never covers it. Saved decisions live in the chat's workspace
+The shell tool carries free text, so this check only scans it for obvious paths (`/abs`, `~`, `$HOME`, `..`) to ask first. That scan is a
+courtesy and not the fence: the fence is the macOS sandbox the command runs in (`fence_run.py`, `fence_profile.py`, via POST /api/shell/run),
+which lets it write only in the chat's folders, the always-allowed folders and the folders approved for that one command. Reads are not fenced.
+Saved decisions live in the chat's workspace
 (`folders.json`, workspaces.py `attach`); a chat with no workspace yet uses the older list in the settings (prefs.py, Margin.folderAccess,
 `FolderAccess` below), which the migration turns into attached folders.
 

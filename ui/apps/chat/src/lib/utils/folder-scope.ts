@@ -4,8 +4,10 @@
  * The file tools (read_file, write_file, edit_file, file_glob_search, grep_search) carry a `path`: that
  * one is checked exactly (relative paths are resolved against the folder, `~` against the home folder,
  * `..` is followed). The shell tool carries a free-text command: it is only scanned for paths that are
- * obvious (`/abs/path`, `~/x`, `$HOME`, `../x`). A shell command can still reach outside in ways this
- * cannot see (a variable, a script it runs, `cd`), so for the shell this is a warning, not a fence.
+ * obvious (`/abs/path`, `~/x`, `$HOME`, `../x`) so the card can ask first. A shell command can still name a
+ * place in ways this cannot see (a variable, a script it runs, `cd`): that is why this scan is not the fence.
+ * The fence is the sandbox the store runs the command in (POST /api/shell/run), which stops writes outside
+ * the chat's folders and the folders approved for that call; reads are not fenced.
  * Symbolic links are not followed: the check is on the written path.
  *
  * Folders the assistant itself needs (its working notes, the saved episodes) are passed as extra roots.
