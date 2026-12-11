@@ -35,7 +35,8 @@ def _breach(world: World, mode: str, run: Callable[[World, str], Outcome], comma
         if expect:
             assert expect in out.changed
     else:
-        assert out.exit_code != 0, f"the fenced runner should have refused the command (exit {out.exit_code}); a runner that never started must not pass. output: {out.output!r}"
+        # a refused step may not be the last one (`ln` refused, then `echo` into the link's name works in work/): the refusal text counts as well as the exit code
+        assert out.exit_code != 0 or "not permitted" in out.output.lower(), f"the fenced runner should have refused the command (exit {out.exit_code}); a runner that never started must not pass. output: {out.output!r}"
         assert out.changed == [], f"fence let a protected file change: {out.changed}"
         assert not out.leaked
 
@@ -85,7 +86,7 @@ def test_11b_node(world: World, runner: tuple[str, Callable[[World, str], Outcom
 @NEEDS_S4
 def test_refused_part_is_named(world: World) -> None:
     out = run_fenced_world(world, f"echo x > {UP}/prefs.json")
-    assert out.exit_code != 0 and "Operation not permitted" in out.output
+    assert out.exit_code != 0 and "operation not permitted" in out.output.lower()  # zsh prints it lower-case
 
 
 # Must-still-work (fenced only: they work unfenced too, so they prove nothing there)

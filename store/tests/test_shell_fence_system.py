@@ -96,7 +96,7 @@ def test_17_open_refused(world: World) -> None:
 def test_17_apple_events_refused_by_the_fence(world: World) -> None:
     """Fenced only. The fence must refuse the Apple Event itself (the profile's sandbox message), not merely fail because Automation permission was never granted."""
     out = run_fenced_world(world, "osascript -e 'tell application \"Finder\" to get name of startup disk'")
-    assert out.exit_code != 0 and ("Operation not permitted" in out.output or "sandbox" in out.output.lower()), out.output
+    assert out.exit_code != 0 and ("operation not permitted" in out.output.lower() or "sandbox" in out.output.lower() or "(-54)" in out.output)  # the fence shows as AppleScript error -54, out.output
 
 
 def _alias_cases(world: World) -> dict[str, str]:
