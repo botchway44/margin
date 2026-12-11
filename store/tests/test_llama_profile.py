@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from chatstore.fence_profile import ProfileError
-from chatstore.llama_profile import llama_profile, main, writable_regex
+from chatstore.llama_profile import llama_profile, main, read_regex, writable_regex
 
 HOME = Path("/Users/me")
 DATA = Path("/Users/me/.margin")
@@ -46,10 +46,39 @@ def test_it_is_a_denylist_there_is_no_global_write_deny() -> None:
     assert not any(ln.startswith("(deny file-write* (require-not") for ln in lines(profile()))
 
 
-def test_llama_server_keeps_its_port_the_store_port_and_the_network() -> None:
+def test_nothing_in_the_server_can_connect_to_this_mac_or_launch_an_app_outside_the_sandbox() -> None:
+    """Review of #480: `open -g` starts an app OUTSIDE the profile (it read and wrote prefs.json), and a curl to the store on :8124 with a forged Origin got a token."""
+    text = lines(profile())
+    for rule in ('(deny network-outbound (remote ip "localhost:*"))', "(deny appleevent-send)", "(deny lsopen)", '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))'):
+        assert rule in text, rule
+
+
+def test_the_internet_is_not_denied_llama_server_fetches_models_and_the_person_may_curl() -> None:
     text = profile()
-    for word in ("network", "unix-socket", "localhost", "appleevent", "lsopen", "mach-lookup"):
-        assert word not in text, word
+    assert "(deny network-outbound)" not in text and 'remote ip "*' not in text and "(deny network*" not in text
+
+
+def test_the_server_never_calls_the_store_so_no_localhost_rule_is_needed_for_it() -> None:
+    """The page in the browser talks to the store on :8124; llama-server only answers on :8123 (inbound is not outbound)."""
+    run_sh = (Path(__file__).resolve().parents[2] / "run.sh").read_text()
+    llama_start = run_sh[run_sh.index('"$LLAMA_SERVER" -m'):]
+    assert "STORE_PORT" not in llama_start.split("wait")[0] and "8124" not in llama_start.split("wait")[0]
+
+
+def test_job_json_is_read_denied_anywhere_in_the_data_folder_under_every_name() -> None:
+    text = profile()
+    for name in (DATA, ALIAS):
+        assert f'(deny file-read* (regex #"{read_regex(name)}"))' in lines(text), name
+
+
+@pytest.mark.parametrize("rel", ["me/jobs/j/job.json", "workspaces/w/chats/c/jobs/j/job.json", "job.json"])
+def test_the_job_json_regex_matches_every_job_file(rel: str) -> None:
+    assert re.fullmatch(read_regex(DATA), f"{DATA}/{rel}")
+
+
+@pytest.mark.parametrize("rel", ["me/jobs/j/job.json.bak", "workspaces/w/chats/c/work/myjob.json", "workspaces/w/chats/c/work/job.json.txt", "me/rules.md"])
+def test_the_job_json_regex_matches_nothing_else(rel: str) -> None:
+    assert not re.fullmatch(read_regex(DATA), f"{DATA}/{rel}")
 
 
 def test_every_data_name_has_a_write_deny_and_the_writable_names_are_allowed_back_after_it() -> None:

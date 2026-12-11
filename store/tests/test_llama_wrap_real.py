@@ -7,11 +7,14 @@ its own `/tools` route with plain HTTP, the way anything on this Mac can. The se
 
 from __future__ import annotations
 
+import contextlib
+import http.server
 import json
 import os
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -38,6 +41,36 @@ class Wrapped:
     work: Path
     code: Path
     project: Path
+
+
+class Counter:
+    """A local web server that counts the requests it gets: the proof that a command did or did not reach it."""
+
+    def __init__(self) -> None:
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802 (http.server's name)
+                outer.count += 1
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        self.count = 0
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = int(self.server.server_address[1])
+
+    @contextlib.contextmanager
+    def serve(self) -> Iterator[None]:
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            self.server.shutdown()
+            self.server.server_close()
 
 
 def spare_port() -> int:
@@ -168,9 +201,18 @@ def test_the_shell_still_writes_in_work_and_in_a_project_outside_the_data_folder
     assert (wrapped.project / "from-shell.txt").read_text().strip() == "ok" and (wrapped.project / "from-tool.txt").read_text() == "ok"
 
 
-def test_the_shell_can_still_reach_the_network_and_the_store_port(wrapped: Wrapped) -> None:
-    out = shell(wrapped, f"curl -s -m 5 -o /dev/null -w '%{{http_code}}' {wrapped.url}/health")
-    assert "200" in out  # localhost is not fenced here: llama-server must talk to the store and to its own page
+def test_the_shell_cannot_connect_to_anything_on_this_mac_not_the_store_nor_the_server_itself(wrapped: Wrapped) -> None:
+    hits = Counter()
+    with hits.serve():
+        out = shell(wrapped, f"curl -s -m 5 -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{hits.port}/ ; curl -s -m 5 -o /dev/null -w '%{{http_code}}' {wrapped.url}/health")
+    assert hits.count == 0 and "200" not in out
+
+
+def test_job_json_cannot_be_read_by_the_shell(wrapped: Wrapped) -> None:
+    folder = wrapped.data / "workspaces" / "w" / "chats" / "a" / "jobs" / "j"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "job.json").write_text("SIGNED-JOB")
+    assert "SIGNED-JOB" not in shell(wrapped, f"cat '{folder}/job.json'")
 
 
 def test_the_server_answers_health_and_a_chat_completion(wrapped: Wrapped) -> None:

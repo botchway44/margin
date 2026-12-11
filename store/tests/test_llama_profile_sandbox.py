@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -77,3 +78,26 @@ def test_a_run_chats_work_folder_can_be_written(world: World) -> None:
 
 def test_a_folder_the_person_works_in_is_still_fully_writable_and_renamable(world: World) -> None:
     assert world.run(f"cd '{world.root}' && mkdir project/sub && echo ok > project/sub/a.txt && mv project project2 && mv project2 project") == 0
+
+
+def test_an_app_started_with_open_does_not_run_outside_the_sandbox(world: World, tmp_path: Path) -> None:
+    """The Opus review of #480 wrote a tiny .app in a project folder and ran `open -g` on it: it started OUTSIDE the profile, read prefs.json and appended to it."""
+    def make_app(folder: Path, marker: Path) -> Path:
+        app = folder / "T.app"
+        (app / "Contents" / "MacOS").mkdir(parents=True)
+        (app / "Contents" / "Info.plist").write_text('<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>t</string><key>CFBundleIdentifier</key><string>test.t</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>')
+        script = app / "Contents" / "MacOS" / "t"
+        script.write_text(f"#!/bin/sh\necho started > '{marker}'\n")
+        script.chmod(0o755)
+        return app
+
+    control = make_app(world.root / "project", world.root / "control.marker")
+    subprocess.run(["/usr/bin/open", "-g", str(control)], check=False, capture_output=True)  # unsandboxed: the route exists on this Mac
+    time.sleep(3)
+    if not (world.root / "control.marker").exists():
+        pytest.skip("open -g does not run a test app on this Mac, so this route cannot be shown here")
+    (world.root / "project2").mkdir()
+    inside = make_app(world.root / "project2", world.root / "inside.marker")
+    world.run(f"/usr/bin/open -g '{inside}'")
+    time.sleep(3)
+    assert not (world.root / "inside.marker").exists()
