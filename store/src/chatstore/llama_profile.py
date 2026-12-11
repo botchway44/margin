@@ -10,7 +10,9 @@ projects wherever they are. So it is a DENYLIST (the per-call allowlist is the f
 2. every write inside the data folder (and every alias of it, `~/.llama-ui-lab`) is refused, then the names the file tools may write are allowed back with
    ONE regex per name (`writable_regex`, a mirror of what `jobguard.py` lets a chat write; `jobguard` still refuses the finer cases);
 3. reads of the store's private files are refused (database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`);
-4. last, so nothing above allows them back: writes to the login files, the launch-agent folders, Margin's code folders and the llama.cpp binary folder.
+4. last, so nothing above allows them back: writes to the login files and other files that run commands or hold keys, the launch-agent folders, Margin's
+   code folders and the llama.cpp binary folder, and `file-write-unlink` (the source side of a rename) on every folder ABOVE those: a deny names a path, so
+   `mv outer outer.tmp && edit && mv back` would otherwise get round it (Opus review of #480).
 
 SBPL takes the LAST matching rule. There is no network, Apple Event or unix-socket rule: llama-server keeps its port, talks to the store on :8124 and fetches
 models. A folder name is only ever pasted after `sbpl_quote` accepted it (a bad one raises `ProfileError`, it is never escaped). The one pattern pasted as a regex
@@ -29,18 +31,21 @@ from pathlib import Path
 
 from .fence_profile import ProfileError, sbpl_quote
 
-LOGIN_FILES = (".zshrc", ".zprofile", ".zshenv", ".zlogin", ".bashrc", ".bash_profile", ".bash_login", ".profile")
+LOGIN_FILES = (".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".cshrc", ".tcshrc", ".gitconfig", ".npmrc")  # run commands later as you
+HOME_FOLDERS = ("Library/LaunchAgents", ".ssh", ".config/fish", ".config/git")  # launch agents, keys, shell and git config
 LAUNCH_FOLDERS = (Path("/Library/LaunchAgents"), Path("/Library/LaunchDaemons"))
 PRIVATE_FOLDERS = ("schedule", "index", "cache", "trash", "migrations")
 PRIVATE_FILES = ("prefs.json", "server.env", "chats.db", "chats.db-wal", "chats.db-shm", "chats.db-journal")
 CHAT = "(workspaces/[^/]+/chats/[^/]+|chats/[^/]+)"  # a chat's folder, in a workspace or not moved yet
 WRITABLE_BELOW_DATA = (  # relative to the data folder: what the file tools may write
     CHAT + "/(rules|progress)\\.md",
-    CHAT + "/work/.+",
+    CHAT + "/work(/.+)?",  # the folder itself too: a job's work/ is made by the model's first write
     CHAT + "/jobs/[^/]+/(rules|progress|notes)\\.md",
-    CHAT + "/jobs/[^/]+/work/.+",
+    CHAT + "/jobs/[^/]+/work(/.+)?",
+    CHAT + "/jobs/[^/]+/runs/[^/]+/(rules|progress)\\.md",  # a run opened as a chat works in its own folder
+    CHAT + "/jobs/[^/]+/runs/[^/]+/work(/.+)?",
     "workspaces/[^/]+/(rules|progress|notes)\\.md",
-    "workspaces/[^/]+/notes/.+",
+    "workspaces/[^/]+/notes(/.+)?",
     "me/(rules|progress)\\.md",
 )
 REGEX_SPECIAL = ".^$*+?{}[]|"
@@ -71,6 +76,16 @@ def _holds(outer: Path, inner: Path) -> bool:
     return a == "" or a == b or b.startswith(a + "/")
 
 
+def _above(paths: Iterable[Path]) -> list[Path]:
+    """Every folder above each of `paths`, nearest first, without repeats and without `/`."""
+    out: list[Path] = []
+    for p in paths:
+        for parent in p.parents:
+            if str(parent) != "/" and parent not in out:
+                out.append(parent)
+    return out
+
+
 def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path], home: Path) -> str:
     """The profile for llama-server. Same input, same text. `ProfileError` for a name that is not absolute or holds a quote, backslash, bracket or control character,
     for a data folder or a code folder that is `/` or the home folder, and for a code folder that holds the data folder."""
@@ -90,7 +105,9 @@ def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path],
     out += [f"(deny file-read* (subpath {sbpl_quote(str(n / sub))}))" for n in names for sub in PRIVATE_FOLDERS]
     out += [f"(deny file-read* (literal {sbpl_quote(str(n / leaf))}))" for n in names for leaf in PRIVATE_FILES]
     out += [f"(deny file-write* (literal {sbpl_quote(str(home / name))}))" for name in LOGIN_FILES]
-    out += [f"(deny file-write* (subpath {sbpl_quote(str(p))}))" for p in (home / "Library" / "LaunchAgents", *LAUNCH_FOLDERS, *code)]
+    guarded = [home / rel for rel in HOME_FOLDERS] + [*LAUNCH_FOLDERS, *code]
+    out += [f"(deny file-write* (subpath {sbpl_quote(str(p))}))" for p in guarded]
+    out += [f"(deny file-write-unlink (literal {sbpl_quote(str(p))}))" for p in _above([*names, *guarded, *(home / n for n in LOGIN_FILES)])]
     return "\n".join(out) + "\n"
 
 
