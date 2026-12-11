@@ -54,7 +54,7 @@ ROUTES: list[Gated] = [
     Gated("_watcher_post", "POST", "/api/watcher/remove"),
     Gated("_search_config_post", "POST", "/api/search/config"),
     Gated("_updates_handle", "POST", "/api/updates/u-00000001/handle"),
-    Gated("_schedule_post", "POST", "/api/schedule/rebuild", body=b"{}"),  # this one checks after the body is read (a finding in the PR)
+    Gated("_schedule_post", "POST", "/api/schedule/rebuild"),
     Gated("_google_post", "POST", "/api/google/disconnect"),
     Gated("_google_post", "POST", "/api/google/tool"),
     Gated("_google_post", "POST", "/api/google/client"),
@@ -169,8 +169,7 @@ def test_the_token_is_checked_before_the_content_type(app: App) -> None:
         if route.method in ("GET", "DELETE"):
             continue
         status, _ = app.send(route, None, content_type="text/plain")
-        expected = 415 if route.handler == "_schedule_post" else 403  # the rebuild check comes after the content-type check
-        assert status == expected, route
+        assert status == 403, route
 
 
 def own_calls(fn: ast.FunctionDef) -> Iterator[str]:
@@ -215,3 +214,49 @@ def test_every_comparison_goes_through_hmac_compare_digest(app: App, monkeypatch
         seen.clear()
         app.send(route, "wrong")
         assert len(seen) == 1 and seen[0][0] == b"wrong" and seen[0][1] == app.token.encode(), route
+
+
+REBUILD = Gated("_schedule_post", "POST", "/api/schedule/rebuild")
+
+
+def rebuild_post(app: App, body: bytes, token: str | None, content_type: str = "application/json", declared: int | None = None) -> int:
+    headers = {"content-type": content_type, "content-length": str(len(body) if declared is None else declared)}
+    if token is not None:
+        headers["x-margin-ui"] = token
+    conn = http.client.HTTPConnection(app.host, app.port, timeout=10)
+    try:
+        conn.request("POST", REBUILD.path, body, headers)
+        return conn.getresponse().status
+    finally:
+        conn.close()
+
+
+def test_rebuild_without_the_token_is_403_whatever_the_body_or_type(app: App) -> None:
+    big = b"x" * (200 * 1024)
+    assert rebuild_post(app, big, None) == 403  # not 413
+    assert rebuild_post(app, big, "wrong") == 403
+    assert rebuild_post(app, b"not json", None) == 403  # not 400
+    assert rebuild_post(app, b"{}", None, content_type="text/plain") == 403  # not 415
+    assert rebuild_post(app, b"{}", None, declared=10**12) == 403  # a huge declared length is not read either
+
+
+def test_rebuild_with_the_read_channel_header_alone_is_403(app: App) -> None:
+    conn = http.client.HTTPConnection(app.host, app.port, timeout=10)
+    conn.request("POST", REBUILD.path, b"{}", {"content-type": "application/json", "content-length": "2", "Origin": UI_ORIGIN, "Sec-Fetch-Site": "same-origin"})
+    assert conn.getresponse().status == 403
+    conn.close()
+
+
+def test_rebuild_with_the_right_token_reaches_the_rebuild_as_before(app: App) -> None:
+    # this fixture's store has no job folders, so the rebuild itself answers its usual 400 (as before the change): the token gate was passed
+    # (the 200 path is covered in test_jobfolders.py)
+    assert rebuild_post(app, b"{}", app.token) == 400
+    assert rebuild_post(app, b"", app.token) == 400
+
+
+def test_rebuild_with_the_right_token_and_a_non_json_type_is_415(app: App) -> None:
+    assert rebuild_post(app, b"{}", app.token, content_type="text/plain") == 415
+
+
+def test_rebuild_with_the_right_token_and_an_oversize_body_is_413(app: App) -> None:
+    assert rebuild_post(app, b"x" * (65 * 1024), app.token) == 413
