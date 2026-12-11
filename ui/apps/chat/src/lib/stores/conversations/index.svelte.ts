@@ -62,6 +62,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			get: () => this.activeMessages,
 			set: (next) => {
 				this.activeMessages = next;
+				this.above.trim(next.find((m) => m.role !== MessageRole.SYSTEM)); // what an older page brought in is not "above" any more
 			}
 		},
 		fetchPathPage
@@ -119,7 +120,11 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	}
 
 	private readAbove(): void {
-		void this.above.refresh(this.paging.hasOlder, () => this.activePath());
+		void this.above.refresh(
+			this.paging.hasOlder,
+			() => this.activePath(),
+			() => this.activeMessages.find((m) => m.role !== MessageRole.SYSTEM)
+		);
 	}
 
 	/** The chat's system prompt: in the window, or held apart when it sits above the window. */
