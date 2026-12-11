@@ -83,6 +83,20 @@ def test_a_scratch_folder_that_is_a_data_name_in_any_case_is_refused() -> None:
         profile_for(scope(), Path("/h/.MARGIN"))
 
 
+@pytest.mark.parametrize(
+    ("data", "writable"),
+    [
+        ("/Volumes/Data/Name/.margin", "/volumes/data/name"),  # an upper-case data name, a lower-case writable folder above it
+        ("/Volumes/Data/Name/.margin", "/volumes/data/name/.margin"),
+        ("/volumes/data/name/.margin", "/VOLUMES/DATA/NAME"),  # and the other way round
+        ("/volumes/data/name/.margin", "/Volumes/Data/Name/.MARGIN"),
+    ],
+)
+def test_the_data_name_and_the_writable_folder_are_compared_in_any_case_either_way(data: str, writable: str) -> None:
+    with pytest.raises(ProfileError):
+        profile_for(scope(writable=(writable,), names=(data,)), Path("/tmp/s"))
+
+
 @pytest.mark.parametrize("ok", ["/h/.margin-notes", "/h/.marginX", "/h/.margin.bak", "/H2", "/h/.Margin-Notes"])
 def test_look_alike_names_are_still_accepted(ok: str) -> None:
     assert ok in profile_for(scope(writable=(ok,)), Path("/tmp/s"))
@@ -138,3 +152,14 @@ def test_a_venv_with_the_default_system_python_is_made_in_work(tmp_path: Path) -
     done = _run(prof, work, f"'{python}' -m venv .venv")
     assert done.returncode == 0, done.stdout + done.stderr
     assert (work / ".venv" / "bin" / "pip").exists()
+
+
+@pytest.mark.skipif(not os.access("/usr/bin/python3", os.X_OK) or not os.path.exists(SANDBOX_EXEC), reason="the system python3 or sandbox-exec is not on this machine")
+def test_a_venv_with_the_system_python_in_usr_bin_is_made_in_work(tmp_path: Path) -> None:
+    """/usr/bin/python3 is the one a Mac without any other python has (Apple's, through a developer-tools shim). The shim may refuse to start at all on a Mac with no developer tools: then there is nothing to test."""
+    _data, work, _other, prof = _fenced(tmp_path)
+    if subprocess.run(["/usr/bin/python3", "--version"], capture_output=True, check=False).returncode != 0:
+        pytest.skip("/usr/bin/python3 does not run here (no developer tools)")
+    done = _run(prof, work, "/usr/bin/python3 -m venv .venv")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (work / ".venv" / "bin" / "python3").exists()
