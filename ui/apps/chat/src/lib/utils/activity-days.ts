@@ -75,8 +75,10 @@ export function clampRange(from: Date, to: Date, now: Date): { from: Date; to: D
 		[start, end] = [end, start];
 	}
 
-	const days = Math.round((end.getTime() - start.getTime()) / 86400000);
-	if (days > HISTORY_DAYS - 1) {
+	// Count calendar days inclusive: from Nov 10 to Dec 10 is 31 days (both ends count).
+	// We want at most 30 days, so the difference in days must be at most 29.
+	const diffDays = Math.round((end.getTime() - start.getTime()) / 86400000);
+	if (diffDays > HISTORY_DAYS - 1) {
 		start = shiftDay(end, -(HISTORY_DAYS - 1));
 	}
 

@@ -194,6 +194,15 @@ describe('clampRange (activity-days)', () => {
 		expect(toInputValue(result.from)).toBe('2026-11-10');
 		expect(toInputValue(result.to)).toBe('2026-11-15');
 	});
+
+	it('rangeSeconds(d, d) equals dayRange(d)', () => {
+		const d = new Date(2026, 11, 8);
+		const range = rangeSeconds(d, d);
+		const day = dayRange(d);
+
+		expect(range.start).toBe(day.start);
+		expect(range.end).toBe(day.end);
+	});
 });
 
 describe('rangeSeconds (activity-days)', () => {
