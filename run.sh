@@ -29,9 +29,9 @@ if [ -n "${MARGIN_PYTHON:-}" ] && [ -x "$MARGIN_PYTHON" ]; then BUNDLED_PY="$MAR
 elif [ -n "${MARGIN_RUNTIME:-}" ] && [ -x "$MARGIN_RUNTIME/python/bin/python3" ]; then BUNDLED_PY="$MARGIN_RUNTIME/python/bin/python3"; fi
 PY="${BUNDLED_PY:-python3}"
 if [ "${STORE_PORT:-8124}" = "8124" ] && [ "${ONLY:-}" != "model" ] && [ -z "${MARGIN_DATA_DIR:-}" ]; then
-  "$PY" "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true
+  "$PY" -s "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true
 fi
-DATA_DIR="$("$PY" "$DATADIR_PY" --print)"
+DATA_DIR="$("$PY" -s "$DATADIR_PY" --print)"
 
 # Settings saved from the desktop app's control panel (Home > Systems > Chat model > Configure):
 # ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
@@ -205,7 +205,10 @@ else
   # the binary by its own name (a link stays a link), and the folder it really lives in with the libraries it loads (Homebrew: the version folder above bin)
   wrap_real="$(real_dir "$LLAMA_SERVER")"
   case "$wrap_real" in */Cellar/*/*/bin) wrap_real="$(dirname "$wrap_real")" ;; esac
-  wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE" --code-dir "$LLAMA_SERVER")
+  # the only places llama-server may write besides its temp folders and the chat folders: the slot-save folder, and the project folders the store knows now
+  # (llama_projects.py: the open folder, the recent ones, those attached to a workspace, and MARGIN_WRITABLE_DIRS)
+  mkdir -p "$HOME/.cache/llama-slots" 2>/dev/null || true
+  wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE" --code-dir "$LLAMA_SERVER" --allow-dir "$HOME/.cache/llama-slots")
   [ -n "$wrap_real" ] && wrap_args+=(--code-dir "$wrap_real")
   # Homebrew (C-268): the version folder is not all of it. bin/ holds the link run.sh follows (a swapped link would make the next start run unwrapped), and the
   # server loads libraries from opt/<name>/lib, which links into Cellar. Each of those folders is read-only too.
