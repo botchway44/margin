@@ -59,7 +59,6 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
-import hmac
 import json
 import socket
 import select
@@ -123,6 +122,7 @@ from .approval import ApprovalError
 from .tasks import TaskError
 from .approval import ApprovalError
 from .updates import Updates
+from .pagetoken import HEADER as TOKEN_HEADER, MESSAGE as TOKEN_MESSAGE, matches as token_matches
 from .sandbox import Sandbox, SandboxError
 from .memory_folders import chat_folders, describe_folders, legacy_folder
 from .memory_scopes import placement
@@ -292,6 +292,13 @@ def make_server(
             self.send_header("cache-control", "no-store")
             self.end_headers()
             self.wfile.write(data)
+
+        def _token_refused(self) -> bool:
+            """The one page-token check (pagetoken.py): True after answering 403 when the request does not carry this start's token. A missing or empty header is refused too."""
+            if token_matches(self.headers.get(TOKEN_HEADER), ui_token):
+                return False
+            self._send(403, {"error": TOKEN_MESSAGE})
+            return True
 
         def _own_name(self) -> bool:
             """Only a request addressed to this server by its own name (127.0.0.1 or localhost) is answered. A web page
@@ -509,8 +516,8 @@ def make_server(
             parts = urlparse(self.path).path.strip("/").split("/")
             if not permissions_routes.is_put(parts):
                 return self._send(404, {"error": "not found"})
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             try:
@@ -704,8 +711,8 @@ def make_server(
 
         def _shell_jobs(self, method: str, parts: list[str], query: str) -> None:
             """The background-command routes: the page token first, then shell_jobs_routes (every answer is for the conversation in x-conversation-id only)."""
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             conv, params = self.headers.get("x-conversation-id") or "", parse_qs(query)
             first = lambda key: params.get(key, [""])[0]  # noqa: E731
             if method == "GET" and parts == ["api", "shell", "jobs"]:
@@ -723,8 +730,8 @@ def make_server(
 
         def _shell(self, stream: bool = False) -> None:
             """POST /api/shell/run (or /stream, output line by line as it comes): the page token, then the body (bounded) and the conversation header go to shell_routes."""
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             if data_root is None:
                 return self._send(404, {"error": "the shell is not enabled"})
             length = self.headers.get("content-length", "0")
@@ -910,8 +917,8 @@ def make_server(
 
         def _outputs_read(self) -> None:
             """output_read for the chat: a piece of a long tool result that was saved whole (digest.py). It can be private mail text, so it needs the page token."""
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             try:
@@ -931,8 +938,8 @@ def make_server(
             """Turn the login item on or off. It changes what starts at login, so it needs the app page's own token."""
             if watcher is None:
                 return self._send(404, watcher_routes.NOT_OFFERED)
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             if self._json_body() is None:
                 return
             status, body, after = watcher_routes.change(watcher, action)
@@ -941,8 +948,8 @@ def make_server(
                 after()
 
         def _search_config_post(self) -> None:
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             self._send(*search_config_routes.update(prefs, keychain, lambda: self.rfile.read(int(self.headers.get("content-length", 0)))))
@@ -1001,8 +1008,8 @@ def make_server(
 
         def _updates_handle(self, update_id: str) -> None:
             """POST /api/updates/<id>/handle: the page token, JSON and a bounded body, then updates_routes.handle."""
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             try:
@@ -1093,8 +1100,8 @@ def make_server(
                 if action == "run-chat":
                     return self._send(200, open_run(store, scheduler.book, body.get("job"), body.get("run")))
                 if action == "rebuild":  # restore the jobs that have a folder but no entry in jobs.json (never overwrites; names what it skipped)
-                    if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                        return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+                    if self._token_refused():
+                        return
                     return self._send(200, scheduler.rebuild(lambda chat: store.get_many("conversations", [chat])[0] is not None))
                 job_id = str(body["id"])
                 if action == "update":
@@ -1129,8 +1136,8 @@ def make_server(
                 return self._send(400, {"error": f"bad request: {error}"})
 
         def _google_post(self, action: str) -> None:
-            if action != "exchange" and not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if action != "exchange" and self._token_refused():
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if google is None:
@@ -1261,8 +1268,8 @@ def make_server(
 
         def _memory_me_note(self) -> None:
             """POST {key, text, base}: the Memory page's one editor (me/rules.md, me/progress.md; memory_page.py)."""
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             try:
@@ -1283,8 +1290,8 @@ def make_server(
 
         def _ui_post(self, limit: int, route) -> None:
             """The checks these JSON posts share: the page token, JSON, a bounded body; then route(raw) -> the reply."""
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             try:
@@ -1301,8 +1308,8 @@ def make_server(
 
         def _pins_body(self, route, limit: int = pins_routes.MAX_BODY) -> None:
             """The checks every pins write shares: the page token, JSON, a bounded body."""
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             try:
@@ -1430,8 +1437,8 @@ def make_server(
 
         def _folder_guard(self, action: str) -> None:
             """check: may this tool call run? allow: attach a folder the person said "always allow" for to the chat's workspace (folders.json)."""
-            if action == "allow" and not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})  # only a click on the permission card may add a grant
+            if action == "allow" and self._token_refused():  # only a click on the permission card may add a grant
+                return
             body = self._json_body()
             if body is None:
                 return
@@ -1482,8 +1489,8 @@ def make_server(
             self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 
         def _set_workspace(self) -> None:
-            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):  # the opened folder decides where the shell starts and what it may write (C-265)
-                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if self._token_refused():  # the opened folder decides where the shell starts and what it may write (C-265)
+                return
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
             if workspace is None:

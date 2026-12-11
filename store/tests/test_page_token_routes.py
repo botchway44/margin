@@ -11,20 +11,20 @@ import ast
 import http.client
 import json
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
-from chatstore import downloads_routes, pins_routes, workspace_routes
+from chatstore import downloads_routes, pagetoken, pins_routes, workspace_routes
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.google import GoogleAccounts
 from chatstore.keychain import MemoryKeychain
 from chatstore.launchagent import Launchd
 from chatstore.prefs import Prefs
-from chatstore.schedule import JobBook, Scheduler
+from chatstore.schedule import JobBook, RunResult, Scheduler
 from chatstore.server import make_server
 
 UI_ORIGIN = "http://app.local"
@@ -79,6 +79,10 @@ OPEN = [
 ]
 
 
+def never_runs(job: dict, should_stop: Callable[[], bool]) -> RunResult:
+    raise AssertionError("no job runs in this test")
+
+
 def forbidden_launchctl(args: list[str]) -> tuple[int, str]:
     raise AssertionError(f"launchctl must never run in this test: {args}")
 
@@ -109,7 +113,7 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
     for d in (data / "chats", data / "workspaces", home):
         d.mkdir(parents=True)
     dirs = ChatDirs.at(data)
-    scheduler = Scheduler(JobBook(data), lambda job, stop: {})
+    scheduler = Scheduler(JobBook(data), never_runs)
     server = make_server(
         Store(":memory:"), chat_dirs=dirs, notes_dir=data / "workspaces", prefs=Prefs(data / "prefs.json"), workspace_file=data / "workspace.json",
         data_root=data, home=home, allowed_origins={UI_ORIGIN}, scheduler=scheduler, google=GoogleAccounts(MemoryKeychain()),
@@ -187,3 +191,27 @@ def test_the_table_covers_every_function_that_checks_the_token() -> None:
     found = {fn.name for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef) and fn.name != "_token_refused"
              and {"compare_digest", "_token_refused"} & set(own_calls(fn))}
     assert found == HANDLERS
+
+
+def test_matches_fails_closed_on_a_missing_or_empty_header_even_when_the_expected_token_is_empty() -> None:
+    assert pagetoken.matches("abc", "abc") is True
+    assert pagetoken.matches(None, "abc") is False
+    assert pagetoken.matches("", "abc") is False
+    assert pagetoken.matches(None, "") is False
+    assert pagetoken.matches("", "") is False
+    assert pagetoken.matches("abd", "abc") is False
+
+
+def test_every_comparison_goes_through_hmac_compare_digest(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[bytes, bytes]] = []
+    real = pagetoken.hmac.compare_digest
+
+    def spy(a: bytes, b: bytes) -> bool:
+        seen.append((a, b))
+        return real(a, b)
+
+    monkeypatch.setattr(pagetoken.hmac, "compare_digest", spy)
+    for route in ROUTES:
+        seen.clear()
+        app.send(route, "wrong")
+        assert len(seen) == 1 and seen[0][0] == b"wrong" and seen[0][1] == app.token.encode(), route
