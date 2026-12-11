@@ -153,7 +153,7 @@ UI (`ui/apps/chat/src/lib`):
 - `stores/chat/presummary.svelte.ts` (new): the runner. One run per chat, a queue of one, the quiet wait, abort on send, a generation counter so an old answer is dropped (same pattern as the paging loads).
 - `stores/chat/index.svelte.ts`: call the runner after a turn ends; abort it at the start of `sendMessage`, an agent run, chat switch and `regenerateCompaction`; `compactConversation` asks for a draft; split the part of `summarizeIntoNode` after the summary text into `finishCompaction(...)` so both paths share it. The file is 2478 lines, so new code goes in the new files and the split moves code out of it, not into it.
 - `services/summary.ts`: send `background: true` for a draft; read a 409 as "no draft". The abort signal already reaches the store route.
-- `constants/compaction.constants.ts`: the lead of 10 points, the quiet wait, the growth step, the extra steps allowed.
+- `constants/compaction.constants.ts`: the lead of 10 points, the 3% gap, the 10% retry growth, the extra steps allowed. The quiet wait (10 s) is not a constant of the pure rules: the slice 3 runner passes it in as an input (decision 10).
 - `stores/settings` and the settings page: the toggle (one more key, added to the autosave list as an autosaved key, not an explicit Save).
 - `components/app/context/ContextView.svelte` and `stores/context-panel.svelte.ts`: the row.
 - `components/app/chat/ChatMessageCompaction`: the "Prepared earlier" mark.
@@ -164,7 +164,7 @@ Docs: `docs/ARCHITECTURE-MEMORY.md` (section B, "One compaction, step by step", 
 
 ## 5. Slices (small PRs)
 
-1. Built (PR 569). Pure logic and tests: `utils/presummary.ts` only. Trigger, validity, token-gap cut rule, refresh rule, retry rule. No behaviour change.
+1. Built (PR 569). Pure logic and tests: `utils/presummary.ts` only. Trigger, validity, token-gap cut rule, retry rule. No separate refresh rule: the 3% gap check implies it (decision 8). No behaviour change.
 2. Store: the `background` flag with the local-only refusal (3.9), real cancel (3.8) and the small model lane (3.10). The store behaves as today for calls without the flag. Tests as listed in those sections, with fake servers, on a throwaway store.
 3. The runner behind the setting, default Off: starts when idle, refreshes, aborts on send, keeps the draft in memory, logs every step. Nothing uses the draft yet. Measure time and memory on the real small model, and put the numbers in the PR and in `docs/PERFORMANCE.md`.
 4. Swap-in: `finishCompaction` split out (a refactor with the existing tests passing first), then `compactConversation` uses a valid draft. Tune the 3% gap, and measure how often agent runs make the draft too old (3.5, known limit). Test the whole path.
