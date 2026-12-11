@@ -24,11 +24,11 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
 | Checked quotes | `STORE/tree_facts.py` `verify` (quote at least `NODE_QUOTE_MIN_CHARS` = 20, quote must be in the transcript, every number in the text must be a whole number in the quote, 60% of content words in the quote, `source_of` names user, assistant or tool) | reused as-is for every auto pin that is not a verbatim copy |
 | Tool facts | `STORE/ledger_digest.py:100-106` patterns (codes like `E-4471`, HTTP/error codes, test counts, paths, URLs, hashes, versions); ledger entries carry `facts`, `ok`, `private` | the tool rule reads ledger entries, never raw tool text |
 | Message actions | `ChatMessageActionIcons.svelte`, `ChatMessageContextMenu.svelte` (Copy, Edit, Regenerate, Fork, Delete) | Pin joins both, one action list |
-| Selection | none in the chat (no `getSelection` use in message components). `annotate.md` slice 4 plans text-range notes with `Cmd+Shift+M`, not built | build ONE selection helper here; annotate slice 4 reuses it |
+| Selection | none in the chat (no `getSelection` use in message components). `annotate.md` slice 4 planned text-range notes (built since, with `Cmd+Shift+N`, because `Cmd+Shift+M` is Models) | build ONE selection helper here; annotate slice 4 reuses it |
 | Memory page | `/memory/chat/[id]` (`UI/components/app/memory/MemoryChat.svelte`, slice 5) lists notes files and stored parts, read-only | gets a Pins section first |
 | Context tab | PR #113 (open) has a "Pinned facts" row | renamed "Pins", count added |
 
-Name clash to settle: the sidebar already has "pinned chats" (`pinned`, `pinnedAt` on the conversation), and annotate.md names one Mark up tool "pin". See question 6.
+Name clash to settle: the sidebar already has "pinned chats" (`pinned`, `pinnedAt` on the conversation), and annotate.md first named one Mark up tool "pin" (now "Note"). See question 6.
 
 ## 3. What a pin is
 
