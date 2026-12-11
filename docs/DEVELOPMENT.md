@@ -19,7 +19,7 @@ Your chats are saved in `~/.margin/chats.db`. They survive browser changes and r
 ## Tools and approval
 
 - By default the model can write files and run shell commands on this machine (`write_file`, `edit_file` from llama-server; `exec_shell_command` through the chat store's fence, which can write in the chat folder, the opened folder, the folders you set to always allow and the folders you approved for that one command). llama-server no longer serves `exec_shell_command` or `background_task`, except when `TOOLS_RUNTIME` is set (then it serves its own shell, which runs inside the container).
-- How much the chat UI asks is the setting "Approve tool calls": Ask, Inside the opened folder, or Everything (the default). At Ask it asks before each tool until you choose "always allow". See [UI changes](UI-CHANGES.md) and the tool approval picture in [Architecture](ARCHITECTURE.md).
+- How much the chat UI asks is the setting "Approve tool calls": Ask, Inside the opened folder, or Everything; a new install starts at "Inside the opened folder". At Ask it asks before each tool until you choose "always allow". See [UI changes](UI-CHANGES.md) and the tool approval picture in [Architecture](ARCHITECTURE.md).
 - The settings, including the allow-list, are kept by the store in `~/.margin/prefs.json`, not in the browser.
 
 ## Architecture diagrams
@@ -36,7 +36,7 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
 
 ## Tests
 
-    cd store && uv run pytest                        # storage, importer, workspace, proxy rules
+    cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py   # storage, importer, workspace, proxy rules
     cd store && uv run pytest tests/test_schedule.py          # cron text, the scheduler's rules, the unattended loop (fake model)
     cd store && uv run pytest tests/test_browser_real.py   # hidden browser in a real container (needs Docker, the 3 GB image, internet)
     cd ui/apps/chat && npx vitest --project=unit --run tests/unit/remote-store.test.ts   # real UI code against the real store
@@ -51,9 +51,10 @@ Turn the hook on once with `scripts/install-hooks.sh` (it sets `core.hooksPath` 
 
 1. refuses lines you add that hold your own home folder (the rule: no absolute machine path in the repo; the hook learns the folder from your own home, so no name is stored here);
 2. scans the staged changes for secrets with gitleaks, when `gitleaks` is installed (`brew install gitleaks`). CI scans every PR with the same `.gitleaks.toml`, so a missing local gitleaks only delays the catch;
-3. runs the UI hook (format and type check) when files under `ui/apps/chat/` are staged.
+3. checks the format of staged `store/*.py` files with `ruff format --check` (`scripts/precommit/format_check.py`). A file is checked only when it is new, or was already formatted at HEAD; an old file that is not formatted is left alone, so a one-line fix never forces a whole-file reformat. Without `ruff` installed (`brew install ruff`) it prints one line and skips, like gitleaks. Format a file with `ruff format <file>`;
+4. runs the UI hook (format and type check) when files under `ui/apps/chat/` are staged.
 
-Only step 1 cannot run in CI (CI does not know whose home to look for). Lint and format of the store's Python are not part of the hook yet: the code is not clean under ruff today, so that comes in later steps, one folder at a time.
+Only step 1 cannot run in CI (CI does not know whose home to look for). Ruff lint is not part of the hook: the store has about 770 lint errors today. The repo has no ruff settings file, so ruff's defaults apply to the format check, and most existing store files do not pass them (about 400 of 476), which is why old files are skipped. Lint, and a settings file, come in later steps.
 
 ## Type checks
 
