@@ -105,8 +105,10 @@ Everything is on your Mac, in `~/.margin`:
 - `chats.db`: your chats and notes
 - `schedule/`: scheduled jobs
 - `logs/`: what the app and the model server printed
-- `models/`: models you put there
-- `server.env`: model settings saved from Home > Systems
+- `models/`: the chat model (downloaded by Margin, or a link to a model file you already have)
+- `models-summary/`: the small helper model that writes chat summaries (kept apart so it is never used as the chat model)
+- `firstrun.json`: which models first run chose and how far each download got
+- `server.env`: model settings saved from Home > Systems, and the names of the two model files Margin downloaded (`MODEL_FILE`, `SUMMARY_FILE`)
 
 The folder used to be `~/.llama-ui-lab`. The first time Margin starts with no store running, it moves that folder to `~/.margin` in one step (a rename, so nothing is copied and nothing is deleted), leaves a link at the old name so old scripts keep working, and writes a note called `MIGRATED` inside. If the store is still running, it does not move anything and tells you to quit first. If both folders exist, Margin uses `~/.margin`, warns, and never merges them.
 

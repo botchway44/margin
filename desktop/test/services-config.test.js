@@ -142,3 +142,21 @@ test('server tuning keys have defaults, reject bad values, and run.sh uses every
 	for (const k of ['UBATCH', 'DRAFT_N', 'CACHE_RAM', 'CHECKPOINT_STEP']) assert.ok(allow.split('|').includes(k) || allow.includes(`|${k}|`) || allow.includes(`|${k})`), `${k} in the server.env allowlist`);
 	for (const flag of ['-b "$UBATCH"', '-ub "$UBATCH"', '--cache-ram "$CACHE_RAM"', '-cms "$CHECKPOINT_STEP"', '--spec-draft-n-max "$DRAFT_N"']) assert.ok(run.includes(flag), `run.sh passes ${flag}`);
 });
+
+test('config-set keeps the two model file names the chat store wrote (MODEL_FILE, SUMMARY_FILE) and never writes an unsafe one', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const configFile = path.join(dir, 'server.env');
+	fs.writeFileSync(configFile, 'CONTEXT=8192\nMODEL_FILE=gemma-4-12B-it-Q4_0.gguf\nSUMMARY_FILE=helper.gguf\nMODEL_FILE=older.gguf\n');
+	const c = createServicesController({ runSh: '/nonexistent', logDir: dir, uiUrl: 'http://127.0.0.1:1', storeUrl: 'http://127.0.0.1:1', configFile });
+	assert.equal((await c.run('config-set', { config: { CONTEXT: '32768' } })).ok, true);
+	const text = fs.readFileSync(configFile, 'utf8');
+	assert.match(text, /^MODEL_FILE=gemma-4-12B-it-Q4_0\.gguf$/m); // the first line of a key is the one run.sh reads
+	assert.match(text, /^SUMMARY_FILE=helper\.gguf$/m);
+	assert.equal((text.match(/^MODEL_FILE=/gm) || []).length, 1);
+	assert.match(text, /^CONTEXT=32768$/m);
+	// the dialog cannot set them, and a hand-edited unsafe name is dropped on the next save
+	assert.equal((await c.run('config-set', { config: { MODEL_FILE: 'x.gguf' } })).ok, false);
+	fs.writeFileSync(configFile, 'MODEL_FILE=../evil.gguf\nSUMMARY_FILE=a/b.gguf\n');
+	assert.equal((await c.run('config-set', { config: { CONTEXT: '8192' } })).ok, true);
+	assert.doesNotMatch(fs.readFileSync(configFile, 'utf8'), /FILE=/);
+});

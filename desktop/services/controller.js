@@ -104,6 +104,25 @@ function readConfig(file) {
 	return out;
 }
 
+// The two names the chat store writes after a download (store/src/chatstore/firstrun_state.py). The dialog never sets them, but saving it must not lose them.
+const FILE_KEYS = ['MODEL_FILE', 'SUMMARY_FILE'];
+const fileNameOk = (v) => typeof v === 'string' && v.length <= 200 && /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.gguf$/.test(v) && !v.includes('..');
+
+function keptFileNames(file) {
+	const kept = {};
+	try {
+		for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+			const at = line.indexOf('=');
+			const key = line.slice(0, at);
+			const value = line.slice(at + 1);
+			if (at > 0 && FILE_KEYS.includes(key) && !(key in kept) && fileNameOk(value)) kept[key] = value; // run.sh reads the first line of a key
+		}
+	} catch {
+		/* no file yet */
+	}
+	return kept;
+}
+
 function valid(key, value) {
 	const rule = CONFIG[key];
 	return Boolean(rule) && typeof value === 'string' && (rule.values ? rule.values.includes(value) : rule.test(value));
@@ -382,7 +401,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 						next[key] = String(value);
 					}
 					fs.mkdirSync(path.dirname(configFile), { recursive: true });
-					fs.writeFileSync(configFile, Object.entries(next).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
+					fs.writeFileSync(configFile, Object.entries({ ...next, ...keptFileNames(configFile) }).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
 					log(`saved server settings: ${JSON.stringify(next)}`);
 					return { ok: true, config: next };
 				}

@@ -146,9 +146,9 @@ class DownloadManager:
             if self._busy() and not self._same_and_paused(chat_id):
                 raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
             self._own_file = ""
-            self._items = {"chat": Item("chat", chat, self.models_dir)}
+            self._items = {"chat": Item("chat", chat, self._folder("chat"))}
             if helper is not None:
-                self._items["summary"] = Item("summary", helper, self.summary_dir)
+                self._items["summary"] = Item("summary", helper, self._folder("summary"))
             for item in self._items.values():
                 item.done = item.have()
             self._persist()

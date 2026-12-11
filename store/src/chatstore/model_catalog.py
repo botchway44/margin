@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -54,8 +55,14 @@ class CatalogEntry:
         return self.files[0].sha256
 
 
+def _test_setting(name: str) -> str:
+    """A test-only setting (MARGIN_CATALOG_FILE, MARGIN_DOWNLOAD_BASE): honoured only when MARGIN_TEST=1, so a real run of the store can download a
+    small fake model from a local server. Never read in a normal start."""
+    return os.environ.get(name, "") if os.environ.get("MARGIN_TEST") == "1" else ""
+
+
 def _load() -> tuple[CatalogEntry, ...]:
-    data = json.loads(Path(__file__).with_name("model_catalog.json").read_text(encoding="utf-8"))
+    data = json.loads((Path(_test_setting("MARGIN_CATALOG_FILE") or Path(__file__).with_name("model_catalog.json"))).read_text(encoding="utf-8"))
     return tuple(
         CatalogEntry(
             id=r["id"], label=r["label"], role=r["role"], tier=r["tier"], repo=r["repo"], license=r["license"],
@@ -79,6 +86,9 @@ def entry(model_id: str) -> CatalogEntry | None:
 
 def url(entry: CatalogEntry, name: str | None = None) -> str:
     """Where a file is downloaded from: https, huggingface.co only (the entry's only file unless a name is given)."""
+    base = _test_setting("MARGIN_DOWNLOAD_BASE")
+    if base.startswith(("http://127.0.0.1:", "http://localhost:")):  # a local test server only; downloads.check_url allows nothing else over http
+        return f"{base.rstrip('/')}/{name or entry.file}"
     return f"https://huggingface.co/{entry.repo}/resolve/main/{name or entry.file}"
 
 

@@ -137,6 +137,17 @@ def test_a_link_in_models_to_something_that_is_not_a_gguf_file_is_ignored(tmp_pa
         assert model_arg(args) == str(data / "models" / "a-first.gguf"), name
 
 
+def test_a_gguf_named_folder_or_a_link_to_one_is_never_taken_as_the_model(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    gguf(data / "models" / "a-first.gguf")
+    (data / "models" / "folder.gguf").mkdir()
+    (tmp_path / "elsewhere.gguf").mkdir()
+    (data / "models" / "dirlink.gguf").symlink_to(tmp_path / "elsewhere.gguf")
+    for name in ("folder.gguf", "dirlink.gguf"):
+        args, _, _ = run(tmp_path, f"MODEL_FILE={name}\n")
+        assert model_arg(args) == str(data / "models" / "a-first.gguf"), name
+
+
 def test_a_link_chain_that_ends_outside_a_gguf_is_ignored(tmp_path: Path) -> None:
     data = tmp_path / "data"
     (tmp_path / "t.txt").write_text("x")
