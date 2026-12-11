@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appStorage } from '#lib/services/app-storage.ts';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import { McpServerCardCompact, McpServerForm } from '#lib/components/app/mcp/index.ts';
@@ -9,7 +10,6 @@
 		RECOMMENDED_MCP_SERVERS
 	} from '#lib/constants/index.ts';
 	import { BooleanString, HealthCheckStatus } from '#lib/enums/index.ts';
-	import { appStorage } from '#lib/services/app-storage.ts';
 	import { deviceStore, mcpStore } from '#lib/stores/index.ts';
 	import { canonicalizeServerUrl, parseHeadersToArray, uuid } from '#lib/utils/index.ts';
 	import { browser } from '$app/env';

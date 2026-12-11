@@ -4,9 +4,9 @@
 	 * tone, never red: red is for failures) and ONE primary button, Open. Done and Later are quiet icons. The whole card opens it (a stretched,
 	 * mouse-only layer behind the buttons); the Open button stays the keyboard and screen-reader target.
 	 */
+	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
-	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
 	import type { UpdateItem } from '#lib/services/updates.service.ts';
 	import { ago } from '#lib/utils/watcher-text.ts';
 	import BellIcon from 'phosphor-svelte/lib/BellIcon';

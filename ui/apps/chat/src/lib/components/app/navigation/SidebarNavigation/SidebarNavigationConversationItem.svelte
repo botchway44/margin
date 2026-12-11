@@ -10,6 +10,7 @@
 	} from '#lib/components/app/index.ts';
 	import { TruncatedText } from '#lib/components/app/index.ts';
 	import ProjectTile from '#lib/components/app/projects/ProjectTile.svelte';
+	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { LIST_ROW_COMPACT_CLASS, ROW_HELD_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import {
 		FORK_TREE_DEPTH_PADDING,
@@ -29,7 +30,6 @@
 		tabsStore,
 		uiStore
 	} from '#lib/stores/index.ts';
-	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import type { MenuAction } from '#lib/types/index.ts';
 	import { hapticTap } from '#lib/utils/index.ts';
 	import { onMount, tick } from 'svelte';

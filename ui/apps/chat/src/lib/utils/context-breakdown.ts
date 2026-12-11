@@ -6,8 +6,8 @@
  * whole next request, measured by services/token-count.ts), "Room for the answer" (what is kept above the request limit)
  * and "Free space".
  */
-import type { DotState } from '#lib/components/app/misc/StatusDot.svelte';
 import { COMPACTION } from '#lib/constants/compaction.constants.ts';
+import type { DotState } from '#lib/components/app/misc/StatusDot.svelte';
 
 export type PartKey = 'system' | 'memory' | 'folder' | 'accounts' | 'pinned' | 'tools' | 'summary' | 'messages';
 export type RowKey = PartKey | 'formatting' | 'answer' | 'free';
@@ -59,7 +59,6 @@ export function buildBreakdown({ autoAt, formatting, parts, total }: BreakdownIn
 	if (formatting && formatting.tokens > 0) rows.push({ exact: formatting.exact, key: 'formatting', share: null, tokens: formatting.tokens });
 
 	const used = rows.reduce((n, r) => n + r.tokens, 0);
-
 	let answer = 0;
 	let free = 0;
 

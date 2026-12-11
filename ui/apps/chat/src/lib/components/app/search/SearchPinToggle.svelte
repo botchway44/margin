@@ -3,8 +3,8 @@
 	 * Pins or unpins a found chat right in the results, so it is kept without opening it first. A phone-width tap
 	 * target is 44px. Pressing it never opens the row it sits in. Shared by the Search dialog and the Search page.
 	 */
-	import { Pin, PinOff } from '@lucide/svelte';
 	import { ICON_CLASS_SM } from '#lib/constants/index.ts';
+	import { Pin, PinOff } from '@lucide/svelte';
 
 	interface Props {
 		/** when it shows: a pinned chat always, any other as the row asks (hover, chosen) */

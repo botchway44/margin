@@ -3,18 +3,18 @@
 	 * The Runs tab of the side panel, present only on a scheduled run's own chat: the job's runs (the open one marked),
 	 * what the run produced and which connectors it used.
 	 */
-	import RunStatus from './RunStatus.svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
+	import RunStatus from './RunStatus.svelte';
+	import { isLiveRun } from '#lib/utils/run-status.ts';
 	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import type { ScheduledRunRef } from '#lib/types/database.d.ts';
 	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import { isLiveRun } from '#lib/utils/run-status.ts';
 	import { railData, runKey } from '#lib/utils/schedule-runs.ts';
 	import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
 	import { resolve } from '$app/paths';
@@ -38,7 +38,6 @@
 		clearTimeout(timer);
 		loaded = false;
 		let stopped = false;
-
 		runList.items = [];
 		void runList.loadFirst();
 
@@ -55,6 +54,7 @@
 				// the tab keeps what it had; the chat itself is unaffected
 			}
 		};
+
 		// every 10 s, every 2 s while a run is going: the pills change by themselves when it ends
 		const loop = async () => {
 			if (stopped) return;

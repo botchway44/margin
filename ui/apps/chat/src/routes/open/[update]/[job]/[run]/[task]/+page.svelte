@@ -5,8 +5,8 @@
 	import { markUpdatesRead } from '#lib/services/updates.service.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { linkTarget } from '#lib/utils/open-link.ts';
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 
 	let note = $state('');

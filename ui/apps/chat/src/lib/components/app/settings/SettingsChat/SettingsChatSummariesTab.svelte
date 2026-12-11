@@ -1,17 +1,18 @@
 <script lang="ts">
-	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
-	import { Input } from '@ggml-org/llama-ui/ui/input';
-	import { Label } from '@ggml-org/llama-ui/ui/label';
 	import { BadgeOffMac } from '#lib/components/app/badges/index.ts';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { describeError } from '#lib/services/store-error.ts';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
+	import { Input } from '@ggml-org/llama-ui/ui/input';
+	import { Label } from '@ggml-org/llama-ui/ui/label';
 	import {
 		chooseSummarizer,
 		getSummarizer,
-		type SummarizerState,
-		testSummarizer	} from '#lib/services/summarizer.ts';
+		testSummarizer,
+		type SummarizerState
+	} from '#lib/services/summarizer.ts';
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 
@@ -114,7 +115,7 @@
 		{#snippet skeleton()}<SkeletonRows count={3} rowClass="h-[4.5rem] rounded-lg" />{/snippet}
 
 {#if info}
-		<div aria-label="Summary writer" class="space-y-2" role="radiogroup">
+		<div class="space-y-2" role="radiogroup" aria-label="Summary writer">
 			{#each info.providers as p (p.id)}
 				<label
 					class="flex cursor-pointer gap-3 rounded-lg border p-3 {provider === p.id
@@ -122,13 +123,13 @@
 						: 'border-border'} {p.available ? '' : 'opacity-50'}"
 				>
 					<input
-						checked={provider === p.id}
-						class="mt-1"
-						disabled={!p.available}
-						name="summary-provider"
-						onchange={() => pick(p.id)}
 						type="radio"
+						name="summary-provider"
+						class="mt-1"
 						value={p.id}
+						checked={provider === p.id}
+						disabled={!p.available}
+						onchange={() => pick(p.id)}
 					/>
 
 					<span class="space-y-1">
@@ -153,19 +154,19 @@
 				<Label for="summary-model">Model</Label>
 
 				<Input
-					bind:value={model}
-					autocomplete="off"
 					id="summary-model"
+					bind:value={model}
 					placeholder={chosen.models.length ? 'default' : 'empty = the default model'}
+					autocomplete="off"
 				/>
 
 				{#if chosen.models.length}
 					<div class="flex flex-wrap gap-2">
 						{#each chosen.models as name (name)}
 							<Button
-								onclick={() => (model = name)}
 								size="sm"
-								variant={model === name ? 'default' : 'outline'}>{name}</Button
+								variant={model === name ? 'default' : 'outline'}
+								onclick={() => (model = name)}>{name}</Button
 							>
 						{/each}
 					</div>
@@ -175,9 +176,9 @@
 
 		{#if needsConsent}
 			<div class="flex items-start gap-2 rounded-lg border border-destructive/40 p-3">
-				<Checkbox bind:checked={allowExternal} id="summary-consent" />
+				<Checkbox id="summary-consent" bind:checked={allowExternal} />
 
-				<Label class="text-body-sm leading-snug" for="summary-consent">
+				<Label for="summary-consent" class="text-body-sm leading-snug">
 					I understand that the text of my conversations is sent to {chosen?.label.split('(')[0].trim()}
 					when a chat is compacted, and I allow it.
 				</Label>
@@ -187,7 +188,7 @@
 		<div class="flex flex-wrap items-center gap-2">
 			<Button disabled={!canSave} onclick={save}>Save</Button>
 
-			<Button disabled={busy || changed} onclick={test} variant="outline">Test it</Button>
+			<Button variant="outline" disabled={busy || changed} onclick={test}>Test it</Button>
 
 			{#if changed}
 				<span class="text-caption text-muted-foreground">Save before you test.</span>

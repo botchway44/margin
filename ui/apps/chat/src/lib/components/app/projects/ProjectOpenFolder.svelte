@@ -11,9 +11,9 @@
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { folderLabelOf, projectLine } from '#lib/utils/project-label.ts';
-	import { resolve } from '$app/paths';
 	import FolderSimpleIcon from 'phosphor-svelte/lib/FolderSimpleIcon';
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 
 	/** the folder the File menu chose: only a full path counts (the store checks the rest) */

@@ -8,13 +8,13 @@
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import { type ConnectorInfo, type Grant,grantOf, setAccount, setConnector, switchedOffIds } from '#lib/utils/connectors.ts';
+	import { grantOf, setAccount, setConnector, switchedOffIds, type ConnectorInfo, type Grant } from '#lib/utils/connectors.ts';
 
 	let {
 		access = $bindable(),
 		connectors,
-		error,
 		loaded,
+		error,
 		onretry
 	}: { access: Grant[]; connectors: ConnectorInfo[]; loaded: boolean; error: string; onretry: () => void } = $props();
 

@@ -71,9 +71,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	/** Per-chat options (MCP overrides, reasoning effort, cwd), composed here. */
 	private _preferences = new ConversationPreferences(this);
 
-	/** The branch above the window, read once, for what counts the chat (C-243). */
-	private readonly above = new BranchAbove();
-
 	/**
 	 * Listeners notified with the ids of conversations that were deleted.
 	 * Lets dependent stores (e.g. agenticStore) drop per-conversation state
@@ -92,6 +89,21 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	private lastMessageIndex: { id: string; index: number } | null = null;
 
 	/**
+	 * The conversations loaded so far, newest first: the first page, every pinned and grouped chat (their sections
+	 * must be whole), and each page the person scrolled to. Never "all of them": see {@link ConversationsStore.list}.
+	 */
+	get conversations(): DatabaseConversation[] {
+		return this.list.items;
+	}
+
+	get preferences() {
+		return this._preferences;
+	}
+
+	/** The branch above the window, read once, for what counts the chat (C-243). */
+	private readonly above = new BranchAbove();
+
+	/**
 	 * The whole current branch for COUNTING (the Context tab, the compact button, a summary's size before): the older messages read once, then the window.
 	 * Not for drawing. Until the older part is read it is the window alone.
 	 */
@@ -108,16 +120,22 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		return [...system, ...older, ...this.activeMessages.slice(system.length)];
 	}
 
-	/**
-	 * The conversations loaded so far, newest first: the first page, every pinned and grouped chat (their sections
-	 * must be whole), and each page the person scrolled to. Never "all of them": see {@link ConversationsStore.list}.
-	 */
-	get conversations(): DatabaseConversation[] {
-		return this.list.items;
+	/** A message was deleted for good (the system prompt placeholder): it stops being counted from above the window. */
+	forgetAbove(id: string): void {
+		this.above.forget(id);
 	}
 
-	get preferences() {
-		return this._preferences;
+	/** Resolves when the older part of the branch is read. */
+	branchAboveReady(): Promise<void> {
+		return this.above.ready();
+	}
+
+	private readAbove(): void {
+		void this.above.refresh(
+			this.paging.hasOlder,
+			() => this.activePath(),
+			() => this.activeMessages.find((m) => m.role !== MessageRole.SYSTEM)
+		);
 	}
 
 	/** The chat's system prompt: in the window, or held apart when it sits above the window. */
@@ -203,11 +221,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 			convId,
 			generateConversationTitle(content, Boolean(settingsStore.config.titleGenerationUseFirstLine))
 		);
-	}
-
-	/** Resolves when the older part of the branch is read. */
-	branchAboveReady(): Promise<void> {
-		return this.above.ready();
 	}
 
 	/**
@@ -587,11 +600,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		this.lastMessageIndex = { id: messageId, index };
 
 		return index;
-	}
-
-	/** A message was deleted for good (the system prompt placeholder): it stops being counted from above the window. */
-	forgetAbove(id: string): void {
-		this.above.forget(id);
 	}
 
 	/**
@@ -980,14 +988,6 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		}
 	}
 
-	private notifyConversationsDeleted(convIds: string[]): void {
-		if (convIds.length === 0) return;
-
-		for (const listener of this.conversationDeletionListeners) {
-			listener(convIds);
-		}
-	}
-
 	/**
 	 *
 	 *
@@ -996,12 +996,12 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 *
 	 */
 
-	private readAbove(): void {
-		void this.above.refresh(
-			this.paging.hasOlder,
-			() => this.activePath(),
-			() => this.activeMessages.find((m) => m.role !== MessageRole.SYSTEM)
-		);
+	private notifyConversationsDeleted(convIds: string[]): void {
+		if (convIds.length === 0) return;
+
+		for (const listener of this.conversationDeletionListeners) {
+			listener(convIds);
+		}
 	}
 }
 

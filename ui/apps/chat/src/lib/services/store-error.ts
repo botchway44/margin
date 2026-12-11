@@ -8,8 +8,8 @@
  *  - a 5xx, or a 4xx that is only a key name                            ->  one plain sentence; the raw text is `details`
  *    and is only ever shown through a Copy details button (no inline expanding).
  */
-import { explainStoreError, NEWER_SERVICE_TEXT } from './store-stale';
 import { FAILING_REASON, isModelFailure } from '#lib/utils/model-health.ts';
+import { explainStoreError, NEWER_SERVICE_TEXT } from './store-stale';
 import { toast } from 'svelte-sonner';
 
 export const OFFLINE_TEXT = "Can't reach the chat store. Check that Margin's background service is running, then retry.";

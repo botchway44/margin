@@ -6,12 +6,12 @@
 		sortTreeChildren
 	} from './mcp-resources-browser';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import { Braces, FolderOpen, Loader2 } from '@lucide/svelte';
-	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { McpServerIdentity } from '#lib/components/app/mcp/index.ts';
-	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
 	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
+	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
 	import { mcpStore } from '#lib/stores/index.ts';
 	import type {
 		MCPResourceInfo,

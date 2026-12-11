@@ -3,15 +3,15 @@
  * Never an expander in a list. When a chat cannot be opened the person is NOT bounced silently: the task's page opens with
  * the reason on top and a link to the job's page.
  */
+import { ROUTES } from '#lib/constants/index.ts';
 import { RouterService } from './router.service.ts';
 import { allJobRuns, openRunChat } from './schedule.service.ts';
-import { describeError } from './store-error';
 import { openTaskChat } from './tasks.service.ts';
-import { ROUTES } from '#lib/constants/index.ts';
+import type { TaskRow } from '#lib/utils/task-tool.ts';
 import { goto } from '#lib/utils/navigation.ts';
 import { resolveTaskTarget } from '#lib/utils/task-target.ts';
-import type { TaskRow } from '#lib/utils/task-tool.ts';
 import { resolve } from '$app/paths';
+import { describeError } from './store-error';
 
 export const taskPage = (id: string) => resolve(ROUTES.TASK, { id });
 

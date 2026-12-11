@@ -26,8 +26,8 @@
 />
 
 <DialogConversationDelete
-	bind:open={showDeleteDialog}
 	conversationId={conversationsStore.activeConversation?.id}
+	bind:open={showDeleteDialog}
 	onCancel={() => (showDeleteDialog = false)}
 	onConfirm={handleDeleteConfirm}
 />

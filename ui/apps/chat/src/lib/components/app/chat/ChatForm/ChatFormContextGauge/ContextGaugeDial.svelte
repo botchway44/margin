@@ -48,7 +48,7 @@
 	/>
 	<!-- the shape that says the level without colour: a dashed inner ring = will compact, a filled centre = being trimmed -->
 	{#if level === ColorLevel.COMPACTING}
-		<circle class="text-muted-foreground" cx={center} cy={center} data-testid="dial-compacting" r={Math.max(2, dial.radius - dial.strokeWidth - 1)} stroke="currentColor" stroke-dasharray="1.5 1.5" stroke-width="1" />
+		<circle cx={center} cy={center} data-testid="dial-compacting" r={Math.max(2, dial.radius - dial.strokeWidth - 1)} stroke="currentColor" stroke-dasharray="1.5 1.5" stroke-width="1" class="text-muted-foreground" />
 	{:else if level === ColorLevel.CRITICAL}
 		<circle class="text-fg-danger" cx={center} cy={center} data-testid="dial-critical" fill="currentColor" r={Math.max(1.5, dial.radius / 3)} />
 	{/if}

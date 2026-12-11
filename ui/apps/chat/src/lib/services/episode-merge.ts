@@ -5,8 +5,8 @@
  * Both calls are best effort: a merge that cannot start or be read must never block or fail a
  * compaction. The chat then simply keeps using its own notes.
  */
-import { STORE_URL } from './remote-db';
 import { COMPACTION } from '#lib/constants/index.ts';
+import { STORE_URL } from './remote-db';
 
 export interface MergedNotes {
 	usable: boolean;

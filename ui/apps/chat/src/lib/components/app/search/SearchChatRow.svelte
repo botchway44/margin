@@ -4,14 +4,14 @@
 	 * snippet), the pin, and when it was last used. Tapping the row opens the chat. The Search dialog draws the same
 	 * pieces (SearchSnippet, SearchPinToggle) inside its own keyboard-driven row.
 	 */
-	import SearchPinToggle from './SearchPinToggle.svelte';
-	import SearchSnippet from './SearchSnippet.svelte';
-	import { Archive, MessageSquare } from '@lucide/svelte';
 	import { LIST_ROW_COMPACT_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
 	import type { DatabaseConversation } from '#lib/types/database.js';
 	import type { ConversationSearchSnippet } from '#lib/utils/conversation-search.ts';
 	import { formatRelativeTime } from '#lib/utils/index.ts';
+	import { Archive, MessageSquare } from '@lucide/svelte';
+	import SearchPinToggle from './SearchPinToggle.svelte';
+	import SearchSnippet from './SearchSnippet.svelte';
 
 	interface Props {
 		conversation: DatabaseConversation;

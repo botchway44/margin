@@ -16,11 +16,11 @@
  * Nothing is removed from the stored chat, only from this request. A request that already fits (and has
  * nothing remembered to stub) is returned untouched (same array).
  */
-import { fingerprint } from './text-fingerprint';
-import { tokenScale } from './token-scale';
 import { COMPACTION } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
+import { fingerprint } from './text-fingerprint';
+import { tokenScale } from './token-scale';
 
 /** Trim down to this share of the limit, so the next several requests fit without trimming again. */
 export const TRIM_TARGET = 0.7;
@@ -103,7 +103,6 @@ export function fitToContext(
 	limitTokens: number
 ): ApiChatMessageData[] {
 	let total = estimateRequestTokens(messages);
-
 	const out = [...messages];
 	const tools = toolResultIndexes(out);
 	const replace = (i: number, content: string) => {
@@ -123,7 +122,6 @@ export function fitToContext(
 
 		replace(i, REMOVED_NOTE(text.length));
 	};
-
 	let changed = false;
 
 	// 0. What was stubbed before stays stubbed, so the prefix is the one the model already read.
@@ -170,7 +168,6 @@ export function fitToContext(
 		const kept = Math.max(MIN_KEPT_CHARS / 2, text.length - excess - 200);
 
 		replace(biggest, text.slice(0, kept) + CUT_NOTE(Math.floor(kept), text.length));
-
 		// A result cut once is not cut again to nothing: it now carries the note and is small.
 		if (kept <= MIN_KEPT_CHARS / 2) tools.splice(tools.indexOf(biggest), 1);
 	}
@@ -180,7 +177,6 @@ export function fitToContext(
 
 const SUMMARY_HEAD_CHARS = 1000;
 const SUMMARY_TAIL_CHARS = 500;
-
 export const MIDDLE_NOTE = (removed: number) =>
 	`\n[... ${removed} characters from the middle of this message were left out so the conversation fits the summarizer ...]\n`;
 

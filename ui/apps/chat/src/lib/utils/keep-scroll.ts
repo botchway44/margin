@@ -29,10 +29,8 @@ export function useKeepScroll(name: string): void {
 
 	onMount(() => {
 		const target = savedScroll(name);
-
 		let frame = 0;
 		let stopped = false;
-
 		const restore = () => {
 			if (stopped || frame++ > 40) return;
 

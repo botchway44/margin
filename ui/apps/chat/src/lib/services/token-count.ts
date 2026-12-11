@@ -13,8 +13,8 @@
 import { API_TOKENIZE } from '#lib/constants/index.ts';
 import { contextStatsStore } from '#lib/stores/chat/context-stats.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
-import { getJsonHeaders } from '#lib/utils/index.ts';
 import { tokenScale } from '#lib/utils/token-scale.ts';
+import { getJsonHeaders } from '#lib/utils/index.ts';
 
 export interface TokenCount {
 	exact: boolean;
@@ -62,13 +62,19 @@ export class TokenCounter {
 	private maxEntries: number;
 	private tools = new Map<string, number>();
 
-	clear(): void {
-		this.cache.clear();
-		this.tools.clear();
-	}
-
 	constructor(private deps: CounterDeps) {
 		this.maxEntries = deps.maxEntries ?? DEFAULT_MAX_ENTRIES;
+	}
+
+	private key(text: string): string {
+		return `${this.deps.scope?.() ?? ''}|${keyOf(text)}`;
+	}
+
+	private remember(key: string, tokens: number): void {
+		this.cache.delete(key);
+		this.cache.set(key, tokens);
+
+		if (this.cache.size > this.maxEntries) this.cache.delete(this.cache.keys().next().value as string);
 	}
 
 	/** One text. Exact when the server counted it; else the estimate, marked rough. */
@@ -104,9 +110,7 @@ export class TokenCounter {
 		});
 
 		const queue = [...wanted.entries()];
-
 		let failed = !this.deps.available();
-
 		const worker = async () => {
 			for (let next = queue.shift(); next; next = queue.shift()) {
 				const [key, { indexes, text }] = next;
@@ -197,15 +201,9 @@ export class TokenCounter {
 		return { exact: false, tokens: wrapper + perMessage * Math.max(0, messages.length - 1) };
 	}
 
-	private key(text: string): string {
-		return `${this.deps.scope?.() ?? ''}|${keyOf(text)}`;
-	}
-
-	private remember(key: string, tokens: number): void {
-		this.cache.delete(key);
-		this.cache.set(key, tokens);
-
-		if (this.cache.size > this.maxEntries) this.cache.delete(this.cache.keys().next().value as string);
+	clear(): void {
+		this.cache.clear();
+		this.tools.clear();
 	}
 }
 
@@ -233,8 +231,8 @@ export const tokenCounter = new TokenCounter({
 		return typeof answer?.prompt === 'string' ? answer.prompt : null;
 	},
 	available: () => contextStatsStore.isActiveModelLoaded,
-	estimate: (text) => Math.ceil((text.length / 3.5) * tokenScale()),
 	scope: () => contextStatsStore.activeModelId ?? '',
+	estimate: (text) => Math.ceil((text.length / 3.5) * tokenScale()),
 	tokenize: async (text) => {
 		const answer = await post<{ tokens?: unknown }>(API_TOKENIZE.TOKENIZE, { add_special: false, content: text });
 

@@ -1,12 +1,12 @@
 /** The connector list, read from the chat store when something needs it (kept in memory only). */
 import { listConnectors } from '#lib/services/connectors.service.ts';
-import { describeError } from '#lib/services/store-error.ts';
 import type { ConnectorInfo } from '#lib/utils/connectors.ts';
+import { describeError } from '#lib/services/store-error.ts';
 
 class ConnectorsStore {
-	error = $state('');
 	list = $state<ConnectorInfo[]>([]);
 	loaded = $state(false);
+	error = $state('');
 	private pending: Promise<void> | null = null;
 
 	/** Reads the list again (each time the Access tab opens, so a newly connected account shows up). */

@@ -18,8 +18,8 @@
 	<div class="titlebar-keys flex items-center gap-1" data-testid="titlebar-keys">
 		<Tooltip.Root>
 			<Tooltip.Trigger
-				aria-keyshortcuts="Meta+BracketLeft"
 				aria-label="Back"
+				aria-keyshortcuts="Meta+BracketLeft"
 				class={key}
 				data-testid="nav-back"
 				disabled={!navHistory.canGoBack}
@@ -33,8 +33,8 @@
 
 		<Tooltip.Root>
 			<Tooltip.Trigger
-				aria-keyshortcuts="Meta+BracketRight"
 				aria-label="Forward"
+				aria-keyshortcuts="Meta+BracketRight"
 				class={key}
 				data-testid="nav-forward"
 				disabled={!navHistory.canGoForward}

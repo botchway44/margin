@@ -17,8 +17,10 @@ import { sleep } from '#lib/utils/index.ts';
 
 const JOBS = `${STORE_URL}/api/shell/jobs`;
 const POLL_MS = 1500;
+
 // tasks the user stopped (`conversation:id`): when one leaves the list it ended because of Stop, not on its own
 const stoppedByUser = new Set<string>();
+
 const stopKey = (conversationId: string, id: number) => `${conversationId}:${id}`;
 
 type Listed = BackgroundTask & { offset: number };

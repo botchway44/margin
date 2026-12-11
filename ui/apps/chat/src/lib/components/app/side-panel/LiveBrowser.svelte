@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * The agent's browser, live in the side panel: a real Chromium page (the desktop app's own engine, as in Chrome
 	 * and Edge) placed over this area, so you scroll, click, type and sign in as in any browser, and the agent can
@@ -9,13 +10,12 @@
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { appStorage } from '#lib/services/app-storage.ts';
-	import { describeError } from '#lib/services/store-error.ts';
-	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
-	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { browserSurface, readCapture } from '#lib/utils/annotate/browser-surface.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
+	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { browserSurface, readCapture } from '#lib/utils/annotate/browser-surface.ts';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';

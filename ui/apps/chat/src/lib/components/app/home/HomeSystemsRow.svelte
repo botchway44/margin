@@ -1,12 +1,12 @@
 <script lang="ts">
 	/** Home's one compact Systems line: live health dots, a plain sentence when something needs attention, and a link to the Systems page. */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
-	import { LIST_ROW_CLASS, ROW_AFFORDANCE_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import type { SystemsState } from '#lib/services/systems.service.ts';
 	import { systemsHealth } from '#lib/utils/home-brief.ts';
+	import { LIST_ROW_CLASS, ROW_AFFORDANCE_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 
 	interface Props {

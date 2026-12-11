@@ -14,14 +14,14 @@ export enum ScrollCarouselVariant {
 export enum SidebarAction {
 	HOME = 'home',
 	MANAGE_MODELS = 'manage-models',
-	MEMORY = 'memory',
 	NEW_CHAT = 'new-chat',
-	PROJECTS = 'projects',
 	SCHEDULED = 'scheduled',
 	SEARCH = 'search',
 	SETTINGS = 'settings',
+	UPDATES = 'updates',
 	SYSTEMS = 'systems',
-	UPDATES = 'updates'
+	MEMORY = 'memory',
+	PROJECTS = 'projects'
 }
 
 /** Kind of a sidebar conversation section, which can be dragged into another order. */

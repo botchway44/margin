@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { HOME_TILDE, SET_WORKING_DIRECTORY_LABEL } from '#lib/constants/index.ts';
-	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import { conversationsStore, toolsStore } from '#lib/stores/index.ts';
+	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import { lastPathSegment } from '#lib/utils/index.ts';
 
 	interface Props {

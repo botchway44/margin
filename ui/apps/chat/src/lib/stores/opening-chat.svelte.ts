@@ -3,12 +3,12 @@
  * shows message skeletons meanwhile instead of the previous chat's messages or a blank page, and after 15 s an error with Retry.
  */
 class OpeningChat {
-	/** reading it threw (not "it does not exist": that has its own message and a redirect) */
-	failed = $state(false);
 	/** a chat is being read from the store */
 	pending = $state(false);
-	private attempt = 0;
+	/** reading it threw (not "it does not exist": that has its own message and a redirect) */
+	failed = $state(false);
 	private retryFn: (() => Promise<void>) | undefined;
+	private attempt = 0;
 
 	/** Starts an attempt and returns its number: a slow earlier attempt that answers later must not end a newer one. */
 	begin(retry: () => Promise<void>): number {

@@ -2,7 +2,7 @@
  * The data behind the Scheduled pages and the Runs rail: ids, labels and the connectors a run used. Pure, so the
  * rules are tested without a screen.
  */
-import { accessLines, type ConnectorInfo,switchedOffLabels } from './connectors.ts';
+import { accessLines, switchedOffLabels, type ConnectorInfo } from './connectors.ts';
 import type { JobRow, RunRow } from './schedule-tool.ts';
 
 /** The id the chat store knows a run by: its own id, else the file stem (start time in milliseconds). */

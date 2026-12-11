@@ -21,10 +21,6 @@
 		SHORTCUT_EXPORT_CONVERSATION,
 		SHORTCUT_PIN_CONVERSATION
 	} from '#lib/constants/index.ts';
-	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
-	import { describeError } from '#lib/services/store-error.ts';
-	import { leaveProject } from '#lib/services/workspaces.service.ts';
-	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 	import {
 		conversationsStore,
 		projectsStore,
@@ -33,10 +29,14 @@
 		uiStore
 	} from '#lib/stores/index.ts';
 	import type { MenuAction } from '#lib/types/index.ts';
-	import { isMovableChat, movedWords } from '#lib/utils/project-label.ts';
-	import { replyingWords } from '#lib/utils/replying-guard.ts';
 	import type { Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { describeError } from '#lib/services/store-error.ts';
+	import { leaveProject } from '#lib/services/workspaces.service.ts';
+	import { isMovableChat, movedWords } from '#lib/utils/project-label.ts';
+	import { replyingWords } from '#lib/utils/replying-guard.ts';
+	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
+	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 
 	interface Props {
 		conversation: DatabaseConversation;

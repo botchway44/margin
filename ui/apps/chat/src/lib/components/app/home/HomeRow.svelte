@@ -4,10 +4,10 @@
 	 * single button (the whole row, at least 44px tall) that navigates to the thing's own page or chat: nothing opens or
 	 * expands inside the list. A row of the control panel (Systems) has no `onopen` and keeps its buttons on the right.
 	 */
-	import Hint from '#lib/components/app/misc/Hint.svelte';
+	import ProjectTile from '#lib/components/app/projects/ProjectTile.svelte';
 	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
 	import StatusDot, { type DotState } from '#lib/components/app/misc/StatusDot.svelte';
-	import ProjectTile from '#lib/components/app/projects/ProjectTile.svelte';
+	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS, ROW_AFFORDANCE_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { statusHint } from '#lib/utils/home-summary.ts';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { TruncatedText } from '#lib/components/app/index.ts';
 	import DisclosureChevron from '#lib/components/app/misc/DisclosureChevron.svelte';
+	import { TruncatedText } from '#lib/components/app/index.ts';
 	import { sidebarDragStore } from '#lib/stores/index.ts';
 	import type { Component, Snippet } from 'svelte';
 

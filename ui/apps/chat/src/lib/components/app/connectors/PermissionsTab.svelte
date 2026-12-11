@@ -5,10 +5,10 @@
 	 * at the far right to that tool's own page (full text and inputs, read-only). On a phone a tool is one row that opens its page, with its setting as a
 	 * small label under the name (changed there), and each group's setting is a full-width menu. Settings are saved by the chat store at once.
 	 */
-	import { toolHref } from './connector-action.ts';
 	import DamagedReset from './DamagedReset.svelte';
-	import { SETTING_ICONS } from './setting-icons.ts';
 	import SettingMenu from './SettingMenu.svelte';
+	import { SETTING_ICONS } from './setting-icons.ts';
+	import { toolHref } from './connector-action.ts';
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import Hint from '#lib/components/app/misc/Hint.svelte';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
@@ -16,7 +16,7 @@
 	import { getPermissions, putPermissions } from '#lib/services/connector-permissions.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
-	import { GROUP_TITLE, GROUPS, type PermissionGroup, type PermissionsDetail, type PermissionSetting, SETTING_WORDS } from '#lib/utils/connector-permissions.ts';
+	import { GROUP_TITLE, GROUPS, type PermissionGroup, type PermissionSetting, type PermissionsDetail, SETTING_WORDS } from '#lib/utils/connector-permissions.ts';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import { onMount } from 'svelte';
 

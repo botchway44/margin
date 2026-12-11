@@ -1,6 +1,5 @@
 /** Where the chat store saves the original text of summarized batches, per chat: chats/<chat>/episodes (null: not saved). */
 const dirs = new Map<string, string>();
-
 /** The folder the store keeps everything in (the parent of chats/ and me/), or null until the store has said. */
 let data: string | null = null;
 

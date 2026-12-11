@@ -2,9 +2,9 @@ import { MODEL_ICON } from './icons.constants';
 import {
 	SHORTCUT_HOME,
 	SHORTCUT_MEMORY,
+	SHORTCUT_PROJECTS,
 	SHORTCUT_MODELS,
 	SHORTCUT_NEW_CHAT,
-	SHORTCUT_PROJECTS,
 	SHORTCUT_SCHEDULED,
 	SHORTCUT_SEARCH,
 	SHORTCUT_SETTINGS,
@@ -16,13 +16,13 @@ import House from '@lucide/svelte/icons/house';
 import Search from '@lucide/svelte/icons/search';
 import Settings from '@lucide/svelte/icons/settings';
 import SquarePen from '@lucide/svelte/icons/square-pen';
-import { SidebarAction, ToolSource } from '#lib/enums/index.ts';
-import type { DesktopIconStripItem } from '#lib/types/index.ts';
 import BellIcon from 'phosphor-svelte/lib/BellIcon';
 import BrainIcon from 'phosphor-svelte/lib/BrainIcon';
-import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 import FolderSimpleIcon from 'phosphor-svelte/lib/FolderSimpleIcon';
 import PulseIcon from 'phosphor-svelte/lib/PulseIcon';
+import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
+import { SidebarAction, ToolSource } from '#lib/enums/index.ts';
+import type { DesktopIconStripItem } from '#lib/types/index.ts';
 
 export { COLLAPSIBLE_TRANSITION_MS } from '@ggml-org/llama-ui/constants';
 

@@ -1,8 +1,8 @@
 /** The words of a project's Files tab (store: workspace_files.py). The same line for every file, attached or made; the details are in the chat the file belongs to. */
-import { getFileTypeLabel } from './file-preview';
-import { getFileTypeCategoryByExtension } from './file-type';
-import { agoText, projectLine } from './project-label';
 import { FileTypeCategory } from '#lib/enums/index.ts';
+import { getFileTypeCategoryByExtension } from './file-type';
+import { getFileTypeLabel } from './file-preview';
+import { agoText, projectLine } from './project-label';
 
 export type FileIconKey = 'audio' | 'code' | 'csv' | 'file' | 'image' | 'pdf' | 'sheet' | 'text' | 'video';
 
@@ -48,7 +48,6 @@ export function sizeWords(bytes: number): string {
 	if (bytes < 1024) return `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`;
 
 	const units = ['KB', 'MB', 'GB'];
-
 	let value = bytes / 1024;
 	let unit = 0;
 

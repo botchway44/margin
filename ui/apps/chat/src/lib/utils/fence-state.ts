@@ -1,7 +1,7 @@
-import { fenceSettingsLine } from './fence-words.ts';
-import { fencedShellActive, servedShellActive } from './shell-tool.ts';
 import { SETTINGS_KEYS } from '#lib/constants/settings-keys.constants.ts';
 import { shellFenceUnavailable } from '#lib/services/shell.service.ts';
+import { fenceSettingsLine } from './fence-words.ts';
+import { fencedShellActive, servedShellActive } from './shell-tool.ts';
 
 /**
  * The line about the shell's fence for the settings page, from the shell the model has NOW: the app's own fenced shell, a shell llama-server serves

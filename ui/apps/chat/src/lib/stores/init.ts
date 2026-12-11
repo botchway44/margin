@@ -1,7 +1,7 @@
 // direct imports, not via the barrel, to avoid circular deps
 import { conversationsStore } from './conversations/index.svelte';
-import { permissionsStore } from './permissions.svelte';
 import { projectsStore } from './projects.svelte';
+import { permissionsStore } from './permissions.svelte';
 import { settingsStore } from './settings/index.svelte';
 import { tabsStore } from './tabs.svelte';
 import { toolsStore } from './tools.svelte';

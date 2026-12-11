@@ -1,24 +1,24 @@
 <script lang="ts">
+	import { describeError } from '#lib/services/store-error.ts';
 	/** Scheduled tasks: one card per job. Run now, pause and delete are on each card's menu; approving is on the card too. */
 	import { approve, deny, remove, runNow, togglePaused } from './ScheduledJobActions.ts';
-	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
-	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
+	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { DELETE_JOB_WARNING } from '#lib/constants/scheduled-delete.constants.ts';
 	import { listJobsOrRecoverable, rebuildJobs } from '#lib/services/schedule.service.ts';
-	import { describeError } from '#lib/services/store-error.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { jobDescription, jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
 	import { type JobRow, when } from '#lib/utils/schedule-tool.ts';
-	import { resolve } from '$app/paths';
 	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
+	import { resolve } from '$app/paths';
 	import { onDestroy, onMount } from 'svelte';
 
 	let jobs = $state<JobRow[] | null>(null);
@@ -92,6 +92,7 @@
 		try {
 			const outcome = await rebuildJobs();
 			const skipped = outcome.skipped.map((item) => `${item.path} (${item.reason})`);
+
 			const again = outcome.restored.filter((item) => !item.approved).length;
 
 			note = `Restored ${outcome.restored.length} scheduled ${outcome.restored.length === 1 ? 'task' : 'tasks'}.${again ? ` ${again === 1 ? 'One needs' : `${again} need`} your approval again before ${again === 1 ? 'it runs' : 'they run'}: re-approve ${again === 1 ? 'it' : 'them'} in the list.` : ''}${skipped.length ? ` Skipped: ${skipped.join('; ')}.` : ''}`;
@@ -170,9 +171,9 @@
 					{#snippet below()}
 						{#if !job.approved}
 							<div class="flex gap-2 pb-2">
-								<Button data-testid="scheduled-approve" disabled={busy} onclick={() => act(() => approve(job))} size="sm">Approve</Button>
+								<Button disabled={busy} onclick={() => act(() => approve(job))} size="sm" data-testid="scheduled-approve">Approve</Button>
 
-								<Button data-testid="scheduled-deny" disabled={busy} onclick={() => (denying = job)} size="sm" variant="outline">Deny</Button>
+								<Button disabled={busy} onclick={() => (denying = job)} size="sm" variant="outline" data-testid="scheduled-deny">Deny</Button>
 							</div>
 						{/if}
 					{/snippet}
@@ -184,7 +185,7 @@
 	{#if note}<p class="text-body-sm {noteIsError ? 'text-destructive' : 'text-muted-foreground'}">{note}</p>{/if}
 </div>
 
-<AlertDialog.Root onOpenChange={(value) => { if (!value) deleting = null; }} open={deleting !== null}>
+<AlertDialog.Root open={deleting !== null} onOpenChange={(value) => { if (!value) deleting = null; }}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete "{deleting?.name}"?</AlertDialog.Title>
@@ -210,7 +211,7 @@
 	</AlertDialog.Content>
 </AlertDialog.Root>
 
-<AlertDialog.Root onOpenChange={(value) => { if (!value) denying = null; }} open={denying !== null}>
+<AlertDialog.Root open={denying !== null} onOpenChange={(value) => { if (!value) denying = null; }}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Deny "{denying?.name}"?</AlertDialog.Title>

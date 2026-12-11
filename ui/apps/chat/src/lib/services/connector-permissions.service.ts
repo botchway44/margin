@@ -1,8 +1,8 @@
 /** The chat store's connector permissions (store/src/chatstore/connectors/permissions.py): read them, change them. Changing needs the page token. */
 import { STORE_URL } from './remote-db';
 import { storeFailure, storeFetch } from './store-error';
-import { parseDetail, parseStored, parseToolFull, type PermissionGroup,type PermissionsDetail, type PermissionSetting, type StoredPermissions, type ToolFull } from '#lib/utils/connector-permissions.ts';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
+import { type PermissionSetting, type PermissionsDetail, parseDetail, parseStored, parseToolFull, type StoredPermissions, type ToolFull, type PermissionGroup } from '#lib/utils/connector-permissions.ts';
 
 const uiToken = createUiToken(STORE_URL);
 const base = (connectorId: string) => `${STORE_URL}/api/connectors/${encodeURIComponent(connectorId)}`;

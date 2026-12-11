@@ -78,9 +78,28 @@ export interface MemoryUsage {
 }
 
 export class MemoryBudget {
-	private exact = 0;
 	private notes = 0;
+	private exact = 0;
 	private opened: string[] = [];
+
+	/** A copy of what was spent: changing it changes nothing here. */
+	usage(): MemoryUsage {
+		return { exact: this.exact, notes: this.notes, opened: [...this.opened] };
+	}
+
+	/** Give back what a call spent when it failed (a missing file, a refused read): only a read that gave text counts as an open. */
+	refund(toolName: string, argsJson: string): void {
+		const kind = memoryReadKind(toolName, argsJson);
+
+		if (kind === 'note') {
+			this.notes = Math.max(0, this.notes - 1);
+
+			const id = memoryNoteId(toolName, argsJson);
+			const at = id === null ? -1 : this.opened.lastIndexOf(id);
+
+			if (at >= 0) this.opened.splice(at, 1);
+		} else if (kind === 'exact') this.exact = Math.max(0, this.exact - 1);
+	}
 
 	/** Ask before running a call: null to run it (it is counted), or the text to give the model instead. */
 	charge(toolName: string, argsJson: string): string | null {
@@ -105,24 +124,5 @@ export class MemoryBudget {
 		this.exact++;
 
 		return null;
-	}
-
-	/** Give back what a call spent when it failed (a missing file, a refused read): only a read that gave text counts as an open. */
-	refund(toolName: string, argsJson: string): void {
-		const kind = memoryReadKind(toolName, argsJson);
-
-		if (kind === 'note') {
-			this.notes = Math.max(0, this.notes - 1);
-
-			const id = memoryNoteId(toolName, argsJson);
-			const at = id === null ? -1 : this.opened.lastIndexOf(id);
-
-			if (at >= 0) this.opened.splice(at, 1);
-		} else if (kind === 'exact') this.exact = Math.max(0, this.exact - 1);
-	}
-
-	/** A copy of what was spent: changing it changes nothing here. */
-	usage(): MemoryUsage {
-		return { exact: this.exact, notes: this.notes, opened: [...this.opened] };
 	}
 }

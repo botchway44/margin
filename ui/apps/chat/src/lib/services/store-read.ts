@@ -7,8 +7,8 @@
  * before it is sent. That looks like "the store is down", so it is told apart here (the store still answers /health) and
  * shown as the plain "needs the newer background service" sentence.
  */
-import { offlineFailure, StoreError, storeFailure } from './store-error';
 import { NEWER_SERVICE_TEXT } from './store-stale';
+import { offlineFailure, StoreError, storeFailure } from './store-error';
 
 export const ACCESS_HEADER = 'x-margin-access';
 

@@ -10,26 +10,26 @@
 	import ContextMemoryScreen from './ContextMemoryScreen.svelte';
 	import ContextPins from './ContextPins.svelte';
 	import ContextRow from './ContextRow.svelte';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import { FoldVertical, Loader2 } from '@lucide/svelte';
 	import ContextGaugeDetails from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/ContextGaugeDetails.svelte';
 	import ContextGaugeLoadModel from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/ContextGaugeLoadModel.svelte';
-	import { gaugePopupClose } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
 	import KeyboardShortcutInfo from '#lib/components/app/misc/KeyboardShortcutInfo.svelte';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import { FoldVertical, Loader2 } from '@lucide/svelte';
 	import { shortcutKeys } from '#lib/constants/shortcut-registry.ts';
 	import { useContextGauge } from '#lib/hooks/use-context-gauge.svelte.ts';
-	import { contextPanel } from '#lib/stores/context-panel.svelte.ts';
 	import { agenticStore, chatStore, conversationsStore } from '#lib/stores/index.ts';
+	import { contextPanel } from '#lib/stores/context-panel.svelte.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
-	import { contextStatus, formatTokens } from '#lib/utils/context-breakdown.ts';
 	import type { MemoryScopeKey } from '#lib/utils/context-memory.ts';
+	import { goto } from '#lib/utils/navigation.ts';
+	import { contextStatus, formatTokens } from '#lib/utils/context-breakdown.ts';
+	import { gaugePopupClose } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
 	import { type ContextPinsState, createContextPins } from '#lib/utils/context-pins.ts';
 	import { memoryLinks } from '#lib/utils/memory-page.ts';
-	import { goto } from '#lib/utils/navigation.ts';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 
@@ -235,7 +235,7 @@
 				{/if}
 
 				{#if contextPanel.nextDrop}
-					<ContextLine exact={contextPanel.nextDrop.exact} label="Next to drop" line="{contextPanel.nextDrop.count} older {contextPanel.nextDrop.count === 1 ? 'message' : 'messages'} fold at the next compaction" onopen={() => (screen = { kind: 'drop' })} testid="context-next-drop" tokens={contextPanel.nextDrop.tokens} />
+					<ContextLine label="Next to drop" line="{contextPanel.nextDrop.count} older {contextPanel.nextDrop.count === 1 ? 'message' : 'messages'} fold at the next compaction" onopen={() => (screen = { kind: 'drop' })} testid="context-next-drop" tokens={contextPanel.nextDrop.tokens} exact={contextPanel.nextDrop.exact} />
 				{/if}
 
 				{#if contextPanel.lastCompaction}

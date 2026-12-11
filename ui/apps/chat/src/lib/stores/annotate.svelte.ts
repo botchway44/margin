@@ -72,6 +72,14 @@ class AnnotateStore {
 		this.leave();
 	}
 
+	/** Closes the layer and lets the surface put things back (once). */
+	private leave(): void {
+		const left = this.surface;
+
+		this.surface = null;
+		left?.release?.();
+	}
+
 	deliverToChat(chatId: string, message: string, files: ChatUploadedFile[]): void {
 		this.inbox = { chatId, files, message, seq: ++this.seq };
 	}
@@ -104,14 +112,6 @@ class AnnotateStore {
 	/** The chat's message box took it. */
 	takeInbox(seq: number): void {
 		if (this.inbox?.seq === seq) this.inbox = null;
-	}
-
-	/** Closes the layer and lets the surface put things back (once). */
-	private leave(): void {
-		const left = this.surface;
-
-		this.surface = null;
-		left?.release?.();
 	}
 }
 

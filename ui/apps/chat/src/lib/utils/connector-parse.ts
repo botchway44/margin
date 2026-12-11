@@ -15,6 +15,7 @@ export interface SourceInfo {
 }
 
 const isStatus = (value: unknown): value is HealthStatus => typeof value === 'string' && STATUSES.includes(value);
+
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 export function parseHealth(raw: unknown): ConnectorHealth[] {

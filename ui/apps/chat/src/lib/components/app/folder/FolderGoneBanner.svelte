@@ -3,8 +3,8 @@
 	import { FolderX } from '@lucide/svelte';
 	import { chatFolderFor } from '#lib/services/chat-folder.ts';
 	import { folderProblemText } from '#lib/services/folder-guard.ts';
-	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import { chatStore, conversationsStore } from '#lib/stores/index.ts';
+	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import { toast } from 'svelte-sonner';
 
 	/**

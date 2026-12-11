@@ -19,7 +19,6 @@ export type ConversationSearchSnippet = ConversationSearchSnippetPart[];
 /** The parts of a marked snippet, on one line. A mark that is never closed ends with the text. */
 export function parseMarkedSnippet(raw: string): ConversationSearchSnippet {
 	const parts: ConversationSearchSnippet = [];
-
 	let hit = false;
 
 	for (const piece of raw.replace(/\s+/g, ' ').split(/([\u0002\u0003])/)) {

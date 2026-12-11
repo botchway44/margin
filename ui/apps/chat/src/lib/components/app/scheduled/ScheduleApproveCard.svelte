@@ -1,7 +1,5 @@
 <script lang="ts">
-	import InstructionsText from './InstructionsText.svelte';
-	import { deny as denyJob } from './ScheduledJobActions.ts';
-	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
+	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * Under a schedule_create call: the job as the chat store holds it (fetched by the id the store made, never taken
 	 * from the model's text), with Approve and Deny (Deny discards the job: it never ran). Approve is the same native confirmation and signature as in
@@ -9,16 +7,18 @@
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { ROUTES } from '#lib/constants/index.ts';
+	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
+	import InstructionsText from './InstructionsText.svelte';
 	import { approveJob, getJob } from '#lib/services/schedule.service.ts';
-	import { describeError } from '#lib/services/store-error.ts';
+	import { deny as denyJob } from './ScheduledJobActions.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { accessLines } from '#lib/utils/connectors.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { approveCardState, jobIdFromResult } from '#lib/utils/schedule-approve.ts';
 	import { jobDescription, scheduleText } from '#lib/utils/schedule-label.ts';
 	import { type JobRow, when } from '#lib/utils/schedule-tool.ts';
-	import { resolve } from '$app/paths';
 	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 
 	let { result }: { result: string | undefined } = $props();
@@ -58,7 +58,7 @@
 
 		busy = true;
 
-		const outcome = await approveJob(job.id).catch((error: unknown) => ({ cancelled: false, error: describeError(error), keyChanged: false, ok: false, readFirst: false }));
+		const outcome = await approveJob(job.id).catch((error: unknown) => ({ cancelled: false, keyChanged: false, readFirst: false, error: describeError(error), ok: false }));
 
 		if (outcome.readFirst) showFull = true;
 
@@ -85,7 +85,7 @@
 </script>
 
 {#if id && job && cardState !== 'gone' && !denied}
-	<div class="my-2 flex flex-col gap-2 rounded-2xl border border-border bg-card p-4" data-state={cardState} data-testid="approve-card">
+	<div class="my-2 flex flex-col gap-2 rounded-2xl border border-border bg-card p-4" data-testid="approve-card" data-state={cardState}>
 		<div class="flex items-center gap-2 text-body font-medium">
 			<ClockIcon size={16} />
 
@@ -126,7 +126,7 @@
 	</div>
 {/if}
 
-<AlertDialog.Root onOpenChange={(value) => (confirming = value)} open={confirming}>
+<AlertDialog.Root open={confirming} onOpenChange={(value) => (confirming = value)}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Deny "{job?.name}"?</AlertDialog.Title>

@@ -7,7 +7,7 @@
 	import ContextLine from './ContextLine.svelte';
 	import ContextScreen from './ContextScreen.svelte';
 	import { agenticStore } from '#lib/stores/index.ts';
-	import { budgetLine, memoryFileHref, type MemoryScopeKey, type MemoryScopeRow,openedNodeRows } from '#lib/utils/context-memory.ts';
+	import { budgetLine, memoryFileHref, openedNodeRows, type MemoryScopeKey, type MemoryScopeRow } from '#lib/utils/context-memory.ts';
 	import { memoryLinks } from '#lib/utils/memory-page.ts';
 
 	interface Props {

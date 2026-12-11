@@ -4,10 +4,10 @@
 	import SidebarNavigationSectionHeading from './SidebarNavigationSectionHeading.svelte';
 	import SidebarNavigationSelectionBar from './SidebarNavigationSelectionBar.svelte';
 	import SidebarNavigationShowMore from './SidebarNavigationShowMore.svelte';
-	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
-	import { Pin } from '@lucide/svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
+	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
+	import { Pin } from '@lucide/svelte';
 	import {
 		PINNED_SECTION_PREVIEW,
 		SIDEBAR_ROW_SLIDE_MS,

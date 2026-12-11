@@ -1,8 +1,8 @@
 /** Opens an update: the chat of the run that made it, else its job's page. Shared by the Updates page and Home. */
+import { ROUTES } from '#lib/constants/index.ts';
 import { RouterService } from './router.service.ts';
 import { allJobRuns, getJob, openRunChat } from './schedule.service.ts';
 import type { UpdateItem } from './updates.service.ts';
-import { ROUTES } from '#lib/constants/index.ts';
 import { goto } from '#lib/utils/navigation.ts';
 import { resolveUpdateTarget } from '#lib/utils/updates-list.ts';
 import { resolve } from '$app/paths';

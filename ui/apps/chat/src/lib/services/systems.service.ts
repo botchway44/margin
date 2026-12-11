@@ -53,7 +53,9 @@ function part(value: unknown): PartState {
 	const running = 'running' in value && value.running === true;
 	const detail = 'detail' in value && typeof value.detail === 'string' ? value.detail : undefined;
 	const actions = 'actions' in value && Array.isArray(value.actions) ? value.actions.filter((a): a is PartAction => typeof a === 'string' && ACTIONS.has(a)) : [];
+
 	const url = 'url' in value && typeof value.url === 'string' ? value.url : undefined;
+
 	const since = 'since' in value && typeof value.since === 'number' && value.since > 0 ? value.since : undefined;
 
 	return { actions, detail, running, since, url };
@@ -107,7 +109,7 @@ export async function systemsStatus(): Promise<SystemsState> {
 		try {
 			const result = await desktop.run('status');
 
-			if (result.ok === true) return { desktop: true, model: withHealth(part(result.model), await getModelHealth()), sandbox: part(result.sandbox), search: part(result.search), store: part(result.store), traces: part(result.traces) };
+			if (result.ok === true) return { desktop: true, model: withHealth(part(result.model), await getModelHealth()), sandbox: part(result.sandbox), store: part(result.store), traces: part(result.traces), search: part(result.search) };
 		} catch {
 			// the page reloads the bridge, but the app's own side only updates when the app is reopened
 		}
@@ -130,7 +132,7 @@ export async function systemsStatus(): Promise<SystemsState> {
 		}
 	}
 
-	return { controlsMissing, desktop: false, model: withHealth({ actions: [], running: model }, await getModelHealth()), sandbox, search: { actions: [], detail: 'Use the desktop app', running: false }, store: { actions: [], running: store }, traces: { actions: [], detail: 'Use the desktop app', running: false } };
+	return { controlsMissing, desktop: false, model: withHealth({ actions: [], running: model }, await getModelHealth()), sandbox, store: { actions: [], running: store }, traces: { actions: [], detail: 'Use the desktop app', running: false }, search: { actions: [], detail: 'Use the desktop app', running: false } };
 }
 
 /** Do one action on one part; returns an error text, or null when it worked. */

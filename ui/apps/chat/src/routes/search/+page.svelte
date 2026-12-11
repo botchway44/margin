@@ -36,7 +36,7 @@
 	});
 
 	/** the archived list is whole: it has no next page */
-	const noMore: PagedResults = { error: null, hasMore: false, items: [], loadingMore: false, loadMore: async () => {} };
+	const noMore: PagedResults = { error: null, hasMore: false, items: [], loadMore: async () => {}, loadingMore: false };
 
 	interface Section {
 		chats: { conversation: DatabaseConversation; snippet?: ConversationSearchSnippet }[];

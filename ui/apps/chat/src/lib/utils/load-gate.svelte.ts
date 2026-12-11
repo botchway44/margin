@@ -9,7 +9,6 @@ import { untrack } from 'svelte';
  */
 export function createLoadGate(input: () => GateInput) {
 	const machine = new LoadGateMachine({ first: untrack(input), onView: (next) => (view = next) });
-
 	let view = $state<LoadState>(machine.view);
 
 	$effect(() => {
@@ -18,6 +17,9 @@ export function createLoadGate(input: () => GateInput) {
 	$effect(() => () => machine.dispose());
 
 	return {
+		get view(): LoadState {
+			return view;
+		},
 		/** Retry: the skeleton again until `work` settles (and the screen's own flags say what came back). */
 		async retry(work: () => Promise<unknown> | void): Promise<void> {
 			machine.retrying(true);
@@ -30,9 +32,6 @@ export function createLoadGate(input: () => GateInput) {
 				machine.retrying(false);
 				machine.update(untrack(input));
 			}
-		},
-		get view(): LoadState {
-			return view;
 		}
 	};
 }

@@ -32,14 +32,11 @@ async function twice(work: () => Promise<unknown>): Promise<boolean> {
 /** Returns the words shown to the person when something could not be brought up to date, or null. The same words are shown as an error toast. */
 export async function syncAfterProjectChange(convIds?: string[]): Promise<string | null> {
 	const [listed] = await Promise.all([twice(() => conversationsStore.loadConversations()), projectsStore.refresh()]);
-
 	let problem: string | null = listed && !projectsStore.error ? null : (projectsStore.error ?? 'The chat list could not be read again. Reload the page to be sure it is up to date.');
-
 	const open = conversationsStore.activeConversation;
 
 	if (open && (!convIds || convIds.includes(open.id))) {
 		let fresh: Awaited<ReturnType<typeof DatabaseService.getConversation>> | undefined;
-
 		const read = await twice(async () => {
 			fresh = await DatabaseService.getConversation(open.id);
 		});
@@ -48,7 +45,6 @@ export async function syncAfterProjectChange(convIds?: string[]): Promise<string
 		else problem = STALE_AFTER_CHANGE;
 
 		forgetChatFolder(open.id);
-
 		if (!(await twice(() => refreshChatMemory(open.id)))) problem ??= 'The notes for this chat could not be read again. Reload the page to be sure.';
 	}
 

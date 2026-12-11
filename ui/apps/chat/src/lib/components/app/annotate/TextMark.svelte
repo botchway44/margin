@@ -8,15 +8,15 @@
 	 * Keyboard only: Tab to the text, Up and Down move the line cursor, Shift+Up and Shift+Down select whole lines, Enter (or Cmd+Shift+N) adds the
 	 * note and moves the cursor to its field, Esc comes back to the text.
 	 */
-	import TextMarkTray from '#lib/components/app/annotate/TextMarkTray.svelte';
 	import SelectionBar from '#lib/components/app/selection/SelectionBar.svelte';
+	import TextMarkTray from '#lib/components/app/annotate/TextMarkTray.svelte';
+	import { page } from '$app/state';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { textNotesStore } from '#lib/stores/text-notes.svelte.ts';
 	import { composeTextMessage } from '#lib/utils/annotate/compose.ts';
 	import { deliver } from '#lib/utils/annotate/send.ts';
 	import { addTextNote, removeTextNote, setTextNote, TEXT_MAX_NOTES } from '#lib/utils/annotate/text-notes.ts';
 	import { type NoteRange, noteRangeFromSelection } from '#lib/utils/selection/text-range.ts';
-	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 
 	interface Props {
@@ -134,17 +134,17 @@
 		<!-- the file's text is one part: lines are blocks whose text ends in the newline, so the part's text is the file, character for character -->
 		<pre
 			bind:this={view}
-			aria-label="The text of {name}. Up and Down move between lines, Shift with them selects lines, Enter adds a note."
 			class="textmark min-h-full p-3 font-mono text-caption leading-relaxed whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring"
+			aria-label="The text of {name}. Up and Down move between lines, Shift with them selects lines, Enter adds a note."
 			data-note-part={path}
 			data-testid="textmark-view"
-			onblur={() => (cursor = null)}
 			{onkeydown}
+			onblur={() => (cursor = null)}
 			role="group"
 			tabindex="0">{#each lines as line, i (i)}<span
+					class="textmark-line"
 					class:textmark-cursor={cursor === i}
 					class:textmark-tinted={marks.has(i + 1)}
-					class="textmark-line"
 					data-badge={marks.get(i + 1)?.badges.join(',') || undefined}
 					data-line={i}
 					data-n={i + 1}>{i < lines.length - 1 ? `${line}\n` : line}</span>{/each}</pre>

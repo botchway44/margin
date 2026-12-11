@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { DIALOG_CLOSE_CLASS } from '@ggml-org/llama-ui';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import { Settings, X } from '@lucide/svelte';
 	import { SettingsChat } from '#lib/components/app/settings/index.ts';
+	import { DIALOG_CLOSE_CLASS } from '@ggml-org/llama-ui';
 	import { deviceStore, settingsStore } from '#lib/stores/index.ts';
 	import { settingsDraft } from '#lib/stores/settings-draft.svelte.ts';
 	import { saveDraft } from '#lib/stores/settings-save-live.svelte.ts';

@@ -35,11 +35,11 @@ class SidePanelStore {
 	isOpen = $state(false);
 	/** the scheduled run whose chat is on screen, else null: while set, the Runs tab exists */
 	runRef = $state<ScheduledRunRef | null>(null);
-	tab = $state<SidePanelTab>(storedTab());
-	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
-
 	/** the tab to go back to when the run chat is left */
 	private beforeRuns: SidePanelTab = 'files';
+	tab = $state<SidePanelTab>(storedTab());
+
+	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
 
 	clamp(width: number): number {
 		return clampPanelWidth(width, SIDE_PANEL_MIN, this.maxWidth());
@@ -70,6 +70,17 @@ class SidePanelStore {
 		appStorage.setItem(WIDTH_KEY, String(this.width));
 	}
 
+	show(tab: SidePanelTab, file: string | null = null) {
+		this.tab = tab;
+
+		if (tab === 'files') this.file = file;
+
+		this.isOpen = true;
+		appStorage.setItem(OPEN_KEY, '1');
+
+		if (tab !== 'runs') appStorage.setItem(TAB_KEY, tab);
+	}
+
 	/** Called with the run the page shows (or null). Entering a run chat selects Runs; leaving it returns to the earlier tab. */
 	setRun(ref: ScheduledRunRef | null) {
 		const had = this.runRef !== null;
@@ -82,17 +93,6 @@ class SidePanelStore {
 		} else if (!ref && this.tab === 'runs') {
 			this.tab = this.beforeRuns;
 		}
-	}
-
-	show(tab: SidePanelTab, file: string | null = null) {
-		this.tab = tab;
-
-		if (tab === 'files') this.file = file;
-
-		this.isOpen = true;
-		appStorage.setItem(OPEN_KEY, '1');
-
-		if (tab !== 'runs') appStorage.setItem(TAB_KEY, tab);
 	}
 
 	toggle() {

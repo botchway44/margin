@@ -61,7 +61,6 @@ export function createContextPins(conv: string, deps: ContextPinsDeps = defaultD
 	};
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let busy = false;
-
 	const listeners = new Set<(next: ContextPinsState) => void>();
 
 	function set(patch: Partial<ContextPinsState>): void {

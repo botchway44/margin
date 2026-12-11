@@ -3,8 +3,8 @@
 	 * One row of a Context screen: a label, at most one short line, and a size. With `onopen` it is one button (a row you tap goes
 	 * somewhere: another screen here, or a page); without it, a plain row. Never holds more than that (rule 22).
 	 */
-	import DisclosureChevron from '#lib/components/app/misc/DisclosureChevron.svelte';
 	import { formatTokens } from '#lib/utils/context-breakdown.ts';
+	import DisclosureChevron from '#lib/components/app/misc/DisclosureChevron.svelte';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 
 	interface Props {

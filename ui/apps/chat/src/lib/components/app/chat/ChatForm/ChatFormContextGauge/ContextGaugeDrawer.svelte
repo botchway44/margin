@@ -1,7 +1,7 @@
 <script lang="ts">
+	import ContextView from '#lib/components/app/context/ContextView.svelte';
 	import { gaugePopup } from './gauge-popup.svelte';
 	import * as Drawer from '@ggml-org/llama-ui/ui/drawer';
-	import ContextView from '#lib/components/app/context/ContextView.svelte';
 </script>
 
 <!-- a phone shows the context view in a drawer from the screen's bottom; wider screens open the side panel's Context tab -->

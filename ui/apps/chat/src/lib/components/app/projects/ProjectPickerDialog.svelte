@@ -3,17 +3,17 @@
 	 * "Move to project": ONE question, which project. Each row is a tile, the name and one short line (what it holds). "New project" is the last row; it
 	 * leads to the one-question name step, and makes the project with this chat in it. Nothing moves until a row is picked.
 	 */
+	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import ProjectNameDialog from './ProjectNameDialog.svelte';
 	import ProjectTile from './ProjectTile.svelte';
-	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
-	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { createProject, moveChat } from '#lib/services/workspaces.service.ts';
+	import { replyingWords } from '#lib/utils/replying-guard.ts';
+	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
 	import { chatStore } from '#lib/stores/chat/index.svelte.ts';
 	import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { movedWords, projectLine } from '#lib/utils/project-label.ts';
-	import { replyingWords } from '#lib/utils/replying-guard.ts';
 	import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 	import { toast } from 'svelte-sonner';
 

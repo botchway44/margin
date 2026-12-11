@@ -38,8 +38,8 @@ import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '#lib/types/index.ts';
-import { omitBlocked } from '#lib/utils/connector-permissions.ts';
 import { FrozenToolLists, sortByName } from '#lib/utils/frozen-tools.ts';
+import { omitBlocked } from '#lib/utils/connector-permissions.ts';
 import { buildGoogleToolDefinitions, GOOGLE_TOOLS } from '#lib/utils/google-tool.ts';
 import {
 	ApiError,
@@ -387,6 +387,29 @@ class ToolsStore {
 		return this.findEntryByName(toolName)?.key ?? null;
 	}
 
+	/**
+	 * Which connector a tool belongs to, for the Connectors settings (a tool of an MCP server, or a Google tool), or null for every other tool.
+	 * `source` is the store's tool source id (`mcp-<server id>`, `google`); `unknown` is the class to assume for a tool the store has not listed.
+	 */
+	permissionTarget(toolName: string): { source: string; tool: string; unknown: 'reads' | 'changes' } | null {
+		const entry = this.findEntryByName(toolName);
+
+		if (!entry) return null;
+
+		if (entry.source === ToolSource.MCP && entry.serverId) return { source: `mcp-${entry.serverId}`, tool: toolName, unknown: 'changes' };
+
+		if (entry.source === ToolSource.BROWSER && (GOOGLE_TOOLS as readonly string[]).includes(toolName)) return { source: 'google', tool: toolName, unknown: 'reads' };
+
+		return null;
+	}
+
+	/** True when the settings the page holds say this tool is Blocked (what a new chat leaves out). The call itself is checked again, fresh, when it runs. */
+	isBlocked(toolName: string): boolean {
+		const target = this.permissionTarget(toolName);
+
+		return target !== null && connectorPermissions.settingHeld(target.source, target.tool, target.unknown) === 'blocked';
+	}
+
 	/** Get the display label for the server that owns a given tool */
 	getToolServerLabel(toolName: string): string {
 		const entry = this.findEntryByName(toolName);
@@ -486,13 +509,6 @@ class ToolsStore {
 		void connectorPermissions.refresh();
 	}
 
-	/** True when the settings the page holds say this tool is Blocked (what a new chat leaves out). The call itself is checked again, fresh, when it runs. */
-	isBlocked(toolName: string): boolean {
-		const target = this.permissionTarget(toolName);
-
-		return target !== null && connectorPermissions.settingHeld(target.source, target.tool, target.unknown) === 'blocked';
-	}
-
 	isCategoryEnabled(source: ToolSource): boolean {
 		return !this._disabledToolCategories.has(source);
 	}
@@ -525,22 +541,6 @@ class ToolsStore {
 	/** The tool names this chat offers: its frozen list, or today's built-in tools before its first request. */
 	offeredNames(conversationId?: string): ReadonlySet<string> {
 		return (conversationId ? this.frozen.offeredNames(conversationId) : null) ?? new Set(this.browserTools.map((t) => t.function.name));
-	}
-
-	/**
-	 * Which connector a tool belongs to, for the Connectors settings (a tool of an MCP server, or a Google tool), or null for every other tool.
-	 * `source` is the store's tool source id (`mcp-<server id>`, `google`); `unknown` is the class to assume for a tool the store has not listed.
-	 */
-	permissionTarget(toolName: string): { source: string; tool: string; unknown: 'reads' | 'changes' } | null {
-		const entry = this.findEntryByName(toolName);
-
-		if (!entry) return null;
-
-		if (entry.source === ToolSource.MCP && entry.serverId) return { source: `mcp-${entry.serverId}`, tool: toolName, unknown: 'changes' };
-
-		if (entry.source === ToolSource.BROWSER && (GOOGLE_TOOLS as readonly string[]).includes(toolName)) return { source: 'google', tool: toolName, unknown: 'reads' };
-
-		return null;
 	}
 
 	/** How many Google accounts are connected (their tools are offered to the model when there is at least one). */

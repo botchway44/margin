@@ -3,20 +3,20 @@
 	 * Projects: one row per project (its tile, its name, "4 chats · 2 folders" and at most one status, a problem). A row opens the project's own page.
 	 * "New project" asks ONE question, the name. Empty: "No projects yet", and how one is made.
 	 */
-	import ProjectNameDialog from './ProjectNameDialog.svelte';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
+	import ProjectNameDialog from './ProjectNameDialog.svelte';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { ROUTES } from '#lib/constants/index.ts';
-	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
-	import { describeError } from '#lib/services/store-error.ts';
 	import { createProject, listProjects, type ProjectRow } from '#lib/services/workspaces.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
+	import { syncAfterProjectChange } from '#lib/services/project-sync.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { agoText, projectLine } from '#lib/utils/project-label.ts';
-	import { resolve } from '$app/paths';
 	import FolderSimpleIcon from 'phosphor-svelte/lib/FolderSimpleIcon';
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 
 	let projects = $state<ProjectRow[] | null>(null);

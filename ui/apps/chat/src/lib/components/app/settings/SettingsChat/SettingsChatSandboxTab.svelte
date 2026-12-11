@@ -1,14 +1,15 @@
 <script lang="ts">
-	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
+	import { describeError } from '#lib/services/store-error.ts';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import {
 		getSandboxStatus,
 		resetSandbox,
+		setSandboxMode,
 		type SandboxMode,
-		type SandboxStatus,
-		setSandboxMode	} from '#lib/services/sandbox-admin.ts';
-	import { describeError } from '#lib/services/store-error.ts';
+		type SandboxStatus
+	} from '#lib/services/sandbox-admin.ts';
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 
@@ -120,7 +121,7 @@
 			</p>
 		</div>
 
-		<div aria-label="Internet access of the sandbox" class="space-y-2" role="radiogroup">
+		<div class="space-y-2" role="radiogroup" aria-label="Internet access of the sandbox">
 			{#each MODES as m (m.id)}
 				<label
 					class="flex cursor-pointer gap-3 rounded-lg border p-3 {status.mode === m.id
@@ -128,13 +129,13 @@
 						: 'border-border'}"
 				>
 					<input
-						checked={status.mode === m.id}
-						class="mt-1"
-						disabled={busy}
-						name="sandbox-mode"
-						onchange={() => pick(m.id)}
 						type="radio"
+						name="sandbox-mode"
+						class="mt-1"
 						value={m.id}
+						checked={status.mode === m.id}
+						disabled={busy}
+						onchange={() => pick(m.id)}
 					/>
 
 					<span class="space-y-1">
@@ -154,12 +155,12 @@
 				</p>
 
 				<div class="flex gap-2">
-					<Button disabled={busy} onclick={reset} variant="destructive">Yes, start fresh</Button>
+					<Button variant="destructive" disabled={busy} onclick={reset}>Yes, start fresh</Button>
 
-					<Button onclick={() => (confirmReset = false)} variant="outline">Cancel</Button>
+					<Button variant="outline" onclick={() => (confirmReset = false)}>Cancel</Button>
 				</div>
 			{:else}
-				<Button disabled={busy || !status.dockerUp} onclick={() => (confirmReset = true)} variant="outline">
+				<Button variant="outline" disabled={busy || !status.dockerUp} onclick={() => (confirmReset = true)}>
 					Start with a fresh machine
 				</Button>
 			{/if}

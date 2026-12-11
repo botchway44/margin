@@ -6,15 +6,14 @@ class NavHistoryStore {
 	canGoForward = $state(false);
 	#history: NavHistory | undefined;
 
-	back() { this.#history?.back(); }
-
-	forward() { this.#history?.forward(); }
 	start() {
 		if (this.#history || typeof window === 'undefined') return;
-
 		this.#history = createNavHistory(window.navigation, () => this.#mirror());
 		this.#mirror();
 	}
+
+	back() { this.#history?.back(); }
+	forward() { this.#history?.forward(); }
 
 	#mirror() {
 		this.canGoBack = this.#history?.canGoBack ?? false;

@@ -15,14 +15,14 @@ import Code from '@lucide/svelte/icons/code';
 import Database from '@lucide/svelte/icons/database';
 import FoldVertical from '@lucide/svelte/icons/fold-vertical';
 import FolderCheck from '@lucide/svelte/icons/folder-check';
-import Funnel from '@lucide/svelte/icons/funnel';
 import Keyboard from '@lucide/svelte/icons/keyboard';
+import Funnel from '@lucide/svelte/icons/funnel';
 import ListRestart from '@lucide/svelte/icons/list-restart';
 import Mic from '@lucide/svelte/icons/mic';
 import Monitor from '@lucide/svelte/icons/monitor';
+import Percent from '@lucide/svelte/icons/percent';
 import Moon from '@lucide/svelte/icons/moon';
 import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
-import Percent from '@lucide/svelte/icons/percent';
 import Plug from '@lucide/svelte/icons/plug';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import ShieldQuestion from '@lucide/svelte/icons/shield-question';
@@ -254,8 +254,8 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
-				defaultValue: String(Math.round(COMPACTION.AUTO_THRESHOLD * 100)),
 				dependsOn: SETTINGS_KEYS.COMPACTION_AUTO,
+				defaultValue: String(Math.round(COMPACTION.AUTO_THRESHOLD * 100)),
 				help: 'How full the context window is when the conversation compacts by itself. The Context tab in the side panel shows and changes the same setting.',
 				key: SETTINGS_KEYS.COMPACTION_AUTO_AT,
 				label: 'Compact when the context is this full',

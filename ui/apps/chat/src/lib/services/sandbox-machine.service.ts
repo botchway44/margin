@@ -4,14 +4,15 @@
  */
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
-import { describeError } from './store-error';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import {
-	formatCheckResult,
-	formatRunResult,
 	SANDBOX_CHECK,
 	SANDBOX_RESET,
-	SANDBOX_RUN} from '#lib/utils/sandbox-machine-tool.ts';
+	SANDBOX_RUN,
+	formatCheckResult,
+	formatRunResult
+} from '#lib/utils/sandbox-machine-tool.ts';
+import { describeError } from './store-error';
 
 async function post(path: string, body: object, signal?: AbortSignal): Promise<{ ok: boolean; data: Record<string, unknown> }> {
 	const response = await fetch(`${STORE_URL}/api/sandbox/${path}`, {

@@ -30,15 +30,15 @@ interface Options {
 
 export class LoadGateMachine {
 	view: LoadState;
-	private deferred: ReturnType<typeof setTimeout> | undefined;
 	private latest: GateInput;
-	private readonly minMs: number;
-	private readonly onView: (view: LoadState) => void;
-	private retry = false;
 	private shownAt: number | null = null;
 	private timedOut = false;
+	private retry = false;
 	private timeout: ReturnType<typeof setTimeout> | undefined;
+	private deferred: ReturnType<typeof setTimeout> | undefined;
+	private readonly minMs: number;
 	private readonly timeoutMs: number;
+	private readonly onView: (view: LoadState) => void;
 
 	constructor({ first, minMs = SKELETON_MIN_MS, onView, timeoutMs = LOAD_TIMEOUT_MS }: Options) {
 		this.latest = first;
@@ -46,13 +46,13 @@ export class LoadGateMachine {
 		this.onView = onView;
 		this.timeoutMs = timeoutMs;
 		this.view = this.target();
-
 		if (this.view === 'loading') this.startWaiting();
 	}
 
-	dispose(): void {
-		clearTimeout(this.timeout);
-		this.cancelDeferred();
+	/** The screen's facts changed. */
+	update(input: GateInput): void {
+		this.latest = input;
+		this.settle();
 	}
 
 	/** Retry started (true) or ended (false): the skeleton shows again until it ends, and the 15 s starts over. */
@@ -68,10 +68,22 @@ export class LoadGateMachine {
 		this.settle();
 	}
 
-	/** The screen's facts changed. */
-	update(input: GateInput): void {
-		this.latest = input;
-		this.settle();
+	dispose(): void {
+		clearTimeout(this.timeout);
+		this.cancelDeferred();
+	}
+
+	/** What the facts say right now, before the minimum display is applied. */
+	private target(): LoadState {
+		const raw = loadState(this.latest);
+
+		if (raw === 'ready') return raw;
+
+		if (this.retry) return 'loading';
+
+		if (raw === 'loading' && this.timedOut) return 'error';
+
+		return raw;
 	}
 
 	private cancelDeferred(): void {
@@ -84,6 +96,17 @@ export class LoadGateMachine {
 
 		this.view = view;
 		this.onView(view);
+	}
+
+	private startWaiting(): void {
+		this.shownAt ??= Date.now();
+		if (this.timeout === undefined) {
+			this.timeout = setTimeout(() => {
+				this.timeout = undefined;
+				this.timedOut = true;
+				this.settle();
+			}, this.timeoutMs);
+		}
 	}
 
 	private settle(): void {
@@ -118,30 +141,5 @@ export class LoadGateMachine {
 		this.shownAt = null;
 		this.timedOut = false;
 		this.emit(target);
-	}
-
-	private startWaiting(): void {
-		this.shownAt ??= Date.now();
-
-		if (this.timeout === undefined) {
-			this.timeout = setTimeout(() => {
-				this.timeout = undefined;
-				this.timedOut = true;
-				this.settle();
-			}, this.timeoutMs);
-		}
-	}
-
-	/** What the facts say right now, before the minimum display is applied. */
-	private target(): LoadState {
-		const raw = loadState(this.latest);
-
-		if (raw === 'ready') return raw;
-
-		if (this.retry) return 'loading';
-
-		if (raw === 'loading' && this.timedOut) return 'error';
-
-		return raw;
 	}
 }

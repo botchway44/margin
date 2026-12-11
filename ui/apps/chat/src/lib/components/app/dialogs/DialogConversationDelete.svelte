@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Trash2 } from '@lucide/svelte';
 	import { DialogConfirmation } from '#lib/components/app/index.ts';
+
 	import { jobsMadeBy } from '#lib/services/schedule.service.ts';
 	import { jobsKeptText } from '#lib/utils/jobs-kept.ts';
 

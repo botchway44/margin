@@ -27,6 +27,7 @@ export function deleteWords(chats: number, folders: number): string {
 			: `Its ${chats === 1 ? 'chat stays' : `${chats} chats stay`} as ${chats === 1 ? 'a separate chat' : 'separate chats'}, with ${chats === 1 ? 'its' : 'their'} messages, files and notes.`;
 	const goes = 'The project itself goes: its notes, its list of folders and its history move to Margin’s trash folder, which Margin does not empty.';
 	const safe = folders === 0 ? '' : ` Your ${folders === 1 ? 'folder' : `${folders} folders`} on this Mac ${folders === 1 ? 'is' : 'are'} not touched.`;
+
 	const tasks = ' Any scheduled tasks it holds keep running and move to your own tasks.';
 
 	return `${keeps} ${goes}${tasks}${safe}`;

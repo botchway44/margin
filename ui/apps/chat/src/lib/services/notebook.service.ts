@@ -1,10 +1,10 @@
 /** Keeps each chat's notebook up to date (after every answer) and runs the notebook tools (store notebook.py). */
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
-import { describeError } from './store-error';
-import { readFetch } from './store-read';
 import type { DatabaseMessage, ToolExecutionResult } from '#lib/types/index.ts';
 import { formatNotebookReply, type NotebookToolName, toNotebookMessages, toNotebookRequest } from '#lib/utils/notebook-tool.ts';
+import { describeError } from './store-error';
+import { readFetch } from './store-read';
 
 /** Send the chat's messages; the store writes down only the ones it does not have yet. Never throws. */
 export async function syncNotebook(conv: string, messages: DatabaseMessage[]): Promise<void> {

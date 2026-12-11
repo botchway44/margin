@@ -2,7 +2,7 @@
  * Reads and writes a chat's `midRun` record (utils/midrun-record.ts) on its conversation row. Every method is safe to call at any time:
  * a failing store, a corrupt record or a stale one never throws and never blocks a run (the run simply summarizes again).
  */
-import { buildRecord, type CompactionRecord, type MidRunRecord, parseRecord, recordFor } from '#lib/utils/midrun-record.ts';
+import { type CompactionRecord, type MidRunRecord, buildRecord, parseRecord, recordFor } from '#lib/utils/midrun-record.ts';
 
 export interface PersistDeps {
 	/** The chat's row: its current message and the stored `midRun` (any shape: it is checked here). Undefined when the chat is gone. */
@@ -17,9 +17,9 @@ export interface PersistDeps {
 }
 
 export class MidRunPersistence {
-	private lastStubbed = new Map<string, string>();
 	// writes of one chat go one after another, each re-reading the row, so a compaction and a stub save cannot overwrite each other
 	private queues = new Map<string, Promise<void>>();
+	private lastStubbed = new Map<string, string>();
 
 	constructor(private deps: PersistDeps) {}
 

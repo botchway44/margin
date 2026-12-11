@@ -32,7 +32,6 @@ export function loginLine(row: BrowserLoginSite, nowMs: number = Date.now(), wit
 	if (row.newest > 0) {
 		parts.push(row.newest * 1000 <= nowMs ? `last used ${connectedAgo(row.newest, nowMs)}` : `stays signed in until ${new Date(row.newest * 1000).toLocaleDateString([], { dateStyle: 'medium' })}`);
 	}
-
 	if (withNote && isGoogleSite(row.site)) parts.push(GOOGLE_NOTE);
 
 	return parts.join(' · ');
@@ -45,10 +44,9 @@ export function parseLogins(reply: Record<string, unknown>): BrowserLoginSite[] 
 
 	for (const s of sites) {
 		if (typeof s !== 'object' || s === null) continue;
+		const { site, hosts, cookies, newest } = s as Record<string, unknown>;
 
-		const { cookies, hosts, newest, site } = s as Record<string, unknown>;
-
-		if (typeof site === 'string' && typeof hosts === 'number' && typeof cookies === 'number') rows.push({ cookies, hosts, newest: typeof newest === 'number' ? newest : 0, site });
+		if (typeof site === 'string' && typeof hosts === 'number' && typeof cookies === 'number') rows.push({ site, hosts, cookies, newest: typeof newest === 'number' ? newest : 0 });
 	}
 
 	return rows;

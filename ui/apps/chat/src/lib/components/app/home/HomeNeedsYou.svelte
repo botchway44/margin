@@ -3,9 +3,9 @@
 	 * "Needs you" (C-204): the newest urgent updates that stay on Home until the person opens, finishes or postpones them. Three cards, then "+N more"
 	 * to the full list. With nothing urgent (or on an older store) there is no section at all. Done and Later are saved in the store; Home refreshes after.
 	 */
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import NeedsYouCard from './NeedsYouCard.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { handleUpdate, type NeedsListing, type UpdateItem } from '#lib/services/updates.service.ts';
 	import { laterUntil, needsRow } from '#lib/utils/needs-you.ts';

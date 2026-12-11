@@ -3,8 +3,8 @@
 	 * The permissions file could not be read: every tool is blocked and no change is written over it (that would erase every other connector's
 	 * settings). Says so, and offers the one way out, "Start again", after a confirmation. The store keeps a copy of the damaged file.
 	 */
-	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { putPermissions } from '#lib/services/connector-permissions.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';

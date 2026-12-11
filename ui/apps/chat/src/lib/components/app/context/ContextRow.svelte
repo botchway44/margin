@@ -2,8 +2,8 @@
 	/** One row of the list: a swatch, the name (and at most one short line), tokens and percent. It is plain: a row with nothing behind it is not a button. */
 	import { ROW_STYLE } from './context-parts.ts';
 	import DisclosureChevron from '#lib/components/app/misc/DisclosureChevron.svelte';
-	import { type BreakdownRow,formatTokens, percentLabel } from '#lib/utils/context-breakdown.ts';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
+	import { formatTokens, percentLabel, type BreakdownRow } from '#lib/utils/context-breakdown.ts';
 
 	interface Props {
 		row: BreakdownRow;

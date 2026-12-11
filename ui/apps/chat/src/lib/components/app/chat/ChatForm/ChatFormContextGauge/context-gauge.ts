@@ -1,5 +1,6 @@
 import { ColorLevel, MessageRole } from '#lib/enums/index.ts';
 import type { ApiProcessingState, DatabaseMessage } from '#lib/types/index.ts';
+
 import { contextStatus } from '#lib/utils/context-breakdown.ts';
 
 /** The dial's level: the same three states as the Context tab's status line (one function, utils/context-breakdown.ts). */

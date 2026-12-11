@@ -1,9 +1,9 @@
 <script lang="ts">
 	/** The top of Home: a time-of-day greeting, one line with the live counts as emphasised words, and how old the data is, with a refresh. */
-	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
-	import Hint from '#lib/components/app/misc/Hint.svelte';
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { briefLine, type CatchupNotice, type CatchupPill, greetingFor } from '#lib/utils/home-brief.ts';
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import Hint from '#lib/components/app/misc/Hint.svelte';
+	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon';
 	
 	interface Props {
@@ -38,7 +38,6 @@
 				&nbsp;
 			{:else if !loaded}
 				<SkeletonBlock class="inline-block h-5 w-64 max-w-full align-middle" />
-
 				<SkeletonBlock class="mt-1 hidden h-6 w-40 max-sm:block" />
 			{:else}
 				{#each parts as part, i (i)}{#if part.strong}<strong class="font-medium text-primary" data-testid={part.text.includes('urgent') ? 'brief-needs' : part.text.includes('topic') ? 'brief-topics' : 'brief-todos'}>{part.text}</strong>{:else}{part.text}{/if}{/each}
@@ -54,7 +53,7 @@
 </header>
 
 {#if notice}
-	<p class="-mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted-foreground" data-kind={notice.kind} data-testid="catchup-notice">
+	<p class="-mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted-foreground" data-testid="catchup-notice" data-kind={notice.kind}>
 		<Hint class="rounded-full bg-muted px-3 py-1" testid="catchup-notice-text" text={notice.kind === 'waiting' ? 'Catch me up is waiting for your OK before it can run.' : notice.kind === 'failed' ? 'The last Catch me up run failed. Nothing was changed.' : notice.text}>{notice.text}</Hint>
 
 		{#if notice.kind === 'waiting'}

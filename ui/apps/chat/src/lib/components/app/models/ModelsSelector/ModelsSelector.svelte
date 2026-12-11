@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import ModelLoadHighlight from '../ModelLoadHighlight.svelte';
 	import ModelsSelectorReasoningBadge from './ModelsSelectorReasoningBadge.svelte';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
@@ -10,7 +11,6 @@
 		ModelsSelectorSheet,
 		ModelsSelectorTriggerIcon
 	} from '#lib/components/app/index.ts';
-	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import {
 		DROPDOWN_MENU_CONTENT_SEARCH_SELECTOR,
 		MODEL_ICON,
