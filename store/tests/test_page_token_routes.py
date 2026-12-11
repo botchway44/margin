@@ -240,9 +240,16 @@ def test_rebuild_without_the_token_is_403_whatever_the_body_or_type(app: App) ->
     assert rebuild_post(app, b"{}", None, declared=10**12) == 403  # a huge declared length is not read either
 
 
-def test_rebuild_with_the_read_channel_header_alone_is_403(app: App) -> None:
+def test_rebuild_from_the_apps_own_origin_without_the_token_is_403(app: App) -> None:
     conn = http.client.HTTPConnection(app.host, app.port, timeout=10)
     conn.request("POST", REBUILD.path, b"{}", {"content-type": "application/json", "content-length": "2", "Origin": UI_ORIGIN, "Sec-Fetch-Site": "same-origin"})
+    assert conn.getresponse().status == 403
+    conn.close()
+
+
+def test_rebuild_with_the_read_channel_header_alone_is_403(app: App) -> None:
+    conn = http.client.HTTPConnection(app.host, app.port, timeout=10)
+    conn.request("POST", REBUILD.path, b"{}", {"content-type": "application/json", "content-length": "2", "x-margin-access": "read"})
     assert conn.getresponse().status == 403
     conn.close()
 
