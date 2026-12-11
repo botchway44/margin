@@ -160,3 +160,19 @@ test('config-set keeps the two model file names the chat store wrote (MODEL_FILE
 	assert.equal((await c.run('config-set', { config: { CONTEXT: '8192' } })).ok, true);
 	assert.doesNotMatch(fs.readFileSync(configFile, 'utf8'), /FILE=/);
 });
+
+test('config-set merges what the chat store wrote while the dialog was open, and replaces the file whole (temp file, then rename)', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const configFile = path.join(dir, 'server.env');
+	fs.writeFileSync(configFile, 'CONTEXT=8192\n');
+	const c = createServicesController({ runSh: '/nonexistent', logDir: dir, uiUrl: 'http://127.0.0.1:1', storeUrl: 'http://127.0.0.1:1', configFile });
+	// the store saves its two names after the dialog was opened and before the person pressed Save: the getter runs while the new values are read
+	const config = { CACHE_TYPE: 'q4_0', get CONTEXT() { fs.appendFileSync(configFile, 'MODEL_FILE=fresh.gguf\nSUMMARY_FILE=helper.gguf\n'); return '16384'; } };
+	assert.equal((await c.run('config-set', { config })).ok, true);
+	const text = fs.readFileSync(configFile, 'utf8');
+	assert.match(text, /^MODEL_FILE=fresh\.gguf$/m);
+	assert.match(text, /^SUMMARY_FILE=helper\.gguf$/m);
+	assert.match(text, /^CONTEXT=16384$/m);
+	assert.equal(fs.readdirSync(dir).filter((n) => n.startsWith('server.env.')).length, 0, 'no temp file is left behind');
+	assert.equal((fs.statSync(configFile).mode & 0o777).toString(8), '600');
+});

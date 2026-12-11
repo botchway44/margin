@@ -167,3 +167,72 @@ def test_a_name_already_taken_by_a_real_file_is_never_overwritten(tmp_path: Path
     name = make(tmp_path).use_existing_file(mine)
     assert name != "m.gguf" and (tmp_path / "models" / "m.gguf").read_bytes() == b"GGUFdownloaded"
     assert json.loads((tmp_path / "firstrun.json").read_text())["chat"]["file"] == name
+
+
+def test_a_text_file_named_gguf_is_refused_and_nothing_is_linked(tmp_path: Path) -> None:
+    src = tmp_path / "elsewhere" / "secret.gguf"
+    src.parent.mkdir()
+    src.write_text("hunter2 is not a model")
+    with pytest.raises(RefusedFile):
+        make(tmp_path).use_existing_file(src)
+    assert not (tmp_path / "models").exists() or not list((tmp_path / "models").iterdir())
+    assert not (tmp_path / "server.env").exists() and not (tmp_path / "firstrun.json").exists()
+
+
+@pytest.mark.parametrize("name", ["x..gguf", "-rf.gguf"])
+def test_a_name_the_env_would_refuse_leaves_no_stray_link(tmp_path: Path, name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    mine = gguf(tmp_path / "elsewhere" / name)
+    monkeypatch.setattr(FirstRun, "_link_name", staticmethod(lambda models, target: name))  # a name the sanitiser let through
+    with pytest.raises(RefusedFile):
+        make(tmp_path).use_existing_file(mine)
+    assert not (tmp_path / "models").exists() or not list((tmp_path / "models").iterdir())
+    assert not (tmp_path / "server.env").exists()
+
+
+def test_a_failed_env_write_removes_the_link_it_made(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mine = gguf(tmp_path / "elsewhere" / "ok.gguf")
+    run = make(tmp_path)
+
+    def boom(self: FirstRun, key: str, value: str) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(FirstRun, "set_server_env", boom)
+    with pytest.raises(OSError):
+        run.use_existing_file(mine)
+    assert not list((tmp_path / "models").iterdir())
+
+
+def test_two_writers_of_server_env_do_not_lose_each_others_key(tmp_path: Path) -> None:
+    import threading
+
+    run = make(tmp_path)
+    barrier = threading.Barrier(2)
+    real = FirstRun.set_server_env
+    errors: list[BaseException] = []
+
+    def write(key: str, value: str) -> None:
+        try:
+            barrier.wait()
+            real(run, key, value)
+        except BaseException as error:  # noqa: BLE001
+            errors.append(error)
+
+    for _ in range(30):
+        (tmp_path / "server.env").unlink(missing_ok=True)
+        barrier.reset()
+        threads = [threading.Thread(target=write, args=("MODEL_FILE", "a.gguf")), threading.Thread(target=write, args=("SUMMARY_FILE", "b.gguf"))]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        text = (tmp_path / "server.env").read_text()
+        assert "MODEL_FILE=a.gguf" in text and "SUMMARY_FILE=b.gguf" in text, text
+    assert not errors
+
+
+def test_server_env_keeps_a_line_another_process_added_after_we_started(tmp_path: Path) -> None:
+    run = make(tmp_path)
+    (tmp_path / "server.env").write_text("CONTEXT=8192\n")
+    run.set_server_env("MODEL_FILE", "a.gguf")
+    (tmp_path / "server.env").write_text((tmp_path / "server.env").read_text() + "CACHE_TYPE=q4_0\n")  # the desktop app saved a setting
+    run.set_server_env("SUMMARY_FILE", "b.gguf")
+    text = (tmp_path / "server.env").read_text()
+    assert {"CONTEXT=8192", "CACHE_TYPE=q4_0", "MODEL_FILE=a.gguf", "SUMMARY_FILE=b.gguf"} <= set(text.split())

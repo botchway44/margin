@@ -50,6 +50,7 @@ link_end() {
 # ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
 # A variable set in the environment wins over the file.
 SERVER_ENV="${SERVER_ENV:-$DATA_DIR/server.env}"
+REFUSED_NAME=""  # a MODEL_FILE value the name check refused (kept so the model search below can skip it too)
 if [ -f "$SERVER_ENV" ]; then
   while IFS='=' read -r key value; do
     case "$key" in
@@ -58,7 +59,7 @@ if [ -f "$SERVER_ENV" ]; then
         [ -n "${!key:-}" ] || export "$key=$value" ;;
       # The two file names the chat store writes after a download (store/src/chatstore/firstrun_state.py): a plain name only, never a path.
       MODEL_FILE|SUMMARY_FILE)
-        file_name_ok "$value" || continue
+        if ! file_name_ok "$value"; then [ "$key" != MODEL_FILE ] || [ -n "$REFUSED_NAME" ] || REFUSED_NAME="$value"; continue; fi
         [ -n "${!key:-}" ] || export "$key=$value" ;;
     esac
   done < "$SERVER_ENV"
@@ -84,6 +85,11 @@ if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}" ] && file_name_ok "$MODEL_FILE"
   end="$(link_end "$picked")"
   case "$end" in *.gguf|*.GGUF) MODEL="$picked" ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
 fi
+# What the name check refused must not come back through the search below (a link to /etc/passwd named a.gguf is still "a .gguf" to find).
+REFUSED_MODEL=""
+if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}${REFUSED_NAME}" ]; then REFUSED_MODEL="$DATA_DIR/models/${MODEL_FILE:-$REFUSED_NAME}"; fi
+# True for a regular file (after following links) that starts with the four GGUF magic bytes.
+is_gguf_file() { [ -f "$1" ] && [ "$(head -c 4 "$1" 2>/dev/null)" = "GGUF" ]; }
 LEGACY_MODEL="$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
 if [ -z "${MODEL:-}" ] && [ -z "${MODELS:-}" ] && [ -e "$LEGACY_MODEL" ]; then MODEL="$LEGACY_MODEL"; fi
 if [ -z "${MODEL:-}" ]; then
@@ -93,7 +99,12 @@ if [ -z "${MODEL:-}" ]; then
   model_dirs+=("$DATA_DIR/models" "$HOME/.lmstudio/models" "$HOME/.cache/llama.cpp" "$HOME/Library/Caches/llama.cpp")
   for d in "${model_dirs[@]}"; do
     [ -d "$d" ] || continue
-    MODEL="$(find -L "$d" -maxdepth 5 -name '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' ! -name '*-000[0-9][2-9]-of-*' ! -name '*-000[1-9]0-of-*' 2>/dev/null | sort | head -n 1 || true)"
+    MODEL=""
+    while IFS= read -r candidate; do
+      [ "$candidate" = "$REFUSED_MODEL" ] && continue
+      is_gguf_file "$candidate" || continue
+      MODEL="$candidate"; break
+    done < <(find -L "$d" -maxdepth 5 -name '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' ! -name '*-000[0-9][2-9]-of-*' ! -name '*-000[1-9]0-of-*' 2>/dev/null | sort)
     if [ -n "$MODEL" ]; then echo "model: using $MODEL (set MODEL=/path/to/file.gguf to choose another)" >&2; break; fi
   done
   MODEL="${MODEL:-${MODELS:-$DATA_DIR/models}/model.gguf}"

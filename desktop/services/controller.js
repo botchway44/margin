@@ -123,6 +123,18 @@ function keptFileNames(file) {
 	return kept;
 }
 
+function writeConfigAtomic(file, entries) {
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+	try {
+		fs.writeFileSync(tmp, Object.entries(entries).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600, flag: 'wx' });
+		fs.renameSync(tmp, file);
+	} catch (error) {
+		fs.rmSync(tmp, { force: true });
+		throw error;
+	}
+}
+
 function valid(key, value) {
 	const rule = CONFIG[key];
 	return Boolean(rule) && typeof value === 'string' && (rule.values ? rule.values.includes(value) : rule.test(value));
@@ -395,13 +407,14 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 				if (action === 'build') return { ok: true, state: await buildState() };
 				if (action === 'config-get') return { ok: true, config: readConfig(configFile), choices: Object.fromEntries(Object.entries(CONFIG).map(([k, c]) => [k, c.values ?? null])) };
 				if (action === 'config-set') {
-					const next = readConfig(configFile);
+					const changes = {};
 					for (const [key, value] of Object.entries(args.config ?? {})) {
 						if (!valid(key, String(value))) throw new Error(`${key} cannot be "${value}"`);
-						next[key] = String(value);
+						changes[key] = String(value);
 					}
-					fs.mkdirSync(path.dirname(configFile), { recursive: true });
-					fs.writeFileSync(configFile, Object.entries({ ...next, ...keptFileNames(configFile) }).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
+					// Read, merge and write with no wait in between, so a name the chat store saved a moment ago is kept; the file is replaced whole (temp file, then rename).
+					const next = { ...readConfig(configFile), ...changes };
+					writeConfigAtomic(configFile, { ...next, ...keptFileNames(configFile) });
 					log(`saved server settings: ${JSON.stringify(next)}`);
 					return { ok: true, config: next };
 				}

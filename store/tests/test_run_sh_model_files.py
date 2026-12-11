@@ -195,3 +195,37 @@ def test_an_explicit_summary_model_beats_summary_file(tmp_path: Path) -> None:
     other = gguf(tmp_path / "x" / "mine.gguf")
     _, _, store = run(tmp_path, "SUMMARY_FILE=helper.gguf\n", extra={"SUMMARY_MODEL": str(other)})
     assert str(other) in store.splitlines()
+
+
+@pytest.mark.parametrize("kind", ["link-to-text", "folder", "dangling"])
+def test_a_refused_model_file_is_not_picked_up_again_by_the_old_search(tmp_path: Path, kind: str) -> None:
+    """The name check refuses models/a.gguf; the older `find` must not hand the same entry to llama-server (no decoy sorts first)."""
+    data = tmp_path / "data"
+    (data / "models").mkdir(parents=True)
+    entry = data / "models" / "a.gguf"
+    if kind == "link-to-text":
+        (tmp_path / "passwd.txt").write_text("root:x:0:0")
+        entry.symlink_to(tmp_path / "passwd.txt")
+    elif kind == "folder":
+        entry.mkdir()
+    else:
+        entry.symlink_to(tmp_path / "nowhere.gguf")
+    args, _, _ = run(tmp_path, "MODEL_FILE=a.gguf\n")
+    assert "a.gguf" not in model_arg(args), (kind, args)
+
+
+def test_the_old_search_skips_a_file_that_does_not_start_with_the_gguf_magic(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    (data / "models").mkdir(parents=True)
+    (data / "models" / "a-text.gguf").write_text("not a model")
+    (data / "models" / "folder.gguf").mkdir()
+    real = gguf(data / "models" / "b-real.gguf")
+    args, err, _ = run(tmp_path, "CONTEXT=8192\n")
+    assert model_arg(args) == str(real), err
+
+
+def test_a_model_file_name_with_a_slash_is_refused_even_when_that_file_exists(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    inner = gguf(data / "models" / "a" / "b.gguf")
+    args, err, _ = run(tmp_path, "MODEL_FILE=a/b.gguf\n")
+    assert model_arg(args) != str(inner), err
