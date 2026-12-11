@@ -7,7 +7,7 @@ import type { DatabaseMessage } from '#lib/types/database.js';
 
 export class BranchAbove {
 	/** The branch before the window, as read: it may overlap what an older page has since loaded (see `before`). */
-	private held = $state<DatabaseMessage[]>([]);
+	private held = $state.raw<DatabaseMessage[]>([]);
 	private generation = 0;
 	private inFlight: Promise<void> = Promise.resolve();
 
@@ -43,12 +43,17 @@ export class BranchAbove {
 		return this.inFlight;
 	}
 
-	/** The messages above the window: those of the branch read that come before `first`, the oldest message the window holds. */
-	before(first: DatabaseMessage | undefined): DatabaseMessage[] {
+	/**
+	 * The messages above the window: those of the branch read that come before `first`, the oldest non-system message the window holds,
+	 * without any the window already has (an older page that was scrolled in, or the system prompt it holds apart).
+	 */
+	before(first: DatabaseMessage | undefined, window: readonly DatabaseMessage[] = []): DatabaseMessage[] {
 		if (this.held.length === 0 || !first) return [];
 
 		const at = this.held.findIndex((m) => m.id === first.id);
+		const older = at < 0 ? this.held : this.held.slice(0, at);
+		const have = new Set(window.map((m) => m.id));
 
-		return at < 0 ? this.held : this.held.slice(0, at);
+		return older.filter((m) => !have.has(m.id));
 	}
 }

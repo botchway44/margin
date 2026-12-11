@@ -1,4 +1,4 @@
-// C-243 (3): a compaction of a long chat reads the whole branch from the database once (plus once after, to size the result), not once per step.
+// C-243 (3): a compaction of a long chat reads the whole branch from the database far less than once per step (this counts the reads the test sees; an instrumented compaction makes 3 to 4 before the pre-encode and size stamp, about 7 before the change).
 
 import { FakeChatDb } from './helpers/fake-chat-db';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,5 +86,27 @@ describe('sending to a long chat with auto-compaction on', () => {
 
 		expect(stream).toHaveBeenCalledOnce();
 		expect(reads.mock.calls.length).toBe(1);
+	});
+});
+
+describe('sending when the chat is nearly full (P6 of the #515 review)', () => {
+	it('the request carries the compacted branch, not the one read before the compaction', async () => {
+		db.seed(120, { system: true });
+		expect(await conversationsStore.loadConversation('long')).toBe(true);
+
+		vi.spyOn(serverStore, 'contextSize', 'get').mockReturnValue(1000); // far too small for 120 messages: compact first
+
+		const stream = vi.spyOn(chatStore, 'streamChatCompletion').mockResolvedValue();
+
+		await chatStore.sendMessage('one more');
+
+		const node = [...db.messages.values()].find((m) => m.type === 'compaction');
+
+		expect(node?.content).toBe('THE SUMMARY');
+		expect(stream).toHaveBeenCalledOnce();
+
+		const sent = (stream.mock.calls[0][0] as { id: string }[]).map((m) => m.id);
+
+		expect(sent).toContain(node?.id);
 	});
 });

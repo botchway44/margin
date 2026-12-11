@@ -108,7 +108,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 	 */
 	get branchForCounts(): DatabaseMessage[] {
 		const first = this.activeMessages.find((m) => m.role !== MessageRole.SYSTEM);
-		const older = this.above.before(first);
+		const older = this.above.before(first, this.activeMessages);
 
 		return older.length === 0 ? this.activeMessages : [...older, ...this.activeMessages];
 	}

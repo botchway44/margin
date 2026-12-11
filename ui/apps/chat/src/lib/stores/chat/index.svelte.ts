@@ -252,8 +252,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			if (existingSystemMessage) {
 				this.pendingEditMessageId = existingSystemMessage.id;
 
-				if (!conversationsStore.activeMessages.some((m) => m.id === existingSystemMessage.id))
+				if (!conversationsStore.activeMessages.some((m) => m.id === existingSystemMessage.id)) {
+					conversationsStore.paging.supersede(); // a branch switch still loading must not put its answer back over this
 					conversationsStore.activeMessages.unshift(existingSystemMessage);
+				}
 
 				return;
 			}
@@ -292,6 +294,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					});
 			}
 
+			conversationsStore.paging.supersede();
 			conversationsStore.activeMessages.unshift(systemMessage);
 			this.pendingEditMessageId = systemMessage.id;
 			conversationsStore.updateConversationTimestamp();

@@ -174,12 +174,15 @@ export class ChatPaging {
 		const oldest =
 			this.window.get().find((m) => m.type !== 'root' && m.role !== 'system')?.id ?? null;
 
+		const covered = this.window.get().map((m) => m.id);
+
 		try {
 			const page = await this.fetchPage(convId, { limit: CHAT_PAGE_SIZE, through: oldest });
 
 			if (generation !== this.generation) return;
 
-			this.siblings.clear();
+			// only what this read covers is replaced: an older page that landed meanwhile keeps its sibling info
+			for (const id of covered) this.siblings.delete(id);
 
 			for (const [id, info] of Object.entries(page.siblings)) this.siblings.set(id, info);
 		} catch {
