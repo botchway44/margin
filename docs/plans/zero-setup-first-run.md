@@ -10,6 +10,9 @@ Status: plan. The runtime bundle, the downloader and the pure chooser are merged
 3. **The release stays unsigned** (no Apple Developer ID). First run and INSTALL.md walk a non-developer past "Open Anyway" with pictures. The bundled llama-server and Python must be proven to run when quarantined (section 7, the biggest risk).
 4. **Hugging Face only** for downloads. No reason found for a mirror: every pinned file is ungated and checksummed.
 5. **One click downloads** the suggestion.
+6. **The summary model is Gemma 4 E4B Q3_K_S (3.9 GB, unsloth)**, the model the owner already runs. Note: board C-12 says this quant can invent small details in summaries; the same model at Q4_0 (`ggml-org/gemma-4-E4B-it-GGUF`, 4,590,807,392 bytes, 4.6 GB, apache-2.0) is the better-quality option if C-12 shows a problem. Changing it is one catalog row.
+7. **A 64 GB Mac is suggested Qwen4 35B-A3B** (32.9 GB, three files), not Gemma 4 26B-A4B (14.6 GB), which stays on screen B.
+8. **The quarantine test runs on the owner's second Mac** (no VM).
 
 **2026-12-08 (still in force):** two routes, both supported: the owner builds and runs from source; others download the unsigned dmg. Intel Macs are not supported.
 
@@ -42,11 +45,11 @@ Facts that shape the design:
 
 ## 2. The catalog and the choice rule
 
-Checked 2026-12-11 through the Hugging Face API (`https://huggingface.co/api/models/<repo>/tree/main` for byte size and LFS sha256; `https://huggingface.co/api/models/<repo>` for license tag and gating) and the model cards (`https://huggingface.co/google/gemma-4-12B-it`, `.../gemma-4-E2B-it`, `.../gemma-4-26B-A4B-it`, `https://huggingface.co/Qwen/Qwen4-35B-A3B`). All are `license: apache-2.0`, `gated: false`. Gemma 4 cards link `https://ai.google.dev/gemma/docs/gemma_4_license`; step 1 quotes that page into `THIRD_PARTY_NOTICES.md`.
+Checked 2026-12-11 through the Hugging Face API (`https://huggingface.co/api/models/<repo>/tree/main` for byte size and LFS sha256; `https://huggingface.co/api/models/<repo>` for license tag and gating) and the model cards (`https://huggingface.co/google/gemma-4-12B-it`, `https://huggingface.co/google/gemma-4-E4B-it`, `.../gemma-4-26B-A4B-it`, `https://huggingface.co/Qwen/Qwen4-35B-A3B`). All are `license: apache-2.0`, `gated: false`. Gemma 4 cards link `https://ai.google.dev/gemma/docs/gemma_4_license`; step 1 quotes that page into `THIRD_PARTY_NOTICES.md`.
 
 | id | Repo / file | Bytes | Shown | Default when RAM is |
 |---|---|---|---|---|
-| tiny | `ggml-org/gemma-4-E2B-it-GGUF` / `gemma-4-E2B-it-Q4_0.gguf` | 2,841,481,184 | 2.8 GB | never (the summary model; chat choice on screen B) |
+| summary | `unsloth/gemma-4-E4B-it-GGUF` / `gemma-4-E4B-it-Q3_K_S.gguf` | 3,862,379,648 | 3.9 GB | never as the chat model (it is the summary model; chat choice on screen B). Checked 2026-12-11: `apache-2.0`, not gated; step 1 records the full sha256 from the tree API |
 | small | `ggml-org/gemma-4-E4B-it-GGUF` / `gemma-4-E4B-it-Q4_0.gguf` | 4,590,807,392 | 4.6 GB | 8 GB |
 | medium | `ggml-org/gemma-4-12B-it-GGUF` / `gemma-4-12B-it-Q4_0.gguf` | 7,219,673,216 | 7.2 GB | 16-24 GB |
 | large | `ggml-org/gemma-4-26B-A4B-it-GGUF` / `gemma-4-26B-A4B-it-Q4_0.gguf` | 14,618,145,824 | 14.6 GB | 32-48 GB |
@@ -81,7 +84,7 @@ Shown when nothing answers on `:8123`, `findChatModel()` finds nothing, and `fir
 
 **Screen 0, move to Applications** (only when `app.isInApplicationsFolder()` is false). "Move Margin to Applications first." One button: **Move to Applications** (`app.moveToApplicationsFolder()`). A translocated app runs from a read-only random path.
 
-**Screen A, the suggestion.** Title "Margin will set up a model for you". Card: "Gemma 4 12B" / "7.2 GB, a good fit for this Mac's 16 GB of memory". Second line: "Plus a 2.8 GB helper that writes chat summaries. 10.1 GB in all; you have 212 GB free." Buttons: **Download 10.1 GB** (primary), "Choose another". Not enough disk: button off, red line "Not enough space. This needs 12.1 GB free and you have 3.1 GB. Free up 9.0 GB, then press Check again." **Check again**.
+**Screen A, the suggestion.** Title "Margin will set up a model for you". Card: "Gemma 4 12B" / "7.2 GB, a good fit for this Mac's 16 GB of memory". Second line: "Plus a 3.9 GB helper that writes chat summaries. 11.1 GB in all; you have 212 GB free." Buttons: **Download 11.1 GB** (primary), "Choose another". Not enough disk: button off, red line "Not enough space. This needs 13.1 GB free and you have 3.1 GB. Free up 10.0 GB, then press Check again." **Check again**.
 
 **Screen B, choose another.** One row per catalog entry: name, one line ("4.6 GB, faster, simpler answers"). A row that does not fit says why in that line and is disabled. Last row: "Use a model file I already have" (native file picker). Back returns to A. Picking a row goes back to A with that model as the suggestion (the decision stays on one screen).
 
@@ -126,7 +129,7 @@ Files dragged from a downloaded dmg carry `com.apple.quarantine`. "Open Anyway" 
 The test (step 6), on a **new standard macOS user account** with no Homebrew (or a VM restored from snapshot):
 1. Download the dmg from a draft GitHub release in Safari (so quarantine is set by the browser, not faked), drag to Applications, `xattr -l` on the app and on `runtime/llama/llama-server` to record the flag.
 2. Open Anyway, then reach screen A. Record any second dialog.
-3. Use "a model file I already have" with the E2B file copied in by USB (no download time) and get one answer.
+3. Use "a model file I already have" with the E4B file copied in by USB (no download time) and get one answer.
 4. Check `codesign -dv` on every Mach-O under `runtime/` and record the result.
 
 If macOS blocks a bundled program:
@@ -142,7 +145,7 @@ On a fresh standard user account or a clean VM. One run on 8 GB, one on 16 GB or
 
 Every PR: board line first, RED tests first, never ports 8123/8124 or the owner's profile, numbers in the PR body, "Stale copies updated" list. UI e2e runs in real Electron at **1440, 1024, 768, 390** with a no-horizontal-overflow check, and screenshots of every state go in the PR. At most two builders at once.
 
-**Step 1: one catalog, chosen by this Mac** (MEDIUM; depends on nothing). Files: new `store/src/chatstore/model_catalog.json` (section 2 rows plus Qwen3 rows, `role: chat|summary`, `files: [{name, bytes, sha256}]` so shards fit), `model_catalog.py` and `desktop/firstrun/choose.js` read it, new `desktop/firstrun/probe.js`, `THIRD_PARTY_NOTICES.md` (Gemma 4 license text). Tests first: `firstrun-choose.test.js` at 8/16/24/32/36/48/64 GB with low disk, chat-only disk, no room, Intel; a Python test that the JSON parses and both languages pick the same; an opt-in network test that re-reads every byte count and sha256 from the tree API. Real run: the bundled llama-server b13146 loads E2B and E4B and answers one prompt (a Gemma 4 load failure means a pin bump in this PR); the owner's Qwen4 shards load the same way.
+**Step 1: one catalog, chosen by this Mac** (MEDIUM; depends on nothing). Files: new `store/src/chatstore/model_catalog.json` (section 2 rows plus Qwen3 rows, `role: chat|summary`, `files: [{name, bytes, sha256}]` so shards fit), `model_catalog.py` and `desktop/firstrun/choose.js` read it, new `desktop/firstrun/probe.js`, `THIRD_PARTY_NOTICES.md` (Gemma 4 license text). Tests first: `firstrun-choose.test.js` at 8/16/24/32/36/48/64 GB with low disk, chat-only disk, no room, Intel; a Python test that the JSON parses and both languages pick the same; an opt-in network test that re-reads every byte count and sha256 from the tree API. Real run: the bundled llama-server b13146 loads E4B and answers one prompt (a Gemma 4 load failure means a pin bump in this PR); the owner's Qwen4 shards load the same way.
 
 **Step 2: the store downloads both, and run.sh finds them** (HIGH: `run.sh` config parsing, files written in the data folder; Opus review). Depends on step 1. Files: `downloads_api.py` (a queue of up to two items, chat then summary; multi-file entries; summary to `models-summary/`; `skip`), `downloads_routes.py`, new `firstrun_state.py` (`firstrun.json`, atomic write; `MODEL_FILE`/`SUMMARY_FILE` appended to `server.env`; symlink for "a file I already have"), `run.sh` (two new keys, resolved only inside their folders), `sourcelog` entry. Tests first: queue order, pause/resume/cancel per item, skip, shard resume across a restart, summary failure leaves chat `done`, a `MODEL_FILE` with `/` or `..` ignored, symlink refuses non-`.gguf`; a real-sandbox test that S8-wrapped llama-server reads a model from `models/`. Real run: a 20 MB fake model through the real store on a temp data folder and spare ports.
 
@@ -160,6 +163,4 @@ Parallel: steps 1 and the INSTALL.md text parts of 7 can start together; 3 and 4
 
 ## 10. Open questions for the owner
 
-1. The summary model: Gemma 4 E2B Q4_0 (2.8 GB, matches "about 2 to 3 GB") is planned. Your own `run.sh` default is Gemma 4 E4B Q3_K_S (3.9 GB, unsloth). Keep E2B for new users?
-2. Should the 64 GB tier default to your Qwen4 35B-A3B (32.9 GB download, three files) or to Gemma 4 26B-A4B (14.6 GB, faster to get)?
-3. Is a second macOS user account on your Mac acceptable for the quarantine test, or do you want a VM?
+None. The three questions of this revision were answered on 2026-12-11 (decisions 6 to 8 above).
