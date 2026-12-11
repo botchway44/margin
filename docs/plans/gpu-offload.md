@@ -1,6 +1,6 @@
 # Plan: take pressure off the GPU (C-113)
 
-Status: plan only. Nothing is built. Board line C-113.
+Status: partly built. Commits on main name C-113 PRs 2 to 7 (frozen tool list, trim once and deep, one model gate, pre-digested tool text, FTS5 search, summary model GPU option via `MARGIN_SUMMARY_GPU_LAYERS` in `ondemand.py`). Not verified: which of the six approaches below are complete. Board line C-113.
 
 The owner said (2026-12-08): take pressure off the GPU with all six approaches, "it will improve the way we work a lot". Storage is not a concern if it speeds up reasoning.
 

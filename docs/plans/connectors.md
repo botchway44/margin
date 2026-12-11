@@ -1,6 +1,6 @@
 # Connectors as full-screen pages (C-127)
 
-Status: plan only. Nothing here is built. Subsumes C-83 (tool catalog UI) and C-84 (MCP keys to the Keychain).
+Status: partly built. The `/connectors` list, the `/connectors/[id]` page with its `permissions` and `tools` pages, and the store side (`connectors/health.py`, `connectors/permissions.py`) exist. The `add` and `browse` pages named below do not exist yet (not verified which other slices are open). Subsumes C-83 (tool catalog UI) and C-84 (MCP keys to the Keychain).
 Risk: MEDIUM for slices 1-4 and 8. HIGH for slice 5 (Keychain migration, secrets) and for slice 3's approval changes: Sonnet builds, Opus reviews.
 
 Owner, 2026-12-08: "lets build our connectors well. use full screen pages like the schedulers ... the next thing is the connectors is what we will let you use to add MCPs and other stuff to it so the model can use them as tools. so please design that well."

@@ -1,6 +1,6 @@
 # Plan: a Context tab that shows what is in the prompt (C-175)
 
-Status: plan only, no app code. Written 2026-12-09.
+Status: partly built (see "Build status" below). Written 2026-12-09.
 
 Owner request (2026-12-09), verbatim: "can we build something that can let me see whats in the context like this [Claude desktop's side panel 'Context': a stacked colour bar '26% used 103.1K / 400K', 'Auto-compact at Auto (400K)' picker, then rows with colour square, name, tokens, percent: Messages, MCP tools, System tools, System prompt, Skills, MCP server instructions, Custom agents, Autocompact buffer, Free space, deferred tools, expandable lists (MCP tools 32, etc.), 'Compacted Nov 29'; also above it an Environment block: folder, branch, Instructions, Memory] so on the side bar like this too if it makes sense. i know llama has one already but i want us to extend and add more of the details. like what is using from the memory tree or memory everything you think useful i can get".
 
