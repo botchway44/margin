@@ -248,7 +248,7 @@ describe('agentic flow', () => {
 		});
 	});
 
-	it('runs a tool without asking at the default level (everything approved automatically)', async () => {
+	it('runs a tool without asking at the default level (inside the opened folder: automatic)', async () => {
 		mockTools(ToolSource.BROWSER, BuiltInTool.BROWSER_GET_DATETIME);
 		vi.mocked(permissionsStore.hasTool).mockReturnValue(false);
 		delete (settingsStore.config as Record<string, unknown>).toolApproval;
