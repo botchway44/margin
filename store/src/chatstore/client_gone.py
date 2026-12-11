@@ -8,11 +8,16 @@ import socket
 
 def has_hung_up(connection: socket.socket) -> bool:
     """True when the other end closed the connection. The request was fully read, so anything readable now is either the end of the stream (the page left) or bytes
-    of a next request (the page is still there): peek, never consume."""
+    of a next request (the page is still there): peek, never consume. poll, not select: select cannot take a file descriptor numbered 1024 or higher, and a
+    store with that many files open must not read every live page as gone."""
     try:
-        readable, _, _ = select.select([connection], [], [], 0)
-        if not readable:
+        watcher = select.poll()
+        watcher.register(connection.fileno(), select.POLLIN)
+        events = watcher.poll(0)
+        if not events:
             return False
+        if any(mask & select.POLLNVAL for _, mask in events):
+            return True  # the descriptor is closed
         return connection.recv(1, socket.MSG_PEEK) == b""
-    except (OSError, ValueError):
-        return True
+    except OSError:
+        return True  # a reset or a closed socket
