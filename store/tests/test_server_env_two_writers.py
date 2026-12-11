@@ -8,6 +8,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -66,6 +67,11 @@ def test_the_store_and_the_desktop_never_lose_each_others_saves(tmp_path: Path) 
         proc.stdin.write("go\n")
         proc.stdin.flush()
         for i in range(1, ROUNDS + 1):
+            if i == ROUNDS // 2:
+                # the node program takes a while to start; hold half way until it has really begun saving, so the two overlap on any machine
+                deadline = time.monotonic() + 30
+                while values(env_file.read_text())[1] < 1 and time.monotonic() < deadline:
+                    time.sleep(0.001)
             store.set_server_env("MODEL_FILE", f"m{i:04d}.gguf")
         out, err = proc.communicate(timeout=120)
     finally:
