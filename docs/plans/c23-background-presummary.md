@@ -166,15 +166,13 @@ Real tests:
 - Memory pressure from two models: measured in slice 2; if it swaps, the runner refuses to start when free memory is low (needs an owner-visible rule, see question 3).
 - A summary written for a chat whose text must not leave the machine: the writer is local only (question 1).
 
-## 8. Decisions and open questions
+## 8. Decisions
 
 Decided by the owner, 2026-12-11:
 
 1. **Local writer only: yes, for now.** The pre-summary uses only the local small model, never Claude or Codex, whatever "allow external" says (C-256 stays separate). A background draft must not send chat text out when nobody pressed anything.
 2. **A draft is also prepared when auto-compact is Off: yes.** It is for the manual Compact button, which then answers at once. The new pre-summary setting, not the auto-compact setting, decides whether drafts are made.
 
-Still open:
-
-3. **What if memory is short for two models at once?** On a small Mac the chat model plus the summary model may swap. Proposed answer: measure in slice 2, and skip the draft (log it, and show nothing) when free memory is below a limit we set from that measurement. A visible note, or silence?
+3. **Memory short for two models at once: skip silently.** Slice 2 measures free memory with the chat model and the summary model both loaded and sets the limit. Below it the draft is not started. Nothing appears in the chat and no toast; the skip is a log line, and the Context tab row may say why ("not prepared: memory is low") for anyone who looks. The next compaction then waits for the summary as it does today.
 
 A smaller point to confirm while reading: the default of the new setting stays Off until slice 5 has numbers from a real long chat.
