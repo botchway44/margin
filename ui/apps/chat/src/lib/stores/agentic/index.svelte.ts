@@ -82,6 +82,7 @@ import { ToolsService } from '#lib/services/tools.service.ts';
 import { executeWebTool } from '#lib/services/web.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
+import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { folderState } from '#lib/stores/folder-state.svelte.ts';
@@ -648,20 +649,27 @@ class AgenticStore {
 
 			let live = '';
 
-			return ShellService.executeShell(
-				{
-					command: typeof args.command === 'string' ? args.command : '',
-					timeout: typeof args.timeout === 'number' ? args.timeout : undefined
-				},
-				conversationId,
-				params.once,
-				signal,
-				(piece) => {
-					// the output shows live in the call's row; only the last part is kept in the page (the model gets the store's cut result)
-					live = (live + piece).slice(-LIVE_SHELL_CHARS);
-					context.update(live);
-				}
-			);
+			try {
+				return await ShellService.executeShell(
+					{
+						background: args.background === true ? true : undefined,
+						command: typeof args.command === 'string' ? args.command : '',
+						timeout: typeof args.timeout === 'number' ? args.timeout : undefined
+					},
+					conversationId,
+					params.once,
+					signal,
+					(piece) => {
+						// the output shows live in the call's row; only the last part is kept in the page (the model gets the store's cut result)
+						live = (live + piece).slice(-LIVE_SHELL_CHARS);
+						context.update(live);
+					},
+					// the command is running: its row can now move it to the background
+					(jobId) => backgroundTasksStore.attach(conversationId, toolCall.id, jobId)
+				);
+			} finally {
+				backgroundTasksStore.forget(toolCall.id);
+			}
 		}
 
 		if (toolSource === ToolSource.SERVER) {

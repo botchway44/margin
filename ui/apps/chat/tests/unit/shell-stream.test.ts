@@ -1,6 +1,9 @@
 // Streamed shell output (C-166 S9): with a chunk callback the service uses /api/shell/stream and reports the text as it arrives.
+import { NEWER_SERVICE_TEXT, resetStoreStaleForTests } from '#lib/services/store-stale.ts';
 import { ShellService } from '#lib/services/shell.service.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('svelte-sonner', () => ({ toast: { custom: vi.fn(() => 1), dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn() } }));
 
 type Call = { url: string; init: RequestInit };
 
@@ -101,6 +104,19 @@ describe('ShellService.executeShell with a chunk callback', () => {
 		);
 	});
 
+	it('says the background service is older when the store does not know the stream route (never a raw error, never a fallback to /run)', async () => {
+		resetStoreStaleForTests();
+		respond = () => Response.json({ error: 'unknown action: stream' }, { status: 404 });
+
+		const result = await ShellService.executeShell({ command: 'x' }, 'c', [], undefined, () => {});
+
+		expect(result.isError).toBe(true);
+		expect(result.content).toContain(NEWER_SERVICE_TEXT);
+		expect(result.content).toContain('The command was not run.');
+		expect(result.content).not.toMatch(/unknown action/i);
+		expect(calls.some((c) => c.url.endsWith('/api/shell/run'))).toBe(false);
+	});
+
 	it('reports a stream that ends without a result as an error, never as success', async () => {
 		respond = () => ndjson([{ text: 'half\n' }]);
 
@@ -134,5 +150,55 @@ describe('ShellService.executeShell with a chunk callback', () => {
 		respond = () => Response.json({ exit_code: 0, output: 'hi\n', timed_out: false });
 		await ShellService.executeShell({ command: 'x' }, 'c', []);
 		expect(calls.some((c) => c.url.endsWith('/api/shell/run'))).toBe(true);
+	});
+});
+
+describe('moving to the background and background starts', () => {
+	it('tells the caller the job id from the first line, so the call can be moved', async () => {
+		respond = () => ndjson([{ job: 5 }, { text: 'a' }, { done: DONE }]);
+
+		const jobs: number[] = [];
+
+		await ShellService.executeShell({ command: 'x' }, 'c', [], undefined, () => {}, (id) => jobs.push(id));
+		expect(jobs).toEqual([5]);
+	});
+
+	it('a command moved to the background is a result, not an error, and says where it went', async () => {
+		respond = () =>
+			ndjson([
+				{ job: 5 },
+				{ text: 'up\n' },
+				{ done: { detached: true, exit_code: null, fence_refused: false, job: 5, output: 'up\n', seconds: 3, timed_out: false } }
+			]);
+
+		const result = await ShellService.executeShell({ command: 'x' }, 'c', [], undefined, () => {}, () => {});
+
+		expect(result.isError).toBe(false);
+		expect(result.content).toMatch(/background/i);
+		expect(result.content).toContain('up');
+	});
+
+	it('background: true starts it through the run route and reports the job', async () => {
+		respond = (init) => {
+			expect(JSON.parse(String(init.body))).toMatchObject({ background: true, command: 'serve' });
+
+			return Response.json({ background: true, exit_code: null, job: 9, output: 'listening\n', running: true });
+		};
+
+		const result = await ShellService.executeShell({ background: true, command: 'serve' }, 'c', []);
+
+		expect(calls.some((c) => c.url.endsWith('/api/shell/run'))).toBe(true);
+		expect(result.isError).toBe(false);
+		expect(result.content).toContain('listening');
+		expect(result.content).toMatch(/background/i);
+	});
+
+	it('says plainly when too many commands are running', async () => {
+		respond = () => Response.json({ error: 'Too many commands are running already. Stop one first.' }, { status: 429 });
+
+		const result = await ShellService.executeShell({ background: true, command: 'serve' }, 'c', []);
+
+		expect(result.isError).toBe(true);
+		expect(result.content).toContain('Too many commands');
 	});
 });

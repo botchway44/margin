@@ -1,19 +1,20 @@
-"""Streamed output for the fenced shell (board C-166 S9, docs/plans/shell-fence.md): `stream_fenced` runs a command through `run_fenced` and yields its
-output while it runs, then the final `ShellResult` (the same cut output, exit code and `timed_out` as a plain run). Nothing here keeps the output: the
-reader keeps only the head and tail (fence_run._Keeper), and a bounded queue makes a slow consumer slow the command instead of growing memory."""
+"""Streamed output for the fenced shell (board C-166 S9, S10, docs/plans/shell-fence.md). `follow` reads a `Job` (fence_jobs.py) while it runs and yields its output as
+`Chunk`s, then the `ShellResult` (the same cut output, exit code and `timed_out` as a plain run), or `Moved` when the command was moved to the background and the
+caller's wait is over. Memory is flat: the job keeps only a bounded buffer, a slow reader is simply behind it. `stream_fenced` runs one command that way, unlisted."""
 
 from __future__ import annotations
 
 import codecs
-import queue
+import itertools
 import threading
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass
 
+from .fence_jobs import Job
 from .fence_run import ShellResult, run_fenced
 from .fence_scope import FenceScope
 
-QUEUE_PIECES = 32  # pieces of up to 64 KB waiting for the consumer
+POLL = 0.25  # seconds between looks at whether the reader has gone
 
 
 @dataclass(frozen=True)
@@ -21,43 +22,62 @@ class Chunk:
     text: str
 
 
+@dataclass(frozen=True)
+class Moved:
+    """The command now runs in the background as `job`; `output` is what it printed so far (cut)."""
+
+    job: int
+    output: str
+
+
+def follow(job: Job, gone: Callable[[], bool] = lambda: False) -> Generator[Chunk | ShellResult | Moved, None, None]:
+    """Yield the job's output as it comes. When `gone()` says the reader left, a foreground job is stopped (a background one keeps running) and this returns."""
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    offset = 0
+    while True:
+        job.wait(offset, POLL)
+        data, offset, _ = job.read_bytes(offset)
+        if data and (text := decoder.decode(data)):
+            yield Chunk(text)
+        if job.finished:
+            if job.read_bytes(offset)[0]:
+                continue  # the last bytes arrived with the end
+            if tail := decoder.decode(b"", final=True):
+                yield Chunk(tail)
+            assert job.result is not None
+            yield job.result
+            return
+        if job.background:
+            yield Moved(job.id, job.cut_output())
+            return
+        if gone():
+            job.stopped = True
+            job.stop_event.set()
+            return
+
+
+_unlisted = itertools.count(-1, -1)  # ids of jobs that are not in the manager's list
+
+
 def stream_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None, sandbox_exec: str | None = None,
                   stop: threading.Event | None = None) -> Generator[Chunk | ShellResult, None, None]:
-    """Yield `Chunk`s while the command runs and the `ShellResult` last. Setting `stop` (the caller stopped listening) kills the command's process group."""
-    pieces: queue.Queue[Chunk | ShellResult] = queue.Queue(QUEUE_PIECES)
-    halt = stop or threading.Event()
-    gone = threading.Event()  # the consumer has stopped reading for good
-    decoder = codecs.getincrementaldecoder("utf-8")("replace")  # a character split across two reads comes out whole
-
-    def put(item: Chunk | ShellResult) -> None:
-        while not halt.is_set():
-            try:
-                pieces.put(item, timeout=0.2)
-                return
-            except queue.Full:
-                continue
-
-    def on_chunk(data: bytes) -> None:
-        if text := decoder.decode(data):
-            put(Chunk(text))
-
+    """Run one command and yield its output while it runs, then the result. Setting `stop` (or closing this generator) kills the command's process group."""
+    job = Job(next(_unlisted), "", command, str(scope.cwd), False)
+    if stop is not None:
+        job.stop_event = stop
     def work() -> None:
-        result = run_fenced(command, scope, timeout=timeout, env=env, sandbox_exec=sandbox_exec, on_chunk=on_chunk, stop=halt)
-        while not gone.is_set():  # the result must get through even after stop (the consumer still reads it); only a consumer that is gone ends this
-            try:
-                pieces.put(result, timeout=0.2)
-                return
-            except queue.Full:
-                continue
+        try:
+            result = run_fenced(command, scope, timeout=timeout, env=env, sandbox_exec=sandbox_exec, on_chunk=job.feed, stop=job.stop_event)
+        except Exception as error:  # noqa: BLE001 - a worker that fails must still end its job, or the reader waits for ever
+            result = ShellResult(None, f"The command was not run: the fence failed ({type(error).__name__}).", False, True, 0.0)
+        job.finish(result)
 
     worker = threading.Thread(target=work, daemon=True)
     worker.start()
     try:
-        while True:
-            item = pieces.get()
-            yield item
-            if isinstance(item, ShellResult):
-                return
+        for event in follow(job):
+            if isinstance(event, Moved):
+                continue
+            yield event
     finally:
-        gone.set()
-        halt.set()  # a consumer that quit early (the page left) stops the command
+        job.stop_event.set()

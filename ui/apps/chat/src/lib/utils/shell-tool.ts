@@ -14,6 +14,11 @@ const SHELL_TOOL: ServerToolInfo = {
 			name: BuiltInTool.SERVER_EXEC_SHELL_COMMAND,
 			parameters: {
 				properties: {
+					background: {
+						description:
+							'Set true for a command that should keep running after this call, such as a dev server or a watcher. The call returns at once with the first output and a task number; the person sees it under the chat form and can stop it. Do not use it for a command you need the result of.',
+						type: JsonSchemaType.BOOLEAN
+					},
 					command: { description: 'The shell command to run', type: JsonSchemaType.STRING },
 					timeout: {
 						description: 'Stop the command after this many seconds (default 120, at most 600)',
