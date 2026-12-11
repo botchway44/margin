@@ -93,7 +93,7 @@ function bounds(points: Point[]) {
 	const xs = points.map((p) => p.x);
 	const ys = points.map((p) => p.y);
 
-	return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+	return { h: Math.max(...ys) - Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), x: Math.min(...xs), y: Math.min(...ys) };
 }
 
 /** Marks are fractions of the picture; the page is asked in CSS pixels. A box and a pen ask about an area, the rest about one point. */

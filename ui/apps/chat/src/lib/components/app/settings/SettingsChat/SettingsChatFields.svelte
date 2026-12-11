@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SettingsDefaultPrinciples from './SettingsDefaultPrinciples.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import { Input } from '@ggml-org/llama-ui/ui/input';
@@ -7,7 +8,6 @@
 	import * as Select from '@ggml-org/llama-ui/ui/select';
 	import { Textarea } from '@ggml-org/llama-ui/ui/textarea';
 	import { FlaskConical, RotateCcw } from '@lucide/svelte';
-	import SettingsDefaultPrinciples from './SettingsDefaultPrinciples.svelte';
 	import McpLogo from '#lib/components/app/mcp/McpLogo.svelte';
 	import {
 		SettingsChatParameterSourceIndicator,

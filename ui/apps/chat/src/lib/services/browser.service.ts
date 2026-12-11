@@ -5,18 +5,17 @@
  */
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
+import { describeError } from './store-error';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import {
-	formatBrowserReply,
-	tabName,
-	toRequest,
 	type BrowserToolName,
+	type BrowserWhere,
+	formatBrowserReply,
 	parseTab,
-	type BrowserWhere
-} from '#lib/utils/browser-tool.ts';
+	tabName,
+	toRequest} from '#lib/utils/browser-tool.ts';
 import { SIGNED_IN_SETTING_PLACE, SIGNED_IN_SOURCE, visibleTabs } from '#lib/utils/signed-in-access.ts';
-import { describeError } from './store-error';
 
 type Reply = Record<string, unknown> & { ok?: boolean; error?: string; tab?: number; tabs?: { tab: number; url: string; title: string }[] };
 
@@ -105,6 +104,7 @@ export async function executeBrowserTool(
 		const reply = where === 'app' ? await runApp(approvedHost === undefined ? built.request : { ...built.request, expectHost: approvedHost }, signal) : await runBackground(built.request, signal);
 
 		logEvent('browser.action', conversationId, { action: toolName, ok: reply.ok === true, where });
+
 		if (!reply.ok) return { content: `Browser error: ${reply.error ?? 'unknown'}`, isError: true };
 
 		return { content: formatBrowserReply(toolName, reply, where), isError: false };

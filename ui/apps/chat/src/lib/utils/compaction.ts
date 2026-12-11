@@ -1,8 +1,8 @@
+import { episodesDir } from './episodes-dir';
+import { tokenScale } from './token-scale';
 import { COMPACTION } from '#lib/constants/index.ts';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
-import { episodesDir } from './episodes-dir';
-import { tokenScale } from './token-scale';
 
 /** What the model is told about the saved files, appended to the summary it reads. */
 export function episodesHint(convId: string): string {
@@ -43,6 +43,7 @@ export function ledgerSection(ledger: string | undefined, reserved = 0): string 
 		COMPACTION.LEDGER_INTRO.length -
 		reserved;
 	const kept: string[] = [];
+
 	let used = 0;
 
 	for (let i = lines.length - 1; i >= 0; i--) {
@@ -171,6 +172,7 @@ export function preserveWithinBudget(
 	budgetTokens: number
 ): number {
 	const starts = stepStarts(view);
+
 	let kept = 0;
 	let used = 0;
 

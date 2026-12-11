@@ -17,7 +17,6 @@ export interface SearchConfig {
 }
 
 const uiToken = createUiToken(STORE_URL);
-
 const ENGINE_LINES: Record<SearchEngineName, string> = {
 	brave: 'Brave',
 	duckduckgo: 'DuckDuckGo (often blocked)',
@@ -81,7 +80,6 @@ async function ask(method: 'GET' | 'POST', body?: Record<string, unknown>, retri
 	if (!response.ok) throw await storeFailure(response);
 
 	const data: unknown = await response.json().catch(() => null);
-
 	const config = parseSearchConfig(data);
 
 	if (!config) throw new Error('the chat store answered in a shape this page does not know');

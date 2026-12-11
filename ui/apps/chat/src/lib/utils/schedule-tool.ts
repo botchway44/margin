@@ -103,7 +103,7 @@ export function toScheduleRequest(
 
 		if (!schedule) return { error: scheduleErrorText(tool, 'schedule_create needs a schedule, e.g. "0 9 * * 1-5", "every 2h", "in 30m" or "at 2026-12-07 09:00".') };
 
-		return { body: { access: grantList(args.access), name: text(args.name), prompt, parent: parent || undefined, report: text(args.report), schedule, task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
+		return { body: { access: grantList(args.access), name: text(args.name), parent: parent || undefined, prompt, report: text(args.report), schedule, task: text(args.task) }, method: 'POST', path: '/api/schedule/create' };
 	}
 
 	if (!id) return { error: `${tool} needs the job's id (like j-1a2b3c4d). List the jobs with schedule_list.` };

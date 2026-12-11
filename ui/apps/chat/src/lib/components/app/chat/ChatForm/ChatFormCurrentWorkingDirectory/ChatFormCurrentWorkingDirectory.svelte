@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	import ChatFormCurrentWorkingDirectoryChip from './ChatFormCurrentWorkingDirectoryChip.svelte';
 	import ChatFormCurrentWorkingDirectoryResultsList from './ChatFormCurrentWorkingDirectoryResultsList.svelte';
 	import { SearchInput } from '@ggml-org/llama-ui/app/forms';
@@ -19,6 +18,7 @@
 	import { useDebouncedSearch } from '#lib/hooks/use-debounced-search.svelte.ts';
 	import { usePickerNavigation } from '#lib/hooks/use-picker-navigation.svelte.ts';
 	import { useScrollActiveRow } from '#lib/hooks/use-scroll-active-row.svelte.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { ToolsService } from '#lib/services/tools.service.ts';
 	import { conversationsStore, deviceStore, toolsStore } from '#lib/stores/index.ts';
 	import type { GlobSearchChildResult } from '#lib/types/glob.js';

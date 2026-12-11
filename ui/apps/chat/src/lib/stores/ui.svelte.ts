@@ -91,6 +91,9 @@ class UiStore {
 	/** Whether the main chat form is expanded into its large editor. */
 	isComposerExpanded = $state(false);
 
+	/** Whether the keyboard shortcuts list is open (Cmd+/, or Settings > Keyboard shortcuts). */
+	isShortcutsOpen = $state(false);
+
 	/** Set while the user drags the sidebar edge, so width transitions can step aside. */
 	isSidebarResizing = $state(false);
 
@@ -99,13 +102,13 @@ class UiStore {
 
 	/** Model the details drawer shows, a qualified id or a raw model name. */
 	modelDetailsFocus = $state<string | null>(null);
-
 	/** Route the models page returns to: the last page visited before it. */
 	modelsReturnRoute: ResolvedPathname = resolve(ROUTES.START);
 	/** Bumped to close every open models selector; a counter, so no selector has to reset it. */
 	modelsSelectorCloseSignal = $state(0);
 	/** Section ids in the order the user dragged them into, kept across reloads. */
 	sidebarSectionOrder = $state<string[]>(loadSidebarSectionOrder());
+
 	/** Expanded desktop sidebar width in px; null keeps the stylesheet default. */
 	sidebarWidth = $state<number | null>(this.loadSidebarWidth());
 
@@ -115,9 +118,6 @@ class UiStore {
 	get isDiscoverEnabled(): boolean {
 		return Boolean(settingsStore.getConfig(SETTINGS_KEYS.ENABLE_DISCOVER_MODELS));
 	}
-
-	/** Whether the keyboard shortcuts list is open (Cmd+/, or Settings > Keyboard shortcuts). */
-	isShortcutsOpen = $state(false);
 
 	/** Whether the model details drawer is open. */
 	get isModelDetailsOpen(): boolean {
@@ -233,15 +233,15 @@ class UiStore {
 		this.discoverModelsOpen = true;
 	}
 
-	/** Navigate to the models manager; a no-op while it is hidden. */
-	openShortcuts(): void {
-		this.isShortcutsOpen = true;
-	}
-
 	openModelsManager(): void {
 		if (!this.isModelsManagerShown || this.isModelsPageOpen) return;
 
 		void goto(resolve(ROUTES.MODELS));
+	}
+
+	/** Navigate to the models manager; a no-op while it is hidden. */
+	openShortcuts(): void {
+		this.isShortcutsOpen = true;
 	}
 
 	/**

@@ -173,7 +173,6 @@ export class ChatPaging {
 		const generation = this.generation;
 		const oldest =
 			this.window.get().find((m) => m.type !== 'root' && m.role !== 'system')?.id ?? null;
-
 		const covered = this.window.get().map((m) => m.id);
 
 		try {

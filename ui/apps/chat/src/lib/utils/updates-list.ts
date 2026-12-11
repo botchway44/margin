@@ -2,9 +2,9 @@
  * The rules behind the Updates page, pure so they are tested without a screen: the order, the counts, and which
  * chat a row opens.
  */
-import type { UpdateItem } from '#lib/services/updates.service.ts';
 import { runKey } from './schedule-runs.ts';
 import type { RunRow } from './schedule-tool.ts';
+import type { UpdateItem } from '#lib/services/updates.service.ts';
 
 /** Newest first. */
 export function sortUpdates(items: UpdateItem[]): UpdateItem[] {

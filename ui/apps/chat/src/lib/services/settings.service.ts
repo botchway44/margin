@@ -1,5 +1,5 @@
-import { appStorage } from '#lib/services/app-storage.ts';
 import { CONFIG_LOCALSTORAGE_KEY, USER_OVERRIDES_LOCALSTORAGE_KEY } from '#lib/constants/index.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { browser } from '$app/env';
 
 export const KEEP_MAIL_PREF_KEY = 'Margin.keepMailOutOfNotebook';

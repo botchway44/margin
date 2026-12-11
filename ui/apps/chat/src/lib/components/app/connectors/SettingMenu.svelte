@@ -3,8 +3,8 @@
 	 * ONE tool or group setting: a button with the picture and the words of the current setting ("Needs approval") that opens the three choices,
 	 * each a picture, a label and one short line. `value` null is a group whose tools differ ("Mixed"). The trigger is at least 44px tall on touch.
 	 */
-	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { SETTING_ICONS } from './setting-icons.ts';
+	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { isSetting, type PermissionSetting, SETTING_WORDS, SETTINGS } from '#lib/utils/connector-permissions.ts';
 	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 
@@ -31,9 +31,9 @@
 	<DropdownMenu.Trigger
 		aria-label="{what}: {label}. Change"
 		class="flex min-h-11 shrink-0 items-center gap-2 rounded-md border border-border px-3 text-body-sm hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 lg:min-h-8 {full ? 'w-full justify-between' : ''}"
-		{disabled}
 		data-setting={value ?? 'mixed'}
 		data-testid={testid}
+		{disabled}
 	>
 		<span class="flex items-center gap-2"><Icon size={16} weight="bold" /><span class="whitespace-nowrap">{label}</span></span>
 

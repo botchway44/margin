@@ -4,12 +4,12 @@
 	A change is handed on when it is made: a switch or a pick at once, typed text once it is left.
 -->
 <script lang="ts">
+	import SettingsDefaultPrinciples from './SettingsDefaultPrinciples.svelte';
 	import { NativeSelect } from '@ggml-org/llama-ui/app/forms';
 	import { InsetList, InsetListRow } from '@ggml-org/llama-ui/app/sheets';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import { Textarea } from '@ggml-org/llama-ui/ui/textarea';
 	import { Check, FlaskConical, RotateCcw } from '@lucide/svelte';
-	import SettingsDefaultPrinciples from './SettingsDefaultPrinciples.svelte';
 	import McpLogo from '#lib/components/app/mcp/McpLogo.svelte';
 	import {
 		MANAGE_MCP_SERVERS_LABEL,

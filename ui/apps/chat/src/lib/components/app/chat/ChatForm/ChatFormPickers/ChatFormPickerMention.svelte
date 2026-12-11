@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	import * as Popover from '@ggml-org/llama-ui/ui/popover';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import { File, Folder } from '@lucide/svelte';
@@ -20,6 +19,7 @@
 	} from '#lib/enums/index.ts';
 	import { useDebouncedSearch } from '#lib/hooks/use-debounced-search.svelte.ts';
 	import { usePickerNavigation } from '#lib/hooks/use-picker-navigation.svelte.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { conversationsStore, deviceStore, settingsStore, toolsStore } from '#lib/stores/index.ts';
 	import type { FileMentionEntry, GlobEntryResult } from '#lib/types/index.ts';
 	import { abbreviateHome, runGlobSearchWithChildren } from '#lib/utils/index.ts';

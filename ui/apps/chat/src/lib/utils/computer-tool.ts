@@ -28,6 +28,7 @@ export function toComputerRequest(tool: ComputerToolName, args: Record<string, u
 	const app = typeof args.app === 'string' ? args.app.trim() : '';
 
 	if (tool === 'computer_apps') return { action: 'apps', args: {} };
+
 	if (!app && !(tool === 'computer_screenshot' && args.full_screen === true)) return { error: `${tool} needs the app's name, e.g. "Microsoft Word". List the running apps with computer_apps.` };
 
 	switch (tool) {

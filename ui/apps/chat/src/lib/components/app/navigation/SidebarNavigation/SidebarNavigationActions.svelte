@@ -1,6 +1,6 @@
 <script lang="ts">
-	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { KeyboardShortcutInfo } from '#lib/components/app/index.ts';
 	import {
 		ICON_CLASS_DEFAULT,
@@ -10,8 +10,8 @@
 	} from '#lib/constants/index.ts';
 	import { SidebarAction } from '#lib/enums/index.ts';
 	import { deviceStore, uiStore } from '#lib/stores/index.ts';
-	import type { DesktopIconStripItem } from '#lib/types/index.ts';
 	import { updatesStore } from '#lib/stores/updates.svelte.ts';
+	import type { DesktopIconStripItem } from '#lib/types/index.ts';
 	import { hapticTap } from '#lib/utils/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { page } from '$app/state';

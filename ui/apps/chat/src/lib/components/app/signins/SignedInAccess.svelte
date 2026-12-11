@@ -12,7 +12,7 @@
 	import { getPermissions, putPermissions } from '#lib/services/connector-permissions.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
-	import type { PermissionGroup, PermissionSetting, PermissionsDetail } from '#lib/utils/connector-permissions.ts';
+	import type { PermissionGroup, PermissionsDetail,PermissionSetting } from '#lib/utils/connector-permissions.ts';
 	import { SIGNED_IN_SOURCE } from '#lib/utils/signed-in-access.ts';
 	import { onMount } from 'svelte';
 

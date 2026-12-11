@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** The filed-away chats a query matched, one tap away. Dialog and phone page alike. */
-	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
 	import { Archive } from '@lucide/svelte';
+	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
 
 	interface Props {
 		count: number;

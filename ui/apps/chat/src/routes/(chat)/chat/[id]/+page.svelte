@@ -5,9 +5,9 @@
 	import { openingChat } from '#lib/stores/opening-chat.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { afterNavigate } from '$app/navigation';
-	import { onDestroy } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { onDestroy } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	let chatId = $derived(page.params.id);

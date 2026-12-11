@@ -46,8 +46,8 @@
 
 				<div class="min-w-0 flex-1">
 					<input
-						class="h-11 w-full rounded-md border border-input bg-background px-2 text-body-sm"
 						aria-label="Note {i + 1}, {span(n)}"
+						class="h-11 w-full rounded-md border border-input bg-background px-2 text-body-sm"
 						data-note-id={n.id}
 						data-testid="textmark-input"
 						maxlength={ANNOTATE_MAX_NOTE}

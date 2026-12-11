@@ -1,6 +1,6 @@
 import { PWA_FILE_PATHS, SW_CONFIG } from '#lib/constants/index.ts';
-import { shouldApplyAtOnce } from '#lib/utils/pwa-update.ts';
 import { withBase } from '#lib/utils/base-path.ts';
+import { shouldApplyAtOnce } from '#lib/utils/pwa-update.ts';
 import { dev } from '$app/env';
 import { updated } from '$app/state';
 

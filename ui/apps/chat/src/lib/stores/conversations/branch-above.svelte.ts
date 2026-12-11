@@ -6,10 +6,32 @@
 import type { DatabaseMessage } from '#lib/types/database.js';
 
 export class BranchAbove {
+	private generation = 0;
 	/** The branch before the window, as read (never the window itself: it is already in memory there): it may overlap what an older page has since loaded (see `before`). */
 	private held = $state.raw<DatabaseMessage[]>([]);
-	private generation = 0;
 	private inFlight: Promise<void> = Promise.resolve();
+
+	/** The ids of what is kept above the window (for tests of the memory shape). */
+	get heldIds(): string[] {
+		return this.held.map((m) => m.id);
+	}
+
+	/**
+	 * The messages above the window: those of the branch read that come before `first`, the oldest non-system message the window holds,
+	 * without any the window already has (an older page that was scrolled in, or the system prompt it holds apart).
+	 */
+	before(
+		first: DatabaseMessage | undefined,
+		window: readonly DatabaseMessage[] = []
+	): DatabaseMessage[] {
+		if (this.held.length === 0 || !first) return [];
+
+		const at = this.held.findIndex((m) => m.id === first.id);
+		const older = at < 0 ? this.held : this.held.slice(0, at);
+		const have = new Set(window.map((m) => m.id));
+
+		return older.filter((m) => !have.has(m.id));
+	}
 
 	/** Forgets what was read (another chat, or the branch changed): an answer still coming is dropped. */
 	clear(): void {
@@ -17,9 +39,14 @@ export class BranchAbove {
 		this.held = [];
 	}
 
-	/** The ids of what is kept above the window (for tests of the memory shape). */
-	get heldIds(): string[] {
-		return this.held.map((m) => m.id);
+	/** A message that was deleted (the system prompt placeholder): it is no longer on the branch, so it is no longer counted. */
+	forget(id: string): void {
+		if (this.held.some((m) => m.id === id)) this.held = this.held.filter((m) => m.id !== id);
+	}
+
+	/** Resolves when the read that is under way is done. */
+	ready(): Promise<void> {
+		return this.inFlight;
 	}
 
 	/**
@@ -55,11 +82,6 @@ export class BranchAbove {
 		return this.inFlight;
 	}
 
-	/** A message that was deleted (the system prompt placeholder): it is no longer on the branch, so it is no longer counted. */
-	forget(id: string): void {
-		if (this.held.some((m) => m.id === id)) this.held = this.held.filter((m) => m.id !== id);
-	}
-
 	/** An older page joined the window: what it now holds is no longer "above", so it stops being kept here. */
 	trim(first: DatabaseMessage | undefined): void {
 		if (this.held.length === 0 || !first) return;
@@ -67,27 +89,5 @@ export class BranchAbove {
 		const at = this.held.findIndex((m) => m.id === first.id);
 
 		if (at >= 0) this.held = this.held.slice(0, at);
-	}
-
-	/** Resolves when the read that is under way is done. */
-	ready(): Promise<void> {
-		return this.inFlight;
-	}
-
-	/**
-	 * The messages above the window: those of the branch read that come before `first`, the oldest non-system message the window holds,
-	 * without any the window already has (an older page that was scrolled in, or the system prompt it holds apart).
-	 */
-	before(
-		first: DatabaseMessage | undefined,
-		window: readonly DatabaseMessage[] = []
-	): DatabaseMessage[] {
-		if (this.held.length === 0 || !first) return [];
-
-		const at = this.held.findIndex((m) => m.id === first.id);
-		const older = at < 0 ? this.held : this.held.slice(0, at);
-		const have = new Set(window.map((m) => m.id));
-
-		return older.filter((m) => !have.has(m.id));
 	}
 }

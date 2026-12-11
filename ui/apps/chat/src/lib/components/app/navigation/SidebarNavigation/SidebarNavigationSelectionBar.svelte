@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { jobsMadeBy } from '#lib/services/schedule.service.ts';
-	import { jobsKeptText } from '#lib/utils/jobs-kept.ts';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import { Archive, Download, Pin, PinOff, Trash2, X } from '@lucide/svelte';
 	import {
@@ -9,6 +7,8 @@
 		DialogConversationArchive
 	} from '#lib/components/app/index.ts';
 	import { TooltipSide } from '#lib/enums/index.ts';
+	import { jobsMadeBy } from '#lib/services/schedule.service.ts';
+	import { jobsKeptText } from '#lib/utils/jobs-kept.ts';
 
 	interface Props {
 		class?: string;

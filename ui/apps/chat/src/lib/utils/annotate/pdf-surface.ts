@@ -1,5 +1,5 @@
 /** A PDF (a file in Margin, or one attached to a chat) as a Mark up surface (docs/plans/annotate.md 5.2). One page is rendered at a time. */
-import { type Surface, type Loaded, type PagedSource } from '#lib/stores/annotate.svelte.ts';
+import { type Loaded, type PagedSource,type Surface } from '#lib/stores/annotate.svelte.ts';
 import { type Mark } from '#lib/utils/annotate/model.ts';
 import { type PdfTextItem, textUnderMark } from '#lib/utils/annotate/pdf-page.ts';
 import { pdfDpiToScale } from '#lib/utils/pdf-dpi.ts';
@@ -18,7 +18,6 @@ export async function openPdf(bytes: ArrayBuffer, dpi: number): Promise<PagedSou
 	const pdfjs = await loadPdfjs();
 	const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise;
 	const texts = new Map<number, Promise<{ items: PdfTextItem[]; width: number; height: number }>>();
-
 	const text = (n: number) => {
 		let found = texts.get(n);
 
@@ -86,6 +85,7 @@ export interface PdfSurfaceInput {
 
 export function pdfSurface(input: PdfSurfaceInput): Surface {
 	let opened: Promise<PagedSource> | undefined;
+
 	const open = () => (opened ??= input.bytes().then((b) => openPdf(b, input.dpi)));
 
 	return {

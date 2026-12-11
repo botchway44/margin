@@ -27,8 +27,8 @@
 	} from '#lib/constants/index.ts';
 	import { AgenticSectionType, AttachmentType } from '#lib/enums/index.ts';
 	import { backgroundTasksStore, settingsStore } from '#lib/stores/index.ts';
-	import { fenceNoteFor } from '#lib/utils/fence-words.ts';
 	import type { AgenticSection, DatabaseMessageExtra, ToolResultLine } from '#lib/types/index.ts';
+	import { fenceNoteFor } from '#lib/utils/fence-words.ts';
 	import {
 		type ExecShellExitStatus,
 		highlightCode,

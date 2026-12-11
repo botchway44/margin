@@ -10,7 +10,7 @@ import {
 	ANNOTATE_MAX_TITLE
 } from '#lib/constants/annotate.constants.ts';
 import { type Mark, numbered } from '#lib/utils/annotate/model.ts';
-import { type TextNote, TEXT_MAX_NOTES } from '#lib/utils/annotate/text-notes.ts';
+import { TEXT_MAX_NOTES,type TextNote } from '#lib/utils/annotate/text-notes.ts';
 
 /** Words copied from somewhere else, made safe to quote on one line. */
 export function neutralise(text: string, max: number): string {

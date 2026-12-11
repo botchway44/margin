@@ -15,6 +15,7 @@ import { deviceStore } from '#lib/stores/device.svelte.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import type { SettingsExportType } from '#lib/types/index.ts';
+import { FENCE_APPROVAL_NOTE } from '#lib/utils/fence-words.ts';
 import {
 	configToParameterRecord,
 	getConfigValue,
@@ -22,7 +23,6 @@ import {
 	parseMcpServerSettings,
 	setConfigValue
 } from '#lib/utils/index.ts';
-import { FENCE_APPROVAL_NOTE } from '#lib/utils/fence-words.ts';
 import { migrateApproval } from '#lib/utils/tool-approval.ts';
 import { browser } from '$app/env';
 import { setMode } from 'mode-watcher';

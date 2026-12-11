@@ -14,6 +14,13 @@ class ConnectorPermissionsStore {
 	/** the last answer from the store (null before the first) */
 	stored = $state<StoredPermissions | null>(null);
 
+	/** The setting right now, from a fresh read. Unknown (the store cannot be asked and nothing was held) means ask first. */
+	async check(source: string, tool: string, unknown: PermissionGroup, signal?: AbortSignal, strict = false): Promise<PermissionSetting> {
+		const latest = await this.refresh(signal);
+
+		return latest === null ? 'ask' : effectiveSetting(latest, source, tool, unknown, strict);
+	}
+
 	/** Reads the settings again; a failure keeps what was known. */
 	async refresh(signal?: AbortSignal): Promise<StoredPermissions | null> {
 		try {
@@ -28,13 +35,6 @@ class ConnectorPermissionsStore {
 	/** The setting from what the page holds. With nothing held yet it says ask (not blocked): the call itself is checked again, fresh, when it runs. */
 	settingHeld(source: string, tool: string, unknown: PermissionGroup): PermissionSetting {
 		return this.stored === null ? 'ask' : effectiveSetting(this.stored, source, tool, unknown);
-	}
-
-	/** The setting right now, from a fresh read. Unknown (the store cannot be asked and nothing was held) means ask first. */
-	async check(source: string, tool: string, unknown: PermissionGroup, signal?: AbortSignal, strict = false): Promise<PermissionSetting> {
-		const latest = await this.refresh(signal);
-
-		return latest === null ? 'ask' : effectiveSetting(latest, source, tool, unknown, strict);
 	}
 }
 

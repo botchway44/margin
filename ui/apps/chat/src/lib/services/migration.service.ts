@@ -8,7 +8,6 @@
  * migration. All migrations are non-destructive for downgrade compatibility.
  */
 
-import { appStorage } from '#lib/services/app-storage.ts';
 import {
 	CONFIG_LOCALSTORAGE_KEY,
 	DB_APP_NAME_DEPRECATED,
@@ -27,6 +26,7 @@ import {
 	STORAGE_APP_NAME_DEPRECATED
 } from '#lib/constants/index.ts';
 import { BooleanString, MessageRole } from '#lib/enums/index.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import type { McpServerOverride } from '#lib/types/database.js';
 import { withSearchChatsDisabled } from '#lib/utils/search-chats.ts';
 import Dexie from 'dexie';

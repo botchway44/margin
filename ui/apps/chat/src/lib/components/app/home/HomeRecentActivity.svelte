@@ -10,7 +10,9 @@
 	import { onMount } from 'svelte';
 
 	/** from the last look (kept across pages) so it shows at once; null only before the first answer of this window */
-	let items = $state<ActivityItem[] | null>((() => { const held = lastHome(); return held ? activity(held) : null; })());
+	let items = $state<ActivityItem[] | null>((() => { const held = lastHome();
+
+ return held ? activity(held) : null; })());
 
 	onMount(async () => {
 		const next = await loadHomeCached();

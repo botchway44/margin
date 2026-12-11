@@ -11,14 +11,14 @@ export interface Page<T> {
 }
 
 export class InfiniteList<T> {
+	/** why the last page failed; null when it did not */
+	error = $state<string | null>(null);
+	hasMore = $state(false);
 	items = $state<T[]>([]);
 	/** the first page has come (skeletons until then) */
 	loaded = $state(false);
 	/** the next page is on its way (skeleton rows under the list) */
 	loadingMore = $state(false);
-	hasMore = $state(false);
-	/** why the last page failed; null when it did not */
-	error = $state<string | null>(null);
 	private cursor: string | null = null;
 	/** bumped by every reset, so an answer that was asked before it is thrown away */
 	private generation = 0;
@@ -59,6 +59,7 @@ export class InfiniteList<T> {
 	/** Adds the next page. Calls that arrive while one is loading share it, so a busy scroll event makes one request. */
 	loadMore(): Promise<void> {
 		if (this.inFlight) return this.inFlight;
+
 		if (!this.hasMore || !this.loaded) return Promise.resolve();
 
 		const generation = this.generation;
@@ -89,6 +90,13 @@ export class InfiniteList<T> {
 		this.inFlight = run;
 
 		return run;
+	}
+
+	/** Puts a row on top (a chat just made, or one just touched) without asking the store. */
+	prepend(item: T): void {
+		const key = this.keyOf(item);
+
+		this.items = [item, ...this.items.filter((existing) => this.keyOf(existing) !== key)];
 	}
 
 	/**
@@ -122,6 +130,7 @@ export class InfiniteList<T> {
 			const tail = this.items.filter((item) => !fresh.has(this.keyOf(item)) && orderOf(item) < floor);
 
 			this.items = [...page.items, ...tail];
+
 			if (tail.length === 0) {
 				this.cursor = page.nextCursor;
 				this.hasMore = page.hasMore;
@@ -137,12 +146,5 @@ export class InfiniteList<T> {
 		const gone = new Set(keys);
 
 		this.items = this.items.filter((item) => !gone.has(this.keyOf(item)));
-	}
-
-	/** Puts a row on top (a chat just made, or one just touched) without asking the store. */
-	prepend(item: T): void {
-		const key = this.keyOf(item);
-
-		this.items = [item, ...this.items.filter((existing) => this.keyOf(existing) !== key)];
 	}
 }

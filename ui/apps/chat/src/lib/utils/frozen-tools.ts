@@ -51,14 +51,14 @@ export class FrozenToolLists {
 		return built;
 	}
 
-	/** The chat's frozen list as it is, without freezing anything (the Context tab only looks), or null before its first request. */
-	peek(conversationId: string): OpenAIToolDefinition[] | null {
-		return this.chats.get(conversationId)?.tools ?? null;
-	}
-
 	/** The tool names the chat's frozen list offers, or null before its first request. */
 	offeredNames(conversationId: string): ReadonlySet<string> | null {
 		return this.chats.get(conversationId)?.names ?? null;
+	}
+
+	/** The chat's frozen list as it is, without freezing anything (the Context tab only looks), or null before its first request. */
+	peek(conversationId: string): OpenAIToolDefinition[] | null {
+		return this.chats.get(conversationId)?.tools ?? null;
 	}
 
 	/**

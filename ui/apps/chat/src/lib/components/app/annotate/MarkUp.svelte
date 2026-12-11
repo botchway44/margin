@@ -28,8 +28,8 @@
 		setNote,
 		undo as undoStep
 	} from '#lib/utils/annotate/model.ts';
-	import { buildPagedSend } from '#lib/utils/annotate/pdf-send.ts';
 	import { pagesWithMarks, tickedByDefault } from '#lib/utils/annotate/pdf-pages.ts';
+	import { buildPagedSend } from '#lib/utils/annotate/pdf-send.ts';
 	import { deliver, pictureToUpload } from '#lib/utils/annotate/send.ts';
 	import { page } from '$app/state';
 	import NoteIcon from 'phosphor-svelte/lib/NoteIcon';

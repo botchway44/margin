@@ -33,10 +33,10 @@ export function createNavHistory(nav: NavLike | undefined, onChange: () => void 
 	nav?.addEventListener('currententrychange', sync);
 
 	return {
+		back() { if (nav?.canGoBack) void nav.back(); },
 		get canGoBack() { return canGoBack; },
 		get canGoForward() { return canGoForward; },
-		back() { if (nav?.canGoBack) void nav.back(); },
-		forward() { if (nav?.canGoForward) void nav.forward(); },
-		destroy() { nav?.removeEventListener('currententrychange', sync); }
+		destroy() { nav?.removeEventListener('currententrychange', sync); },
+		forward() { if (nav?.canGoForward) void nav.forward(); }
 	};
 }

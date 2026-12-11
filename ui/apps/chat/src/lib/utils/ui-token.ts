@@ -26,6 +26,7 @@ export function createUiToken(storeUrl: string, fetchFn: (url: string, init: { s
 				})
 				.catch((error: unknown) => {
 					kept = null;
+
 					throw error;
 				});
 

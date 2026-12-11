@@ -35,6 +35,7 @@ function plainAssistant(m: ApiChatMessageData | undefined): m is ApiChatMessageD
 
 export function repairTrailingAssistants(messages: ApiChatMessageData[]): ApiChatMessageData[] {
 	const out = [...messages];
+
 	let changed = false;
 
 	while (out.length > 1 && (isEmptyAssistant(out[out.length - 1]) || isUnansweredToolCall(out[out.length - 1]))) {

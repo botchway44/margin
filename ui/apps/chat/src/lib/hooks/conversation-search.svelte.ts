@@ -37,13 +37,20 @@ export interface ConversationSearchOptions {
 }
 
 export class ConversationSearch {
+	readonly messagesMore: PagedResults;
+
 	/** Whether the filed-away chats a query matched are listed. */
 	showArchived = $state(false);
 
+	private readonly contentSearch: ReturnType<typeof useDebouncedSearch>;
+	private done = $state(true);
+	private error = $state<string | null>(null);
+
+	private loadingMore = $state(false);
+	private matches = $state.raw<ConversationContentMatch[]>([]);
 	/** What a pin or unpin here just made of a chat, until the list is read again: a found chat may be older than the ones the store holds. */
 	private readonly pinNow = new SvelteMap<string, boolean>();
-
-	private titleTerm = '';
+	private scan: ConversationContentSearch | null = null;
 	private readonly titleList = new InfiniteList<DatabaseConversation>(
 		(cursor) =>
 			DatabaseService.getConversationsPage({
@@ -58,35 +65,9 @@ export class ConversationSearch {
 	);
 	private readonly titleSearch: ReturnType<typeof useDebouncedSearch>;
 
-	private matches = $state.raw<ConversationContentMatch[]>([]);
-	private scan: ConversationContentSearch | null = null;
-	private done = $state(true);
-	private loadingMore = $state(false);
-	private error = $state<string | null>(null);
-	private readonly contentSearch: ReturnType<typeof useDebouncedSearch>;
-
 	// getters, not $derived fields: a field initializer runs before the constructor has stored `opts`; reads stay reactive
 
-	/** Chats whose name holds the words, as the store answered; a row of an older answer is dropped by the live text. */
-	get titleMatches(): DatabaseConversation[] {
-		const needle = this.opts.getQuery().trim().toLowerCase();
-
-		return needle ? this.titleList.items.filter((conversation) => conversation.name.toLowerCase().includes(needle)) : [];
-	}
-
-	/** The Chats section: by name, not filed away. */
-	get chats(): DatabaseConversation[] {
-		return this.titleMatches.filter((conversation) => !conversation.archived);
-	}
-
-	/** The In messages section: found by what was said in them, not filed away, not already listed by name. */
-	get messages(): ConversationContentMatch[] {
-		if (!this.opts.getQuery().trim()) return [];
-
-		const named = new Set(this.titleMatches.map((conversation) => conversation.id));
-
-		return this.matches.filter(({ conversation }) => !conversation.archived && !named.has(conversation.id));
-	}
+	private titleTerm = '';
 
 	/** Filed-away chats the query met by name or by message, once each. */
 	get archived(): DatabaseConversation[] {
@@ -106,12 +87,54 @@ export class ConversationSearch {
 		return this.showArchived && this.archived.length > 0;
 	}
 
+	/** The Chats section: by name, not filed away. */
+	get chats(): DatabaseConversation[] {
+		return this.titleMatches.filter((conversation) => !conversation.archived);
+	}
+
+	/** A search is waiting or on its way. */
+	get chatsLoading(): boolean {
+		return this.titleSearch.isSearching;
+	}
+
 	/** Chats section paging: the end of the list asks the store for the next page of names. */
 	get chatsMore(): PagedResults {
 		return this.titleList;
 	}
 
-	readonly messagesMore: PagedResults;
+	/** The In messages section: found by what was said in them, not filed away, not already listed by name. */
+	get messages(): ConversationContentMatch[] {
+		if (!this.opts.getQuery().trim()) return [];
+
+		const named = new Set(this.titleMatches.map((conversation) => conversation.id));
+
+		return this.matches.filter(({ conversation }) => !conversation.archived && !named.has(conversation.id));
+	}
+
+	get messagesLoading(): boolean {
+		return this.contentSearch.isSearching;
+	}
+
+	/** Chats whose name holds the words, as the store answered; a row of an older answer is dropped by the live text. */
+	get titleMatches(): DatabaseConversation[] {
+		const needle = this.opts.getQuery().trim().toLowerCase();
+
+		return needle ? this.titleList.items.filter((conversation) => conversation.name.toLowerCase().includes(needle)) : [];
+	}
+
+	/** Stops both searches and empties what they found. */
+	clear(): void {
+		this.titleSearch.cancel();
+		this.contentSearch.cancel();
+		this.matches = [];
+		this.scan = null;
+		this.done = true;
+		this.error = null;
+		this.titleTerm = '';
+		this.titleList.items = [];
+		this.titleList.hasMore = false;
+		this.titleList.error = null;
+	}
 
 	constructor(private readonly opts: ConversationSearchOptions) {
 		this.titleSearch = useDebouncedSearch({
@@ -166,42 +189,11 @@ export class ConversationSearch {
 			get items() {
 				return self.matches;
 			},
-			loadMore: () => this.loadMoreMessages(),
 			get loadingMore() {
 				return self.loadingMore;
-			}
+			},
+			loadMore: () => this.loadMoreMessages()
 		};
-	}
-
-	/** A search is waiting or on its way. */
-	get chatsLoading(): boolean {
-		return this.titleSearch.isSearching;
-	}
-
-	get messagesLoading(): boolean {
-		return this.contentSearch.isSearching;
-	}
-
-	/** Starts both searches for `term` (they wait for typing to settle). */
-	track(term: string): void {
-		this.titleSearch.setLoading(true);
-		this.titleSearch.run(term);
-		this.contentSearch.setLoading(true);
-		this.contentSearch.run(term);
-	}
-
-	/** Stops both searches and empties what they found. */
-	clear(): void {
-		this.titleSearch.cancel();
-		this.contentSearch.cancel();
-		this.matches = [];
-		this.scan = null;
-		this.done = true;
-		this.error = null;
-		this.titleTerm = '';
-		this.titleList.items = [];
-		this.titleList.hasMore = false;
-		this.titleList.error = null;
 	}
 
 	isPinned(conversation: DatabaseConversation): boolean {
@@ -210,6 +202,14 @@ export class ConversationSearch {
 
 	async togglePin(id: string): Promise<void> {
 		this.pinNow.set(id, await this.opts.togglePin(id));
+	}
+
+	/** Starts both searches for `term` (they wait for typing to settle). */
+	track(term: string): void {
+		this.titleSearch.setLoading(true);
+		this.titleSearch.run(term);
+		this.contentSearch.setLoading(true);
+		this.contentSearch.run(term);
 	}
 
 	private async loadMoreMessages(): Promise<void> {

@@ -56,6 +56,7 @@
 
 	<Loadable onretry={refresh} state={{ count: loaded ? 1 : 0, failed, loaded }} testid="systems" what="the systems">
 		{#snippet skeleton()}<SkeletonRows count={1} gapClass="gap-3" rowClass="h-[11.125rem] rounded-xl" />
+
 			<SkeletonRows class="mt-2" count={4} gapClass="gap-0" rowClass="h-[6.3rem] rounded-none max-md:h-[9.8rem]" />{/snippet}
 
 		<SystemsPanel {approvals} onrefresh={refresh} {systems} />

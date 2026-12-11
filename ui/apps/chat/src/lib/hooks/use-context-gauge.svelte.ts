@@ -11,7 +11,6 @@ import {
 } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/context-gauge.ts';
 import { STATS_UNITS } from '#lib/constants/index.ts';
 import { ColorLevel } from '#lib/enums/index.ts';
-import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import {
 	chatStore,
 	contextStatsStore,
@@ -20,6 +19,7 @@ import {
 	settingsStore
 } from '#lib/stores/index.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
+import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { page } from '$app/state';
 
 export interface UseContextGaugeReturn {

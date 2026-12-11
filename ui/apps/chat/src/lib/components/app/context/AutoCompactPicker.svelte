@@ -3,9 +3,9 @@
 	 * Where the chat compacts by itself: 60%, 70%, 80% or Off. It writes the SAME setting as the Settings page (compactionAuto +
 	 * compactionAutoAt, see utils/compaction-setting.ts), through the one autosave, so there is no second copy.
 	 */
-	import { settingsSave } from '#lib/stores/settings-save-live.svelte.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
-	import { AUTO_COMPACT_CHOICES, autoCompactChoice, writeAutoCompact, type AutoCompactChoice } from '#lib/utils/compaction-setting.ts';
+	import { settingsSave } from '#lib/stores/settings-save-live.svelte.ts';
+	import { AUTO_COMPACT_CHOICES, type AutoCompactChoice,autoCompactChoice, writeAutoCompact } from '#lib/utils/compaction-setting.ts';
 
 	const choices: { label: string; value: AutoCompactChoice }[] = [...AUTO_COMPACT_CHOICES.map((v) => ({ label: `${v}%`, value: v })), { label: 'Off', value: 'off' as const }];
 	const current = $derived(autoCompactChoice(settingsStore.config));

@@ -18,9 +18,9 @@
 		SearchSectionHeader,
 		SearchSnippet
 	} from '#lib/components/app/index.ts';
-	import { LIST_ROW_COMPACT_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import { ModelsDiscoverDetailsContainer } from '#lib/components/app/models/discover/index.ts';
+	import { LIST_ROW_COMPACT_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import {
 		CONVERSATION_SEARCH_HUB_DEBOUNCE_MS,
 		CONVERSATION_SEARCH_HUB_LIMIT,
@@ -34,8 +34,8 @@
 		SIDEBAR_FOOTER_ITEMS
 	} from '#lib/constants/index.ts';
 	import { KeyboardKey, SidebarAction } from '#lib/enums/index.ts';
-	import { useDebouncedSearch } from '#lib/hooks/use-debounced-search.svelte.ts';
 	import { ConversationSearch, type PagedResults } from '#lib/hooks/conversation-search.svelte.ts';
+	import { useDebouncedSearch } from '#lib/hooks/use-debounced-search.svelte.ts';
 	import { HuggingFaceService } from '#lib/services/index.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import {

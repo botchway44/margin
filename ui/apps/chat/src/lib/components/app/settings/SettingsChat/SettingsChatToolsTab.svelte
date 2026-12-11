@@ -1,10 +1,10 @@
 <script lang="ts">
+	import SettingsChatSearchEngine from './SettingsChatSearchEngine.svelte';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import * as Select from '@ggml-org/llama-ui/ui/select';
-	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
-	import SettingsChatSearchEngine from './SettingsChatSearchEngine.svelte';
 	import { McpServerIdentity, TruncatedText } from '#lib/components/app/index.ts';
+	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
 	import {
 		ICON_CLASS_DEFAULT,
 		TOOL_SETTINGS_TEXT,

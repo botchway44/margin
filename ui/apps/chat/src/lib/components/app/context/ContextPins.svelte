@@ -7,13 +7,13 @@
 	 */
 	import ContextLine from './ContextLine.svelte';
 	import ContextRow from './ContextRow.svelte';
-	import PinAutoIcon from '#lib/components/app/memory/PinAutoIcon.svelte';
-	import PinHandIcon from '#lib/components/app/memory/PinHandIcon.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Textarea } from '@ggml-org/llama-ui/ui/textarea';
+	import PinAutoIcon from '#lib/components/app/memory/PinAutoIcon.svelte';
+	import PinHandIcon from '#lib/components/app/memory/PinHandIcon.svelte';
 	import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
-	import { type ContextPinsState, createContextPins, pinLabel } from '#lib/utils/context-pins.ts';
 	import type { BreakdownRow } from '#lib/utils/context-breakdown.ts';
+	import { type ContextPinsState, createContextPins, pinLabel } from '#lib/utils/context-pins.ts';
 	import { pinCountLine } from '#lib/utils/memory-pins.ts';
 
 	interface Props {
@@ -55,7 +55,7 @@
 	{/if}
 
 	{#if open}
-		<div class="flex flex-col gap-2 px-1 pt-1 pb-2" data-testid="context-pins-list" id={regionId} role="group" aria-label="Pins in this chat">
+		<div aria-label="Pins in this chat" class="flex flex-col gap-2 px-1 pt-1 pb-2" data-testid="context-pins-list" id={regionId} role="group">
 			{#if view.undo}
 				<div class="flex min-h-11 items-center justify-between gap-2 rounded-md bg-muted px-2 py-1 text-body-sm lg:min-h-8" data-testid="context-pins-undo-bar" role="status">
 					<span>Removed from pins.</span>
@@ -78,8 +78,8 @@
 									class="min-h-24 text-body-sm"
 									data-testid="context-pin-input"
 									oninput={(event) => controller.setDraft(event.currentTarget.value)}
-									value={view.editing.draft}
 									{onkeydown}
+									value={view.editing.draft}
 								/>
 
 								<span class="text-caption {view.editing.draft.length > limit ? 'text-destructive' : 'text-muted-foreground'}" data-testid="context-pin-count">{view.editing.draft.length.toLocaleString()} of {limit.toLocaleString()} characters</span>

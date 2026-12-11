@@ -6,8 +6,8 @@
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { agoText, projectLine } from '#lib/utils/project-label.ts';
-	import FolderSimpleIcon from 'phosphor-svelte/lib/FolderSimpleIcon';
 	import { resolve } from '$app/paths';
+	import FolderSimpleIcon from 'phosphor-svelte/lib/FolderSimpleIcon';
 	import { onMount } from 'svelte';
 
 	let open = $state(false);

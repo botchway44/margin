@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * The person edits a scheduled task: a wide dialog with four tabs (Instructions, Schedule, Access, Updates) and the name on top.
 	 * Saving sends only what changed. A change the store covers with its fingerprint voids the approval: the dialog says so before
@@ -14,26 +13,26 @@
 	import * as Tabs from '@ggml-org/llama-ui/ui/tabs';
 	import { Textarea } from '@ggml-org/llama-ui/ui/textarea';
 	import { updateJob } from '#lib/services/schedule.service.ts';
-	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import {
-		changeSummary,
 		changedFields,
+		changeSummary,
 		describeSchedule,
 		draftOf,
 		MAX_NAME,
 		MAX_PROMPT,
 		nextRunAt,
+		type PickerKind,
 		pickerToSchedule,
 		scheduleToPicker,
 		validateSchedule,
-		WEEKDAY_NAMES,
-		type PickerKind
-	} from '#lib/utils/schedule-edit.ts';
+		WEEKDAY_NAMES	} from '#lib/utils/schedule-edit.ts';
 	import { type JobRow, when } from '#lib/utils/schedule-tool.ts';
 	import { untrack } from 'svelte';
 
-	let { job, open = $bindable(false), onsaved }: { job: JobRow; open: boolean; onsaved: (job: JobRow, kind: 'settings' | 'approval' | 'none') => void } = $props();
+	let { job, onsaved, open = $bindable(false) }: { job: JobRow; open: boolean; onsaved: (job: JobRow, kind: 'settings' | 'approval' | 'none') => void } = $props();
 
 	const PRESETS: { value: PickerKind; label: string }[] = [
 		{ label: 'Every few minutes', value: 'minutes' },
@@ -108,7 +107,7 @@
 	}
 </script>
 
-<Dialog.Root {open} onOpenChange={ask}>
+<Dialog.Root onOpenChange={ask} {open}>
 	<Dialog.Content class="flex max-h-[100dvh] flex-col gap-0 p-0 md:max-h-[90dvh] md:w-[calc(100vw-4rem)]! md:max-w-3xl!" data-testid="job-edit-dialog" onEscapeKeydown={(event) => { if (kind !== 'none') { event.preventDefault(); confirmClose = true; } }}>
 		<Dialog.Header class="gap-3 border-b border-border/40 p-5">
 			<Dialog.Title class="text-title">Edit task</Dialog.Title>

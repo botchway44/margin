@@ -8,9 +8,9 @@
 	import { AttachmentType, MimeTypeApplication, PdfViewMode } from '#lib/enums/index.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import type { ChatAttachmentDisplayItem } from '#lib/types/index.ts';
+	import { pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
 	import { convertPDFToImage, convertPDFToText } from '#lib/utils/browser-only.ts';
 	import { getLanguageFromFilename } from '#lib/utils/index.ts';
-	import { pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
 	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 
 	interface Props {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** A results section's title, with the spinner while its search is on its way. Dialog and phone page alike. */
-	import { ICON_CLASS_XS } from '#lib/constants/index.ts';
 	import { Loader2 } from '@lucide/svelte';
+	import { ICON_CLASS_XS } from '#lib/constants/index.ts';
 
 	interface Props {
 		loading?: boolean;

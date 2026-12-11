@@ -11,6 +11,7 @@
  */
 const WINDOW = 12;
 const IDENTICAL_BEFORE_BLOCK = 2;
+
 export const BLOCKS_BEFORE_STOP = 3;
 const POLLED_TOOLS = new Set(['background_task']);
 
@@ -51,8 +52,8 @@ function sortKeys(value: unknown): unknown {
 export type LoopVerdict = { action: 'run' } | { action: 'block'; times: number } | { action: 'stop' };
 
 export class LoopGuard {
-	private recent: { key: string; result: string }[] = [];
 	private blocksInRow = 0;
+	private recent: { key: string; result: string }[] = [];
 
 	/** Ask before running a call. */
 	check(toolName: string, argsJson: string): LoopVerdict {

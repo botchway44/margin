@@ -24,7 +24,7 @@
 		testid?: string;
 	}
 
-	let { list, rows = 3, rowClass = 'h-9', class: className = '', testid = 'list' }: Props = $props();
+	let { class: className = '', list, rowClass = 'h-9', rows = 3, testid = 'list' }: Props = $props();
 
 	let end = $state<HTMLElement | null>(null);
 
@@ -36,6 +36,7 @@
 		void list.items.length;
 
 		if (!end || typeof IntersectionObserver === 'undefined') return;
+
 		const observer = new IntersectionObserver(
 			(entries) => {
 				// asked for at the moment it matters: someone who reduces motion gets a page only from the button
@@ -45,7 +46,6 @@
 			},
 			{ rootMargin: '240px' }
 		);
-
 		const target = end;
 		const timer = setTimeout(() => observer.observe(target), SETTLE_MS);
 

@@ -12,13 +12,13 @@
 
 {#if leavesMachine}
 	<span
-		data-testid="badge-off-mac"
 		class={[
 			'inline-flex items-center gap-1 rounded-md bg-destructive/10 px-1.5 py-0.5 text-caption font-medium text-destructive',
 			className
 		]}
+		data-testid="badge-off-mac"
 	>
-		<AlertTriangle class="size-icon-xs" aria-hidden="true" />
+		<AlertTriangle aria-hidden="true" class="size-icon-xs" />
 
 		sends text off this Mac
 	</span>

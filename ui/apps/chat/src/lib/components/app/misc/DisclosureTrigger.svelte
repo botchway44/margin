@@ -4,9 +4,9 @@
 	 * (a DisclosureChevron, the same icon as the Home folds). The whole row is the button, so the hit area is the row (at least 44px tall on touch, 32px on a
 	 * desktop pointer) and `aria-expanded` comes from the Collapsible. Use it inside a `Collapsible.Root` instead of putting a chevron before the title.
 	 */
+	import DisclosureChevron from './DisclosureChevron.svelte';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import { cn } from '@ggml-org/llama-ui/utils';
-	import DisclosureChevron from './DisclosureChevron.svelte';
 	import type { Snippet } from 'svelte';
 
 	interface Props {

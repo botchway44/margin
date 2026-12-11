@@ -114,9 +114,11 @@
 		<AlertDialog.Footer>
 			{#if modelFailing}
 				<AlertDialog.Cancel onclick={() => handleOpenChange(false)}>Close</AlertDialog.Cancel>
+
 				<ActionButton busy={restarting} busyLabel="Restarting..." data-testid="model-restart" disabled={restarting} onclick={restartModel} verb="Restart" />
 			{:else if tooLong}
 				<AlertDialog.Cancel onclick={() => handleOpenChange(false)}>Close</AlertDialog.Cancel>
+
 				<AlertDialog.Action onclick={startNewChat}>Start a new chat</AlertDialog.Action>
 			{:else}
 				<AlertDialog.Action onclick={() => handleOpenChange(false)}>Close</AlertDialog.Action>

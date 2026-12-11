@@ -14,15 +14,15 @@
 </script>
 
 <div class="relative" data-testid="context-bar">
-	<div class="flex h-3 w-full gap-px overflow-hidden rounded-full bg-muted" role="img" aria-label="How the context window is used, part by part">
+	<div aria-label="How the context window is used, part by part" class="flex h-3 w-full gap-px overflow-hidden rounded-full bg-muted" role="img">
 		{#each rows as row (row.key)}
 			{#if row.tokens > 0 && row.key !== 'free'}
-				<span class="h-full shrink-0 {ROW_STYLE[row.key].swatch}" data-testid="context-bar-{row.key}" style:width="{(row.tokens / total) * 100}%"></span>
+				<span style:width="{(row.tokens / total) * 100}%" class="h-full shrink-0 {ROW_STYLE[row.key].swatch}" data-testid="context-bar-{row.key}"></span>
 			{/if}
 		{/each}
 	</div>
 
 	{#if autoAt !== null}
-		<span aria-hidden="true" class="absolute -top-1 h-5 w-0.5 -translate-x-1/2 rounded-full bg-foreground" data-testid="context-bar-auto" style:left="{autoAt * 100}%"></span>
+		<span style:left="{autoAt * 100}%" aria-hidden="true" class="absolute -top-1 h-5 w-0.5 -translate-x-1/2 rounded-full bg-foreground" data-testid="context-bar-auto"></span>
 	{/if}
 </div>

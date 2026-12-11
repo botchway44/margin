@@ -1,7 +1,7 @@
 <script lang="ts">
-	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { cn } from '@ggml-org/llama-ui/utils';
 	import { Folder } from '@lucide/svelte';
+	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { UI_DATA_ATTRS } from '#lib/constants/index.ts';
 	import { hasPointerMoved, highlightMatch } from '#lib/utils/index.ts';
 	import { fly } from 'svelte/transition';

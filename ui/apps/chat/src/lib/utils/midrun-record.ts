@@ -7,8 +7,8 @@
  * and the keys (tool call id, length, fingerprint of the start) of the tool results stubbed in that chat's own requests. Anything else is dropped on read.
  * Plan: docs/plans/memory-v2.md section 9.1.
  */
-import type { ApiChatMessageData } from '#lib/types/index.ts';
 import { fingerprint } from './text-fingerprint';
+import type { ApiChatMessageData } from '#lib/types/index.ts';
 
 export const RECORD_VERSION = 1;
 /** A summary longer than this is not kept (a cut summary would not be the one the run used, so the bytes would differ); the run summarizes again instead. */

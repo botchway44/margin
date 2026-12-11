@@ -50,6 +50,7 @@ export function connectedWhen(epochSeconds: number | null | undefined): string {
 /** "just now", "5 min ago", "3 h ago", "2 days ago", then the date: how long ago an account was connected. */
 export function connectedAgo(epochSeconds: number | null | undefined, nowMs: number = Date.now()): string {
 	if (!epochSeconds) return 'earlier';
+
 	const minutes = Math.max(0, Math.floor((nowMs - epochSeconds * 1000) / 60_000));
 
 	if (minutes < 1) return 'just now';

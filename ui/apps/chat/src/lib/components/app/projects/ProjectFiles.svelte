@@ -5,10 +5,10 @@
 	 * two lines. A row opens the chat the file belongs to. Nothing expands inside a row. The attached folders are on the Folders tab, not repeated here.
 	 */
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
-	import type { ProjectFiles } from '#lib/services/workspaces.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
+	import type { ProjectFiles } from '#lib/services/workspaces.service.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import { fileKind, fileParts, type FileIconKey, shownFileName } from '#lib/utils/project-files.ts';
+	import { type FileIconKey, fileKind, fileParts, shownFileName } from '#lib/utils/project-files.ts';
 	import FileAudioIcon from 'phosphor-svelte/lib/FileAudioIcon';
 	import FileCodeIcon from 'phosphor-svelte/lib/FileCodeIcon';
 	import FileCsvIcon from 'phosphor-svelte/lib/FileCsvIcon';
@@ -31,7 +31,7 @@
 		{#each files.files as file, index (`${file.chatId}:${file.messageId}:${file.name}:${index}`)}
 			{@const parts = fileParts(file)}
 
-			<HomeRow data={{ 'data-chat': file.chatId, 'data-file': file.name, 'data-kind': file.kind }} icon={ICONS[fileKind(file).icon]} onopen={() => goto(RouterService.chat(file.chatId))} status={{ text: parts.origin, tone: 'quiet', hint: parts.origin === 'Made' ? 'Made by Margin in this chat' : 'Attached to a message in this chat' }} statusFromMd testid="project-file-row" title={shownFileName(file.name)} wrapTitle>
+			<HomeRow data={{ 'data-chat': file.chatId, 'data-file': file.name, 'data-kind': file.kind }} icon={ICONS[fileKind(file).icon]} onopen={() => goto(RouterService.chat(file.chatId))} status={{ hint: parts.origin === 'Made' ? 'Made by Margin in this chat' : 'Attached to a message in this chat', text: parts.origin, tone: 'quiet' }} statusFromMd testid="project-file-row" title={shownFileName(file.name)} wrapTitle>
 				{#snippet detail()}
 					<span class="flex min-w-0" data-testid="project-file-line"><span class="shrink-0 whitespace-pre">{parts.lead}</span><span class="min-w-0 truncate" data-testid="project-file-chat">{parts.chat}</span><span class="shrink-0 whitespace-pre">{parts.tail}</span></span>
 				{/snippet}

@@ -15,10 +15,10 @@
 	import { createMemoryLoad } from '#lib/utils/memory-load.svelte.ts';
 	import { memoryLinks, whenText } from '#lib/utils/memory-page.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import ListIcon from 'phosphor-svelte/lib/ListIcon';
 	import ArrowCounterClockwiseIcon from 'phosphor-svelte/lib/ArrowCounterClockwiseIcon';
 	import CloudArrowUpIcon from 'phosphor-svelte/lib/CloudArrowUpIcon';
 	import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
+	import ListIcon from 'phosphor-svelte/lib/ListIcon';
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
 	import { onMount } from 'svelte';
 

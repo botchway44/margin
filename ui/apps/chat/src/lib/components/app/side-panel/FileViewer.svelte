@@ -3,9 +3,9 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
 	import TextMark from '#lib/components/app/annotate/TextMark.svelte';
-	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
+	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import { type ArtifactRow, artifactUrl } from '#lib/services/home.service.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { bytesFromUrl, pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
@@ -103,7 +103,7 @@
 	<div class="min-h-0 flex-1 {isPdf ? '' : 'overflow-auto'}">
 		{#if isPdf}
 			{#key file.path}
-				<PdfViewer bytes={() => bytesFromUrl(artifactUrl(file.path))} markKey={`pdf:file:${file.path}`} bind:page={pdfPage} />
+				<PdfViewer bind:page={pdfPage} bytes={() => bytesFromUrl(artifactUrl(file.path))} markKey={`pdf:file:${file.path}`} />
 			{/key}
 		{:else if file.kind === 'image'}
 			<img alt={file.name} class="mx-auto max-w-full p-3" src={artifactUrl(file.path)} />

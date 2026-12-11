@@ -22,6 +22,7 @@ export function getFileTypeLabel(input: string | undefined): string {
 			if (subtype.includes('.')) {
 				const lastPart = subtype.split('.').pop() || '';
 				const label = lastPart.startsWith('ms-') ? lastPart.slice(3) : lastPart;
+
 				return label.toUpperCase() || 'FILE';
 			}
 

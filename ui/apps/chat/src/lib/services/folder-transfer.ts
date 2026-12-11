@@ -8,6 +8,7 @@ async function post<T>(path: string, body: object): Promise<T> {
 		headers: { 'content-type': 'application/json' },
 		method: 'POST'
 	});
+
 	if (!response.ok) throw await storeFailure(response);
 
 	return (await response.json().catch(() => ({}))) as T;

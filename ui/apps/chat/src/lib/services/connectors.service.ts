@@ -7,6 +7,7 @@ import type { ConnectorInfo } from '#lib/utils/connectors.ts';
 
 export async function listConnectors(signal?: AbortSignal): Promise<ConnectorInfo[]> {
 	const response = await storeFetch(`${STORE_URL}/api/connectors`, { signal });
+
 	if (!response.ok) throw await storeFailure(response);
 
 	const data: { connectors?: ConnectorInfo[] } = await response.json().catch(() => ({}));

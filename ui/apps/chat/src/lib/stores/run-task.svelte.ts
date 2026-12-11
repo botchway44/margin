@@ -3,22 +3,22 @@
  * shows a card for it above the composer; a reply in the composer is the answer. One store so the card and the composer's
  * send read the same state.
  */
+import { describeError } from '#lib/services/store-error.ts';
 import { answerTask, listTasks, removeTask, setTask } from '#lib/services/tasks.service.ts';
 import { taskBelongsToRun } from '#lib/utils/task-target.ts';
 import type { TaskRow } from '#lib/utils/task-tool.ts';
-import { describeError } from '#lib/services/store-error.ts';
 
 class RunTaskStore {
 	dismiss = () => this.act((t) => removeTask(t.id));
 	done = () => this.act((t) => setTask(t.id, { status: 'done' }));
 	error = $state('');
 
+	/** For a task in review: the person chose that their next message goes back as the changes wanted. Off by default. */
+	sendBackNext = $state(false);
+
 	task = $state<TaskRow | null>(null);
 
 	private key = '';
-
-	/** For a task in review: the person chose that their next message goes back as the changes wanted. Off by default. */
-	sendBackNext = $state(false);
 
 	/**
 	 * A message was sent in this chat. Waiting for an answer: the message is the answer. In review: only when the person

@@ -23,12 +23,15 @@ export const COMPACTION = {
 	// summarized messages is. A compaction with a manifest (store/src/chatstore/tree_render.py, kept on the node) gets that instead.
 	EPISODES_HINT:
 		'\n\nThe original text of the earlier messages is saved word for word in files in {dir}/ (episode-01.transcript.md, episode-02.transcript.md, ...; the matching .summary.md files hold the summaries; the transcripts also list every tool call, and ledger-01.md, ... list what each tool did). If you need an exact detail the summary does not have, search those files with your file tools (grep_search, read_file) before you say you do not know.',
+	// Why the model stops once its output limit cut the answer.
+	FINISH_CUT: 'length',
 	// The heading of the tool-action lines the store's ledger (store/src/chatstore/ledger.py) adds after the summary.
 	LEDGER_INTRO:
 		'What the tools did in the earlier part of this conversation (built by code from the real tool calls, newest last). A line ending in output_read id=... has its whole result saved: call output_read with that id for the exact text.',
-	// The most the ledger lines may add to the frame, in tokens. The store already keeps its tail near 800 tokens; this is the
-	// ceiling the frame enforces itself, oldest lines dropped first.
-	MEMORY_FRAME_MAX_TOKENS: 2500,
+	// Each compaction keeps the earlier notes word for word and adds a summary of only the new
+	// part, so details cannot fade by being summarized again. Past this many tokens of notes the
+	// whole thing is condensed again (lossy), so the notes never crowd out the chat.
+	MAX_NOTES_TOKENS: 5000,
 	// What a question may spend on the stored notes (the manifest says it too): the third note open, or the second exact-words lookup, is refused.
 	MEMORY_BUDGET: {
 		EXACT_WORDS: 1,
@@ -36,12 +39,9 @@ export const COMPACTION = {
 		REFUSED:
 			'Memory budget used for this question: answer from what you have, or say it is not in your notes and ask.'
 	},
-	// Why the model stops once its output limit cut the answer.
-	FINISH_CUT: 'length',
-	// Each compaction keeps the earlier notes word for word and adds a summary of only the new
-	// part, so details cannot fade by being summarized again. Past this many tokens of notes the
-	// whole thing is condensed again (lossy), so the notes never crowd out the chat.
-	MAX_NOTES_TOKENS: 5000,
+	// The most the ledger lines may add to the frame, in tokens. The store already keeps its tail near 800 tokens; this is the
+	// ceiling the frame enforces itself, oldest lines dropped first.
+	MEMORY_FRAME_MAX_TOKENS: 2500,
 	// The instruction for a summary written in the middle of a run that is still going on.
 	MIDRUN_PROMPT:
 		'Summarize the first part of a task that is still in progress, so that the work can continue from your summary alone. Write plain prose addressed to the assistant that will carry on. State only what the messages show. Include: (1) what the user asked for, in their own words where possible; (2) what has been done so far, step by step, with each result; (3) every file path, command, name and number that matters, exactly as they appeared; (4) problems that came up and how they were solved, so they are not repeated; (5) what still remains to be done. If an earlier summary is included, keep every concrete fact, path and number from it. Aim for 200 to 500 words. Return ONLY the summary.',

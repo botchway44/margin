@@ -3,17 +3,17 @@
  * (`notePartsFor` in chat.service.ts, `sliceAtLastCompaction` for the messages, the chat's frozen tool list), grouped by
  * what they are. Reads only; it freezes nothing and calls no server. Counting them is services/token-count.ts.
  */
+import { COMPACTION } from '#lib/constants/compaction.constants.ts';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import { connectorNotesFor, notePartsFor } from '#lib/services/chat.service.ts';
-import { toolsStore } from '#lib/stores/tools.svelte.ts';
+import { foldPinNotes, heldPinsBlock } from '#lib/services/pins.service.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
+import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import type { DatabaseMessage, OpenAIToolDefinition } from '#lib/types/index.ts';
-import { messageText } from '#lib/utils/message-text.ts';
 import { sliceAtLastCompaction } from '#lib/utils/compaction.ts';
-import { COMPACTION } from '#lib/constants/compaction.constants.ts';
 import type { PartKey } from '#lib/utils/context-breakdown.ts';
-import { foldPinNotes, heldPinsBlock } from '#lib/services/pins.service.ts';
+import { messageText } from '#lib/utils/message-text.ts';
 import { joinNoteParts, type NotePartKey } from '#lib/utils/prompt-parts.ts';
 
 export interface InputPart {

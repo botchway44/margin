@@ -5,9 +5,11 @@
  */
 export type LoadState = 'loading' | 'error' | 'empty' | 'ready';
 
-export function loadState({ loaded, failed, count }: { loaded: boolean; failed: boolean; count: number }): LoadState {
+export function loadState({ count, failed, loaded }: { loaded: boolean; failed: boolean; count: number }): LoadState {
 	if (count > 0) return 'ready'; // what we hold is shown, even if the last refresh failed
+
 	if (failed) return 'error';
+
 	if (!loaded) return 'loading';
 
 	return 'empty';

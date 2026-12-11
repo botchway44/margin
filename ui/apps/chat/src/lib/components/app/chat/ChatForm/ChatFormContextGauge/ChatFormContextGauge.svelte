@@ -4,8 +4,8 @@
 	import { buttonVariants } from '@ggml-org/llama-ui/ui/button';
 	import { cn } from '@ggml-org/llama-ui/utils';
 	import GlassKey from '#lib/components/app/actions/GlassKey.svelte';
-	import { useContextGauge } from '#lib/hooks/use-context-gauge.svelte.ts';
 	import { shortcutText } from '#lib/constants/shortcut-registry.ts';
+	import { useContextGauge } from '#lib/hooks/use-context-gauge.svelte.ts';
 	import { chatStore, conversationsStore, deviceStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { untrack } from 'svelte';

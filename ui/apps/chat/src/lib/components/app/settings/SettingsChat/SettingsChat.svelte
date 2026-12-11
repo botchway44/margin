@@ -29,12 +29,12 @@
 	import { saveDraft, settingsSave } from '#lib/stores/settings-save-live.svelte.ts';
 	import type { SettingsSection, SettingsSectionTitle } from '#lib/types/index.ts';
 	import { isSettingShownOn } from '#lib/utils/index.ts';
-	import { isExplicitKey, prepareConfigUpdate } from '#lib/utils/settings-save.ts';
 	import { goto } from '#lib/utils/navigation.ts';
+	import { isExplicitKey, prepareConfigUpdate } from '#lib/utils/settings-save.ts';
 	import { resolve } from '$app/paths';
 	import { onDestroy, tick } from 'svelte';
-	import { toast } from 'svelte-sonner';
 	import { fade } from 'svelte/transition';
+	import { toast } from 'svelte-sonner';
 	interface Props {
 		initialSection?: string;
 		/** Where the phone's section tabs pin, see SettingsChatMobileHeader */

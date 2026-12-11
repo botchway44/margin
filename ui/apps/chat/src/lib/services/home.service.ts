@@ -5,9 +5,9 @@
  */
 import { type CatchupState, getCatchup } from './catchup.service';
 import { STORE_URL } from './remote-db';
-import { scheduleText } from '#lib/utils/schedule-label.ts';
-import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 import { listNeeds, type NeedsListing, type UpdatesListing } from './updates.service';
+import type { Page } from '#lib/utils/infinite-list.svelte.ts';
+import { scheduleText } from '#lib/utils/schedule-label.ts';
 import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
 import type { TaskRow } from '#lib/utils/task-tool.ts';
 
@@ -105,9 +105,9 @@ export async function loadHome(): Promise<HomeSnapshot> {
 		chats: chats ? chats.items : null,
 		chatTimes: chats ? chats.items.map((c) => c.lastModified) : [],
 		jobs: jobs?.jobs ?? null,
-		pinned: pinned ? [...pinned.items].sort((a, b) => (b.pinnedAt ?? b.lastModified) - (a.pinnedAt ?? a.lastModified)) : null,
 		model: Array.isArray(slots) ? { busy: slots.some((s) => s.is_processing) } : null,
 		needs,
+		pinned: pinned ? [...pinned.items].sort((a, b) => (b.pinnedAt ?? b.lastModified) - (a.pinnedAt ?? a.lastModified)) : null,
 		sandbox,
 		store: health?.ok === true,
 		tasks: tasks?.tasks ?? null,
@@ -140,11 +140,11 @@ export function activity(snap: HomeSnapshot): ActivityItem[] {
 
 	for (const task of snap.tasks ?? []) {
 		if (task.status === 'input')
-			items.push({ task, excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'input', label: `Needs your input${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
+			items.push({ excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'input', label: `Needs your input${from(task.source)}`, needsYou: true, task, time: task.updated, title: task.title });
 		else if (task.status === 'review')
-			items.push({ task, excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'review', label: `For you to review${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
+			items.push({ excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'review', label: `For you to review${from(task.source)}`, needsYou: true, task, time: task.updated, title: task.title });
 		else if (task.status === 'todo' || task.status === 'doing')
-			items.push({ task, excerpt: task.details, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'working', label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`, needsYou: false, time: task.updated, title: task.title });
+			items.push({ excerpt: task.details, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'working', label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`, needsYou: false, task, time: task.updated, title: task.title });
 	}
 
 	for (const job of snap.jobs ?? [])

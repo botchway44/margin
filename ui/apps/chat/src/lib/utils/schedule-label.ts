@@ -23,6 +23,7 @@ function cronValues(text: string, low: number, high: number, names: string[], ba
 
 			return named >= 0 && /^[a-z]/.test(token) ? named + base : /^\d+$/.test(token) ? Number(token) : NaN;
 		};
+
 		let first: number;
 		let last: number;
 
@@ -81,6 +82,7 @@ function cronText(expression: string): string | null {
 	const everyMinute = minutes.length === 60;
 	const step = /^\*\/(\d+)$/.exec(fields[1]);
 	const span = /^(\d{1,2})-(\d{1,2})$/.exec(fields[1]);
+
 	let time: string;
 	let interval = false;
 

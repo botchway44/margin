@@ -73,9 +73,9 @@ const HINTS: Record<string, string> = {
 	'Active': 'Active: it will run at its next time.',
 	'Failed 3 times': 'Paused after failing 3 times in a row. Open it to see why, then turn it back on.',
 	'Needs your approval': 'Waiting for you. Open it and approve it, or it never runs.',
+	'Needs your input': 'Waiting for your answer. Open the chat to reply.',
 	'Paused': 'Paused: it does not run until you turn it back on.',
 	'Ready to review': 'Finished. Open the chat to look at the result.',
-	'Needs your input': 'Waiting for your answer. Open the chat to reply.',
 	'Running now': 'Running right now. Open it to watch.',
 	'To do': 'Not started yet.',
 	'Working on it': 'The assistant is working on this now.'

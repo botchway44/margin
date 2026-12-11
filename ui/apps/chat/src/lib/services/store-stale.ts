@@ -4,8 +4,8 @@
  * This turns that into one plain sentence and one question (Restart / Not now), asked once per session. The desktop app
  * does the restart (desktop/services/controller.js: it stops only a process it verified is the chat store).
  */
-import { toast } from 'svelte-sonner';
 import StaleServiceToast from '#lib/components/app/misc/StaleServiceToast.svelte';
+import { toast } from 'svelte-sonner';
 
 export const NEWER_SERVICE_TEXT = 'This needs the newer background service. Restart it and try again.';
 

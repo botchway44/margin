@@ -22,7 +22,7 @@ export function laterUntil(now: Date): number {
 
 /** The first NEEDS_FIRST items to show, and how many more there are. */
 export function needsRow<T extends NeedsItem>(listing: { items: T[]; total: number } | null): { shown: T[]; more: number } {
-	if (!listing || listing.items.length === 0) return { shown: [], more: 0 };
+	if (!listing || listing.items.length === 0) return { more: 0, shown: [] };
 
-	return { shown: listing.items.slice(0, NEEDS_FIRST), more: Math.max(0, listing.total - NEEDS_FIRST) };
+	return { more: Math.max(0, listing.total - NEEDS_FIRST), shown: listing.items.slice(0, NEEDS_FIRST) };
 }

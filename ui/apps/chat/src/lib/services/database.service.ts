@@ -6,14 +6,14 @@
  * state; consumed by conversationsStore and the chat flows.
  */
 
-import { messageForFork } from '#lib/utils/fork-message.ts';
+import { type PageOptions, RemoteDatabase } from './remote-db.ts';
 import { IDXDB_TABLES } from '#lib/constants/index.ts';
 import { MessageRole } from '#lib/enums/index.ts';
 import type { McpServerOverride } from '#lib/types/database.js';
 import type { ExportedConversation } from '#lib/types/database.js';
+import { messageForFork } from '#lib/utils/fork-message.ts';
 import { filterByLeafNodeId, findDescendantMessages, uuid } from '#lib/utils/index.ts';
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
-import { type PageOptions, RemoteDatabase } from './remote-db.ts';
 
 type Tables = {
 	[IDXDB_TABLES.conversations]: DatabaseConversation;
@@ -25,11 +25,11 @@ const remote = new RemoteDatabase<Tables>({
 	[IDXDB_TABLES.conversations]: IDXDB_TABLES.conversations,
 	[IDXDB_TABLES.messages]: IDXDB_TABLES.messages
 });
-
 /** Same shape the old Dexie database had: db.conversations, db.messages, db.transaction(). */
 const db = Object.assign(remote.tables, {
 	transaction: remote.transaction.bind(remote)
 }) as RemoteDatabase<Tables>['tables'] & { transaction: RemoteDatabase<Tables>['transaction'] };
+
 type LlamaUiDatabase = typeof db;
 
 export class DatabaseService {
@@ -489,53 +489,6 @@ export class DatabaseService {
 	}
 
 	/**
-	 * Every conversation of one fork family: the original the chat was forked from (up the chain) and every fork below it,
-	 * at any depth. Read from the store, not from the sidebar, which only holds the pages loaded so far.
-	 *
-	 * @returns IDs of the family, the original first
-	 */
-	static async getForkFamily(convId: string): Promise<string[]> {
-		const table = db[IDXDB_TABLES.conversations];
-		const seen = new Set<string>([convId]);
-		let rootId = convId;
-
-		for (let current = await table.get(convId); current?.forkedFromConversationId; ) {
-			const parent: DatabaseConversation | undefined = await table.get(current.forkedFromConversationId);
-
-			if (!parent || seen.has(parent.id)) break;
-
-			seen.add(parent.id);
-			rootId = parent.id;
-			current = parent;
-		}
-
-		const ids = [rootId];
-		const known = new Set(ids);
-
-		for (let from = 0; from < ids.length; ) {
-			const frontier = ids.slice(from, from + 100);
-
-			from += frontier.length;
-
-			for (const fork of await table.where('forkedFromConversationId').anyOf(frontier).toArray()) {
-				if (!known.has(fork.id)) {
-					known.add(fork.id);
-					ids.push(fork.id);
-				}
-			}
-		}
-
-		return ids;
-	}
-
-	/**
-	 * One page of conversations, newest first. The list the sidebar and search show is read this way: never all at once.
-	 */
-	static async getConversationsPage(options: PageOptions): Promise<Page<DatabaseConversation>> {
-		return await db[IDXDB_TABLES.conversations].page({ order: 'lastModified', ...options });
-	}
-
-	/**
 	 * Gets a conversation by ID.
 	 *
 	 * @param id - Conversation ID
@@ -553,6 +506,13 @@ export class DatabaseService {
 	 */
 	static async getConversationMessages(convId: string): Promise<DatabaseMessage[]> {
 		return await db[IDXDB_TABLES.messages].where('convId').equals(convId).sortBy('timestamp');
+	}
+
+	/**
+	 * One page of conversations, newest first. The list the sidebar and search show is read this way: never all at once.
+	 */
+	static async getConversationsPage(options: PageOptions): Promise<Page<DatabaseConversation>> {
+		return await db[IDXDB_TABLES.conversations].page({ order: 'lastModified', ...options });
 	}
 
 	/**
@@ -596,6 +556,47 @@ export class DatabaseService {
 		}
 
 		return result;
+	}
+
+	/**
+	 * Every conversation of one fork family: the original the chat was forked from (up the chain) and every fork below it,
+	 * at any depth. Read from the store, not from the sidebar, which only holds the pages loaded so far.
+	 *
+	 * @returns IDs of the family, the original first
+	 */
+	static async getForkFamily(convId: string): Promise<string[]> {
+		const table = db[IDXDB_TABLES.conversations];
+		const seen = new Set<string>([convId]);
+
+		let rootId = convId;
+
+		for (let current = await table.get(convId); current?.forkedFromConversationId; ) {
+			const parent: DatabaseConversation | undefined = await table.get(current.forkedFromConversationId);
+
+			if (!parent || seen.has(parent.id)) break;
+
+			seen.add(parent.id);
+			rootId = parent.id;
+			current = parent;
+		}
+
+		const ids = [rootId];
+		const known = new Set(ids);
+
+		for (let from = 0; from < ids.length; ) {
+			const frontier = ids.slice(from, from + 100);
+
+			from += frontier.length;
+
+			for (const fork of await table.where('forkedFromConversationId').anyOf(frontier).toArray()) {
+				if (!known.has(fork.id)) {
+					known.add(fork.id);
+					ids.push(fork.id);
+				}
+			}
+		}
+
+		return ids;
 	}
 
 	/**

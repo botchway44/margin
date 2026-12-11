@@ -3,7 +3,7 @@
  * rules (cron.py) so the person sees a mistake before saving, the next run time, the fields that changed, and whether the change
  * needs a new approval. The store stays the authority: it checks everything again, and its message is shown if it refuses.
  */
-import { canonicalAccess, sameAccess, type Grant } from './connectors.ts';
+import { canonicalAccess, type Grant,sameAccess } from './connectors.ts';
 import { scheduleText } from './schedule-label.ts';
 import { describeError } from '#lib/services/store-error.ts';
 
@@ -47,7 +47,6 @@ export const MAX_PROMPT = 4000;
 export const MAX_NAME = 80;
 const MAX_SECONDS = 8 * 366 * 86400;
 const UNIT_SECONDS: Record<string, number> = { d: 86400, h: 3600, m: 60, s: 1 };
-
 const two = (n: number) => String(n).padStart(2, '0');
 
 export function pickerToSchedule(picker: SchedulePicker): string {
@@ -118,6 +117,7 @@ const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 /** One cron field, with the store's rules and messages (cron.py `_field`); throws the message. */
 function field(text: string, low: number, high: number, name: string, names: string[] = [], base = 0): { values: number[]; any: boolean } {
 	const values = new Set<number>();
+
 	let any = false;
 
 	for (const part of text.split(',')) {
@@ -137,6 +137,7 @@ function field(text: string, low: number, high: number, name: string, names: str
 
 			return Number(lower);
 		};
+
 		let first: number;
 		let last: number;
 

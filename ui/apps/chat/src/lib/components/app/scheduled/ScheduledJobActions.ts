@@ -1,7 +1,7 @@
 /** The things a job's menu and page can do, shared so the list and the detail page act the same way. */
 import { approveJob, deleteJob, runJob, setJobEnabled, setJobReport, stopJob } from '#lib/services/schedule.service.ts';
-import type { JobRow } from '#lib/utils/schedule-tool.ts';
 import { describeError } from '#lib/services/store-error.ts';
+import type { JobRow } from '#lib/utils/schedule-tool.ts';
 
 export interface ActionResult {
 	message: string;

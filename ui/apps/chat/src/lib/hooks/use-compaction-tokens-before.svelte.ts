@@ -1,7 +1,7 @@
-import { untrack } from 'svelte';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
 import { compactionTokensBefore } from '#lib/utils/compaction.ts';
+import { untrack } from 'svelte';
 
 /**
  * The context size a compaction shrank, for its header. It is read from the branch ahead of the node, so a message streaming in after

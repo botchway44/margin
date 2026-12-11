@@ -4,19 +4,18 @@
 	 * at the top. Only the desktop app has this browser, so the web version says where to find it. The data code is utils/browser-logins.ts
 	 * and `window.desktop.browser.run('logins' | 'signout' | 'signout-all')`; no cookie name or value ever reaches this page.
 	 */
-	import SignedInAccess from '#lib/components/app/signins/SignedInAccess.svelte';
+	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
-	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
+	import SignedInAccess from '#lib/components/app/signins/SignedInAccess.svelte';
 	import {
+		type BrowserLoginSite,
 		GOOGLE_NOTE,
 		isGoogleSite,
 		loginLine,
-		parseLogins,
-		type BrowserLoginSite
-	} from '#lib/utils/browser-logins.ts';
+		parseLogins	} from '#lib/utils/browser-logins.ts';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -32,6 +31,7 @@
 
 	async function load() {
 		if (!browser) return;
+
 		try {
 			const reply = await browser.run('logins');
 
@@ -50,6 +50,7 @@
 
 	async function act(action: string, args: Record<string, unknown>, done: string) {
 		if (!browser || busy) return;
+
 		busy = true;
 		try {
 			const reply = await browser.run(action, args);
@@ -79,10 +80,10 @@
 				class="min-h-11 lg:min-h-9"
 				data-testid="signout-all"
 				disabled={busy}
+				label="Sign out of everything"
 				onclick={() => (confirmAll = true)}
 				variant="secondary"
 				verb="Sign out"
-				label="Sign out of everything"
 			/>
 		{/if}
 	</div>

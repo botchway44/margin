@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * The agent's browsers, and yours to drive: type an address (or pick a bookmark) and open it in the visible
 	 * window or the hidden browser the agent uses. The hidden browser's page is shown as a picture you can click and
@@ -9,6 +8,7 @@
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
+	import { describeError } from '#lib/services/store-error.ts';
 	import AppWindowIcon from 'phosphor-svelte/lib/AppWindowIcon';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';

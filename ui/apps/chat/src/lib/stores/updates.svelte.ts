@@ -9,6 +9,8 @@ import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 const EVERY_MS = 30_000;
 
 class UpdatesStore {
+	/** the last ask failed: the chat store is not reachable */
+	failed = $state(false);
 	/** Pages of updates, newest first: the page the person is on, and every page they scrolled to. */
 	readonly list = new InfiniteList<UpdateItem>(
 		async (cursor) => {
@@ -21,12 +23,7 @@ class UpdatesStore {
 		(item) => item.id,
 		(item) => item.time
 	);
-	/** the last ask failed: the chat store is not reachable */
-	failed = $state(false);
 
-	get items(): UpdateItem[] {
-		return this.list.items;
-	}
 	/** the first answer has come (the Updates page shows skeletons until then) */
 	loaded = $state(false);
 	onNew: ((fresh: UpdateItem[]) => void) | undefined;
@@ -35,6 +32,15 @@ class UpdatesStore {
 	/** ids already seen in this window, so a toast comes once per update */
 	private known = new Set<string>();
 	private timer: ReturnType<typeof setInterval> | undefined;
+	get items(): UpdateItem[] {
+		return this.list.items;
+	}
+
+	/** Takes rows out of the pages already loaded (dismissed or cleared). */
+	drop(ids: string[] | 'all'): void {
+		if (ids === 'all') this.list.items = [];
+		else this.list.remove(ids);
+	}
 
 	/**
 	 * Asks again. A poll (the default) only refreshes the newest page and keeps the older pages already loaded; after the
@@ -62,21 +68,15 @@ class UpdatesStore {
 		}
 	}
 
+	refreshDock(): void {
+		void window.desktop?.schedule?.run('poll');
+	}
+
 	/** Marks rows read or unread in the pages already loaded, so changing one row does not send the person back to page one. */
 	setRead(ids: string[] | 'all', read: boolean): void {
 		const wanted = new Set(ids === 'all' ? this.list.items.map((i) => i.id) : ids);
 
 		this.list.items = this.list.items.map((item) => (wanted.has(item.id) ? { ...item, read } : item));
-	}
-
-	/** Takes rows out of the pages already loaded (dismissed or cleared). */
-	drop(ids: string[] | 'all'): void {
-		if (ids === 'all') this.list.items = [];
-		else this.list.remove(ids);
-	}
-
-	refreshDock(): void {
-		void window.desktop?.schedule?.run('poll');
 	}
 
 	start(): void {

@@ -76,7 +76,7 @@
 			{/if}
 
 			<div class="flex flex-wrap gap-3">
-				<ActionButton busy={busy} busyLabel="Removing..." data-testid="line-remove" disabled={busy} onclick={remove} label="Remove this line" size="default" variant="outline" verb="remove" />
+				<ActionButton busy={busy} busyLabel="Removing..." data-testid="line-remove" disabled={busy} label="Remove this line" onclick={remove} size="default" variant="outline" verb="remove" />
 			</div>
 
 			{#if message}<p class="text-body-sm text-destructive" data-testid="line-message">{message}</p>{/if}

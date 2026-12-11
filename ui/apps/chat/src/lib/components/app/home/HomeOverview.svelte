@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * Home is a briefing, not a control board. Above the fold: a greeting with the live counts, "For you" (what needs an
 	 * answer or an approval, three cards then "Show N more") and "Catch up" (updates grouped into topics). Everything else
@@ -17,29 +16,30 @@
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
+	import { runCatchup } from '#lib/services/catchup.service.ts';
 	import { type HomeSnapshot } from '#lib/services/home.service.ts';
 	import { lastHome, loadHomeCached } from '#lib/services/home-cache.ts';
 import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdateOf } from '#lib/services/home-open.ts';
-	import { runCatchup } from '#lib/services/catchup.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { approveJob, openRunChat } from '#lib/services/schedule.service.ts';
-	import { type SystemsState, systemsAct, systemsStatus } from '#lib/services/systems.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
+	import { systemsAct, type SystemsState, systemsStatus } from '#lib/services/systems.service.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
 	import { setTask } from '#lib/services/tasks.service.ts';
 		import type { UpdateItem } from '#lib/services/updates.service.ts';
 		import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-		import { scheduleText } from '#lib/utils/schedule-label.ts';
 	import { accessMark } from '#lib/utils/connectors.ts';
-	import { catchupNotice, catchupPill, type ForYouItem, forYouItems, topicViews, type TopicView } from '#lib/utils/home-brief.ts';
+	import { catchupNotice, catchupPill, type ForYouItem, forYouItems, type TopicView,topicViews } from '#lib/utils/home-brief.ts';
 	import { chatsSummary, filesSummary, jobsSummary, listSummary } from '#lib/utils/home-summary.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
+		import { scheduleText } from '#lib/utils/schedule-label.ts';
 	import { resolve } from '$app/paths';
 	import CalendarDotsIcon from 'phosphor-svelte/lib/CalendarDotsIcon';
 	import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
-	import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
 	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
+	import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
 	import { onDestroy, onMount } from 'svelte';
 
 	let snap = $state<HomeSnapshot | null>(lastHome());
@@ -123,10 +123,10 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 	const said = (error: unknown) => describeError(error);
 
 	const homeOpen: HomeOpenContext = {
-		updates: () => snap?.updates?.items ?? [],
-		tasks: () => snap?.tasks ?? [],
 		refresh,
-		say: (text) => (note = text)
+		say: (text) => (note = text),
+		tasks: () => snap?.tasks ?? [],
+		updates: () => snap?.updates?.items ?? []
 	};
 	const openUpdate = (update: UpdateItem) => openUpdateOf(homeOpen, update);
 	const openTopic = (view: TopicView) => openTopicOf(homeOpen, view);
@@ -234,7 +234,7 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 			{/each}
 		</HomeFold>
 
-		<HomeFold bind:open={opened.scheduled} count={jobs.length || undefined} id="scheduled" summary={jobsSummary(jobs, relative)} link={{ label: 'See all', onclick: () => showJobs() }} title="Scheduled tasks">
+		<HomeFold bind:open={opened.scheduled} count={jobs.length || undefined} id="scheduled" link={{ label: 'See all', onclick: () => showJobs() }} summary={jobsSummary(jobs, relative)} title="Scheduled tasks">
 			{#if !loaded}
 				<SkeletonRows class="py-2" count={2} rowClass="h-14 rounded-xl" />
 			{:else if snap && snap.jobs === null}
@@ -248,7 +248,7 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 			{/each}
 		</HomeFold>
 
-		<HomeFold bind:open={opened.files} count={files.length || undefined} id="files" summary={filesSummary(files)} link={{ label: 'See all', onclick: () => sidePanel.show('files') }} title="Made for you">
+		<HomeFold bind:open={opened.files} count={files.length || undefined} id="files" link={{ label: 'See all', onclick: () => sidePanel.show('files') }} summary={filesSummary(files)} title="Made for you">
 			<div data-testid="home-artifacts">
 				{#if !loaded}
 					<SkeletonRows class="py-2" count={1} rowClass="h-28 rounded-xl" />

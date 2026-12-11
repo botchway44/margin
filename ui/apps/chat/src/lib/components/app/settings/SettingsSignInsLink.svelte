@@ -2,9 +2,9 @@
 	/** A row in Settings that opens the Browser sign-ins page (the sign-ins live on their own page, not in Settings). Only the desktop app has that browser. */
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { goto } from '#lib/utils/navigation.ts';
+	import { resolve } from '$app/paths';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
-	import { resolve } from '$app/paths';
 
 	const desktop = typeof window !== 'undefined' && Boolean(window.desktop?.browser);
 </script>

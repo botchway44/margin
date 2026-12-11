@@ -1,13 +1,14 @@
 <script lang="ts">
 	/** One scheduled job: its history of runs on the left (a click opens the run as a chat), its instructions, schedule and permissions on the right. */
-	import LearnedChanges from '#lib/components/app/memory/LearnedChanges.svelte';
-	import ParentChatLink from './ParentChatLink.svelte';
 	import InstructionsText from './InstructionsText.svelte';
+	import ParentChatLink from './ParentChatLink.svelte';
+	import RunStatus from './RunStatus.svelte';
 	import { approve, deny, remove, REPORT_CHOICES, runNow, setReport, stop, togglePaused } from './ScheduledJobActions.ts';
 	import ScheduledJobEdit from './ScheduledJobEdit.svelte';
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
+	import LearnedChanges from '#lib/components/app/memory/LearnedChanges.svelte';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import InfiniteSentinel from '#lib/components/app/misc/InfiniteSentinel.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
@@ -23,13 +24,12 @@
 	import { InfiniteList } from '#lib/utils/infinite-list.svelte.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
+	import { isLiveRun } from '#lib/utils/run-status.ts';
 	import { wantsEdit } from '#lib/utils/schedule-edit.ts';
 	import { jobStatusText, scheduleText } from '#lib/utils/schedule-label.ts';
 	import { permissionLines, producedUpdate, runKey, runLabel } from '#lib/utils/schedule-runs.ts';
 	import { type JobRow, type RunRow, when } from '#lib/utils/schedule-tool.ts';
 	import { resolve } from '$app/paths';
-	import RunStatus from './RunStatus.svelte';
-	import { isLiveRun } from '#lib/utils/run-status.ts';
 	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
 	import { onDestroy, onMount } from 'svelte';
 

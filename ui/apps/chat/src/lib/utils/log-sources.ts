@@ -31,7 +31,7 @@ export const MAX_KEPT_LINES = 4000;
 export const PAGE_LINES = 400;
 
 export function tabsFor(sources: LogSource[]): LogTab[] {
-	return [{ id: 'all', label: 'All', empty: false }, ...sources.map((s) => ({ id: s.id, label: s.label, empty: s.size === 0 }))];
+	return [{ empty: false, id: 'all', label: 'All' }, ...sources.map((s) => ({ empty: s.size === 0, id: s.id, label: s.label }))];
 }
 
 export interface TailQuery {
@@ -45,6 +45,7 @@ export function tailUrl(base: string, query: TailQuery): string {
 	const params = new URLSearchParams({ file: query.file, lines: String(query.lines ?? PAGE_LINES) });
 
 	if (query.before != null) params.set('before', String(query.before));
+
 	if (query.after != null) params.set('after', String(query.after));
 
 	return `${base}/api/logs/tail?${params}`;

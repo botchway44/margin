@@ -5,9 +5,9 @@
 	 * icon (mark done) only appears for a task, where it works. The WHOLE card opens it (a stretched, mouse-only layer
 	 * behind the buttons); the Answer button stays the keyboard and screen-reader target.
 	 */
-	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
-	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
+	import StatusActions from '#lib/components/app/misc/StatusActions.svelte';
 	import type { ForYouItem } from '#lib/utils/home-brief.ts';
 	import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
 	import EyeIcon from 'phosphor-svelte/lib/EyeIcon';

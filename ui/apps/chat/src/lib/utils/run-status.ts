@@ -27,7 +27,6 @@ const INFO: Record<string, RunStatusInfo> = {
 	stopped: { failed: false, hint: 'It was stopped on purpose before it finished.', label: 'Stopped', live: false, state: 'stopped' },
 	timeout: { failed: true, hint: 'It ran for too long, so it was stopped.', label: 'Took too long', live: false, state: 'down' }
 };
-
 const UNKNOWN: RunStatusInfo = { failed: false, hint: 'It ended without a report.', label: 'Ended', live: false, state: 'stopped' };
 
 export function runStatusInfo(status: string | null | undefined): RunStatusInfo {
