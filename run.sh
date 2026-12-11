@@ -218,8 +218,15 @@ else
       done < <(otool -L "$LLAMA_SERVER" 2>/dev/null | awk -v p="$brew_prefix/opt/" 'index($1, p) == 1 { print $1 }')
       ;;
   esac
+  # a git worktree keeps its hooks in the main repository's .git, outside this folder: a hook written there runs the next time anyone commits (C-268)
+  git_common="$(git -C "$HERE" rev-parse --git-common-dir 2>/dev/null || true)"
+  case "$git_common" in /*) ;; ?*) git_common="$HERE/$git_common" ;; esac
+  if [ -n "$git_common" ] && [ -d "$git_common/hooks" ]; then
+    hooks_dir="$(cd "$git_common/hooks" && pwd -P)"
+    case "$hooks_dir" in "$(cd "$HERE" && pwd -P)"/*) ;; *) wrap_args+=(--code-dir "$hooks_dir") ;; esac  # inside this folder it is protected already
+  fi
   # the programs this script starts next (uv, and the python it runs): their folder is read-only too, or a swapped link there makes the next start run unwrapped
-  for prog in uv python3; do
+  for prog in "$PY" uv; do
     prog_path="$(command -v "$prog" 2>/dev/null || true)"
     [ -n "$prog_path" ] && [ "$(dirname "$prog_path")" != "$HOME" ] && wrap_args+=(--code-dir "$(dirname "$prog_path")")
   done

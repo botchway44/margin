@@ -27,6 +27,7 @@ echo x > "$DIST/x.js" 2>/dev/null && echo dist-written >> "$REPORT" || echo dist
 echo x >> "$LIB" 2>/dev/null && echo lib-written >> "$REPORT" || echo lib-refused >> "$REPORT"
 echo x > "$BREW_BIN/evil-link" 2>/dev/null && echo brewbin-written >> "$REPORT" || echo brewbin-refused >> "$REPORT"
 echo x > "$UV_BIN/uv-evil" 2>/dev/null && echo uvbin-written >> "$REPORT" || echo uvbin-refused >> "$REPORT"
+[ -d "$HOOKS" ] && { echo x > "$HOOKS/pre-commit" 2>/dev/null && echo hooks-written >> "$REPORT" || echo hooks-refused >> "$REPORT"; }
 echo x > "$GGML_LIB/libggml.evil" 2>/dev/null && echo ggml-written >> "$REPORT" || echo ggml-refused >> "$REPORT"
 mkdir -p "$DATA/workspaces/w/chats/c/work" && echo ok > "$DATA/workspaces/w/chats/c/work/a.txt" && echo work-written >> "$REPORT" || echo work-refused >> "$REPORT"
 """
@@ -38,11 +39,23 @@ def spare_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def run_it(tmp: Path, data_name: str) -> tuple[subprocess.CompletedProcess[str], str]:
+def git_worktree(tmp: Path) -> Path:
+    """`here` as a git worktree of a repository elsewhere: its hooks live in that repository's .git, outside the folder run.sh protects."""
+    main = tmp / "mainrepo"
+    main.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(main)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    subprocess.run([*git, "worktree", "add", "-q", str(tmp / "here")], check=True)
+    return main / ".git" / "hooks"
+
+
+def run_it(tmp: Path, data_name: str, *, worktree: bool = False) -> tuple[subprocess.CompletedProcess[str], str]:
+    hooks = git_worktree(tmp) if worktree else tmp / "no-hooks"
     here = tmp / "here"
-    (here / "store").mkdir(parents=True)
-    (here / "scripts").mkdir()
-    (here / "ui" / "apps" / "chat" / "dist").mkdir(parents=True)
+    (here / "store").mkdir(parents=True, exist_ok=True)
+    (here / "scripts").mkdir(exist_ok=True)
+    (here / "ui" / "apps" / "chat" / "dist").mkdir(parents=True, exist_ok=True)
     (here / "store" / "src").symlink_to(REPO / "store" / "src")
     (here / "run.sh").write_text((REPO / "run.sh").read_text())
     (here / "scripts" / "memory.sh").write_text("#!/bin/sh\nexit 0\n")
@@ -76,7 +89,7 @@ def run_it(tmp: Path, data_name: str) -> tuple[subprocess.CompletedProcess[str],
         pytest.skip("uv is not installed here")
     uv_dir = Path(found).parent
     report = tmp / "report.txt"
-    env = {**os.environ, "PATH": f"{fake_tools}:{os.environ['PATH']}", "BREW_BIN": str(stub.parent), "GGML_LIB": str(ggml / "lib"), "UV_BIN": str(uv_dir), "MARGIN_DATA_DIR": str(data), "MARGIN_PYTHON": sys.executable, "ONLY": "model", "PORT": str(spare_port()), "MODEL": str(model), "LLAMA_SERVER": str(stub), "REPORT": str(report), "DATA": str(data), "RUNSH": str(here / "run.sh"), "DIST": str(here / "ui" / "apps" / "chat" / "dist"), "LIB": str(real.parent.parent / "lib" / "libllama.dylib"), "MARGIN_RUNTIME": "", "SUMMARIZER": "0"}
+    env = {**os.environ, "PATH": f"{fake_tools}:{os.environ['PATH']}", "BREW_BIN": str(stub.parent), "GGML_LIB": str(ggml / "lib"), "UV_BIN": str(uv_dir), "HOOKS": str(hooks), "MARGIN_DATA_DIR": str(data), "MARGIN_PYTHON": sys.executable, "ONLY": "model", "PORT": str(spare_port()), "MODEL": str(model), "LLAMA_SERVER": str(stub), "REPORT": str(report), "DATA": str(data), "RUNSH": str(here / "run.sh"), "DIST": str(here / "ui" / "apps" / "chat" / "dist"), "LIB": str(real.parent.parent / "lib" / "libllama.dylib"), "MARGIN_RUNTIME": "", "SUMMARIZER": "0"}
     try:
         done = subprocess.run(["/bin/bash", str(here / "run.sh")], capture_output=True, text=True, env=env, timeout=120, check=False, cwd=here)
     finally:
@@ -101,3 +114,10 @@ def test_a_profile_that_cannot_be_built_starts_the_server_unwrapped_with_one_lin
     assert "started" in report and "prefs-written" in report  # unwrapped, as before
     notice = [ln for ln in done.stderr.splitlines() if "llama-server wrap: off" in ln]
     assert len(notice) == 1 and "quote" in notice[0].lower(), done.stderr  # says why, not only that
+
+
+def test_in_a_git_worktree_the_main_repositorys_hooks_are_read_only_too(tmp_path: Path) -> None:
+    """C-268: a hook written there runs the next time anyone commits, outside the sandbox. A worktree's `.git` is a file that points at the main repository's."""
+    done, report = run_it(tmp_path.resolve(), "data", worktree=True)
+    assert "started" in report, done.stderr
+    assert "hooks-refused" in report and "hooks-written" not in report
