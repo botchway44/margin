@@ -66,7 +66,9 @@ const result = (screen, extra = {}) => ({ screen, data: {}, actions: [], wantsMo
 
 /** The numbers screen C shows for an item. */
 function progressData(item, role, steps) {
-	return { step: role === 'summary' ? 2 : 1, steps, role, id: item.id, doneBytes: item.doneBytes, totalBytes: item.totalBytes, bytesPerSecond: item.bytesPerSecond, secondsLeft: item.secondsLeft };
+	const entry = CATALOG.find((e) => e.id === item.id);
+
+	return { step: role === 'summary' ? 2 : 1, steps, role, id: item.id, label: entry ? entry.label : '', doneBytes: item.doneBytes, totalBytes: item.totalBytes, bytesPerSecond: item.bytesPerSecond, secondsLeft: item.secondsLeft };
 }
 
 /** Screen C for the chat or the summary item, whichever is the one in progress. `item` is the store's status object for it. */
