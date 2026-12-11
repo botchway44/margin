@@ -9,7 +9,8 @@
 
 import { DatabaseService } from './database.service';
 import { STORE_URL } from './remote-db';
-import { describeError, StoreError, storeOk } from './store-error';
+import { describeError, StoreError } from './store-error';
+import { readOk } from './store-read';
 import type { DatabaseConversation, DatabaseMessage } from '#lib/types/database.js';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 import {
@@ -118,7 +119,7 @@ async function findHits(
 
 	if (range?.to !== undefined) query.set('to', String(range.to));
 
-	const response = await storeOk(`${STORE_URL}/api/search/messages?${query}`);
+	const response = await readOk(`${STORE_URL}/api/search/messages?${query}`);
 
 	return toHits(await response.json());
 }

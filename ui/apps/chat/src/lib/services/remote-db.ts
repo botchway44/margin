@@ -10,7 +10,8 @@
  * changes, add a server-side batch endpoint.
  */
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
-import { offlineFailure, storeFailure, storeFetch } from './store-error';
+import { storeFailure } from './store-error';
+import { sendAs, type StoreAccess } from './store-read';
 
 export const STORE_URL: string =
 	(import.meta.env.VITE_STORE_URL as string | undefined) ?? 'http://127.0.0.1:8124';
@@ -18,17 +19,12 @@ export const STORE_URL: string =
 type Doc = { id: string };
 type Operator = 'eq' | 'in' | 'gte' | 'lt' | 'between';
 
-async function post<R>(table: string, action: string, body: object): Promise<R> {
-	let response: Response;
-	try {
-		response = await fetch(`${STORE_URL}/api/${table}/${action}`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(body)
-		});
-	} catch (error) {
-		throw offlineFailure(error);
-	}
+async function post<R>(table: string, action: string, body: object, access: StoreAccess): Promise<R> {
+	const response = await sendAs(access, `${STORE_URL}/api/${table}/${action}`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(body)
+	});
 	if (response.status === 409) throw new Error('ConstraintError: id already exists');
 	if (!response.ok) {
 		throw await storeFailure(response);
@@ -36,9 +32,9 @@ async function post<R>(table: string, action: string, body: object): Promise<R> 
 	return (await response.json()) as R;
 }
 
-async function list<T>(table: string, order?: string): Promise<T[]> {
+async function list<T>(table: string, access: StoreAccess, order?: string): Promise<T[]> {
 	const query = order ? `?order=${encodeURIComponent(order)}` : '';
-	const response = await storeFetch(`${STORE_URL}/api/${table}${query}`);
+	const response = await sendAs(access, `${STORE_URL}/api/${table}${query}`);
 	if (!response.ok) throw await storeFailure(response);
 	return (await response.json()) as T[];
 }
@@ -59,7 +55,7 @@ export interface PageOptions {
 	scope?: 'name';
 }
 
-async function pageOf<T>(table: string, options: PageOptions): Promise<Page<T>> {
+async function pageOf<T>(table: string, options: PageOptions, access: StoreAccess): Promise<Page<T>> {
 	const query = new URLSearchParams({ desc: '1', limit: String(options.limit) });
 
 	if (options.order) query.set('order', options.order);
@@ -70,7 +66,7 @@ async function pageOf<T>(table: string, options: PageOptions): Promise<Page<T>> 
 	if (options.q) query.set('q', options.q);
 	if (options.scope) query.set('scope', options.scope);
 
-	const response = await storeFetch(`${STORE_URL}/api/${table}?${query}`);
+	const response = await sendAs(access, `${STORE_URL}/api/${table}?${query}`);
 
 	if (!response.ok) throw await storeFailure(response);
 
@@ -152,10 +148,10 @@ class WhereClause<T extends Doc> {
 		const body = { field: this.field, op, value };
 		return new Collection(
 			this.table,
-			() => post<T[]>(this.table.name, 'query', body),
+			() => post<T[]>(this.table.name, 'query', body, this.table.access),
 			async () => {
 				this.table.assertWritable();
-				await post(this.table.name, 'delete-where', body);
+				await post(this.table.name, 'delete-where', body, this.table.access);
 			}
 		);
 	}
@@ -192,6 +188,11 @@ export class Table<T extends Doc> {
 		return new Table<T>(this.name, false);
 	}
 
+	/** What the store is told about this table's requests: a read-only view reads on the read channel (store-read.ts). */
+	get access(): StoreAccess {
+		return this.writable ? 'full' : 'read';
+	}
+
 	assertWritable(): void {
 		if (!this.writable) throw new Error(`ReadOnlyError: ${this.name} cannot be written in a read-only transaction`);
 	}
@@ -202,30 +203,30 @@ export class Table<T extends Doc> {
 
 	async bulkGet(ids: string[]): Promise<(T | undefined)[]> {
 		if (ids.length === 0) return [];
-		const rows = await post<(T | null)[]>(this.name, 'get', { ids });
+		const rows = await post<(T | null)[]>(this.name, 'get', { ids }, this.access);
 		return rows.map((row) => row ?? undefined);
 	}
 
 	async add(doc: T): Promise<string> {
 		this.assertWritable();
-		await post(this.name, 'add', { docs: [doc] });
+		await post(this.name, 'add', { docs: [doc] }, this.access);
 		return doc.id;
 	}
 
 	async bulkAdd(docs: T[]): Promise<void> {
 		this.assertWritable();
-		if (docs.length) await post(this.name, 'add', { docs });
+		if (docs.length) await post(this.name, 'add', { docs }, this.access);
 	}
 
 	async put(doc: T): Promise<string> {
 		this.assertWritable();
-		await post(this.name, 'put', { docs: [doc] });
+		await post(this.name, 'put', { docs: [doc] }, this.access);
 		return doc.id;
 	}
 
 	async bulkPut(docs: T[]): Promise<void> {
 		this.assertWritable();
-		if (docs.length) await post(this.name, 'put', { docs });
+		if (docs.length) await post(this.name, 'put', { docs }, this.access);
 	}
 
 	/** Merge fields into an existing row. A value of undefined removes the field, like Dexie. Returns 1 if the row existed. */
@@ -243,29 +244,29 @@ export class Table<T extends Doc> {
 
 	async delete(id: string): Promise<void> {
 		this.assertWritable();
-		await post(this.name, 'delete', { ids: [id] });
+		await post(this.name, 'delete', { ids: [id] }, this.access);
 	}
 
 	async bulkDelete(ids: string[]): Promise<void> {
 		this.assertWritable();
-		if (ids.length) await post(this.name, 'delete', { ids });
+		if (ids.length) await post(this.name, 'delete', { ids }, this.access);
 	}
 
 	toArray(): Promise<T[]> {
-		return list<T>(this.name);
+		return list<T>(this.name, this.access);
 	}
 
 	/** One page, newest first, from the store's keyset paging. */
 	page(options: PageOptions): Promise<Page<T>> {
-		return pageOf<T>(this.name, options);
+		return pageOf<T>(this.name, options, this.access);
 	}
 
 	toCollection(): Collection<T> {
-		return new Collection(this, () => list<T>(this.name));
+		return new Collection(this, () => list<T>(this.name, this.access));
 	}
 
 	orderBy(field: string): Collection<T> {
-		return new Collection(this, () => list<T>(this.name, field));
+		return new Collection(this, () => list<T>(this.name, this.access, field));
 	}
 
 	where(field: string): WhereClause<T> {
