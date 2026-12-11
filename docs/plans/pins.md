@@ -57,7 +57,7 @@ The model may read the two files and never write them (`jobguard.make_refuse`, b
 - `from`: `you`, `assistant`, `tool`, `run` (`ref` holds `run` and `step`), `web`.
 - `text` enters the prompt. `quote` is the exact words. `ref` is the link back ("Go to message" scrolls to it). A hand pin of a short selection has `text == quote`. A tool pin's quote is the extracted token alone, so no free tool text is stored.
 - `key` is a short topic for de-duplication and superseding (`budget`, `launch-date`, `file:/out/report.md`).
-- Migration: on first read, a chat's `pinnedFacts` become hand pins with `from: you` and no `ref` ("pinned before links existed"), in the same write that marks it done. The UI never writes `pinnedFacts` again (a test fails if any code does).
+- Migration: on first read, a chat's `pinnedFacts` become hand pins with `from: you` and no `ref` ("pinned before links existed"), in the same write that marks it done. The UI never writes `pinnedFacts` again (a test fails if any code does). The plan was to keep the field read-only for one release and then remove it; it is still in the conversation type (`database.d.ts`), so that removal is not done.
 
 ## 4. Pin by hand from the chat
 
@@ -66,7 +66,7 @@ The model may read the two files and never write them (`jobguard.make_refuse`, b
 | Words in any message | select; a small solid bar appears above them with **Pin** (key `pin-selection`, Shift+Cmd+K, from the shortcut registry) | the selected words, `ref` with message id and offsets |
 | A whole message | **Pin** in the action icons and the right-click menu | the message text, shortened if long |
 | A tool result | select inside the result | `from: tool`, labelled "seen in a tool result" |
-| A run step | select in the run's chat (a run step is a tool result there) | `from: run`, `ref.run`, `ref.step` |
+| A run step | select in the run's chat (a run step is a tool result there); the pin goes into that run's chat | `from: run`, `ref.run`, `ref.step` |
 | Typed | `/pin <text>` | `from: you`, no `ref` |
 | A Browser page | select words, right-click "Pin Selected Words" (see the addendum) | `from: web` |
 
@@ -76,7 +76,7 @@ Pins ship the bar with one action. Annotate slice 4 adds "Add note" to the same 
 
 **Shortening a long pin (checked, never invented).** Over 500 characters, code keeps whole lines of the selection: first those holding a code, number, path or URL (the ledger patterns), then the first line, in original order, joined with " [...] ", up to 500 characters. Every kept line is a verbatim substring of the quote (a test checks it).
 
-The full selection stays in `quote` (up to 4,000 characters; longer keeps `ref` only). The line says "Pinned, shortened to 480 of 2,300 characters". An edited pin is `edited: true` and never moved by the cap.
+The full selection stays in `quote` (up to 4,000 characters; longer keeps `ref` only). The line says "Pinned, shortened to 480 of 2,300 characters" with Undo (the plan also offered Edit on that line; Edit is only on the pin's page). An edited pin is `edited: true` and never moved by the cap.
 
 ## 5. How pins reach the model (cache-safe, labelled as data)
 
@@ -115,7 +115,7 @@ The full selection stays in `quote` (up to 4,000 characters; longer keeps `ref` 
    - A missing, down, slow (45 s) or confused model gives no pin and no error (a fixed reason goes to the pins log as `observer.skip`).
 3. **Never `claude` or `codex` (owner decision 2026-12-10).** If the chosen writer is one of them, even with `allowExternal` ticked, the observer does not run, no sentence leaves the computer and the local model is not used instead. The code rules and `/pin` work as before. An allowlist of "work-rule" sentences was tried and rejected: one common work word let too many private sentences through. The learn job follows the same rule (C-252).
 
-**Visible, never silent.** Under the reply that caused it, one quiet line: "Pinned: Error code E-4471 (from a tool result) · Undo", or "Pinned 2 things · Undo · Open pins". It is not a chat message and never enters the prompt. Undo removes the pin.
+**Visible, never silent.** Under the reply that caused it, one quiet line: "Pinned: Error code E-4471 (from a tool result) · Undo", or "Pinned 2 things · Undo · Open pins". It is one footer line per reply, not a chat message, and never enters the prompt. Undo removes the pin.
 
 **Limits that stop a flood.** At most 2 auto pins per reply (the count is saved, so a restart plus Undo plus a regenerated reply cannot pin 2 more); one observer call per person's message; auto pins hold at most 15 of the 30 places and 3,000 of the 6,000 characters, so hand pins always keep the rest. All are constants in `STORE/limits.py`.
 
@@ -133,13 +133,14 @@ When an auto pin needs room, the oldest unedited auto pin moves to **Older pins*
 - **Memory page, chat screen** (`/memory/chat/[id]`): a **Pins** section first, header "12 of 30". A row is the pin's text on one line and one short line ("You pinned · Tue 14:02" or "Pinned as we went · from a tool result"), plus a shape: filled pin icon for hand, outline for auto, both with words. One row "Older pins (4)" opens `/memory/chat/[id]/older`.
 - **A pin's page** (`/memory/chat/[id]/pin/[pid]`): full text, the exact words, **Go to message**, Edit, Unpin (the same page offers Undo), Keep for this project (only in a project), Keep for all chats. **Edit** is its own page (`.../edit`). No in-row buttons, no expanding (AGENTS.md section 4).
 - **Context tab:** the prompt's own **Pins** row ("Pins 12 of 30 · 1.1K · 3%"). It folds open in place (C-205; owner, 2026-12-09: "see the pins already there and edit directly from the chat ... make it an expandable item"): the pins, Edit and Remove with Undo, and an "Open all pins" link to the Memory page, where the older pins are. It is the one row that expands.
+- **Older pins:** the plan gave them the hollow grey ring with the word (the status-shape rule). The ring is not built: rows use the same filled or outline pin icon.
 - **390 px:** the selection bar, the reply line (wraps to two lines, Undo at least 44 px), the Pins list and the pin page; no horizontal overflow. Margin tokens only; no green or red (a pin is not a health status).
 
 ## 9. Up the ladder: project and all chats
 
 A pin is chat level. **Keep for all chats** appends its words to `me/notes.md`; **Keep for this project** appends to the project's `notes.md` (workspaces.md slice 7). The pin stays where it is. Each added line ends with `<!-- pin <chat>/<id> -->`, so a second press adds nothing and the page can say "already kept". The whole file is copied to its `history/` folder first. Nothing moves up without a press: only the page's button calls `POST /api/pins/keep` (`pins_keep.py`).
 
-- **Not built:** memory-v2 7b's "Add to what I know about you" offer on the reply line.
+- **Not built:** memory-v2 7b's "Add to what I know about you" offer, folded into the reply line: when an auto pin is a fact about the person (from `you`, a preference or goal), the line was to offer **Keep for all chats** too. Today a pin reaches `me/` only through the pin page's button or the learn job.
 - **Learn job (7c).** It was planned to read pins instead of `notes.md`. As built it reads each active chat's `notes.md`, `progress.md` and active pins (owner's brief, [memory-v2 history](../history/memory-v2-history.md#slice-7c-the-consolidation-into-me-as-built-was-after-section-16)). By code only, it also reads the person's own messages and pins, to check that a line really is their own words.
 - Its writes go through `Changes.commit` in `me_changes.py` under the same lock ([review fixes](../history/memory-v2-history.md#slice-7c-review-fixes-opus-review-of-145)).
 - A job run loads its parent chat's `rules.md` and `progress.md`, not its pins (memory-v2 3c rule unchanged).
@@ -210,20 +211,22 @@ The questions as asked, with their recommendations, are in the [history](../hist
 1. A pin keeps only the exact selected words, the page address and title, and the time. The quote is never invented.
 2. A page is untrusted text: the pin is labelled "seen on a web page", is data and never an instruction, and is never created automatically from page text.
 3. It counts toward the same 30 places and caps.
-4. A signed-in or private page keeps only the selected words, and the address is shown so the person sees what is stored.
-5. A test covers a page that tries to make the selection look like an instruction.
-6. Not built: a keyboard path into the native view, pinning "the page" (title and address) without a selection, "Go to source" on the Memory page.
+4. The words come from the browser process's own right-click selection, so a page cannot change what the pin says (the plan said to check the quote against the page text the app saw; this replaces that check). Only http(s) addresses are kept.
+5. A signed-in or private page keeps only the selected words, and the address is shown so the person sees what is stored.
+6. A test covers a page that tries to make the selection look like an instruction.
+7. Narrow layout as for messages (the pin line at 390 is tested in `desktop/test/pins-hand.mjs`; the native view itself has no phone layout).
+8. Not built: a keyboard path into the native view, pinning "the page" (title and address) without a selection, "Go to source" on the Memory page.
 
 ## Follow-ups: decided 2026-12-10 (defaults, owner can change) (C-202)
 
 The owner said "lets close it" and gave no answers, so these defaults were built. Each is one small change if the owner wants it different.
 
 1. **Undo is a tombstone for this chat.** Undoing an automatic pin leaves a tombstone (topic key, a digest of its words, a digest of its quote) in the `meta` line of `pins.jsonl`.
-   It survives a restart (`PinStore._add`, `_remove` and `_restore` write and lift it) and blocks the same words, quote or topic key in this chat only. It is lifted when the person pins that topic by hand, puts the pin back, or states a different value for that key later (`pin_marks.value_of`; the same value reworded stays blocked, and the model observer never lifts a block).
+   It survives a restart and the history being tidied away (`PinStore._add`, `_remove` and `_restore` write and lift it) and blocks the same words, quote or topic key in this chat only. It is lifted when the person pins that topic by hand, puts the pin back, or states a different value for that key later (`pin_marks.value_of`; the same value reworded stays blocked, and the model observer never lifts a block).
 2. **Sensitive personal facts never auto-pin.** A date of birth, national id, passport or social security number, bank or card number, password or secret word, and a health condition are denied for the code rules and the observer (`autopin_deny.py`). The person can still pin them by hand.
    - Sentences with a date of birth, id, bank or password are not shown to the observer model. Health sentences still are (a local model; sensitivity is a judgement call for it, 2026-12-09), but never become a pin. A deny rule needs a personal subject or a label with its value, so "Never store passwords in plain text" still pins.
 3. **The per-reply budget (2) is saved** in `meta["spent"]` (last 500 replies; `PinStore.add(..., reply=<turn key>)`). `AutoPins._spent` takes the largest of the memory count, the pins on file and the saved count.
 4. **A turn with no message ids has its own key** (the message id, or a hash of its words plus its place: `autopins._msg_key`), so two id-less turns are both read and one turn is read once. A message with no id is never a pin's link back.
-5. **One lock per chat** (`chat_locks.ChatLocks`, at most 256 chats) replaces the single global lock. The observer's one-call-in-flight limit is unchanged.
+5. **One lock per chat** (`chat_locks.ChatLocks`, at most 256 chats; a lock in use is never dropped, only idle ones of the oldest chats) replaces the single global lock. The observer's one-call-in-flight limit is unchanged.
 
 The review rounds behind these defaults (word lists, look-alike letters, the secrets rules) are in the history.

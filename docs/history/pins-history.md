@@ -4,6 +4,8 @@ The plan is [docs/plans/pins.md](../plans/pins.md). This page keeps what it no l
 
 **Word for word, copied from the plan as it stood before C-283** (only the headings changed): the old section 2 table, the old section 5, the whole of old section 11 (the slice table, the P1 to P7 "as built" paragraphs, the order and the stale-copies list), the old section 13 questions with their owner answers, and the "Review changes" paragraphs of the 2026-12-10 follow-ups.
 
+The only edits inside the copied text are two square-bracketed "as planned" notes in the old section 2 (annotate slice 4 is built with Cmd+Shift+N; the Mark up tool is called Note).
+
 **Not here word for word:** the new plan rewrote everything else in place (the sections 1 to 4 and 6 to 10, the risks, the addendum and follow-ups 1 to 5). The facts in them were kept in the plan. The old wording is in git, in the commit before the one that added this page.
 
 Read this page as a log. Where it disagrees with the code, the code and the plan win. Known differences:
@@ -28,11 +30,11 @@ Read this page as a log. Where it disagrees with the code, the code and the plan
 | Checked quotes | `STORE/tree_facts.py` `verify` (quote at least `NODE_QUOTE_MIN_CHARS` = 20, quote must be in the transcript, every number in the text must be a whole number in the quote, 60% of content words in the quote, `source_of` names user, assistant or tool) | reused as-is for every auto pin that is not a verbatim copy |
 | Tool facts | `STORE/ledger_digest.py:100-106` patterns (codes like `E-4471`, HTTP/error codes, test counts, paths, URLs, hashes, versions); ledger entries carry `facts`, `ok`, `private` | the tool rule reads ledger entries, never raw tool text |
 | Message actions | `ChatMessageActionIcons.svelte`, `ChatMessageContextMenu.svelte` (Copy, Edit, Regenerate, Fork, Delete) | Pin joins both, one action list |
-| Selection | none in the chat (no `getSelection` use in message components). `annotate.md` slice 4 plans text-range notes with `Cmd+Shift+M`, not built | build ONE selection helper here; annotate slice 4 reuses it |
+| Selection | none in the chat (no `getSelection` use in message components). `annotate.md` slice 4 plans text-range notes with `Cmd+Shift+M`, not built [as planned: annotate slice 4 is built, with `Cmd+Shift+N` because `Cmd+Shift+M` belongs to Models, as `note-selection` in the shortcut registry] | build ONE selection helper here; annotate slice 4 reuses it |
 | Memory page | `/memory/chat/[id]` (`UI/components/app/memory/MemoryChat.svelte`, slice 5) lists notes files and stored parts, read-only | gets a Pins section first |
 | Context tab | PR #113 (open) has a "Pinned facts" row | renamed "Pins", count added |
 
-Name clash to settle: the sidebar already has "pinned chats" (`pinned`, `pinnedAt` on the conversation), and annotate.md names one Mark up tool "pin". See question 6.
+Name clash to settle: the sidebar already has "pinned chats" (`pinned`, `pinnedAt` on the conversation), and annotate.md names one Mark up tool "pin" [as planned: the tool is now called Note, owner answer Q6]. See question 6.
 
 ## Old section 5: how pins reach the model (cache-safe, labelled as data)
 
