@@ -1,0 +1,30 @@
+[
+  {
+    "_id": "6b10ebf3aeef5d8f199c2c47",
+    "id": "unsloth/Qwen4-35B-A3B-GGUF",
+    "downloads": 22053345,
+    "modelId": "unsloth/Qwen4-35B-A3B-GGUF",
+    "siblings": [
+      {"rfilename": ".gitattributes"},
+      {"rfilename": "BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf"},
+      {"rfilename": "BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf"},
+      {"rfilename": "BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf"},
+      {"rfilename": "LICENSE"},
+      {"rfilename": "MTP/DFLASH_LICENSE"}
+    ]
+  },
+  {
+    "_id": "6a7d8038d813eea1a14a8db4",
+    "id": "unsloth/Qwen3.8-27B-GGUF",
+    "downloads": 9149366,
+    "modelId": "unsloth/Qwen3.8-27B-GGUF",
+    "siblings": [
+      {"rfilename": ".gitattributes"},
+      {"rfilename": "BF16/Qwen3.8-27B-BF16-00001-of-00002.gguf"},
+      {"rfilename": "BF16/Qwen3.8-27B-BF16-00002-of-00002.gguf"},
+      {"rfilename": "MTP/mtp-Qwen3.8-27B-Q4_0.gguf"},
+      {"rfilename": "Qwen3.8-27B-Q4_0.gguf"},
+      {"rfilename": "Qwen3.8-27B-Q4_1.gguf"}
+    ]
+  }
+]
