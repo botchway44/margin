@@ -15,18 +15,18 @@ The chat store (`store/src/chatstore/schedule.py`) keeps the live list in `~/.ma
 A job made in a chat remembers it (`parent`): a label and a link, not part of what you approve.
 
 - The job page says "Scheduled from <chat>"; the list says "From <chat>"; the chat shows "Scheduled from this chat (N)".
-- A run opened as a chat links back; the model is told its job and chat.
+- A run opened as a chat links back. The model is told its job (instructions, schedule, last status) and the chat that made it, so you can ask about the run.
 - Task jobs, built-in jobs and old jobs have no parent (`python -m chatstore.jobparent` can fill old ones in; [history](history/scheduled-jobs-history.md)).
-- Deleting the chat keeps its jobs running; they lose only the link. Their folders move to the project's `jobs/` if the project still holds something, else to `~/.margin/me/jobs/`.
+- Deleting the chat keeps its jobs running; they lose only the link, and the delete dialog says so. Their folders move to the project's `jobs/` if the project still holds something, else to `~/.margin/me/jobs/`.
 
 ### "Learn from my chats" (the built-in consolidation, memory v2 slice 7c)
 
 A built-in job next to "Catch me up". Daily at 03:00, from the first start, cannot be deleted or reworded, runs only after you approve it. No tool loop; no account, site or connector.
 
-- **Reads** for each chat used in the last 14 days (not a private chat, not one with "learn from this chat" off, not a run or task chat): its `notes.md`, `progress.md` and active pins. Nothing else. A project is read on its own.
+- **Reads** for each chat used in the last 14 days (not a private chat, not one with "learn from this chat" off, not a run or task chat): its `notes.md`, `progress.md` and active pins (only pins that come from you: by hand, or by a code rule from your own sentence; never a model, tool or web pin). Nothing else of a chat. A project is read on its own.
 - **Writes** lasting facts about you (a goal, your level, how you work) to `~/.margin/me/notes.md`.
-- **Written without asking** only if it is your own words: one whole statement from your messages or hand-written pins, in a chat that is not in a project.
-- **Shown to you to decide** otherwise: a project line, one only the chat's notes vouch for, one that says more than the quote, one that differs from `me/notes.md`, one like a line you declined or removed (it does not come back reworded). You can **Remove** any line.
+- **Written without asking** only if it is your own words: one whole statement (case and end punctuation aside) from your messages or hand-written pins (text you paste into a message counts as yours: the code cannot tell it apart, an owner decision), in a chat that is not in a project.
+- **Shown to you to decide** otherwise: a line the writer put in its own words, a project line, one only the chat's notes vouch for, one that says more than the quote, one that differs from `me/notes.md`, one like a line you declined or removed (it does not come back reworded). You can **Remove** any line.
 - **Writer:** only the small model on this computer (owner, 2026-12-10: chat text never goes to Claude or Codex).
 - With Claude or Codex chosen it does not run. The last-run line says: "Learn from my chats uses only the model on this computer; your summary writer is Claude, so it did not run. Choose the small model on this computer in the summary-writer settings to use it." That is a normal result: the job is not paused.
 - **Undo:** the job's page shows **What changed** with an **Undo**, as Memory does under "Learned from your chats". It restores the file byte for byte while nobody has edited it since.
@@ -39,10 +39,10 @@ Named by the job id. It sits in the chat that made it (`~/.margin/workspaces/<wo
 
 | File | What it is |
 |---|---|
-| `JOB.md` | Index the store writes: id, schedule, chat, status, last run; never the prompt. One without its first-line marker is never overwritten. The model cannot write it; a rebuild never reads it. |
+| `JOB.md` | Index the store writes: id, schedule, chat, status, last run, a link to `progress.md`; never the prompt. Rewritten on every save and at each run's end. One without its first-line marker is never overwritten. The model cannot write it; a rebuild never reads it. |
 | `job.json` | The job's record and approval, mode 0600, written with `jobs.json`. |
-| `work/` | Files made for the job. The chat that made it may write here; earlier versions go to `work/.versions/`. A link out or a hard link stays refused. A run is not shown these. |
-| `notes.md` | What the job keeps for its next run (`update_notes`) and what its chat may write. |
+| `work/` | Files made for the job. The chat that made it may write here, at any depth; before each write the store keeps the earlier version in `work/.versions/` (read-only), as for a chat's `work/`. A link out or a hard link stays refused. A run is not shown these. |
+| `notes.md` | What the job keeps for its next run (`update_notes`, 4,000 characters) and what its chat may write. A link, a hard link or text that is not valid UTF-8 reads as nothing; a rebuild leaves it in place. |
 | `rules.md`, `progress.md` | How the job should behave; where it is. |
 | `notebook/runs.jsonl` | One line per finished run (last 50). |
 | `runs/<time>.json` | Run records (last 30; they used to be in `schedule/runs/<job>/`). |
@@ -51,7 +51,7 @@ Named by the job id. It sits in the chat that made it (`~/.margin/workspaces/<wo
 
 1. `rules.md` and `progress.md` of the project the chat is in.
 2. The same two files of the chat that made the job.
-3. The job's own `rules.md` and `progress.md` (they win where they differ), then its `notes.md`, quoted.
+3. The job's own `rules.md` and `progress.md` (they win where they differ), then its `notes.md`, quoted line by line. All of it sits in one fenced block that says it is data and never widens what the job may do.
 4. The last five runs (800 characters each).
 
 A run reads no file of `me/`, never the chat's notes, notebook or episodes, and no other job. A job kept in a project after its chat was deleted reads that project's two files.
@@ -62,7 +62,7 @@ A run reads no file of `me/`, never the chat's notes, notebook or episodes, and 
 - A delete records the deletion and forgets the approval first; a failed write stops it with nothing changed.
 - The model's file tools edit only `rules.md`, `progress.md`, `notes.md` and `work/` of jobs made in that chat; never `JOB.md`, `job.json`, run records or notebooks, nothing under `me/jobs/`.
 - The folder, not the `parent` in `job.json`, says which chat owns a job. Deleting a job deletes its folder.
-- Old jobs move into folders once, at store start (`python -m chatstore.jobfolders --db <chats.db> --schedule-dir <dir> --data-dir <dir>` shows the plan, `--apply` does it): copy, check SHA-256, remove the old file; never overwrite a different file.
+- Old jobs move into folders once, at store start (`python -m chatstore.jobfolders --db <chats.db> --schedule-dir <dir> --data-dir <dir>` shows the plan, `--apply` does it): copy, check SHA-256, remove the old file; never overwrite a different file. Run folders of a job that no longer exists are left where they are.
 
 ## The picture
 
@@ -93,7 +93,7 @@ No schedule may fire more often than every 5 minutes.
 
 - Approve then asks: "This computer's approval key changed. Existing approvals will stop counting until you approve each task again. Replace the key?" Cancel changes nothing.
 - "Replace and re-approve" signs a one-time code from the store with the new key, then the store shows its own macOS dialog. Only a click on its Replace button changes the key; a web page, a model or another program cannot answer it.
-- Afterwards every task needs approval again. After an app rename, the app copies the old key file from the old app folders if it can open it.
+- Afterwards every task needs approval again. After an app rename, the app copies the old key file from the old app folders if the new app can open it. The old file is left where it was.
 
 ### What this protects against, and what it does not
 
@@ -115,7 +115,9 @@ Every task has an **access** list: what it may use, and **nothing else**. It is 
 | Google | Read mail, calendar, files, contacts and tasks of the accounts you tick. Read-only. [Google connector](google-connector.md). | no |
 | Memory between runs | Remember the last report and keep a small notes file. | no |
 
-A connector may switch others off (`excludes`); no built-in one does. Mixing a private-data connector with the web, sandbox or signed-in browser is always allowed (owner, 2026-12-08). A run **never** touches your files, screen or the visible browser and cannot ask you questions. It has `notify_me` and `hand_over`.
+The Access tab shows one section per connector with a plain line saying what it does; a connector that is not set up says what to do instead of showing a switch. A connector may switch others off (`excludes`) and the tab and the approval dialog say so ("While this is on, the task has no ..."); no built-in one does.
+
+Mixing a private-data connector with the web, sandbox or signed-in browser is always allowed (owner, 2026-12-08). A run **never** touches your files, screen or the visible browser and cannot ask you questions. It has `notify_me` and `hand_over`.
 
 - **Memory between runs:** a run is shown the last finished report (3,000 characters) and the job's `notes.md` (4,000, set by `update_notes`), as data. Old notes at `~/.margin/schedule/notes/<job>.txt` are read until the next save moves them.
 - **Adding a connector:** one class in `store/src/chatstore/connectors/` plus one entry in `default_registry`; generic code never changes. See `connectors/base.py` and `store/tests/test_connectors.py` (a made-up connector).

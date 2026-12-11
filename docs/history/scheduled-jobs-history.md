@@ -11,6 +11,7 @@ The guide is [SCHEDULED-JOBS](../SCHEDULED-JOBS.md). This page keeps what the gu
 - Approve is on the job's page under Scheduled (sidebar), and Updates is a sidebar page; the old text said "Settings > Scheduled tasks > Approve..." and "Settings > Updates".
 - A deleted chat's jobs go to the project's `jobs/` when the project still holds something, else to `me/jobs/` (the old text said only `me/jobs/`). A job kept in a project reads that project's `rules.md` and `progress.md` (`jobfolders.prompt_block`).
 - "Learn from my chats" writes a line without asking only in a chat that is not part of a project, and only for your own messages or hand-written pins (never a model-written automatic pin); it also skips run chats, task chats and chats with "learn from this chat" off. The last-run sentence has a second half ("Choose the small model on this computer in the summary-writer settings to use it.").
+- The learn job shows the writer only pins that come from you (by hand or by a code rule from your sentence), not any active pin (`me_pins_input.py`). The old text said "of the pins only those from you" without saying how that is decided.
 - The chat's `CHAT.md` lists its jobs (`MAX_JOB_LINES` = 8). The old guide did not say so.
 - The list of commands the app's tool guard blocks (below) is not repeated in the guide: since the write fence (C-166, [shell fence](../plans/shell-fence.md)) the guide says only that a text check is a hint.
 
