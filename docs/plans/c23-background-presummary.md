@@ -30,7 +30,7 @@ The model is idle most of the time (while the person reads and types). That idle
 A "pre-summary" is a draft of the summary, written while nothing else is happening.
 
 Start it when all of these hold:
-- Auto-compact is on (not Off) and the window size is known.
+- The pre-summary setting is on (it is its own setting, Off until slice 5) and the window size is known. Auto-compact may be Off: the draft then serves the manual Compact button (owner, 2026-12-11). With auto-compact Off the draft point is measured from the default auto point (70%), so it starts at 60%.
 - The chat's estimated size passes the auto point minus 10 points (60% when the point is 70%, 50% when 60%, 70% when 80%). Decision: relative to the setting, not a fixed 60%, so a person who lowers the point still gets a draft before it. With the default it is the 60% on the board.
 - The chat is idle: no reply streaming, no agent run, no compaction, and the store's model-idle check says yes. Wait a short quiet time (10 s) after a turn ends, so a quick follow-up never starts one.
 - There is something to cut (`compactionCut` is not null) and no valid draft yet.
@@ -139,7 +139,7 @@ Each slice is its own PR. Slices 3 and 4 depend on 2. Slice 1 can start now.
 Failing test first, as the rules say.
 
 Unit (`npx vitest run --project=unit`):
-- Trigger: below, at and above the point; auto Off; window unknown; nothing to cut; already a valid draft; growth step after a failure.
+- Trigger: below, at and above the point; pre-summary setting off; auto-compact Off (draft still made); window unknown; nothing to cut; already a valid draft; growth step after a failure.
 - Validity: a sibling switch after the covered part keeps it; an edit, delete or regenerate of a covered message drops it; a new compaction drops it; a changed prompt, writer, preserve setting or earlier notes drops it; reordered ids drop it.
 - Cut rule: the draft is 0, 1, 2 and 3 steps behind; never keeps fewer steps than the setting.
 - Paging: a chat held a page at a time (window of 50, path of 300) gives the same draft key as the whole path; the path is read once per run.
@@ -166,10 +166,15 @@ Real tests:
 - Memory pressure from two models: measured in slice 2; if it swaps, the runner refuses to start when free memory is low (needs an owner-visible rule, see question 3).
 - A summary written for a chat whose text must not leave the machine: the writer is local only (question 1).
 
-## 8. Open questions for the owner
+## 8. Decisions and open questions
 
-1. **Local writer only?** Today a pinned or consolidated summary can go to Claude or Codex when "allow external" is on (C-256, still undecided). A background draft would send chat text out when the person did not press anything. Proposed answer: the pre-summary uses only the local small model, never an outside writer, whatever that setting says. Is that right?
-2. **When auto-compact is Off, should the draft still be prepared for the manual Compact button?** Proposed answer: no. Off means Margin does nothing on its own, and a person who compacts by hand is waiting by choice. The draft would follow the auto point only.
-3. **What if memory is short for two models at once?** On a small Mac the chat model plus the summary model may swap. Proposed answer: measure in slice 2, and skip the draft (log it, and show nothing) when free memory is below a limit we set from that measurement. Do you want a visible note when it is skipped for that reason, or silence?
+Decided by the owner, 2026-12-11:
+
+1. **Local writer only: yes, for now.** The pre-summary uses only the local small model, never Claude or Codex, whatever "allow external" says (C-256 stays separate). A background draft must not send chat text out when nobody pressed anything.
+2. **A draft is also prepared when auto-compact is Off: yes.** It is for the manual Compact button, which then answers at once. The new pre-summary setting, not the auto-compact setting, decides whether drafts are made.
+
+Still open:
+
+3. **What if memory is short for two models at once?** On a small Mac the chat model plus the summary model may swap. Proposed answer: measure in slice 2, and skip the draft (log it, and show nothing) when free memory is below a limit we set from that measurement. A visible note, or silence?
 
 A smaller point to confirm while reading: the default of the new setting stays Off until slice 5 has numbers from a real long chat.
