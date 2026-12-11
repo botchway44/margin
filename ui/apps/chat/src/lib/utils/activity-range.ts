@@ -2,16 +2,28 @@
  * Date range maths for the model-activity chart: a range of whole local days (from <= to, both inclusive),
  * clamped to the 30-day history window, with helpers for spans, queries, labels, presets, and today detection.
  */
-import { clampDay, dayLabel, dayRange, isSameDay, shiftDay } from './activity-days.ts';
+import {
+	clampDay,
+	dayLabel,
+	dayRange,
+	HISTORY_DAYS,
+	isSameDay,
+	shiftDay
+} from './activity-days.ts';
 
 export type ActivityRange = { from: Date; to: Date };
 
-/** Clamp each end of the range to the 30-day history window (not after today, not before 30 days ago); swap if reversed. */
+/** Clamp each end of the range to the 30-day history window (not after today, not before 30 days ago); swap if reversed; cap the span at 30 days (today plus the 29 before), counted in calendar days. */
 export function clampRange(range: ActivityRange, now: Date): ActivityRange {
-	const from = clampDay(range.from, now);
-	const to = clampDay(range.to, now);
+	let from = clampDay(range.from, now);
+	let to = clampDay(range.to, now);
 
-	return from > to ? { from: to, to: from } : { from, to };
+	if (from > to) [from, to] = [to, from];
+
+	// Count calendar days, never 24-hour blocks, so a clock change cannot slip the cap.
+	const oldest = shiftDay(to, -(HISTORY_DAYS - 1));
+
+	return from < oldest ? { from: oldest, to } : { from, to };
 }
 
 /** Unix seconds from local midnight of from to local midnight after to (inclusive end). */
@@ -26,11 +38,26 @@ export function rangeQuery(range: ActivityRange, points: number): string {
 	return `window=${end - start}&points=${points}&end=${end}`;
 }
 
-/** Human-readable label: one day -> dayLabel; several days -> 'from to to'. */
+/** How many chart points to request: about one per 5 minutes, up to max, never below 60. A 1-day span gives 288, a 30-day span gives 400. */
+export function rangePoints(range: ActivityRange, max = 400): number {
+	const { end, start } = rangeSpan(range);
+	const points = Math.ceil((end - start) / 300);
+
+	return Math.min(Math.max(points, 60), max);
+}
+
+/** Human-readable label: one day -> dayLabel; several days -> '8 Dec to 12 Dec', with the year only when the two dates are in different years. */
 export function rangeLabel(range: ActivityRange, locale?: string): string {
 	if (isSameDay(range.from, range.to)) return dayLabel(range.from, locale);
 
-	return `${dayLabel(range.from, locale)} to ${dayLabel(range.to, locale)}`;
+	const part = (options: Intl.DateTimeFormatOptions, day: Date) =>
+		new Intl.DateTimeFormat(locale, options).format(day);
+	const short = (day: Date) => part({ day: 'numeric', month: 'short' }, day);
+
+	if (range.from.getFullYear() === range.to.getFullYear())
+		return `${short(range.from)} to ${short(range.to)}`;
+
+	return `${short(range.from)} ${part({ year: 'numeric' }, range.from)} to ${short(range.to)} ${part({ year: 'numeric' }, range.to)}`;
 }
 
 /** The last N days ending today: to = today, from = shiftDay(today, -(days-1)), clamped. */

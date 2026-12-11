@@ -5,6 +5,7 @@ import {
 	presetRange,
 	PRESETS,
 	rangeLabel,
+	rangePoints,
 	rangeQuery,
 	rangeSpan
 } from '#lib/utils/activity-range.ts';
@@ -88,6 +89,68 @@ describe('clampRange', () => {
 
 		expect(swapped.from.getTime()).toBe(swapped.to.getTime() - 3 * 86400 * 1000);
 	});
+
+	it('keeps a 30-day range', () => {
+		const now = new Date(2026, 11, 10, 14);
+		const clamped = clampRange({ from: new Date(2026, 10, 11), to: new Date(2026, 11, 10) }, now);
+
+		expect(toInputValue(clamped.from)).toBe('2026-11-11');
+		expect(toInputValue(clamped.to)).toBe('2026-12-10');
+	});
+
+	it('caps 31 days to 30, keeping the end and moving the start', () => {
+		const now = new Date(2026, 11, 10, 14);
+		const clamped = clampRange({ from: new Date(2026, 10, 10), to: new Date(2026, 11, 10) }, now);
+
+		expect(toInputValue(clamped.from)).toBe('2026-11-11');
+		expect(toInputValue(clamped.to)).toBe('2026-12-10');
+	});
+
+	it('swaps when from is after to', () => {
+		const now = new Date(2026, 11, 10, 14);
+		const clamped = clampRange({ from: new Date(2026, 11, 8), to: new Date(2026, 11, 5) }, now);
+
+		expect(toInputValue(clamped.from)).toBe('2026-12-05');
+		expect(toInputValue(clamped.to)).toBe('2026-12-08');
+	});
+
+	it('clamps a future range to today', () => {
+		const now = new Date(2026, 11, 10, 14);
+		const clamped = clampRange({ from: new Date(2026, 11, 15), to: new Date(2026, 11, 20) }, now);
+
+		expect(toInputValue(clamped.from)).toBe('2026-12-10');
+		expect(toInputValue(clamped.to)).toBe('2026-12-10');
+	});
+
+	it('clamps a range older than 30 days', () => {
+		const now = new Date(2026, 11, 10, 14);
+		const clamped = clampRange({ from: new Date(2026, 9, 1), to: new Date(2026, 10, 15) }, now);
+
+		expect(toInputValue(clamped.from)).toBe('2026-11-10');
+		expect(toInputValue(clamped.to)).toBe('2026-11-15');
+	});
+
+	it('keeps one day', () => {
+		const now = new Date(2026, 11, 10, 14);
+		const clamped = clampRange({ from: new Date(2026, 11, 8), to: new Date(2026, 11, 8) }, now);
+
+		expect(toInputValue(clamped.from)).toBe('2026-12-08');
+		expect(toInputValue(clamped.to)).toBe('2026-12-08');
+	});
+
+	it('caps a 30-day range across the November clock change in calendar days, not 24-hour blocks', () => {
+		process.env.TZ = 'America/New_York';
+		const now = new Date(2026, 10, 30, 14);
+		const clamped = clampRange({ from: new Date(2026, 9, 30), to: new Date(2026, 10, 30) }, now);
+
+		expect(toInputValue(clamped.from)).toBe('2026-11-01');
+		expect(toInputValue(clamped.to)).toBe('2026-11-30');
+		expect(clamped.from.getTime()).toBe(new Date(2026, 10, 1).getTime());
+
+		const { end, start } = rangeSpan(clamped);
+
+		expect((end - start) / 3600).toBe(30 * 24 + 1);
+	});
 });
 
 describe('presetRange', () => {
@@ -118,12 +181,34 @@ describe('isToday', () => {
 	});
 });
 
+describe('rangePoints', () => {
+	it('is about one point per 5 minutes', () => {
+		expect(rangePoints({ from: new Date(2026, 11, 8), to: new Date(2026, 11, 8) })).toBe(288);
+	});
+
+	it('never goes above max', () => {
+		const month = { from: new Date(2026, 10, 11), to: new Date(2026, 11, 10) };
+
+		expect(rangePoints(month)).toBe(400);
+		expect(rangePoints(month, 500)).toBe(500);
+	});
+});
+
 describe('rangeLabel', () => {
 	it('shows one day vs several days', () => {
 		const one = { from: new Date(2026, 11, 8), to: new Date(2026, 11, 8) };
 		const many = { from: new Date(2026, 11, 8), to: new Date(2026, 11, 10) };
 
 		expect(rangeLabel(one, 'en-GB')).toBe('Tuesday 8 Dec');
-		expect(rangeLabel(many, 'en-GB')).toBe('Tuesday 8 Dec to Thursday 10 Dec');
+		expect(rangeLabel(many, 'en-GB')).toBe('8 Dec to 10 Dec');
+	});
+
+	it('adds the year only when the two dates are in different years', () => {
+		expect(rangeLabel({ from: new Date(2026, 11, 8), to: new Date(2027, 0, 3) }, 'en-GB')).toBe(
+			'8 Dec 2026 to 3 Jan 2027'
+		);
+		expect(rangeLabel({ from: new Date(2026, 10, 11), to: new Date(2026, 11, 10) }, 'en-GB')).toBe(
+			'11 Nov to 10 Dec'
+		);
 	});
 });

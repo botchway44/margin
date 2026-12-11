@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import compaction as cp
 from .tokens import message_tokens, request_tokens
-from .fillers import FILLER_TOPICS, call_json, filler_group, hexid
+from .fillers import call_json, filler_group, hexid
 from .world import (BASE_TIME, CITIES, DAYS, NAMES, SURNAMES, Item, World, preference_pin)
 
 COMPACTIONS = 4

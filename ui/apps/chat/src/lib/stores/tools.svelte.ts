@@ -49,6 +49,7 @@ import {
 	buildSandboxToolDefinition,
 	buildScheduleToolDefinitions,
 	buildTaskToolDefinitions} from '#lib/utils/index.ts';
+import { normalizeJsonSchema } from '#lib/utils/mcp-schema.ts';
 import { buildNotebookToolDefinitions } from '#lib/utils/notebook-tool.ts';
 import { buildOutputToolDefinitions } from '#lib/utils/output-tool.ts';
 import { buildWebToolDefinitions } from '#lib/utils/web-tool.ts';
@@ -650,20 +651,6 @@ class ToolsStore {
 		}
 	}
 
-	private inferTypeFromDefault(value: unknown): string | undefined {
-		if (typeof value === 'string') return 'string';
-
-		if (typeof value === 'boolean') return 'boolean';
-
-		if (typeof value === 'number') return Number.isInteger(value) ? 'integer' : 'number';
-
-		if (Array.isArray(value)) return 'array';
-
-		if (value !== null && typeof value === 'object') return 'object';
-
-		return undefined;
-	}
-
 	private mcpDefinition(
 		name: string,
 		description: string | undefined,
@@ -704,7 +691,7 @@ class ToolsStore {
 							function: {
 								description: tool.description,
 								name: tool.name,
-								parameters: this.normalizeJsonSchema(rawSchema)
+								parameters: normalizeJsonSchema(rawSchema)
 							},
 							type: ToolCallType.FUNCTION
 						},
@@ -726,56 +713,6 @@ class ToolsStore {
 		}
 
 		return out;
-	}
-
-	/**
-	 * Recursively normalize a JSON Schema object: infers `type` from `default`
-	 * for properties / items that omit it, and descends into nested `properties`
-	 * and `items`. Returns a new object -- does not mutate the input.
-	 */
-	private normalizeJsonSchema(schema: Record<string, unknown>): Record<string, unknown> {
-		if (!schema || typeof schema !== 'object') return schema;
-
-		const normalized: Record<string, unknown> = { ...schema };
-
-		if (normalized.properties && typeof normalized.properties === 'object') {
-			const props = normalized.properties as Record<string, Record<string, unknown>>;
-			const normalizedProps: Record<string, Record<string, unknown>> = {};
-
-			for (const [key, prop] of Object.entries(props)) {
-				if (!prop || typeof prop !== 'object') {
-					normalizedProps[key] = prop;
-
-					continue;
-				}
-
-				const normalizedProp: Record<string, unknown> = { ...prop };
-
-				if (!normalizedProp.type && normalizedProp.default !== undefined) {
-					const inferred = this.inferTypeFromDefault(normalizedProp.default);
-
-					if (inferred) normalizedProp.type = inferred;
-				}
-
-				if (normalizedProp.properties) {
-					Object.assign(
-						normalizedProp,
-						this.normalizeJsonSchema(normalizedProp as Record<string, unknown>)
-					);
-				}
-
-				if (normalizedProp.items && typeof normalizedProp.items === 'object') {
-					normalizedProp.items = this.normalizeJsonSchema(
-						normalizedProp.items as Record<string, unknown>
-					);
-				}
-
-				normalizedProps[key] = normalizedProp;
-			}
-			normalized.properties = normalizedProps;
-		}
-
-		return normalized;
 	}
 
 	private persistDisabledToolCategories(): void {

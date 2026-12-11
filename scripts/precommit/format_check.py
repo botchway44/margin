@@ -6,7 +6,9 @@ file, so ruff's own defaults apply. Most existing store files are not formatted 
 checked only when it is NEW, or when the version at HEAD was already formatted (then the commit must keep it so).
 An old file that was unformatted at HEAD is left alone, so a one-line fix never drags in a whole-file reformat.
 
-When ruff is not installed the check skips with one line and exits 0 (the same way a missing gitleaks does).
+ruff is found in this order: the MARGIN_RUFF override, then `uv run --project store ruff` (the version pinned in
+store/pyproject.toml and uv.lock, so everyone formats the same way), then a `ruff` on PATH. When none is found the check
+skips with one line and exits 0 (the same way a missing gitleaks does).
 
     python3 scripts/precommit/format_check.py
     MARGIN_RUFF=<path to ruff> python3 scripts/precommit/format_check.py    # use this ruff (tests)
@@ -20,15 +22,37 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 SCOPE_PREFIX = "store/"
+STORE_DIR = Path(__file__).resolve().parents[2] / "store"
+UV_RUFF = ("run", "--quiet", "--frozen", "--project", str(STORE_DIR), "ruff")
 
 
-def find_ruff(override: str | None, path: str | None) -> str | None:
-    """The ruff to run: the MARGIN_RUFF override when set, else the first `ruff` on PATH, else None."""
+def uv_ruff(path: str | None) -> list[str] | None:
+    """`uv run --project store ruff` (the ruff pinned in store/, run from where the caller is, so file names stay repo-relative), when uv is installed and can start it, else None."""
+    uv = shutil.which("uv", path=path)
+    if uv is None or not STORE_DIR.is_dir():
+        return None
+    command = [uv, *UV_RUFF]
+    try:
+        done = subprocess.run(
+            [*command, "--version"], cwd=STORE_DIR, capture_output=True, text=True
+        )
+    except OSError:
+        return None
+    return command if done.returncode == 0 and done.stdout.startswith("ruff ") else None
+
+
+def find_ruff(override: str | None, path: str | None) -> list[str] | None:
+    """The command that runs ruff: the MARGIN_RUFF override, else `uv run --project store ruff`, else a `ruff` on PATH, else None."""
     if override:
-        return override
-    return shutil.which("ruff", path=path)
+        return [override]
+    from_uv = uv_ruff(path)
+    if from_uv is not None:
+        return from_uv
+    on_path = shutil.which("ruff", path=path)
+    return [on_path] if on_path else None
 
 
 def in_scope(name: str) -> bool:
@@ -41,28 +65,45 @@ def git_bytes(*args: str) -> bytes | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def is_formatted(ruff: str, name: str, content: bytes) -> bool:
-    """True when ruff would leave `content` (the text of file `name`) unchanged."""
-    done = subprocess.run([ruff, "format", "--check", "--quiet", "--stdin-filename", name, "-"], input=content, capture_output=True)
-    return done.returncode == 0
+def format_state(ruff: list[str], name: str, content: bytes) -> str:
+    """ "ok" when ruff would leave `content` (the text of file `name`) unchanged, "syntax" when it does not parse, else "format"."""
+    done = subprocess.run(
+        [*ruff, "format", "--check", "--stdin-filename", name, "-"],
+        input=content,
+        capture_output=True,
+    )
+    if done.returncode == 0:
+        return "ok"
+    if done.returncode == 2 and b"Failed to parse" in done.stderr:
+        return "syntax"
+    return "format"
 
 
 def staged_names() -> list[str]:
-    raw = git_bytes("diff", "--cached", "--name-only", "--diff-filter=AM", "-z") or b""
+    raw = (
+        git_bytes(
+            "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=AM", "-z"
+        )
+        or b""
+    )
     return [name for name in raw.decode().split("\0") if in_scope(name)]
 
 
-def unformatted(ruff: str, names: list[str]) -> list[str]:
-    """The staged files that must be reformatted: not formatted now, and new or formatted at HEAD."""
-    bad: list[str] = []
+def problems(ruff: list[str], names: list[str]) -> list[str]:
+    """One message per staged file that must be fixed: it does not parse, or it is not formatted and was new or formatted at HEAD."""
+    found: list[str] = []
     for name in names:
         staged = git_bytes("show", f":{name}")
-        if staged is None or is_formatted(ruff, name, staged):
+        if staged is None:
             continue
-        old = git_bytes("show", f"HEAD:{name}")
-        if old is None or is_formatted(ruff, name, old):
-            bad.append(name)
-    return bad
+        state = format_state(ruff, name, staged)
+        if state == "syntax":
+            found.append(f"{name}: syntax error (ruff cannot parse it); fix the file")
+        elif state == "format":
+            old = git_bytes("show", f"HEAD:{name}")
+            if old is None or format_state(ruff, name, old) == "ok":
+                found.append(f"{name}: not ruff-formatted; run: ruff format {name}")
+    return found
 
 
 def main() -> int:
@@ -71,12 +112,15 @@ def main() -> int:
         return 0
     ruff = find_ruff(os.environ.get("MARGIN_RUFF"), os.environ.get("PATH"))
     if ruff is None:
-        print("pre-commit: ruff is not installed, so the format check of staged store/*.py files is skipped (brew install ruff)", file=sys.stderr)
+        print(
+            "pre-commit: ruff is not installed, so the format check of staged store/*.py files is skipped (cd store && uv sync, or brew install ruff)",
+            file=sys.stderr,
+        )
         return 0
-    bad = unformatted(ruff, names)
-    for name in bad:
-        print(f"{name}: not ruff-formatted; run: ruff format {name}", file=sys.stderr)
-    return 1 if bad else 0
+    found = problems(ruff, names)
+    for line in found:
+        print(line, file=sys.stderr)
+    return 1 if found else 0
 
 
 if __name__ == "__main__":
