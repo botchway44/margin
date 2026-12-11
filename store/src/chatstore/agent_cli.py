@@ -59,6 +59,8 @@ class Limits:
     max_steps: int = 30
     window: int = WINDOW
     memory: RunMemory | None = None
+    threshold: float = THRESHOLD
+    summary_url: str | None = None
 
 
 OUTPUT_READ_DEFINITION: dict[str, object] = {
@@ -164,7 +166,7 @@ def _run(task: str, limits: Limits, transcript: Path, model: str = MODEL) -> str
 
     note(f"# TASK ({limits.folder})\n{task}\n")
     wrote = False
-    compactor = Compactor(model, limits.window, limits.memory.episode if limits.memory else None)
+    compactor = Compactor(model, limits.window, limits.memory.episode if limits.memory else None, limits.threshold, limits.summary_url)
     seen: dict[str, int] = {}
     for step in range(1, limits.max_steps + 1):
         if step == max(2, limits.max_steps // 3) and not wrote:
@@ -224,6 +226,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-dir", type=Path, default=Path.home() / ".margin", help="the store's private folder, always off limits")
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--window", type=int, default=WINDOW, help="the model's context window in tokens")
+    parser.add_argument("--threshold", type=float, default=THRESHOLD, help="the share of the window where compaction starts (0.6, 0.7, or 0.8)")
+    parser.add_argument("--summary-url", default=None, help="the small model's URL for writing summaries (e.g. http://127.0.0.1:8124)")
     parser.add_argument("--memory-dir", type=Path, default=None, help="a folder where the run keeps its memory (notebook, episodes, progress)")
     parser.add_argument("--name", default=None, help="the run's name in the memory folder (default: the task file's stem)")
     args = parser.parse_args(argv)
@@ -232,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"not a folder: {folder}", file=sys.stderr)
         return 2
     memory = RunMemory(args.memory_dir, args.name or args.task.stem) if args.memory_dir else None
-    limits = Limits(folder, tuple(p for p in args.write_ok.split(",") if p), tuple(p for p in args.shell_ok.split(",") if p), args.data_dir, args.max_steps, args.window, memory)
+    limits = Limits(folder, tuple(p for p in args.write_ok.split(",") if p), tuple(p for p in args.shell_ok.split(",") if p), args.data_dir, args.max_steps, args.window, memory, args.threshold, args.summary_url)
     try:
         outcome = run(args.task.read_text(encoding="utf-8"), limits, args.transcript, args.model)
     except AgentError as error:

@@ -8,7 +8,7 @@ import urllib.request
 from collections.abc import Callable
 
 WINDOW = 32_768  # the model's context window in tokens (--window)
-THRESHOLD = 0.7  # the share of the window where compaction starts, as in the app
+THRESHOLD = 0.7  # the share of the window where compaction starts, as in the app (default; configurable per Compactor)
 MIN_TO_SUMMARIZE = 2000
 SYSTEM_COUNT = 1  # the leading system messages stay as they are
 SUMMARY_NOTE = (
@@ -62,12 +62,21 @@ def choose_cut(messages: list[dict[str, object]], start: int, window: int) -> in
 
 
 class Compactor:
-    """Margin's mid-run compaction: past 70% of the window the older steps are replaced by a summary the model writes, and that summary is put
-    in on every later call. The messages themselves are never changed, so the transcript keeps everything."""
+    """Margin's mid-run compaction: past the threshold of the window the older steps are replaced by a summary the small model writes,
+    and that summary is put in on every later call. The messages themselves are never changed, so the transcript keeps everything."""
 
-    def __init__(self, model: str, window: int, on_summary: Callable[[list[dict[str, object]], str], None] | None = None) -> None:
+    def __init__(
+        self,
+        model: str,
+        window: int,
+        on_summary: Callable[[list[dict[str, object]], str], None] | None = None,
+        threshold: float = THRESHOLD,
+        summary_url: str | None = None,
+    ) -> None:
         self.model, self.window = model, window
         self.on_summary = on_summary
+        self.threshold = threshold
+        self.summary_url = summary_url
         self.upto = 0  # messages[2:upto] are stood for by the summary (0 = nothing summarized yet)
         self.summary = ""
 
@@ -81,24 +90,35 @@ class Compactor:
     def prepare(self, messages: list[dict[str, object]]) -> list[dict[str, object]]:
         """Prepare the messages for the next call, compacting if needed."""
         shown = self.view(messages)
-        if tokens(shown) < self.window * THRESHOLD:
+        if tokens(shown) < self.window * self.threshold:
             return shown
         cut = choose_cut(messages, max(self.upto, SYSTEM_COUNT), self.window)
         if cut is None:
             return shown
         older = [m for m in messages[SYSTEM_COUNT:cut]] if not self.upto else [*self.view(messages)[SYSTEM_COUNT:SYSTEM_COUNT + 1], *messages[self.upto:cut]]
 
-        try:
-            reply = post(self.model + "/v1/chat/completions", {"messages": [*older, {"role": "user", "content": SUMMARY_PROMPT}], "temperature": 0.2, "max_tokens": 1500, "stream": False, "chat_template_kwargs": {"enable_thinking": False}})
-            choices = reply.get("choices")
-            message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
-            text = str(message.get("content") or "").strip() if isinstance(message, dict) else ""
-        except AgentError:
-            return shown  # a failed summary never fails the call
+        text = self._summarize(older)
         if not text:
-            return shown
+            return shown  # a failed summary never fails the call
         replaced = messages[max(self.upto, SYSTEM_COUNT):cut]
         self.upto, self.summary = cut, text
         if self.on_summary is not None:
             self.on_summary(replaced, text)
         return self.view(messages)
+
+    def _summarize(self, older: list[dict[str, object]]) -> str:
+        """Write the summary using the small model (summary_url) if available, otherwise the main model."""
+        if self.summary_url:
+            try:
+                from .summarize import summarize
+                result = summarize(self.summary_url, older, SUMMARY_PROMPT)
+                return result.text.strip()
+            except Exception:
+                pass  # a failed summary never fails the call; fall through to the main model
+        try:
+            reply = post(self.model + "/v1/chat/completions", {"messages": [*older, {"role": "user", "content": SUMMARY_PROMPT}], "temperature": 0.2, "max_tokens": 1500, "stream": False, "chat_template_kwargs": {"enable_thinking": False}})
+            choices = reply.get("choices")
+            message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+            return str(message.get("content") or "").strip() if isinstance(message, dict) else ""
+        except AgentError:
+            return ""
