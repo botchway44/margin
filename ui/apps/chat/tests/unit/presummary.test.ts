@@ -5,17 +5,16 @@ import { AUTO_COMPACT_CHOICES, AUTO_COMPACT_DEFAULT } from '#lib/utils/compactio
 import {
 	assessDraft,
 	coveredKey,
+	type DraftContext,
 	draftIsValid,
 	memoryIsShort,
 	notesKey,
+	type PrepareInput,
+	type PresummaryDraft,
 	presummaryStartPercent,
 	recipeKey,
 	retryBlocked,
-	shouldPrepare,
-	type DraftContext,
-	type PresummaryDraft,
-	type PrepareInput
-} from '#lib/utils/presummary.ts';
+	shouldPrepare} from '#lib/utils/presummary.ts';
 import { describe, expect, it } from 'vitest';
 
 function msg(id: string, content = `text of ${id}`, extra?: unknown[]): DatabaseMessage {
@@ -34,11 +33,9 @@ function msg(id: string, content = `text of ${id}`, extra?: unknown[]): Database
 
 /** One token per character, so a gap in a test is a number a person can read. */
 const oneEach = (m: DatabaseMessage): number => m.content.length;
-
 const WINDOW = 32_000;
 // 3% of 32000 = 960 tokens exactly; 10% = 3200.
 const THREE_PERCENT = 960;
-
 // A chat of 12 messages; the draft covers the first 6.
 const path = Array.from({ length: 12 }, (_, i) => msg(`m${i}`, 'x'.repeat(100 + i)));
 const RECIPE = recipeKey({ preserveSteps: 5, preserveTokens: 3000, prompt: 'Summarize', systemPrompt: 'Be brief.', writer: 'local-small' });
@@ -340,16 +337,28 @@ describe('draftIsValid', () => {
 
 describe('assessDraft: the gap is counted in tokens, at most 3% of the window', () => {
 	const six = path.slice(0, 6);
+
 	// Messages 6..cut are the gap. Build a path whose gap messages have exact sizes.
 	function withGap(sizes: number[]): DatabaseMessage[] {
 		return [...six, ...sizes.map((n, i) => msg(`g${i}`, 'y'.repeat(n)))];
 	}
+
 	function assess(gapPath: DatabaseMessage[], cut: number, windowTokens = WINDOW) {
 		return assessDraft(draftOf(six), ctxOf({ path: gapPath }), cut, windowTokens, oneEach);
 	}
 
-	it.each([NaN, 0, -1, Infinity, -Infinity])('never uses the draft when the window is %s', (windowTokens) => {
+	it.each([NaN, 0, Infinity])('never uses the draft when the window is %s', (windowTokens) => {
 		expect(assess(path, 6, windowTokens)).toEqual({ gapTokens: 0, kind: 'behind' });
+	});
+
+	// The gap maths alone answers "usable" for these windows when the gap is not positive, so only the guard can say "behind".
+	it.each([
+		[-1, -1000],
+		[-Infinity, -Infinity]
+	])('never uses the draft when the window is %s, even when the gap maths alone would allow it', (windowTokens, gapEach) => {
+		const gapPath = withGap([1]);
+
+		expect(assessDraft(draftOf(six), ctxOf({ path: gapPath }), 7, windowTokens, () => gapEach)).toEqual({ gapTokens: gapEach * 1, kind: 'behind' });
 	});
 
 	it('is none without a draft', () => {
