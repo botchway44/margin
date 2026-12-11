@@ -4,7 +4,7 @@
 // are step 5: until they exist the page says one calm line and shows NO button (no stubs).
 'use strict';
 
-(function (root) {
+(function () {
 	const GB = 1024 ** 3;
 
 	/** Decimal gigabytes: "7.2 GB". A big free disk reads as a whole number ("212 GB") when `whole` is set. */
@@ -14,12 +14,16 @@
 		return whole && n >= 100 ? `${Math.round(n)} GB` : `${n.toFixed(1)} GB`;
 	}
 
-	const TIER_LINE = {
+	// One true, short line per model, from the catalog (size, memory); never a claim about speed the file sizes do not back.
+	const MODEL_LINE = {
 		small: 'faster, simpler answers',
 		medium: 'a good balance of speed and quality',
-		large: 'slower, with stronger answers',
+		large: 'stronger answers, needs more memory',
 		xl: 'the strongest answers, needs a big Mac',
-		alt: 'a different family of models'
+		'qwen3-4b': 'the smallest, for Macs short on memory',
+		'qwen3-8b': 'a small step up, still light on memory',
+		'qwen3-14b': 'better answers, needs more memory',
+		'qwen3-30b': 'strong answers, needs a lot of memory'
 	};
 
 	const line = (text, tone = '') => ({ text, tone });
@@ -43,7 +47,7 @@
 	function choose(state) {
 		const rows = state.data.rows.map((r) => ({
 			label: r.label,
-			line: r.enabled ? `${r.shown}, ${TIER_LINE[r.tier] || TIER_LINE.alt}` : `${r.shown}. ${r.note}`,
+			line: r.enabled ? `${r.shown}, ${MODEL_LINE[r.id] || 'a model Margin can run'}` : `${r.shown}. ${r.note}`,
 			act: 'pick',
 			arg: r.id,
 			disabled: !r.enabled
@@ -88,5 +92,5 @@
 	const api = { view, gb };
 
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
-	else root.FirstRunCopy = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this);
+	else globalThis.FirstRunCopy = api;
+})();

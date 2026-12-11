@@ -24,6 +24,7 @@ const SCREENS = {
 	'suggest 8 GB': look({}, mac({ ramBytes: 8 * GB })),
 	'suggest chat only': look({}, mac({ freeDiskBytes: 10e9 })),
 	choose: look({ view: 'choose' }),
+	'choose 64 GB': look({ view: 'choose' }, mac({ ramBytes: 64 * GB })),
 	'choose low disk': look({ view: 'choose' }, mac({ freeDiskBytes: 8e9 })),
 	unsupported: look({}, mac({ arch: 'x64' })),
 	unreadable: look({}, mac({ freeDiskBytes: null })),
@@ -125,4 +126,12 @@ test('sizes: decimal gigabytes with one decimal, a big free disk as a whole numb
 	assert.equal(gb(7219673216), '7.2 GB');
 	assert.equal(gb(212e9, true), '212 GB');
 	assert.equal(gb(3.1e9, true), '3.1 GB');
+});
+
+test('every model row has its own true line from the catalog, none a placeholder; no row says "slower"', () => {
+	const v = view(SCREENS['choose 64 GB']);
+	for (const r of v.rows) assert.doesNotMatch(r.line, /a model Margin can run|slower/, r.label);
+	const lines = v.rows.slice(0, 8).map((r) => r.line.replace(/^[\d.]+ GB, /, ''));
+	assert.equal(new Set(lines).size, 8, 'each model row line is different');
+	assert.match(v.rows.find((r) => r.label === 'Gemma 4 26B A4B').line, /stronger answers, needs more memory/);
 });

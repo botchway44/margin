@@ -57,7 +57,8 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .row:hover { background: var(--wash); }
 .row-label { font-weight: 600; }
 .row-line { font-size: 0.9rem; }
-.row[aria-disabled='true'] { opacity: 0.6; cursor: default; }
+.row[aria-disabled='true'] { cursor: default; border-style: dashed; }
+.row[aria-disabled='true'] .row-label { color: var(--muted); font-weight: 500; }
 .row[aria-disabled='true']:hover { background: var(--bg); }
 
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }

@@ -11,7 +11,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'firstrun-choose-')));
-const shots = process.env.SHOTS || path.join(tmp, 'shots');
+const shots = process.env.SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'firstrun-choose-shots-'));
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -83,7 +83,6 @@ async function geometry(page, label, [w, h]) {
 	return f;
 }
 
-let app0;
 try {
 	check('ports 18133/18134 are free before the test', !pidOn(18133) && !pidOn(18134));
 
@@ -91,7 +90,12 @@ try {
 	await onMac('a', { ramBytes: 24 * GB, freeDiskBytes: 212e9, arch: 'arm64' }, async (page, app) => {
 		const args = await app.evaluate(({ app: a }) => process.argv.concat(a.commandLine.hasSwitch('use-mock-keychain') ? ['--use-mock-keychain-seen'] : []));
 		check('the app runs with the mock keychain (no Keychain dialog)', args.includes('--use-mock-keychain') || args.includes('--use-mock-keychain-seen'));
+		const csp = [];
+		page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) csp.push(m.text()); });
+		await page.reload();
 		check('screen A shows', await screenIs(page, 'suggest'));
+		check('the page declares a strict Content-Security-Policy and still works under it (no violation, buttons drawn)', (await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')) === "default-src 'none'; script-src 'self'; style-src 'self'" && csp.length === 0 && (await page.locator('#buttons button').count()) === 2);
+		check('screen A: the empty list is hidden from screen readers', await page.evaluate(() => { const u = document.getElementById('rows'); return u.hidden && getComputedStyle(u).display === 'none'; }));
 		check('the page has no leftover placeholder (no raw state dump)', (await page.locator('[data-testid="firstrun-state"]').count()) === 0);
 
 		for (const size of WIDTHS) {
@@ -125,6 +129,24 @@ try {
 		for (const scheme of ['light', 'dark']) {
 			await page.emulateMedia({ colorScheme: scheme });
 			for (const size of [WIDTHS[0], WIDTHS[3]]) { await page.setViewportSize({ width: size[0], height: size[1] }); await sleep(250); await page.screenshot({ path: path.join(shots, `B-${scheme}-${size[0]}.png`), fullPage: size[0] === 390 }); }
+		}
+		await page.emulateMedia({ colorScheme: 'light' });
+
+		// a disabled row does nothing, even when forced; its reason text stays readable (contrast >= 4.5:1 on the page colour)
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.locator('[data-testid="row-large"]').click({ force: true });
+		await sleep(1500);
+		check('clicking a disabled row (forced) leaves screen B as it was', (await page.evaluate(() => document.body.getAttribute('data-screen'))) === 'choose');
+		for (const scheme of ['light', 'dark']) {
+			await page.emulateMedia({ colorScheme: scheme });
+			const ratio = await page.evaluate(() => {
+				const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { const x = Number(v) / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+				const row = document.querySelector('[data-testid="row-large"]');
+				const fg = [row.querySelector('.row-line'), row.querySelector('.row-label')].map((n) => lum(getComputedStyle(n).color));
+				const bg = lum(getComputedStyle(row).backgroundColor);
+				return Math.min(...fg.map((f) => (Math.max(f, bg) + 0.05) / (Math.min(f, bg) + 0.05))) * (Number(getComputedStyle(row).opacity) === 1 ? 1 : 0);
+			});
+			check(`disabled row text contrast is at least 4.5:1 (${scheme}), no opacity stacked on it`, ratio >= 4.5);
 		}
 		await page.emulateMedia({ colorScheme: 'light' });
 
@@ -174,10 +196,10 @@ try {
 	const logged = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim() : '';
 	check('python3, uv, brew and llama-server were never called', logged === '');
 } finally {
-	if (app0) await app0.close().catch(() => {});
 	for (const p of [18133, 18134]) killPort(p);
 }
+fs.rmSync(tmp, { recursive: true, force: true }); // the temp HOME, data folders, shims and fake store this run made
+check('the temp folders this run made are gone', !fs.existsSync(tmp));
 const failed = results.filter((r) => !r).length;
 console.log(`\n${results.length - failed}/${results.length} passed; screenshots in ${shots}`);
-if (!failed) fs.rmSync(path.join(tmp, 'x'), { force: true });
 process.exit(failed ? 1 : 0);

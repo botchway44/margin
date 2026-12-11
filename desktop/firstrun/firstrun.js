@@ -1,4 +1,6 @@
-// The first-run page's view code. It draws what the machine says (through copy.js) and sends the person's clicks to the bridge. No decisions here:
+// The first-run page's view code. Focus order: Back, then the title (focused when a screen opens), then the rows, then the buttons, so Tab from the
+// title goes straight to the choices and Shift+Tab reaches Back.
+//  It draws what the machine says (through copy.js) and sends the person's clicks to the bridge. No decisions here:
 // which screen, which buttons and what they say all come from firstrun/machine.js and firstrun/copy.js.
 'use strict';
 
@@ -71,6 +73,7 @@ function render(state) {
 	el('card').hidden = !v.card;
 	el('card').replaceChildren(...(v.card ? [make('div', 'card-label', v.card.label), make('div', 'card-line', v.card.line)] : []));
 	el('lines').replaceChildren(...v.lines.map((l) => make('p', `line ${l.tone}`, l.text)));
+	el('rows').hidden = v.rows.length === 0; // an empty list is not read out
 	el('rows').replaceChildren(...v.rows.map((r) => { const li = make('li'); li.append(control(r, 'row')); return li; }));
 	el('back').replaceChildren(...v.buttons.filter((b) => b.act === 'back').map((b) => control(b, 'quiet')));
 	el('buttons').replaceChildren(...v.buttons.filter((b) => b.act !== 'back').map((b) => control(b, 'btn')));
@@ -80,7 +83,7 @@ function render(state) {
 	} else if (focused) {
 		const same = document.querySelector(`[data-testid="${focused}"]`);
 
-		if (same) same.focus({ preventScroll: true });
+		if (same instanceof HTMLElement) same.focus({ preventScroll: true });
 	}
 }
 
