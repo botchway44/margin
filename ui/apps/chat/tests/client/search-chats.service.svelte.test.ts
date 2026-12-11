@@ -188,4 +188,23 @@ describe('search_chats service', () => {
 		expect(store.filter((call) => call.mark !== 'read')).toEqual([]);
 		expect(store.filter((call) => call.method !== 'GET' && !/\/(get|query)$/.test(call.path))).toEqual([]);
 	});
+
+	it('the store refuses a write that a read-only view is made to send, and the chat is unchanged (C-184)', async () => {
+		const failures = await DatabaseService.readOnly(async ({ messages }) => {
+			vi.spyOn(messages, 'assertWritable').mockImplementation(() => undefined); // past the page-side fence: only the store can refuse now
+
+			const refused = (attempt: Promise<unknown>) => attempt.then(() => null, (error: unknown) => error);
+
+			return [
+				await refused(messages.put({ content: 'changed', convId: 'paris', id: 'paris-m0', parent: null, role: MessageRole.USER, timestamp: 1, type: MessageType.TEXT })),
+				await refused(messages.delete('paris-m0'))
+			];
+		});
+
+		vi.restoreAllMocks();
+
+		expect(failures).toMatchObject([{ status: 403 }, { status: 403 }]);
+		expect((await DatabaseService.getConversationMessages('paris')).map((m) => m.content)).toContain('plan a weekend in Paris');
+		expect(await DatabaseService.getConversationMessages('paris')).toHaveLength(4);
+	});
 });

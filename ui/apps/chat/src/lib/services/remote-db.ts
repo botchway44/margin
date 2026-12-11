@@ -151,7 +151,7 @@ class WhereClause<T extends Doc> {
 			() => post<T[]>(this.table.name, 'query', body, this.table.access),
 			async () => {
 				this.table.assertWritable();
-				await post(this.table.name, 'delete-where', body, 'full');
+				await post(this.table.name, 'delete-where', body, this.table.access);
 			}
 		);
 	}
@@ -209,24 +209,24 @@ export class Table<T extends Doc> {
 
 	async add(doc: T): Promise<string> {
 		this.assertWritable();
-		await post(this.name, 'add', { docs: [doc] }, 'full');
+		await post(this.name, 'add', { docs: [doc] }, this.access);
 		return doc.id;
 	}
 
 	async bulkAdd(docs: T[]): Promise<void> {
 		this.assertWritable();
-		if (docs.length) await post(this.name, 'add', { docs }, 'full');
+		if (docs.length) await post(this.name, 'add', { docs }, this.access);
 	}
 
 	async put(doc: T): Promise<string> {
 		this.assertWritable();
-		await post(this.name, 'put', { docs: [doc] }, 'full');
+		await post(this.name, 'put', { docs: [doc] }, this.access);
 		return doc.id;
 	}
 
 	async bulkPut(docs: T[]): Promise<void> {
 		this.assertWritable();
-		if (docs.length) await post(this.name, 'put', { docs }, 'full');
+		if (docs.length) await post(this.name, 'put', { docs }, this.access);
 	}
 
 	/** Merge fields into an existing row. A value of undefined removes the field, like Dexie. Returns 1 if the row existed. */
@@ -244,12 +244,12 @@ export class Table<T extends Doc> {
 
 	async delete(id: string): Promise<void> {
 		this.assertWritable();
-		await post(this.name, 'delete', { ids: [id] }, 'full');
+		await post(this.name, 'delete', { ids: [id] }, this.access);
 	}
 
 	async bulkDelete(ids: string[]): Promise<void> {
 		this.assertWritable();
-		if (ids.length) await post(this.name, 'delete', { ids }, 'full');
+		if (ids.length) await post(this.name, 'delete', { ids }, this.access);
 	}
 
 	toArray(): Promise<T[]> {

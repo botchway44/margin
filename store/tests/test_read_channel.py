@@ -1,5 +1,6 @@
 """C-184: a request marked `x-margin-access: read` may only read. Every write on that channel is refused (403)."""
 
+import http.client
 import json
 import threading
 import urllib.error
@@ -10,6 +11,7 @@ import pytest
 
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
+from chatstore.notebook import Notebook
 from chatstore.server import make_server
 
 ORIGIN = "http://app.local"
@@ -39,7 +41,7 @@ WRITE_ROUTES: list[tuple[str, str]] = [
 @pytest.fixture
 def server(tmp_path: Path):
     store = Store(":memory:")
-    srv = make_server(store, chat_dirs=ChatDirs.at(tmp_path / "data"), tree_background=False, allowed_origins={ORIGIN})
+    srv = make_server(store, chat_dirs=ChatDirs.at(tmp_path / "data"), tree_background=False, allowed_origins={ORIGIN}, notebook=Notebook(ChatDirs.at(tmp_path / "nb")))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield srv
     srv.shutdown()
@@ -105,7 +107,12 @@ def test_gets_work_on_the_read_channel(server) -> None:
     call(server, "POST", "/api/conversations/put", {"docs": [CONV]})
     assert call(server, "GET", "/api/search/messages?q=hello&scope=all", None, MARK)[0] == 200
     assert call(server, "GET", "/api/conversations", None, MARK)[0] == 200
-    assert call(server, "GET", "/api/notebook?conv=c1&what=index", None, MARK)[0] in (200, 400, 404)
+    conv = "9ad6d2a6-aaaa-bbbb-cccc-0123456789ab"
+    call(server, "POST", "/api/notebook/sync", {"conv": conv, "messages": [{"id": "m1", "role": "user", "content": "What is the capital of Ghana?", "timestamp": 1_700_000_000_000}]})
+    plain = call(server, "GET", f"/api/notebook?conv={conv}&what=index")
+    assert plain[0] == 200
+    assert call(server, "GET", f"/api/notebook?conv={conv}&what=index", None, MARK) == plain
+    assert call(server, "GET", "/api/messages", None, MARK)[0] == 200
 
 
 def test_any_other_value_is_a_400_never_full_access(server) -> None:
@@ -127,3 +134,22 @@ def test_the_preflight_allows_the_header(server) -> None:
     with urllib.request.urlopen(req) as r:
         allowed = r.headers["Access-Control-Allow-Headers"].lower()
     assert r.status == 204 and "x-margin-access" in allowed
+
+
+def test_a_get_the_tools_do_not_use_is_refused_on_the_channel(server) -> None:
+    for path in ("/api/pins?conv=c1", "/api/bridge/next", "/api/prefs", "/api/schedule", "/api/ui-token", "/api/conversations/c1/messages"):
+        status, body = call(server, "GET", path, None, MARK)
+        assert status == 403 and "read-only" in body["error"], path
+
+
+def test_a_marked_request_with_a_bad_content_length_gets_a_plain_answer(server) -> None:
+    for method, path in (("POST", "/api/conversations/put"), ("PUT", "/api/connectors/x/permissions"), ("PATCH", "/api/pins")):
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        conn.putrequest(method, path)
+        for name, value in {**MARK, "content-type": "application/json", "content-length": "abc"}.items():
+            conn.putheader(name, value)
+        conn.endheaders()
+        response = conn.getresponse()
+        assert response.status == 403, method
+        assert "read-only" in json.loads(response.read())["error"]
+        conn.close()

@@ -52,7 +52,7 @@
     POST /api/<table>/delete-where {"field","op","value"}        -> {"deleted": n}
 
 A request with the header `x-margin-access: read` (the assistant's read tools) is refused (403) on every POST, PUT and
-PATCH except /api/<table>/get and /api/<table>/query; any other value of the header is 400 (read_channel.py).
+PATCH except /api/<table>/get and /api/<table>/query, and allows only the GETs the tools use (/api/<table>, /api/search/messages, /api/notebook); any other value of the header is 400 (read_channel.py).
 """
 
 from __future__ import annotations
@@ -478,8 +478,7 @@ def make_server(
             self._send(404, {"error": "not found"})
 
         def do_PATCH(self) -> None:
-            if not self._read_channel_refused():
-                self._do_PATCH()
+            self._guarded(self._do_PATCH)
 
         def _do_PATCH(self) -> None:
             """PATCH /api/pins: edit the words of one pin (pins.py). Needs the page token."""
@@ -1609,7 +1608,7 @@ def make_server(
                     pass
 
         def do_GET(self) -> None:
-            self._safely(self._do_GET)
+            self._guarded(self._do_GET)
 
         def _read_channel_refused(self) -> bool:
             """A request marked x-margin-access: read may only read (read_channel.py): answers and returns True when refused."""
@@ -1617,16 +1616,22 @@ def make_server(
             if verdict is None:
                 return False
             sys.stderr.write(f"store: read channel refused {self.command} {urlparse(self.path).path}\n")
-            self._refuse_unread(verdict[0], verdict[1], int(self.headers.get("content-length") or 0))
+            try:
+                length = int(self.headers.get("content-length") or 0)
+            except ValueError:
+                length = 0  # a bad length is still refused with the plain answer
+            self._refuse_unread(verdict[0], verdict[1], length)
             return True
 
+        def _guarded(self, run: Callable[[], None]) -> None:
+            """The read-channel check first, then the handler, both inside the error handling (_safely)."""
+            self._safely(lambda: None if self._read_channel_refused() else run())
+
         def do_POST(self) -> None:
-            if not self._read_channel_refused():
-                self._safely(self._do_POST)
+            self._guarded(self._do_POST)
 
         def do_PUT(self) -> None:
-            if not self._read_channel_refused():
-                self._safely(self._do_PUT)
+            self._guarded(self._do_PUT)
 
         def log_message(self, format: str, *args: object) -> None:
             pass

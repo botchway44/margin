@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Table } from '#lib/services/remote-db.ts';
+import { storeFailure } from '#lib/services/store-error.ts';
 import { readFetch } from '#lib/services/store-read.ts';
 import { NEWER_SERVICE_TEXT } from '#lib/services/store-stale.ts';
 
@@ -92,13 +93,28 @@ describe('the read channel in remote-db', () => {
 	});
 
 	it('the store refusing a write on the channel reads as plain words', async () => {
-		vi.mocked(globalThis.fetch).mockImplementation(async () => answer({ error: 'This request was sent as read-only, so the store did not change anything.' }, 403));
+		const words = 'This request was sent as read-only, so the store did not change anything.';
 
-		const response = await readFetch('http://127.0.0.1:8124/api/x');
-		const { StoreError } = await import('#lib/services/store-error.ts');
-		const failure = new StoreError(response.status, 'This request was sent as read-only, so the store did not change anything.');
+		vi.mocked(globalThis.fetch).mockImplementation(async () => answer({ error: words }, 403));
 
-		expect(failure.message).toMatch(/read-only/);
+		const failure = await storeFailure(await readFetch('http://127.0.0.1:8124/api/x'));
+
+		expect(failure.status).toBe(403);
+		expect(failure.message).toBe(words);
+	});
+
+	it('a read-only view that is made to write sends its put, add, delete and delete-where WITH the mark', async () => {
+		const view = new Table<Doc>('conversations').readOnly();
+
+		view.assertWritable = () => undefined; // what the e2e step does: get past the page-side fence, so only the store can refuse
+
+		await view.put({ id: 'a' });
+		await view.bulkAdd([{ id: 'b' }]);
+		await view.delete('a');
+		await view.where('id').equals('b').delete();
+
+		expect(calls.map((c) => c.path.split('/').pop())).toEqual(['put', 'add', 'delete', 'delete-where']);
+		expect(calls.map((c) => c.mark)).toEqual(['read', 'read', 'read', 'read']);
 	});
 });
 
@@ -122,9 +138,10 @@ describe('who uses the read channel', () => {
 		expect(tool).not.toMatch(/\bfetch\(/);
 	});
 
-	it('only the read-only table view reads on the channel: writes are always sent as full', () => {
+	it('every request a table makes asks the table for its access, so a view can never send a write unmarked', () => {
 		const text = src('remote-db.ts');
 
-		expect([...text.matchAll(/post\([^\n]*'(?:add|put|delete|delete-where)'[^\n]*\)/g)].every((m) => m[0].includes("'full'"))).toBe(true);
+		expect(text).not.toMatch(/post[^\n]*'full'/);
+		expect([...text.matchAll(/post(?:<[^>]*>)?\(/g)].length).toBeGreaterThan(5);
 	});
 });
