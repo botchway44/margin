@@ -175,11 +175,32 @@ pids+=($!)
 fi
 
 if [ "$ONLY" != "store" ]; then
+# C-166 layer 2 (docs/plans/shell-fence.md S8): llama-server's own tools (write_file, edit_file, exec_shell_command) run as you and POST /tools on this
+# port has no guard, so the server itself starts inside a sandbox profile: no writes to ~/.margin except the names the file tools may write, none to
+# Margin's code, the login files, the launch-agent folders or the llama.cpp binary folder, and no reads of the database, settings or schedule. A server that
+# cannot be wrapped (no sandbox-exec, or the profile could not be built) starts as before, with one line saying so. This never blocks startup.
+real_dir() {  # the folder a command really lives in, a link to it followed
+  local f="$1" t; while [ -L "$f" ]; do t="$(readlink "$f")"; case "$t" in /*) f="$t" ;; *) f="$(dirname "$f")/$t" ;; esac; done
+  (cd "$(dirname "$f")" 2>/dev/null && pwd -P)
+}
+wrap_cmd=()
+if [ ! -x /usr/bin/sandbox-exec ]; then
+  echo "llama-server wrap: off (sandbox-exec not found)" >&2
+else
+  wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE/store")
+  for d in "$(dirname "$LLAMA_SERVER")" "$(real_dir "$LLAMA_SERVER")"; do [ -n "$d" ] && wrap_args+=(--code-dir "$d"); done
+  if [ -n "$BUNDLED_PY" ]; then
+    wrap_profile="$(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 "$BUNDLED_PY" -s -m chatstore.llama_profile "${wrap_args[@]}" 2>/dev/null)" || wrap_profile=""
+  else
+    wrap_profile="$(cd "$HERE/store" && uv run -q python -m chatstore.llama_profile "${wrap_args[@]}" 2>/dev/null)" || wrap_profile=""
+  fi
+  if [ -n "$wrap_profile" ]; then wrap_cmd=(/usr/bin/sandbox-exec -p "$wrap_profile"); else echo "llama-server wrap: off (the profile could not be built)" >&2; fi
+fi
 spec_args=()
 [ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max "$DRAFT_N")
 mm_args=()
 [ -n "$MMPROJ" ] && mm_args=(--mmproj "$MMPROJ")
-"$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
+${wrap_cmd[@]+"${wrap_cmd[@]}"} "$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
   ${spec_args[@]+"${spec_args[@]}"} \
   -ngl "$GPU_LAYERS" -c "$CONTEXT" -np "$PARALLEL" -fa "$FLASH_ATTN" --cache-type-k "$CACHE_TYPE" --cache-type-v "$CACHE_TYPE" \
   -b "$UBATCH" -ub "$UBATCH" --cache-ram "$CACHE_RAM" -cms "$CHECKPOINT_STEP" \

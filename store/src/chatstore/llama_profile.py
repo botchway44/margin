@@ -1,0 +1,129 @@
+"""The macOS sandbox (SBPL) profile that wraps llama-server itself (board C-166 layer 2, docs/plans/shell-fence.md S8).
+
+llama-server's own tools (`write_file`, `edit_file`, `exec_shell_command`) run as the user, and its `POST /tools` route has no guard: anything on this Mac that
+can reach port 8123 can write `~/.margin/prefs.json`, Margin's code, `~/.zshrc` or the llama-server binary. The store's folder guard runs in the page, not here.
+
+The profile is fixed when the server starts, so it cannot know which folders a chat opens later, and the file tools must keep writing in the user's own
+projects wherever they are. So it is a DENYLIST (the per-call allowlist is the fenced shell, `fence_profile.py`):
+
+1. everything is allowed;
+2. every write inside the data folder (and every alias of it, `~/.llama-ui-lab`) is refused, then the names the file tools may write are allowed back with
+   ONE regex per name (`writable_regex`, a mirror of what `jobguard.py` lets a chat write; `jobguard` still refuses the finer cases);
+3. reads of the store's private files are refused (database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`);
+4. last, so nothing above allows them back: writes to the login files, the launch-agent folders, Margin's code folders and the llama.cpp binary folder.
+
+SBPL takes the LAST matching rule. There is no network, Apple Event or unix-socket rule: llama-server keeps its port, talks to the store on :8124 and fetches
+models. A folder name is only ever pasted after `sbpl_quote` accepted it (a bad one raises `ProfileError`, it is never escaped). The one pattern pasted as a regex
+has the data folder's own name escaped character by character, so a name with `.` or `+` matches only itself.
+
+    python3 -m chatstore.llama_profile --print --data-dir ~/.margin --alias ~/.llama-ui-lab --code-dir <repo> --code-dir <llama-server's folder>
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from collections.abc import Iterable
+from pathlib import Path
+
+from .fence_profile import ProfileError, sbpl_quote
+
+LOGIN_FILES = (".zshrc", ".zprofile", ".zshenv", ".zlogin", ".bashrc", ".bash_profile", ".bash_login", ".profile")
+LAUNCH_FOLDERS = (Path("/Library/LaunchAgents"), Path("/Library/LaunchDaemons"))
+PRIVATE_FOLDERS = ("schedule", "index", "cache", "trash", "migrations")
+PRIVATE_FILES = ("prefs.json", "server.env", "chats.db", "chats.db-wal", "chats.db-shm", "chats.db-journal")
+CHAT = "(workspaces/[^/]+/chats/[^/]+|chats/[^/]+)"  # a chat's folder, in a workspace or not moved yet
+WRITABLE_BELOW_DATA = (  # relative to the data folder: what the file tools may write
+    CHAT + "/(rules|progress)\\.md",
+    CHAT + "/work/.+",
+    CHAT + "/jobs/[^/]+/(rules|progress|notes)\\.md",
+    CHAT + "/jobs/[^/]+/work/.+",
+    "workspaces/[^/]+/(rules|progress|notes)\\.md",
+    "workspaces/[^/]+/notes/.+",
+    "me/(rules|progress)\\.md",
+)
+REGEX_SPECIAL = ".^$*+?{}[]|"
+
+
+def _escaped(path: str) -> str:
+    """`path` for use inside a regex: each regex character gets a backslash. Quoting was already checked, so there is no `"`, `\\`, bracket or control character."""
+    return "".join("\\" + ch if ch in REGEX_SPECIAL else ch for ch in path)
+
+
+def writable_regex(data_dir: Path) -> str:
+    """The pattern for a path the file tools may write inside `data_dir` (it must match the whole path). Raises `ProfileError` for a name that cannot be quoted."""
+    sbpl_quote(str(data_dir))
+    return "^" + _escaped(str(data_dir).rstrip("/")) + "/(" + "|".join(WRITABLE_BELOW_DATA) + ")$"
+
+
+def _unique(paths: Iterable[Path]) -> list[Path]:
+    out: list[Path] = []
+    for p in paths:
+        if p not in out:
+            out.append(p)
+    return out
+
+
+def _holds(outer: Path, inner: Path) -> bool:
+    """Is `outer` the folder `inner`, or a folder above it? Compared without regard to case: the disk may ignore it."""
+    a, b = str(outer).rstrip("/").casefold(), str(inner).rstrip("/").casefold()
+    return a == "" or a == b or b.startswith(a + "/")
+
+
+def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path], home: Path) -> str:
+    """The profile for llama-server. Same input, same text. `ProfileError` for a name that is not absolute or holds a quote, backslash, bracket or control character,
+    for a data folder or a code folder that is `/` or the home folder, and for a code folder that holds the data folder."""
+    names = _unique([data_dir, *aliases])
+    code = _unique(code_dirs)
+    for folder in (*names, *code, home):
+        sbpl_quote(str(folder))
+    for folder in (data_dir, *code):
+        if str(folder).rstrip("/") == "" or str(folder).rstrip("/").casefold() == str(home).rstrip("/").casefold():
+            raise ProfileError("The data folder and a code folder must not be `/` or the home folder.")
+    for folder in code:
+        if any(_holds(folder, name) for name in names):
+            raise ProfileError("A code folder must not hold the data folder.")
+    out = ["(version 1)", "(allow default)"]
+    out += [f"(deny file-write* (subpath {sbpl_quote(str(n))}))" for n in names]
+    out += [f'(allow file-write* (regex #"{writable_regex(n)}"))' for n in names]
+    out += [f"(deny file-read* (subpath {sbpl_quote(str(n / sub))}))" for n in names for sub in PRIVATE_FOLDERS]
+    out += [f"(deny file-read* (literal {sbpl_quote(str(n / leaf))}))" for n in names for leaf in PRIVATE_FILES]
+    out += [f"(deny file-write* (literal {sbpl_quote(str(home / name))}))" for name in LOGIN_FILES]
+    out += [f"(deny file-write* (subpath {sbpl_quote(str(p))}))" for p in (home / "Library" / "LaunchAgents", *LAUNCH_FOLDERS, *code)]
+    return "\n".join(out) + "\n"
+
+
+def _real(path: str) -> Path:
+    """Where `path` really is: the kernel judges a file by its real path, so a profile that names `/var/...` never matches `/private/var/...`. A name that is not absolute is left alone (the profile refuses it)."""
+    return Path(os.path.realpath(path)) if path.startswith("/") else Path(path)
+
+
+def main(argv: list[str]) -> int:
+    """`--print`: write the profile to stdout and return 0. Each folder is named as given AND as it really is (links followed). A bad folder name prints one line on stderr, nothing on stdout, and returns 2 (run.sh then starts llama-server unwrapped)."""
+    parser = argparse.ArgumentParser(prog="llama_profile")
+    parser.add_argument("--print", action="store_true", dest="show")
+    parser.add_argument("--data-dir", required=True)
+    parser.add_argument("--alias", action="append", default=[])
+    parser.add_argument("--code-dir", action="append", default=[])
+    parser.add_argument("--home", default=str(Path.home()))
+    args = parser.parse_args(argv)
+    if not args.show:
+        print("llama_profile: nothing to do without --print", file=sys.stderr)
+        return 2
+    try:
+        text = llama_profile(
+            data_dir=_real(args.data_dir),
+            aliases=[Path(args.data_dir), *(_real(a) for a in args.alias), *(Path(a) for a in args.alias)],
+            code_dirs=[*(_real(c) for c in args.code_dir), *(Path(c) for c in args.code_dir)],
+            home=_real(args.home),
+        )
+    except ProfileError as err:
+        print(f"llama_profile: {err}", file=sys.stderr)
+        return 2
+    sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

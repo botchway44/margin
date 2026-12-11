@@ -225,3 +225,20 @@ def test_main_without_print_does_nothing_and_fails(capsys: pytest.CaptureFixture
 def test_the_module_runs_as_a_script_and_prints(tmp_path: Path) -> None:
     done = subprocess.run([sys.executable, "-m", "chatstore.llama_profile", "--print", "--data-dir", str(DATA), "--home", str(HOME)], capture_output=True, text=True, check=False)
     assert done.returncode == 0 and done.stdout.startswith("(version 1)")
+
+
+def test_main_names_every_folder_as_given_and_as_it_really_is(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The kernel judges the real path: `/var/...` is `/private/var/...` on macOS, and `~/.llama-ui-lab` is a link to the data folder."""
+    real = (tmp_path / "real").resolve()
+    (real / "data").mkdir(parents=True)
+    (real / "code").mkdir()
+    (real / "home").mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    (real / "home" / ".llama-ui-lab").symlink_to(real / "data")
+    argv = ["--print", "--data-dir", str(link / "data"), "--alias", str(link / "home" / ".llama-ui-lab"), "--code-dir", str(link / "code"), "--home", str(link / "home")]
+    assert main(argv) == 0
+    text = capsys.readouterr().out
+    for want in (real / "data", link / "data", real / "code", link / "code", link / "home" / ".llama-ui-lab"):
+        assert f'(deny file-write* (subpath "{want}"))' in lines(text), want
+    assert f'(deny file-write* (literal "{real / "home" / ".zshrc"}"))' in lines(text)

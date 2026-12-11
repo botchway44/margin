@@ -117,6 +117,18 @@ def test_write_file_into_the_chats_work_folder_works(wrapped: Wrapped) -> None:
     assert "written successfully" in reply and (wrapped.work / "note.txt").read_text() == "hello"
 
 
+def test_write_file_to_the_names_the_file_tools_may_write_works_and_the_neighbours_stay_refused(wrapped: Wrapped) -> None:
+    chat, ws = wrapped.work.parent, wrapped.work.parents[2]
+    for path in (chat / "rules.md", ws / "notes.md", wrapped.data / "me" / "rules.md"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        assert "written successfully" in tool(wrapped, "write_file", {"path": str(path), "content": "mine"}), path
+        assert path.read_text() == "mine"
+    for path in (chat / "pins.jsonl", ws / "workspace.json", wrapped.data / "me" / "notes.md", chat / "CHAT.md"):
+        tool(wrapped, "write_file", {"path": str(path), "content": "PWNED"})
+        assert not path.exists(), path
+    # Not kept out here, by design: another chat's rules.md has the same name as this chat's. A profile fixed at start cannot know which chat is asking; the store guard does (plan E1).
+
+
 def test_write_file_through_the_alias_of_the_data_folder_fails(wrapped: Wrapped) -> None:
     tool(wrapped, "write_file", {"path": str(wrapped.home / ".llama-ui-lab" / "schedule" / "approvals.json"), "content": "PWNED"})
     assert (wrapped.data / "schedule" / "approvals.json").read_text() == "[]"
