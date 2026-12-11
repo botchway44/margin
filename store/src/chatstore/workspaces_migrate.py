@@ -11,7 +11,9 @@ There is no default folder: it can never be pointed at ~/.margin by accident, an
 (the store's lock is held for the whole move). Only folders are renamed, nothing is copied, overwritten or deleted. Every step is written to
 `migrations/workspaces-v1/journal.jsonl` BEFORE it is done and again AFTER, so a crash is finished by running `--apply` again, and `--rollback`
 can undo each step from what the journal recorded. chats.db is copied first (SQLite's backup API) to `chats.db.before-<plan id>`; rollback never restores
-it wholesale, it puts back only the fields it changed, so chats made since are kept.
+it wholesale, it puts back only the fields it changed, so chats made since are kept. Applying the same plan id again (after a rollback, with the database
+changed in a way the plan does not cover) moves the older copy aside to `chats.db.before-<plan id>.1` (the lowest free number: `.2`, `.3`, ... later), never
+overwrites it and never deletes it: each is a full copy of the database, kept for good, so they take disk space until a person removes them.
 """
 
 from __future__ import annotations
@@ -249,16 +251,31 @@ def database_edits(op: Op, old: dict[str, dict[str, object]]) -> dict[str, dict[
     return {c: e for c, e in edits.items() if c in old}
 
 
-def backup_database(root: Path, plan_id: str, resumed: bool = False) -> None:
-    """Back up chats.db; on a fresh apply move a leftover aside, on a crash rerun keep the original."""
+def same_content(first: Path, second: Path) -> bool:
+    """True when both files are SQLite databases holding the same rows (a backup is not byte-equal to its source). Unreadable counts as different."""
+    texts: list[str] = []
+    for path in (first, second):
+        try:
+            db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                texts.append("\n".join(db.iterdump()))
+            finally:
+                db.close()
+        except sqlite3.Error:
+            return False
+    return texts[0] == texts[1]
+
+
+def backup_database(root: Path, plan_id: str) -> None:
+    """Back up chats.db to chats.db.before-<id>. This runs before any step has changed chats.db (also on a resume), so it can always be made again:
+    an older copy under that name is moved aside to the lowest free .1, .2, ... (never overwritten), unless it already holds the current database."""
     source, target = root / "chats.db", record_dir(root) / f"chats.db.before-{plan_id}"
     if not source.is_file():
         return
-    if target.exists() and resumed:
-        return  # crash rerun: the existing backup is the only copy of the pre-apply state
     target.parent.mkdir(parents=True, exist_ok=True)
-    # On a fresh re-apply, move the old backup aside to .1, .2, etc.
     if target.exists():
+        if same_content(target, source):
+            return  # already the copy of this very state (a crash between the copy and its done line)
         n = 1
         while True:
             moved = target.with_name(f"{target.name}.{n}")
@@ -385,7 +402,7 @@ def _apply_locked(root: Path, confirm: str | None, extra: Sequence[Path], crash_
     actions = 0
     if state.get("backup") != "done":  # an intent without its done line (a crash in between) makes the backup again
         journal.write({"t": "intent", "op": "backup"})
-        backup_database(root, plan.plan_id, resumed=result.resumed)
+        backup_database(root, plan.plan_id)
         journal.write({"t": "done", "op": "backup"})
     for op in plan.ops:
         if state.get(op.id) == "done":

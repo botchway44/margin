@@ -479,6 +479,14 @@ def set_outside_plan(root: Path, text: str) -> None:
         db.close()
 
 
+def backup_notes(path: Path) -> object:
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return json.loads(db.execute("SELECT data FROM docs WHERE tbl='notes' AND id='n1'").fetchone()[0])
+    finally:
+        db.close()
+
+
 def backup_conversations(path: Path) -> dict[str, dict]:
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
@@ -547,19 +555,41 @@ def test_second_reapply_moves_to_dot_two(fx: Fixture):
     assert usual.read_bytes() not in (first, second)
 
 
-def test_crash_rerun_keeps_original_backup(fx: Fixture):
-    """Journal already has begin (crash rerun): the original backup is kept byte for byte."""
+def test_crash_after_backup_intent_on_a_reapply_makes_the_new_backup(fx: Fixture):
+    """A re-apply (database changed outside the plan body) that crashes right after the backup's intent line: the resume moves the old backup to .1 and writes the new one."""
+    from chatstore.workspaces_migrate import SimulatedCrash, record_dir
+
+    record = record_dir(fx.root)
+    set_outside_plan(fx.root, "old")
+    plan = dry_run(fx.root)
+    apply(fx.root, confirm=plan.plan_id)
+    usual = record / f"chats.db.before-{plan.plan_id}"
+    old_bytes = usual.read_bytes()
+    assert rollback(fx.root).ok
+
+    set_outside_plan(fx.root, "new")
+    again = dry_run(fx.root)
+    assert again.plan_id == plan.plan_id
+    with pytest.raises(SimulatedCrash):
+        apply(fx.root, confirm=again.plan_id, crash_after_line=2)  # line 1 begin, line 2 the backup's intent: the old backup is still in place
+    assert usual.read_bytes() == old_bytes
+    assert apply(fx.root).resumed
+
+    assert (record / f"chats.db.before-{plan.plan_id}.1").read_bytes() == old_bytes
+    assert usual.read_bytes() != old_bytes
+    assert backup_notes(usual) == {"text": "new"}
+    assert not (record / f"chats.db.before-{plan.plan_id}.2").exists()
+
+
+def test_a_backup_that_already_equals_the_database_is_not_copied_again(fx: Fixture):
+    """The backup step run twice on an unchanged database (a crash between making the backup and its done line): the file stays as it is and no .1 appears."""
     from chatstore.workspaces_migrate import backup_database, record_dir
 
     record = record_dir(fx.root)
-    record.mkdir(parents=True, exist_ok=True)
     plan = dry_run(fx.root)
-    # Write a journal with a begin record (simulating a crash rerun)
-    journal_path = record / "journal.jsonl"
-    journal_path.write_text(json.dumps({"t": "begin", "plan": plan.plan_id, "ops": len(plan.ops)}) + "\n", encoding="utf-8")
-    # Create the original backup
-    original = record / f"chats.db.before-{plan.plan_id}"
-    original.write_bytes(b"ORIGINAL BACKUP KEEP ME")
-    # Call backup_database with resumed=True — it should keep the original
-    backup_database(fx.root, plan.plan_id, resumed=True)
-    assert original.read_bytes() == b"ORIGINAL BACKUP KEEP ME"
+    backup_database(fx.root, plan.plan_id)
+    target = record / f"chats.db.before-{plan.plan_id}"
+    first = target.read_bytes()
+    backup_database(fx.root, plan.plan_id)
+    assert target.read_bytes() == first
+    assert not (record / f"chats.db.before-{plan.plan_id}.1").exists()

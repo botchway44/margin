@@ -213,7 +213,7 @@ The unit is the **folder**. One folder per chat, one per scheduled job, and one 
       (episodes/ is not built yet)
   schedule/                   store-owned records the model cannot reach (jobs.json, approver.json, tasks.json, ...)
   index/  cache/              derived search files; cache/outputs/ and cache/claude-run/ (a cache, rebuilt or expired)
-  trash/  logs/  migrations/  deleted things (not built yet), every log file, the migration's own record (plan, journal, report, chats.db.before-<plan id>)
+  trash/  logs/  migrations/  deleted things (not built yet), every log file, the migration's own record (plan, journal, report, chats.db.before-<plan id>, plus .1, .2 ... for older copies of the same id)
 
  prompt for chat X  =  system (principles, me/ files, X's chat folder files, pins, only the jobs X is working with)
                      + tools + [summary + MANIFEST + last ledger lines] + kept steps + message
