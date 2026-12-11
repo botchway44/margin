@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fetchPageToken } from './helpers/page-token.mjs';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-e2e-'));
@@ -63,7 +64,7 @@ try {
 		await fetch(`${STORE}/api/messages/delete-where`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ field: 'convId', op: 'eq', value: c.id }) });
 		await fetch(`${STORE}/api/conversations/delete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [c.id] }) });
 	}
-	const token = (await (await fetch(`${STORE}/api/ui-token`, { headers: { Origin: process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123', 'Sec-Fetch-Site': 'same-origin' } })).json()).token;
+	const token = await fetchPageToken(STORE, UI);
 	if (!(await fetch(`${STORE}/api/workspace`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify({ path: null }) })).ok) throw new Error('clearing the opened folder failed: the owner\'s store may still point at a test folder');
 	await app.close();
 	fs.rmSync(proj, { recursive: true, force: true });
