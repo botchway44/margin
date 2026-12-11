@@ -32,14 +32,14 @@ def test_a_run_of_a_built_in_job_has_its_own_work_folder(world: World) -> None:
 
 
 def test_a_run_of_a_job_a_chat_made_has_its_own_work_folder(world: World) -> None:
-    run = world.data / "workspaces" / "w" / "chats" / "a" / "jobs" / "j1" / "runs" / "r1"
+    run = world.data / "workspaces" / "w" / "chats" / "z9" / "jobs" / "j1" / "runs" / "r1"
     (run / "work").mkdir(parents=True)
     assert scope(world, run).writable == (real(run / "work"),)
 
 
 @pytest.mark.parametrize(
     "rel",
-    ["me/jobs/j1/runs", "me/jobs/j1/r1", "me/jobs/j1/runs/r1/extra", "me/runs/r1", "me/jobs/j1/notes/r1", "workspaces/w/chats/a/jobs/j1/runs", "workspaces/w/chats/a/jobs/j1/x/r1", "workspaces/w/chats/a/jobs/j1/runs/r1/x", "workspaces/w/jobs/j1/runs/r1"],
+    ["me/jobs/j1/runs", "me/jobs/j1/r1", "me/jobs/j1/runs/r1/extra", "me/runs/r1", "me/jobs/j1/notes/r1", "workspaces/w/chats/z9/jobs/j1/runs", "workspaces/w/chats/z9/jobs/j1/x/r1", "workspaces/w/chats/z9/jobs/j1/runs/r1/x", "workspaces/w/jobs/j1/runs/r1"],
 )
 def test_another_shape_gets_no_work_folder(world: World, rel: str) -> None:
     folder = world.data / rel
@@ -66,6 +66,6 @@ def test_a_work_link_to_another_run_is_still_refused(world: World) -> None:
 
 
 def test_the_standard_chat_is_unchanged(world: World) -> None:
-    chat = world.data / "workspaces" / "w" / "chats" / "a"
+    chat = world.data / "workspaces" / "w" / "chats" / "z9"
     (chat / "work").mkdir(parents=True)
     assert scope(world, chat).writable == (real(chat / "work"),)

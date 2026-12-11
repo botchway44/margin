@@ -111,6 +111,14 @@ def _data_names(data_dir: Path, home: Path) -> tuple[Path, ...]:
     return tuple(names)
 
 
+def _chat_shape(below: tuple[str, ...]) -> bool:
+    """Is `below` (the names under the data folder) a chat's folder? `workspaces/<ws>/chats/<chat>`, a run of a job that chat made
+    (`.../chats/<chat>/jobs/<job>/runs/<run>`), or a run of a built-in job (`me/jobs/<job>/runs/<run>`): C-279. Nothing else."""
+    if len(below) in (4, 8) and below[0] == "workspaces" and below[2] == "chats":
+        return len(below) == 4 or (below[4] == "jobs" and below[6] == "runs")
+    return len(below) == 5 and below[0] == "me" and below[1] == "jobs" and below[3] == "runs"
+
+
 def _canonical_chat(chat_dir: Path, data_dir: Path) -> Path | None:
     """The chat folder's real path when it is `<data>/workspaces/<ws>/chats/<chat>` and no part BELOW the data folder is a link or `..` (links at or above the data folder are fine: `~/.margin` may point to another drive), else None."""
     parts = Path(os.path.abspath(chat_dir)).parts
@@ -120,7 +128,7 @@ def _canonical_chat(chat_dir: Path, data_dir: Path) -> Path | None:
         if not _same_file(Path(*parts[:n]), data_dir):
             continue
         below = parts[n:]
-        if len(below) != 4 or below[0] != "workspaces" or below[2] != "chats":
+        if not _chat_shape(below):
             return None
         walk = Path(*parts[:n])
         for name in below:
