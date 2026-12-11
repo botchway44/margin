@@ -1,0 +1,6 @@
+# Dead-code allowlist for store/src/chatstore/ (C-62)
+# Format: path|name|reason
+# Lines starting with # are comments. Empty lines are ignored.
+# Each entry must still match a real finding (test_every_allowlist_line_is_still_needed enforces this).
+
+store/src/chatstore/jobmoves.py|move_projects_jobs_to_me|Public API wrapper for project deletion; called from UI delete-project flow via dynamic dispatch
